@@ -1,0 +1,1264 @@
+package com.example.ui.screens
+
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.example.data.model.AdminDashboardStats
+import com.example.data.model.AppNotification
+import com.example.data.model.BargRizanMonthlyEntry
+import com.example.data.model.CmsPage
+import com.example.data.model.InternalBanner
+import com.example.data.model.NotableMember
+import com.example.data.model.NotableMemberSector
+import com.example.data.model.OunBaManConfig
+import com.example.data.model.ProductItem
+import com.example.data.model.RegistrationFormConfig
+import com.example.data.model.RegistrationFormField
+import com.example.data.model.SeedData
+import com.example.data.model.SuggestionCategory
+import com.example.data.model.SuggestionItem
+import com.example.data.model.SuggestionStatus
+import com.example.data.model.SupportTicket
+import com.example.data.model.SupportTicketMessage
+import com.example.ui.components.BetmoLuxuryGlassCard
+import com.example.ui.theme.DarkBrown
+import com.example.ui.theme.DeepGold
+import com.example.ui.theme.GoldAccent
+import com.example.ui.theme.GoldLight
+import com.example.ui.theme.TraditionalJade
+import com.example.ui.theme.WarmWhite
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+fun LazyListScope.adminOverviewSection(
+    stats: AdminDashboardStats,
+    onJumpToTabKey: (String) -> Unit,
+    onRefreshStats: () -> Unit
+) {
+    item {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("نمای کلی پلتفرم MOK", style = MaterialTheme.typography.titleLarge, color = DarkBrown, fontWeight = FontWeight.Bold)
+            TextButton(onClick = onRefreshStats) {
+                Text("به‌روزرسانی آمار", color = DeepGold)
+            }
+        }
+    }
+
+    val cards = listOf(
+        Triple("کاربران ثبت‌شده", "${stats.usersCount} کاربر فعال در شبکه", "HOUSES_USERS"),
+        Triple("تشکل‌ها و عضویت‌ها", "${stats.organizationsCount} تشکل • ${stats.pendingMembershipsCount} عضویت معلق", "REQUESTS"),
+        Triple("کاتالوگ محصولات", "${stats.productsCount} محصول/خدمت فعال", "PRODUCTS"),
+        Triple("رویدادها و کارگاه‌ها", "${stats.eventsCount} رویداد • ${stats.workshopsCount} کارگاه", "EVENTS"),
+        Triple("شمارش معکوس رویدادها", "${stats.timersCount} تایمر فعال رویداد", "TIMERS"),
+        Triple("کرسی‌های آزاداندیشی", "${stats.chairsCount} نشست کرسی ثبت‌شده", "CHAIRS"),
+        Triple("اتاق‌های گفتگو", "${stats.chatRoomsCount} اتاق (${stats.directOrGroupRoomsCount} شخصی/گروهی)", "MODERATION"),
+        Triple("درخواست‌ها و تیکت‌ها", "${stats.newRequestsCount} درخواست جدید • ${stats.unansweredTicketsCount} تیکت باز", "SUPPORT_NOTIFS")
+    )
+
+    items(cards.chunked(2)) { pair ->
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            pair.forEach { (title, subtitle, tabKey) ->
+                BetmoLuxuryGlassCard(
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(16.dp),
+                    onClick = { onJumpToTabKey(tabKey) }
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = DeepGold, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+            if (pair.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
+}
+
+fun LazyListScope.adminProductsSection(
+    products: List<ProductItem>,
+    onAddProduct: () -> Unit,
+    onEditProduct: (ProductItem) -> Unit,
+    onDeleteProduct: (String) -> Unit
+) {
+    item {
+        Button(
+            onClick = onAddProduct,
+            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("admin_add_product_btn"),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite)
+        ) {
+            Icon(Icons.Default.Add, contentDescription = null, tint = GoldLight)
+            Spacer(Modifier.width(6.dp))
+            Text("افزودن محصول / خدمت / دوره (منبع واحد و ویترین برگریزان)", fontWeight = FontWeight.Bold)
+        }
+    }
+    if (products.isEmpty()) {
+        item { Text("هنوز محصولی در کاتالوگ یکپارچه ثبت نشده است.", style = MaterialTheme.typography.bodyMedium) }
+    } else {
+        items(products, key = { it.id }) { prod ->
+            val showcaseBadge = if (prod.featuredInBargRizan) " • ویترین برگریزان (${prod.showcaseCategory})" else ""
+            BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
+                Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(prod.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                        Text(
+                            "${prod.ownerType}: ${prod.ownerTitle.ifBlank { prod.ownerId }} • ${prod.priceText}$showcaseBadge",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DeepGold
+                        )
+                    }
+                    IconButton(onClick = { onEditProduct(prod) }) { Icon(Icons.Default.Edit, contentDescription = "ویرایش", tint = DarkBrown) }
+                    IconButton(onClick = { onDeleteProduct(prod.id) }) { Icon(Icons.Default.Delete, contentDescription = "حذف", tint = MaterialTheme.colorScheme.error) }
+                }
+            }
+        }
+    }
+}
+
+fun LazyListScope.adminExpansionCmsSection(
+    ounBaManConfig: OunBaManConfig,
+    regFormConfig: RegistrationFormConfig,
+    onSaveOunBaMan: (OunBaManConfig) -> Unit,
+    onSaveRegForm: (RegistrationFormConfig) -> Unit,
+    onSaveSubPageContent: (CmsPage) -> Unit,
+    internalBanners: List<InternalBanner> = emptyList(),
+    onSaveInternalBanner: (InternalBanner) -> Unit = {},
+    onDeleteInternalBanner: (String) -> Unit = {}
+) {
+    item {
+        InternalBannersAdminCard(
+            banners = internalBanners,
+            onSaveBanner = onSaveInternalBanner,
+            onDeleteBanner = onDeleteInternalBanner
+        )
+    }
+    item {
+        OunBaManAdminEditorCard(current = ounBaManConfig, onSave = onSaveOunBaMan)
+    }
+    item {
+        RegistrationFormAdminEditorCard(current = regFormConfig, onSave = onSaveRegForm)
+    }
+    item {
+        SubPageQuickPublisherCard(onPublish = onSaveSubPageContent)
+    }
+}
+
+@Composable
+private fun InternalBannersAdminCard(
+    banners: List<InternalBanner>,
+    onSaveBanner: (InternalBanner) -> Unit,
+    onDeleteBanner: (String) -> Unit
+) {
+    var editingId by remember { mutableStateOf("") }
+    var title by remember { mutableStateOf("") }
+    var subtitle by remember { mutableStateOf("") }
+    var ctaLabel by remember { mutableStateOf("مشاهده و اقدام") }
+    var placement by remember { mutableStateOf("ALL") }
+    var targetRouteKey by remember { mutableStateOf("PROGRAMS") }
+    var active by remember { mutableStateOf(true) }
+
+    val placements = listOf(
+        "ALL" to "همه صفحات",
+        "HOME" to "خانه",
+        "PERFORMANCES" to "اجراها",
+        "PROGRAMS" to "برنامه‌ها",
+        "CLUBS" to "کلوب‌ها",
+        "CAMPAIGNS" to "پویش‌ها"
+    )
+    val routeTargets = listOf(
+        "PROGRAMS" to "برنامه‌ها",
+        "PERFORMANCES" to "اجراها",
+        "BARG_RIZAN" to "برگریزان",
+        "POSITIONS" to "جایگاه‌ها",
+        "OUN_BA_MAN" to "پویش اون با من",
+        "ATLAS_PORTAL" to "اطلس",
+        "GOLDEN_ANGELS_PORTAL" to "گلدن انجلس"
+    )
+
+    BetmoLuxuryGlassCard(
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.testTag("admin_internal_banners_card")
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "مدیریت بنرهای اطلاع‌رسانی داخلی MOK",
+                style = MaterialTheme.typography.titleMedium,
+                color = DarkBrown,
+                fontWeight = FontWeight.Bold
+            )
+            banners.forEach { b ->
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = WarmWhite,
+                    border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = "${b.title} (${if (b.active) "فعال" else "غیرفعال"})",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = DarkBrown,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "محل نمایش: ${b.placement} -> مسیر: ${b.targetRouteKey}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = DeepGold
+                            )
+                        }
+                        IconButton(onClick = {
+                            editingId = b.id
+                            title = b.title
+                            subtitle = b.subtitle
+                            ctaLabel = b.ctaLabel
+                            placement = b.placement
+                            targetRouteKey = b.targetRouteKey
+                            active = b.active
+                        }) {
+                            Icon(Icons.Default.Edit, contentDescription = "ویرایش بنر", tint = DarkBrown)
+                        }
+                        IconButton(onClick = { onDeleteBanner(b.id) }) {
+                            Icon(Icons.Default.Delete, contentDescription = "حذف بنر", tint = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = GoldAccent.copy(alpha = 0.35f))
+            Text(
+                text = if (editingId.isBlank()) "افزودن بنر جدید" else "ویرایش بنر انتخاب‌شده",
+                style = MaterialTheme.typography.labelLarge,
+                color = DeepGold,
+                fontWeight = FontWeight.Bold
+            )
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                label = { Text("عنوان بنر") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("admin_banner_title_input")
+            )
+            OutlinedTextField(
+                value = subtitle,
+                onValueChange = { subtitle = it },
+                label = { Text("متن توضیح بنر") },
+                minLines = 2,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = ctaLabel,
+                onValueChange = { ctaLabel = it },
+                label = { Text("متن دکمه اقدام") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text("محل نمایش:", style = MaterialTheme.typography.labelSmall, color = DarkBrown, fontWeight = FontWeight.SemiBold)
+            placements.chunked(3).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    row.forEach { (key, label) ->
+                        FilterChip(
+                            selected = placement == key,
+                            onClick = { placement = key },
+                            label = { Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            Text("مقصد دکمه:", style = MaterialTheme.typography.labelSmall, color = DarkBrown, fontWeight = FontWeight.SemiBold)
+            routeTargets.chunked(3).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    row.forEach { (key, label) ->
+                        FilterChip(
+                            selected = targetRouteKey == key,
+                            onClick = { targetRouteKey = key },
+                            label = { Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = active, onCheckedChange = { active = it })
+                Text("بنر فعال باشد", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                if (editingId.isNotBlank()) {
+                    OutlinedButton(
+                        onClick = {
+                            editingId = ""
+                            title = ""
+                            subtitle = ""
+                            ctaLabel = "مشاهده و اقدام"
+                        },
+                        border = BorderStroke(1.dp, DeepGold),
+                        modifier = Modifier.weight(1f).height(48.dp)
+                    ) { Text("انصراف", color = DarkBrown) }
+                }
+                Button(
+                    onClick = {
+                        if (title.isNotBlank()) {
+                            onSaveBanner(
+                                InternalBanner(
+                                    id = editingId,
+                                    title = title.trim(),
+                                    subtitle = subtitle.trim(),
+                                    ctaLabel = ctaLabel.ifBlank { "مشاهده" }.trim(),
+                                    placement = placement,
+                                    targetRouteKey = targetRouteKey,
+                                    active = active,
+                                    sortOrder = (banners.size + 1).toLong()
+                                )
+                            )
+                            editingId = ""
+                            title = ""
+                            subtitle = ""
+                            ctaLabel = "مشاهده و اقدام"
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
+                    modifier = Modifier.weight(1f).height(48.dp).testTag("admin_banner_save_btn")
+                ) {
+                    Text(if (editingId.isBlank()) "انتشار بنر" else "ذخیره تغییرات", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+fun LazyListScope.adminBargRizanMonthlySection(
+    entries: List<BargRizanMonthlyEntry>,
+    onApproveAndReplaceWinner: (challengerId: String, replaceEntryId: String?) -> Unit
+) {
+    val approved = entries.filter { it.status == "APPROVED" }
+    val challengers = entries.filter { it.status == "PENDING_CHALLENGER" }
+
+    item {
+        BetmoLuxuryGlassCard(
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.testTag("admin_barg_rizan_monthly_card")
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "مدیریت برگزیدگان ماهانه و رقبای برگریزان",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = DarkBrown,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "آثار ارسالی کاربران در انتظار بررسی (${challengers.size}) • برگزیدگان فعال ماهانه (${approved.size})",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = DeepGold
+                )
+            }
+        }
+    }
+
+    if (challengers.isNotEmpty()) {
+        items(challengers, key = { "br_ch_${it.id}" }) { ch ->
+            var selectedReplaceId by remember(ch.id, approved) {
+                mutableStateOf(approved.firstOrNull { it.monthKey == ch.monthKey }?.id ?: approved.firstOrNull()?.id)
+            }
+            BetmoLuxuryGlassCard(
+                shape = RoundedCornerShape(16.dp),
+                borderStroke = BorderStroke(1.2.dp, TraditionalJade.copy(alpha = 0.55f))
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("رقیب در انتظار: ${ch.title}", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                    Text("${ch.performerOrGroupName} • ${ch.genreOrInstrument} • ${ch.monthTitle}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                    if (ch.challengerNote.isNotBlank()) {
+                        Text(ch.challengerNote, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                    }
+                    if (approved.isNotEmpty()) {
+                        Text("جایگزینی به جای کدام برگزیده؟", style = MaterialTheme.typography.labelSmall, color = DarkBrown)
+                        approved.take(4).forEach { target ->
+                            FilterChip(
+                                selected = selectedReplaceId == target.id,
+                                onClick = { selectedReplaceId = if (selectedReplaceId == target.id) null else target.id },
+                                label = { Text("${target.monthTitle}: ${target.title}", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+                            )
+                        }
+                    }
+                    Button(
+                        onClick = { onApproveAndReplaceWinner(ch.id, selectedReplaceId) },
+                        colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade, contentColor = WarmWhite),
+                        modifier = Modifier.fillMaxWidth().height(46.dp).testTag("admin_approve_challenger_${ch.id}")
+                    ) {
+                        Text("تأیید رقیب و جایگزینی در ویترین برگریزان", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+
+    items(approved, key = { "br_app_${it.id}" }) { en ->
+        BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("${en.monthTitle} • ${en.title}", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                Text("${en.performerOrGroupName} • پسند: ${en.likesCount} • دیدگاه: ${en.commentsCount}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+            }
+        }
+    }
+
+    item {
+        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = GoldAccent.copy(alpha = 0.4f))
+    }
+}
+
+@Composable
+private fun OunBaManAdminEditorCard(
+    current: OunBaManConfig,
+    onSave: (OunBaManConfig) -> Unit
+) {
+    fun branchDesc(key: String): String =
+        current.branches.firstOrNull { it.key.equals(key, true) }?.description.orEmpty()
+
+    var heroTitle by remember(current) { mutableStateOf(current.heroTitle) }
+    var heroSubtitle by remember(current) { mutableStateOf(current.heroSubtitle) }
+    var mantleDescription by remember(current) { mutableStateOf(current.mantleDescription) }
+    var crustDescription by remember(current) { mutableStateOf(current.crustDescription) }
+    var waterDescription by remember(current) { mutableStateOf(current.waterDescription) }
+    var darkDesc by remember(current) { mutableStateOf(branchDesc("DARK")) }
+    var redDesc by remember(current) { mutableStateOf(branchDesc("RED")) }
+    var greenDesc by remember(current) { mutableStateOf(branchDesc("GREEN")) }
+    var blueDesc by remember(current) { mutableStateOf(branchDesc("BLUE")) }
+
+    BetmoLuxuryGlassCard(shape = RoundedCornerShape(18.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("تنظیمات پویش «اون با من» (Oun Ba Man)", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+            OutlinedTextField(value = heroTitle, onValueChange = { heroTitle = it }, label = { Text("عنوان اصلی") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = heroSubtitle, onValueChange = { heroSubtitle = it }, label = { Text("زیرعنوان") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = mantleDescription, onValueChange = { mantleDescription = it }, label = { Text("متن لایه گوشته (Mantle)") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = crustDescription, onValueChange = { crustDescription = it }, label = { Text("متن لایه پوسته (Crust)") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = waterDescription, onValueChange = { waterDescription = it }, label = { Text("متن لایه آب و حیات (Water)") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = darkDesc, onValueChange = { darkDesc = it }, label = { Text("توضیح شاخه تیره") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = redDesc, onValueChange = { redDesc = it }, label = { Text("توضیح شاخه قرمز") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = greenDesc, onValueChange = { greenDesc = it }, label = { Text("توضیح شاخه سبز") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = blueDesc, onValueChange = { blueDesc = it }, label = { Text("توضیح شاخه آبی") }, modifier = Modifier.fillMaxWidth())
+            Button(
+                onClick = {
+                    val baseBranches = current.branches.ifEmpty { OunBaManConfig().branches }
+                    val updatedBranches = baseBranches.map { br ->
+                        when (br.key.uppercase()) {
+                            "DARK" -> br.copy(description = darkDesc)
+                            "RED" -> br.copy(description = redDesc)
+                            "GREEN" -> br.copy(description = greenDesc)
+                            "BLUE" -> br.copy(description = blueDesc)
+                            else -> br
+                        }
+                    }
+                    onSave(
+                        current.copy(
+                            heroTitle = heroTitle,
+                            heroSubtitle = heroSubtitle,
+                            mantleDescription = mantleDescription,
+                            crustDescription = crustDescription,
+                            waterDescription = waterDescription,
+                            branches = updatedBranches
+                        )
+                    )
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+            ) {
+                Text("ذخیره تنظیمات «پویش اون با من»", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RegistrationFormAdminEditorCard(
+    current: RegistrationFormConfig,
+    onSave: (RegistrationFormConfig) -> Unit
+) {
+    var fields by remember(current) { mutableStateOf(current.fields) }
+    var newLabel by remember { mutableStateOf("") }
+    var newPlaceholder by remember { mutableStateOf("") }
+    var newStep by remember { mutableStateOf(2) }
+    var newRequired by remember { mutableStateOf(false) }
+
+    BetmoLuxuryGlassCard(shape = RoundedCornerShape(18.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("فیلدهای پویای فرم ثبت‌نام ۳ مرحله‌ای", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+            fields.forEachIndexed { idx, field ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("${field.label} (گام ${field.step})", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.SemiBold)
+                        Text(if (field.required) "اجباری" else "اختیاری", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                    }
+                    IconButton(onClick = { fields = fields.filterIndexed { i, _ -> i != idx } }) {
+                        Icon(Icons.Default.Delete, contentDescription = "حذف فیلد", tint = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+            HorizontalDivider(color = GoldAccent.copy(alpha = 0.3f))
+            OutlinedTextField(value = newLabel, onValueChange = { newLabel = it }, label = { Text("عنوان فیلد جدید") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = newPlaceholder, onValueChange = { newPlaceholder = it }, label = { Text("راهنمای داخل فیلد") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FilterChip(selected = newStep == 2, onClick = { newStep = 2 }, label = { Text("گام ۲") })
+                FilterChip(selected = newStep == 3, onClick = { newStep = 3 }, label = { Text("گام ۳") })
+                Checkbox(checked = newRequired, onCheckedChange = { newRequired = it })
+                Text("اجباری")
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = {
+                        if (newLabel.isNotBlank()) {
+                            val id = "field_${System.currentTimeMillis() % 100000}"
+                            fields = fields + RegistrationFormField(
+                                id = id,
+                                label = newLabel.trim(),
+                                placeholder = newPlaceholder.trim(),
+                                fieldType = "TEXT",
+                                step = newStep,
+                                required = newRequired,
+                                active = true
+                            )
+                            newLabel = ""
+                            newPlaceholder = ""
+                        }
+                    },
+                    border = BorderStroke(1.dp, DeepGold),
+                    modifier = Modifier.weight(1f).height(48.dp)
+                ) { Text("افزودن به لیست", color = DarkBrown) }
+                Button(
+                    onClick = { onSave(current.copy(fields = fields)) },
+                    colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
+                    modifier = Modifier.weight(1f).height(48.dp)
+                ) { Text("ذخیره فرم ثبت‌نام") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubPageQuickPublisherCard(onPublish: (CmsPage) -> Unit) {
+    val allTargets = remember { SeedData.btmoWorldSubPages + SeedData.arcCoreSections }
+    var selectedKey by remember { mutableStateOf(allTargets.first().first) }
+    var pageTitle by remember { mutableStateOf("") }
+    var pageContent by remember { mutableStateOf("") }
+
+    BetmoLuxuryGlassCard(shape = RoundedCornerShape(18.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("انتشار سریع محتوای زیرصفحات MOK و ARC", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+            allTargets.chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    pair.forEach { (key, title, _) ->
+                        FilterChip(
+                            selected = selectedKey == key,
+                            onClick = { selectedKey = key },
+                            label = { Text(title, style = MaterialTheme.typography.labelSmall) }
+                        )
+                    }
+                }
+            }
+            OutlinedTextField(value = pageTitle, onValueChange = { pageTitle = it }, label = { Text("عنوان مطلب") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = pageContent, onValueChange = { pageContent = it }, label = { Text("متن کامل برای انتشار عمومی") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+            Button(
+                onClick = {
+                    if (pageTitle.isNotBlank() && pageContent.isNotBlank()) {
+                        onPublish(
+                            CmsPage(
+                                id = "",
+                                categoryId = selectedKey,
+                                title = pageTitle.trim(),
+                                content = pageContent.trim(),
+                                status = "PUBLISHED",
+                                sortOrder = 1L
+                            )
+                        )
+                        pageTitle = ""
+                        pageContent = ""
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade, contentColor = WarmWhite),
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+            ) {
+                Text("انتشار در زیرصفحه انتخاب‌شده", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+fun LazyListScope.adminSupportAndNotifsSection(
+    tickets: List<SupportTicket>,
+    ticketMessages: List<SupportTicketMessage>,
+    notifications: List<AppNotification>,
+    onReplyTicket: (ticketId: String, body: String) -> Unit,
+    onUpdateTicketStatus: (ticketId: String, status: String) -> Unit,
+    onSendNotification: (title: String, body: String, category: String, routeKey: String) -> Unit
+) {
+    item {
+        NotificationComposerCard(onSend = onSendNotification)
+    }
+    item {
+        Text(
+            "تیکت‌های پشتیبانی کاربران (${tickets.size})",
+            style = MaterialTheme.typography.titleMedium,
+            color = DarkBrown,
+            fontWeight = FontWeight.Bold
+        )
+    }
+    if (tickets.isEmpty()) {
+        item { Text("تیکت پشتیبانی ثبت نشده است.", style = MaterialTheme.typography.bodySmall) }
+    } else {
+        items(tickets, key = { "adm_tkt_${it.id}" }) { ticket ->
+            var adminReply by remember(ticket.id) { mutableStateOf("") }
+            val msgs = ticketMessages.filter { it.ticketId == ticket.id }
+            BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(ticket.subject, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                            Text("${ticket.userName} (${ticket.phone}) • ${ticket.category}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                        }
+                        Surface(shape = RoundedCornerShape(8.dp), color = TraditionalJade.copy(alpha = 0.16f)) {
+                            Text(ticketStatusPersian(ticket.status), style = MaterialTheme.typography.labelSmall, color = TraditionalJade, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+                        }
+                    }
+                    msgs.takeLast(2).forEach { m ->
+                        Text("${m.senderName}: ${m.body}", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("OPEN", "IN_PROGRESS", "ANSWERED", "CLOSED").forEach { st ->
+                            FilterChip(
+                                selected = ticket.status == st,
+                                onClick = { onUpdateTicketStatus(ticket.id, st) },
+                                label = { Text(ticketStatusPersian(st), style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = adminReply,
+                            onValueChange = { adminReply = it },
+                            label = { Text("پاسخ پشتیبانی") },
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = {
+                                if (adminReply.isNotBlank()) {
+                                    onReplyTicket(ticket.id, adminReply)
+                                    adminReply = ""
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
+                            modifier = Modifier.height(48.dp)
+                        ) { Text("ارسال") }
+                    }
+                }
+            }
+        }
+    }
+    if (notifications.isNotEmpty()) {
+        item {
+            Text(
+                "آخرین اعلان‌های ارسالی (${notifications.size})",
+                style = MaterialTheme.typography.titleMedium,
+                color = DarkBrown,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        items(notifications.take(10), key = { "adm_notif_${it.id}" }) { n ->
+            BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(n.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                    Text(n.body, style = MaterialTheme.typography.bodySmall, color = DeepGold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotificationComposerCard(
+    onSend: (title: String, body: String, category: String, routeKey: String) -> Unit
+) {
+    var title by remember { mutableStateOf("") }
+    var body by remember { mutableStateOf("") }
+    var routeKey by remember { mutableStateOf("PROGRAMS") }
+
+    BetmoLuxuryGlassCard(shape = RoundedCornerShape(18.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Default.Notifications, contentDescription = null, tint = DeepGold)
+                Text("ارسال اعلان سراسری جدید", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+            }
+            OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان اعلان") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("متن اطلاعیه") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("HOME" to "خانه", "PROGRAMS" to "برنامه‌ها", "BARG_RIZAN" to "برگریزان", "OUN_BA_MAN" to "اون با من").forEach { (r, l) ->
+                    FilterChip(selected = routeKey == r, onClick = { routeKey = r }, label = { Text(l, style = MaterialTheme.typography.labelSmall) })
+                }
+            }
+            Button(
+                onClick = {
+                    if (title.isNotBlank() && body.isNotBlank()) {
+                        onSend(title.trim(), body.trim(), "ANNOUNCEMENT", routeKey)
+                        title = ""
+                        body = ""
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+            ) { Text("ارسال اعلان", fontWeight = FontWeight.Bold) }
+        }
+    }
+}
+
+@Composable
+fun ProductEditDialog(
+    initial: ProductItem?,
+    onDismiss: () -> Unit,
+    onSave: (ProductItem) -> Unit
+) {
+    var ownerType by remember { mutableStateOf(initial?.ownerType ?: "STORE") }
+    var ownerId by remember { mutableStateOf(initial?.ownerId ?: "") }
+    var ownerTitle by remember { mutableStateOf(initial?.ownerTitle ?: "") }
+    var title by remember { mutableStateOf(initial?.title ?: "") }
+    var description by remember { mutableStateOf(initial?.description ?: "") }
+    var productType by remember { mutableStateOf(initial?.productType ?: "PHYSICAL") }
+    var categoryTitle by remember { mutableStateOf(initial?.categoryTitle ?: "") }
+    var priceText by remember { mutableStateOf(initial?.priceText ?: "") }
+    var saleStatus by remember { mutableStateOf(initial?.saleStatus ?: "AVAILABLE") }
+    var purchaseLink by remember { mutableStateOf(initial?.purchaseLink ?: "") }
+    var imageUrl by remember { mutableStateOf(initial?.imageUrl ?: "") }
+    var relatedEventId by remember { mutableStateOf(initial?.relatedEventId ?: "") }
+    var featuredInBargRizan by remember { mutableStateOf(initial?.featuredInBargRizan ?: false) }
+    var showcaseCategory by remember { mutableStateOf(initial?.showcaseCategory ?: "HOUSE") }
+    var published by remember { mutableStateOf(initial?.published ?: true) }
+    var active by remember { mutableStateOf(initial?.active ?: true) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = WarmWhite,
+        title = { Text(if (initial == null) "افزودن محصول به کاتالوگ یکپارچه" else "ویرایش محصول", color = DarkBrown, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان محصول یا خدمت") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text("مالک محصول:", style = MaterialTheme.typography.labelSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("STORE", "HOUSE", "VENUE", "ORG").forEach { ot ->
+                        FilterChip(selected = ownerType == ot, onClick = { ownerType = ot }, label = { Text(ot, style = MaterialTheme.typography.labelSmall) })
+                    }
+                }
+                OutlinedTextField(value = ownerId, onValueChange = { ownerId = it }, label = { Text("شناسه مالک (فروشگاه/خانه/تالار/تشکل)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = ownerTitle, onValueChange = { ownerTitle = it }, label = { Text("نام نمایشی مالک") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("PHYSICAL", "DIGITAL", "SERVICE", "COURSE").forEach { pt ->
+                        FilterChip(selected = productType == pt, onClick = { productType = pt }, label = { Text(pt, style = MaterialTheme.typography.labelSmall) })
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("AVAILABLE", "INQUIRY", "SOLD_OUT").forEach { ss ->
+                        FilterChip(selected = saleStatus == ss, onClick = { saleStatus = ss }, label = { Text(ss, style = MaterialTheme.typography.labelSmall) })
+                    }
+                }
+                OutlinedTextField(value = categoryTitle, onValueChange = { categoryTitle = it }, label = { Text("دسته‌بندی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = priceText, onValueChange = { priceText = it }, label = { Text("قیمت / تعرفه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = purchaseLink, onValueChange = { purchaseLink = it }, label = { Text("لینک خرید یا ثبت سفارش") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = imageUrl, onValueChange = { imageUrl = it }, label = { Text("لینک تصویر") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = relatedEventId, onValueChange = { relatedEventId = it }, label = { Text("شناسه رویداد مرتبط (اختیاری)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = featuredInBargRizan, onCheckedChange = { featuredInBargRizan = it })
+                    Text("نمایش در ویترین ۴گانه برگریزان")
+                }
+                if (featuredInBargRizan) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("HALL", "CLUB", "HOUSE", "SOCIETY").forEach { sc ->
+                            FilterChip(selected = showcaseCategory == sc, onClick = { showcaseCategory = sc }, label = { Text(sc, style = MaterialTheme.typography.labelSmall) })
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = published, onCheckedChange = { published = it })
+                    Text("منتشرشده")
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = active, onCheckedChange = { active = it })
+                    Text("فعال")
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                if (title.isNotBlank()) {
+                    onSave(
+                        ProductItem(
+                            id = initial?.id ?: "",
+                            ownerType = ownerType,
+                            ownerId = ownerId.trim(),
+                            ownerTitle = ownerTitle.trim(),
+                            title = title.trim(),
+                            description = description.trim(),
+                            productType = productType,
+                            categoryTitle = categoryTitle.trim(),
+                            priceText = priceText.trim(),
+                            saleStatus = saleStatus,
+                            purchaseLink = purchaseLink.trim(),
+                            imageUrl = imageUrl.trim(),
+                            relatedEventId = relatedEventId.trim(),
+                            published = published,
+                            featuredInBargRizan = featuredInBargRizan,
+                            showcaseCategory = if (featuredInBargRizan) showcaseCategory else "",
+                            showcaseRank = initial?.showcaseRank ?: 1L,
+                            sortOrder = initial?.sortOrder ?: 10L,
+                            active = active
+                        )
+                    )
+                    onDismiss()
+                }
+            }) { Text("ذخیره محصول") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
+    )
+}
+
+fun LazyListScope.adminSuggestionsSection(
+    suggestions: List<SuggestionItem>,
+    onUpdateSuggestion: (suggestionId: String, status: String, adminResponse: String, isPublicFeatured: Boolean) -> Unit
+) {
+    item {
+        Text(
+            text = "پیشنهادها و ایده‌های پورتال MOK (${suggestions.size})",
+            style = MaterialTheme.typography.titleMedium,
+            color = DarkBrown,
+            fontWeight = FontWeight.Bold
+        )
+    }
+    if (suggestions.isEmpty()) {
+        item { Text("هنوز پیشنهادی در پورتال ثبت نشده است.", style = MaterialTheme.typography.bodySmall) }
+    } else {
+        items(suggestions, key = { "adm_sug_${it.id}" }) { sug ->
+            var replyText by remember(sug.id) { mutableStateOf(sug.adminResponse) }
+            var selectedStatus by remember(sug.id) { mutableStateOf(sug.status) }
+            var isFeatured by remember(sug.id) { mutableStateOf(sug.isPublicFeatured) }
+            val cat = SuggestionCategory.fromKey(sug.category)
+
+            BetmoLuxuryGlassCard(
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.testTag("admin_suggestion_card_${sug.id}")
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(sug.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "${cat.titleFa} • ${sug.authorName.ifBlank { "کاربر MOK" }} ${if (sug.authorPhone.isNotBlank()) "(${sug.authorPhone})" else ""}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = DeepGold
+                    )
+                    Text(sug.description, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        SuggestionStatus.entries.forEach { st ->
+                            FilterChip(
+                                selected = selectedStatus == st.key,
+                                onClick = { selectedStatus = st.key },
+                                label = { Text(st.titleFa, style = MaterialTheme.typography.labelSmall) },
+                                modifier = Modifier.testTag("admin_sug_status_${sug.id}_${st.key}")
+                            )
+                        }
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = isFeatured, onCheckedChange = { isFeatured = it })
+                        Text("انتشار عمومی در پورتال پیشنهادات (منتخب)", style = MaterialTheme.typography.bodySmall)
+                    }
+
+                    OutlinedTextField(
+                        value = replyText,
+                        onValueChange = { replyText = it },
+                        label = { Text("پاسخ کارگروه MOK") },
+                        minLines = 2,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("admin_sug_reply_input_${sug.id}")
+                    )
+
+                    Button(
+                        onClick = { onUpdateSuggestion(sug.id, selectedStatus, replyText, isFeatured) },
+                        colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("admin_sug_save_btn_${sug.id}")
+                    ) {
+                        Text("ذخیره بررسی و پاسخ", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+fun LazyListScope.adminNotableMembersSection(
+    members: List<NotableMember>,
+    onAddMember: () -> Unit,
+    onEditMember: (NotableMember) -> Unit,
+    onDeleteMember: (String) -> Unit
+) {
+    item {
+        Text(
+            text = "مدیریت روزنامه اعضای شاخص MOK (${members.size})",
+            style = MaterialTheme.typography.titleMedium,
+            color = DarkBrown,
+            fontWeight = FontWeight.Bold
+        )
+    }
+    item {
+        Button(
+            onClick = onAddMember,
+            colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .testTag("admin_add_notable_member_btn")
+        ) {
+            Icon(Icons.Default.Add, contentDescription = null)
+            Spacer(Modifier.width(6.dp))
+            Text("افزودن عضو شاخص جدید به روزنامه افتخار", fontWeight = FontWeight.Bold)
+        }
+    }
+    if (members.isEmpty()) {
+        item {
+            Text(
+                text = "هنوز عضو شاخصی ثبت نشده است. برای جلوگیری از نمایش داده‌های ساختگی، بخش عمومی تا زمان ثبت اعضای واقعی خالی نمایش داده می‌شود.",
+                style = MaterialTheme.typography.bodySmall,
+                color = DeepGold
+            )
+        }
+    } else {
+        items(members, key = { "adm_honor_${it.id}" }) { m ->
+            val sec = NotableMemberSector.fromKey(m.sector)
+            BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${m.fullName}${if (m.featured) " (تیتر اول)" else ""}",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = DarkBrown,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "${sec.titleFa} • ${m.titleOrRole} • ${if (m.published) "منتشرشده" else "پیش‌نویس"}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(onClick = { onEditMember(m) }) {
+                        Icon(Icons.Default.Edit, contentDescription = "ویرایش عضو شاخص", tint = DarkBrown)
+                    }
+                    IconButton(onClick = { onDeleteMember(m.id) }) {
+                        Icon(Icons.Default.Delete, contentDescription = "حذف عضو شاخص", tint = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun NotableMemberEditDialog(
+    initial: NotableMember?,
+    onDismiss: () -> Unit,
+    onUploadPhoto: (fileName: String, bytes: ByteArray, mimeType: String, onUploaded: (String) -> Unit) -> Unit,
+    onSave: (NotableMember) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var fullName by remember { mutableStateOf(initial?.fullName ?: "") }
+    var titleOrRole by remember { mutableStateOf(initial?.titleOrRole ?: "") }
+    var sector by remember { mutableStateOf(initial?.sector ?: NotableMemberSector.GOLDEN_ANGELS.key) }
+    var organizationOrGroup by remember { mutableStateOf(initial?.organizationOrGroup ?: "") }
+    var instrumentOrSpecialty by remember { mutableStateOf(initial?.instrumentOrSpecialty ?: "") }
+    var achievementQuote by remember { mutableStateOf(initial?.achievementQuote ?: "") }
+    var story by remember { mutableStateOf(initial?.story ?: "") }
+    var photoUrl by remember { mutableStateOf(initial?.photoUrl ?: "") }
+    var featured by remember { mutableStateOf(initial?.featured ?: false) }
+    var published by remember { mutableStateOf(initial?.published ?: true) }
+    var uploadNote by remember { mutableStateOf("") }
+
+    val photoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                val readResult = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val cr = context.contentResolver
+                        val mime = cr.getType(uri) ?: "image/jpeg"
+                        var name = "notable_member.jpg"
+                        cr.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                            if (c.moveToFirst()) {
+                                val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                                if (idx >= 0) name = c.getString(idx) ?: name
+                            }
+                        }
+                        val bytes = cr.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+                        Triple(name, bytes, mime)
+                    }
+                }
+                readResult.fold(
+                    onSuccess = { (name, bytes, mime) ->
+                        if (bytes.isEmpty()) {
+                            uploadNote = "خواندن فایل تصویر ناموفق بود."
+                        } else {
+                            uploadNote = "در حال بارگذاری تصویر..."
+                            onUploadPhoto(name, bytes, mime) { url ->
+                                photoUrl = url
+                                uploadNote = "تصویر با موفقیت بارگذاری و متصل شد."
+                            }
+                        }
+                    },
+                    onFailure = {
+                        uploadNote = "امکان خواندن تصویر انتخاب‌شده وجود ندارد."
+                    }
+                )
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = WarmWhite,
+        title = {
+            Text(
+                text = if (initial == null) "ثبت عضو شاخص در روزنامه افتخار" else "ویرایش مشخصات عضو شاخص",
+                color = DarkBrown,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = fullName,
+                    onValueChange = { fullName = it },
+                    label = { Text("نام و نام خانوادگی") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("notable_dialog_name_input")
+                )
+                OutlinedTextField(
+                    value = titleOrRole,
+                    onValueChange = { titleOrRole = it },
+                    label = { Text("عنوان افتخار یا نقش برجسته") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("notable_dialog_role_input")
+                )
+                Text("بخش مرتبط:", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    NotableMemberSector.entries.forEach { sec ->
+                        FilterChip(
+                            selected = sector == sec.key,
+                            onClick = { sector = sec.key },
+                            label = { Text(sec.titleFa, style = MaterialTheme.typography.labelSmall) },
+                            modifier = Modifier.testTag("notable_dialog_sector_${sec.key}")
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = organizationOrGroup,
+                    onValueChange = { organizationOrGroup = it },
+                    label = { Text("تشکل / کلوب / تالار مرتبط") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = instrumentOrSpecialty,
+                    onValueChange = { instrumentOrSpecialty = it },
+                    label = { Text("ساز یا تخصص هنری") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = achievementQuote,
+                    onValueChange = { achievementQuote = it },
+                    label = { Text("جمله افتخار / نقل‌قول تیتر") },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = story,
+                    onValueChange = { story = it },
+                    label = { Text("معرفی کامل، فعالیت‌ها و دستاوردها") },
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(
+                        onClick = {
+                            photoPicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        border = BorderStroke(1.dp, DeepGold),
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                    ) {
+                        Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = DeepGold)
+                        Spacer(Modifier.width(6.dp))
+                        Text("انتخاب تصویر عضو از گالری", color = DarkBrown)
+                    }
+                }
+                if (uploadNote.isNotBlank()) {
+                    Text(uploadNote, style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
+                }
+                OutlinedTextField(
+                    value = photoUrl,
+                    onValueChange = { photoUrl = it },
+                    label = { Text("یا نشانی مستقیم تصویر (HTTPS URL)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (photoUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = photoUrl,
+                        contentDescription = "پیش‌نمایش تصویر",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(120.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = featured, onCheckedChange = { featured = it })
+                    Text("نمایش به‌عنوان چهره ممتاز (تیتر اول شماره)")
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = published, onCheckedChange = { published = it })
+                    Text("انتشار عمومی در روزنامه اعضای شاخص")
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (fullName.isNotBlank() && titleOrRole.isNotBlank()) {
+                        onSave(
+                            NotableMember(
+                                id = initial?.id ?: "",
+                                fullName = fullName.trim(),
+                                titleOrRole = titleOrRole.trim(),
+                                sector = sector,
+                                organizationOrGroup = organizationOrGroup.trim(),
+                                instrumentOrSpecialty = instrumentOrSpecialty.trim(),
+                                achievementQuote = achievementQuote.trim(),
+                                story = story.trim(),
+                                photoUrl = photoUrl.trim(),
+                                editionTitle = initial?.editionTitle ?: "ویژه‌نامه افتخار MOK",
+                                featured = featured,
+                                published = published,
+                                sortOrder = initial?.sortOrder ?: 1L,
+                                createdAtText = initial?.createdAtText ?: ""
+                            )
+                        )
+                        onDismiss()
+                    }
+                },
+                enabled = fullName.isNotBlank() && titleOrRole.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
+                modifier = Modifier.testTag("notable_dialog_save_btn")
+            ) {
+                Text("ذخیره عضو شاخص")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("انصراف", color = DarkBrown)
+            }
+        }
+    )
+}
+

@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">MOK</string>
+    <string name="btmo_english_title">MOK PLATFORM</string>
+    <string name="btmo_persian_title">تشکل‌های موسیقی کرمانشاه</string>
+    <string name="btmo_subtitle">شبکه تشکل‌ها، گروه‌نوازی، اجراها، آموزش و برنامه‌های موسیقی کرمانشاه.</string>
+    <string name="btmo_landing_title">به تشکلهای موسیقی کرمانشاه خوش آمدید</string>
+    <string name="btmo_slogan">شبکه تشکل‌ها، گروه‌نوازی، اجراها و فعالیت‌های موسیقی کرمانشاه</string>
+    <string name="btmo_enter_app">ورود به جامعه موسیقی</string>
+    <string name="btmo_where_is_my_guide">راهنمای من کجاست؟</string>
+    <string name="btmo_contact_support">تماس با پشتیبانی</string>
+    <string name="btmo_welcome_title">به تشکلهای موسیقی کرمانشاه خوش آمدید</string>
+    <string name="btmo_welcome_body">به جامعه موسیقی کرمانشاه (MOK) خوش آمدید؛ می‌توانید آزادانه بخش‌ها را مشاهده کنید یا برای دسترسی به امکانات تخصصی وارد حساب کاربری خود شوید.</string>
+    <string name="btmo_welcome_cta">ورود به جامعه موسیقی</string>
+    <string name="btmo_welcome_skip">راهنمای طبقات (آسانسور)</string>
+    <string name="btmo_signin_title">درگاه ورود و عضویت MOK</string>
+    <string name="btmo_signin_subtitle">ورود کاربران و سفیران با شماره موبایل و رمز عبور و ورود مدیران از مسیر اختصاصی مدیریت انجام می‌شود.</string>
+    <string name="btmo_default_phone">+989183596901</string>
+    <string name="btmo_default_support_text">هرجا سؤال یا مشکلی داشتید، با ما تماس بگیرید.</string>
+    <string name="btmo_support_button">پشتیبانی و راهنمایی</string>
+    <string name="btmo_call_direct">تماس با پشتیبانی</string>
+    <string name="btmo_watch_aparat">مشاهده در آپارات</string>
+    <string name="btmo_open_browser">باز کردن در مرورگر اصلی</string>
+    <string name="btmo_kermanshah_tagline">پلتفرم مرکزی، پیونددهنده و هماهنگ‌کننده تشکل‌های موسیقی کرمانشاه</string>
+</resources>

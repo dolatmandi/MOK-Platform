@@ -1,0 +1,585 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Portal user account with server-enforced RBAC role and Angels status.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "role": { "type": "string", "enum": ["USER", "AMBASSADOR", "GUEST", "CONTENT_MANAGER", "EDITOR", "ADMIN", "OWNER", "MASTER"] },
+        "angelsStatus": { "type": "string", "enum": ["NONE", "PENDING", "APPROVED", "REJECTED"] },
+        "organizationId": { "type": "string" },
+        "position": { "type": "string", "enum": ["PUBLIC", "SPECIALIZED", "ATLAS", "ANGELS"] },
+        "permissions": { "type": "string" },
+        "sessionVersion": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "name", "phone", "role", "createdAt", "updatedAt"]
+    },
+    "Organization": {
+      "title": "Organization",
+      "description": "Independent Kermanshah music community organization coordinated by BTMO.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "shortTitle": { "type": "string" },
+        "categoryType": { "type": "string" },
+        "description": { "type": "string" },
+        "services": { "type": "string" },
+        "activities": { "type": "string" },
+        "contactInfo": { "type": "string" },
+        "membershipLink": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "sortOrder": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "shortTitle", "categoryType", "description", "services", "activities", "contactInfo", "membershipLink", "imageUrl", "sortOrder", "active", "createdAt", "updatedAt"]
+    },
+    "ElevatorFloor": {
+      "title": "ElevatorFloor",
+      "description": "Golden elevator floor directory item linked dynamically to an in-app route.",
+      "type": "object",
+      "properties": {
+        "floorNumber": { "type": "integer" },
+        "title": { "type": "string" },
+        "sectionName": { "type": "string" },
+        "intro": { "type": "string" },
+        "services": { "type": "string" },
+        "audience": { "type": "string" },
+        "routeKey": { "type": "string" },
+        "sortOrder": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["floorNumber", "title", "sectionName", "intro", "services", "audience", "routeKey", "sortOrder", "active", "createdAt", "updatedAt"]
+    },
+    "PositionConfig": {
+      "title": "PositionConfig",
+      "description": "Configuration and conditions for the 4 community positions (Public, Specialized, Atlas, Angels).",
+      "type": "object",
+      "properties": {
+        "positionKey": { "type": "string", "enum": ["PUBLIC", "SPECIALIZED", "ATLAS", "ANGELS"] },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "intro": { "type": "string" },
+        "conditions": { "type": "string" },
+        "services": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "sortOrder": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["positionKey", "title", "subtitle", "intro", "conditions", "services", "imageUrl", "sortOrder", "active", "createdAt", "updatedAt"]
+    },
+    "SocialLink": {
+      "title": "SocialLink",
+      "description": "Admin-managed social media link displayed in Follow Us section.",
+      "type": "object",
+      "properties": {
+        "platform": { "type": "string" },
+        "title": { "type": "string" },
+        "url": { "type": "string" },
+        "iconKey": { "type": "string" },
+        "sortOrder": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["platform", "title", "url", "iconKey", "sortOrder", "active", "createdAt", "updatedAt"]
+    },
+    "InstrumentHouse": {
+      "title": "InstrumentHouse",
+      "description": "Saraye Navazandegan instrument house (specialized by instrument).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "instrumentName": { "type": "string" },
+        "description": { "type": "string" },
+        "internalSpaceNote": { "type": "string" },
+        "coordinatorInfo": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "sortOrder": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "instrumentName", "description", "internalSpaceNote", "coordinatorInfo", "imageUrl", "sortOrder", "active", "createdAt", "updatedAt"]
+    },
+    "GenreClub": {
+      "title": "GenreClub",
+      "description": "Genre-based music club (traditional, pop, rock, classic, fusion, folk).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "genreName": { "type": "string" },
+        "description": { "type": "string" },
+        "internalSpaceNote": { "type": "string" },
+        "coordinatorInfo": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "sortOrder": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "genreName", "description", "internalSpaceNote", "coordinatorInfo", "imageUrl", "sortOrder", "active", "createdAt", "updatedAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Dynamic hierarchical menu and category node.",
+      "type": "object",
+      "properties": {
+        "parentId": { "type": "string" },
+        "sectionType": { "type": "string" },
+        "title": { "type": "string" },
+        "slug": { "type": "string" },
+        "description": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "sortOrder": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["parentId", "sectionType", "title", "slug", "description", "imageUrl", "sortOrder", "active", "createdAt", "updatedAt"]
+    },
+    "Page": {
+      "title": "Page",
+      "description": "CMS-managed page linked to a category or subsection.",
+      "type": "object",
+      "properties": {
+        "categoryId": { "type": "string" },
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "coverImage": { "type": "string" },
+        "status": { "type": "string", "enum": ["PUBLISHED", "DRAFT", "DISABLED"] },
+        "sortOrder": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["categoryId", "title", "content", "coverImage", "status", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "MediaItem": {
+      "title": "MediaItem",
+      "description": "Barg Rizan videos (Aparat embeds), galleries, and banners with Admin approval gate.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "mediaType": { "type": "string", "enum": ["APARAT", "VIDEO", "IMAGE", "BANNER"] },
+        "sourceUrl": { "type": "string" },
+        "embedUrl": { "type": "string" },
+        "thumbnailUrl": { "type": "string" },
+        "duration": { "type": "string" },
+        "categoryId": { "type": "string" },
+        "sourceSection": { "type": "string" },
+        "instrumentTag": { "type": "string" },
+        "genreTag": { "type": "string" },
+        "viewCount": { "type": "integer" },
+        "approved": { "type": "boolean" },
+        "featured": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "sortOrder": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "mediaType", "sourceUrl", "embedUrl", "thumbnailUrl", "duration", "categoryId", "approved", "featured", "active", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "ExternalLink": {
+      "title": "ExternalLink",
+      "description": "Dynamic external links, registration forms, surveys, and documents.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "url": { "type": "string" },
+        "linkType": { "type": "string" },
+        "description": { "type": "string" },
+        "categoryId": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "openMode": { "type": "string", "enum": ["IN_APP", "EXTERNAL"] },
+        "publishDate": { "type": "string" },
+        "expiresAt": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "url", "linkType", "description", "categoryId", "imageUrl", "openMode", "publishDate", "expiresAt", "active", "createdAt", "updatedAt"]
+    },
+    "MusicEvent": {
+      "title": "MusicEvent",
+      "description": "Music nights and public musical events with Participant/Spectator form hints.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "location": { "type": "string" },
+        "dateText": { "type": "string" },
+        "timeText": { "type": "string" },
+        "artistsSummary": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "registrationLink": { "type": "string" },
+        "videoLink": { "type": "string" },
+        "participantFormHint": { "type": "string" },
+        "spectatorFormHint": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "location", "dateText", "timeText", "artistsSummary", "imageUrl", "registrationLink", "videoLink", "status", "createdAt", "updatedAt"]
+    },
+    "Workshop": {
+      "title": "Workshop",
+      "description": "Free and paid workshop announcements and registration links.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "instructor": { "type": "string" },
+        "free": { "type": "boolean" },
+        "priceText": { "type": "string" },
+        "dateText": { "type": "string" },
+        "timeText": { "type": "string" },
+        "location": { "type": "string" },
+        "conditions": { "type": "string" },
+        "description": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "registrationLink": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "instructor", "free", "priceText", "dateText", "timeText", "location", "conditions", "description", "imageUrl", "registrationLink", "active", "createdAt", "updatedAt"]
+    },
+    "Artist": {
+      "title": "Artist",
+      "description": "Musician, singer, or artist profile.",
+      "type": "object",
+      "properties": {
+        "categoryId": { "type": "string" },
+        "name": { "type": "string" },
+        "instrument": { "type": "string" },
+        "biography": { "type": "string" },
+        "resume": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "aparatLink": { "type": "string" },
+        "socialLinks": { "type": "string" },
+        "contactInfo": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["categoryId", "name", "instrument", "biography", "resume", "imageUrl", "aparatLink", "socialLinks", "contactInfo", "active", "createdAt", "updatedAt"]
+    },
+    "Venue": {
+      "title": "Venue",
+      "description": "Performance venue: hall, club, or music society.",
+      "type": "object",
+      "properties": {
+        "venueType": { "type": "string", "enum": ["HALL", "CLUB", "SOCIETY"] },
+        "genreKey": { "type": "string" },
+        "name": { "type": "string" },
+        "activityType": { "type": "string" },
+        "address": { "type": "string" },
+        "phone": { "type": "string" },
+        "capacity": { "type": "string" },
+        "styles": { "type": "string" },
+        "upcomingPrograms": { "type": "string" },
+        "description": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "registrationLink": { "type": "string" },
+        "reservationLink": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["venueType", "genreKey", "name", "activityType", "address", "phone", "capacity", "styles", "upcomingPrograms", "description", "imageUrl", "registrationLink", "reservationLink", "active", "createdAt", "updatedAt"]
+    },
+    "Campaign": {
+      "title": "Campaign",
+      "description": "Music campaign categorized by RED, DARK, BLUE, GREEN and Oun Ba Man.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "colorCategory": { "type": "string", "enum": ["RED", "DARK", "BLUE", "GREEN"] },
+        "ounBaMan": { "type": "boolean" },
+        "summary": { "type": "string" },
+        "description": { "type": "string" },
+        "goals": { "type": "string" },
+        "conditions": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "startDate": { "type": "string" },
+        "endDate": { "type": "string" },
+        "registrationLink": { "type": "string" },
+        "participationLink": { "type": "string" },
+        "contactInfo": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "colorCategory", "ounBaMan", "summary", "description", "goals", "conditions", "imageUrl", "startDate", "endDate", "registrationLink", "participationLink", "contactInfo", "status", "createdAt", "updatedAt"]
+    },
+    "Store": {
+      "title": "Store",
+      "description": "Music store directory entry.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "logoUrl": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "address": { "type": "string" },
+        "phone": { "type": "string" },
+        "products": { "type": "string" },
+        "services": { "type": "string" },
+        "website": { "type": "string" },
+        "socialLinks": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "description", "logoUrl", "imageUrl", "address", "phone", "products", "services", "website", "socialLinks", "active", "createdAt", "updatedAt"]
+    },
+    "ContactSettings": {
+      "title": "ContactSettings",
+      "description": "Central BTMO platform contact settings editable by Owner/Admin.",
+      "type": "object",
+      "properties": {
+        "academyName": { "type": "string" },
+        "teacherName": { "type": "string" },
+        "primaryPhone": { "type": "string" },
+        "supportText": { "type": "string" },
+        "aboutText": { "type": "string" },
+        "workingHours": { "type": "string" },
+        "address": { "type": "string" },
+        "socialLinks": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["academyName", "teacherName", "primaryPhone", "supportText", "aboutText", "workingHours", "address", "socialLinks", "updatedAt"]
+    },
+    "UserRequest": {
+      "title": "UserRequest",
+      "description": "User-submitted contact, membership, Angels, Atlas, Skill Center, Event Participant/Spectator, or Ambassador referral inquiry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "phone": { "type": "string" },
+        "requestType": { "type": "string", "enum": ["CONTACT", "MEMBERSHIP", "TALENT_PLAN", "ARC_MUSIC", "ATLAS", "ANGELS", "SKILL_CENTER", "EVENT_PARTICIPANT", "EVENT_SPECTATOR", "AMBASSADOR_REFERRAL", "WORKSHOP", "GENERAL"] },
+        "targetTitle": { "type": "string" },
+        "description": { "type": "string" },
+        "organizationId": { "type": "string" },
+        "participantRole": { "type": "string" },
+        "instrument": { "type": "string" },
+        "ambassadorId": { "type": "string" },
+        "ambassadorName": { "type": "string" },
+        "status": { "type": "string", "enum": ["NEW", "REVIEWED", "APPROVED", "CLOSED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "phone", "requestType", "targetTitle", "description", "status", "createdAt", "updatedAt"]
+    },
+    "ChatRoom": {
+      "title": "ChatRoom",
+      "description": "Chatroom for Houses, Clubs, User Groups, and 1-on-1 DMs.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "roomType": { "type": "string", "enum": ["HOUSE", "CLUB", "GROUP", "DIRECT"] },
+        "scopeKey": { "type": "string" },
+        "memberIds": { "type": "array", "items": { "type": "string" } },
+        "createdBy": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "roomType", "scopeKey", "memberIds", "createdBy", "active", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Message in a community chatroom or DM.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderRole": { "type": "string" },
+        "messageType": { "type": "string", "enum": ["TEXT", "IMAGE", "AUDIO_LINK", "VIDEO_LINK", "WORK_SHARE"] },
+        "text": { "type": "string" },
+        "attachmentUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "senderId", "senderName", "senderRole", "messageType", "text", "attachmentUrl", "createdAt"]
+    },
+    "ChatReport": {
+      "title": "ChatReport",
+      "description": "Violation report submitted by a user for moderation.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string" },
+        "reporterName": { "type": "string" },
+        "roomId": { "type": "string" },
+        "messageId": { "type": "string" },
+        "reportedUserId": { "type": "string" },
+        "reportedUserName": { "type": "string" },
+        "reason": { "type": "string" },
+        "status": { "type": "string", "enum": ["NEW", "REVIEWED", "RESOLVED", "DISMISSED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "reporterName", "roomId", "messageId", "reportedUserId", "reportedUserName", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "UserRuleConsent": {
+      "title": "UserRuleConsent",
+      "description": "Records user acceptance of the 7 Kermanshah music community chat rules.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "rulesVersion": { "type": "integer" },
+        "accepted": { "type": "boolean" },
+        "acceptedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "rulesVersion", "accepted", "acceptedAt"]
+    },
+    "BlockedUser": {
+      "title": "BlockedUser",
+      "description": "User-level chat block relationship.",
+      "type": "object",
+      "properties": {
+        "blockerId": { "type": "string" },
+        "blockedUserId": { "type": "string" },
+        "blockedUserName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["blockerId", "blockedUserId", "blockedUserName", "createdAt"]
+    },
+    "GroupProductionRequest": {
+      "title": "GroupProductionRequest",
+      "description": "Group music production proposal coordinated under approved organization supervision.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "membersSummary": { "type": "string" },
+        "organizationId": { "type": "string" },
+        "organizationTitle": { "type": "string" },
+        "activityType": { "type": "string" },
+        "genre": { "type": "string" },
+        "neededInstruments": { "type": "string" },
+        "projectDetails": { "type": "string" },
+        "rehearsalVenue": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED", "COMPLETED"] },
+        "adminNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "membersSummary", "organizationId", "organizationTitle", "activityType", "genre", "neededInstruments", "projectDetails", "rehearsalVenue", "status", "adminNote", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "User accounts, roles, Angels status, and Ambassador assignments"
+    },
+    "/organizations/{orgId}": {
+      "schema": { "$ref": "#/entities/Organization" },
+      "description": "Independent Kermanshah music organizations"
+    },
+    "/floors/{floorId}": {
+      "schema": { "$ref": "#/entities/ElevatorFloor" },
+      "description": "Golden elevator floors mapped dynamically to routes"
+    },
+    "/positions_config/{posId}": {
+      "schema": { "$ref": "#/entities/PositionConfig" },
+      "description": "4 community positions (Public, Specialized, Atlas, Angels)"
+    },
+    "/social_links/{linkId}": {
+      "schema": { "$ref": "#/entities/SocialLink" },
+      "description": "Admin-managed Follow Us links"
+    },
+    "/houses/{houseId}": {
+      "schema": { "$ref": "#/entities/InstrumentHouse" },
+      "description": "Saraye Navazandegan instrument houses"
+    },
+    "/clubs/{clubId}": {
+      "schema": { "$ref": "#/entities/GenreClub" },
+      "description": "Music genre clubs"
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Hierarchical menu sections and subcategories"
+    },
+    "/pages/{pageId}": {
+      "schema": { "$ref": "#/entities/Page" },
+      "description": "Dynamic CMS pages"
+    },
+    "/media/{mediaId}": {
+      "schema": { "$ref": "#/entities/MediaItem" },
+      "description": "Barg Rizan videos and media assets"
+    },
+    "/external_links/{linkId}": {
+      "schema": { "$ref": "#/entities/ExternalLink" },
+      "description": "Managed external links, surveys, and forms"
+    },
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/MusicEvent" },
+      "description": "Music nights and events"
+    },
+    "/workshops/{workshopId}": {
+      "schema": { "$ref": "#/entities/Workshop" },
+      "description": "Free and paid workshops"
+    },
+    "/artists/{artistId}": {
+      "schema": { "$ref": "#/entities/Artist" },
+      "description": "Musician and artist profiles"
+    },
+    "/venues/{venueId}": {
+      "schema": { "$ref": "#/entities/Venue" },
+      "description": "Performance halls, clubs, and societies"
+    },
+    "/campaigns/{campaignId}": {
+      "schema": { "$ref": "#/entities/Campaign" },
+      "description": "Music campaigns and Oun Ba Man"
+    },
+    "/stores/{storeId}": {
+      "schema": { "$ref": "#/entities/Store" },
+      "description": "Music stores directory"
+    },
+    "/contact_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/ContactSettings" },
+      "description": "Central contact settings"
+    },
+    "/requests/{requestId}": {
+      "schema": { "$ref": "#/entities/UserRequest" },
+      "description": "User messages, membership requests, Angels/Atlas/Skill Center/Event/Ambassador forms"
+    },
+    "/chat_rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/ChatRoom" },
+      "description": "Community chatrooms and private DMs"
+    },
+    "/chat_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Messages posted inside chatrooms"
+    },
+    "/chat_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ChatReport" },
+      "description": "Violation reports for chat moderation"
+    },
+    "/user_rule_consents/{userId}": {
+      "schema": { "$ref": "#/entities/UserRuleConsent" },
+      "description": "Per-user 7-rule chat acceptance"
+    },
+    "/blocked_users/{blockId}": {
+      "schema": { "$ref": "#/entities/BlockedUser" },
+      "description": "Per-user blocked users in chat"
+    },
+    "/group_productions/{prodId}": {
+      "schema": { "$ref": "#/entities/GroupProductionRequest" },
+      "description": "Group production requests under organization supervision"
+    }
+  }
+}

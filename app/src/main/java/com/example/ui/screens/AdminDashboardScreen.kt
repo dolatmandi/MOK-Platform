@@ -1,0 +1,1085 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.model.AdminSecuritySession
+import com.example.data.model.Artist
+import com.example.data.model.BackendAdminAccount
+import com.example.data.model.Campaign
+import com.example.data.model.CategoryNode
+import com.example.data.model.CmsPage
+import com.example.data.model.ContactSettings
+import com.example.data.model.ElevatorFloor
+import com.example.data.model.EventCountdownTimer
+import com.example.data.model.ExternalLink
+import com.example.data.model.FreeThinkingChair
+import com.example.data.model.GenreClub
+import com.example.data.model.InstrumentHouse
+import com.example.data.model.MediaItem
+import com.example.data.model.MusicEvent
+import com.example.data.model.NewsCategory
+import com.example.data.model.NewsPost
+import com.example.data.model.NotableMember
+import com.example.data.model.OrganizationItem
+import com.example.data.model.PortalAuthSession
+import com.example.data.model.PositionConfig
+import com.example.data.model.ProductItem
+import com.example.data.model.SeedData
+import com.example.data.model.distinctByNormalizedId
+import com.example.data.model.SocialLinkItem
+import com.example.data.model.Store
+import com.example.data.model.SuggestionStatus
+import com.example.data.model.UserRequest
+import com.example.data.model.UserRequestStatus
+import com.example.data.model.UserRole
+import com.example.data.model.Venue
+import com.example.data.model.Workshop
+import com.example.ui.components.BetmoLuxuryGlassCard
+import com.example.ui.components.MetallicGoldBrush
+import com.example.ui.theme.CreamBg
+import com.example.ui.theme.DarkBrown
+import com.example.ui.theme.DeepGold
+import com.example.ui.theme.GoldAccent
+import com.example.ui.theme.GoldLight
+import com.example.ui.theme.LuxuryBlack
+import com.example.ui.theme.WarmWhite
+import com.example.ui.viewmodel.BetmoViewModel
+import com.example.util.CampaignPdfExporter
+import com.example.util.JalaliCalendar
+import com.example.util.UrlUtils
+
+@Composable
+fun AdminDashboardScreen(
+    portalSession: PortalAuthSession,
+    adminSession: AdminSecuritySession,
+    backendAdmins: List<BackendAdminAccount>,
+    categories: List<CategoryNode>,
+    pages: List<CmsPage>,
+    mediaItems: List<MediaItem>,
+    events: List<MusicEvent>,
+    workshops: List<Workshop>,
+    artists: List<Artist>,
+    venues: List<Venue>,
+    stores: List<Store>,
+    campaigns: List<Campaign>,
+    externalLinks: List<ExternalLink>,
+    requests: List<UserRequest>,
+    contactSettings: ContactSettings,
+    onSignOutAdmin: () -> Unit,
+    viewModel: BetmoViewModel
+) {
+    if (!portalSession.isAdminSession) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(CreamBg)
+                .padding(24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            BetmoLuxuryGlassCard(shape = RoundedCornerShape(20.dp)) {
+                Text(
+                    text = "دسترسی به پنل مدیریت فقط برای حساب‌های مدیریتی (Owner / Admin / Content Manager) مجاز است.",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = DarkBrown,
+                    modifier = Modifier.padding(20.dp)
+                )
+            }
+        }
+        return
+    }
+
+    if (portalSession.mustChangePassword || adminSession.mustChangePassword) {
+        ForceChangePasswordScreen(
+            username = portalSession.username,
+            isLoading = adminSession.isLoading,
+            errorMessage = adminSession.errorMessage,
+            onSubmitNewPassword = { newPass, confirmPass ->
+                viewModel.changeAdminPassword(newPass, confirmPass)
+            }
+        )
+        return
+    }
+
+    val organizations by viewModel.organizations.collectAsStateWithLifecycle()
+    val floors by viewModel.floors.collectAsStateWithLifecycle()
+    val positionsConfig by viewModel.positionsConfig.collectAsStateWithLifecycle()
+    val socialLinks by viewModel.socialLinks.collectAsStateWithLifecycle()
+    val houses by viewModel.houses.collectAsStateWithLifecycle()
+    val clubs by viewModel.clubs.collectAsStateWithLifecycle()
+    val chatReports by viewModel.chatReports.collectAsStateWithLifecycle()
+    val groupProductions by viewModel.groupProductions.collectAsStateWithLifecycle()
+    val managedUsers by viewModel.managedUsers.collectAsStateWithLifecycle()
+    val orgMemberships by viewModel.orgMemberships.collectAsStateWithLifecycle()
+    val products by viewModel.products.collectAsStateWithLifecycle()
+    val ounBaManConfig by viewModel.ounBaManConfig.collectAsStateWithLifecycle()
+    val registrationFormConfig by viewModel.registrationFormConfig.collectAsStateWithLifecycle()
+    val supportTickets by viewModel.supportTickets.collectAsStateWithLifecycle()
+    val ticketMessages by viewModel.ticketMessages.collectAsStateWithLifecycle()
+    val notifications by viewModel.notifications.collectAsStateWithLifecycle()
+    val newsPosts by viewModel.newsPosts.collectAsStateWithLifecycle()
+    val internalBanners by viewModel.internalBanners.collectAsStateWithLifecycle()
+    val bargRizanEntries by viewModel.bargRizanEntries.collectAsStateWithLifecycle()
+    val notableMembers by viewModel.notableMembers.collectAsStateWithLifecycle()
+    val suggestions by viewModel.suggestions.collectAsStateWithLifecycle()
+    val eventTimers by viewModel.eventTimers.collectAsStateWithLifecycle()
+    val eventCategories by viewModel.eventCategories.collectAsStateWithLifecycle()
+    val homeEventsDisplayConfig by viewModel.homeEventsDisplayConfig.collectAsStateWithLifecycle()
+    val freeThinkingChairs by viewModel.freeThinkingChairs.collectAsStateWithLifecycle()
+    val chairRegistrations by viewModel.chairRegistrations.collectAsStateWithLifecycle()
+    val adminAuditLogs by viewModel.adminAuditLogs.collectAsStateWithLifecycle()
+    val adminStats by viewModel.adminStats.collectAsStateWithLifecycle()
+
+    val context = LocalContext.current
+    val isOwner = portalSession.role == UserRole.OWNER
+    val isOwnerOrAdmin = isOwner || portalSession.role == UserRole.ADMIN
+    val scopedOrgId = if (portalSession.role.isOrgManager) portalSession.managedOrganizationId else ""
+    val scopedOrganizations = if (scopedOrgId.isNotBlank()) organizations.filter { it.id == scopedOrgId } else organizations
+    val scopedOrgMemberships = if (scopedOrgId.isNotBlank()) orgMemberships.filter { it.organizationId == scopedOrgId } else orgMemberships
+    val scopedGroupProductions = if (scopedOrgId.isNotBlank()) groupProductions.filter { it.organizationId == scopedOrgId } else groupProductions
+    val scopedRequests = if (scopedOrgId.isNotBlank()) requests.filter { it.organizationId == scopedOrgId || it.organizationId.isBlank() } else requests
+    val scopedChairs = if (scopedOrgId.isNotBlank()) freeThinkingChairs.filter { it.organizationId == scopedOrgId || it.organizationId.isBlank() } else freeThinkingChairs
+    val scopedChairIds = scopedChairs.map { it.id }.toSet()
+    val scopedChairRegistrations = if (scopedOrgId.isNotBlank()) {
+        chairRegistrations.filter { it.chairId.isBlank() || it.chairId in scopedChairIds }
+    } else {
+        chairRegistrations
+    }
+
+    fun hasPerm(perm: String): Boolean = portalSession.hasPermission(perm)
+
+    val visibleTabs = buildList {
+        if (isOwnerOrAdmin) {
+            add("ADMIN_OVERVIEW" to "نمای کلی")
+        }
+        if (hasPerm("PAGES")) {
+            add("BTMO_STRUCTURE" to "تشکل‌ها، طبقات و لینک‌ها")
+            add("EXPANSION_CMS" to "پویش اون با من، بنرها و ثبت‌نام")
+            add("PAGES" to "صفحات")
+            add("MENUS" to "منوها")
+        }
+        if (hasPerm("ARTISTS")) {
+            add("HOUSES_USERS" to "خانه‌ها، کلوب‌ها و اعضا")
+            add("ARTISTS" to "هنرمندان")
+        }
+        if (hasPerm("PAGES") || hasPerm("ARTISTS")) {
+            add("HONOR_ROLL" to "اعضای شاخص")
+        }
+        if (hasPerm("TIMERS")) add("TIMERS" to "تایمر رویدادها")
+        if (hasPerm("CHAIRS")) add("CHAIRS" to "کرسی‌های آزاداندیشی")
+        if (hasPerm("MEDIA")) add("MEDIA" to "برگریزان و رسانه")
+        if (hasPerm("MEDIA") || hasPerm("PAGES")) add("NEWS" to "اخبار و اطلاعیه‌ها")
+        if (hasPerm("VENUES") || hasPerm("MEDIA")) add("PRODUCTS" to "محصولات و برگریزان")
+        if (hasPerm("EVENTS") || hasPerm("EVENTS_VIEW") || hasPerm("EVENTS_CREATE") || hasPerm("EVENTS_EDIT") || hasPerm("EVENTS_PUBLISH") || hasPerm("EVENTS_POSTERS") || hasPerm("EVENTS_DELETE")) {
+            add("EVENTS" to "رویدادها و شمارش معکوس")
+        }
+        if (hasPerm("VENUES")) add("VENUES" to "مکان‌ها و فروشگاه")
+        if (hasPerm("CAMPAIGNS")) add("CAMPAIGNS" to "پویش‌ها و لینک‌ها")
+        if (hasPerm("REQUESTS")) {
+            add("SUGGESTIONS" to "پیشنهادات (${suggestions.count { it.status == SuggestionStatus.PENDING.key }})")
+            add("SUPPORT_NOTIFS" to "تیکت‌ها و اعلان‌ها")
+            add("MODERATION" to "گزارش‌ها و تولید گروهی")
+            add("REQUESTS" to "درخواست‌ها (${scopedRequests.count { it.status == "NEW" }})")
+        }
+        if (isOwnerOrAdmin) {
+            add("CONTACT" to "تنظیمات تماس")
+        }
+        if (isOwnerOrAdmin || hasPerm("USERS")) {
+            add("SECURITY_USERS" to "امنیت و مدیران")
+        }
+    }
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var eventsSubView by remember { mutableStateOf(AdminEventsSubView.ALL_EVENTS) }
+    var eventsSearchQuery by remember { mutableStateOf("") }
+    var eventsCategoryFilter by remember { mutableStateOf("ALL") }
+    var eventsTimeFilter by remember { mutableStateOf("ALL") }
+    var eventsStatusFilter by remember { mutableStateOf("ALL") }
+    var showAddAdminDialog by remember { mutableStateOf(false) }
+    var editingAdminAccount by remember { mutableStateOf<BackendAdminAccount?>(null) }
+
+    var editingTimer by remember { mutableStateOf<EventCountdownTimer?>(null) }
+    var showTimerDialog by remember { mutableStateOf(false) }
+    var editingChair by remember { mutableStateOf<FreeThinkingChair?>(null) }
+    var showChairDialog by remember { mutableStateOf(false) }
+
+    var editingPage by remember { mutableStateOf<CmsPage?>(null) }
+    var showPageDialog by remember { mutableStateOf(false) }
+    var editingCategory by remember { mutableStateOf<CategoryNode?>(null) }
+    var showCategoryDialog by remember { mutableStateOf(false) }
+    var editingMedia by remember { mutableStateOf<MediaItem?>(null) }
+    var showMediaDialog by remember { mutableStateOf(false) }
+    var editingProduct by remember { mutableStateOf<ProductItem?>(null) }
+    var showProductDialog by remember { mutableStateOf(false) }
+    var editingEvent by remember { mutableStateOf<MusicEvent?>(null) }
+    var showEventDialog by remember { mutableStateOf(false) }
+    var editingWorkshop by remember { mutableStateOf<Workshop?>(null) }
+    var showWorkshopDialog by remember { mutableStateOf(false) }
+    var editingArtist by remember { mutableStateOf<Artist?>(null) }
+    var showArtistDialog by remember { mutableStateOf(false) }
+    var editingVenue by remember { mutableStateOf<Venue?>(null) }
+    var showVenueDialog by remember { mutableStateOf(false) }
+    var editingStore by remember { mutableStateOf<Store?>(null) }
+    var showStoreDialog by remember { mutableStateOf(false) }
+    var editingCampaign by remember { mutableStateOf<Campaign?>(null) }
+    var showCampaignDialog by remember { mutableStateOf(false) }
+    var editingLink by remember { mutableStateOf<ExternalLink?>(null) }
+    var showLinkDialog by remember { mutableStateOf(false) }
+
+    var editingOrg by remember { mutableStateOf<OrganizationItem?>(null) }
+    var showOrgDialog by remember { mutableStateOf(false) }
+    var editingFloor by remember { mutableStateOf<ElevatorFloor?>(null) }
+    var showFloorDialog by remember { mutableStateOf(false) }
+    var editingPos by remember { mutableStateOf<PositionConfig?>(null) }
+    var editingSocial by remember { mutableStateOf<SocialLinkItem?>(null) }
+    var showSocialDialog by remember { mutableStateOf(false) }
+    var editingHouse by remember { mutableStateOf<InstrumentHouse?>(null) }
+    var editingClub by remember { mutableStateOf<GenreClub?>(null) }
+    var houseClubDialogMode by remember { mutableStateOf<String?>(null) }
+    var editingNews by remember { mutableStateOf<NewsPost?>(null) }
+    var showNewsDialog by remember { mutableStateOf(false) }
+    var editingNotableMember by remember { mutableStateOf<NotableMember?>(null) }
+    var showNotableMemberDialog by remember { mutableStateOf(false) }
+    var selectedRequestStatusFilter by remember { mutableStateOf("ALL") }
+    var reviewingRequest by remember { mutableStateOf<UserRequest?>(null) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(CreamBg)
+    ) {
+        Surface(
+            color = LuxuryBlack,
+            border = BorderStroke(1.dp, MetallicGoldBrush),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "پنل مدیریت MOK",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = GoldLight,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "${portalSession.username} • ${portalSession.role.persianLabel}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = WarmWhite.copy(alpha = 0.88f)
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (isOwner) {
+                            IconButton(onClick = { viewModel.seedStructureNow() }) {
+                                Icon(Icons.Default.Sync, contentDescription = "همگام‌سازی منوها", tint = GoldLight)
+                            }
+                        }
+                        IconButton(onClick = {
+                            UrlUtils.shareContent(context, "پشتیبان داده‌های MOK", viewModel.exportBackupJson())
+                        }) {
+                            Icon(Icons.Default.Backup, contentDescription = "خروجی پشتیبان JSON", tint = WarmWhite)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (visibleTabs.isEmpty()) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(24.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("هیچ دسترسی مدیریتی فعالی برای حساب شما تعریف نشده است.", color = DarkBrown)
+            }
+            return
+        }
+
+        val safeTabIndex = selectedTab.coerceIn(0, visibleTabs.lastIndex)
+        ScrollableTabRow(
+            selectedTabIndex = safeTabIndex,
+            containerColor = WarmWhite,
+            contentColor = DarkBrown,
+            edgePadding = 10.dp
+        ) {
+            visibleTabs.forEachIndexed { idx, (_, label) ->
+                Tab(
+                    selected = safeTabIndex == idx,
+                    onClick = { selectedTab = idx },
+                    text = {
+                        Text(
+                            text = label,
+                            color = if (safeTabIndex == idx) DeepGold else DarkBrown,
+                            fontWeight = if (safeTabIndex == idx) FontWeight.Bold else FontWeight.Normal
+                        )
+                    },
+                    modifier = Modifier.testTag("admin_tab_$idx")
+                )
+            }
+        }
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            when (visibleTabs[safeTabIndex].first) {
+                "ADMIN_OVERVIEW" -> adminOverviewSection(
+                    stats = adminStats,
+                    onJumpToTabKey = { key ->
+                        val idx = visibleTabs.indexOfFirst { it.first == key }
+                        if (idx >= 0) selectedTab = idx
+                    },
+                    onRefreshStats = { viewModel.refreshAdminStats() }
+                )
+                "PRODUCTS" -> adminProductsSection(
+                    products = products,
+                    onAddProduct = { editingProduct = null; showProductDialog = true },
+                    onEditProduct = { editingProduct = it; showProductDialog = true },
+                    onDeleteProduct = { viewModel.deleteProduct(it) }
+                )
+                "EXPANSION_CMS" -> adminExpansionCmsSection(
+                    ounBaManConfig = ounBaManConfig,
+                    regFormConfig = registrationFormConfig,
+                    onSaveOunBaMan = { viewModel.saveOunBaManConfig(it) },
+                    onSaveRegForm = { viewModel.saveRegistrationFormConfig(it) },
+                    onSaveSubPageContent = { viewModel.savePage(it) },
+                    internalBanners = internalBanners,
+                    onSaveInternalBanner = { viewModel.saveInternalBanner(it) },
+                    onDeleteInternalBanner = { viewModel.deleteInternalBanner(it) }
+                )
+                "SUPPORT_NOTIFS" -> adminSupportAndNotifsSection(
+                    tickets = supportTickets,
+                    ticketMessages = ticketMessages,
+                    notifications = notifications,
+                    onReplyTicket = { tid, body -> viewModel.replySupportTicket(tid, body) },
+                    onUpdateTicketStatus = { tid, st -> viewModel.updateSupportTicketStatus(tid, st) },
+                    onSendNotification = { title, body, category, routeKey ->
+                        viewModel.sendNotification(title, body, category, routeKey)
+                    }
+                )
+                "BTMO_STRUCTURE" -> adminOrganizationsFloorsPositionsSocialSection(
+                    organizations = scopedOrganizations,
+                    floors = floors,
+                    positions = positionsConfig,
+                    socialLinks = socialLinks,
+                    onAddOrg = { editingOrg = null; showOrgDialog = true },
+                    onEditOrg = { editingOrg = it; showOrgDialog = true },
+                    onDeleteOrg = { viewModel.deleteOrganization(it) },
+                    onAddFloor = { editingFloor = null; showFloorDialog = true },
+                    onEditFloor = { editingFloor = it; showFloorDialog = true },
+                    onEditPosition = { editingPos = it },
+                    onAddSocial = { editingSocial = null; showSocialDialog = true },
+                    onEditSocial = { editingSocial = it; showSocialDialog = true },
+                    onDeleteSocial = { viewModel.deleteSocialLink(it) }
+                )
+                "HOUSES_USERS" -> adminHousesClubsAndUsersSection(
+                    houses = houses,
+                    clubs = clubs,
+                    managedUsers = managedUsers,
+                    onAddHouse = { editingHouse = null; houseClubDialogMode = "HOUSE" },
+                    onEditHouse = { editingHouse = it; houseClubDialogMode = "HOUSE" },
+                    onAddClub = { editingClub = null; houseClubDialogMode = "CLUB" },
+                    onEditClub = { editingClub = it; houseClubDialogMode = "CLUB" },
+                    onSetUserRole = { uid, role -> viewModel.updateUserRoleAndAngels(uid, newRole = role) },
+                    onSetAngelsStatus = { uid, st -> viewModel.updateUserRoleAndAngels(uid, newAngelsStatus = st) },
+                    onSetAngelsColorGroup = { uid, st, cg ->
+                        viewModel.updateUserRoleAndAngels(uid, newAngelsStatus = st, newColorGroup = cg)
+                    }
+                )
+                "MODERATION" -> adminModerationAndProductionsSection(
+                    chatReports = chatReports,
+                    groupProductions = scopedGroupProductions,
+                    onUpdateReportStatus = { rid, st -> viewModel.updateChatReportStatus(rid, st) },
+                    onUpdateProductionStatus = { pid, st, note -> viewModel.updateGroupProductionStatus(pid, st, note) }
+                )
+                "TIMERS" -> adminTimersSection(
+                    timers = eventTimers,
+                    onAddTimer = { editingTimer = null; showTimerDialog = true },
+                    onEditTimer = { editingTimer = it; showTimerDialog = true },
+                    onDeleteTimer = { viewModel.deleteEventTimer(it) }
+                )
+                "CHAIRS" -> adminChairsSection(
+                    chairs = scopedChairs,
+                    registrations = scopedChairRegistrations,
+                    onAddChair = { editingChair = null; showChairDialog = true },
+                    onEditChair = { editingChair = it; showChairDialog = true },
+                    onDeleteChair = { viewModel.deleteFreeThinkingChair(it) },
+                    onUpdateRegistrationStatus = { regId, st -> viewModel.updateChairRegistrationStatus(regId, st) }
+                )
+                "PAGES" -> {
+                    item { AdminAddButton("افزودن صفحه جدید") { editingPage = null; showPageDialog = true } }
+                    itemsIndexed(
+                        items = pages.distinctByNormalizedId { it.id },
+                        key = { idx, page -> "admin_page_${page.id.trim().ifBlank { idx.toString() }}" }
+                    ) { _, page ->
+                        AdminItemRow(page.title, "بخش: ${page.categoryId} | وضعیت: ${page.status}", { editingPage = page; showPageDialog = true }) { viewModel.deletePage(page.id) }
+                    }
+                }
+                "MENUS" -> {
+                    item { AdminAddButton("افزودن دسته یا زیرمجموعه منو") { editingCategory = null; showCategoryDialog = true } }
+                    itemsIndexed(
+                        items = categories.distinctByNormalizedId { it.id },
+                        key = { idx, cat -> "admin_cat_${cat.id.trim().ifBlank { idx.toString() }}" }
+                    ) { _, cat ->
+                        AdminItemRow("${cat.title} (${if (cat.active) "فعال" else "مخفی"})", "نوع: ${cat.sectionType} | ترتیب: ${cat.sortOrder}", { editingCategory = cat; showCategoryDialog = true }) { viewModel.deleteCategory(cat.id) }
+                    }
+                }
+                "MEDIA" -> {
+                    adminBargRizanMonthlySection(
+                        entries = bargRizanEntries,
+                        onApproveAndReplaceWinner = { chId, repId ->
+                            viewModel.approveAndReplaceBargRizanWinner(chId, repId)
+                        }
+                    )
+                    item { AdminAddButton("افزودن اثر / رسانه (ویدئو، صوت، تصویر)") { editingMedia = null; showMediaDialog = true } }
+                    itemsIndexed(
+                        items = mediaItems.distinctByNormalizedId { it.id },
+                        key = { idx, media -> "admin_media_${media.id.trim().ifBlank { idx.toString() }}" }
+                    ) { _, media ->
+                        AdminItemRow(
+                            title = "${media.title} (${if (media.approved) "تأییدشده" else "در انتظار تأیید"})",
+                            subtitle = "${if (media.featured) "منتخب • " else ""}${media.mediaType} • ${media.sourceSection} | ${media.sourceUrl}",
+                            onEdit = { editingMedia = media; showMediaDialog = true },
+                            onDelete = { viewModel.deleteMedia(media.id) }
+                        )
+                    }
+                }
+                "NEWS" -> {
+                    item { AdminAddButton("افزودن خبر / اطلاعیه جدید") { editingNews = null; showNewsDialog = true } }
+                    itemsIndexed(
+                        items = newsPosts.distinctByNormalizedId { it.id },
+                        key = { idx, post -> "admin_news_${post.id.trim().ifBlank { idx.toString() }}" }
+                    ) { _, post ->
+                        val catTitle = NewsCategory.fromKey(post.category).titleFa
+                        AdminItemRow(
+                            title = "${post.title}${if (post.pinned) " (برگزیده)" else ""}",
+                            subtitle = "$catTitle • ${post.publisherName} • ${if (post.published) "منتشرشده" else "پیش‌نویس"}",
+                            onEdit = { editingNews = post; showNewsDialog = true },
+                            onDelete = { viewModel.deleteNewsPost(post.id) }
+                        )
+                    }
+                }
+                "EVENTS" -> adminEventsModuleSection(
+                    portalSession = portalSession,
+                    activeSubView = eventsSubView,
+                    onSelectSubView = { eventsSubView = it },
+                    events = events,
+                    workshops = workshops,
+                    timers = eventTimers,
+                    eventCategories = eventCategories,
+                    organizations = scopedOrganizations,
+                    homeConfig = homeEventsDisplayConfig,
+                    auditLogs = adminAuditLogs,
+                    searchQuery = eventsSearchQuery,
+                    onSearchQueryChange = { eventsSearchQuery = it },
+                    selectedCategoryFilter = eventsCategoryFilter,
+                    onCategoryFilterChange = { eventsCategoryFilter = it },
+                    selectedTimeFilter = eventsTimeFilter,
+                    onTimeFilterChange = { eventsTimeFilter = it },
+                    selectedStatusFilter = eventsStatusFilter,
+                    onStatusFilterChange = { eventsStatusFilter = it },
+                    onOpenCreateEvent = { editingEvent = null; showEventDialog = true },
+                    onEditEvent = { editingEvent = it; showEventDialog = true },
+                    onCloneEvent = { viewModel.cloneEvent(it) },
+                    onUpdateEventStatus = { eid, st -> viewModel.updateEventStatus(eid, st) },
+                    onReorderEvents = { ordered -> viewModel.reorderEvents(ordered) },
+                    onDeleteEvent = { viewModel.deleteEvent(it) },
+                    onOpenCreateWorkshop = { editingWorkshop = null; showWorkshopDialog = true },
+                    onEditWorkshop = { editingWorkshop = it; showWorkshopDialog = true },
+                    onDeleteWorkshop = { viewModel.deleteWorkshop(it) },
+                    onOpenCreateTimer = { editingTimer = null; showTimerDialog = true },
+                    onEditTimer = { editingTimer = it; showTimerDialog = true },
+                    onSaveTimer = { viewModel.saveEventTimer(it) },
+                    onDeleteTimer = { viewModel.deleteEventTimer(it) },
+                    onUpdateEventPoster = { eid, url -> viewModel.updateEventPoster(eid, url) },
+                    onUploadEventPosterBytes = { eid, fname, bytes, mime, fallback, cb ->
+                        viewModel.uploadEventPosterBytes(eid, fname, bytes, mime, fallback, cb)
+                    },
+                    onSaveEvent = { viewModel.saveEvent(it) },
+                    onSaveHomeConfig = { viewModel.saveHomeEventsDisplayConfig(it) },
+                    onSaveCategory = { viewModel.saveEventCategory(it) },
+                    onToggleCategoryActive = { cid, act -> viewModel.toggleEventCategoryActive(cid, act) },
+                    onRefreshAuditLogs = { viewModel.refreshAdminAuditLogs() }
+                )
+                "ARTISTS" -> {
+                    item { AdminAddButton("افزودن هنرمند / نوازنده") { editingArtist = null; showArtistDialog = true } }
+                    itemsIndexed(
+                        items = artists.distinctByNormalizedId { it.id },
+                        key = { idx, artist -> "admin_artist_${artist.id.trim().ifBlank { idx.toString() }}" }
+                    ) { _, artist ->
+                        AdminItemRow(artist.name, "${artist.instrument} | ${if (artist.active) "فعال" else "غیرفعال"}", { editingArtist = artist; showArtistDialog = true }) { viewModel.deleteArtist(artist.id) }
+                    }
+                }
+                "VENUES" -> {
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Button(onClick = { editingVenue = null; showVenueDialog = true }, colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite), modifier = Modifier.weight(1f).height(48.dp)) { Text("مکان اجرا") }
+                            Button(onClick = { editingStore = null; showStoreDialog = true }, colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite), modifier = Modifier.weight(1f).height(48.dp)) { Text("فروشگاه") }
+                        }
+                    }
+                    itemsIndexed(
+                        items = venues.distinctByNormalizedId { it.id },
+                        key = { idx, v -> "admin_venue_${v.id.trim().ifBlank { idx.toString() }}" }
+                    ) { _, v -> AdminItemRow("${v.venueType}: ${v.name}", "${v.genreKey} | ${v.address}", { editingVenue = v; showVenueDialog = true }) { viewModel.deleteVenue(v.id) } }
+                    itemsIndexed(
+                        items = stores.distinctByNormalizedId { it.id },
+                        key = { idx, s -> "admin_store_${s.id.trim().ifBlank { idx.toString() }}" }
+                    ) { _, s -> AdminItemRow("فروشگاه: ${s.name}", s.phone.ifBlank { s.address }, { editingStore = s; showStoreDialog = true }) { viewModel.deleteStore(s.id) } }
+                }
+                "CAMPAIGNS" -> {
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Button(onClick = { editingCampaign = null; showCampaignDialog = true }, colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite), modifier = Modifier.weight(1f).height(48.dp)) { Text("پویش جدید") }
+                            Button(onClick = { editingLink = null; showLinkDialog = true }, colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite), modifier = Modifier.weight(1f).height(48.dp)) { Text("لینک / نظرسنجی") }
+                        }
+                    }
+                    itemsIndexed(
+                        items = campaigns.distinctByNormalizedId { it.id },
+                        key = { idx, camp -> "admin_camp_${camp.id.trim().ifBlank { idx.toString() }}" }
+                    ) { _, camp ->
+                        val pdfContext = LocalContext.current
+                        var pendingSavePdfCampaign by remember { mutableStateOf<Campaign?>(null) }
+                        var pdfFeedback by remember { mutableStateOf("") }
+                        val createPdfLauncher = rememberLauncherForActivityResult(
+                            contract = ActivityResultContracts.CreateDocument("application/pdf")
+                        ) { targetUri ->
+                            val targetCamp = pendingSavePdfCampaign
+                            if (targetUri != null && targetCamp != null) {
+                                CampaignPdfExporter.writeCampaignPdfToUri(pdfContext, targetUri, targetCamp).fold(
+                                    onSuccess = { pdfFeedback = "فایل PDF پویش «${targetCamp.title}» ذخیره شد." },
+                                    onFailure = { pdfFeedback = it.localizedMessage ?: "خطا در ذخیره فایل PDF" }
+                                )
+                            }
+                            pendingSavePdfCampaign = null
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            AdminItemRow(
+                                title = "پویش ${camp.colorCategory}: ${camp.title}",
+                                subtitle = "${if (camp.ounBaMan) "اون با من • " else ""}${camp.status} • ${camp.requirements.size} نیازمندی",
+                                onEdit = { editingCampaign = camp; showCampaignDialog = true },
+                                onDelete = { viewModel.deleteCampaign(camp.id) }
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        CampaignPdfExporter.exportToCacheAndShareIntent(pdfContext, camp).fold(
+                                            onSuccess = { shareIntent ->
+                                                runCatching { pdfContext.startActivity(shareIntent) }
+                                                    .onFailure { pdfFeedback = "برنامه‌ای برای باز کردن PDF یافت نشد." }
+                                            },
+                                            onFailure = { pdfFeedback = it.localizedMessage ?: "خطا در ساخت PDF" }
+                                        )
+                                    },
+                                    border = BorderStroke(1.dp, DeepGold),
+                                    modifier = Modifier.weight(1f).height(44.dp).testTag("admin_campaign_pdf_${camp.id}")
+                                ) {
+                                    Icon(Icons.Default.PictureAsPdf, contentDescription = null, tint = DarkBrown)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("خروجی PDF", color = DarkBrown, fontWeight = FontWeight.Bold)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        pendingSavePdfCampaign = camp
+                                        val safeName = camp.id.ifBlank { "campaign" }
+                                        createPdfLauncher.launch("mok_$safeName.pdf")
+                                    },
+                                    border = BorderStroke(1.dp, DarkBrown.copy(alpha = 0.5f)),
+                                    modifier = Modifier.weight(1f).height(44.dp).testTag("admin_campaign_save_pdf_${camp.id}")
+                                ) {
+                                    Icon(Icons.Default.Download, contentDescription = null, tint = DarkBrown)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("ذخیره PDF", color = DarkBrown)
+                                }
+                            }
+                            if (pdfFeedback.isNotBlank()) {
+                                Text(pdfFeedback, style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                            }
+                        }
+                    }
+                    itemsIndexed(
+                        items = externalLinks.distinctByNormalizedId { it.id },
+                        key = { idx, link -> "admin_link_${link.id.trim().ifBlank { idx.toString() }}" }
+                    ) { _, link -> AdminItemRow("لینک (${link.linkType}): ${link.title}", link.url, { editingLink = link; showLinkDialog = true }) { viewModel.deleteExternalLink(link.id) } }
+                }
+                "HONOR_ROLL" -> adminNotableMembersSection(
+                    members = notableMembers,
+                    onAddMember = { editingNotableMember = null; showNotableMemberDialog = true },
+                    onEditMember = { editingNotableMember = it; showNotableMemberDialog = true },
+                    onDeleteMember = { viewModel.deleteNotableMember(it) }
+                )
+                "SUGGESTIONS" -> adminSuggestionsSection(
+                    suggestions = suggestions,
+                    onUpdateSuggestion = { sid, status, reply, featured ->
+                        viewModel.updateSuggestionStatus(sid, status, reply, featured)
+                    }
+                )
+                "REQUESTS" -> {
+                    item {
+                        Text(
+                            text = "درخواست‌های عضویت در تشکل‌ها (${scopedOrgMemberships.count { it.status == "PENDING" }} در انتظار تأیید)",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = DarkBrown,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    if (scopedOrgMemberships.isEmpty()) {
+                        item { Text("درخواست عضویتی در تشکل‌ها ثبت نشده است.", style = MaterialTheme.typography.bodySmall) }
+                    } else {
+                        items(scopedOrgMemberships, key = { "orgmem_${it.id}" }) { mem ->
+                            val orgName = organizations.firstOrNull { it.id == mem.organizationId }?.name ?: mem.organizationId
+                            BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
+                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("$orgName • ${mem.trackKey}", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = "شناسه کاربر: ${mem.userId}${if (mem.subUnit.isNotBlank()) " • زیرمجموعه: ${mem.subUnit}" else ""} • وضعیت: ${mem.status}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = DeepGold
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        listOf("PENDING", "APPROVED", "REJECTED").forEach { st ->
+                                            FilterChip(
+                                                selected = mem.status == st,
+                                                onClick = { viewModel.updateOrgMembershipStatus(mem.id, st) },
+                                                label = { Text(st, style = MaterialTheme.typography.labelSmall) },
+                                                modifier = Modifier.testTag("admin_org_mem_${mem.id}_$st")
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    item {
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = GoldAccent.copy(alpha = 0.4f))
+                        Text("پیام‌ها و درخواست‌های عمومی / طرح‌ها", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(6.dp))
+                        UserRequestStatus.filterStatuses.chunked(4).forEach { filterRow ->
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)
+                            ) {
+                                filterRow.forEach { (code, labelFa) ->
+                                    FilterChip(
+                                        selected = selectedRequestStatusFilter == code,
+                                        onClick = { selectedRequestStatusFilter = code },
+                                        label = { Text(labelFa, style = MaterialTheme.typography.labelSmall) },
+                                        modifier = Modifier.testTag("admin_req_filter_$code")
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    val filteredRequests = scopedRequests
+                        .distinctByNormalizedId { it.id }
+                        .filter { req ->
+                            selectedRequestStatusFilter == "ALL" ||
+                                req.status.equals(selectedRequestStatusFilter, ignoreCase = true)
+                        }
+                    if (filteredRequests.isEmpty()) {
+                        item {
+                            Text(
+                                text = if (scopedRequests.isEmpty()) "هنوز پیام یا درخواستی ثبت نشده است."
+                                else "درخواستی با وضعیت انتخاب‌شده یافت نشد.",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                    } else {
+                        itemsIndexed(
+                            items = filteredRequests,
+                            key = { idx, req -> "admin_req_${req.id.trim().ifBlank { idx.toString() }}" }
+                        ) { _, req ->
+                            BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
+                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("${req.userName} (${req.phone})", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        "${req.requestType} • ${req.targetTitle} • وضعیت: ${UserRequestStatus.labelFa(req.status)} • ${JalaliCalendar.formatTimestamp(req.createdAt)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = DeepGold
+                                    )
+                                    if (req.participantRole.isNotBlank() || req.instrument.isNotBlank()) {
+                                        Text("نقش: ${req.participantRole} • ساز: ${req.instrument}", style = MaterialTheme.typography.labelSmall, color = DarkBrown)
+                                    }
+                                    Text(req.description, style = MaterialTheme.typography.bodyMedium)
+                                    if (req.reviewNotes.isNotBlank() || req.assignedTo.isNotBlank()) {
+                                        Text(
+                                            buildString {
+                                                if (req.assignedTo.isNotBlank()) append("مسئول بررسی: ${req.assignedTo}  ")
+                                                if (req.reviewNotes.isNotBlank()) append("یادداشت بررسی: ${req.reviewNotes}")
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = DeepGold
+                                        )
+                                    }
+                                    UserRequestStatus.adminActionStatuses.chunked(3).forEach { stRow ->
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                            stRow.forEach { st ->
+                                                FilterChip(
+                                                    selected = req.status.equals(st, ignoreCase = true),
+                                                    onClick = { viewModel.updateRequestStatus(req.id, st) },
+                                                    label = { Text(UserRequestStatus.labelFa(st), style = MaterialTheme.typography.labelSmall) },
+                                                    modifier = Modifier.testTag("admin_req_${req.id}_status_$st")
+                                                )
+                                            }
+                                        }
+                                    }
+                                    OutlinedButton(
+                                        onClick = { reviewingRequest = req },
+                                        border = BorderStroke(1.dp, GoldAccent),
+                                        modifier = Modifier.fillMaxWidth().height(44.dp).testTag("admin_req_review_btn_${req.id}")
+                                    ) {
+                                        Text("ثبت یادداشت / ارجاع بررسی", color = DarkBrown, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                "CONTACT" -> if (isOwnerOrAdmin) {
+                    item { ContactSettingsEditorCard(current = contactSettings, onSave = { viewModel.saveContactSettings(it) }) }
+                }
+                "SECURITY_USERS" -> if (isOwnerOrAdmin || hasPerm("USERS")) {
+                    adminSecurityAndUsersSection(
+                        portalSession = portalSession,
+                        adminSession = adminSession,
+                        backendAdmins = backendAdmins,
+                        organizations = organizations,
+                        managedUsers = managedUsers,
+                        auditLogs = adminAuditLogs,
+                        onLogoutAllSessions = { viewModel.logoutAllSessions() },
+                        onSignOutAdmin = onSignOutAdmin,
+                        onRefreshAdmins = { viewModel.refreshBackendAdmins() },
+                        onOpenAddAdminDialog = { showAddAdminDialog = true },
+                        onEditBackendAdmin = { editingAdminAccount = it },
+                        onRevokeOrRestoreAdmin = { acc, revoke ->
+                            viewModel.updateBackendAdminRole(
+                                targetUsername = acc.username,
+                                newRole = acc.role,
+                                permissions = acc.permissions,
+                                managedOrganizationId = acc.managedOrganizationId,
+                                displayTitle = acc.displayTitle,
+                                isRevoked = revoke
+                            )
+                        },
+                        onUpdateBackendAdminRole = { targetUsername, newRole, perms, managedOrgId, displayTitle ->
+                            viewModel.updateBackendAdminRole(
+                                targetUsername = targetUsername,
+                                newRole = newRole,
+                                permissions = perms,
+                                managedOrganizationId = managedOrgId,
+                                displayTitle = displayTitle
+                            )
+                        },
+                        onUpdateManagedUser = { userId, newRole, managedOrgId, isRevoked ->
+                            viewModel.updateUserRoleAndAngels(
+                                targetUserId = userId,
+                                newRole = newRole,
+                                managedOrganizationId = managedOrgId,
+                                isRevoked = isRevoked
+                            )
+                        },
+                        onRefreshAuditLogs = { viewModel.refreshAdminAuditLogs() }
+                    )
+                }
+            }
+        }
+    }
+
+    if (showAddAdminDialog) {
+        AddBackendAdminDialog(
+            creatorRole = portalSession.role,
+            organizations = organizations,
+            onDismiss = { showAddAdminDialog = false }
+        ) { user, pass, role, perms, managedOrgId, displayTitle ->
+            viewModel.createBackendAdmin(
+                username = user,
+                password = pass,
+                role = role,
+                permissions = perms,
+                managedOrganizationId = managedOrgId,
+                displayTitle = displayTitle
+            )
+        }
+    }
+    editingAdminAccount?.let { targetAcc ->
+        EditBackendAdminDialog(
+            account = targetAcc,
+            creatorRole = portalSession.role,
+            organizations = organizations,
+            onDismiss = { editingAdminAccount = null },
+            onSave = { username, newRole, perms, managedOrgId, displayTitle ->
+                viewModel.updateBackendAdminRole(
+                    targetUsername = username,
+                    newRole = newRole,
+                    permissions = perms,
+                    managedOrganizationId = managedOrgId,
+                    displayTitle = displayTitle
+                )
+            }
+        )
+    }
+    if (showTimerDialog) {
+        ExtendedTimerEditDialog(
+            initial = editingTimer,
+            events = events,
+            onDismiss = { showTimerDialog = false },
+            onSave = { viewModel.saveEventTimer(it) }
+        )
+    }
+    if (showChairDialog) {
+        FreeThinkingChairEditDialog(
+            initial = editingChair,
+            organizations = organizations,
+            lockedOrganizationId = scopedOrgId,
+            onDismiss = { showChairDialog = false },
+            onSave = { viewModel.saveFreeThinkingChair(it) }
+        )
+    }
+    if (showPageDialog) PageEditDialog(editingPage, categories, { showPageDialog = false }) { viewModel.savePage(it) }
+    if (showCategoryDialog) CategoryEditDialog(editingCategory, { showCategoryDialog = false }) { viewModel.saveCategory(it) }
+    if (showMediaDialog) MediaEditDialog(editingMedia, { showMediaDialog = false }) { viewModel.saveMedia(it) }
+    if (showProductDialog) ProductEditDialog(editingProduct, { showProductDialog = false }) { viewModel.saveProduct(it) }
+    if (showEventDialog) {
+        val existingLinkedTimer = editingEvent?.let { target ->
+            eventTimers.firstOrNull { it.eventId == target.id }
+        }
+        FullEventEditDialog(
+            initial = editingEvent,
+            initialLinkedTimer = existingLinkedTimer,
+            categories = eventCategories,
+            organizations = scopedOrganizations,
+            onUploadPosterBytes = { eid, fname, bytes, mime, fallback, cb ->
+                viewModel.uploadEventPosterBytes(eid, fname, bytes, mime, fallback, cb)
+            },
+            onDismiss = { showEventDialog = false },
+            onSave = { ev, linkedTimer ->
+                viewModel.saveEventWithOptionalCountdown(ev, linkedTimer)
+            }
+        )
+    }
+    if (showWorkshopDialog) WorkshopEditDialog(editingWorkshop, { showWorkshopDialog = false }) { viewModel.saveWorkshop(it) }
+    if (showArtistDialog) {
+        val instCats = categories.filter { it.sectionType == "HOME_INSTRUMENT" }.ifEmpty { SeedData.homeInstrumentCategories }
+        ArtistEditDialog(editingArtist, instCats, { showArtistDialog = false }) { viewModel.saveArtist(it) }
+    }
+    if (showVenueDialog) VenueEditDialog(editingVenue, { showVenueDialog = false }) { viewModel.saveVenue(it) }
+    if (showStoreDialog) StoreEditDialog(editingStore, { showStoreDialog = false }) { viewModel.saveStore(it) }
+    if (showCampaignDialog) CampaignEditDialog(editingCampaign, { showCampaignDialog = false }) { viewModel.saveCampaign(it) }
+    if (showLinkDialog) ExternalLinkEditDialog(editingLink, { showLinkDialog = false }) { viewModel.saveExternalLink(it) }
+    if (showOrgDialog) OrganizationEditDialog(editingOrg, { showOrgDialog = false }) { viewModel.saveOrganization(it) }
+    if (showFloorDialog) FloorEditDialog(editingFloor, { showFloorDialog = false }) { viewModel.saveFloor(it) }
+    editingPos?.let { pos -> PositionEditDialog(pos, { editingPos = null }) { viewModel.savePositionConfig(it) } }
+    if (showSocialDialog) SocialLinkEditDialog(editingSocial, { showSocialDialog = false }) { viewModel.saveSocialLink(it) }
+    if (showNewsDialog) NewsPostEditDialog(editingNews, { showNewsDialog = false }) { viewModel.saveNewsPost(it) }
+    if (showNotableMemberDialog) {
+        NotableMemberEditDialog(
+            initial = editingNotableMember,
+            onDismiss = { showNotableMemberDialog = false },
+            onUploadPhoto = { fileName, bytes, mime, onUploaded ->
+                viewModel.uploadNotableMemberPhoto(fileName, bytes, mime, onUploaded)
+            },
+            onSave = { viewModel.saveNotableMember(it) }
+        )
+    }
+    houseClubDialogMode?.let { mode ->
+        HouseOrClubEditDialog(
+            initialHouse = editingHouse,
+            initialClub = editingClub,
+            isHouse = mode == "HOUSE",
+            onDismiss = { houseClubDialogMode = null },
+            onSaveHouse = { viewModel.saveHouse(it) },
+            onSaveClub = { viewModel.saveClub(it) }
+        )
+    }
+    reviewingRequest?.let { targetReq ->
+        var noteText by remember(targetReq.id) { mutableStateOf(targetReq.reviewNotes) }
+        var assigneeText by remember(targetReq.id) { mutableStateOf(targetReq.assignedTo) }
+        var pickedStatus by remember(targetReq.id) { mutableStateOf(targetReq.status) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { reviewingRequest = null },
+            title = { Text("بررسی درخواست ${targetReq.userName}", color = DarkBrown) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("${targetReq.requestType} • ${targetReq.targetTitle}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                    UserRequestStatus.adminActionStatuses.chunked(3).forEach { rowSt ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            rowSt.forEach { st ->
+                                FilterChip(
+                                    selected = pickedStatus.equals(st, ignoreCase = true),
+                                    onClick = { pickedStatus = st },
+                                    label = { Text(UserRequestStatus.labelFa(st), style = MaterialTheme.typography.labelSmall) }
+                                )
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = assigneeText,
+                        onValueChange = { assigneeText = it },
+                        label = { Text("مسئول پیگیری (اختیاری)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("admin_req_assignee_input")
+                    )
+                    OutlinedTextField(
+                        value = noteText,
+                        onValueChange = { noteText = it },
+                        label = { Text("یادداشت بررسی / پاسخ داخلی") },
+                        minLines = 3,
+                        modifier = Modifier.fillMaxWidth().testTag("admin_req_notes_input")
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.updateRequestStatus(
+                            requestId = targetReq.id,
+                            status = pickedStatus,
+                            reviewNotes = noteText,
+                            assignedTo = assigneeText
+                        )
+                        reviewingRequest = null
+                    },
+                    modifier = Modifier.testTag("admin_req_review_save_btn")
+                ) { Text("ثبت تغییرات") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { reviewingRequest = null }) { Text("بستن") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun AdminAddButton(label: String, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().height(48.dp),
+        shape = RoundedCornerShape(14.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite)
+    ) {
+        Icon(Icons.Default.Add, contentDescription = null, tint = GoldLight)
+        Spacer(Modifier.width(6.dp))
+        Text(label, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun AdminItemRow(title: String, subtitle: String, onEdit: () -> Unit, onDelete: () -> Unit) {
+    BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
+        Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, contentDescription = "ویرایش", tint = DarkBrown) }
+            IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, contentDescription = "حذف", tint = MaterialTheme.colorScheme.error) }
+        }
+    }
+}
+
+@Composable
+private fun ContactSettingsEditorCard(current: ContactSettings, onSave: (ContactSettings) -> Unit) {
+    var academyName by remember(current) { mutableStateOf(current.academyName) }
+    var teacherName by remember(current) { mutableStateOf(current.teacherName) }
+    var primaryPhone by remember(current) { mutableStateOf(current.primaryPhone) }
+    var supportText by remember(current) { mutableStateOf(current.supportText) }
+    var workingHours by remember(current) { mutableStateOf(current.workingHours) }
+    var address by remember(current) { mutableStateOf(current.address) }
+    var socialLinks by remember(current) { mutableStateOf(current.socialLinks) }
+    var aboutText by remember(current) { mutableStateOf(current.aboutText) }
+
+    BetmoLuxuryGlassCard(shape = RoundedCornerShape(18.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("تنظیمات مرکزی تماس MOK", style = MaterialTheme.typography.titleLarge, color = DarkBrown, fontWeight = FontWeight.Bold)
+            OutlinedTextField(value = academyName, onValueChange = { academyName = it }, label = { Text("نام پلتفرم") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = teacherName, onValueChange = { teacherName = it }, label = { Text("مسئول هماهنگی") }, modifier = Modifier.fillMaxWidth().testTag("admin_teacher_name_input"))
+            OutlinedTextField(value = primaryPhone, onValueChange = { primaryPhone = it }, label = { Text("شماره تماس پشتیبانی") }, modifier = Modifier.fillMaxWidth().testTag("admin_phone_input"))
+            OutlinedTextField(value = supportText, onValueChange = { supportText = it }, label = { Text("متن راهنمایی و پشتیبانی") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = workingHours, onValueChange = { workingHours = it }, label = { Text("ساعات پاسخگویی") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("نشانی") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = socialLinks, onValueChange = { socialLinks = it }, label = { Text("یادداشت کانال‌های رسمی") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = aboutText, onValueChange = { aboutText = it }, label = { Text("معرفی MOK") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+            OutlinedButton(
+                onClick = {
+                    onSave(
+                        ContactSettings(
+                            id = "default",
+                            academyName = academyName,
+                            teacherName = teacherName,
+                            primaryPhone = primaryPhone,
+                            supportText = supportText,
+                            aboutText = aboutText,
+                            workingHours = workingHours,
+                            address = address,
+                            socialLinks = socialLinks
+                        )
+                    )
+                },
+                border = BorderStroke(1.2.dp, GoldAccent),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = DarkBrown),
+                modifier = Modifier.fillMaxWidth().height(50.dp).testTag("admin_save_contact_button")
+            ) { Text("ذخیره تنظیمات تماس", fontWeight = FontWeight.Bold) }
+        }
+    }
+}

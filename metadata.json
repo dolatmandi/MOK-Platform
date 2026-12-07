@@ -1,0 +1,6 @@
+{
+  "name": "MOK",
+  "description": "پلتفرم جامع تشکل‌های جامعه موسیقی کرمانشاه (MOK) — پیونددهنده و هماهنگ‌کننده انجمن‌ها، خانه‌ها، کلوب‌ها و برنامه‌های موسیقی",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

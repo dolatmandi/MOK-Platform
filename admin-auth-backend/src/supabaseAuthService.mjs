@@ -1,0 +1,2227 @@
+import crypto from "node:crypto";
+import {
+  ADMIN_ROLES,
+  ANGELS_STATUSES,
+  USER_ROLES,
+  hashPassword,
+  isSafeHttpUrl,
+  isSafePosterImageUrl,
+  normalizePhone,
+  verifyPassword,
+} from "./authCore.mjs";
+import { SupabaseAdminRest } from "./supabaseRest.mjs";
+
+const MAX_FAILED_ATTEMPTS = 5;
+const LOCKOUT_MS = 15 * 60 * 1000;
+const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+
+function hasEffectivePermission(perms, requiredPermission) {
+  if (!requiredPermission) return true;
+  if (perms.includes("ALL")) return true;
+  if (perms.includes(requiredPermission)) return true;
+  if (requiredPermission.startsWith("EVENTS_") && perms.includes("EVENTS")) return true;
+  if (requiredPermission === "TIMERS" && perms.includes("EVENTS")) return true;
+  return false;
+}
+
+const COLLECTION_TABLE_MAP = {
+  categories: { table: "categories", perm: "PAGES" },
+  pages: { table: "pages", perm: "PAGES" },
+  organizations: { table: "organizations", perm: "PAGES" },
+  floors: { table: "floors", perm: "PAGES" },
+  positions_config: { table: "positions_config", perm: "PAGES" },
+  social_links: { table: "social_links", perm: "CAMPAIGNS" },
+  houses: { table: "houses", perm: "VENUES" },
+  clubs: { table: "clubs", perm: "VENUES" },
+  chat_rooms: { table: "chat_rooms", perm: "REQUESTS" },
+  media: { table: "media_items", perm: "MEDIA" },
+  events: { table: "events", perm: "EVENTS_VIEW" },
+  event_categories: { table: "event_categories", perm: "EVENT_CATEGORIES" },
+  workshops: { table: "workshops", perm: "EVENTS" },
+  artists: { table: "artists", perm: "ARTISTS" },
+  venues: { table: "venues", perm: "VENUES" },
+  stores: { table: "stores", perm: "VENUES" },
+  products: { table: "products", perm: "VENUES" },
+  campaigns: { table: "campaigns", perm: "CAMPAIGNS" },
+  external_links: { table: "external_links", perm: "CAMPAIGNS" },
+  contact_settings: { table: "contact_settings", perm: "PAGES" },
+  news_posts: { table: "news_posts", perm: "MEDIA" },
+  internal_banners: { table: "internal_banners", perm: "PAGES" },
+  barg_rizan_entries: { table: "barg_rizan_entries", perm: "MEDIA" },
+  notable_members: { table: "notable_members", perm: "PAGES" },
+  suggestions: { table: "suggestions", perm: "REQUESTS" },
+  event_countdown_timers: { table: "event_countdown_timers", perm: "TIMERS" },
+  free_thinking_chairs: { table: "free_thinking_chairs", perm: "CHAIRS" },
+};
+
+function signHs256Jwt(payload, secret) {
+  const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" }), "utf8").toString("base64url");
+  const body = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const sig = crypto.createHmac("sha256", secret).update(`${header}.${body}`).digest("base64url");
+  return `${header}.${body}.${sig}`;
+}
+
+function camelToSnakeCms(collection, item) {
+  const now = new Date().toISOString();
+  const baseId = item?.id || `${collection}_${crypto.randomBytes(4).toString("hex")}`;
+  const cleanFk = (val) => (val && String(val).trim() ? String(val).trim() : null);
+
+  switch (collection) {
+    case "organizations":
+      return {
+        id: baseId,
+        name: item.name || "",
+        short_title: item.shortTitle ?? item.short_title ?? "",
+        category_type: item.categoryType ?? item.category_type ?? "انجمن",
+        description: item.description || "",
+        services: item.services || "",
+        activities: item.activities || "",
+        contact_info: item.contactInfo ?? item.contact_info ?? "",
+        membership_link: item.membershipLink ?? item.membership_link ?? "",
+        image_url: item.imageUrl ?? item.image_url ?? "",
+        sort_order: Number(item.sortOrder ?? item.sort_order ?? 0),
+        active: item.active !== false,
+        sector_key: item.sectorKey ?? item.sector_key ?? "",
+        updated_at: now,
+      };
+    case "floors":
+      return {
+        id: baseId,
+        floor_number: Number(item.floorNumber ?? item.floor_number ?? 1),
+        title: item.title || "",
+        section_name: item.sectionName ?? item.section_name ?? "",
+        intro: item.intro || "",
+        services: item.services || "",
+        audience: item.audience || "",
+        route_key: item.routeKey ?? item.route_key ?? "HOME",
+        sort_order: Number(item.sortOrder ?? item.sort_order ?? 0),
+        active: item.active !== false,
+        updated_at: now,
+      };
+    case "positions_config":
+      return {
+        id: baseId,
+        position_key: item.positionKey ?? item.position_key ?? "PUBLIC",
+        title: item.title || "",
+        subtitle: item.subtitle || "",
+        intro: item.intro || "",
+        conditions: item.conditions || "",
+        services: item.services || "",
+        image_url: item.imageUrl ?? item.image_url ?? "",
+        sort_order: Number(item.sortOrder ?? item.sort_order ?? 0),
+        active: item.active !== false,
+        updated_at: now,
+      };
+    case "social_links":
+      return {
+        id: baseId,
+        platform: item.platform || "",
+        title: item.title || "",
+        url: item.url || "",
+        icon_key: item.iconKey ?? item.icon_key ?? "link",
+        sort_order: Number(item.sortOrder ?? item.sort_order ?? 0),
+        active: item.active !== false,
+        updated_at: now,
+      };
+    case "houses":
+      return {
+        id: baseId,
+        name: item.name || "",
+        instrument_name: item.instrumentName ?? item.instrument_name ?? "",
+        description: item.description || "",
+        internal_space_note: item.internalSpaceNote ?? item.internal_space_note ?? "",
+        coordinator_info: item.coordinatorInfo ?? item.coordinator_info ?? "",
+        image_url: item.imageUrl ?? item.image_url ?? "",
+        sort_order: Number(item.sortOrder ?? item.sort_order ?? 0),
+        active: item.active !== false,
+        updated_at: now,
+      };
+    case "clubs":
+      return {
+        id: baseId,
+        name: item.name || "",
+        genre_name: item.genreName ?? item.genre_name ?? "",
+        description: item.description || "",
+        internal_space_note: item.internalSpaceNote ?? item.internal_space_note ?? "",
+        coordinator_info: item.coordinatorInfo ?? item.coordinator_info ?? "",
+        image_url: item.imageUrl ?? item.image_url ?? "",
+        sort_order: Number(item.sortOrder ?? item.sort_order ?? 0),
+        active: item.active !== false,
+        updated_at: now,
+      };
+    case "categories":
+      return {
+        id: baseId,
+        parent_id: item.parentId ?? item.parent_id ?? "",
+        section_type: item.sectionType ?? item.section_type ?? "CUSTOM",
+        title: item.title || "",
+        slug: item.slug || baseId,
+        description: item.description || "",
+        image_url: item.imageUrl ?? item.image_url ?? "",
+        sort_order: Number(item.sortOrder ?? item.sort_order ?? 0),
+        active: item.active !== false,
+        updated_at: now,
+      };
+    case "pages":
+      return {
+        id: baseId,
+        category_id: item.categoryId ?? item.category_id ?? "",
+        title: item.title || "",
+        content: item.content || "",
+        cover_image: item.coverImage ?? item.cover_image ?? "",
+        status: item.status || "PUBLISHED",
+        sort_order: Number(item.sortOrder ?? item.sort_order ?? 0),
+        updated_at: now,
+      };
+    case "media":
+      return {
+        id: baseId,
+        title: item.title || "",
+        description: item.description || "",
+        media_type: item.mediaType ?? item.media_type ?? "APARAT",
+        source_url: item.sourceUrl ?? item.source_url ?? "",
+        embed_url: item.embedUrl ?? item.embed_url ?? "",
+        thumbnail_url: item.thumbnailUrl ?? item.thumbnail_url ?? "",
+        duration: item.duration || "",
+        category_id: cleanFk(item.categoryId ?? item.category_id),
+        source_section: item.sourceSection ?? item.source_section ?? "",
+        instrument_tag: item.instrumentTag ?? item.instrument_tag ?? "",
+        genre_tag: item.genreTag ?? item.genre_tag ?? "",
+        view_count: Number(item.viewCount ?? item.view_count ?? 0),
+        approved: item.approved !== false,
+        featured: Boolean(item.featured),
+        active: item.active !== false,
+        sort_order: Number(item.sortOrder ?? item.sort_order ?? 0),
+        updated_at: now,
+      };
+    case "external_links":
+      return {
+        id: baseId,
+        title: item.title || "",
+        url: item.url || "",
+        link_type: item.linkType ?? item.link_type ?? "WEBSITE",
+        description: item.description || "",
+        category_id: cleanFk(item.categoryId ?? item.category_id),
+        image_url: item.imageUrl ?? item.image_url ?? "",
+        open_mode: item.openMode ?? item.open_mode ?? "IN_APP",
+        publish_date: item.publishDate ?? item.publish_date ?? "",
+        expires_at: item.expiresAt ?? item.expires_at ?? "",
+        active: item.active !== false,
+        updated_at: now,
+      };
+    case "events":
+      return {
+        id: baseId,
+        title: String(item.title || "").slice(0, 160),
+        subtitle: String(item.subtitle || "").slice(0, 200),
+        short_description: String(item.shortDescription ?? item.short_description ?? "").slice(0, 600),
+        description: String(item.description || "").slice(0, 4000),
+        category_id: String(item.categoryId ?? item.category_id ?? "cat_music_nights").slice(0, 128),
+        organizer_name: String(item.organizerName ?? item.organizer_name ?? "").slice(0, 160),
+        organizing_group: String(item.organizingGroupName ?? item.organizing_group ?? "").slice(0, 180),
+        location: String(item.location || "").slice(0, 300),
+        date_text: String(item.dateText ?? item.date_text ?? "").slice(0, 80),
+        time_text: String(item.timeText ?? item.time_text ?? "").slice(0, 40),
+        start_date_text: String(item.startDateText ?? item.start_date_text ?? item.dateText ?? "").slice(0, 80),
+        start_time_text: String(item.startTimeText ?? item.start_time_text ?? item.timeText ?? "").slice(0, 40),
+        end_date_text: String(item.endDateText ?? item.end_date_text ?? "").slice(0, 80),
+        end_time_text: String(item.endTimeText ?? item.end_time_text ?? "").slice(0, 40),
+        start_epoch_ms: Math.max(0, Number(item.startEpochMs ?? item.start_epoch_ms ?? 0)),
+        end_epoch_ms: Math.max(0, Number(item.endEpochMs ?? item.end_epoch_ms ?? 0)),
+        timezone_id: String(item.timezoneId ?? item.timezone_id ?? "Asia/Tehran").slice(0, 64),
+        publish_at_epoch_ms: Math.max(0, Number(item.publishAtEpochMs ?? item.publish_at_epoch_ms ?? 0)),
+        venue_name: String(item.venueName ?? item.venue_name ?? "").slice(0, 200),
+        city: String(item.city || "کرمانشاه").slice(0, 100),
+        full_address: String(item.fullAddress ?? item.full_address ?? "").slice(0, 400),
+        venue_notes: String(item.venueNotes ?? item.venue_notes ?? "").slice(0, 1000),
+        map_url: String(item.mapUrl ?? item.map_url ?? "").slice(0, 800),
+        organizer_phone: String(item.organizerPhone ?? item.organizer_phone ?? "").slice(0, 40),
+        support_phone: String(item.supportPhone ?? item.support_phone ?? "").slice(0, 40),
+        artists_summary: String(item.artistsSummary ?? item.artists_summary ?? "").slice(0, 500),
+        image_url: String(item.imageUrl ?? item.image_url ?? "").slice(0, 800),
+        gallery_images: Array.isArray(item.galleryImages ?? item.gallery_images) ? (item.galleryImages ?? item.gallery_images) : [],
+        registration_link: String(item.registrationLink ?? item.registration_link ?? "").slice(0, 800),
+        ticket_url: String(item.ticketUrl ?? item.ticket_url ?? "").slice(0, 800),
+        website_url: String(item.websiteUrl ?? item.website_url ?? "").slice(0, 800),
+        video_link: String(item.videoLink ?? item.video_link ?? "").slice(0, 800),
+        capacity_text: String(item.capacityText ?? item.capacity_text ?? "").slice(0, 80),
+        attendance_conditions: String(item.attendanceConditions ?? item.attendance_conditions ?? "").slice(0, 2000),
+        registration_enabled: item.registrationEnabled !== false && item.registration_enabled !== false,
+        participant_form_hint: String(item.participantFormHint ?? item.participant_form_hint ?? "").slice(0, 1000),
+        spectator_form_hint: String(item.spectatorFormHint ?? item.spectator_form_hint ?? "").slice(0, 1000),
+        organization_id: String(item.organizationId ?? item.organization_id ?? "").slice(0, 128),
+        priority_order: Number(item.priorityOrder ?? item.priority_order ?? 0),
+        featured_on_home: Boolean(item.featuredOnHome ?? item.featured_on_home),
+        created_by: String(item.createdBy ?? item.created_by ?? "").slice(0, 120),
+        updated_by: String(item.updatedBy ?? item.updated_by ?? "").slice(0, 120),
+        status: String(item.status || "ACTIVE").toUpperCase(),
+        updated_at: now,
+      };
+    case "event_categories":
+      return {
+        id: baseId,
+        title: String(item.title || "").slice(0, 120),
+        slug: String(item.slug || baseId).slice(0, 120),
+        scope_key: ["ALL", "MUSIC_NIGHTS", "HALLS", "CLUBS", "BAND"].includes(
+          String(item.scopeKey ?? item.scope_key ?? "ALL").toUpperCase()
+        )
+          ? String(item.scopeKey ?? item.scope_key ?? "ALL").toUpperCase()
+          : "ALL",
+        active: item.active !== false,
+        sort_order: Number(item.sortOrder ?? item.sort_order ?? 0),
+        created_by: String(item.createdBy ?? item.created_by ?? "").slice(0, 120),
+        updated_at: now,
+      };
+    case "workshops":
+      return {
+        id: baseId,
+        title: item.title || "",
+        instructor: item.instructor || "",
+        free: item.free !== false,
+        price_text: item.priceText ?? item.price_text ?? "",
+        date_text: item.dateText ?? item.date_text ?? "",
+        time_text: item.timeText ?? item.time_text ?? "",
+        location: item.location || "",
+        conditions: item.conditions || "",
+        description: item.description || "",
+        image_url: item.imageUrl ?? item.image_url ?? "",
+        registration_link: item.registrationLink ?? item.registration_link ?? "",
+        linked_event_id: cleanFk(item.linkedEventId ?? item.linked_event_id),
+        capacity: String(item.capacity || "").slice(0, 80),
+        category_key: String(item.categoryKey ?? item.category_key ?? "general").slice(0, 60),
+        active: item.active !== false,
+        updated_at: now,
+      };
+    case "artists":
+      return {
+        id: baseId,
+        category_id: item.categoryId ?? item.category_id ?? "",
+        name: item.name || "",
+        instrument: item.instrument || "",
+        biography: item.biography || "",
+        resume: item.resume || "",
+        image_url: item.imageUrl ?? item.image_url ?? "",
+        aparat_link: item.aparatLink ?? item.aparat_link ?? "",
+        social_links: item.socialLinks ?? item.social_links ?? "",
+        contact_info: item.contactInfo ?? item.contact_info ?? "",
+        active: item.active !== false,
+        updated_at: now,
+      };
+    case "venues":
+      return {
+        id: baseId,
+        venue_type: item.venueType ?? item.venue_type ?? "HALL",
+        genre_key: item.genreKey ?? item.genre_key ?? "intro",
+        name: item.name || "",
+        activity_type: item.activityType ?? item.activity_type ?? "",
+        address: item.address || "",
+        phone: item.phone || "",
+        capacity: item.capacity || "",
+        styles: item.styles || "",
+        upcoming_programs: item.upcomingPrograms ?? item.upcoming_programs ?? "",
+        description: item.description || "",
+        image_url: item.imageUrl ?? item.image_url ?? "",
+        registration_link: item.registrationLink ?? item.registration_link ?? "",
+        reservation_link: item.reservationLink ?? item.reservation_link ?? "",
+        active: item.active !== false,
+        updated_at: now,
+      };
+    case "campaigns":
+      return {
+        id: baseId,
+        title: item.title || "",
+        color_category: item.colorCategory ?? item.color_category ?? "RED",
+        oun_ba_man: Boolean(item.ounBaMan ?? item.oun_ba_man),
+        summary: item.summary || "",
+        description: item.description || "",
+        goals: item.goals || "",
+        conditions: item.conditions || "",
+        image_url: item.imageUrl ?? item.image_url ?? "",
+        start_date: item.startDate ?? item.start_date ?? "",
+        end_date: item.endDate ?? item.end_date ?? "",
+        registration_link: item.registrationLink ?? item.registration_link ?? "",
+        participation_link: item.participationLink ?? item.participation_link ?? "",
+        contact_info: item.contactInfo ?? item.contact_info ?? "",
+        status: item.status || "ACTIVE",
+        updated_at: now,
+      };
+    case "stores":
+      return {
+        id: baseId,
+        name: item.name || "",
+        description: item.description || "",
+        logo_url: item.logoUrl ?? item.logo_url ?? "",
+        image_url: item.imageUrl ?? item.image_url ?? "",
+        address: item.address || "",
+        phone: item.phone || "",
+        products: item.products || "",
+        services: item.services || "",
+        website: item.website || "",
+        social_links: item.socialLinks ?? item.social_links ?? "",
+        active: item.active !== false,
+        updated_at: now,
+      };
+    case "products":
+      return {
+        id: baseId,
+        owner_type: String(item.ownerType ?? item.owner_type ?? "STORE").slice(0, 32),
+        owner_id: String(item.ownerId ?? item.owner_id ?? "").slice(0, 128),
+        owner_title: String(item.ownerTitle ?? item.owner_title ?? "").slice(0, 160),
+        title: String(item.title || "").slice(0, 160),
+        description: String(item.description || "").slice(0, 4000),
+        product_type: String(item.productType ?? item.product_type ?? "PHYSICAL").slice(0, 40),
+        category_title: String(item.categoryTitle ?? item.category_title ?? "").slice(0, 120),
+        price_text: String(item.priceText ?? item.price_text ?? "").slice(0, 120),
+        sale_status: String(item.saleStatus ?? item.sale_status ?? "AVAILABLE").slice(0, 40),
+        purchase_link: String(item.purchaseLink ?? item.purchase_link ?? "").slice(0, 800),
+        image_url: String(item.imageUrl ?? item.image_url ?? "").slice(0, 500),
+        media_url: String(item.mediaUrl ?? item.media_url ?? "").slice(0, 500),
+        related_event_id: cleanFk(item.relatedEventId ?? item.related_event_id),
+        published: item.published !== false,
+        featured_in_barg_rizan: Boolean(item.featuredInBargRizan ?? item.featured_in_barg_rizan),
+        showcase_category: String(item.showcaseCategory ?? item.showcase_category ?? "").slice(0, 40),
+        showcase_rank: Number(item.showcaseRank ?? item.showcase_rank ?? 0),
+        sort_order: Number(item.sortOrder ?? item.sort_order ?? 0),
+        active: item.active !== false,
+        updated_at: now,
+      };
+    case "chat_rooms":
+      return {
+        id: baseId,
+        title: item.title || "",
+        room_type: item.roomType ?? item.room_type ?? "HOUSE",
+        scope_key: item.scopeKey ?? item.scope_key ?? "",
+        description: String(item.description || "").slice(0, 500),
+        allow_media: item.allowMedia !== false && item.allow_media !== false,
+        member_ids: Array.isArray(item.memberIds) ? item.memberIds : [],
+        created_by: item.createdBy ?? item.created_by ?? "system",
+        active: item.active !== false,
+        updated_at: now,
+      };
+    case "contact_settings":
+      return {
+        id: "default",
+        academy_name: item.academyName ?? item.academy_name ?? "MOK | تشکل‌های موسیقی کرمانشاه",
+        teacher_name: item.teacherName ?? item.teacher_name ?? "",
+        primary_phone: item.primaryPhone ?? item.primary_phone ?? "+989183596901",
+        support_text: item.supportText ?? item.support_text ?? "",
+        about_text: item.aboutText ?? item.about_text ?? "",
+        working_hours: item.workingHours ?? item.working_hours ?? "",
+        address: item.address || "کرمانشاه",
+        social_links: item.socialLinks ?? item.social_links ?? "",
+        updated_at: now,
+      };
+    case "news_posts":
+      return {
+        id: baseId,
+        title: String(item.title || "").slice(0, 220),
+        summary: String(item.summary || "").slice(0, 600),
+        body: String(item.body || "").slice(0, 6000),
+        category: String(item.category || "PROGRAMS").slice(0, 40),
+        publisher_name: String(item.publisherName ?? item.publisher_name ?? "روابط عمومی MOK").slice(0, 120),
+        published_at_text: String(item.publishedAtText ?? item.published_at_text ?? "").slice(0, 80),
+        media_type: String(item.mediaType ?? item.media_type ?? "TEXT").toUpperCase().slice(0, 20),
+        image_url: String(item.imageUrl ?? item.image_url ?? "").slice(0, 800),
+        video_url: String(item.videoUrl ?? item.video_url ?? "").slice(0, 800),
+        download_url: String(item.downloadUrl ?? item.download_url ?? "").slice(0, 800),
+        external_link: String(item.externalLink ?? item.external_link ?? "").slice(0, 800),
+        likes_count: Math.max(0, Number(item.likesCount ?? item.likes_count ?? 0)),
+        comments_count: Math.max(0, Number(item.commentsCount ?? item.comments_count ?? 0)),
+        published: item.published !== false,
+        pinned: Boolean(item.pinned),
+        sort_order: Number(item.sortOrder ?? item.sort_order ?? 0),
+        updated_at: now,
+      };
+    case "internal_banners":
+      return {
+        id: baseId,
+        title: String(item.title || "").slice(0, 180),
+        subtitle: String(item.subtitle || "").slice(0, 500),
+        cta_label: String(item.ctaLabel ?? item.cta_label ?? "مشاهده").slice(0, 60),
+        placement: String(item.placement || "ALL").slice(0, 40),
+        target_route_key: String(item.targetRouteKey ?? item.target_route_key ?? "PROGRAMS").slice(0, 80),
+        accent_color_hex: Number(item.accentColorHex ?? item.accent_color_hex ?? 4287372580),
+        active: item.active !== false,
+        sort_order: Number(item.sortOrder ?? item.sort_order ?? 0),
+        updated_at: now,
+      };
+    case "barg_rizan_entries":
+      return {
+        id: baseId,
+        month_key: String(item.monthKey ?? item.month_key ?? "esfand_1404").slice(0, 60),
+        month_title: String(item.monthTitle ?? item.month_title ?? "اسفند ۱۴۰۴").slice(0, 80),
+        is_current_month: item.isCurrentMonth !== false && item.is_current_month !== false,
+        performer_or_group_name: String(item.performerOrGroupName ?? item.performer_or_group_name ?? "").slice(0, 160),
+        title: String(item.title || "").slice(0, 180),
+        intro: String(item.intro || "").slice(0, 600),
+        full_story: String(item.fullStory ?? item.full_story ?? "").slice(0, 2000),
+        organization_title: String(item.organizationTitle ?? item.organization_title ?? "").slice(0, 160),
+        genre_or_instrument: String(item.genreOrInstrument ?? item.genre_or_instrument ?? "").slice(0, 120),
+        media_id: String(item.mediaId ?? item.media_id ?? "").slice(0, 128),
+        video_url: String(item.videoUrl ?? item.video_url ?? "").slice(0, 500),
+        likes_count: Math.max(0, Number(item.likesCount ?? item.likes_count ?? 0)),
+        comments_count: Math.max(0, Number(item.commentsCount ?? item.comments_count ?? 0)),
+        emoji_counts: item.emojiCounts ?? item.emoji_counts ?? {},
+        status: String(item.status || "APPROVED").slice(0, 40),
+        challenger_note: String(item.challengerNote ?? item.challenger_note ?? "").slice(0, 500),
+        submitted_by: String(item.submittedBy ?? item.submitted_by ?? "").slice(0, 128),
+        updated_at: now,
+      };
+    case "notable_members":
+      return {
+        id: baseId,
+        full_name: String(item.fullName ?? item.full_name ?? "").slice(0, 160),
+        title_or_role: String(item.titleOrRole ?? item.title_or_role ?? "").slice(0, 200),
+        sector: String(item.sector || "GOLDEN_ANGELS").slice(0, 40),
+        organization_or_group: String(item.organizationOrGroup ?? item.organization_or_group ?? "").slice(0, 180),
+        instrument_or_specialty: String(item.instrumentOrSpecialty ?? item.instrument_or_specialty ?? "").slice(0, 160),
+        achievement_quote: String(item.achievementQuote ?? item.achievement_quote ?? "").slice(0, 600),
+        story: String(item.story || "").slice(0, 4000),
+        photo_url: String(item.photoUrl ?? item.photo_url ?? "").slice(0, 800),
+        edition_title: String(item.editionTitle ?? item.edition_title ?? "ویژه‌نامه افتخار MOK").slice(0, 140),
+        featured: Boolean(item.featured),
+        published: item.published !== false,
+        sort_order: Number(item.sortOrder ?? item.sort_order ?? 0),
+        created_at_text: String(item.createdAtText ?? item.created_at_text ?? "").slice(0, 120),
+        updated_at: now,
+      };
+    case "suggestions":
+      return {
+        id: baseId,
+        user_id: String(item.userId ?? item.user_id ?? "").slice(0, 128),
+        author_name: String(item.authorName ?? item.author_name ?? "").slice(0, 120),
+        author_phone: String(item.authorPhone ?? item.author_phone ?? "").slice(0, 40),
+        title: String(item.title || "").slice(0, 200),
+        category: String(item.category || "PLATFORM_UX").slice(0, 40),
+        description: String(item.description || "").slice(0, 4000),
+        status: String(item.status || "PENDING").slice(0, 40),
+        admin_response: String(item.adminResponse ?? item.admin_response ?? "").slice(0, 2000),
+        is_public_featured: Boolean(item.isPublicFeatured ?? item.is_public_featured),
+        created_at_text: String(item.createdAtText ?? item.created_at_text ?? "").slice(0, 120),
+        updated_at: now,
+      };
+    case "event_countdown_timers":
+      return {
+        id: baseId,
+        event_id: String(item.eventId ?? item.event_id ?? "").slice(0, 128),
+        title: String(item.title || "").slice(0, 180),
+        display_title: String(item.displayTitle ?? item.display_title ?? "").slice(0, 180),
+        sub_text: String(item.subText ?? item.sub_text ?? "").slice(0, 400),
+        poster_url: String(item.posterUrl ?? item.poster_url ?? "").slice(0, 800),
+        event_date_text: String(item.eventDateText ?? item.event_date_text ?? "").slice(0, 80),
+        event_time_text: String(item.eventTimeText ?? item.event_time_text ?? "").slice(0, 60),
+        display_start_epoch_ms: Math.max(0, Number(item.displayStartEpochMs ?? item.display_start_epoch_ms ?? 0)),
+        target_epoch_ms: Math.max(1, Number(item.targetEpochMs ?? item.target_epoch_ms ?? (Date.now() + 86400000))),
+        description: String(item.description || "").slice(0, 2000),
+        location: String(item.location || "").slice(0, 300),
+        contact_phone: String(item.contactPhone ?? item.contact_phone ?? "").slice(0, 40),
+        ticket_url: String(item.ticketUrl ?? item.ticket_url ?? "").slice(0, 800),
+        registration_url: String(item.registrationUrl ?? item.registration_url ?? "").slice(0, 800),
+        category_scope: ["ALL", "MUSIC_NIGHTS", "HALLS", "CLUBS", "BAND"].includes(
+          String(item.categoryScope ?? item.category_scope ?? "ALL").toUpperCase()
+        )
+          ? String(item.categoryScope ?? item.category_scope ?? "ALL").toUpperCase()
+          : "ALL",
+        show_days: item.showDays !== false && item.show_days !== false,
+        show_hours: item.showHours !== false && item.show_hours !== false,
+        show_minutes: item.showMinutes !== false && item.show_minutes !== false,
+        show_seconds: item.showSeconds !== false && item.show_seconds !== false,
+        expired_message: String(item.expiredMessage ?? item.expired_message ?? "این رویداد به پایان رسید").slice(0, 200),
+        cancelled_message: String(item.cancelledMessage ?? item.cancelled_message ?? "این رویداد لغو شده است").slice(0, 200),
+        display_placement: ["HOME_AND_EVENT", "HOME_ONLY", "EVENT_ONLY"].includes(
+          String(item.displayPlacement ?? item.display_placement ?? "HOME_AND_EVENT").toUpperCase()
+        )
+          ? String(item.displayPlacement ?? item.display_placement ?? "HOME_AND_EVENT").toUpperCase()
+          : "HOME_AND_EVENT",
+        organization_id: String(item.organizationId ?? item.organization_id ?? "").slice(0, 128),
+        active: item.active !== false,
+        sort_order: Number(item.sortOrder ?? item.sort_order ?? 0),
+        updated_at: now,
+      };
+    case "free_thinking_chairs":
+      return {
+        id: baseId,
+        title: String(item.title || "").slice(0, 180),
+        topic: String(item.topic || "").slice(0, 300),
+        description: String(item.description || "").slice(0, 4000),
+        moderator_name: String(item.moderatorName ?? item.moderator_name ?? "").slice(0, 120),
+        speakers: String(item.speakers || "").slice(0, 500),
+        date_text: String(item.dateText ?? item.date_text ?? "").slice(0, 80),
+        time_text: String(item.timeText ?? item.time_text ?? "").slice(0, 60),
+        location: String(item.location || "").slice(0, 300),
+        organization_id: String(item.organizationId ?? item.organization_id ?? "").slice(0, 128),
+        organization_title: String(item.organizationTitle ?? item.organization_title ?? "").slice(0, 180),
+        capacity: String(item.capacity || "").slice(0, 80),
+        status: ["UPCOMING", "OPEN", "COMPLETED", "CANCELLED"].includes(
+          String(item.status || "UPCOMING").toUpperCase()
+        )
+          ? String(item.status || "UPCOMING").toUpperCase()
+          : "UPCOMING",
+        active: item.active !== false,
+        sort_order: Number(item.sortOrder ?? item.sort_order ?? 0),
+        updated_at: now,
+      };
+    default:
+      return { ...item, id: baseId, updated_at: now };
+  }
+}
+
+export class SupabaseBtmoAuthService {
+  constructor({
+    supabaseUrl,
+    secretKey,
+    tokenSecret,
+    supabaseJwtSecret = null,
+    recoveryWebhookUrl = null,
+    nowFn = () => Date.now(),
+    fetchImpl = fetch,
+  }) {
+    this.db = new SupabaseAdminRest({ supabaseUrl, secretKey, fetchImpl });
+    this.fetchImpl = fetchImpl;
+    this.recoveryWebhookUrl = (recoveryWebhookUrl || process.env.RECOVERY_WEBHOOK_URL || "").trim() || null;
+    this.tokenSecret = tokenSecret && tokenSecret.length >= 16
+      ? tokenSecret
+      : crypto.randomBytes(32).toString("hex");
+    this.supabaseJwtSecret = supabaseJwtSecret && supabaseJwtSecret.length >= 16
+      ? supabaseJwtSecret
+      : null;
+    this.nowFn = nowFn;
+    this.attempts = new Map();
+  }
+
+  _issueToken({ subject, audience, role, tokenVersion, mustChangePassword = false, userId = null }) {
+    const expMs = this.nowFn() + SESSION_TTL_MS;
+    const payload = {
+      sub: subject,
+      aud: audience,
+      role,
+      tv: tokenVersion,
+      mcp: Boolean(mustChangePassword),
+      exp: expMs,
+    };
+    const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+    const sig = crypto.createHmac("sha256", this.tokenSecret).update(encoded).digest("base64url");
+    return `${encoded}.${sig}`;
+  }
+
+  _issueSupabaseRlsJwt({ actorId, btmoRole, managedOrgId = "" }) {
+    if (!this.supabaseJwtSecret) return "";
+    const nowSec = Math.floor(this.nowFn() / 1000);
+    return signHs256Jwt(
+      {
+        aud: "authenticated",
+        role: "authenticated",
+        sub: actorId,
+        btmo_user_id: actorId,
+        btmo_role: btmoRole,
+        managed_org_id: managedOrgId || "",
+        iat: nowSec,
+        exp: nowSec + Math.floor(SESSION_TTL_MS / 1000),
+      },
+      this.supabaseJwtSecret
+    );
+  }
+
+  async _recordAuditLog({ actorUsername, actorRole = "", action, targetType = "", targetId = "", summary = "", metadata = {} }) {
+    try {
+      await this.db.insertOne("admin_audit_logs", {
+        id: `audit_${crypto.randomBytes(6).toString("hex")}`,
+        actor_username: String(actorUsername || "system").slice(0, 120),
+        actor_role: String(actorRole || "").slice(0, 60),
+        action: String(action || "ACTION").slice(0, 80),
+        target_type: String(targetType || "").slice(0, 80),
+        target_id: String(targetId || "").slice(0, 128),
+        summary: String(summary || "").slice(0, 500),
+        metadata: metadata && typeof metadata === "object" ? metadata : {},
+      });
+    } catch {
+      // Do not fail business operation if audit table is unmigrated in older test doubles
+    }
+  }
+
+  async verifyToken(token) {
+    if (typeof token !== "string" || !token.includes(".")) {
+      return { ok: false, status: 401, code: "INVALID_TOKEN", message: "نشست نامعتبر است." };
+    }
+    const parts = token.split(".");
+    if (parts.length !== 2) {
+      return { ok: false, status: 401, code: "INVALID_TOKEN", message: "توکن نامعتبر است." };
+    }
+    const [encoded, sig] = parts;
+    const expectedSig = crypto.createHmac("sha256", this.tokenSecret).update(encoded).digest("base64url");
+    const sigBuf = Buffer.from(sig);
+    const expBuf = Buffer.from(expectedSig);
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+      return { ok: false, status: 401, code: "INVALID_SIGNATURE", message: "توکن نامعتبر است." };
+    }
+
+    let payload;
+    try {
+      payload = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
+    } catch {
+      return { ok: false, status: 401, code: "MALFORMED_TOKEN", message: "توکن نامعتبر است." };
+    }
+    if (this.nowFn() > payload.exp) {
+      return { ok: false, status: 401, code: "TOKEN_EXPIRED", message: "نشست شما منقضی شده است." };
+    }
+
+    if (payload.aud === "admin") {
+      const admin = await this.db.selectOne("btmo_admins", { username: `eq.${payload.sub}` });
+      if (!admin || admin.token_version !== payload.tv || admin.is_revoked) {
+        return { ok: false, status: 401, code: "SESSION_REVOKED", message: "نشست قبلی لغو شده است. لطفاً مجدداً وارد شوید." };
+      }
+      return { ok: true, audience: "admin", admin, payload };
+    }
+
+    if (payload.aud === "user") {
+      const user = await this.db.selectOne("btmo_users", { phone: `eq.${payload.sub}` });
+      const creds = user
+        ? await this.db.selectOne("btmo_user_credentials", { user_id: `eq.${user.id}` })
+        : null;
+      if (!user || !creds || creds.token_version !== payload.tv) {
+        return { ok: false, status: 401, code: "SESSION_REVOKED", message: "نشست شما لغو شده است." };
+      }
+      return { ok: true, audience: "user", user, creds, payload };
+    }
+
+    return { ok: false, status: 401, code: "INVALID_AUDIENCE", message: "نشست نامعتبر است." };
+  }
+
+  _checkRateLimit(key) {
+    const now = this.nowFn();
+    const record = this.attempts.get(key) || { count: 0, lockedUntil: 0 };
+    if (record.lockedUntil > now) {
+      const retryAfterSeconds = Math.ceil((record.lockedUntil - now) / 1000);
+      return {
+        blocked: true,
+        status: 429,
+        code: "RATE_LIMITED",
+        retryAfterSeconds,
+        message: `تلاش‌های ناموفق بیش از حد مجاز بوده است. لطفاً ${Math.ceil(retryAfterSeconds / 60)} دقیقه دیگر تلاش کنید.`,
+      };
+    }
+    return { blocked: false, record, now };
+  }
+
+  _recordFailure(key, record, now) {
+    const nextCount = record.count + 1;
+    const lockedUntil = nextCount >= MAX_FAILED_ATTEMPTS ? now + LOCKOUT_MS : 0;
+    this.attempts.set(key, { count: nextCount, lockedUntil });
+    return {
+      ok: false,
+      status: lockedUntil > 0 ? 429 : 401,
+      code: lockedUntil > 0 ? "RATE_LIMITED" : "INVALID_CREDENTIALS",
+      retryAfterSeconds: lockedUntil > 0 ? Math.ceil(LOCKOUT_MS / 1000) : 0,
+      message: lockedUntil > 0
+        ? "حساب موقتاً به دلیل تلاش‌های ناموفق متعدد قفل شد."
+        : "نام کاربری/شماره موبایل یا رمز عبور نادرست است.",
+    };
+  }
+
+  async bootstrapOwnerIfNeeded({ username, initialPassword } = {}) {
+    const state = await this.db.selectOne("btmo_system_state", { key: "eq.bootstrap" });
+    if (state?.value?.completed) {
+      return { created: false, reason: "BOOTSTRAP_ALREADY_COMPLETED" };
+    }
+    const existingOwners = await this.db.selectAll("btmo_admins", { role: "eq.Owner" }, "username");
+    if (existingOwners.length > 0) {
+      await this.db.upsertOne("btmo_system_state", { key: "bootstrap", value: { completed: true } }, "key");
+      return { created: false, reason: "EXISTING_OWNER_PRESERVED" };
+    }
+    if (!username || !initialPassword) {
+      return { created: false, reason: "BOOTSTRAP_ENV_NOT_CONFIGURED" };
+    }
+    const normalized = String(username).trim().toLowerCase();
+    await this.db.insertOne("btmo_admins", {
+      username: normalized,
+      role: "Owner",
+      permissions: ["ALL"],
+      must_change_password: true,
+      initial_password_invalidated: false,
+      initial_password_digest: crypto.createHash("sha256").update(String(initialPassword)).digest("hex"),
+      password_hash: hashPassword(String(initialPassword)),
+      token_version: 1,
+    });
+    await this.db.upsertOne("btmo_system_state", { key: "bootstrap", value: { completed: true } }, "key");
+    return { created: true, username: normalized };
+  }
+
+  async registerUser({
+    firstName,
+    lastName,
+    phone,
+    password,
+    confirmPassword,
+    role = "USER",
+    organizationId = "",
+    position = "PUBLIC",
+    ageGroup = "",
+    primaryInstrument = "",
+    goalSummary = "",
+    profileMeta = {},
+  }) {
+    const fName = String(firstName || "").trim();
+    const lName = String(lastName || "").trim();
+    if (fName.length < 2 || lName.length < 2) {
+      return { ok: false, status: 400, code: "INVALID_NAME", message: "نام و نام خانوادگی معتبر وارد کنید." };
+    }
+    const normalizedPhone = normalizePhone(phone);
+    if (!normalizedPhone) {
+      return { ok: false, status: 400, code: "INVALID_PHONE", message: "شماره موبایل معتبر وارد کنید (مثال: 09123456789)." };
+    }
+    if (typeof password !== "string" || password.length < 8) {
+      return { ok: false, status: 400, code: "WEAK_PASSWORD", message: "رمز عبور باید حداقل ۸ کاراکتر باشد." };
+    }
+    if (password !== confirmPassword) {
+      return { ok: false, status: 400, code: "PASSWORD_MISMATCH", message: "رمز عبور و تکرار آن مطابقت ندارند." };
+    }
+
+    const existing = await this.db.selectOne("btmo_users", { phone: `eq.${normalizedPhone}` }, "id");
+    if (existing) {
+      return { ok: false, status: 409, code: "DUPLICATE_PHONE", message: "این شماره موبایل قبلاً ثبت شده است." };
+    }
+
+    const safeRole = role === "STUDENT" ? "STUDENT" : "USER";
+    const userId = `u_${crypto.randomBytes(8).toString("hex")}`;
+    const orgIdClean = organizationId && String(organizationId).trim() ? String(organizationId).trim().slice(0, 128) : null;
+    const validPosition = ["PUBLIC", "SPECIALIZED", "ATLAS", "ANGELS"].includes(position) ? position : "PUBLIC";
+    const safeMeta = profileMeta && typeof profileMeta === "object" && !Array.isArray(profileMeta) ? profileMeta : {};
+
+    const insertedUser = await this.db.insertOne("btmo_users", {
+      id: userId,
+      first_name: fName.slice(0, 80),
+      last_name: lName.slice(0, 80),
+      full_name: `${fName} ${lName}`.trim().slice(0, 160),
+      phone: normalizedPhone,
+      role: safeRole,
+      angels_status: "NONE",
+      organization_id: orgIdClean,
+      assigned_org_title: "",
+      position: validPosition,
+      chat_rules_accepted: false,
+      age_group: String(ageGroup || "").trim().slice(0, 60),
+      primary_instrument: String(primaryInstrument || "").trim().slice(0, 120),
+      goal_summary: String(goalSummary || "").trim().slice(0, 500),
+      profile_meta: safeMeta,
+    });
+
+    await this.db.insertOne("btmo_user_credentials", {
+      user_id: userId,
+      password_hash: hashPassword(password),
+      token_version: 1,
+    });
+
+    const token = this._issueToken({
+      subject: normalizedPhone,
+      audience: "user",
+      role: safeRole,
+      tokenVersion: 1,
+      userId,
+    });
+    const supabaseJwt = this._issueSupabaseRlsJwt({ actorId: userId, btmoRole: safeRole });
+    return {
+      ok: true,
+      status: 201,
+      data: this._formatUserSessionResponse(insertedUser, token, supabaseJwt),
+    };
+  }
+
+  async updateOwnProfile({ token, firstName, lastName, ageGroup, primaryInstrument, goalSummary, profileMeta }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (auth.audience !== "user") {
+      return { ok: false, status: 400, code: "USER_REQUIRED", message: "ویرایش پروفایل فقط برای حساب کاربری مجاز است." };
+    }
+    const fName = String(firstName ?? auth.user.first_name ?? "").trim().slice(0, 80);
+    const lName = String(lastName ?? auth.user.last_name ?? "").trim().slice(0, 80);
+    if (fName.length < 2 || lName.length < 2) {
+      return { ok: false, status: 400, code: "INVALID_NAME", message: "نام و نام خانوادگی معتبر وارد کنید." };
+    }
+    const patch = {
+      first_name: fName,
+      last_name: lName,
+      full_name: `${fName} ${lName}`.trim().slice(0, 160),
+      age_group: String(ageGroup ?? auth.user.age_group ?? "").trim().slice(0, 60),
+      primary_instrument: String(primaryInstrument ?? auth.user.primary_instrument ?? "").trim().slice(0, 120),
+      goal_summary: String(goalSummary ?? auth.user.goal_summary ?? "").trim().slice(0, 500),
+      profile_meta: (profileMeta && typeof profileMeta === "object" && !Array.isArray(profileMeta))
+        ? profileMeta
+        : (auth.user.profile_meta || {}),
+      updated_at: new Date(this.nowFn()).toISOString(),
+    };
+    const updated = await this.db.updateWhere("btmo_users", { id: `eq.${auth.user.id}` }, patch);
+    const supabaseJwt = this._issueSupabaseRlsJwt({ actorId: auth.user.id, btmoRole: auth.user.role || "USER" });
+    return { ok: true, status: 200, data: this._formatUserSessionResponse(updated || { ...auth.user, ...patch }, token, supabaseJwt) };
+  }
+
+  async loginUser({ phone, password, clientIp = "unknown" }) {
+    const normalizedPhone = normalizePhone(phone) || String(phone || "").trim();
+    const attemptKey = `user:${normalizedPhone}:${clientIp}`;
+    const limit = this._checkRateLimit(attemptKey);
+    if (limit.blocked) return { ok: false, ...limit };
+
+    const user = await this.db.selectOne("btmo_users", { phone: `eq.${normalizedPhone}` });
+    const creds = user
+      ? await this.db.selectOne("btmo_user_credentials", { user_id: `eq.${user.id}` })
+      : null;
+
+    const valid = Boolean(user && creds && verifyPassword(String(password || ""), creds.password_hash));
+    if (!valid) {
+      return this._recordFailure(attemptKey, limit.record, limit.now);
+    }
+
+    this.attempts.delete(attemptKey);
+    const token = this._issueToken({
+      subject: user.phone,
+      audience: "user",
+      role: user.role || "USER",
+      tokenVersion: creds.token_version || 1,
+      userId: user.id,
+    });
+    const supabaseJwt = this._issueSupabaseRlsJwt({ actorId: user.id, btmoRole: user.role || "USER" });
+    return {
+      ok: true,
+      status: 200,
+      data: this._formatUserSessionResponse(user, token, supabaseJwt),
+    };
+  }
+
+  _formatUserSessionResponse(user, token, supabaseJwt = "", specializedApproved = null) {
+    const derivedSpecialized = typeof specializedApproved === "boolean"
+      ? specializedApproved
+      : (user.role === "AMBASSADOR" || user.angels_status === "APPROVED" || ["SPECIALIZED", "ATLAS", "ANGELS"].includes(user.position));
+    return {
+      token,
+      supabaseJwt,
+      userId: user.id,
+      firstName: user.first_name,
+      lastName: user.last_name,
+      fullName: user.full_name,
+      phone: user.phone,
+      role: user.role || "USER",
+      angelsStatus: user.angels_status || "NONE",
+      organizationId: user.organization_id || "",
+      managedOrganizationId: user.managed_organization_id || "",
+      assignedOrgTitle: user.assigned_org_title || "",
+      position: user.position || "PUBLIC",
+      specializedApproved: derivedSpecialized,
+      chatRulesAccepted: Boolean(user.chat_rules_accepted),
+      ageGroup: user.age_group || "",
+      primaryInstrument: user.primary_instrument || "",
+      goalSummary: user.goal_summary || "",
+      profileMeta: user.profile_meta || {},
+    };
+  }
+
+  async loginAdmin({ username, password, clientIp = "unknown" }) {
+    const normalized = String(username || "").trim().toLowerCase();
+    const attemptKey = `admin:${normalized}:${clientIp}`;
+    const limit = this._checkRateLimit(attemptKey);
+    if (limit.blocked) return { ok: false, ...limit };
+
+    const admin = await this.db.selectOne("btmo_admins", { username: `eq.${normalized}` });
+    const valid = Boolean(admin && verifyPassword(String(password || ""), admin.password_hash));
+    if (!valid) {
+      return this._recordFailure(attemptKey, limit.record, limit.now);
+    }
+    if (admin.is_revoked) {
+      return {
+        ok: false,
+        status: 403,
+        code: "ADMIN_REVOKED",
+        message: "دسترسی این حساب مدیریتی توسط مدیر کل لغو شده است.",
+      };
+    }
+
+    this.attempts.delete(attemptKey);
+    const token = this._issueToken({
+      subject: admin.username,
+      audience: "admin",
+      role: admin.role,
+      tokenVersion: admin.token_version,
+      mustChangePassword: admin.must_change_password,
+    });
+    const supabaseJwt = admin.must_change_password
+      ? ""
+      : this._issueSupabaseRlsJwt({
+          actorId: `admin:${admin.username}`,
+          btmoRole: admin.role,
+          managedOrgId: admin.managed_organization_id || "",
+        });
+    await this._recordAuditLog({
+      actorUsername: admin.username,
+      actorRole: admin.role,
+      action: "ADMIN_LOGIN",
+      targetType: "ADMIN",
+      targetId: admin.username,
+      summary: `ورود مدیر ${admin.username} (${admin.role})`,
+    });
+
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        token,
+        supabaseJwt,
+        username: admin.username,
+        role: admin.role,
+        permissions: admin.permissions || [],
+        managedOrganizationId: admin.managed_organization_id || "",
+        displayTitle: admin.display_title || "",
+        isRevoked: Boolean(admin.is_revoked),
+        mustChangePassword: Boolean(admin.must_change_password),
+        tokenVersion: admin.token_version,
+        angelsStatus: "APPROVED",
+      },
+    };
+  }
+
+  async requireActiveAdmin(token, { allowWhenPasswordChangeRequired = false, requiredRoles = ADMIN_ROLES, requiredPermission = null } = {}) {
+    const check = await this.verifyToken(token);
+    if (!check.ok) return check;
+    if (check.audience !== "admin" || !ADMIN_ROLES.includes(check.admin.role)) {
+      return {
+        ok: false,
+        status: 403,
+        code: "FORBIDDEN_USER_ROUTE",
+        message: "کاربران عادی و سفیران اجازه دسترسی به پنل مدیریت را ندارند.",
+      };
+    }
+    if (check.admin.is_revoked) {
+      return {
+        ok: false,
+        status: 403,
+        code: "ADMIN_REVOKED",
+        message: "دسترسی این حساب مدیریتی لغو شده است.",
+      };
+    }
+    if (!allowWhenPasswordChangeRequired && check.admin.must_change_password) {
+      return {
+        ok: false,
+        status: 403,
+        code: "PASSWORD_CHANGE_REQUIRED",
+        message: "ابتدا باید رمز عبور اولیه را تغییر دهید.",
+      };
+    }
+    if (!requiredRoles.includes(check.admin.role)) {
+      return {
+        ok: false,
+        status: 403,
+        code: "INSUFFICIENT_ROLE",
+        message: "نقش شما مجوز انجام این عملیات مدیریتی را ندارد.",
+      };
+    }
+    if (requiredPermission && check.admin.role !== "Owner") {
+      const perms = Array.isArray(check.admin.permissions) ? check.admin.permissions : [];
+      if (!hasEffectivePermission(perms, requiredPermission)) {
+        return {
+          ok: false,
+          status: 403,
+          code: "INSUFFICIENT_PERMISSION",
+          message: "دسترسی به این بخش برای حساب شما فعال نیست.",
+        };
+      }
+    }
+    return check;
+  }
+
+  async changePassword({ token, newPassword, confirmPassword }) {
+    const auth = await this.requireActiveAdmin(token, { allowWhenPasswordChangeRequired: true });
+    if (!auth.ok) return auth;
+
+    if (typeof newPassword !== "string" || newPassword.length < 12) {
+      return { ok: false, status: 400, code: "WEAK_PASSWORD", message: "رمز عبور جدید باید حداقل ۱۲ کاراکتر داشته باشد." };
+    }
+    if (newPassword !== confirmPassword) {
+      return { ok: false, status: 400, code: "PASSWORD_MISMATCH", message: "رمز جدید و تکرار آن با یکدیگر مطابقت ندارند." };
+    }
+
+    const admin = auth.admin;
+    const newDigest = crypto.createHash("sha256").update(newPassword).digest("hex");
+    if (
+      (admin.initial_password_digest && newDigest === admin.initial_password_digest) ||
+      verifyPassword(newPassword, admin.password_hash)
+    ) {
+      return {
+        ok: false,
+        status: 400,
+        code: "INITIAL_PASSWORD_FORBIDDEN",
+        message: "امکان استفاده مجدد از رمز اولیه یا رمز فعلی وجود ندارد.",
+      };
+    }
+
+    const nextVersion = (admin.token_version || 1) + 1;
+    await this.db.updateWhere(
+      "btmo_admins",
+      { username: `eq.${admin.username}` },
+      {
+        password_hash: hashPassword(newPassword),
+        must_change_password: false,
+        initial_password_invalidated: true,
+        token_version: nextVersion,
+        updated_at: new Date(this.nowFn()).toISOString(),
+      }
+    );
+
+    const freshToken = this._issueToken({
+      subject: admin.username,
+      audience: "admin",
+      role: admin.role,
+      tokenVersion: nextVersion,
+      mustChangePassword: false,
+    });
+    const supabaseJwt = this._issueSupabaseRlsJwt({
+      actorId: `admin:${admin.username}`,
+      btmoRole: admin.role,
+      managedOrgId: admin.managed_organization_id || "",
+    });
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        token: freshToken,
+        supabaseJwt,
+        username: admin.username,
+        role: admin.role,
+        permissions: admin.permissions || [],
+        managedOrganizationId: admin.managed_organization_id || "",
+        displayTitle: admin.display_title || "",
+        isRevoked: Boolean(admin.is_revoked),
+        mustChangePassword: false,
+        tokenVersion: nextVersion,
+        angelsStatus: "APPROVED",
+      },
+    };
+  }
+
+  async logoutAllSessions({ token }) {
+    const auth = await this.requireActiveAdmin(token, { allowWhenPasswordChangeRequired: false });
+    if (!auth.ok) return auth;
+    const nextVersion = (auth.admin.token_version || 1) + 1;
+    await this.db.updateWhere(
+      "btmo_admins",
+      { username: `eq.${auth.admin.username}` },
+      { token_version: nextVersion, updated_at: new Date(this.nowFn()).toISOString() }
+    );
+    const freshToken = this._issueToken({
+      subject: auth.admin.username,
+      audience: "admin",
+      role: auth.admin.role,
+      tokenVersion: nextVersion,
+      mustChangePassword: false,
+    });
+    return { ok: true, status: 200, data: { token: freshToken, tokenVersion: nextVersion } };
+  }
+
+  async listAdmins({ token }) {
+    const auth = await this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"] });
+    if (!auth.ok) return auth;
+    const rows = await this.db.selectAll(
+      "btmo_admins",
+      {},
+      "username,role,permissions,managed_organization_id,display_title,is_revoked,revoked_at,must_change_password,created_at"
+    );
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        admins: rows.map((a) => ({
+          username: a.username,
+          role: a.role,
+          permissions: a.permissions || [],
+          managedOrganizationId: a.managed_organization_id || "",
+          displayTitle: a.display_title || "",
+          isRevoked: Boolean(a.is_revoked),
+          revokedAt: a.revoked_at || "",
+          mustChangePassword: Boolean(a.must_change_password),
+          createdAt: a.created_at || "",
+        })),
+      },
+    };
+  }
+
+  async listAuditLogs({ token, limit = 100 }) {
+    const auth = await this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"] });
+    if (!auth.ok) return auth;
+    const rows = await this.db.selectAll("admin_audit_logs", { order: "created_at.desc", limit: String(Math.min(300, Math.max(1, Number(limit) || 100))) });
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        logs: rows.map((l) => ({
+          id: l.id,
+          actorUsername: l.actor_username || "",
+          actorRole: l.actor_role || "",
+          action: l.action || "",
+          targetType: l.target_type || "",
+          targetId: l.target_id || "",
+          summary: l.summary || "",
+          metadata: l.metadata || {},
+          createdAt: l.created_at || "",
+        })),
+      },
+    };
+  }
+
+  async createAdmin({
+    token,
+    username,
+    password,
+    role = "Content Manager",
+    permissions = ["PAGES"],
+    managedOrganizationId = "",
+    displayTitle = "",
+  }) {
+    const auth = await this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"] });
+    if (!auth.ok) return auth;
+
+    const targetRole = ADMIN_ROLES.includes(role) ? role : "Content Manager";
+    if (auth.admin.role !== "Owner" && !["Content Manager", "Org Manager"].includes(targetRole)) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "فقط مالک (Owner) می‌تواند نقش‌های Owner یا Admin ایجاد کند." };
+    }
+    const normalized = String(username || "").trim().toLowerCase();
+    if (!normalized || normalized.length < 3) {
+      return { ok: false, status: 400, code: "INVALID_USERNAME", message: "نام کاربری معتبر وارد کنید." };
+    }
+    const existing = await this.db.selectOne("btmo_admins", { username: `eq.${normalized}` }, "username");
+    if (existing) {
+      return { ok: false, status: 409, code: "ADMIN_EXISTS", message: "این حساب مدیریت قبلاً ایجاد شده است." };
+    }
+    if (typeof password !== "string" || password.length < 12) {
+      return { ok: false, status: 400, code: "WEAK_PASSWORD", message: "رمز مدیر جدید باید حداقل ۱۲ کاراکتر باشد." };
+    }
+    const perms = targetRole === "Owner"
+      ? ["ALL"]
+      : (Array.isArray(permissions) && permissions.length > 0
+        ? permissions
+        : (targetRole === "Admin" ? ["ALL"] : ["PAGES"]));
+    const managedClean = String(managedOrganizationId || "").trim().slice(0, 128);
+    const titleClean = String(displayTitle || "").trim().slice(0, 120);
+
+    await this.db.insertOne("btmo_admins", {
+      username: normalized,
+      role: targetRole,
+      permissions: perms,
+      managed_organization_id: managedClean,
+      display_title: titleClean,
+      is_revoked: false,
+      must_change_password: true,
+      initial_password_invalidated: true,
+      initial_password_digest: null,
+      password_hash: hashPassword(password),
+      token_version: 1,
+    });
+    await this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "ADMIN_CREATE",
+      targetType: "ADMIN",
+      targetId: normalized,
+      summary: `ایجاد مدیر ${normalized} (${targetRole}) با دسترسی [${perms.join(", ")}]`,
+    });
+    return {
+      ok: true,
+      status: 201,
+      data: {
+        username: normalized,
+        role: targetRole,
+        permissions: perms,
+        managedOrganizationId: managedClean,
+        displayTitle: titleClean,
+        isRevoked: false,
+        mustChangePassword: true,
+      },
+    };
+  }
+
+  async updateAdminRole({ token, targetUsername, newRole, permissions, isRevoked, managedOrganizationId, displayTitle }) {
+    const auth = await this.requireActiveAdmin(token, { requiredRoles: ["Owner"] });
+    if (!auth.ok) return auth;
+    const normalized = String(targetUsername || "").trim().toLowerCase();
+    const target = await this.db.selectOne("btmo_admins", { username: `eq.${normalized}` });
+    if (!target) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "مدیر مورد نظر یافت نشد." };
+    }
+    const resolvedRole = newRole || target.role;
+    if (!ADMIN_ROLES.includes(resolvedRole)) {
+      return { ok: false, status: 400, code: "INVALID_ROLE", message: "نقش انتخاب‌شده معتبر نیست." };
+    }
+    if (target.role === "Owner" && (resolvedRole !== "Owner" || isRevoked === true)) {
+      return { ok: false, status: 403, code: "OWNER_PROTECTED", message: "امکان کاهش سطح یا لغو دسترسی مالک وجود ندارد." };
+    }
+    const nextPerms = Array.isArray(permissions)
+      ? (resolvedRole === "Owner" ? ["ALL"] : permissions)
+      : (target.permissions || []);
+    const patch = {
+      role: resolvedRole,
+      permissions: nextPerms,
+      updated_at: new Date(this.nowFn()).toISOString(),
+    };
+    if (typeof managedOrganizationId === "string") {
+      patch.managed_organization_id = managedOrganizationId.trim().slice(0, 128);
+    }
+    if (typeof displayTitle === "string") {
+      patch.display_title = displayTitle.trim().slice(0, 120);
+    }
+    if (typeof isRevoked === "boolean") {
+      patch.is_revoked = isRevoked;
+      patch.revoked_at = isRevoked ? new Date(this.nowFn()).toISOString() : null;
+      if (isRevoked) {
+        patch.token_version = (target.token_version || 1) + 1;
+      }
+    }
+    await this.db.updateWhere("btmo_admins", { username: `eq.${normalized}` }, patch);
+    await this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: isRevoked === true ? "ADMIN_REVOKE" : (isRevoked === false ? "ADMIN_RESTORE" : "ADMIN_UPDATE"),
+      targetType: "ADMIN",
+      targetId: normalized,
+      summary: `به‌روزرسانی ${normalized}: نقش=${resolvedRole}، لغو=${Boolean(patch.is_revoked ?? target.is_revoked)}`,
+    });
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        username: normalized,
+        role: resolvedRole,
+        permissions: nextPerms,
+        managedOrganizationId: patch.managed_organization_id ?? target.managed_organization_id ?? "",
+        displayTitle: patch.display_title ?? target.display_title ?? "",
+        isRevoked: Boolean(patch.is_revoked ?? target.is_revoked),
+      },
+    };
+  }
+
+  async listUsers({ token }) {
+    const auth = await this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"], requiredPermission: "USERS" });
+    if (!auth.ok) return auth;
+    const rows = await this.db.selectAll(
+      "btmo_users",
+      {},
+      "id,full_name,phone,role,angels_status,organization_id,managed_organization_id,assigned_org_title,position,created_at"
+    );
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        users: rows.map((u) => ({
+          id: u.id,
+          userId: u.id,
+          fullName: u.full_name,
+          phone: u.phone,
+          role: u.role || "USER",
+          angelsStatus: u.angels_status || "NONE",
+          organizationId: u.organization_id || "",
+          managedOrganizationId: u.managed_organization_id || "",
+          assignedOrgTitle: u.assigned_org_title || "",
+          position: u.position || "PUBLIC",
+          createdAt: u.created_at || "",
+        })),
+      },
+    };
+  }
+
+  async _findUser(phoneOrUserId) {
+    const normalized = normalizePhone(phoneOrUserId);
+    if (normalized) {
+      const byPhone = await this.db.selectOne("btmo_users", { phone: `eq.${normalized}` });
+      if (byPhone) return byPhone;
+    }
+    return this.db.selectOne("btmo_users", { id: `eq.${phoneOrUserId}` });
+  }
+
+  async setUserRole({ token, phoneOrUserId, newRole, organizationId = "", assignedOrgTitle = "", managedOrganizationId = "" }) {
+    const auth = await this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"], requiredPermission: "USERS" });
+    if (!auth.ok) return auth;
+    if (!USER_ROLES.includes(newRole)) {
+      return { ok: false, status: 400, code: "INVALID_USER_ROLE", message: "نقش انتخاب‌شده معتبر نیست (USER, STUDENT, AMBASSADOR, ORG_MANAGER)." };
+    }
+    const target = await this._findUser(phoneOrUserId);
+    if (!target) {
+      return { ok: false, status: 404, code: "USER_NOT_FOUND", message: "کاربر مورد نظر یافت نشد." };
+    }
+    const patch = {
+      role: newRole,
+      updated_at: new Date(this.nowFn()).toISOString(),
+    };
+    if (organizationId) patch.organization_id = String(organizationId).slice(0, 128);
+    if (assignedOrgTitle) patch.assigned_org_title = String(assignedOrgTitle).slice(0, 160);
+    if (newRole === "ORG_MANAGER") {
+      const mOrg = String(managedOrganizationId || organizationId || target.organization_id || "").trim().slice(0, 128);
+      patch.managed_organization_id = mOrg || null;
+    } else if (managedOrganizationId !== undefined) {
+      patch.managed_organization_id = managedOrganizationId ? String(managedOrganizationId).trim().slice(0, 128) : null;
+    }
+    await this.db.updateWhere("btmo_users", { id: `eq.${target.id}` }, patch);
+    await this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "USER_ROLE_CHANGE",
+      targetType: "USER",
+      targetId: target.id,
+      summary: `تغییر نقش ${target.full_name} به ${newRole}`,
+    });
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        userId: target.id,
+        phone: target.phone,
+        fullName: target.full_name,
+        role: newRole,
+        organizationId: patch.organization_id ?? target.organization_id ?? "",
+        managedOrganizationId: patch.managed_organization_id ?? target.managed_organization_id ?? "",
+        assignedOrgTitle: patch.assigned_org_title ?? target.assigned_org_title ?? "",
+      },
+    };
+  }
+
+  async setUserAngelsStatus({ token, phoneOrUserId, angelsStatus }) {
+    const auth = await this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"] });
+    if (!auth.ok) return auth;
+    if (!ANGELS_STATUSES.includes(angelsStatus)) {
+      return { ok: false, status: 400, code: "INVALID_ANGELS_STATUS", message: "وضعیت انجلز نامعتبر است." };
+    }
+    const target = await this._findUser(phoneOrUserId);
+    if (!target) {
+      return { ok: false, status: 404, code: "USER_NOT_FOUND", message: "کاربر مورد نظر یافت نشد." };
+    }
+    await this.db.updateWhere(
+      "btmo_users",
+      { id: `eq.${target.id}` },
+      { angels_status: angelsStatus, updated_at: new Date(this.nowFn()).toISOString() }
+    );
+    return { ok: true, status: 200, data: { userId: target.id, phone: target.phone, angelsStatus } };
+  }
+
+  async submitUserRequest({
+    token, userName, phone, requestType, targetTitle, description,
+    organizationId = "", participantRole = "", instrument = "",
+  }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (auth.audience !== "user") {
+      return { ok: false, status: 400, code: "USER_REQUIRED", message: "ثبت درخواست باید از حساب کاربری انجام شود." };
+    }
+    const id = `req_${crypto.randomBytes(6).toString("hex")}`;
+    const orgClean = organizationId && String(organizationId).trim() ? String(organizationId).trim().slice(0, 128) : null;
+    const saved = await this.db.insertOne("user_requests", {
+      id,
+      user_id: auth.user.id,
+      user_name: String(userName || "").trim().slice(0, 120),
+      phone: String(phone || "").trim().slice(0, 40),
+      request_type: String(requestType || "CONTACT"),
+      target_title: String(targetTitle || "").trim().slice(0, 160),
+      description: String(description || "").trim().slice(0, 4000),
+      organization_id: orgClean,
+      participant_role: String(participantRole || "").trim().slice(0, 40),
+      instrument: String(instrument || "").trim().slice(0, 120),
+      status: "NEW",
+    });
+    if (requestType === "ANGELS") {
+      await this.db.updateWhere(
+        "btmo_users",
+        { id: `eq.${auth.user.id}` },
+        { angels_status: "PENDING", updated_at: new Date(this.nowFn()).toISOString() }
+      );
+    }
+    return { ok: true, status: 201, data: saved };
+  }
+
+  async submitAmbassadorRequest({
+    token, candidateName, recruitName, candidatePhone, recruitPhone,
+    organizationId, organizationTitle, positionType = "SPECIALIZED", instrument = "", notes = "",
+  }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const isAmbassador = auth.audience === "user" && auth.user.role === "AMBASSADOR";
+    if (!isAmbassador) {
+      return {
+        ok: false,
+        status: 403,
+        code: "AMBASSADOR_REQUIRED",
+        message: "فقط سفیران تأییدشده (Ambassador) مجاز به ثبت معرفی‌نامه سفیر هستند.",
+      };
+    }
+    const rName = String(candidateName || recruitName || "").trim();
+    const rPhone = String(candidatePhone || recruitPhone || "").trim();
+    if (rName.length < 2 || rPhone.length < 5) {
+      return { ok: false, status: 400, code: "INVALID_RECRUIT", message: "نام و شماره تماس متقاضی را به‌درستی وارد کنید." };
+    }
+    const id = `amb_${crypto.randomBytes(6).toString("hex")}`;
+    const orgClean = organizationId && String(organizationId).trim() ? String(organizationId).trim().slice(0, 128) : null;
+    const saved = await this.db.insertOne("user_requests", {
+      id,
+      user_id: auth.user.id,
+      user_name: rName.slice(0, 120),
+      phone: rPhone.slice(0, 40),
+      request_type: "AMBASSADOR_REFERRAL",
+      target_title: String(organizationTitle || organizationId || "تشکل موسیقی").trim().slice(0, 160),
+      description: String(notes || `معرفی از طریق سفیر (${positionType})`).trim().slice(0, 4000),
+      organization_id: orgClean,
+      participant_role: String(positionType || "SPECIALIZED").slice(0, 40),
+      instrument: String(instrument || "").trim().slice(0, 120),
+      ambassador_id: auth.user.id,
+      ambassador_name: auth.user.full_name,
+      status: "NEW",
+    });
+    return { ok: true, status: 201, data: saved };
+  }
+
+  async listAmbassadorRequests({ token }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const isAdmin = auth.audience === "admin" && !auth.admin.must_change_password;
+    const isAmbassador = auth.audience === "user" && auth.user.role === "AMBASSADOR";
+    if (!isAdmin && !isAmbassador) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "دسترسی غیرمجاز." };
+    }
+    const filters = isAdmin
+      ? { request_type: "eq.AMBASSADOR_REFERRAL" }
+      : { request_type: "eq.AMBASSADOR_REFERRAL", ambassador_id: `eq.${auth.user.id}` };
+    const requests = await this.db.selectAll("user_requests", filters);
+    return { ok: true, status: 200, data: { requests } };
+  }
+
+  async listRequests({ token }) {
+    const auth = await this.requireActiveAdmin(token, { requiredPermission: "REQUESTS" });
+    if (!auth.ok) return auth;
+    const requests = await this.db.selectAll("user_requests", { order: "created_at.desc" });
+    return { ok: true, status: 200, data: { requests } };
+  }
+
+  async acceptChatRules({ token }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (auth.audience === "user") {
+      await this.db.updateWhere(
+        "btmo_users",
+        { id: `eq.${auth.user.id}` },
+        { chat_rules_accepted: true, updated_at: new Date(this.nowFn()).toISOString() }
+      );
+      await this.db.upsertOne("user_rule_consents", {
+        user_id: auth.user.id,
+        rules_version: 1,
+        accepted: true,
+        accepted_at: new Date(this.nowFn()).toISOString(),
+      }, "user_id");
+    }
+    return { ok: true, status: 200, data: { chatRulesAccepted: true } };
+  }
+
+  async createChatRoom({ token, title, roomType = "GROUP", scopeKey = "", memberIds = [], description = "" }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const cleanTitle = String(title || "").trim();
+    if (!cleanTitle) {
+      return { ok: false, status: 400, code: "TITLE_REQUIRED", message: "عنوان اتاق گفتگو الزامی است." };
+    }
+    const validType = ["HOUSE", "CLUB", "GROUP", "DIRECT"].includes(roomType) ? roomType : "GROUP";
+    if ((validType === "HOUSE" || validType === "CLUB") && auth.audience !== "admin") {
+      return { ok: false, status: 403, code: "ADMIN_REQUIRED", message: "ساخت اتاق رسمی خانه یا کلوب فقط توسط مدیر مجاز است." };
+    }
+    const actorId = auth.audience === "user" ? auth.user.id : `admin:${auth.admin.username}`;
+    const members = Array.from(new Set([actorId, ...(Array.isArray(memberIds) ? memberIds.map(String) : [])].filter(Boolean)));
+    const saved = await this.db.insertOne("chat_rooms", {
+      id: `room_${crypto.randomBytes(6).toString("hex")}`,
+      title: cleanTitle.slice(0, 160),
+      room_type: validType,
+      scope_key: String(scopeKey || "").trim().slice(0, 128),
+      description: String(description || "").trim().slice(0, 500),
+      allow_media: true,
+      member_ids: members,
+      created_by: actorId,
+      active: true,
+    });
+    return { ok: true, status: 201, data: saved };
+  }
+
+  async manageChatRoomMembers({ token, roomId, addUserId = "", removeUserId = "" }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const room = await this.db.selectOne("chat_rooms", { id: `eq.${String(roomId || "").trim()}` });
+    if (!room) {
+      return { ok: false, status: 404, code: "ROOM_NOT_FOUND", message: "اتاق گفتگو یافت نشد." };
+    }
+    const actorId = auth.audience === "user" ? auth.user.id : `admin:${auth.admin.username}`;
+    if (auth.audience !== "admin" && room.created_by !== actorId) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "فقط سازنده اتاق یا مدیر می‌تواند اعضا را تغییر دهد." };
+    }
+    const current = Array.isArray(room.member_ids) ? [...room.member_ids] : [];
+    const addClean = String(addUserId || "").trim();
+    const removeClean = String(removeUserId || "").trim();
+    let next = current;
+    if (addClean && !next.includes(addClean)) next.push(addClean);
+    if (removeClean && removeClean !== room.created_by) next = next.filter((m) => m !== removeClean);
+    const updated = await this.db.updateWhere("chat_rooms", { id: `eq.${room.id}` }, {
+      member_ids: next,
+      updated_at: new Date(this.nowFn()).toISOString(),
+    });
+    return { ok: true, status: 200, data: updated };
+  }
+
+  async postChatMessage({
+    token,
+    roomId,
+    text = "",
+    messageType = null,
+    mediaType = null,
+    attachmentUrl = null,
+    mediaUrl = null,
+    sharedWorkTitle = "",
+    replyToId = "",
+    replyPreview = "",
+    attachmentName = "",
+    attachmentSizeBytes = 0,
+    attachmentMime = "",
+  }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (auth.audience === "user" && !auth.user.chat_rules_accepted) {
+      return { ok: false, status: 403, code: "RULES_NOT_ACCEPTED", message: "ابتدا باید قوانین ۷گانه تالار گفتگو را بپذیرید." };
+    }
+    const cleanRoomId = String(roomId || "").trim().slice(0, 128);
+    const room = cleanRoomId ? await this.db.selectOne("chat_rooms", { id: `eq.${cleanRoomId}` }) : null;
+    if (room && (room.room_type === "GROUP" || room.room_type === "DIRECT")) {
+      const actorId = auth.audience === "user" ? auth.user.id : `admin:${auth.admin.username}`;
+      const isMember = room.created_by === actorId || (Array.isArray(room.member_ids) && room.member_ids.includes(actorId));
+      if (!isMember) {
+        return { ok: false, status: 403, code: "ROOM_ACCESS_DENIED", message: "شما عضو این گفتگوی خصوصی نیستید." };
+      }
+    }
+    const sizeNum = Number(attachmentSizeBytes || 0);
+    if (sizeNum > 52428800) {
+      return { ok: false, status: 400, code: "FILE_TOO_LARGE", message: "حجم فایل پیوست نباید بیش از ۵۰ مگابایت باشد." };
+    }
+    const cleanText = String(text || "").trim();
+    const resolvedUrl = String(attachmentUrl || mediaUrl || "").trim();
+    const resolvedType = String(messageType || mediaType || "TEXT").slice(0, 20);
+    if (!cleanText && !resolvedUrl) {
+      return { ok: false, status: 400, code: "EMPTY_MESSAGE", message: "متن یا پیوست پیام نمی‌تواند خالی باشد." };
+    }
+    const senderId = auth.audience === "user" ? auth.user.id : `admin:${auth.admin.username}`;
+    const saved = await this.db.insertOne("chat_messages", {
+      id: `msg_${crypto.randomBytes(6).toString("hex")}`,
+      room_id: cleanRoomId,
+      sender_id: senderId,
+      sender_name: auth.audience === "user" ? auth.user.full_name : auth.admin.username,
+      sender_role: auth.audience === "user" ? auth.user.role : auth.admin.role,
+      message_type: resolvedType,
+      text: cleanText.slice(0, 2000),
+      attachment_url: resolvedUrl.slice(0, 1000),
+      shared_work_title: String(sharedWorkTitle || "").slice(0, 160),
+      reply_to_id: String(replyToId || "").slice(0, 128),
+      reply_preview: String(replyPreview || "").slice(0, 240),
+      attachment_name: String(attachmentName || "").slice(0, 180),
+      attachment_size_bytes: Math.max(0, sizeNum),
+      attachment_mime: String(attachmentMime || "").slice(0, 120),
+      read_by: [senderId],
+    });
+    return { ok: true, status: 201, data: saved };
+  }
+
+  async markChatMessagesRead({ token, roomId }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const cleanRoomId = String(roomId || "").trim();
+    if (!cleanRoomId) {
+      return { ok: false, status: 400, code: "ROOM_REQUIRED", message: "شناسه اتاق مشخص نیست." };
+    }
+    const actorId = auth.audience === "user" ? auth.user.id : `admin:${auth.admin.username}`;
+    const msgs = await this.db.selectAll("chat_messages", { room_id: `eq.${cleanRoomId}` }, "id,read_by");
+    let updatedCount = 0;
+    for (const m of msgs) {
+      const readBy = Array.isArray(m.read_by) ? m.read_by : [];
+      if (!readBy.includes(actorId)) {
+        await this.db.updateWhere("chat_messages", { id: `eq.${m.id}` }, { read_by: [...readBy, actorId] });
+        updatedCount += 1;
+      }
+    }
+    return { ok: true, status: 200, data: { updatedCount } };
+  }
+
+  async reportChatViolation({ token, roomId, messageId = "", reportedUserId = "", reportedUserName = "", reason }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (auth.audience !== "user") {
+      return { ok: false, status: 400, code: "USER_REQUIRED", message: "گزارش تخلف توسط کاربر ثبت می‌شود." };
+    }
+    const cleanReason = String(reason || "").trim();
+    if (cleanReason.length < 3) {
+      return { ok: false, status: 400, code: "REASON_REQUIRED", message: "علت گزارش تخلف را وارد کنید." };
+    }
+    const saved = await this.db.insertOne("chat_reports", {
+      id: `rep_${crypto.randomBytes(6).toString("hex")}`,
+      reporter_id: auth.user.id,
+      reporter_name: auth.user.full_name,
+      room_id: String(roomId || "").slice(0, 128),
+      message_id: String(messageId || "").slice(0, 128),
+      reported_user_id: String(reportedUserId || "").slice(0, 128),
+      reported_user_name: String(reportedUserName || reportedUserId || "عضو").slice(0, 120),
+      reason: cleanReason.slice(0, 1000),
+      status: "NEW",
+    });
+    return { ok: true, status: 201, data: saved };
+  }
+
+  async _hasVerifiedSpecializedAccess(userId, user) {
+    if (!user) return false;
+    if (user.role === "AMBASSADOR" || user.angels_status === "APPROVED") return true;
+    const rows = await this.db.selectAll(
+      "user_organization_memberships",
+      { user_id: `eq.${userId}` },
+      "track_key,status"
+    );
+    return rows.some(
+      (r) => r.status === "APPROVED" && ["SPECIALIZED", "ATLAS", "ANGELS"].includes(String(r.track_key || "").toUpperCase())
+    );
+  }
+
+  async submitGroupProduction({
+    token, title, membersSummary, organizationId, organizationTitle,
+    activityType, genre, neededInstruments = "", projectDetails, rehearsalVenue = "",
+  }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (auth.audience !== "user") {
+      return { ok: false, status: 400, code: "USER_REQUIRED", message: "ثبت تولید اثر گروهی با حساب کاربری انجام می‌شود." };
+    }
+    const isSpecialized = await this._hasVerifiedSpecializedAccess(auth.user.id, auth.user);
+    if (!isSpecialized) {
+      return {
+        ok: false,
+        status: 403,
+        code: "SPECIALIZED_APPROVAL_REQUIRED",
+        message: "ثبت اثر گروهی نیازمند تأیید عضویت تخصصی یا انجلز توسط مدیریت است.",
+      };
+    }
+    const saved = await this.db.insertOne("group_productions", {
+      id: `prod_${crypto.randomBytes(6).toString("hex")}`,
+      user_id: auth.user.id,
+      title: String(title || "").trim().slice(0, 160),
+      members_summary: String(membersSummary || "").trim().slice(0, 1000),
+      organization_id: String(organizationId || "").trim().slice(0, 128),
+      organization_title: String(organizationTitle || "").trim().slice(0, 160),
+      activity_type: String(activityType || "").trim().slice(0, 120),
+      genre: String(genre || "").trim().slice(0, 120),
+      needed_instruments: String(neededInstruments || "").trim().slice(0, 500),
+      project_details: String(projectDetails || "").trim().slice(0, 3000),
+      rehearsal_venue: String(rehearsalVenue || "").trim().slice(0, 300),
+      status: "PENDING",
+      admin_note: "",
+    });
+    return { ok: true, status: 201, data: saved };
+  }
+
+  async upsertCmsItem({ token, collection, item }) {
+    const meta = COLLECTION_TABLE_MAP[collection];
+    if (!meta) {
+      return { ok: false, status: 400, code: "INVALID_COLLECTION", message: "مجموعه نامعتبر است." };
+    }
+    const auth = await this.requireActiveAdmin(token, { requiredPermission: meta.perm });
+    if (!auth.ok) return auth;
+
+    if (collection === "event_categories" && auth.admin.role !== "Owner") {
+      return { ok: false, status: 403, code: "OWNER_REQUIRED", message: "فقط مالک سامانه مجاز به مدیریت دسته‌بندی رویدادها است." };
+    }
+
+    if (collection === "events" || collection === "event_countdown_timers") {
+      const webFields = [item?.ticketUrl, item?.ticket_url, item?.registrationLink, item?.registration_link, item?.registrationUrl, item?.registration_url, item?.websiteUrl, item?.website_url, item?.mapUrl, item?.map_url, item?.videoLink, item?.video_link];
+      if (webFields.some((u) => !isSafeHttpUrl(u))) {
+        return { ok: false, status: 400, code: "INVALID_URL", message: "لینک‌های ثبت‌نام، بلیت، نقشه یا وب‌سایت باید با http/https معتبر باشند." };
+      }
+      const posterFields = [item?.imageUrl, item?.image_url, item?.posterUrl, item?.poster_url];
+      if (posterFields.some((p) => !isSafePosterImageUrl(p))) {
+        return { ok: false, status: 400, code: "INVALID_POSTER", message: "فرمت یا نشانی پوستر مجاز نیست." };
+      }
+    }
+
+    const managedOrg = String(auth.admin.managed_organization_id || "").trim();
+    if (auth.admin.role === "Org Manager" && managedOrg) {
+      const targetOrg = String(item?.organizationId ?? item?.organization_id ?? item?.ownerId ?? item?.owner_id ?? "").trim();
+      if (targetOrg && targetOrg !== managedOrg) {
+        return {
+          ok: false,
+          status: 403,
+          code: "ORG_SCOPE_FORBIDDEN",
+          message: "مدیر تشکل فقط مجاز به ویرایش داده‌های تشکل متبوع خود است.",
+        };
+      }
+    }
+
+    const existing = item?.id ? await this.db.selectOne(meta.table, { id: `eq.${item.id}` }) : null;
+    if (collection === "events" && auth.admin.role !== "Owner") {
+      const perms = Array.isArray(auth.admin.permissions) ? auth.admin.permissions : [];
+      const needed = [];
+      if (!existing) needed.push("EVENTS_CREATE");
+      else {
+        const nextStatus = String(item?.status || existing.status || "").toUpperCase();
+        const prevStatus = String(existing.status || "").toUpperCase();
+        if (nextStatus === "ARCHIVED") needed.push("EVENTS_DELETE");
+        else if (nextStatus !== prevStatus) needed.push("EVENTS_PUBLISH");
+        else needed.push("EVENTS_EDIT");
+      }
+      const missing = needed.find((p) => !hasEffectivePermission(perms, p));
+      if (missing) {
+        return { ok: false, status: 403, code: "INSUFFICIENT_PERMISSION", message: "مجوز کافی برای تغییر یا انتشار رویداد ندارید." };
+      }
+    }
+
+    const normalizedItem = (auth.admin.role === "Org Manager" && managedOrg && !(item?.organizationId || item?.organization_id))
+      ? { ...(item || {}), organizationId: managedOrg }
+      : (item || {});
+    normalizedItem.updatedBy = auth.admin.username;
+    if (!existing) normalizedItem.createdBy = auth.admin.username;
+    const row = camelToSnakeCms(collection, normalizedItem);
+    const saved = await this.db.upsertOne(meta.table, row, "id");
+    await this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: collection === "events" ? (existing ? "UPDATE_EVENT" : "CREATE_EVENT") : collection === "event_countdown_timers" ? "UPDATE_TIMER" : "CMS_UPSERT",
+      targetType: collection,
+      targetId: row.id,
+      summary: `ثبت/ویرایش در ${collection}: ${row.title || row.name || row.id}`,
+    });
+    return { ok: true, status: 200, data: saved };
+  }
+
+  async deleteCmsItem({ token, collection, id }) {
+    const meta = COLLECTION_TABLE_MAP[collection];
+    if (!meta) {
+      return { ok: false, status: 400, code: "INVALID_COLLECTION", message: "مجموعه نامعتبر است." };
+    }
+    const perm = collection === "events" ? "EVENTS_DELETE" : meta.perm;
+    const auth = await this.requireActiveAdmin(token, { requiredPermission: perm });
+    if (!auth.ok) return auth;
+    if (collection === "event_categories" && auth.admin.role !== "Owner") {
+      return { ok: false, status: 403, code: "OWNER_REQUIRED", message: "فقط مالک سامانه مجاز به حذف دسته‌بندی رویدادها است." };
+    }
+    const managedOrg = String(auth.admin.managed_organization_id || "").trim();
+    if (auth.admin.role === "Org Manager" && managedOrg) {
+      const existing = await this.db.selectOne(meta.table, { id: `eq.${id}` });
+      const targetOrg = String(existing?.organization_id || existing?.owner_id || "").trim();
+      if (targetOrg && targetOrg !== managedOrg) {
+        return {
+          ok: false,
+          status: 403,
+          code: "ORG_SCOPE_FORBIDDEN",
+          message: "حذف خارج از محدوده تشکل مجاز نیست.",
+        };
+      }
+    }
+    await this.db.deleteWhere(meta.table, { id: `eq.${id}` });
+    await this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: collection === "events" ? "DELETE_EVENT" : "CMS_DELETE",
+      targetType: collection,
+      targetId: id,
+      summary: `حذف از ${collection}: ${id}`,
+    });
+    return { ok: true, status: 200, data: { deleted: true, id } };
+  }
+
+  async submitChairRegistration({ token, chairId = "", userName = "", phone = "", submissionKind = "ATTENDEE", proposedTopic = "", notes = "" }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (auth.audience !== "user") {
+      return { ok: false, status: 400, code: "USER_REQUIRED", message: "ثبت درخواست کرسی از حساب کاربری انجام می‌شود." };
+    }
+    const validKind = ["ATTENDEE", "SPEAKER", "TOPIC_PROPOSAL"].includes(submissionKind) ? submissionKind : "ATTENDEE";
+    const cleanName = String(userName || auth.user.full_name || "").trim();
+    const cleanPhone = String(phone || auth.user.phone || "").trim();
+    if (cleanName.length < 2 || cleanPhone.length < 5) {
+      return { ok: false, status: 400, code: "INVALID_CONTACT", message: "نام و شماره تماس معتبر وارد کنید." };
+    }
+    if (validKind === "TOPIC_PROPOSAL" && String(proposedTopic || "").trim().length < 3) {
+      return { ok: false, status: 400, code: "TOPIC_REQUIRED", message: "موضوع پیشنهادی را بنویسید." };
+    }
+    const saved = await this.db.insertOne("chair_registrations", {
+      id: `chreg_${crypto.randomBytes(6).toString("hex")}`,
+      chair_id: chairId && String(chairId).trim() ? String(chairId).trim().slice(0, 128) : null,
+      user_id: auth.user.id,
+      user_name: cleanName.slice(0, 120),
+      phone: cleanPhone.slice(0, 40),
+      submission_kind: validKind,
+      proposed_topic: String(proposedTopic || "").trim().slice(0, 400),
+      notes: String(notes || "").trim().slice(0, 2000),
+      status: "PENDING",
+      admin_note: "",
+    });
+    return { ok: true, status: 201, data: saved };
+  }
+
+  async listChairRegistrations({ token }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (auth.audience === "admin") {
+      const check = await this.requireActiveAdmin(token, { requiredPermission: "CHAIRS" });
+      if (!check.ok) {
+        const reqCheck = await this.requireActiveAdmin(token, { requiredPermission: "REQUESTS" });
+        if (!reqCheck.ok) return check;
+      }
+      const rows = await this.db.selectAll("chair_registrations", { order: "created_at.desc" });
+      return { ok: true, status: 200, data: { registrations: rows } };
+    }
+    const rows = await this.db.selectAll("chair_registrations", { user_id: `eq.${auth.user.id}`, order: "created_at.desc" });
+    return { ok: true, status: 200, data: { registrations: rows } };
+  }
+
+  async updateChairRegistrationStatus({ token, registrationId, status, adminNote = "" }) {
+    const auth = await this.requireActiveAdmin(token, { requiredPermission: "CHAIRS" });
+    if (!auth.ok) return auth;
+    if (!["PENDING", "APPROVED", "REJECTED"].includes(status)) {
+      return { ok: false, status: 400, code: "INVALID_STATUS", message: "وضعیت معتبر نیست." };
+    }
+    const updated = await this.db.updateWhere(
+      "chair_registrations",
+      { id: `eq.${registrationId}` },
+      {
+        status,
+        admin_note: String(adminNote || "").trim().slice(0, 1000),
+        updated_at: new Date(this.nowFn()).toISOString(),
+      }
+    );
+    if (!updated) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "ثبت‌نام یا پیشنهاد کرسی یافت نشد." };
+    }
+    await this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "CHAIR_REGISTRATION_REVIEW",
+      targetType: "chair_registrations",
+      targetId: registrationId,
+      summary: `تغییر وضعیت درخواست کرسی ${registrationId} به ${status}`,
+    });
+    return { ok: true, status: 200, data: updated };
+  }
+
+  async listUserMemberships({ token }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const filters = auth.audience === "admin"
+      ? { order: "created_at.desc" }
+      : { user_id: `eq.${auth.user.id}`, order: "created_at.desc" };
+    const rows = await this.db.selectAll("user_organization_memberships", filters);
+    return { ok: true, status: 200, data: { memberships: rows } };
+  }
+
+  async requestOrgMembership({ token, organizationId, trackKey = "PUBLIC", subUnit = "" }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (auth.audience !== "user") {
+      return { ok: false, status: 400, code: "USER_REQUIRED", message: "ثبت عضویت تشکل از حساب کاربری انجام می‌شود." };
+    }
+    const cleanOrg = String(organizationId || "").trim().slice(0, 128);
+    if (!cleanOrg) {
+      return { ok: false, status: 400, code: "ORG_REQUIRED", message: "تشکل مورد نظر را انتخاب کنید." };
+    }
+    const validTrack = ["PUBLIC", "SPECIALIZED", "ATLAS", "ANGELS"].includes(trackKey) ? trackKey : "PUBLIC";
+    const cleanSubUnit = String(subUnit || "").trim().slice(0, 160);
+    const id = `mem_${crypto.randomBytes(6).toString("hex")}`;
+    const saved = await this.db.upsertOne(
+      "user_organization_memberships",
+      {
+        id,
+        user_id: auth.user.id,
+        organization_id: cleanOrg,
+        track_key: validTrack,
+        sub_unit: cleanSubUnit,
+        status: "PENDING",
+        updated_at: new Date(this.nowFn()).toISOString(),
+      },
+      "user_id,organization_id,track_key,sub_unit"
+    );
+    return { ok: true, status: 201, data: saved };
+  }
+
+  async updateOrgMembershipStatus({ token, membershipId, status }) {
+    const auth = await this.requireActiveAdmin(token, { requiredPermission: "REQUESTS" });
+    if (!auth.ok) return auth;
+    if (!["PENDING", "APPROVED", "REJECTED"].includes(status)) {
+      return { ok: false, status: 400, code: "INVALID_STATUS", message: "وضعیت عضویت معتبر نیست." };
+    }
+    const updated = await this.db.updateWhere(
+      "user_organization_memberships",
+      { id: `eq.${membershipId}` },
+      { status, updated_at: new Date(this.nowFn()).toISOString() }
+    );
+    if (!updated) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "درخواست عضویت یافت نشد." };
+    }
+    return { ok: true, status: 200, data: updated };
+  }
+
+  // --- SERVER TIME & PORTAL CONFIG ---
+  async getServerTime() {
+    const serverNowMs = this.nowFn();
+    return { ok: true, status: 200, data: { serverNowMs, iso: new Date(serverNowMs).toISOString() } };
+  }
+
+  async getPortalConfig() {
+    const rows = await this.db.selectAll(
+      "btmo_system_state",
+      { key: "in.(oun_ba_man_config,registration_form_config,mok_events_display_config,mok_event_categories,mok_notable_members,mok_suggestions_public)" }
+    );
+    const out = {};
+    for (const r of rows) out[r.key] = r.value;
+    return { ok: true, status: 200, data: out };
+  }
+
+  async savePortalConfig({ token, key, value }) {
+    const isOwnerOnlyKey = ["mok_events_display_config", "mok_event_categories"].includes(key);
+    const auth = await this.requireActiveAdmin(
+      token,
+      isOwnerOnlyKey ? { requiredRoles: ["Owner"] } : { requiredPermission: "PAGES" }
+    );
+    if (!auth.ok) return auth;
+    if (!["oun_ba_man_config", "registration_form_config", "mok_events_display_config", "mok_event_categories", "mok_notable_members", "mok_suggestions_public"].includes(key)) {
+      return { ok: false, status: 400, code: "INVALID_CONFIG_KEY", message: "کلید تنظیمات معتبر نیست." };
+    }
+    const saved = await this.db.upsertOne("btmo_system_state", { key, value: value || {} }, "key");
+    if (isOwnerOnlyKey) {
+      await this._recordAuditLog({
+        actorUsername: auth.admin.username,
+        actorRole: auth.admin.role,
+        action: key === "mok_events_display_config" ? "UPDATE_HOME_EVENT_DISPLAY" : "UPDATE_EVENT_CATEGORIES",
+        targetType: "portal_config",
+        targetId: key,
+        summary: key === "mok_events_display_config" ? "تغییر تنظیمات نمایش رویداد در صفحه اصلی" : "به‌روزرسانی دسته‌بندی رویدادها",
+      });
+    }
+    return { ok: true, status: 200, data: saved };
+  }
+
+  // --- SUPPORT TICKETS ---
+  async listSupportTickets({ token }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const isAdmin = auth.audience === "admin" && !auth.admin.must_change_password;
+    const tickets = await this.db.selectAll(
+      "support_tickets",
+      isAdmin ? { order: "updated_at.desc" } : { user_id: `eq.${auth.user.id}`, order: "updated_at.desc" }
+    );
+    const ticketIds = tickets.map((t) => t.id);
+    const messages = ticketIds.length === 0
+      ? []
+      : await this.db.selectAll("support_ticket_messages", { order: "created_at.asc" });
+    const filteredMessages = messages.filter((m) => ticketIds.includes(m.ticket_id));
+    return { ok: true, status: 200, data: { tickets, messages: filteredMessages } };
+  }
+
+  async createSupportTicket({ token, subject, category = "GENERAL", priority = "NORMAL", initialMessage }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (auth.audience !== "user") {
+      return { ok: false, status: 400, code: "USER_REQUIRED", message: "ایجاد تیکت توسط کاربر انجام می‌شود." };
+    }
+    const cleanSubject = String(subject || "").trim();
+    const cleanBody = String(initialMessage || "").trim();
+    if (cleanSubject.length < 3 || cleanBody.length < 3) {
+      return { ok: false, status: 400, code: "INVALID_TICKET", message: "موضوع و متن تیکت را وارد کنید." };
+    }
+    const id = `tkt_${crypto.randomBytes(6).toString("hex")}`;
+    const validPriority = ["LOW", "NORMAL", "HIGH"].includes(priority) ? priority : "NORMAL";
+    const ticket = await this.db.insertOne("support_tickets", {
+      id,
+      user_id: auth.user.id,
+      user_name: auth.user.full_name,
+      phone: auth.user.phone,
+      subject: cleanSubject.slice(0, 180),
+      category: String(category || "GENERAL").slice(0, 60),
+      status: "OPEN",
+      priority: validPriority,
+    });
+    const firstMsg = await this.db.insertOne("support_ticket_messages", {
+      id: `tmsg_${crypto.randomBytes(6).toString("hex")}`,
+      ticket_id: id,
+      sender_id: auth.user.id,
+      sender_name: auth.user.full_name,
+      is_admin: false,
+      body: cleanBody.slice(0, 4000),
+    });
+    return { ok: true, status: 201, data: { ticket, message: firstMsg } };
+  }
+
+  async replySupportTicket({ token, ticketId, body }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const cleanBody = String(body || "").trim();
+    if (!cleanBody) {
+      return { ok: false, status: 400, code: "EMPTY_REPLY", message: "متن پاسخ نمی‌تواند خالی باشد." };
+    }
+    const ticket = await this.db.selectOne("support_tickets", { id: `eq.${String(ticketId || "").trim()}` });
+    if (!ticket) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "تیکت یافت نشد." };
+    }
+    const isAdmin = auth.audience === "admin" && !auth.admin.must_change_password;
+    if (!isAdmin && ticket.user_id !== auth.user.id) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "دسترسی به این تیکت مجاز نیست." };
+    }
+    const msg = await this.db.insertOne("support_ticket_messages", {
+      id: `tmsg_${crypto.randomBytes(6).toString("hex")}`,
+      ticket_id: ticket.id,
+      sender_id: isAdmin ? `admin:${auth.admin.username}` : auth.user.id,
+      sender_name: isAdmin ? `پشتیبانی (${auth.admin.username})` : auth.user.full_name,
+      is_admin: isAdmin,
+      body: cleanBody.slice(0, 4000),
+    });
+    const nextStatus = isAdmin && ticket.status === "OPEN" ? "ANSWERED" : ticket.status;
+    await this.db.updateWhere("support_tickets", { id: `eq.${ticket.id}` }, {
+      status: nextStatus,
+      updated_at: new Date(this.nowFn()).toISOString(),
+    });
+    return { ok: true, status: 201, data: msg };
+  }
+
+  async updateSupportTicketStatus({ token, ticketId, status }) {
+    const auth = await this.requireActiveAdmin(token, { requiredPermission: "REQUESTS" });
+    if (!auth.ok) return auth;
+    if (!["OPEN", "IN_PROGRESS", "ANSWERED", "CLOSED"].includes(status)) {
+      return { ok: false, status: 400, code: "INVALID_STATUS", message: "وضعیت تیکت نامعتبر است." };
+    }
+    const updated = await this.db.updateWhere("support_tickets", { id: `eq.${ticketId}` }, {
+      status,
+      updated_at: new Date(this.nowFn()).toISOString(),
+    });
+    if (!updated) return { ok: false, status: 404, code: "NOT_FOUND", message: "تیکت یافت نشد." };
+    return { ok: true, status: 200, data: updated };
+  }
+
+  // --- NOTIFICATIONS ---
+  async listNotifications({ token }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const rows = await this.db.selectAll("notifications", { order: "created_at.desc" });
+    const isAdmin = auth.audience === "admin";
+    const actorId = isAdmin ? `admin:${auth.admin.username}` : auth.user.id;
+    const role = isAdmin ? auth.admin.role : (auth.user.role || "USER");
+    const visible = rows.filter((n) => {
+      if (isAdmin) return true;
+      const targetedToUser = !n.target_user_id || n.target_user_id === actorId;
+      const targetedToRole = !n.target_role || n.target_role === role;
+      return targetedToUser && targetedToRole;
+    });
+    return { ok: true, status: 200, data: { notifications: visible } };
+  }
+
+  async sendNotification({ token, title, body, category = "ANNOUNCEMENT", routeKey = "HOME", targetUserId = "", targetRole = "" }) {
+    const auth = await this.requireActiveAdmin(token, { requiredPermission: "PAGES" });
+    if (!auth.ok) return auth;
+    const cleanTitle = String(title || "").trim();
+    const cleanBody = String(body || "").trim();
+    if (!cleanTitle || !cleanBody) {
+      return { ok: false, status: 400, code: "INVALID_NOTIFICATION", message: "عنوان و متن اعلان الزامی است." };
+    }
+    const saved = await this.db.insertOne("notifications", {
+      id: `notif_${crypto.randomBytes(6).toString("hex")}`,
+      target_user_id: String(targetUserId || "").trim() || null,
+      target_role: String(targetRole || "").trim(),
+      title: cleanTitle.slice(0, 160),
+      body: cleanBody.slice(0, 1000),
+      category: String(category || "ANNOUNCEMENT").slice(0, 60),
+      route_key: String(routeKey || "HOME").slice(0, 80),
+      read_by: [],
+      is_read: false,
+    });
+    return { ok: true, status: 201, data: saved };
+  }
+
+  async markNotificationRead({ token, notificationId }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const actorId = auth.audience === "user" ? auth.user.id : `admin:${auth.admin.username}`;
+    const existing = await this.db.selectOne("notifications", { id: `eq.${notificationId}` });
+    if (!existing) return { ok: false, status: 404, code: "NOT_FOUND", message: "اعلان یافت نشد." };
+    const readBy = Array.isArray(existing.read_by) ? [...existing.read_by] : [];
+    if (!readBy.includes(actorId)) readBy.push(actorId);
+    const updated = await this.db.updateWhere("notifications", { id: `eq.${notificationId}` }, {
+      read_by: readBy,
+      is_read: existing.target_user_id ? true : Boolean(existing.is_read),
+    });
+    return { ok: true, status: 200, data: updated };
+  }
+
+  // --- ADMIN OVERVIEW STATS ---
+  async getAdminStats({ token }) {
+    const auth = await this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    const [users, orgs, products, events, workshops, memberships, requests, rooms, tickets] = await Promise.all([
+      this.db.selectAll("btmo_users", {}, "id"),
+      this.db.selectAll("organizations", {}, "id"),
+      this.db.selectAll("products", {}, "id"),
+      this.db.selectAll("events", {}, "id"),
+      this.db.selectAll("workshops", {}, "id"),
+      this.db.selectAll("user_organization_memberships", {}, "id,status"),
+      this.db.selectAll("user_requests", {}, "id,status"),
+      this.db.selectAll("chat_rooms", {}, "id,room_type"),
+      this.db.selectAll("support_tickets", {}, "id,status"),
+    ]);
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        usersCount: users.length,
+        organizationsCount: orgs.length,
+        productsCount: products.length,
+        eventsCount: events.length,
+        workshopsCount: workshops.length,
+        membershipsCount: memberships.length,
+        pendingMembershipsCount: memberships.filter((m) => m.status === "PENDING").length,
+        requestsCount: requests.length,
+        newRequestsCount: requests.filter((r) => r.status === "NEW").length,
+        chatRoomsCount: rooms.length,
+        directOrGroupRoomsCount: rooms.filter((r) => r.room_type === "GROUP" || r.room_type === "DIRECT").length,
+        ticketsCount: tickets.length,
+        unansweredTicketsCount: tickets.filter((t) => t.status === "OPEN").length,
+      },
+    };
+  }
+
+  async requestPasswordRecovery({ phone }) {
+    const normalizedPhone = normalizePhone(phone);
+    if (!normalizedPhone) {
+      return { ok: false, status: 400, code: "INVALID_PHONE", message: "شماره موبایل معتبر وارد کنید (مثال: 09123456789)." };
+    }
+    if (!this.recoveryWebhookUrl) {
+      return {
+        ok: false,
+        status: 503,
+        code: "RECOVERY_PROVIDER_NOT_CONFIGURED",
+        message: "سرویس خودکار بازیابی رمز عبور هنوز به درگاه ارسال کد متصل نشده است. برای بازیابی حساب با پشتیبانی BTMO (+989183596901) یا گفتگوی آنلاین تماس بگیرید.",
+      };
+    }
+    const id = `rec_${crypto.randomBytes(6).toString("hex")}`;
+    const saved = await this.db.insertOne("password_recovery_requests", {
+      id,
+      phone: normalizedPhone,
+      status: "QUEUED",
+      provider_ref: "",
+    });
+    const webhookRes = await this.fetchImpl(this.recoveryWebhookUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ requestId: id, phone: normalizedPhone }),
+    });
+    if (!webhookRes.ok) {
+      await this.db.updateWhere("password_recovery_requests", { id: `eq.${id}` }, { status: "FAILED" });
+      return {
+        ok: false,
+        status: 502,
+        code: "RECOVERY_PROVIDER_ERROR",
+        message: "ارسال به درگاه بازیابی با خطا مواجه شد. لطفاً با پشتیبانی BTMO (+989183596901) تماس بگیرید.",
+      };
+    }
+    await this.db.updateWhere("password_recovery_requests", { id: `eq.${id}` }, { status: "DISPATCHED" });
+    return {
+      ok: true,
+      status: 202,
+      data: {
+        requestId: saved.id,
+        status: "DISPATCHED",
+        message: "درخواست بازیابی رمز عبور به درگاه بازیابی ارسال شد.",
+      },
+    };
+  }
+}

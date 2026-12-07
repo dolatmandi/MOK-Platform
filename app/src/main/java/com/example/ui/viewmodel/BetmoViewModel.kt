@@ -1,0 +1,1815 @@
+package com.example.ui.viewmodel
+
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.auth.AdminAuthClient
+import com.example.data.model.AccessCheckResult
+import com.example.data.model.AdminAuditLog
+import com.example.data.model.AdminDashboardStats
+import com.example.data.model.AdminSecuritySession
+import com.example.data.model.AngelsColorGroup
+import com.example.data.model.AngelsStatus
+import com.example.data.model.AppNotification
+import com.example.data.model.AppUser
+import com.example.data.model.Artist
+import com.example.data.model.BackendAdminAccount
+import com.example.data.model.BandCatalog
+import com.example.data.model.BandSelectionPath
+import com.example.data.model.BargRizanComment
+import com.example.data.model.BargRizanMonthlyEntry
+import com.example.data.model.BlockedUser
+import com.example.data.model.BreadcrumbEntry
+import com.example.data.model.Campaign
+import com.example.data.model.CategoryNode
+import com.example.data.model.ChairRegistration
+import com.example.data.model.ChatMessage
+import com.example.data.model.ChatReport
+import com.example.data.model.ChatRoom
+import com.example.data.model.ChatUploadState
+import com.example.data.model.CmsPage
+import com.example.data.model.ContactSettings
+import com.example.data.model.ElevatorFloor
+import com.example.data.model.EventCategory
+import com.example.data.model.EventCountdownTimer
+import com.example.data.model.EventLifecycleStatus
+import com.example.data.model.ExternalLink
+import com.example.data.model.FreeThinkingChair
+import com.example.data.model.GenreClub
+import com.example.data.model.GroupProductionRequest
+import com.example.data.model.HomeEventsDisplayConfig
+import com.example.data.model.InstrumentHouse
+import com.example.data.model.InternalBanner
+import com.example.data.model.LiaisonContact
+import com.example.data.model.MediaItem
+import com.example.data.model.MokAccessPolicy
+import com.example.data.model.MusicEvent
+import com.example.data.model.NewsComment
+import com.example.data.model.NewsPost
+import com.example.data.model.NewsSeedData
+import com.example.data.model.NotableMember
+import com.example.data.model.OrganizationItem
+import com.example.data.model.OrganizationMembershipItem
+import com.example.data.model.OunBaManConfig
+import com.example.data.model.PortalAuthSession
+import com.example.data.model.PositionConfig
+import com.example.data.model.ProductItem
+import com.example.data.model.RegistrationFormConfig
+import com.example.data.model.SeedData
+import com.example.data.model.SocialLinkItem
+import com.example.data.model.Store
+import com.example.data.model.StudentOnboardingData
+import com.example.data.model.SuggestionItem
+import com.example.data.model.SupportTicket
+import com.example.data.model.SupportTicketMessage
+import com.example.data.model.UserPosition
+import com.example.data.model.UserRequest
+import com.example.data.model.UserRole
+import com.example.data.model.Venue
+import com.example.data.model.Workshop
+import com.example.data.model.distinctByNormalizedId
+import com.example.data.repository.BetmoRepository
+import com.example.data.repository.MusicClinicDraft
+import com.example.data.repository.PreferencesRepository
+import com.example.data.supabase.SupabaseConfig
+import com.example.data.supabase.SupabaseRealtimeClient
+import com.example.data.supabase.SupabaseRestClient
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.InputStream
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class BetmoViewModel(
+    private val repository: BetmoRepository,
+    initialSession: PortalAuthSession = PortalAuthSession(),
+    private val preferencesRepository: PreferencesRepository? = null
+) : ViewModel() {
+
+    private val _toastMessage = MutableSharedFlow<String>(extraBufferCapacity = 6)
+    val toastMessage = _toastMessage.asSharedFlow()
+
+    private val _errorMessage = MutableStateFlow<String?>(null)
+    val errorMessage = _errorMessage.asStateFlow()
+
+    private val _portalSession = MutableStateFlow(initialSession)
+    val portalSession: StateFlow<PortalAuthSession> = _portalSession.asStateFlow()
+
+    private val _authLoading = MutableStateFlow(false)
+    val authLoading: StateFlow<Boolean> = _authLoading.asStateFlow()
+
+    private val _authError = MutableStateFlow<String?>(null)
+    val authError: StateFlow<String?> = _authError.asStateFlow()
+
+    private val _backendAdmins = MutableStateFlow<List<BackendAdminAccount>>(emptyList())
+    val backendAdmins: StateFlow<List<BackendAdminAccount>> = _backendAdmins.asStateFlow()
+
+    // BTMO Navigation & Onboarding State
+    private val _activePosition = MutableStateFlow(initialSession.position)
+    val activePosition: StateFlow<UserPosition> = _activePosition.asStateFlow()
+
+    private val _activeOrganizationId = MutableStateFlow(initialSession.organizationId)
+    val activeOrganizationId: StateFlow<String> = _activeOrganizationId.asStateFlow()
+
+    private val _selectedHouseId = MutableStateFlow("")
+    val selectedHouseId: StateFlow<String> = _selectedHouseId.asStateFlow()
+
+    private val _joinedClubIds = MutableStateFlow<Set<String>>(emptySet())
+    val joinedClubIds: StateFlow<Set<String>> = _joinedClubIds.asStateFlow()
+
+    private val _musicClinicDraft = MutableStateFlow(MusicClinicDraft())
+    val musicClinicDraft: StateFlow<MusicClinicDraft> = _musicClinicDraft.asStateFlow()
+
+    private val _breadcrumbs = MutableStateFlow<List<BreadcrumbEntry>>(
+        listOf(BreadcrumbEntry("LANDING", "ورودی MOK"))
+    )
+    val breadcrumbs: StateFlow<List<BreadcrumbEntry>> = _breadcrumbs.asStateFlow()
+
+    private val _showPublicRedirectDialog = MutableStateFlow(false)
+    val showPublicRedirectDialog: StateFlow<Boolean> = _showPublicRedirectDialog.asStateFlow()
+
+    private val _selectedBandPath = MutableStateFlow<BandSelectionPath?>(null)
+    val selectedBandPath: StateFlow<BandSelectionPath?> = _selectedBandPath.asStateFlow()
+
+    private val _likedNewsIds = MutableStateFlow<Set<String>>(emptySet())
+    val likedNewsIds: StateFlow<Set<String>> = _likedNewsIds.asStateFlow()
+
+    private val _bookmarkedNewsIds = MutableStateFlow<Set<String>>(emptySet())
+    val bookmarkedNewsIds: StateFlow<Set<String>> = _bookmarkedNewsIds.asStateFlow()
+
+    private val _likedBargRizanIds = MutableStateFlow<Set<String>>(emptySet())
+    val likedBargRizanIds: StateFlow<Set<String>> = _likedBargRizanIds.asStateFlow()
+
+    private val _bargRizanUserReactions = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
+    val bargRizanUserReactions: StateFlow<Map<String, Set<String>>> = _bargRizanUserReactions.asStateFlow()
+
+    val currentRole: StateFlow<UserRole> = _portalSession
+        .map { it.role }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, initialSession.role)
+
+    val adminSession: StateFlow<AdminSecuritySession> = _portalSession
+        .map { s ->
+            AdminSecuritySession(
+                backendConfigured = AdminAuthClient.isConfigured(),
+                authenticated = s.isAdminSession,
+                username = s.username,
+                roleLabel = s.roleLabel,
+                mustChangePassword = s.mustChangePassword,
+                token = s.token,
+                tokenVersion = s.tokenVersion,
+                permissions = s.permissions,
+                isLoading = _authLoading.value,
+                errorMessage = _authError.value
+            )
+        }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            AdminSecuritySession(backendConfigured = AdminAuthClient.isConfigured())
+        )
+
+    private val isEditorFlow: Flow<Boolean> = _portalSession
+        .map { it.isAdminSession && !it.mustChangePassword }
+        .distinctUntilChanged()
+
+    private fun <T> Flow<T>.safeState(initial: T, label: String): StateFlow<T> =
+        this.catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            val root = firestoreError ?: error
+            Log.w("BtmoVM", "Fallback state for $label", root)
+            emit(initial)
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = initial
+        )
+
+    val organizations: StateFlow<List<OrganizationItem>> = isEditorFlow.flatMapLatest { editor ->
+        repository.community.observeOrganizations(editor)
+    }.safeState(SeedData.defaultOrganizations, "تشکل‌ها")
+
+    val floors: StateFlow<List<ElevatorFloor>> = isEditorFlow.flatMapLatest { editor ->
+        repository.community.observeFloors(editor)
+    }.safeState(SeedData.defaultFloors, "طبقات آسانسور")
+
+    val positionsConfig: StateFlow<List<PositionConfig>> = isEditorFlow.flatMapLatest { editor ->
+        repository.community.observePositions(editor)
+    }.safeState(SeedData.defaultPositions, "جایگاه‌ها")
+
+    val socialLinks: StateFlow<List<SocialLinkItem>> = isEditorFlow.flatMapLatest { editor ->
+        repository.community.observeSocialLinks(editor)
+    }.safeState(SeedData.defaultSocialLinks, "شبکه‌های اجتماعی")
+
+    val houses: StateFlow<List<InstrumentHouse>> = isEditorFlow.flatMapLatest { editor ->
+        repository.community.observeHouses(editor)
+    }.safeState(SeedData.defaultHouses, "سرای نوازندگان")
+
+    val clubs: StateFlow<List<GenreClub>> = isEditorFlow.flatMapLatest { editor ->
+        repository.community.observeClubs(editor)
+    }.safeState(SeedData.defaultClubs, "کلوب‌ها")
+
+    val chatRooms: StateFlow<List<ChatRoom>> = _portalSession.flatMapLatest { session ->
+        repository.community.observeChatRooms(session)
+    }.safeState(SeedData.defaultChatRooms, "اتاق‌های گفتگو")
+
+    val chatMessages: StateFlow<List<ChatMessage>> = _portalSession.flatMapLatest { session ->
+        repository.community.observeChatMessages(session)
+    }.safeState(emptyList(), "پیام‌های گفتگو")
+
+    val notableMembers: StateFlow<List<NotableMember>> = isEditorFlow.flatMapLatest { editor ->
+        repository.community.observeNotableMembers(editor)
+    }.safeState(emptyList(), "اعضای شاخص MOK")
+
+    val suggestions: StateFlow<List<SuggestionItem>> = _portalSession.flatMapLatest { session ->
+        repository.community.observeSuggestions(session)
+    }.safeState(emptyList(), "پورتال پیشنهادات")
+
+    val chatReports: StateFlow<List<ChatReport>> = _portalSession.flatMapLatest { session ->
+        repository.community.observeChatReports(session)
+    }.safeState(emptyList(), "گزارش‌های تخلف")
+
+    val blockedUsers: StateFlow<List<BlockedUser>> = _portalSession.flatMapLatest { session ->
+        repository.community.observeBlockedUsers(session)
+    }.safeState(emptyList(), "کاربران مسدود")
+
+    val groupProductions: StateFlow<List<GroupProductionRequest>> = _portalSession.flatMapLatest { session ->
+        repository.community.observeGroupProductions(session)
+    }.safeState(emptyList(), "تولید آثار گروهی")
+
+    val managedUsers: StateFlow<List<AppUser>> = _portalSession.flatMapLatest { session ->
+        val canManage = session.isAdminSession && !session.mustChangePassword && !session.isRevoked &&
+            (session.role == UserRole.OWNER || session.role == UserRole.ADMIN || session.hasPermission("USERS"))
+        repository.community.observeManagedUsers(canManage)
+    }.safeState(emptyList(), "کاربران")
+
+    val eventTimers: StateFlow<List<EventCountdownTimer>> = isEditorFlow.flatMapLatest { editor ->
+        repository.community.observeEventTimers(editor)
+    }.safeState(SeedData.defaultEventCountdownTimers, "شمارش معکوس رویدادها")
+
+    val eventCategories: StateFlow<List<EventCategory>> = isEditorFlow.flatMapLatest { editor ->
+        repository.observeEventCategories(editor)
+    }.safeState(SeedData.defaultEventCategories, "دسته‌بندی رویدادها")
+
+    val homeEventsDisplayConfig: StateFlow<HomeEventsDisplayConfig> =
+        repository.community.observeHomeEventsDisplayConfig()
+            .safeState(SeedData.defaultHomeEventsDisplayConfig, "تنظیمات نمایش رویدادها در خانه")
+
+    val freeThinkingChairs: StateFlow<List<FreeThinkingChair>> = isEditorFlow.flatMapLatest { editor ->
+        repository.community.observeFreeThinkingChairs(editor)
+    }.safeState(SeedData.defaultFreeThinkingChairs, "کرسی‌های آزاداندیشی")
+
+    val chairRegistrations: StateFlow<List<ChairRegistration>> = _portalSession.flatMapLatest { session ->
+        repository.community.observeChairRegistrations(session)
+    }.safeState(emptyList(), "ثبت‌نام کرسی‌ها")
+
+    val adminAuditLogs: StateFlow<List<AdminAuditLog>> = _portalSession.flatMapLatest { session ->
+        repository.community.observeAuditLogs(session)
+    }.safeState(emptyList(), "گزارش ممیزی مدیران")
+
+    val orgMemberships: StateFlow<List<OrganizationMembershipItem>> = _portalSession.flatMapLatest { session ->
+        repository.community.observeOrgMemberships(session)
+    }.safeState(emptyList(), "عضویت تشکل‌ها")
+
+    val hasVerifiedSpecializedAccess: StateFlow<Boolean> = combine(
+        _portalSession,
+        orgMemberships
+    ) { session, memberships ->
+        session.authenticated && (
+            session.isAdminSession ||
+                session.isAmbassador ||
+                session.isAngelsApproved ||
+                session.position.isSpecializedTrack ||
+                memberships.any {
+                    it.status.equals("APPROVED", ignoreCase = true) &&
+                        it.trackKey.uppercase() in setOf("SPECIALIZED", "ATLAS", "ANGELS")
+                }
+            )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = initialSession.authenticated && (
+            initialSession.isAdminSession ||
+                initialSession.isAmbassador ||
+                initialSession.isAngelsApproved ||
+                initialSession.position.isSpecializedTrack
+            )
+    )
+
+    val categories: StateFlow<List<CategoryNode>> = isEditorFlow.flatMapLatest { editor ->
+        repository.observeCategories(editor)
+            .map { remote ->
+                val filtered = remote.filterNot { it.id == "comm_skill_center" }
+                    .distinctByNormalizedId { it.id }
+                if (filtered.isEmpty()) SeedData.allInitialCategories else filtered.sortedBy { it.sortOrder }
+            }
+    }.safeState(SeedData.allInitialCategories, "دسته‌بندی‌ها")
+
+    val pages: StateFlow<List<CmsPage>> = isEditorFlow.flatMapLatest { editor ->
+        repository.observePages(editor)
+            .map { list -> list.distinctByNormalizedId { it.id }.sortedBy { it.sortOrder } }
+    }.safeState(emptyList(), "صفحات")
+
+    val mediaItems: StateFlow<List<MediaItem>> = isEditorFlow.flatMapLatest { editor ->
+        repository.observeMedia(editor)
+            .map { list -> list.distinctByNormalizedId { it.id }.sortedBy { it.sortOrder } }
+    }.safeState(SeedData.defaultMediaItems, "رسانه‌ها")
+
+    val externalLinks: StateFlow<List<ExternalLink>> = isEditorFlow.flatMapLatest { editor ->
+        repository.observeExternalLinks(editor).map { it.distinctByNormalizedId { item -> item.id } }
+    }.safeState(emptyList(), "لینک‌ها")
+
+    val events: StateFlow<List<MusicEvent>> = isEditorFlow.flatMapLatest { editor ->
+        repository.observeEvents(editor).map { it.distinctByNormalizedId { item -> item.id } }
+    }.safeState(SeedData.defaultEvents, "رویدادها")
+
+    val workshops: StateFlow<List<Workshop>> = isEditorFlow.flatMapLatest { editor ->
+        repository.observeWorkshops(editor).map { it.distinctByNormalizedId { item -> item.id } }
+    }.safeState(SeedData.defaultWorkshops, "کارگاه‌ها")
+
+    val artists: StateFlow<List<Artist>> = isEditorFlow.flatMapLatest { editor ->
+        repository.observeArtists(editor).map { it.distinctByNormalizedId { item -> item.id } }
+    }.safeState(emptyList(), "هنرمندان")
+
+    val venues: StateFlow<List<Venue>> = isEditorFlow.flatMapLatest { editor ->
+        repository.observeVenues(editor).map { it.distinctByNormalizedId { item -> item.id } }
+    }.safeState(SeedData.defaultVenues, "مکان‌های اجرا")
+
+    val campaigns: StateFlow<List<Campaign>> = isEditorFlow.flatMapLatest { editor ->
+        repository.observeCampaigns(editor).map { it.distinctByNormalizedId { item -> item.id } }
+    }.safeState(emptyList(), "پویش‌ها")
+
+    val stores: StateFlow<List<Store>> = isEditorFlow.flatMapLatest { editor ->
+        repository.observeStores(editor).map { it.distinctByNormalizedId { item -> item.id } }
+    }.safeState(emptyList(), "فروشگاه‌ها")
+
+    val products: StateFlow<List<ProductItem>> = isEditorFlow.flatMapLatest { editor ->
+        repository.community.observeProducts(editor)
+    }.safeState(SeedData.defaultProducts, "محصولات و خدمات")
+
+    val supportTickets: StateFlow<List<SupportTicket>> = _portalSession.flatMapLatest { session ->
+        repository.community.observeTickets(session)
+    }.safeState(emptyList(), "تیکت‌های پشتیبانی")
+
+    val ticketMessages: StateFlow<List<SupportTicketMessage>> = _portalSession.flatMapLatest { session ->
+        repository.community.observeTicketMessages(session)
+    }.safeState(emptyList(), "پیام‌های تیکت")
+
+    val notifications: StateFlow<List<AppNotification>> = _portalSession.flatMapLatest { session ->
+        repository.community.observeNotifications(session)
+    }.safeState(emptyList(), "اعلان‌ها")
+
+    val unreadNotificationCount: StateFlow<Int> = combine(_portalSession, notifications) { session, list ->
+        if (!session.authenticated || session.userId.isBlank()) {
+            list.count { !it.isRead }
+        } else {
+            list.count { !it.isRead && session.userId !in it.readBy }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), 0)
+
+    val ounBaManConfig: StateFlow<OunBaManConfig> = repository.community.observeOunBaManConfig()
+        .safeState(SeedData.defaultOunBaManConfig, "پویش اون با من")
+
+    val registrationFormConfig: StateFlow<RegistrationFormConfig> = repository.community.observeRegistrationFormConfig()
+        .safeState(SeedData.defaultRegistrationFormConfig, "فرم ثبت‌نام")
+
+    val newsPosts: StateFlow<List<NewsPost>> = isEditorFlow.flatMapLatest { editor ->
+        repository.community.observeNewsPosts(editor)
+    }.safeState(NewsSeedData.defaultNewsPosts, "اخبار و اطلاعیه‌ها")
+
+    val newsComments: StateFlow<List<NewsComment>> = repository.community.observeNewsComments()
+        .safeState(emptyList(), "دیدگاه‌های اخبار")
+
+    val internalBanners: StateFlow<List<InternalBanner>> = isEditorFlow.flatMapLatest { editor ->
+        repository.community.observeInternalBanners(editor)
+    }.safeState(SeedData.defaultInternalBanners, "بنرهای اطلاع‌رسانی")
+
+    val bargRizanEntries: StateFlow<List<BargRizanMonthlyEntry>> = isEditorFlow.flatMapLatest { editor ->
+        repository.community.observeBargRizanEntries(editor)
+    }.safeState(SeedData.defaultBargRizanEntries, "برگریزان ماهانه")
+
+    val bargRizanComments: StateFlow<List<BargRizanComment>> = repository.community.observeBargRizanComments()
+        .safeState(SeedData.defaultBargRizanComments, "دیدگاه‌های برگریزان")
+
+    val contactSettings: StateFlow<ContactSettings> = repository.observeContactSettings()
+        .safeState(SeedData.defaultContactSettings, "تنظیمات تماس")
+
+    val requests: StateFlow<List<UserRequest>> = _portalSession.flatMapLatest { session ->
+        repository.observeRequests(session)
+            .map { list -> list.distinctByNormalizedId { it.id }.sortedByDescending { it.createdAt?.seconds ?: 0L } }
+    }.safeState(emptyList(), "درخواست‌ها")
+
+    private val _remoteAdminStats = MutableStateFlow<AdminDashboardStats?>(null)
+    val adminStats: StateFlow<AdminDashboardStats> = combine(
+        _remoteAdminStats,
+        managedUsers,
+        organizations,
+        products,
+        events,
+        workshops,
+        orgMemberships,
+        requests,
+        chatRooms,
+        supportTickets,
+        eventTimers,
+        freeThinkingChairs
+    ) { values ->
+        val remote = values[0] as AdminDashboardStats?
+        @Suppress("UNCHECKED_CAST")
+        val usersList = values[1] as List<AppUser>
+        @Suppress("UNCHECKED_CAST")
+        val orgsList = values[2] as List<OrganizationItem>
+        @Suppress("UNCHECKED_CAST")
+        val prodsList = values[3] as List<ProductItem>
+        @Suppress("UNCHECKED_CAST")
+        val eventsList = values[4] as List<MusicEvent>
+        @Suppress("UNCHECKED_CAST")
+        val wsList = values[5] as List<Workshop>
+        @Suppress("UNCHECKED_CAST")
+        val memsList = values[6] as List<OrganizationMembershipItem>
+        @Suppress("UNCHECKED_CAST")
+        val reqsList = values[7] as List<UserRequest>
+        @Suppress("UNCHECKED_CAST")
+        val roomsList = values[8] as List<ChatRoom>
+        @Suppress("UNCHECKED_CAST")
+        val ticketsList = values[9] as List<SupportTicket>
+        @Suppress("UNCHECKED_CAST")
+        val timersList = values[10] as List<EventCountdownTimer>
+        @Suppress("UNCHECKED_CAST")
+        val chairsList = values[11] as List<FreeThinkingChair>
+
+        remote?.copy(
+            timersCount = timersList.size,
+            chairsCount = chairsList.size
+        ) ?: AdminDashboardStats(
+            usersCount = usersList.size,
+            organizationsCount = orgsList.size,
+            productsCount = prodsList.size,
+            eventsCount = eventsList.size,
+            workshopsCount = wsList.size,
+            membershipsCount = memsList.size,
+            pendingMembershipsCount = memsList.count { it.status == "PENDING" },
+            requestsCount = reqsList.size,
+            newRequestsCount = reqsList.count { it.status == "NEW" },
+            chatRoomsCount = roomsList.size,
+            directOrGroupRoomsCount = roomsList.count { it.roomType == "DIRECT" || it.roomType == "GROUP" },
+            ticketsCount = ticketsList.size,
+            unansweredTicketsCount = ticketsList.count { it.status == "OPEN" || it.status == "IN_PROGRESS" },
+            timersCount = timersList.size,
+            chairsCount = chairsList.size
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), AdminDashboardStats())
+
+    private val _chatUploadState = MutableStateFlow<ChatUploadState>(ChatUploadState.Idle)
+    val chatUploadState: StateFlow<ChatUploadState> = _chatUploadState.asStateFlow()
+    private var chatUploadJob: Job? = null
+    private val realtimeClient = SupabaseRealtimeClient()
+
+    init {
+        viewModelScope.launch {
+            realtimeClient.events.collect { event ->
+                repository.applyRealtimeEvent(event, _portalSession.value)
+            }
+        }
+        if (initialSession.authenticated) {
+            repository.community.seedUserSnapshotForOfflineManagement(initialSession)
+        }
+        if (initialSession.isAdminSession && !initialSession.mustChangePassword) {
+            refreshBackendAdmins()
+            refreshAdminStats()
+        }
+        preferencesRepository?.let { prefs ->
+            viewModelScope.launch {
+                prefs.likedNewsIds.collect { ids -> _likedNewsIds.value = ids }
+            }
+            viewModelScope.launch {
+                prefs.bookmarkedNewsIds.collect { ids -> _bookmarkedNewsIds.value = ids }
+            }
+            viewModelScope.launch {
+                prefs.selectedBandPathId.collect { pathId ->
+                    if (pathId.isNotBlank()) {
+                        BandCatalog.findByPathId(pathId)?.let { _selectedBandPath.value = it }
+                    }
+                }
+            }
+            viewModelScope.launch {
+                prefs.selectedHouseId.collect { houseId ->
+                    if (houseId.isNotBlank()) {
+                        _selectedHouseId.value = houseId
+                    }
+                }
+            }
+            viewModelScope.launch {
+                prefs.joinedClubIds.collect { ids ->
+                    if (ids.isNotEmpty() || _joinedClubIds.value.isEmpty()) {
+                        _joinedClubIds.value = ids
+                    }
+                }
+            }
+            viewModelScope.launch {
+                prefs.musicClinicDraft.collect { draft ->
+                    _musicClinicDraft.value = draft
+                }
+            }
+        }
+        refreshFromSupabase()
+        syncRealtimeSubscription(initialSession)
+    }
+
+    fun refreshServerClock() {
+        viewModelScope.launch {
+            repository.refreshServerClock()
+        }
+    }
+
+    fun refreshFromSupabase() {
+        viewModelScope.launch {
+            val session = _portalSession.value
+            repository.refreshFromSupabase(session)
+            if (session.authenticated) {
+                val (remoteHouse, remoteClubs) = repository.fetchUserHouseAndClubsFromSupabase(session)
+                if (!remoteHouse.isNullOrBlank()) {
+                    _selectedHouseId.value = remoteHouse
+                    preferencesRepository?.setSelectedHouseId(remoteHouse)
+                }
+                if (remoteClubs.isNotEmpty()) {
+                    val merged = _joinedClubIds.value + remoteClubs
+                    _joinedClubIds.value = merged
+                    preferencesRepository?.setJoinedClubIds(merged)
+                }
+            }
+        }
+    }
+
+    fun refreshAdminStats(overrideBaseUrl: String? = null) {
+        val session = _portalSession.value
+        if (!session.isAdminSession || session.mustChangePassword || session.token.isBlank()) return
+        viewModelScope.launch {
+            AdminAuthClient.fetchAdminStats(session.token, overrideBaseUrl).onSuccess {
+                _remoteAdminStats.value = it
+            }
+        }
+    }
+
+    fun pushBreadcrumb(routeKey: String, label: String) {
+        val clean = BreadcrumbEntry(routeKey, label)
+        val current = _breadcrumbs.value
+        val existingIdx = current.indexOfFirst { it.routeKey == routeKey }
+        _breadcrumbs.value = when {
+            routeKey == "LANDING" -> listOf(clean)
+            existingIdx >= 0 -> current.take(existingIdx + 1)
+            else -> (current + clean).takeLast(5)
+        }
+    }
+
+    fun selectPosition(position: UserPosition) {
+        // Only updates the browsed guide selection; never self-grants verified specialized privileges.
+        _activePosition.value = position
+    }
+
+    fun selectOrganization(orgId: String) {
+        _activeOrganizationId.value = orgId
+        _portalSession.value = _portalSession.value.copy(organizationId = orgId)
+    }
+
+    fun selectPrimaryHouse(houseId: String) {
+        _selectedHouseId.value = houseId
+        _toastMessage.tryEmit("خانه تخصصی ساز شما با موفقیت انتخاب شد.")
+        viewModelScope.launch {
+            preferencesRepository?.setSelectedHouseId(houseId)
+            repository.syncPrimaryHouseToSupabase(_portalSession.value, houseId)
+        }
+    }
+
+    fun toggleClubMembership(clubId: String) {
+        val current = _joinedClubIds.value
+        val joined = clubId !in current
+        val updated = if (joined) current + clubId else current - clubId
+        _joinedClubIds.value = updated
+        viewModelScope.launch {
+            preferencesRepository?.setJoinedClubIds(updated)
+            repository.syncClubMembershipToSupabase(_portalSession.value, clubId, joined)
+        }
+    }
+
+    fun updateMusicClinicDraft(draft: MusicClinicDraft) {
+        _musicClinicDraft.value = draft
+        preferencesRepository?.let { prefs ->
+            viewModelScope.launch { prefs.saveMusicClinicDraft(draft) }
+        }
+    }
+
+    fun clearMusicClinicDraft() {
+        _musicClinicDraft.value = MusicClinicDraft()
+        preferencesRepository?.let { prefs ->
+            viewModelScope.launch { prefs.clearMusicClinicDraft() }
+        }
+    }
+
+    fun checkSpecializedAccessAndPromptIfPublic(): Boolean {
+        if (!hasVerifiedSpecializedAccess.value) {
+            _showPublicRedirectDialog.value = true
+            return true
+        }
+        return false
+    }
+
+    fun dismissPublicRedirectDialog() {
+        _showPublicRedirectDialog.value = false
+    }
+
+    fun clearError() {
+        _errorMessage.value = null
+        _authError.value = null
+    }
+
+    fun updateSession(newSession: PortalAuthSession) {
+        _portalSession.value = newSession
+        _activePosition.value = newSession.position
+        if (newSession.organizationId.isNotBlank()) _activeOrganizationId.value = newSession.organizationId
+        _authError.value = null
+        if (newSession.authenticated) {
+            repository.community.seedUserSnapshotForOfflineManagement(newSession)
+        }
+        if (newSession.isAdminSession && !newSession.mustChangePassword) {
+            refreshBackendAdmins()
+            refreshAdminStats()
+        } else {
+            _backendAdmins.value = emptyList()
+            _remoteAdminStats.value = null
+        }
+        refreshFromSupabase()
+        syncRealtimeSubscription(newSession)
+    }
+
+    fun changeAdminPassword(
+        newPassword: String,
+        confirmPassword: String,
+        overrideBaseUrl: String? = null
+    ) {
+        val currentToken = _portalSession.value.token
+        if (currentToken.isBlank()) return
+        viewModelScope.launch {
+            _authLoading.value = true
+            _authError.value = null
+            AdminAuthClient.changePassword(
+                token = currentToken,
+                newPassword = newPassword,
+                confirmPassword = confirmPassword,
+                overrideBaseUrl = overrideBaseUrl
+            ).fold(
+                onSuccess = { refreshed ->
+                    _authLoading.value = false
+                    _portalSession.value = refreshed
+                    refreshBackendAdmins(overrideBaseUrl)
+                    _toastMessage.tryEmit("رمز عبور جدید با موفقیت ثبت شد و نشست فعلی مجدداً اعتبارسنجی گردید.")
+                },
+                onFailure = { err ->
+                    _authLoading.value = false
+                    _authError.value = err.localizedMessage ?: "تغییر رمز عبور ناموفق بود."
+                }
+            )
+        }
+    }
+
+    fun refreshBackendAdmins(overrideBaseUrl: String? = null) {
+        val session = _portalSession.value
+        if (!session.isAdminSession || session.mustChangePassword || session.token.isBlank()) return
+        if (session.role != UserRole.OWNER && session.role != UserRole.ADMIN) return
+        viewModelScope.launch {
+            AdminAuthClient.listAdmins(session.token, overrideBaseUrl).onSuccess { list ->
+                _backendAdmins.value = list
+            }
+        }
+    }
+
+    fun logoutAllSessions(overrideBaseUrl: String? = null) {
+        val session = _portalSession.value
+        if (!session.isAdminSession || session.token.isBlank()) return
+        viewModelScope.launch {
+            AdminAuthClient.logoutAllSessions(session.token, session, overrideBaseUrl).fold(
+                onSuccess = { rotated ->
+                    _portalSession.value = rotated
+                    _toastMessage.tryEmit("تمامی نشست‌های قبلی در سایر دستگاه‌ها باطل شدند.")
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "خطا در لغو نشست‌های قبلی")
+                }
+            )
+        }
+    }
+
+    fun createBackendAdmin(
+        username: String,
+        password: String,
+        role: String,
+        permissions: List<String>,
+        managedOrganizationId: String = "",
+        displayTitle: String = "",
+        overrideBaseUrl: String? = null
+    ) {
+        val session = _portalSession.value
+        if (!session.isAdminSession || session.token.isBlank()) {
+            _toastMessage.tryEmit("ابتدا با حساب مدیریت وارد شوید.")
+            return
+        }
+        viewModelScope.launch {
+            AdminAuthClient.createAdmin(
+                token = session.token,
+                username = username,
+                password = password,
+                role = role,
+                permissions = permissions,
+                managedOrganizationId = managedOrganizationId,
+                displayTitle = displayTitle,
+                overrideBaseUrl = overrideBaseUrl
+            ).fold(
+                onSuccess = { created ->
+                    refreshBackendAdmins(overrideBaseUrl)
+                    refreshAdminAuditLogs()
+                    _toastMessage.tryEmit("حساب مدیر '${created.username}' با نقش ${created.role} ایجاد شد.")
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "ایجاد حساب مدیر در سرور ناموفق بود.")
+                }
+            )
+        }
+    }
+
+    fun updateBackendAdminRole(
+        targetUsername: String,
+        newRole: String,
+        permissions: List<String>? = null,
+        managedOrganizationId: String? = null,
+        displayTitle: String? = null,
+        isRevoked: Boolean? = null,
+        overrideBaseUrl: String? = null
+    ) {
+        val session = _portalSession.value
+        if (!session.isAdminSession || session.token.isBlank()) return
+        viewModelScope.launch {
+            AdminAuthClient.updateAdminRole(
+                token = session.token,
+                targetUsername = targetUsername,
+                newRole = newRole,
+                permissions = permissions,
+                managedOrganizationId = managedOrganizationId,
+                displayTitle = displayTitle,
+                isRevoked = isRevoked,
+                overrideBaseUrl = overrideBaseUrl
+            ).fold(
+                onSuccess = {
+                    refreshBackendAdmins(overrideBaseUrl)
+                    refreshAdminAuditLogs()
+                    val statusMsg = when (isRevoked) {
+                        true -> "دسترسی '$targetUsername' لغو شد."
+                        false -> "دسترسی '$targetUsername' مجدداً فعال شد."
+                        null -> "سطح دسترسی '$targetUsername' به $newRole تغییر یافت."
+                    }
+                    _toastMessage.tryEmit(statusMsg)
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "تغییر سطح دسترسی مجاز نیست.")
+                }
+            )
+        }
+    }
+
+    fun refreshAdminAuditLogs() {
+        viewModelScope.launch {
+            repository.community.refreshAuditLogs(_portalSession.value)
+        }
+    }
+
+    private fun runMutation(successMessage: String, onSuccess: () -> Unit = {}, block: suspend () -> Result<Unit>) {
+        viewModelScope.launch {
+            block().fold(
+                onSuccess = {
+                    onSuccess()
+                    _toastMessage.tryEmit(successMessage)
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "عملیات با خطا مواجه شد.")
+                }
+            )
+        }
+    }
+
+    fun checkClubChatAccess(roomType: String): AccessCheckResult =
+        MokAccessPolicy.canAccessClubChat(_portalSession.value, roomType)
+
+    fun submitRequest(
+        userName: String,
+        phone: String,
+        requestType: String,
+        targetTitle: String,
+        description: String,
+        organizationId: String = "",
+        participantRole: String = "",
+        instrument: String = ""
+    ) = runMutation(
+        successMessage = if (requestType in listOf("ANGELS", "POSITION_SPECIALIZED", "POSITION_ATLAS")) {
+            "درخواست شما با موفقیت ثبت شد و در انتظار بررسی و تأیید مدیریت است."
+        } else {
+            "درخواست شما با موفقیت ثبت شد."
+        },
+        onSuccess = {
+            val cur = _portalSession.value
+            when (requestType) {
+                "ANGELS" -> _portalSession.value = cur.copy(
+                    angelsStatus = if (cur.angelsStatus == AngelsStatus.NONE) AngelsStatus.PENDING else cur.angelsStatus,
+                    membershipApplied = true
+                )
+                "POSITION_SPECIALIZED", "POSITION_ATLAS" -> _portalSession.value = cur.copy(
+                    membershipApplied = true
+                )
+                "MUSIC_CLINIC" -> clearMusicClinicDraft()
+            }
+        }
+    ) {
+        repository.submitRequest(
+            _portalSession.value, userName, phone, requestType, targetTitle, description,
+            organizationId, participantRole, instrument
+        )
+    }
+
+    fun submitEventRegistration(
+        event: MusicEvent,
+        userName: String,
+        phone: String,
+        isParticipant: Boolean,
+        instrumentOrGroup: String,
+        details: String
+    ) = runMutation(
+        successMessage = if (isParticipant) "ثبت‌نام شرکت‌کننده/اجراکننده ثبت شد." else "ثبت‌نام تماشاگر با موفقیت انجام شد."
+    ) {
+        repository.submitRequest(
+            session = _portalSession.value,
+            userName = userName,
+            phone = phone,
+            requestType = if (isParticipant) "EVENT_PARTICIPANT" else "EVENT_SPECTATOR",
+            targetTitle = event.title,
+            description = details.ifBlank {
+                if (isParticipant) "درخواست اجرای صحنه‌ای در ${event.title}" else "رزرو صندلی تماشاگر در ${event.title}"
+            },
+            participantRole = if (isParticipant) "PARTICIPANT" else "SPECTATOR",
+            instrument = instrumentOrGroup
+        )
+    }
+
+    fun submitWorkshopRegistration(
+        workshop: Workshop,
+        userName: String,
+        phone: String,
+        details: String
+    ) = runMutation("درخواست ثبت‌نام کارگاه «${workshop.title}» ثبت شد.") {
+        repository.submitRequest(
+            session = _portalSession.value,
+            userName = userName,
+            phone = phone,
+            requestType = "WORKSHOP",
+            targetTitle = workshop.title,
+            description = details.ifBlank { "درخواست ثبت‌نام در ${workshop.title}" },
+            workshop = workshop
+        )
+    }
+
+    fun submitCampaignRegistration(
+        campaign: Campaign,
+        userName: String,
+        phone: String,
+        details: String,
+        instrument: String = "",
+        participantRole: String = ""
+    ) = runMutation("مشارکت شما در پویش «${campaign.title}» ثبت شد.") {
+        repository.submitRequest(
+            session = _portalSession.value,
+            userName = userName,
+            phone = phone,
+            requestType = "CAMPAIGN",
+            targetTitle = campaign.title,
+            description = details.ifBlank { "درخواست مشارکت در پویش ${campaign.title}" },
+            participantRole = participantRole,
+            instrument = instrument,
+            campaign = campaign
+        )
+    }
+
+    fun submitAmbassadorApplicationWithLiaisons(
+        fullName: String,
+        phone: String,
+        orgName: String,
+        orgType: String,
+        schoolOrOrgName: String,
+        liaisons: List<LiaisonContact>,
+        notes: String = ""
+    ) = runMutation("فرم سفیر و رابطین با موفقیت ثبت و برای بررسی ارسال شد.") {
+        repository.submitAmbassadorApplicationWithLiaisons(
+            _portalSession.value, fullName, phone, orgName, orgType, schoolOrOrgName, liaisons, notes
+        )
+    }
+
+    fun updateRequestStatus(
+        requestId: String,
+        status: String,
+        reviewNotes: String = "",
+        assignedTo: String = ""
+    ) = runMutation("وضعیت درخواست به‌روزرسانی شد.") {
+        repository.updateRequestStatus(_portalSession.value, requestId, status, reviewNotes, assignedTo)
+    }
+
+    // --- BTMO ORGANIZATIONS, ELEVATOR FLOORS, POSITIONS, SOCIAL LINKS ---
+    fun saveOrganization(org: OrganizationItem) =
+        runMutation("تشکل موسیقی ذخیره شد.") { repository.community.saveOrganization(_portalSession.value, org) }
+
+    fun deleteOrganization(id: String) =
+        runMutation("تشکل موسیقی حذف شد.") { repository.community.deleteOrganization(_portalSession.value, id) }
+
+    fun requestOrgMembership(organizationId: String, trackKey: String = "PUBLIC", subUnit: String = "") {
+        viewModelScope.launch {
+            repository.community.requestOrgMembership(
+                _portalSession.value, organizationId, trackKey, subUnit
+            ).fold(
+                onSuccess = {
+                    _toastMessage.tryEmit("عضویت / درخواست عضویت شما در تشکل ثبت شد.")
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "ثبت عضویت ناموفق بود.")
+                }
+            )
+        }
+    }
+
+    fun updateOrgMembershipStatus(membershipId: String, status: String) =
+        runMutation("وضعیت عضویت تشکل به‌روزرسانی شد.") {
+            repository.community.updateOrgMembershipStatus(_portalSession.value, membershipId, status)
+        }
+
+    fun saveFloor(floor: ElevatorFloor) =
+        runMutation("طبقه آسانسور ذخیره شد.") { repository.community.saveFloor(_portalSession.value, floor) }
+
+    fun savePositionConfig(pos: PositionConfig) =
+        runMutation("تنظیمات جایگاه ذخیره شد.") { repository.community.savePositionConfig(_portalSession.value, pos) }
+
+    fun saveSocialLink(link: SocialLinkItem) =
+        runMutation("لینک شبکه اجتماعی ذخیره شد.") { repository.community.saveSocialLink(_portalSession.value, link) }
+
+    fun deleteSocialLink(id: String) =
+        runMutation("لینک حذف شد.") { repository.community.deleteSocialLink(_portalSession.value, id) }
+
+    fun saveHouse(house: InstrumentHouse) =
+        runMutation("خانه ساز ذخیره شد.") { repository.community.saveHouse(_portalSession.value, house) }
+
+    fun saveClub(club: GenreClub) =
+        runMutation("کلوب موسیقی ذخیره شد.") { repository.community.saveClub(_portalSession.value, club) }
+
+    // --- CHAT & GROUP PRODUCTION ---
+    fun acceptChatRules() = runMutation(
+        successMessage = "قوانین ۷گانه گفتگو پذیرفته شد.",
+        onSuccess = {
+            _portalSession.value = _portalSession.value.copy(chatRulesAccepted = true)
+        }
+    ) { repository.community.acceptChatRules(_portalSession.value) }
+
+    fun createChatRoom(
+        title: String,
+        roomType: String,
+        scopeKey: String,
+        memberIds: List<String> = emptyList(),
+        description: String = ""
+    ) {
+        viewModelScope.launch {
+            repository.community.createChatRoom(
+                _portalSession.value, title, roomType, scopeKey, memberIds, description
+            ).fold(
+                onSuccess = { _toastMessage.tryEmit("اتاق گفتگوی «${it.title}» ایجاد شد.") },
+                onFailure = { _toastMessage.tryEmit(it.localizedMessage ?: "خطا در ایجاد اتاق گفتگو") }
+            )
+        }
+    }
+
+    fun manageChatRoomMembers(roomId: String, addUserId: String = "", removeUserId: String = "") =
+        runMutation("فهرست اعضای اتاق گفتگو به‌روزرسانی شد.") {
+            repository.community.manageChatRoomMembers(_portalSession.value, roomId, addUserId, removeUserId)
+        }
+
+    fun markChatMessagesRead(roomId: String) {
+        viewModelScope.launch {
+            repository.community.markChatMessagesRead(_portalSession.value, roomId)
+        }
+    }
+
+    fun uploadAndPrepareChatAttachment(
+        roomId: String,
+        fileName: String,
+        sizeBytes: Long,
+        mimeType: String,
+        openStream: () -> InputStream?
+    ) {
+        chatUploadJob?.cancel()
+        SupabaseRestClient.validateChatUploadFile(fileName, sizeBytes, mimeType).onFailure { err ->
+            _chatUploadState.value = ChatUploadState.Error(err.localizedMessage ?: "فایل نامعتبر است.")
+            return
+        }
+        val jwt = _portalSession.value.supabaseJwt
+        chatUploadJob = viewModelScope.launch {
+            _chatUploadState.value = ChatUploadState.Uploading(fileName, sizeBytes, 0.05f)
+            SupabaseRestClient.uploadChatAttachment(
+                roomId = roomId,
+                fileName = fileName,
+                sizeBytes = sizeBytes,
+                mimeType = mimeType,
+                openStream = openStream,
+                jwt = jwt,
+                onProgress = { p ->
+                    _chatUploadState.value = ChatUploadState.Uploading(fileName, sizeBytes, p)
+                }
+            ).fold(
+                onSuccess = { url ->
+                    _chatUploadState.value = ChatUploadState.Ready(url, fileName, sizeBytes, mimeType)
+                    _toastMessage.tryEmit("فایل «$fileName» آماده ارسال در گفتگو شد.")
+                },
+                onFailure = { err ->
+                    if (err is CancellationException) {
+                        _chatUploadState.value = ChatUploadState.Idle
+                    } else {
+                        _chatUploadState.value = ChatUploadState.Error(
+                            err.localizedMessage ?: "خطا در بارگذاری فایل پیوست"
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun cancelChatUpload() {
+        chatUploadJob?.cancel()
+        chatUploadJob = null
+        _chatUploadState.value = ChatUploadState.Idle
+    }
+
+    fun clearChatUploadState() {
+        _chatUploadState.value = ChatUploadState.Idle
+    }
+
+    fun postChatMessage(
+        roomId: String,
+        messageType: String,
+        text: String,
+        attachmentUrl: String = "",
+        replyToId: String = "",
+        replyPreview: String = "",
+        attachmentName: String = "",
+        attachmentSizeBytes: Long = 0L,
+        attachmentMime: String = ""
+    ) = runMutation("پیام ارسال شد.") {
+        repository.community.postChatMessage(
+            session = _portalSession.value,
+            roomId = roomId,
+            messageType = messageType,
+            text = text,
+            attachmentUrl = attachmentUrl,
+            replyToId = replyToId,
+            replyPreview = replyPreview,
+            attachmentName = attachmentName,
+            attachmentSizeBytes = attachmentSizeBytes,
+            attachmentMime = attachmentMime
+        )
+    }
+
+    fun reportChatViolation(roomId: String, messageId: String, reportedUserId: String, reportedUserName: String, reason: String) =
+        runMutation("گزارش تخلف برای بررسی مدیران ثبت شد.") {
+            repository.community.reportChatViolation(_portalSession.value, roomId, messageId, reportedUserId, reportedUserName, reason)
+        }
+
+    fun updateChatReportStatus(reportId: String, status: String) =
+        runMutation("وضعیت گزارش به‌روزرسانی شد.") {
+            repository.community.updateChatReportStatus(_portalSession.value, reportId, status)
+        }
+
+    fun blockChatUser(targetUserId: String, targetUserName: String) =
+        runMutation("کاربر مسدود شد.") {
+            repository.community.blockChatUser(_portalSession.value, targetUserId, targetUserName)
+        }
+
+    fun unblockChatUser(targetUserId: String) =
+        runMutation("مسدودیت کاربر رفع شد.") {
+            repository.community.unblockChatUser(_portalSession.value, targetUserId)
+        }
+
+    fun submitGroupProduction(
+        title: String,
+        membersSummary: String,
+        organizationId: String,
+        organizationTitle: String,
+        activityType: String,
+        genre: String,
+        neededInstruments: String,
+        projectDetails: String,
+        rehearsalVenue: String
+    ) = runMutation("درخواست تولید اثر گروهی تحت نظارت تشکل ثبت شد.") {
+        repository.community.submitGroupProduction(
+            _portalSession.value, title, membersSummary, organizationId, organizationTitle,
+            activityType, genre, neededInstruments, projectDetails, rehearsalVenue
+        )
+    }
+
+    fun updateGroupProductionStatus(prodId: String, status: String, adminNote: String) =
+        runMutation("وضعیت تولید اثر گروهی به‌روزرسانی شد.") {
+            repository.community.updateGroupProductionStatus(_portalSession.value, prodId, status, adminNote)
+        }
+
+    fun updateUserRoleAndAngels(
+        targetUserId: String,
+        newRole: UserRole? = null,
+        newAngelsStatus: AngelsStatus? = null,
+        newColorGroup: AngelsColorGroup? = null,
+        managedOrganizationId: String? = null,
+        displayTitle: String? = null,
+        isRevoked: Boolean? = null
+    ) = runMutation(
+        successMessage = "وضعیت کاربر به‌روزرسانی شد.",
+        onSuccess = {
+            val cur = _portalSession.value
+            if (cur.userId == targetUserId) {
+                _portalSession.value = cur.copy(
+                    role = newRole ?: cur.role,
+                    roleLabel = (newRole ?: cur.role).persianLabel,
+                    angelsStatus = newAngelsStatus ?: cur.angelsStatus,
+                    angelsColorGroup = newColorGroup ?: cur.angelsColorGroup,
+                    managedOrganizationId = managedOrganizationId ?: cur.managedOrganizationId,
+                    displayTitle = displayTitle ?: cur.displayTitle,
+                    isRevoked = isRevoked ?: cur.isRevoked
+                )
+            }
+        }
+    ) {
+        repository.community.updateUserRoleAndAngels(
+            _portalSession.value, targetUserId, newRole, newAngelsStatus, newColorGroup,
+            managedOrganizationId, displayTitle, isRevoked
+        )
+    }
+
+    // --- EVENT COUNTDOWN TIMERS, FREE-THINKING CHAIRS & STUDENT ONBOARDING ---
+
+    fun saveEventTimer(timer: EventCountdownTimer) =
+        runMutation("شمارش معکوس رویداد ذخیره شد.") {
+            repository.community.saveEventTimer(_portalSession.value, timer)
+        }
+
+    fun deleteEventTimer(id: String) =
+        runMutation("شمارش معکوس حذف شد.") {
+            repository.community.deleteEventTimer(_portalSession.value, id)
+        }
+
+    fun saveFreeThinkingChair(chair: FreeThinkingChair) =
+        runMutation("نشست کرسی آزاداندیشی ذخیره شد.") {
+            repository.community.saveFreeThinkingChair(_portalSession.value, chair)
+        }
+
+    fun deleteFreeThinkingChair(id: String) =
+        runMutation("کرسی آزاداندیشی حذف شد.") {
+            repository.community.deleteFreeThinkingChair(_portalSession.value, id)
+        }
+
+    fun submitChairRegistration(
+        chairId: String,
+        chairTitle: String,
+        fullName: String,
+        phone: String,
+        registrationKind: String,
+        proposedTopic: String = "",
+        notes: String = "",
+        onSuccessSubmitted: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            repository.community.submitChairRegistration(
+                _portalSession.value, chairId, chairTitle, fullName, phone, registrationKind, proposedTopic, notes
+            ).fold(
+                onSuccess = {
+                    val label = when (registrationKind.uppercase()) {
+                        "SPEAKER" -> "درخواست سخنرانی شما در کرسی ثبت شد."
+                        "TOPIC_PROPOSAL" -> "پیشنهاد موضوع کرسی شما با موفقیت ثبت شد."
+                        else -> "ثبت‌نام حضور شما در کرسی آزاداندیشی انجام شد."
+                    }
+                    _toastMessage.tryEmit(label)
+                    onSuccessSubmitted()
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "ثبت‌نام در کرسی آزاداندیشی ناموفق بود.")
+                }
+            )
+        }
+    }
+
+    fun updateChairRegistrationStatus(registrationId: String, status: String, adminNote: String = "") =
+        runMutation("وضعیت درخواست کرسی به‌روزرسانی شد.") {
+            repository.community.updateChairRegistrationStatus(_portalSession.value, registrationId, status, adminNote)
+        }
+
+    fun submitStudentOnboarding(
+        data: StudentOnboardingData,
+        isPartial: Boolean,
+        onComplete: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            repository.submitStudentOnboarding(_portalSession.value, data, isPartial).fold(
+                onSuccess = { updatedSession ->
+                    _portalSession.value = updatedSession
+                    if (updatedSession.authenticated) {
+                        repository.community.seedUserSnapshotForOfflineManagement(updatedSession)
+                    }
+                    _toastMessage.tryEmit(
+                        if (isPartial) "اطلاعات دانش‌آموزی به‌صورت موقت ثبت شد؛ می‌توانید هر زمان آن را تکمیل کنید."
+                        else "ثبت‌نام هوشمند دانش‌آموزی شما با موفقیت تکمیل شد."
+                    )
+                    onComplete()
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "خطا در ذخیره ثبت‌نام دانش‌آموزی")
+                }
+            )
+        }
+    }
+
+    // --- EXISTING CMS MUTATIONS ---
+    fun saveCategory(category: CategoryNode) =
+        runMutation("دسته‌بندی ذخیره شد.") { repository.saveCategory(_portalSession.value, category) }
+
+    fun deleteCategory(id: String) =
+        runMutation("دسته‌بندی حذف شد.") { repository.deleteDocument(_portalSession.value, "categories", id) }
+
+    fun savePage(page: CmsPage) =
+        runMutation("صفحه ذخیره شد.") { repository.savePage(_portalSession.value, page) }
+
+    fun deletePage(id: String) =
+        runMutation("صفحه حذف شد.") { repository.deleteDocument(_portalSession.value, "pages", id) }
+
+    fun saveMedia(media: MediaItem) =
+        runMutation("رسانه در برگریزان ذخیره شد.") { repository.saveMedia(_portalSession.value, media) }
+
+    fun deleteMedia(id: String) =
+        runMutation("رسانه حذف شد.") { repository.deleteDocument(_portalSession.value, "media", id) }
+
+    fun saveExternalLink(link: ExternalLink) =
+        runMutation("لینک ذخیره شد.") { repository.saveExternalLink(_portalSession.value, link) }
+
+    fun deleteExternalLink(id: String) =
+        runMutation("لینک حذف شد.") { repository.deleteDocument(_portalSession.value, "external_links", id) }
+
+    fun saveEvent(event: MusicEvent) =
+        runMutation("رویداد با موفقیت ذخیره شد.", onSuccess = { refreshAdminStats() }) {
+            repository.saveEvent(_portalSession.value, event)
+        }
+
+    fun saveEventWithOptionalCountdown(
+        event: MusicEvent,
+        linkedTimer: EventCountdownTimer?
+    ) {
+        viewModelScope.launch {
+            val session = _portalSession.value
+            val resolvedEventId = event.id.ifBlank { "event_${System.currentTimeMillis()}" }
+            val resolvedEvent = event.copy(id = resolvedEventId)
+            repository.saveEvent(session, resolvedEvent).fold(
+                onSuccess = {
+                    if (linkedTimer != null && linkedTimer.targetEpochMs > 0L) {
+                        val cleanTimer = linkedTimer.copy(
+                            eventId = resolvedEventId,
+                            title = linkedTimer.title.ifBlank { resolvedEvent.title },
+                            displayTitle = linkedTimer.displayTitle.ifBlank { resolvedEvent.title },
+                            eventDateText = resolvedEvent.resolvedDateText(),
+                            eventTimeText = resolvedEvent.resolvedTimeText(),
+                            location = linkedTimer.location.ifBlank { resolvedEvent.location },
+                            posterUrl = linkedTimer.posterUrl.ifBlank { resolvedEvent.imageUrl },
+                            ticketUrl = linkedTimer.ticketUrl.ifBlank { resolvedEvent.ticketUrl },
+                            registrationUrl = linkedTimer.registrationUrl.ifBlank { resolvedEvent.registrationLink }
+                        )
+                        repository.community.saveEventTimer(session, cleanTimer).fold(
+                            onSuccess = {
+                                refreshAdminStats()
+                                _toastMessage.tryEmit("رویداد و شمارش معکوس متصل به آن ذخیره شد.")
+                            },
+                            onFailure = { timerErr ->
+                                refreshAdminStats()
+                                _toastMessage.tryEmit(timerErr.localizedMessage ?: "رویداد ذخیره شد اما ذخیره شمارش معکوس ناموفق بود.")
+                            }
+                        )
+                    } else {
+                        refreshAdminStats()
+                        _toastMessage.tryEmit("رویداد با موفقیت ذخیره شد.")
+                    }
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "ذخیره رویداد ناموفق بود.")
+                }
+            )
+        }
+    }
+
+    fun cloneEvent(eventId: String) {
+        viewModelScope.launch {
+            repository.cloneEvent(_portalSession.value, eventId).fold(
+                onSuccess = { cloned ->
+                    refreshAdminStats()
+                    _toastMessage.tryEmit("نسخه کپی «${cloned.title}» با وضعیت پیش‌نویس ایجاد شد.")
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "تکثیر رویداد ناموفق بود.")
+                }
+            )
+        }
+    }
+
+    fun updateEventStatus(eventId: String, newStatus: String) =
+        runMutation("وضعیت رویداد به‌روزرسانی شد.", onSuccess = { refreshAdminStats() }) {
+            repository.updateEventStatus(_portalSession.value, eventId, newStatus)
+        }
+
+    fun reorderEvents(orderedIds: List<String>) =
+        runMutation("اولویت نمایش رویدادها ذخیره شد.") {
+            repository.reorderEvents(_portalSession.value, orderedIds)
+        }
+
+    fun updateEventPoster(eventId: String, posterUrl: String) =
+        runMutation(if (posterUrl.isBlank()) "پوستر رویداد حذف شد." else "پوستر رویداد به‌روزرسانی شد.") {
+            repository.updateEventPoster(_portalSession.value, eventId, posterUrl)
+        }
+
+    fun uploadEventPosterBytes(
+        eventId: String,
+        fileName: String,
+        bytes: ByteArray,
+        mimeType: String,
+        localFallbackUrl: String,
+        onUploaded: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            repository.uploadEventPosterBytes(
+                _portalSession.value, eventId, fileName, bytes, mimeType, localFallbackUrl
+            ).fold(
+                onSuccess = { url ->
+                    onUploaded(url)
+                    _toastMessage.tryEmit("تصویر پوستر با موفقیت ثبت شد.")
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "بارگذاری پوستر ناموفق بود.")
+                }
+            )
+        }
+    }
+
+    fun saveEventCategory(category: EventCategory) =
+        runMutation("دسته‌بندی رویداد ذخیره شد.") {
+            repository.saveEventCategory(_portalSession.value, category)
+        }
+
+    fun toggleEventCategoryActive(categoryId: String, active: Boolean) =
+        runMutation(if (active) "دسته‌بندی فعال شد." else "دسته‌بندی غیرفعال شد (رویدادهای قبلی حفظ شدند).") {
+            repository.toggleEventCategoryActive(_portalSession.value, categoryId, active)
+        }
+
+    fun saveHomeEventsDisplayConfig(config: HomeEventsDisplayConfig) =
+        runMutation("تنظیمات نمایش رویدادها در صفحه اصلی ذخیره شد.") {
+            repository.community.saveHomeEventsDisplayConfig(_portalSession.value, config)
+        }
+
+    fun deleteEvent(id: String) =
+        runMutation("رویداد حذف شد.", onSuccess = { refreshAdminStats() }) {
+            repository.deleteDocument(_portalSession.value, "events", id)
+        }
+
+    fun saveWorkshop(workshop: Workshop) =
+        runMutation("کارگاه ذخیره شد.") { repository.saveWorkshop(_portalSession.value, workshop) }
+
+    fun deleteWorkshop(id: String) =
+        runMutation("کارگاه حذف شد.") { repository.deleteDocument(_portalSession.value, "workshops", id) }
+
+    fun saveArtist(artist: Artist) =
+        runMutation("اطلاعات هنرمند ذخیره شد.") { repository.saveArtist(_portalSession.value, artist) }
+
+    fun deleteArtist(id: String) =
+        runMutation("هنرمند حذف شد.") { repository.deleteDocument(_portalSession.value, "artists", id) }
+
+    fun saveVenue(venue: Venue) =
+        runMutation("مکان اجرا ذخیره شد.") { repository.saveVenue(_portalSession.value, venue) }
+
+    fun deleteVenue(id: String) =
+        runMutation("مکان اجرا حذف شد.") { repository.deleteDocument(_portalSession.value, "venues", id) }
+
+    fun saveCampaign(campaign: Campaign) =
+        runMutation("پویش ذخیره شد.") { repository.saveCampaign(_portalSession.value, campaign) }
+
+    fun deleteCampaign(id: String) =
+        runMutation("پویش حذف شد.") { repository.deleteDocument(_portalSession.value, "campaigns", id) }
+
+    fun saveStore(store: Store) =
+        runMutation("فروشگاه ذخیره شد.") { repository.saveStore(_portalSession.value, store) }
+
+    fun deleteStore(id: String) =
+        runMutation("فروشگاه حذف شد.") { repository.deleteDocument(_portalSession.value, "stores", id) }
+
+    fun saveContactSettings(settings: ContactSettings) =
+        runMutation("تنظیمات تماس ذخیره شد.") { repository.saveContactSettings(_portalSession.value, settings) }
+
+    // --- UNIFIED PRODUCTS, OUN BA MAN, REGISTRATION FORM, TICKETS, NOTIFICATIONS ---
+
+    fun saveProduct(product: ProductItem) =
+        runMutation("محصول/خدمت در کاتالوگ یکپارچه ذخیره شد.", onSuccess = { refreshAdminStats() }) {
+            repository.community.saveProduct(_portalSession.value, product)
+        }
+
+    fun deleteProduct(id: String) =
+        runMutation("محصول حذف شد.", onSuccess = { refreshAdminStats() }) {
+            repository.community.deleteProduct(_portalSession.value, id)
+        }
+
+    fun saveOunBaManConfig(config: OunBaManConfig) =
+        runMutation("محتوای پویش «اون با من» ذخیره شد.") {
+            repository.community.saveOunBaManConfig(_portalSession.value, config)
+        }
+
+    fun saveRegistrationFormConfig(config: RegistrationFormConfig) =
+        runMutation("فیلدهای پویا و تنظیمات فرم ثبت‌نام ذخیره شد.") {
+            repository.community.saveRegistrationFormConfig(_portalSession.value, config)
+        }
+
+    fun createSupportTicket(subject: String, category: String, priority: String, initialMessage: String) {
+        viewModelScope.launch {
+            repository.community.createTicket(_portalSession.value, subject, category, priority, initialMessage).fold(
+                onSuccess = {
+                    refreshAdminStats()
+                    _toastMessage.tryEmit("تیکت پشتیبانی «${it.subject}» ثبت شد.")
+                },
+                onFailure = { _toastMessage.tryEmit(it.localizedMessage ?: "خطا در ثبت تیکت") }
+            )
+        }
+    }
+
+    fun replySupportTicket(ticketId: String, body: String) =
+        runMutation("پاسخ تیکت ثبت شد.", onSuccess = { refreshAdminStats() }) {
+            repository.community.replyTicket(_portalSession.value, ticketId, body)
+        }
+
+    fun updateSupportTicketStatus(ticketId: String, status: String) =
+        runMutation("وضعیت تیکت به‌روزرسانی شد.", onSuccess = { refreshAdminStats() }) {
+            repository.community.updateTicketStatus(_portalSession.value, ticketId, status)
+        }
+
+    fun sendNotification(
+        title: String,
+        body: String,
+        category: String = "ANNOUNCEMENT",
+        routeKey: String = "HOME",
+        targetUserId: String = "",
+        targetRole: String = ""
+    ) = runMutation("اعلان جدید با موفقیت ارسال شد.") {
+        repository.community.sendNotification(_portalSession.value, title, body, category, routeKey, targetUserId, targetRole)
+    }
+
+    fun markNotificationRead(notificationId: String) {
+        viewModelScope.launch {
+            repository.community.markNotificationRead(_portalSession.value, notificationId)
+        }
+    }
+
+    // --- BAND CATEGORIZATION & NEWS ---
+
+    fun selectBandPath(path: BandSelectionPath) {
+        _selectedBandPath.value = path
+        preferencesRepository?.let { prefs ->
+            viewModelScope.launch { prefs.setSelectedBandPathId(path.pathId) }
+        }
+    }
+
+    fun toggleNewsLike(newsId: String) {
+        val current = _likedNewsIds.value
+        val alreadyLiked = newsId in current
+        val updated = if (alreadyLiked) current - newsId else current + newsId
+        _likedNewsIds.value = updated
+        viewModelScope.launch {
+            repository.community.toggleNewsLike(newsId, alreadyLiked)
+            preferencesRepository?.setLikedNewsIds(updated)
+        }
+    }
+
+    fun toggleNewsBookmark(newsId: String) {
+        val current = _bookmarkedNewsIds.value
+        val alreadySaved = newsId in current
+        val updated = if (alreadySaved) current - newsId else current + newsId
+        _bookmarkedNewsIds.value = updated
+        preferencesRepository?.let { prefs ->
+            viewModelScope.launch { prefs.setBookmarkedNewsIds(updated) }
+        }
+        _toastMessage.tryEmit(
+            if (alreadySaved) "از فهرست نشان‌شده‌ها حذف شد." else "خبر در فهرست نشان‌شده‌ها ذخیره شد."
+        )
+    }
+
+    fun addNewsComment(newsId: String, body: String) {
+        viewModelScope.launch {
+            repository.community.addNewsComment(_portalSession.value, newsId, body).fold(
+                onSuccess = { _toastMessage.tryEmit("دیدگاه شما ثبت شد.") },
+                onFailure = { _toastMessage.tryEmit(it.localizedMessage ?: "ثبت دیدگاه ناموفق بود.") }
+            )
+        }
+    }
+
+    fun saveNewsPost(post: NewsPost) =
+        runMutation("خبر / اطلاعیه ذخیره شد.") {
+            repository.community.saveNewsPost(_portalSession.value, post)
+        }
+
+    fun deleteNewsPost(id: String) =
+        runMutation("خبر حذف شد.") {
+            repository.community.deleteNewsPost(_portalSession.value, id)
+        }
+
+    // --- INTERNAL BANNERS ---
+
+    fun saveInternalBanner(banner: InternalBanner) =
+        runMutation("بنر اطلاع‌رسانی داخلی ذخیره شد.") {
+            repository.community.saveInternalBanner(_portalSession.value, banner)
+        }
+
+    fun deleteInternalBanner(id: String) =
+        runMutation("بنر اطلاع‌رسانی حذف شد.") {
+            repository.community.deleteInternalBanner(_portalSession.value, id)
+        }
+
+    // --- BARG RIZAN MONTHLY SHOWCASE, REACTIONS & CHALLENGERS ---
+
+    fun toggleBargRizanLike(entryId: String) {
+        val current = _likedBargRizanIds.value
+        val alreadyLiked = entryId in current
+        _likedBargRizanIds.value = if (alreadyLiked) current - entryId else current + entryId
+        repository.community.toggleBargRizanLike(entryId, alreadyLiked)
+    }
+
+    fun toggleBargRizanEmoji(entryId: String, emojiSymbol: String) {
+        val currentMap = _bargRizanUserReactions.value.toMutableMap()
+        val existingSet = currentMap[entryId].orEmpty()
+        val alreadyActive = emojiSymbol in existingSet
+        currentMap[entryId] = if (alreadyActive) existingSet - emojiSymbol else existingSet + emojiSymbol
+        _bargRizanUserReactions.value = currentMap
+        repository.community.toggleBargRizanEmoji(entryId, emojiSymbol, alreadyActive)
+    }
+
+    fun addBargRizanComment(entryId: String, body: String) {
+        viewModelScope.launch {
+            repository.community.addBargRizanComment(_portalSession.value, entryId, body).fold(
+                onSuccess = { _toastMessage.tryEmit("دیدگاه شما در برگریزان ثبت شد.") },
+                onFailure = { _toastMessage.tryEmit(it.localizedMessage ?: "ثبت دیدگاه ناموفق بود.") }
+            )
+        }
+    }
+
+    fun submitBargRizanChallenger(
+        performerName: String,
+        title: String,
+        intro: String,
+        organizationTitle: String,
+        genreOrInstrument: String,
+        videoUrl: String = "",
+        challengerNote: String = ""
+    ) {
+        viewModelScope.launch {
+            repository.community.submitBargRizanChallenger(
+                _portalSession.value, performerName, title, intro, organizationTitle, genreOrInstrument, videoUrl, challengerNote
+            ).fold(
+                onSuccess = { _toastMessage.tryEmit("اثر شما برای رقابت ماهانه برگریزان ثبت شد و پس از بررسی نمایش داده می‌شود.") },
+                onFailure = { _toastMessage.tryEmit(it.localizedMessage ?: "خطا در ارسال اثر برگریزان") }
+            )
+        }
+    }
+
+    fun approveAndReplaceBargRizanWinner(challengerId: String, replaceEntryId: String? = null) =
+        runMutation("برگزیده ماه برگریزان تأیید و جایگزین شد.") {
+            repository.community.approveAndReplaceBargRizanWinner(_portalSession.value, challengerId, replaceEntryId)
+        }
+
+    // --- PROPOSALS & SUGGESTIONS PORTAL ---
+
+    fun submitSuggestion(title: String, category: String, description: String) {
+        viewModelScope.launch {
+            repository.community.submitSuggestion(_portalSession.value, title, category, description).fold(
+                onSuccess = {
+                    refreshAdminStats()
+                    _toastMessage.tryEmit("پیشنهاد «${it.title}» با موفقیت ثبت شد.")
+                },
+                onFailure = { _toastMessage.tryEmit(it.localizedMessage ?: "خطا در ثبت پیشنهاد") }
+            )
+        }
+    }
+
+    fun updateSuggestionStatus(
+        suggestionId: String,
+        status: String,
+        adminResponse: String,
+        isPublicFeatured: Boolean
+    ) = runMutation("پیشنهاد بررسی و وضعیت آن به‌روزرسانی شد.") {
+        repository.community.updateSuggestionStatus(_portalSession.value, suggestionId, status, adminResponse, isPublicFeatured)
+    }
+
+    // --- NOTABLE MEMBERS HONOR GAZETTE ---
+
+    fun saveNotableMember(member: NotableMember) =
+        runMutation("مشخصات عضو شاخص در روزنامه افتخار ذخیره شد.") {
+            repository.community.saveNotableMember(_portalSession.value, member)
+        }
+
+    fun deleteNotableMember(id: String) =
+        runMutation("عضو شاخص از فهرست حذف شد.") {
+            repository.community.deleteNotableMember(_portalSession.value, id)
+        }
+
+    fun uploadNotableMemberPhoto(
+        fileName: String,
+        bytes: ByteArray,
+        mimeType: String,
+        onUploaded: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            repository.community.uploadNotableMemberPhoto(_portalSession.value, fileName, bytes, mimeType).fold(
+                onSuccess = { url ->
+                    onUploaded(url)
+                    _toastMessage.tryEmit("تصویر با موفقیت بارگذاری شد.")
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "بارگذاری تصویر امکان‌پذیر نشد؛ می‌توانید نشانی تصویر (URL) را وارد کنید.")
+                }
+            )
+        }
+    }
+
+    fun uploadPublicMemberPhoto(
+        fileName: String,
+        bytes: ByteArray,
+        mimeType: String,
+        onUploaded: (String) -> Unit,
+        onFallbackLocal: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            repository.community.uploadPublicMemberPhoto(_portalSession.value, fileName, bytes, mimeType).fold(
+                onSuccess = { url ->
+                    onUploaded(url)
+                    _toastMessage.tryEmit("تصویر شما با موفقیت بارگذاری شد.")
+                },
+                onFailure = {
+                    onFallbackLocal()
+                    _toastMessage.tryEmit("تصویر انتخاب‌شده به‌صورت پیش‌نمایش محلی روی کارت عضویت ثبت شد.")
+                }
+            )
+        }
+    }
+
+    fun registerOrgMemberInGazette(
+        firstName: String,
+        lastName: String,
+        instrument: String,
+        description: String,
+        organizationName: String,
+        trackType: String,
+        photoUrl: String,
+        onSuccessMember: () -> Unit = {}
+    ) = runMutation(
+        successMessage = "عضویت شما در روزنامه افتخار «$organizationName» با موفقیت ثبت شد.",
+        onSuccess = onSuccessMember
+    ) {
+        repository.community.registerOrgMemberInGazette(
+            session = _portalSession.value,
+            firstName = firstName,
+            lastName = lastName,
+            instrument = instrument,
+            description = description,
+            organizationName = organizationName,
+            trackType = trackType,
+            photoUrl = photoUrl
+        ).map { Unit }
+    }
+
+    // --- INVITE TO CREATE ORGANIZATION IN MOK ---
+
+    fun submitCreateOrganizationRequest(
+        userName: String,
+        phone: String,
+        orgName: String,
+        orgCategory: String,
+        targetAudience: String,
+        description: String
+    ) {
+        viewModelScope.launch {
+            val formattedDesc = buildString {
+                append("دسته‌بندی پیشنهادی: ").append(orgCategory.trim())
+                if (targetAudience.isNotBlank()) {
+                    append("\nمخاطبان هدف: ").append(targetAudience.trim())
+                }
+                append("\nطرح و اهداف تشکل: ").append(description.trim())
+            }
+            repository.submitRequest(
+                session = _portalSession.value,
+                userName = userName,
+                phone = phone,
+                requestType = "CREATE_ORGANIZATION",
+                targetTitle = orgName.trim(),
+                description = formattedDesc
+            ).fold(
+                onSuccess = {
+                    refreshAdminStats()
+                    _toastMessage.tryEmit("درخواست ایجاد تشکل «${orgName.trim()}» با موفقیت ثبت شد.")
+                },
+                onFailure = { _toastMessage.tryEmit(it.localizedMessage ?: "خطا در ثبت درخواست ایجاد تشکل") }
+            )
+        }
+    }
+
+    fun updateOwnProfile(
+        firstName: String,
+        lastName: String,
+        ageGroup: String,
+        primaryInstrument: String,
+        goalSummary: String,
+        profileMeta: Map<String, String> = emptyMap()
+    ) {
+        viewModelScope.launch {
+            repository.updateOwnProfile(
+                _portalSession.value, firstName, lastName, ageGroup, primaryInstrument, goalSummary, profileMeta
+            ).fold(
+                onSuccess = { updated ->
+                    _portalSession.value = updated.copy(
+                        token = _portalSession.value.token.ifBlank { updated.token },
+                        supabaseJwt = _portalSession.value.supabaseJwt.ifBlank { updated.supabaseJwt }
+                    )
+                    _toastMessage.tryEmit("مشخصات پروفایل شما به‌روزرسانی شد.")
+                },
+                onFailure = { _toastMessage.tryEmit(it.localizedMessage ?: "خطا در به‌روزرسانی پروفایل") }
+            )
+        }
+    }
+
+    fun seedStructureNow() {
+        viewModelScope.launch {
+            repository.seedInitialStructureIfNeeded(_portalSession.value).fold(
+                onSuccess = { _toastMessage.tryEmit("ساختار منوها در پایگاه داده همگام‌سازی شد.") },
+                onFailure = { err -> _toastMessage.tryEmit(err.localizedMessage ?: "خطا در همگام‌سازی ساختار") }
+            )
+        }
+    }
+
+    fun exportBackupJson(): String {
+        val root = JSONObject()
+        root.put("platform", "MOK")
+        root.put("organizationsCount", organizations.value.size)
+        root.put("floorsCount", floors.value.size)
+        root.put("housesCount", houses.value.size)
+        root.put("clubsCount", clubs.value.size)
+        root.put("productsCount", products.value.size)
+        root.put("categories", JSONArray(categories.value.map { it.title }))
+        root.put("artistsCount", artists.value.size)
+        root.put("venuesCount", venues.value.size)
+        root.put("storesCount", stores.value.size)
+        root.put("eventsCount", events.value.size)
+        root.put("workshopsCount", workshops.value.size)
+        root.put("mediaCount", mediaItems.value.size)
+        root.put("campaignsCount", campaigns.value.size)
+        root.put("linksCount", externalLinks.value.size)
+        root.put("pagesCount", pages.value.size)
+        root.put("primaryPhone", contactSettings.value.primaryPhone)
+        return root.toString(2)
+    }
+
+    private fun syncRealtimeSubscription(session: PortalAuthSession) {
+        if (session.authenticated &&
+            SupabaseConfig.isSupabaseConfigured() &&
+            SupabaseConfig.isValidJwt(session.supabaseJwt)
+        ) {
+            realtimeClient.connect(jwt = session.supabaseJwt, scope = viewModelScope)
+        } else {
+            realtimeClient.disconnect()
+        }
+    }
+
+    override fun onCleared() {
+        realtimeClient.disconnect()
+        super.onCleared()
+    }
+}
+

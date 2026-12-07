@@ -1,0 +1,138 @@
+package com.example.util
+
+import android.app.DownloadManager
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Environment
+import android.widget.Toast
+
+object UrlUtils {
+
+    fun isSafeWebUrl(url: String): Boolean {
+        val trimmed = url.trim().lowercase()
+        return trimmed.startsWith("https://") || trimmed.startsWith("http://")
+    }
+
+    /**
+     * Converts standard Aparat URLs (e.g., https://www.aparat.com/v/abc123)
+     * into valid Aparat iframe embed URLs.
+     */
+    fun toAparatEmbedUrl(sourceUrl: String): String {
+        val trimmed = sourceUrl.trim()
+        if (trimmed.isBlank()) return ""
+        if (trimmed.contains("/video/video/embed/videohash/")) {
+            return trimmed
+        }
+        val regex = Regex("aparat\\.com/(?:v|video/video/embed/videohash)/([A-Za-z0-9_\\-]+)")
+        val match = regex.find(trimmed)
+        val hash = match?.groupValues?.getOrNull(1)
+        return if (!hash.isNullOrBlank()) {
+            "https://www.aparat.com/video/video/embed/videohash/$hash/vt/frame"
+        } else {
+            trimmed
+        }
+    }
+
+    fun dialPhone(context: Context, phoneNumber: String) {
+        val cleaned = phoneNumber.trim()
+        if (cleaned.isBlank()) return
+        try {
+            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$cleaned"))
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        } catch (_: Exception) {
+            Toast.makeText(context, "امکان باز کردن شماره‌گیر گوشی وجود ندارد.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun openExternalBrowser(context: Context, rawUrl: String) {
+        val url = rawUrl.trim()
+        if (!isSafeWebUrl(url)) {
+            Toast.makeText(context, "نشانی لینک معتبر نیست.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        } catch (_: Exception) {
+            Toast.makeText(context, "مرورگر مناسب برای باز کردن لینک یافت نشد.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun copyToClipboard(context: Context, label: String, text: String) {
+        if (text.isBlank()) return
+        try {
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            cm?.setPrimaryClip(ClipData.newPlainText(label, text))
+            Toast.makeText(context, "متن با موفقیت کپی شد.", Toast.LENGTH_SHORT).show()
+        } catch (_: Exception) {
+            Toast.makeText(context, "امکان کپی متن وجود ندارد.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun downloadMediaUrl(context: Context, rawUrl: String, title: String) {
+        val url = rawUrl.trim()
+        if (!isSafeWebUrl(url)) {
+            Toast.makeText(context, "فایل قابل دانلودی برای این خبر ثبت نشده است.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (url.contains("aparat.com/v/", ignoreCase = true) || url.contains("aparat.com/video/", ignoreCase = true)) {
+            Toast.makeText(context, "برای ویدئوهای آپارات، لینک در مرورگر باز می‌شود.", Toast.LENGTH_SHORT).show()
+            openExternalBrowser(context, url)
+            return
+        }
+        try {
+            val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
+            if (dm == null) {
+                openExternalBrowser(context, url)
+                return
+            }
+            val safeName = title.trim()
+                .replace(Regex("[^\\p{L}\\p{N}_\\-]"), "_")
+                .take(40)
+                .ifBlank { "mok_news_media" }
+            val ext = url.substringBefore('?').substringAfterLast('.', "")
+                .lowercase()
+                .takeIf { it in setOf("jpg", "jpeg", "png", "webp", "pdf", "mp3", "mp4") }
+                ?: "bin"
+            val request = DownloadManager.Request(Uri.parse(url)).apply {
+                setTitle(title.ifBlank { "فایل خبری MOK" })
+                setDescription("در حال دریافت از MOK")
+                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "MOK_${safeName}_${System.currentTimeMillis()}.$ext")
+            }
+            dm.enqueue(request)
+            Toast.makeText(context, "دانلود در پوشه Downloads دستگاه آغاز شد.", Toast.LENGTH_SHORT).show()
+        } catch (_: Exception) {
+            openExternalBrowser(context, url)
+        }
+    }
+
+    fun shareContent(context: Context, title: String, description: String) {
+        val shareText = buildString {
+            append(title)
+            if (description.isNotBlank()) {
+                append("\n\n")
+                append(description)
+            }
+            append("\n\nپلتفرم تشکل‌های موسیقی کرمانشاه | MOK")
+        }
+        try {
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, title)
+                putExtra(Intent.EXTRA_TEXT, shareText)
+            }
+            val chooser = Intent.createChooser(sendIntent, "اشتراک‌گذاری در MOK")
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(chooser)
+        } catch (_: Exception) {
+            copyToClipboard(context, title, shareText)
+        }
+    }
+}
+

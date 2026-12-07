@@ -1,0 +1,549 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.data.model.AngelsColorGroup
+import com.example.data.model.AngelsStatus
+import com.example.data.model.AppUser
+import com.example.data.model.ChatReport
+import com.example.data.model.ElevatorFloor
+import com.example.data.model.GenreClub
+import com.example.data.model.GroupProductionRequest
+import com.example.data.model.InstrumentHouse
+import com.example.data.model.OrganizationItem
+import com.example.data.model.PositionConfig
+import com.example.data.model.SocialLinkItem
+import com.example.data.model.UserRole
+import com.example.ui.components.BetmoLuxuryGlassCard
+import com.example.ui.theme.DarkBrown
+import com.example.ui.theme.DeepGold
+import com.example.ui.theme.GoldAccent
+import com.example.ui.theme.GoldLight
+import com.example.ui.theme.NavyBlue
+import com.example.ui.theme.WarmWhite
+
+fun LazyListScope.adminOrganizationsFloorsPositionsSocialSection(
+    organizations: List<OrganizationItem>,
+    floors: List<ElevatorFloor>,
+    positions: List<PositionConfig>,
+    socialLinks: List<SocialLinkItem>,
+    onAddOrg: () -> Unit,
+    onEditOrg: (OrganizationItem) -> Unit,
+    onDeleteOrg: (String) -> Unit,
+    onAddFloor: () -> Unit,
+    onEditFloor: (ElevatorFloor) -> Unit,
+    onEditPosition: (PositionConfig) -> Unit,
+    onAddSocial: () -> Unit,
+    onEditSocial: (SocialLinkItem) -> Unit,
+    onDeleteSocial: (String) -> Unit
+) {
+    item {
+        Button(
+            onClick = onAddOrg,
+            colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite),
+            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("admin_add_org_button")
+        ) {
+            Icon(Icons.Default.Add, contentDescription = null, tint = GoldLight)
+            Spacer(Modifier.width(6.dp))
+            Text("افزودن تشکل موسیقی جدید (منوی انتخاب اولیه)", fontWeight = FontWeight.Bold)
+        }
+    }
+    items(organizations, key = { "org_${it.id}" }) { org ->
+        BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
+            Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(org.name, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                    Text("${org.categoryType} • ${if (org.active) "فعال" else "غیرفعال"}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                }
+                IconButton(onClick = { onEditOrg(org) }) { Icon(Icons.Default.Edit, contentDescription = "ویرایش") }
+                IconButton(onClick = { onDeleteOrg(org.id) }) { Icon(Icons.Default.Delete, contentDescription = "حذف", tint = MaterialTheme.colorScheme.error) }
+            }
+        }
+    }
+
+    item {
+        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = GoldAccent.copy(alpha = 0.4f))
+        Button(
+            onClick = onAddFloor,
+            colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite),
+            modifier = Modifier.fillMaxWidth().height(48.dp)
+        ) {
+            Icon(Icons.Default.Add, contentDescription = null, tint = GoldLight)
+            Spacer(Modifier.width(6.dp))
+            Text("افزودن / ویرایش طبقات آسانسور", fontWeight = FontWeight.Bold)
+        }
+    }
+    items(floors, key = { "floor_${it.id}" }) { fl ->
+        BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
+            Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("طبقه ${fl.floorNumber}: ${fl.title}", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                    Text("بخش: ${fl.sectionName} | مسیر: ${fl.routeKey}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                }
+                IconButton(onClick = { onEditFloor(fl) }) { Icon(Icons.Default.Edit, contentDescription = "ویرایش") }
+            }
+        }
+    }
+
+    item {
+        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = GoldAccent.copy(alpha = 0.4f))
+        Text("تنظیمات ۴ دسته‌بندی اصلی (عمومی، تخصصی، اطلس، انجلس)", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+    }
+    items(positions, key = { "pos_${it.id}" }) { pos ->
+        BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
+            Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(pos.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                    Text(pos.subtitle, style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                }
+                IconButton(onClick = { onEditPosition(pos) }) { Icon(Icons.Default.Edit, contentDescription = "ویرایش") }
+            }
+        }
+    }
+
+    item {
+        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = GoldAccent.copy(alpha = 0.4f))
+        Button(
+            onClick = onAddSocial,
+            colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite),
+            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("admin_add_social_btn")
+        ) {
+            Icon(Icons.Default.Add, contentDescription = null, tint = GoldLight)
+            Spacer(Modifier.width(6.dp))
+            Text("افزودن لینک «ما را دنبال کنید» (شبکه‌های اجتماعی)", fontWeight = FontWeight.Bold)
+        }
+    }
+    items(socialLinks, key = { "soc_${it.id}" }) { link ->
+        BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
+            Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("${link.platform}: ${link.title}", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                    Text(link.url, style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                }
+                IconButton(onClick = { onEditSocial(link) }) { Icon(Icons.Default.Edit, contentDescription = "ویرایش") }
+                IconButton(onClick = { onDeleteSocial(link.id) }) { Icon(Icons.Default.Delete, contentDescription = "حذف", tint = MaterialTheme.colorScheme.error) }
+            }
+        }
+    }
+}
+
+fun LazyListScope.adminHousesClubsAndUsersSection(
+    houses: List<InstrumentHouse>,
+    clubs: List<GenreClub>,
+    managedUsers: List<AppUser>,
+    onAddHouse: () -> Unit,
+    onEditHouse: (InstrumentHouse) -> Unit,
+    onAddClub: () -> Unit,
+    onEditClub: (GenreClub) -> Unit,
+    onSetUserRole: (userId: String, newRole: UserRole) -> Unit,
+    onSetAngelsStatus: (userId: String, newStatus: AngelsStatus) -> Unit,
+    onSetAngelsColorGroup: (userId: String, newStatus: AngelsStatus, colorGroup: AngelsColorGroup) -> Unit = { uid, st, _ ->
+        onSetAngelsStatus(uid, st)
+    }
+) {
+    item {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Button(
+                onClick = onAddHouse,
+                colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite),
+                modifier = Modifier.weight(1f).height(48.dp)
+            ) { Text("افزودن خانه ساز") }
+            Button(
+                onClick = onAddClub,
+                colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite),
+                modifier = Modifier.weight(1f).height(48.dp)
+            ) { Text("افزودن کلوب موسیقی") }
+        }
+    }
+    items(houses, key = { "house_${it.id}" }) { house ->
+        BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
+            Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(house.name, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                    Text("ساز: ${house.instrumentName}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                }
+                IconButton(onClick = { onEditHouse(house) }) { Icon(Icons.Default.Edit, contentDescription = "ویرایش") }
+            }
+        }
+    }
+    items(clubs, key = { "club_${it.id}" }) { club ->
+        BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
+            Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(club.name, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                    Text("سبک: ${club.genreName}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                }
+                IconButton(onClick = { onEditClub(club) }) { Icon(Icons.Default.Edit, contentDescription = "ویرایش") }
+            }
+        }
+    }
+
+    item {
+        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = GoldAccent.copy(alpha = 0.4f))
+        Text("مدیریت کاربران، سفیران و تأییدیه انجلز (Angels)", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+    }
+    if (managedUsers.isEmpty()) {
+        item {
+            Text("فهرست کاربران ثبت‌شده پس از ورود یا ثبت درخواست در اینجا نمایش داده می‌شود.", style = MaterialTheme.typography.bodySmall)
+        }
+    } else {
+        items(managedUsers, key = { "user_${it.id}" }) { u ->
+            val currentColor = AngelsColorGroup.fromRaw(u.angelsColorGroup)
+            BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp), borderStroke = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.4f))) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${u.name.ifBlank { u.userId }} (${u.phone})", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                    Text(
+                        "نقش: ${u.role} • وضعیت انجلز: ${u.angelsStatus} • رنگ انجلز: ${currentColor.titleFa}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = DeepGold
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = u.role.equals("AMBASSADOR", ignoreCase = true),
+                            onClick = {
+                                val next = if (u.role.equals("AMBASSADOR", true)) UserRole.USER else UserRole.AMBASSADOR
+                                onSetUserRole(u.id, next)
+                            },
+                            label = { Text(if (u.role.equals("AMBASSADOR", true)) "سفیر فعال" else "ارتقا به سفیر") }
+                        )
+                        FilterChip(
+                            selected = u.angelsStatus == "APPROVED",
+                            onClick = { onSetAngelsColorGroup(u.id, AngelsStatus.APPROVED, currentColor) },
+                            label = { Text("تأیید انجلز") },
+                            modifier = Modifier.testTag("approve_angels_${u.id}")
+                        )
+                        FilterChip(
+                            selected = u.angelsStatus == "REJECTED",
+                            onClick = { onSetAngelsColorGroup(u.id, AngelsStatus.REJECTED, AngelsColorGroup.NONE) },
+                            label = { Text("رد انجلز") }
+                        )
+                    }
+                    Text("تعیین گروه رنگی انجلسها:", style = MaterialTheme.typography.labelSmall, color = DarkBrown, fontWeight = FontWeight.SemiBold)
+                    AngelsColorGroup.entries.chunked(3).forEach { rowColors ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            rowColors.forEach { cg ->
+                                FilterChip(
+                                    selected = currentColor == cg,
+                                    onClick = {
+                                        val nextStatus = if (cg == AngelsColorGroup.NONE) u.parsedAngelsStatus else AngelsStatus.APPROVED
+                                        onSetAngelsColorGroup(u.id, nextStatus, cg)
+                                    },
+                                    label = { Text(cg.titleFa, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
+                                    modifier = Modifier.weight(1f).testTag("angels_color_${u.id}_${cg.key}")
+                                )
+                            }
+                            repeat(3 - rowColors.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fun LazyListScope.adminModerationAndProductionsSection(
+    chatReports: List<ChatReport>,
+    groupProductions: List<GroupProductionRequest>,
+    onUpdateReportStatus: (reportId: String, status: String) -> Unit,
+    onUpdateProductionStatus: (prodId: String, status: String, adminNote: String) -> Unit
+) {
+    item {
+        Text("گزارش‌های تخلف قوانین ۷گانه گفتگو", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+    }
+    if (chatReports.isEmpty()) {
+        item { Text("گزارش تخلفی ثبت نشده است.", style = MaterialTheme.typography.bodySmall) }
+    } else {
+        items(chatReports, key = { "rep_${it.id}" }) { rep ->
+            BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("گزارش علیه ${rep.reportedUserName} (${rep.status})", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                    Text("گزارش‌دهنده: ${rep.reporterName} • دلیل: ${rep.reason}", style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("NEW", "REVIEWED", "RESOLVED", "DISMISSED").forEach { st ->
+                            FilterChip(selected = rep.status == st, onClick = { onUpdateReportStatus(rep.id, st) }, label = { Text(st, style = MaterialTheme.typography.labelSmall) })
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    item {
+        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = GoldAccent.copy(alpha = 0.4f))
+        Text("درخواست‌های تولید آثار گروهی تحت نظارت تشکل‌ها", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+    }
+    if (groupProductions.isEmpty()) {
+        item { Text("هنوز پروژه گروهی‌ای ثبت نشده است.", style = MaterialTheme.typography.bodySmall) }
+    } else {
+        items(groupProductions, key = { "gp_${it.id}" }) { prod ->
+            BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("${prod.title} (${prod.status})", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                    Text("اعضا: ${prod.membersSummary.ifBlank { prod.userId }} • تشکل ناظر: ${prod.organizationTitle}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                    Text("اعضا: ${prod.membersSummary} • سبک: ${prod.genre}", style = MaterialTheme.typography.bodySmall)
+                    Text(prod.projectDetails, style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("PENDING", "APPROVED", "REJECTED", "COMPLETED").forEach { st ->
+                            FilterChip(
+                                selected = prod.status == st,
+                                onClick = { onUpdateProductionStatus(prod.id, st, "به‌روزرسانی توسط مدیریت") },
+                                label = { Text(st, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun OrganizationEditDialog(initial: OrganizationItem?, onDismiss: () -> Unit, onSave: (OrganizationItem) -> Unit) {
+    var name by remember { mutableStateOf(initial?.name ?: "") }
+    var shortTitle by remember { mutableStateOf(initial?.shortTitle ?: "") }
+    var categoryType by remember { mutableStateOf(initial?.categoryType ?: "انجمن") }
+    var description by remember { mutableStateOf(initial?.description ?: "") }
+    var services by remember { mutableStateOf(initial?.services ?: "") }
+    var activities by remember { mutableStateOf(initial?.activities ?: "") }
+    var contactInfo by remember { mutableStateOf(initial?.contactInfo ?: "") }
+    var sectorKey by remember { mutableStateOf(initial?.resolvedSectorKey() ?: "INDEPENDENT") }
+    var sortOrderText by remember { mutableStateOf((initial?.sortOrder ?: 10L).toString()) }
+    var active by remember { mutableStateOf(initial?.active ?: true) }
+
+    val sectors = listOf(
+        "STUDENT_SCHOOL" to "دانش‌آموزی",
+        "UNIVERSITY" to "دانشجویی",
+        "CIVIC" to "شهروندی",
+        "INDEPENDENT" to "تشکل آزاد"
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (initial == null) "افزودن تشکل موسیقی" else "ویرایش تشکل", color = NavyBlue) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("نام تشکل") }, modifier = Modifier.fillMaxWidth().testTag("org_edit_name_input"))
+                OutlinedTextField(value = shortTitle, onValueChange = { shortTitle = it }, label = { Text("عنوان کوتاه") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = categoryType, onValueChange = { categoryType = it }, label = { Text("نوع (انجمن / آموزشگاه / دانشگاه)") }, modifier = Modifier.fillMaxWidth())
+                Text("بخش ۴گانه تشکل:", style = MaterialTheme.typography.labelMedium, color = NavyBlue, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    sectors.take(2).forEach { (key, label) ->
+                        FilterChip(selected = sectorKey == key, onClick = { sectorKey = key }, label = { Text(label) })
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    sectors.drop(2).forEach { (key, label) ->
+                        FilterChip(selected = sectorKey == key, onClick = { sectorKey = key }, label = { Text(label) })
+                    }
+                }
+                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = services, onValueChange = { services = it }, label = { Text("خدمات") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = activities, onValueChange = { activities = it }, label = { Text("فعالیت‌ها") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = contactInfo, onValueChange = { contactInfo = it }, label = { Text("اطلاعات تماس") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = sortOrderText, onValueChange = { sortOrderText = it }, label = { Text("ترتیب") }, modifier = Modifier.fillMaxWidth())
+                Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = active, onCheckedChange = { active = it }); Text("فعال در لیست انتخاب") }
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                if (name.isNotBlank()) {
+                    onSave(
+                        OrganizationItem(
+                            id = initial?.id ?: "",
+                            name = name,
+                            shortTitle = shortTitle.ifBlank { name },
+                            categoryType = categoryType,
+                            description = description,
+                            services = services,
+                            activities = activities,
+                            contactInfo = contactInfo,
+                            sectorKey = sectorKey,
+                            sortOrder = sortOrderText.toLongOrNull() ?: 10L,
+                            active = active
+                        )
+                    )
+                    onDismiss()
+                }
+            }) { Text("ذخیره") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
+    )
+}
+
+@Composable
+fun FloorEditDialog(initial: ElevatorFloor?, onDismiss: () -> Unit, onSave: (ElevatorFloor) -> Unit) {
+    var floorNum by remember { mutableStateOf((initial?.floorNumber ?: 11L).toString()) }
+    var title by remember { mutableStateOf(initial?.title ?: "") }
+    var sectionName by remember { mutableStateOf(initial?.sectionName ?: "") }
+    var intro by remember { mutableStateOf(initial?.intro ?: "") }
+    var services by remember { mutableStateOf(initial?.services ?: "") }
+    var audience by remember { mutableStateOf(initial?.audience ?: "") }
+    var routeKey by remember { mutableStateOf(initial?.routeKey ?: "HOME") }
+    var active by remember { mutableStateOf(initial?.active ?: true) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("ویرایش طبقه آسانسور", color = NavyBlue) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = floorNum, onValueChange = { floorNum = it }, label = { Text("شماره طبقه") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان طبقه") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = sectionName, onValueChange = { sectionName = it }, label = { Text("نام بخش") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = intro, onValueChange = { intro = it }, label = { Text("معرفی کوتاه") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = services, onValueChange = { services = it }, label = { Text("خدمات") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = audience, onValueChange = { audience = it }, label = { Text("مخاطب هدف") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = routeKey, onValueChange = { routeKey = it }, label = { Text("کلید مسیر (مثلاً PERFORMANCES یا BARG_RIZAN)") }, modifier = Modifier.fillMaxWidth())
+                Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = active, onCheckedChange = { active = it }); Text("فعال") }
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                val f = floorNum.toLongOrNull() ?: 1L
+                if (title.isNotBlank()) {
+                    onSave(ElevatorFloor(initial?.id ?: "", f, title, sectionName, intro, services, audience, routeKey, f, active))
+                    onDismiss()
+                }
+            }) { Text("ذخیره") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
+    )
+}
+
+@Composable
+fun PositionEditDialog(initial: PositionConfig, onDismiss: () -> Unit, onSave: (PositionConfig) -> Unit) {
+    var title by remember { mutableStateOf(initial.title) }
+    var subtitle by remember { mutableStateOf(initial.subtitle) }
+    var intro by remember { mutableStateOf(initial.intro) }
+    var conditions by remember { mutableStateOf(initial.conditions) }
+    var services by remember { mutableStateOf(initial.services) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("ویرایش جایگاه ${initial.positionKey}", color = NavyBlue) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = subtitle, onValueChange = { subtitle = it }, label = { Text("زیرعنوان") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = intro, onValueChange = { intro = it }, label = { Text("معرفی") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = conditions, onValueChange = { conditions = it }, label = { Text("شرایط") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = services, onValueChange = { services = it }, label = { Text("خدمات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                onSave(initial.copy(title = title, subtitle = subtitle, intro = intro, conditions = conditions, services = services))
+                onDismiss()
+            }) { Text("ذخیره") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
+    )
+}
+
+@Composable
+fun SocialLinkEditDialog(initial: SocialLinkItem?, onDismiss: () -> Unit, onSave: (SocialLinkItem) -> Unit) {
+    var platform by remember { mutableStateOf(initial?.platform ?: "اینستاگرام") }
+    var title by remember { mutableStateOf(initial?.title ?: "") }
+    var url by remember { mutableStateOf(initial?.url ?: "") }
+    var active by remember { mutableStateOf(initial?.active ?: true) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("افزودن / ویرایش لینک شبکه اجتماعی", color = NavyBlue) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = platform, onValueChange = { platform = it }, label = { Text("پلتفرم (اینستاگرام، تلگرام، آپارات...)") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان نمایشی") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("نشانی URL (https://...)") }, modifier = Modifier.fillMaxWidth())
+                Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = active, onCheckedChange = { active = it }); Text("فعال") }
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                if (title.isNotBlank() && url.isNotBlank()) {
+                    onSave(SocialLinkItem(id = initial?.id ?: "", platform = platform, title = title, url = url, iconKey = initial?.iconKey ?: "link", sortOrder = initial?.sortOrder ?: 1L, active = active))
+                    onDismiss()
+                }
+            }) { Text("ذخیره") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
+    )
+}
+
+@Composable
+fun HouseOrClubEditDialog(
+    initialHouse: InstrumentHouse?,
+    initialClub: GenreClub?,
+    isHouse: Boolean,
+    onDismiss: () -> Unit,
+    onSaveHouse: (InstrumentHouse) -> Unit,
+    onSaveClub: (GenreClub) -> Unit
+) {
+    var title by remember { mutableStateOf(if (isHouse) initialHouse?.name.orEmpty() else initialClub?.name.orEmpty()) }
+    var tag by remember { mutableStateOf(if (isHouse) initialHouse?.instrumentName.orEmpty() else initialClub?.genreName.orEmpty()) }
+    var desc by remember { mutableStateOf(if (isHouse) initialHouse?.description.orEmpty() else initialClub?.description.orEmpty()) }
+    var notes by remember { mutableStateOf(if (isHouse) initialHouse?.internalSpaceNote.orEmpty() else initialClub?.internalSpaceNote.orEmpty()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (isHouse) "خانه تخصصی ساز" else "کلوب و باشگاه موسیقی", color = NavyBlue) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = tag, onValueChange = { tag = it }, label = { Text(if (isHouse) "نام ساز" else "سبک موسیقی") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("معرفی") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("توضیحات فضای داخلی") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                if (title.isNotBlank()) {
+                    if (isHouse) {
+                        onSaveHouse((initialHouse ?: InstrumentHouse()).copy(name = title, instrumentName = tag, description = desc, internalSpaceNote = notes))
+                    } else {
+                        onSaveClub((initialClub ?: GenreClub()).copy(name = title, genreName = tag, description = desc, internalSpaceNote = notes))
+                    }
+                    onDismiss()
+                }
+            }) { Text("ذخیره") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
+    )
+}

@@ -1,0 +1,455 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { BtmoAuthService } from "../src/authCore.mjs";
+import { createBtmoHttpServer } from "../src/server.mjs";
+
+test("Complete User Mobile Registration/Login, Bootstrap Admin Rotation, Ambassador & Angels Workflows, Anti-Escalation", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "btmo-auth-test-"));
+  const storePath = path.join(tmpDir, "store.json");
+  let now = 1_700_000_000_000;
+
+  const service = new BtmoAuthService({
+    storePath,
+    tokenSecret: "test-secret-key-at-least-32-chars-long",
+    nowFn: () => now,
+  });
+
+  // 1. Initial bootstrap creates admin/admin (Owner, mustChangePassword: true) hashed with bcrypt
+  const boot1 = service.bootstrapOwnerIfNeeded({ username: "admin", initialPassword: "admin" });
+  assert.equal(boot1.created, true);
+
+  const rawDisk1 = fs.readFileSync(storePath, "utf8");
+  assert.equal(rawDisk1.includes('"admin"'), true);
+  assert.equal(rawDisk1.includes("$2"), true);
+  assert.equal(rawDisk1.includes('"password":"admin"'), false);
+
+  // 2. Normal user registers via mobile + password WITHOUT Gmail or OTP; duplicate phone rejected
+  const regOk = service.registerUser({
+    firstName: "سهیل",
+    lastName: "دولتمندی",
+    phone: "09183596901",
+    password: "UserPass1234",
+    confirmPassword: "UserPass1234",
+    organizationId: "org_university_student",
+  });
+  assert.equal(regOk.ok, true);
+  assert.equal(regOk.data.role, "USER");
+  assert.equal(regOk.data.angelsStatus, "NONE");
+  assert.equal(regOk.data.phoneVerified, false);
+
+  const regDup = service.registerUser({
+    firstName: "تست",
+    lastName: "تکراری",
+    phone: "+989183596901",
+    password: "UserPass1234",
+    confirmPassword: "UserPass1234",
+  });
+  assert.equal(regDup.ok, false);
+  assert.equal(regDup.status, 409);
+
+  // User login works with mobile + password
+  const userLogin = service.loginUser({ phone: "09183596901", password: "UserPass1234", clientIp: "1.1.1.1" });
+  assert.equal(userLogin.ok, true);
+  const userToken = userLogin.data.token;
+
+  // Regular user CANNOT log in via Admin route or use Admin/Ambassador endpoints
+  const userAsAdmin = service.loginAdmin({ username: "09183596901", password: "UserPass1234", clientIp: "1.1.1.2" });
+  assert.equal(userAsAdmin.ok, false);
+  assert.equal(userAsAdmin.status, 401);
+
+  assert.equal(service.requireActiveAdmin(userToken).status, 403);
+  assert.equal(service.listAdmins({ token: userToken }).status, 403);
+  assert.equal(service.createAdmin({ token: userToken, username: "hack", password: "StrongPassword123!", role: "Owner" }).status, 403);
+  assert.equal(service.upsertCmsItem({ token: userToken, collection: "pages", item: { title: "x" } }).status, 403);
+  assert.equal(
+    service.submitAmbassadorRequest({
+      token: userToken,
+      recruitName: "دانشجوی نمونه",
+      recruitPhone: "09181112233",
+      organizationId: "org_university_student",
+    }).status,
+    403
+  );
+
+  // Chat message blocked before rules acceptance
+  const blockedMsg = service.postChatMessage({ token: userToken, roomId: "house_guitar", text: "سلام" });
+  assert.equal(blockedMsg.ok, false);
+  assert.equal(blockedMsg.code, "RULES_NOT_ACCEPTED");
+
+  // Accept rules then post message works
+  assert.equal(service.acceptChatRules({ token: userToken }).ok, true);
+  assert.equal(service.postChatMessage({ token: userToken, roomId: "house_guitar", text: "سلام به گیتاریست‌ها" }).ok, true);
+
+  // 3. Initial admin login forces password rotation
+  const adminInitLogin = service.loginAdmin({ username: "admin", password: "admin", clientIp: "1.1.1.3" });
+  assert.equal(adminInitLogin.ok, true);
+  assert.equal(adminInitLogin.data.role, "Owner");
+  assert.equal(adminInitLogin.data.mustChangePassword, true);
+  const initToken = adminInitLogin.data.token;
+
+  assert.equal(service.requireActiveAdmin(initToken).status, 403);
+  assert.equal(service.requireActiveAdmin(initToken).code, "PASSWORD_CHANGE_REQUIRED");
+
+  const okChange = service.changePassword({
+    token: initToken,
+    newPassword: "BtmoOwner#2026Secure!",
+    confirmPassword: "BtmoOwner#2026Secure!",
+  });
+  assert.equal(okChange.ok, true);
+  assert.equal(okChange.data.mustChangePassword, false);
+  const ownerToken = okChange.data.token;
+
+  assert.equal(service.loginAdmin({ username: "admin", password: "admin", clientIp: "1.1.1.4" }).ok, false);
+  assert.equal(service.verifyToken(initToken).code, "SESSION_REVOKED");
+
+  // 4. Owner promotes user to AMBASSADOR and approves Angels status
+  const promoteAmb = service.setUserRole({
+    token: ownerToken,
+    phoneOrUserId: "09183596901",
+    newRole: "AMBASSADOR",
+    organizationId: "org_university_student",
+    assignedOrgTitle: "انجمن موسیقی دانشجویی",
+  });
+  assert.equal(promoteAmb.ok, true);
+  assert.equal(promoteAmb.data.role, "AMBASSADOR");
+
+  const approveAngels = service.setUserAngelsStatus({
+    token: ownerToken,
+    phoneOrUserId: "09183596901",
+    angelsStatus: "APPROVED",
+  });
+  assert.equal(approveAngels.ok, true);
+  assert.equal(approveAngels.data.angelsStatus, "APPROVED");
+
+  // Re-login reflects AMBASSADOR role + APPROVED Angels status, still blocked from Admin panel
+  const ambLogin = service.loginUser({ phone: "09183596901", password: "UserPass1234", clientIp: "1.1.1.9" });
+  assert.equal(ambLogin.ok, true);
+  assert.equal(ambLogin.data.role, "AMBASSADOR");
+  assert.equal(ambLogin.data.angelsStatus, "APPROVED");
+  const ambToken = ambLogin.data.token;
+
+  assert.equal(service.requireActiveAdmin(ambToken).status, 403);
+  assert.equal(service.upsertCmsItem({ token: ambToken, collection: "organizations", item: { title: "X" } }).status, 403);
+
+  // Ambassador can submit referral registrations & list own referrals
+  const ambReq = service.submitAmbassadorRequest({
+    token: ambToken,
+    recruitName: "آرمان حسینی",
+    recruitPhone: "09187776655",
+    organizationId: "org_university_student",
+    organizationTitle: "انجمن موسیقی دانشجویی",
+    positionType: "SPECIALIZED",
+    instrument: "گیتار",
+    notes: "دانشجوی علاقه‌مند در دانشگاه کرمانشاه",
+  });
+  assert.equal(ambReq.ok, true);
+  assert.equal(ambReq.data.requestType, "AMBASSADOR_REFERRAL");
+
+  // 5. Real HTTP server integration check
+  const httpServer = createBtmoHttpServer(service);
+  await new Promise((resolve) => httpServer.listen(0, "127.0.0.1", resolve));
+  const { port } = httpServer.address();
+  try {
+    const roleEscalationResp = await fetch(`http://127.0.0.1:${port}/api/users/me/role`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${ambToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ role: "Owner" }),
+    });
+    assert.equal(roleEscalationResp.status, 403);
+
+    const ambAdminBlocked = await fetch(`http://127.0.0.1:${port}/api/admin/session`, {
+      headers: { Authorization: `Bearer ${ambToken}` },
+    });
+    assert.equal(ambAdminBlocked.status, 403);
+
+    const ownerOk = await fetch(`http://127.0.0.1:${port}/api/admin/session`, {
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    });
+    assert.equal(ownerOk.status, 200);
+  } finally {
+    httpServer.close();
+  }
+});
+
+test("Granular RBAC, Admin Revocation, Org Manager Isolation, Student Onboarding, Timers & Chairs", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "btmo-rbac-test-"));
+  const storePath = path.join(tmpDir, "store.json");
+  const service = new BtmoAuthService({
+    storePath,
+    tokenSecret: "rbac-secret-key-at-least-32-chars-long",
+  });
+
+  service.bootstrapOwnerIfNeeded({ username: "owner", initialPassword: "OwnerInit#2026" });
+  const initLogin = service.loginAdmin({ username: "owner", password: "OwnerInit#2026", clientIp: "127.0.0.1" });
+  const ownerRot = service.changePassword({
+    token: initLogin.data.token,
+    newPassword: "OwnerRotated#2026Secure!",
+    confirmPassword: "OwnerRotated#2026Secure!",
+  });
+  const ownerToken = ownerRot.data.token;
+
+  // Student self-registration succeeds; ORG_MANAGER cannot be self-assigned
+  const studentReg = service.registerUser({
+    firstName: "پارسا",
+    lastName: "احمدی",
+    phone: "09181119988",
+    password: "StudentPass#1",
+    confirmPassword: "StudentPass#1",
+    role: "STUDENT",
+    primaryInstrument: "سه‌تار",
+    profileMeta: { schoolName: "دبیرستان علامه", grade: "یازدهم" },
+  });
+  assert.equal(studentReg.ok, true);
+  assert.equal(studentReg.data.role, "STUDENT");
+  assert.equal(studentReg.data.profileMeta.schoolName, "دبیرستان علامه");
+
+  const forcedOrgReg = service.registerUser({
+    firstName: "کاربر",
+    lastName: "متقلب",
+    phone: "09182229988",
+    password: "StudentPass#1",
+    confirmPassword: "StudentPass#1",
+    role: "ORG_MANAGER",
+  });
+  assert.equal(forcedOrgReg.ok, true);
+  assert.equal(forcedOrgReg.data.role, "USER");
+
+  // Owner promotes user to ORG_MANAGER
+  const promoteOrgMgr = service.setUserRole({
+    token: ownerToken,
+    phoneOrUserId: "09182229988",
+    newRole: "ORG_MANAGER",
+    managedOrganizationId: "org_student",
+  });
+  assert.equal(promoteOrgMgr.ok, true);
+  assert.equal(promoteOrgMgr.data.role, "ORG_MANAGER");
+  assert.equal(promoteOrgMgr.data.managedOrganizationId, "org_student");
+
+  // Owner creates scoped Org Manager admin & Timer/Chair sub-admin
+  const createTimersAdmin = service.createAdmin({
+    token: ownerToken,
+    username: "timer_mgr",
+    password: "TimerAdmin#2026!",
+    role: "Admin",
+    permissions: ["TIMERS", "CHAIRS"],
+    displayTitle: "مسئول شمارش معکوس و کرسی‌ها",
+  });
+  assert.equal(createTimersAdmin.ok, true);
+  const subLogin = service.loginAdmin({ username: "timer_mgr", password: "TimerAdmin#2026!" });
+  const subRot = service.changePassword({
+    token: subLogin.data.token,
+    newPassword: "TimerAdminRotated#2026!",
+    confirmPassword: "TimerAdminRotated#2026!",
+  });
+  const subToken = subRot.data.token;
+
+  // Sub-admin can edit TIMERS & CHAIRS, blocked on EVENTS/PAGES/USERS
+  assert.equal(
+    service.upsertCmsItem({
+      token: subToken,
+      collection: "event_countdown_timers",
+      item: { id: "t_1", title: "جشنواره موسیقی نواحی", targetEpochMs: Date.now() + 7200000, categoryScope: "ALL" },
+    }).ok,
+    true
+  );
+  assert.equal(
+    service.upsertCmsItem({
+      token: subToken,
+      collection: "free_thinking_chairs",
+      item: { id: "c_1", title: "آینده موسیقی محلی کرمانشاه", topic: "نواهای زاگرس", status: "UPCOMING" },
+    }).ok,
+    true
+  );
+  const blockedEvents = service.upsertCmsItem({
+    token: subToken,
+    collection: "events",
+    item: { id: "e_1", title: "رویداد غیرمجاز" },
+  });
+  assert.equal(blockedEvents.ok, false);
+  assert.equal(blockedEvents.code, "INSUFFICIENT_PERMISSION");
+
+  // Student submits Free-Thinking Chair registration + topic proposal; sub-admin approves
+  const chairReg = service.submitChairRegistration({
+    token: studentReg.data.token,
+    chairId: "c_1",
+    submissionKind: "TOPIC_PROPOSAL",
+    proposedTopic: "بررسی تنبور در موسیقی دانش‌آموزی",
+    notes: "آماده ارائه ۱۰ دقیقه‌ای",
+  });
+  assert.equal(chairReg.ok, true);
+  assert.equal(chairReg.data.status, "PENDING");
+
+  const chairApprove = service.updateChairRegistrationStatus({
+    token: subToken,
+    registrationId: chairReg.data.id,
+    status: "APPROVED",
+    adminNote: "تأیید شد",
+  });
+  assert.equal(chairApprove.ok, true);
+  assert.equal(chairApprove.data.status, "APPROVED");
+
+  // Org Manager admin isolation
+  service.createAdmin({
+    token: ownerToken,
+    username: "org_kermanshah",
+    password: "OrgAdminPass#2026!",
+    role: "Org Manager",
+    permissions: ["PAGES", "EVENTS"],
+    managedOrganizationId: "org_student",
+  });
+  const orgLogin = service.loginAdmin({ username: "org_kermanshah", password: "OrgAdminPass#2026!" });
+  const orgRot = service.changePassword({
+    token: orgLogin.data.token,
+    newPassword: "OrgAdminRotated#2026!",
+    confirmPassword: "OrgAdminRotated#2026!",
+  });
+  const orgToken = orgRot.data.token;
+
+  assert.equal(
+    service.upsertCmsItem({
+      token: orgToken,
+      collection: "events",
+      item: { id: "ev_own", title: "نشست تشکل خودی", organizationId: "org_student" },
+    }).ok,
+    true
+  );
+  const crossOrgAttempt = service.upsertCmsItem({
+    token: orgToken,
+    collection: "events",
+    item: { id: "ev_other", title: "نشست تشکل دیگر", organizationId: "org_civic" },
+  });
+  assert.equal(crossOrgAttempt.ok, false);
+  assert.equal(crossOrgAttempt.code, "ORG_SCOPE_FORBIDDEN");
+
+  // Revoke sub-admin -> existing token fails immediately and login is blocked
+  const revoked = service.updateAdminRole({
+    token: ownerToken,
+    targetUsername: "timer_mgr",
+    isRevoked: true,
+  });
+  assert.equal(revoked.ok, true);
+  assert.equal(revoked.data.isRevoked, true);
+  assert.equal(service.requireActiveAdmin(subToken).status, 401);
+  assert.equal(service.loginAdmin({ username: "timer_mgr", password: "TimerAdminRotated#2026!" }).code, "ADMIN_REVOKED");
+
+  // Audit log captures creation, CMS mutations, chair review, and revocation
+  const audits = service.listAuditLogs({ token: ownerToken });
+  assert.equal(audits.ok, true);
+  assert.ok(audits.data.logs.some((l) => l.action === "ADMIN_REVOKE" && l.targetId === "timer_mgr"));
+  assert.ok(audits.data.logs.some((l) => l.action === "CHAIR_REGISTRATION_REVIEW"));
+});
+
+test("Addendum 1: Server Time Endpoint, Granular Event RBAC, Category Owner Guard, URL/Poster Validation", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "mok-events-rbac-"));
+  const storePath = path.join(tmpDir, "store.json");
+  let now = 1_750_000_000_000;
+  const service = new BtmoAuthService({
+    storePath,
+    tokenSecret: "mok-events-secret-key-at-least-32-chars",
+    nowFn: () => now,
+  });
+
+  service.bootstrapOwnerIfNeeded({ username: "owner", initialPassword: "OwnerInit#2026" });
+  const initLogin = service.loginAdmin({ username: "owner", password: "OwnerInit#2026" });
+  const ownerToken = service.changePassword({
+    token: initLogin.data.token,
+    newPassword: "OwnerRotated#2026!",
+    confirmPassword: "OwnerRotated#2026!",
+  }).data.token;
+
+  // Create editor with EVENTS_CREATE + EVENTS_EDIT only (no EVENTS_PUBLISH, no EVENTS_DELETE, no EVENT_CATEGORIES)
+  service.createAdmin({
+    token: ownerToken,
+    username: "event_editor",
+    password: "EventEditor#2026!",
+    role: "Content Manager",
+    permissions: ["EVENTS_VIEW", "EVENTS_CREATE", "EVENTS_EDIT"],
+  });
+  const edLogin = service.loginAdmin({ username: "event_editor", password: "EventEditor#2026!" });
+  const edToken = service.changePassword({
+    token: edLogin.data.token,
+    newPassword: "EventEditorRot#2026!",
+    confirmPassword: "EventEditorRot#2026!",
+  }).data.token;
+
+  // Editor can create DRAFT event
+  const createRes = service.upsertCmsItem({
+    token: edToken,
+    collection: "events",
+    item: { id: "ev_add1", title: "شب موسیقی بیستون", status: "DRAFT", startEpochMs: now + 86400000 },
+  });
+  assert.equal(createRes.ok, true);
+
+  // Editor cannot publish event without EVENTS_PUBLISH
+  const pubBlocked = service.upsertCmsItem({
+    token: edToken,
+    collection: "events",
+    item: { id: "ev_add1", title: "شب موسیقی بیستون", status: "PUBLISHED", startEpochMs: now + 86400000 },
+  });
+  assert.equal(pubBlocked.ok, false);
+  assert.equal(pubBlocked.code, "INSUFFICIENT_PERMISSION");
+
+  // Editor cannot edit event_categories or mok_events_display_config (OWNER only)
+  assert.equal(
+    service.upsertCmsItem({ token: edToken, collection: "event_categories", item: { id: "cat_x", title: "دسته جدید" } }).status,
+    403
+  );
+  assert.equal(
+    service.savePortalConfig({ token: edToken, key: "mok_events_display_config", value: { showHomeWidget: false } }).status,
+    403
+  );
+
+  // Invalid URL or SVG poster rejected
+  const badUrlRes = service.upsertCmsItem({
+    token: ownerToken,
+    collection: "events",
+    item: { id: "ev_bad_url", title: "تست", ticketUrl: "javascript:alert(1)" },
+  });
+  assert.equal(badUrlRes.status, 400);
+  const badPosterRes = service.upsertCmsItem({
+    token: ownerToken,
+    collection: "events",
+    item: { id: "ev_bad_img", title: "تست", imageUrl: "https://evil.example/a.svg" },
+  });
+  assert.equal(badPosterRes.status, 400);
+
+  // Owner updates Home display config and publishes event -> captured in audit logs
+  assert.equal(
+    service.savePortalConfig({
+      token: ownerToken,
+      key: "mok_events_display_config",
+      value: { showHomeWidget: true, primaryEventId: "ev_add1" },
+    }).ok,
+    true
+  );
+  assert.equal(
+    service.upsertCmsItem({
+      token: ownerToken,
+      collection: "events",
+      item: { id: "ev_add1", title: "شب موسیقی بیستون", status: "PUBLISHED", startEpochMs: now + 86400000 },
+    }).ok,
+    true
+  );
+
+  const audits = service.listAuditLogs({ token: ownerToken }).data.logs;
+  assert.ok(audits.some((l) => l.action === "UPDATE_HOME_EVENT_DISPLAY"));
+  assert.ok(audits.some((l) => l.action === "PUBLISH_OR_STATUS_EVENT"));
+
+  // HTTP /api/time and X-Server-Epoch-Ms header check
+  const httpServer = createBtmoHttpServer(service);
+  await new Promise((resolve) => httpServer.listen(0, "127.0.0.1", resolve));
+  try {
+    const { port } = httpServer.address();
+    const timeResp = await fetch(`http://127.0.0.1:${port}/api/time`);
+    assert.equal(timeResp.status, 200);
+    assert.equal(timeResp.headers.get("x-server-epoch-ms"), String(now));
+    const timeBody = await timeResp.json();
+    assert.equal(timeBody.serverNowMs, now);
+  } finally {
+    httpServer.close();
+  }
+});
+

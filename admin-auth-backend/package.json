@@ -1,0 +1,14 @@
+{
+  "name": "betmo-admin-auth-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Server-side Bootstrap Admin & Argon2id/scrypt authentication service for BTMO",
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3"
+  }
+}

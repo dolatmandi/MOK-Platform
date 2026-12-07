@@ -1,0 +1,887 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function userDocExists() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function userRole() {
+      return userData().role;
+    }
+
+    function isNotRevoked() {
+      return !userDocExists() || userData().get('isRevoked', false) != true;
+    }
+
+    function isOwner() {
+      return isSignedIn() && isNotRevoked() && (
+        ('role' in request.auth.token && request.auth.token.role in ['OWNER', 'MASTER']) ||
+        (userDocExists() && userRole() in ['OWNER', 'MASTER'])
+      );
+    }
+
+    function isAdmin() {
+      return isOwner() || (
+        isSignedIn() && isNotRevoked() && (
+          ('role' in request.auth.token && request.auth.token.role == 'ADMIN') ||
+          (userDocExists() && userRole() == 'ADMIN')
+        )
+      );
+    }
+
+    function isEditor() {
+      return isAdmin() || (
+        isSignedIn() && isNotRevoked() && (
+          ('role' in request.auth.token && request.auth.token.role in ['EDITOR', 'CONTENT_MANAGER', 'ORG_MANAGER']) ||
+          (userDocExists() && userRole() in ['EDITOR', 'CONTENT_MANAGER', 'ORG_MANAGER'])
+        )
+      );
+    }
+
+    function validStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function validTimestamps(data) {
+      return data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- ENTITY VALIDATORS ---
+    function isValidUser(data) {
+      return validStr(data.userId, 1, 128) &&
+             validStr(data.name, 1, 120) &&
+             (!('email' in data) || validStr(data.email, 0, 160)) &&
+             validStr(data.phone, 0, 30) &&
+             (data.role in ['USER', 'STUDENT', 'AMBASSADOR', 'ORG_MANAGER', 'GUEST', 'CONTENT_MANAGER', 'EDITOR', 'ADMIN', 'OWNER', 'MASTER']) &&
+             (!('angelsStatus' in data) || (data.angelsStatus in ['NONE', 'PENDING', 'APPROVED', 'REJECTED'])) &&
+             (!('organizationId' in data) || validStr(data.organizationId, 0, 128)) &&
+             (!('managedOrganizationId' in data) || validStr(data.managedOrganizationId, 0, 128)) &&
+             (!('isRevoked' in data) || data.isRevoked is bool) &&
+             (!('position' in data) || (data.position in ['PUBLIC', 'SPECIALIZED', 'ATLAS', 'ANGELS'])) &&
+             (!('permissions' in data) || validStr(data.permissions, 0, 400)) &&
+             (!('sessionVersion' in data) || (data.sessionVersion is int && data.sessionVersion >= 1)) &&
+             validTimestamps(data);
+    }
+
+    function isValidOrganization(data) {
+      return validStr(data.name, 1, 160) &&
+             validStr(data.shortTitle, 1, 100) &&
+             validStr(data.categoryType, 1, 80) &&
+             validStr(data.description, 0, 4000) &&
+             validStr(data.services, 0, 2000) &&
+             validStr(data.activities, 0, 2000) &&
+             validStr(data.contactInfo, 0, 400) &&
+             validStr(data.membershipLink, 0, 800) &&
+             validStr(data.imageUrl, 0, 500) &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+             data.active is bool &&
+             validTimestamps(data);
+    }
+
+    function isValidFloor(data) {
+      return data.floorNumber is int && data.floorNumber >= -5 && data.floorNumber <= 100 &&
+             validStr(data.title, 1, 160) &&
+             validStr(data.sectionName, 1, 120) &&
+             validStr(data.intro, 0, 2000) &&
+             validStr(data.services, 0, 2000) &&
+             validStr(data.audience, 0, 300) &&
+             validStr(data.routeKey, 1, 80) &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+             data.active is bool &&
+             validTimestamps(data);
+    }
+
+    function isValidPositionConfig(data) {
+      return (data.positionKey in ['PUBLIC', 'SPECIALIZED', 'ATLAS', 'ANGELS']) &&
+             validStr(data.title, 1, 160) &&
+             validStr(data.subtitle, 0, 300) &&
+             validStr(data.intro, 0, 4000) &&
+             validStr(data.conditions, 0, 3000) &&
+             validStr(data.services, 0, 3000) &&
+             validStr(data.imageUrl, 0, 500) &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+             data.active is bool &&
+             validTimestamps(data);
+    }
+
+    function isValidSocialLink(data) {
+      return validStr(data.platform, 1, 80) &&
+             validStr(data.title, 1, 160) &&
+             validStr(data.url, 1, 800) &&
+             validStr(data.iconKey, 0, 80) &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+             data.active is bool &&
+             validTimestamps(data);
+    }
+
+    function isValidHouse(data) {
+      return validStr(data.name, 1, 160) &&
+             validStr(data.instrumentName, 1, 120) &&
+             validStr(data.description, 0, 4000) &&
+             validStr(data.internalSpaceNote, 0, 2000) &&
+             validStr(data.coordinatorInfo, 0, 400) &&
+             validStr(data.imageUrl, 0, 500) &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+             data.active is bool &&
+             validTimestamps(data);
+    }
+
+    function isValidClub(data) {
+      return validStr(data.name, 1, 160) &&
+             validStr(data.genreName, 1, 120) &&
+             validStr(data.description, 0, 4000) &&
+             validStr(data.internalSpaceNote, 0, 2000) &&
+             validStr(data.coordinatorInfo, 0, 400) &&
+             validStr(data.imageUrl, 0, 500) &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+             data.active is bool &&
+             validTimestamps(data);
+    }
+
+    function isValidCategory(data) {
+      return validStr(data.parentId, 0, 128) &&
+             validStr(data.sectionType, 1, 40) &&
+             validStr(data.title, 1, 120) &&
+             validStr(data.slug, 1, 120) &&
+             validStr(data.description, 0, 2000) &&
+             validStr(data.imageUrl, 0, 500) &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+             data.active is bool &&
+             validTimestamps(data);
+    }
+
+    function isValidPage(data) {
+      return validStr(data.categoryId, 1, 128) &&
+             validStr(data.title, 1, 160) &&
+             validStr(data.content, 0, 10000) &&
+             validStr(data.coverImage, 0, 500) &&
+             (data.status in ['PUBLISHED', 'DRAFT', 'DISABLED']) &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+             validTimestamps(data);
+    }
+
+    function isValidMedia(data) {
+      return validStr(data.title, 1, 160) &&
+             validStr(data.description, 0, 3000) &&
+             (data.mediaType in ['APARAT', 'VIDEO', 'IMAGE', 'BANNER']) &&
+             validStr(data.sourceUrl, 0, 500) &&
+             validStr(data.embedUrl, 0, 500) &&
+             validStr(data.thumbnailUrl, 0, 500) &&
+             validStr(data.duration, 0, 30) &&
+             validStr(data.categoryId, 0, 128) &&
+             (!('sourceSection' in data) || validStr(data.sourceSection, 0, 80)) &&
+             (!('instrumentTag' in data) || validStr(data.instrumentTag, 0, 80)) &&
+             (!('genreTag' in data) || validStr(data.genreTag, 0, 80)) &&
+             (!('viewCount' in data) || (data.viewCount is int && data.viewCount >= 0)) &&
+             data.approved is bool &&
+             data.featured is bool &&
+             data.active is bool &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+             validTimestamps(data);
+    }
+
+    function isValidExternalLink(data) {
+      return validStr(data.title, 1, 160) &&
+             validStr(data.url, 1, 800) &&
+             (data.linkType in ['APARAT', 'SURVEY', 'REGISTRATION', 'MEMBERSHIP', 'REQUEST', 'WEBSITE', 'SOCIAL', 'EXTERNAL_SYSTEM', 'DOCUMENT', 'OTHER']) &&
+             validStr(data.description, 0, 1000) &&
+             validStr(data.categoryId, 0, 128) &&
+             validStr(data.imageUrl, 0, 500) &&
+             (data.openMode in ['IN_APP', 'EXTERNAL']) &&
+             validStr(data.publishDate, 0, 40) &&
+             validStr(data.expiresAt, 0, 40) &&
+             data.active is bool &&
+             validTimestamps(data);
+    }
+
+    function isValidEvent(data) {
+      return validStr(data.title, 1, 160) &&
+             validStr(data.description, 0, 4000) &&
+             validStr(data.location, 0, 300) &&
+             validStr(data.dateText, 0, 60) &&
+             validStr(data.timeText, 0, 40) &&
+             validStr(data.artistsSummary, 0, 500) &&
+             validStr(data.imageUrl, 0, 500) &&
+             validStr(data.registrationLink, 0, 800) &&
+             validStr(data.videoLink, 0, 800) &&
+             (!('participantFormHint' in data) || validStr(data.participantFormHint, 0, 1000)) &&
+             (!('spectatorFormHint' in data) || validStr(data.spectatorFormHint, 0, 1000)) &&
+             (data.status in ['ACTIVE', 'INACTIVE']) &&
+             validTimestamps(data);
+    }
+
+    function isValidWorkshop(data) {
+      return validStr(data.title, 1, 160) &&
+             validStr(data.instructor, 0, 120) &&
+             data.free is bool &&
+             validStr(data.priceText, 0, 80) &&
+             validStr(data.dateText, 0, 60) &&
+             validStr(data.timeText, 0, 40) &&
+             validStr(data.location, 0, 300) &&
+             validStr(data.conditions, 0, 1500) &&
+             validStr(data.description, 0, 4000) &&
+             validStr(data.imageUrl, 0, 500) &&
+             validStr(data.registrationLink, 0, 800) &&
+             data.active is bool &&
+             validTimestamps(data);
+    }
+
+    function isValidArtist(data) {
+      return validStr(data.categoryId, 1, 128) &&
+             validStr(data.name, 1, 120) &&
+             validStr(data.instrument, 1, 120) &&
+             validStr(data.biography, 0, 4000) &&
+             validStr(data.resume, 0, 3000) &&
+             validStr(data.imageUrl, 0, 500) &&
+             validStr(data.aparatLink, 0, 800) &&
+             validStr(data.socialLinks, 0, 800) &&
+             validStr(data.contactInfo, 0, 300) &&
+             data.active is bool &&
+             validTimestamps(data);
+    }
+
+    function isValidVenue(data) {
+      return (data.venueType in ['HALL', 'CLUB', 'SOCIETY']) &&
+             validStr(data.genreKey, 0, 80) &&
+             validStr(data.name, 1, 160) &&
+             validStr(data.activityType, 0, 160) &&
+             validStr(data.address, 0, 400) &&
+             validStr(data.phone, 0, 40) &&
+             validStr(data.capacity, 0, 60) &&
+             validStr(data.styles, 0, 300) &&
+             validStr(data.upcomingPrograms, 0, 2000) &&
+             validStr(data.description, 0, 4000) &&
+             validStr(data.imageUrl, 0, 500) &&
+             validStr(data.registrationLink, 0, 800) &&
+             validStr(data.reservationLink, 0, 800) &&
+             data.active is bool &&
+             validTimestamps(data);
+    }
+
+    function isValidCampaign(data) {
+      return validStr(data.title, 1, 160) &&
+             (data.colorCategory in ['RED', 'DARK', 'BLUE', 'GREEN']) &&
+             data.ounBaMan is bool &&
+             validStr(data.summary, 0, 500) &&
+             validStr(data.description, 0, 4000) &&
+             validStr(data.goals, 0, 2000) &&
+             validStr(data.conditions, 0, 2000) &&
+             validStr(data.imageUrl, 0, 500) &&
+             validStr(data.startDate, 0, 60) &&
+             validStr(data.endDate, 0, 60) &&
+             validStr(data.registrationLink, 0, 800) &&
+             validStr(data.participationLink, 0, 800) &&
+             validStr(data.contactInfo, 0, 300) &&
+             (data.status in ['ACTIVE', 'INACTIVE']) &&
+             validTimestamps(data);
+    }
+
+    function isValidStore(data) {
+      return validStr(data.name, 1, 160) &&
+             validStr(data.description, 0, 4000) &&
+             validStr(data.logoUrl, 0, 500) &&
+             validStr(data.imageUrl, 0, 500) &&
+             validStr(data.address, 0, 400) &&
+             validStr(data.phone, 0, 40) &&
+             validStr(data.products, 0, 2000) &&
+             validStr(data.services, 0, 2000) &&
+             validStr(data.website, 0, 500) &&
+             validStr(data.socialLinks, 0, 800) &&
+             data.active is bool &&
+             validTimestamps(data);
+    }
+
+    function isValidContactSettings(data) {
+      return validStr(data.academyName, 1, 160) &&
+             validStr(data.teacherName, 0, 120) &&
+             validStr(data.primaryPhone, 1, 40) &&
+             validStr(data.supportText, 0, 1000) &&
+             validStr(data.aboutText, 0, 4000) &&
+             validStr(data.workingHours, 0, 300) &&
+             validStr(data.address, 0, 400) &&
+             validStr(data.socialLinks, 0, 1000) &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRequest(data) {
+      return validStr(data.userId, 1, 128) &&
+             validStr(data.userName, 1, 120) &&
+             validStr(data.phone, 3, 40) &&
+             (data.requestType in [
+               'CONTACT', 'MEMBERSHIP', 'TALENT_PLAN', 'ARC_MUSIC',
+               'ATLAS', 'ANGELS', 'SKILL_CENTER',
+               'EVENT_PARTICIPANT', 'EVENT_SPECTATOR',
+               'AMBASSADOR_REFERRAL', 'AMBASSADOR_LIAISON', 'AMBASSADOR_APPLICATION',
+               'WORKSHOP', 'WORKSHOP_REG', 'CAMPAIGN', 'CAMPAIGN_REG',
+               'CREATE_ORGANIZATION', 'SUGGESTION',
+               'POSITION_SPECIALIZED', 'POSITION_ATLAS',
+               'MUSIC_SERVICE', 'BAND_PATH', 'MUSIC_CLINIC',
+               'STUDENT_ONBOARDING', 'CHAIR_PROPOSAL', 'CHAIR_REGISTRATION', 'GENERAL'
+             ]) &&
+             validStr(data.targetTitle, 0, 160) &&
+             validStr(data.description, 1, 4000) &&
+             (!('organizationId' in data) || validStr(data.organizationId, 0, 128)) &&
+             (!('participantRole' in data) || validStr(data.participantRole, 0, 60)) &&
+             (!('instrument' in data) || validStr(data.instrument, 0, 120)) &&
+             (!('ambassadorId' in data) || validStr(data.ambassadorId, 0, 128)) &&
+             (!('ambassadorName' in data) || validStr(data.ambassadorName, 0, 120)) &&
+             (data.status in ['NEW', 'REVIEWED', 'REVIEWING', 'NEEDS_INFO', 'APPROVED', 'REJECTED', 'RESOLVED', 'CLOSED']) &&
+             validTimestamps(data);
+    }
+
+    function isValidCountdownTimer(data) {
+      return validStr(data.title, 1, 180) &&
+             validStr(data.eventDateText, 0, 80) &&
+             validStr(data.eventTimeText, 0, 60) &&
+             data.targetEpochMs is int && data.targetEpochMs > 0 &&
+             validStr(data.description, 0, 2000) &&
+             validStr(data.location, 0, 300) &&
+             validStr(data.contactPhone, 0, 40) &&
+             validStr(data.ticketUrl, 0, 800) &&
+             (data.categoryScope in ['ALL', 'MUSIC_NIGHTS', 'HALLS', 'CLUBS', 'BAND']) &&
+             (!('organizationId' in data) || validStr(data.organizationId, 0, 128)) &&
+             data.active is bool &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+             validTimestamps(data);
+    }
+
+    function isValidFreeThinkingChair(data) {
+      return validStr(data.title, 1, 180) &&
+             validStr(data.topic, 0, 300) &&
+             validStr(data.description, 0, 4000) &&
+             validStr(data.moderatorName, 0, 120) &&
+             validStr(data.speakers, 0, 500) &&
+             validStr(data.dateText, 0, 80) &&
+             validStr(data.timeText, 0, 60) &&
+             validStr(data.location, 0, 300) &&
+             (!('organizationId' in data) || validStr(data.organizationId, 0, 128)) &&
+             (!('organizationTitle' in data) || validStr(data.organizationTitle, 0, 180)) &&
+             (!('capacity' in data) || validStr(data.capacity, 0, 80)) &&
+             (data.status in ['UPCOMING', 'OPEN', 'COMPLETED', 'CANCELLED']) &&
+             data.active is bool &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+             validTimestamps(data);
+    }
+
+    function isValidChairRegistration(data) {
+      return validStr(data.chairId, 0, 128) &&
+             validStr(data.userId, 1, 128) &&
+             validStr(data.userName, 1, 120) &&
+             validStr(data.phone, 3, 40) &&
+             (data.submissionKind in ['ATTENDEE', 'SPEAKER', 'TOPIC_PROPOSAL']) &&
+             validStr(data.proposedTopic, 0, 400) &&
+             validStr(data.notes, 0, 2000) &&
+             (data.status in ['PENDING', 'APPROVED', 'REJECTED']) &&
+             (!('adminNote' in data) || validStr(data.adminNote, 0, 1000)) &&
+             validTimestamps(data);
+    }
+
+    function isValidAuditLog(data) {
+      return validStr(data.actorUsername, 1, 120) &&
+             validStr(data.actorRole, 1, 60) &&
+             validStr(data.action, 1, 80) &&
+             validStr(data.targetType, 0, 80) &&
+             validStr(data.targetId, 0, 128) &&
+             validStr(data.summary, 0, 1000) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidChatRoom(data) {
+      return validStr(data.title, 1, 160) &&
+             (data.roomType in ['HOUSE', 'CLUB', 'GROUP', 'DIRECT']) &&
+             validStr(data.scopeKey, 0, 128) &&
+             data.memberIds is list && data.memberIds.size() <= 100 &&
+             validStr(data.createdBy, 1, 128) &&
+             data.active is bool &&
+             validTimestamps(data);
+    }
+
+    function isValidChatMessage(data) {
+      return validStr(data.roomId, 1, 128) &&
+             validStr(data.senderId, 1, 128) &&
+             validStr(data.senderName, 1, 120) &&
+             validStr(data.senderRole, 0, 60) &&
+             (data.messageType in ['TEXT', 'IMAGE', 'AUDIO_LINK', 'VIDEO_LINK', 'WORK_SHARE']) &&
+             validStr(data.text, 0, 2000) &&
+             validStr(data.attachmentUrl, 0, 1000) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidChatReport(data) {
+      return validStr(data.reporterId, 1, 128) &&
+             validStr(data.reporterName, 1, 120) &&
+             validStr(data.roomId, 1, 128) &&
+             validStr(data.messageId, 0, 128) &&
+             validStr(data.reportedUserId, 1, 128) &&
+             validStr(data.reportedUserName, 1, 120) &&
+             validStr(data.reason, 3, 1000) &&
+             (data.status in ['NEW', 'REVIEWED', 'RESOLVED', 'DISMISSED']) &&
+             validTimestamps(data);
+    }
+
+    function isValidGroupProduction(data) {
+      return validStr(data.userId, 1, 128) &&
+             validStr(data.title, 1, 160) &&
+             validStr(data.membersSummary, 1, 1000) &&
+             validStr(data.organizationId, 1, 128) &&
+             validStr(data.organizationTitle, 1, 160) &&
+             validStr(data.activityType, 1, 120) &&
+             validStr(data.genre, 1, 120) &&
+             validStr(data.neededInstruments, 0, 500) &&
+             validStr(data.projectDetails, 1, 3000) &&
+             validStr(data.rehearsalVenue, 0, 300) &&
+             (data.status in ['PENDING', 'APPROVED', 'REJECTED', 'COMPLETED']) &&
+             validStr(data.adminNote, 0, 1000) &&
+             validTimestamps(data);
+    }
+
+    // --- COLLECTION RULES ---
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'name', 'phone', 'role', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'name', 'email', 'phone', 'role', 'angelsStatus', 'organizationId', 'managedOrganizationId', 'isRevoked', 'position', 'permissions', 'sessionVersion', 'createdAt', 'updatedAt']) &&
+                       isValidUser(incoming()) &&
+                       (incoming().role in ['USER', 'STUDENT', 'GUEST']) &&
+                       (!('angelsStatus' in incoming()) || incoming().angelsStatus == 'NONE') &&
+                       (!('isRevoked' in incoming()) || incoming().isRevoked == false) &&
+                       (!('managedOrganizationId' in incoming()) || incoming().managedOrganizationId == '') &&
+                       (!('permissions' in incoming()) || incoming().permissions == '');
+      allow update: if isSignedIn() && isValidId(userId) &&
+                       isValidUser(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       !(existing().role in ['OWNER', 'MASTER'] && incoming().role != existing().role && request.auth.uid != userId) &&
+                       (
+                         (isOwner() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'role', 'angelsStatus', 'organizationId', 'managedOrganizationId', 'isRevoked', 'position', 'permissions', 'sessionVersion', 'updatedAt'])) ||
+                         (isAdmin() && !(existing().role in ['OWNER', 'MASTER', 'ADMIN']) && (incoming().role in ['USER', 'STUDENT', 'AMBASSADOR', 'ORG_MANAGER', 'GUEST'] || incoming().role == existing().role) && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'angelsStatus', 'organizationId', 'managedOrganizationId', 'position', 'updatedAt'])) ||
+                         (request.auth.uid == userId && incoming().role == existing().role && incoming().get('managedOrganizationId', '') == existing().get('managedOrganizationId', '') && incoming().get('isRevoked', false) == existing().get('isRevoked', false) && (!('angelsStatus' in incoming()) || incoming().angelsStatus == existing().get('angelsStatus', 'NONE')) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'organizationId', 'position', 'sessionVersion', 'updatedAt']))
+                       );
+      allow delete: if isOwner() && isValidId(userId) && !(existing().role in ['OWNER', 'MASTER']);
+    }
+
+    match /organizations/{orgId} {
+      allow get: if isValidId(orgId) && (isEditor() || existing().active == true);
+      allow list: if isEditor() || resource.data.active == true;
+      allow create: if isEditor() && isValidId(orgId) &&
+                       incoming().keys().hasAll(['name', 'shortTitle', 'categoryType', 'description', 'services', 'activities', 'contactInfo', 'membershipLink', 'imageUrl', 'sortOrder', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'shortTitle', 'categoryType', 'description', 'services', 'activities', 'contactInfo', 'membershipLink', 'imageUrl', 'sortOrder', 'active', 'createdAt', 'updatedAt']) &&
+                       isValidOrganization(incoming());
+      allow update: if isEditor() && isValidId(orgId) &&
+                       isValidOrganization(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'shortTitle', 'categoryType', 'description', 'services', 'activities', 'contactInfo', 'membershipLink', 'imageUrl', 'sortOrder', 'active', 'updatedAt']);
+      allow delete: if isEditor() && isValidId(orgId);
+    }
+
+    match /floors/{floorId} {
+      allow get: if isValidId(floorId) && (isEditor() || existing().active == true);
+      allow list: if isEditor() || resource.data.active == true;
+      allow create: if isEditor() && isValidId(floorId) &&
+                       incoming().keys().hasAll(['floorNumber', 'title', 'sectionName', 'intro', 'services', 'audience', 'routeKey', 'sortOrder', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['floorNumber', 'title', 'sectionName', 'intro', 'services', 'audience', 'routeKey', 'sortOrder', 'active', 'createdAt', 'updatedAt']) &&
+                       isValidFloor(incoming());
+      allow update: if isEditor() && isValidId(floorId) &&
+                       isValidFloor(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['floorNumber', 'title', 'sectionName', 'intro', 'services', 'audience', 'routeKey', 'sortOrder', 'active', 'updatedAt']);
+      allow delete: if isEditor() && isValidId(floorId);
+    }
+
+    match /positions_config/{posId} {
+      allow get: if isValidId(posId) && (isEditor() || existing().active == true);
+      allow list: if isEditor() || resource.data.active == true;
+      allow create: if isEditor() && isValidId(posId) &&
+                       incoming().keys().hasAll(['positionKey', 'title', 'subtitle', 'intro', 'conditions', 'services', 'imageUrl', 'sortOrder', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['positionKey', 'title', 'subtitle', 'intro', 'conditions', 'services', 'imageUrl', 'sortOrder', 'active', 'createdAt', 'updatedAt']) &&
+                       isValidPositionConfig(incoming());
+      allow update: if isEditor() && isValidId(posId) &&
+                       isValidPositionConfig(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['positionKey', 'title', 'subtitle', 'intro', 'conditions', 'services', 'imageUrl', 'sortOrder', 'active', 'updatedAt']);
+      allow delete: if isEditor() && isValidId(posId);
+    }
+
+    match /social_links/{linkId} {
+      allow get: if isValidId(linkId) && (isEditor() || existing().active == true);
+      allow list: if isEditor() || resource.data.active == true;
+      allow create: if isAdmin() && isValidId(linkId) &&
+                       incoming().keys().hasAll(['platform', 'title', 'url', 'iconKey', 'sortOrder', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['platform', 'title', 'url', 'iconKey', 'sortOrder', 'active', 'createdAt', 'updatedAt']) &&
+                       isValidSocialLink(incoming());
+      allow update: if isAdmin() && isValidId(linkId) &&
+                       isValidSocialLink(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['platform', 'title', 'url', 'iconKey', 'sortOrder', 'active', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(linkId);
+    }
+
+    match /houses/{houseId} {
+      allow get: if isValidId(houseId) && (isEditor() || existing().active == true);
+      allow list: if isEditor() || resource.data.active == true;
+      allow create: if isEditor() && isValidId(houseId) &&
+                       incoming().keys().hasAll(['name', 'instrumentName', 'description', 'internalSpaceNote', 'coordinatorInfo', 'imageUrl', 'sortOrder', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'instrumentName', 'description', 'internalSpaceNote', 'coordinatorInfo', 'imageUrl', 'sortOrder', 'active', 'createdAt', 'updatedAt']) &&
+                       isValidHouse(incoming());
+      allow update: if isEditor() && isValidId(houseId) &&
+                       isValidHouse(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'instrumentName', 'description', 'internalSpaceNote', 'coordinatorInfo', 'imageUrl', 'sortOrder', 'active', 'updatedAt']);
+      allow delete: if isEditor() && isValidId(houseId);
+    }
+
+    match /clubs/{clubId} {
+      allow get: if isValidId(clubId) && (isEditor() || existing().active == true);
+      allow list: if isEditor() || resource.data.active == true;
+      allow create: if isEditor() && isValidId(clubId) &&
+                       incoming().keys().hasAll(['name', 'genreName', 'description', 'internalSpaceNote', 'coordinatorInfo', 'imageUrl', 'sortOrder', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'genreName', 'description', 'internalSpaceNote', 'coordinatorInfo', 'imageUrl', 'sortOrder', 'active', 'createdAt', 'updatedAt']) &&
+                       isValidClub(incoming());
+      allow update: if isEditor() && isValidId(clubId) &&
+                       isValidClub(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'genreName', 'description', 'internalSpaceNote', 'coordinatorInfo', 'imageUrl', 'sortOrder', 'active', 'updatedAt']);
+      allow delete: if isEditor() && isValidId(clubId);
+    }
+
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId) && (isEditor() || existing().active == true);
+      allow list: if isEditor() || resource.data.active == true;
+      allow create: if isEditor() && isValidId(categoryId) &&
+                       incoming().keys().hasAll(['parentId', 'sectionType', 'title', 'slug', 'description', 'imageUrl', 'sortOrder', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['parentId', 'sectionType', 'title', 'slug', 'description', 'imageUrl', 'sortOrder', 'active', 'createdAt', 'updatedAt']) &&
+                       isValidCategory(incoming());
+      allow update: if isEditor() && isValidId(categoryId) &&
+                       isValidCategory(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['parentId', 'sectionType', 'title', 'slug', 'description', 'imageUrl', 'sortOrder', 'active', 'updatedAt']);
+      allow delete: if isEditor() && isValidId(categoryId);
+    }
+
+    match /pages/{pageId} {
+      allow get: if isValidId(pageId) && (isEditor() || existing().status == 'PUBLISHED');
+      allow list: if isEditor() || resource.data.status == 'PUBLISHED';
+      allow create: if isEditor() && isValidId(pageId) &&
+                       incoming().keys().hasAll(['categoryId', 'title', 'content', 'coverImage', 'status', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['categoryId', 'title', 'content', 'coverImage', 'status', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                       isValidPage(incoming());
+      allow update: if isEditor() && isValidId(pageId) &&
+                       isValidPage(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['categoryId', 'title', 'content', 'coverImage', 'status', 'sortOrder', 'updatedAt']);
+      allow delete: if isEditor() && isValidId(pageId);
+    }
+
+    match /media/{mediaId} {
+      allow get: if isValidId(mediaId) && (isEditor() || (existing().active == true && existing().approved == true));
+      allow list: if isEditor() || (resource.data.active == true && resource.data.approved == true);
+      allow create: if isEditor() && isValidId(mediaId) &&
+                       incoming().keys().hasAll(['title', 'description', 'mediaType', 'sourceUrl', 'embedUrl', 'thumbnailUrl', 'duration', 'categoryId', 'approved', 'featured', 'active', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['title', 'description', 'mediaType', 'sourceUrl', 'embedUrl', 'thumbnailUrl', 'duration', 'categoryId', 'sourceSection', 'instrumentTag', 'genreTag', 'viewCount', 'approved', 'featured', 'active', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                       isValidMedia(incoming());
+      allow update: if isEditor() && isValidId(mediaId) &&
+                       isValidMedia(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'mediaType', 'sourceUrl', 'embedUrl', 'thumbnailUrl', 'duration', 'categoryId', 'sourceSection', 'instrumentTag', 'genreTag', 'viewCount', 'approved', 'featured', 'active', 'sortOrder', 'updatedAt']);
+      allow delete: if isEditor() && isValidId(mediaId);
+    }
+
+    match /external_links/{linkId} {
+      allow get: if isValidId(linkId) && (isEditor() || existing().active == true);
+      allow list: if isEditor() || resource.data.active == true;
+      allow create: if isEditor() && isValidId(linkId) &&
+                       incoming().keys().hasAll(['title', 'url', 'linkType', 'description', 'categoryId', 'imageUrl', 'openMode', 'publishDate', 'expiresAt', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['title', 'url', 'linkType', 'description', 'categoryId', 'imageUrl', 'openMode', 'publishDate', 'expiresAt', 'active', 'createdAt', 'updatedAt']) &&
+                       isValidExternalLink(incoming());
+      allow update: if isEditor() && isValidId(linkId) &&
+                       isValidExternalLink(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'url', 'linkType', 'description', 'categoryId', 'imageUrl', 'openMode', 'publishDate', 'expiresAt', 'active', 'updatedAt']);
+      allow delete: if isEditor() && isValidId(linkId);
+    }
+
+    match /events/{eventId} {
+      allow get: if isValidId(eventId) && (isEditor() || existing().status == 'ACTIVE');
+      allow list: if isEditor() || resource.data.status == 'ACTIVE';
+      allow create: if isEditor() && isValidId(eventId) &&
+                       incoming().keys().hasAll(['title', 'description', 'location', 'dateText', 'timeText', 'artistsSummary', 'imageUrl', 'registrationLink', 'videoLink', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['title', 'description', 'location', 'dateText', 'timeText', 'artistsSummary', 'imageUrl', 'registrationLink', 'videoLink', 'participantFormHint', 'spectatorFormHint', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidEvent(incoming());
+      allow update: if isEditor() && isValidId(eventId) &&
+                       isValidEvent(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'location', 'dateText', 'timeText', 'artistsSummary', 'imageUrl', 'registrationLink', 'videoLink', 'participantFormHint', 'spectatorFormHint', 'status', 'updatedAt']);
+      allow delete: if isEditor() && isValidId(eventId);
+    }
+
+    match /workshops/{workshopId} {
+      allow get: if isValidId(workshopId) && (isEditor() || existing().active == true);
+      allow list: if isEditor() || resource.data.active == true;
+      allow create: if isEditor() && isValidId(workshopId) &&
+                       incoming().keys().hasAll(['title', 'instructor', 'free', 'priceText', 'dateText', 'timeText', 'location', 'conditions', 'description', 'imageUrl', 'registrationLink', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['title', 'instructor', 'free', 'priceText', 'dateText', 'timeText', 'location', 'conditions', 'description', 'imageUrl', 'registrationLink', 'active', 'createdAt', 'updatedAt']) &&
+                       isValidWorkshop(incoming());
+      allow update: if isEditor() && isValidId(workshopId) &&
+                       isValidWorkshop(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'instructor', 'free', 'priceText', 'dateText', 'timeText', 'location', 'conditions', 'description', 'imageUrl', 'registrationLink', 'active', 'updatedAt']);
+      allow delete: if isEditor() && isValidId(workshopId);
+    }
+
+    match /artists/{artistId} {
+      allow get: if isValidId(artistId) && (isEditor() || existing().active == true);
+      allow list: if isEditor() || resource.data.active == true;
+      allow create: if isEditor() && isValidId(artistId) &&
+                       incoming().keys().hasAll(['categoryId', 'name', 'instrument', 'biography', 'resume', 'imageUrl', 'aparatLink', 'socialLinks', 'contactInfo', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['categoryId', 'name', 'instrument', 'biography', 'resume', 'imageUrl', 'aparatLink', 'socialLinks', 'contactInfo', 'active', 'createdAt', 'updatedAt']) &&
+                       isValidArtist(incoming());
+      allow update: if isEditor() && isValidId(artistId) &&
+                       isValidArtist(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['categoryId', 'name', 'instrument', 'biography', 'resume', 'imageUrl', 'aparatLink', 'socialLinks', 'contactInfo', 'active', 'updatedAt']);
+      allow delete: if isEditor() && isValidId(artistId);
+    }
+
+    match /venues/{venueId} {
+      allow get: if isValidId(venueId) && (isEditor() || existing().active == true);
+      allow list: if isEditor() || resource.data.active == true;
+      allow create: if isEditor() && isValidId(venueId) &&
+                       incoming().keys().hasAll(['venueType', 'genreKey', 'name', 'activityType', 'address', 'phone', 'capacity', 'styles', 'upcomingPrograms', 'description', 'imageUrl', 'registrationLink', 'reservationLink', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['venueType', 'genreKey', 'name', 'activityType', 'address', 'phone', 'capacity', 'styles', 'upcomingPrograms', 'description', 'imageUrl', 'registrationLink', 'reservationLink', 'active', 'createdAt', 'updatedAt']) &&
+                       isValidVenue(incoming());
+      allow update: if isEditor() && isValidId(venueId) &&
+                       isValidVenue(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['venueType', 'genreKey', 'name', 'activityType', 'address', 'phone', 'capacity', 'styles', 'upcomingPrograms', 'description', 'imageUrl', 'registrationLink', 'reservationLink', 'active', 'updatedAt']);
+      allow delete: if isEditor() && isValidId(venueId);
+    }
+
+    match /campaigns/{campaignId} {
+      allow get: if isValidId(campaignId) && (isEditor() || existing().status == 'ACTIVE');
+      allow list: if isEditor() || resource.data.status == 'ACTIVE';
+      allow create: if isEditor() && isValidId(campaignId) &&
+                       incoming().keys().hasAll(['title', 'colorCategory', 'ounBaMan', 'summary', 'description', 'goals', 'conditions', 'imageUrl', 'startDate', 'endDate', 'registrationLink', 'participationLink', 'contactInfo', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['title', 'colorCategory', 'ounBaMan', 'summary', 'description', 'goals', 'conditions', 'imageUrl', 'startDate', 'endDate', 'registrationLink', 'participationLink', 'contactInfo', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidCampaign(incoming());
+      allow update: if isEditor() && isValidId(campaignId) &&
+                       isValidCampaign(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'colorCategory', 'ounBaMan', 'summary', 'description', 'goals', 'conditions', 'imageUrl', 'startDate', 'endDate', 'registrationLink', 'participationLink', 'contactInfo', 'status', 'updatedAt']);
+      allow delete: if isEditor() && isValidId(campaignId);
+    }
+
+    match /stores/{storeId} {
+      allow get: if isValidId(storeId) && (isEditor() || existing().active == true);
+      allow list: if isEditor() || resource.data.active == true;
+      allow create: if isEditor() && isValidId(storeId) &&
+                       incoming().keys().hasAll(['name', 'description', 'logoUrl', 'imageUrl', 'address', 'phone', 'products', 'services', 'website', 'socialLinks', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'description', 'logoUrl', 'imageUrl', 'address', 'phone', 'products', 'services', 'website', 'socialLinks', 'active', 'createdAt', 'updatedAt']) &&
+                       isValidStore(incoming());
+      allow update: if isEditor() && isValidId(storeId) &&
+                       isValidStore(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'logoUrl', 'imageUrl', 'address', 'phone', 'products', 'services', 'website', 'socialLinks', 'active', 'updatedAt']);
+      allow delete: if isEditor() && isValidId(storeId);
+    }
+
+    match /contact_settings/{settingId} {
+      allow get: if settingId == 'default';
+      allow list: if true;
+      allow create, update: if isAdmin() && settingId == 'default' &&
+                               incoming().keys().hasAll(['academyName', 'teacherName', 'primaryPhone', 'supportText', 'aboutText', 'workingHours', 'address', 'socialLinks', 'updatedAt']) &&
+                               incoming().keys().hasOnly(['academyName', 'teacherName', 'primaryPhone', 'supportText', 'aboutText', 'workingHours', 'address', 'socialLinks', 'updatedAt']) &&
+                               isValidContactSettings(incoming());
+      allow delete: if false;
+    }
+
+    match /requests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && (isEditor() || resource.data.userId == request.auth.uid || resource.data.get('ambassadorId', '') == request.auth.uid);
+      allow list: if isSignedIn() && (isEditor() || resource.data.userId == request.auth.uid || resource.data.get('ambassadorId', '') == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(requestId) &&
+                       (incoming().userId == request.auth.uid || incoming().get('ambassadorId', '') == request.auth.uid) &&
+                       incoming().status == 'NEW' &&
+                       incoming().keys().hasAll(['userId', 'userName', 'phone', 'requestType', 'targetTitle', 'description', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'userName', 'phone', 'requestType', 'targetTitle', 'description', 'organizationId', 'participantRole', 'instrument', 'ambassadorId', 'ambassadorName', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidRequest(incoming());
+      allow update: if isEditor() && isValidId(requestId) &&
+                       isValidRequest(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isOwner() && isValidId(requestId);
+    }
+
+    match /chat_rooms/{roomId} {
+      allow get: if isSignedIn() && isValidId(roomId) && (isEditor() || existing().roomType in ['HOUSE', 'CLUB'] || request.auth.uid in existing().memberIds);
+      allow list: if isSignedIn() && (isEditor() || resource.data.active == true);
+      allow create: if isSignedIn() && isValidId(roomId) &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().active == true &&
+                       incoming().keys().hasAll(['title', 'roomType', 'scopeKey', 'memberIds', 'createdBy', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['title', 'roomType', 'scopeKey', 'memberIds', 'createdBy', 'active', 'createdAt', 'updatedAt']) &&
+                       isValidChatRoom(incoming());
+      allow update: if isSignedIn() && isValidId(roomId) &&
+                       (isEditor() || existing().createdBy == request.auth.uid) &&
+                       isValidChatRoom(incoming()) &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isEditor() && isValidId(roomId);
+    }
+
+    match /chat_messages/{messageId} {
+      allow get: if isSignedIn() && isValidId(messageId);
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(messageId) &&
+                       incoming().senderId == request.auth.uid &&
+                       incoming().keys().hasAll(['roomId', 'senderId', 'senderName', 'senderRole', 'messageType', 'text', 'attachmentUrl', 'createdAt']) &&
+                       incoming().keys().hasOnly(['roomId', 'senderId', 'senderName', 'senderRole', 'messageType', 'text', 'attachmentUrl', 'createdAt']) &&
+                       isValidChatMessage(incoming());
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(messageId) && (isEditor() || existing().senderId == request.auth.uid);
+    }
+
+    match /chat_reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && (isEditor() || resource.data.reporterId == request.auth.uid);
+      allow list: if isSignedIn() && (isEditor() || resource.data.reporterId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(reportId) &&
+                       incoming().reporterId == request.auth.uid &&
+                       incoming().status == 'NEW' &&
+                       incoming().keys().hasAll(['reporterId', 'reporterName', 'roomId', 'messageId', 'reportedUserId', 'reportedUserName', 'reason', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['reporterId', 'reporterName', 'roomId', 'messageId', 'reportedUserId', 'reportedUserName', 'reason', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidChatReport(incoming());
+      allow update: if isEditor() && isValidId(reportId) &&
+                       isValidChatReport(incoming()) &&
+                       incoming().reporterId == existing().reporterId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isOwner() && isValidId(reportId);
+    }
+
+    match /user_rule_consents/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isEditor());
+      allow list: if isEditor();
+      allow create, update: if isSignedIn() && isValidId(userId) &&
+                               request.auth.uid == userId &&
+                               incoming().userId == request.auth.uid &&
+                               incoming().keys().hasAll(['userId', 'rulesVersion', 'accepted', 'acceptedAt']) &&
+                               incoming().keys().hasOnly(['userId', 'rulesVersion', 'accepted', 'acceptedAt']) &&
+                               incoming().rulesVersion is int &&
+                               incoming().accepted is bool &&
+                               incoming().acceptedAt is timestamp && incoming().acceptedAt <= request.time;
+      allow delete: if false;
+    }
+
+    match /blocked_users/{blockId} {
+      allow get: if isSignedIn() && isValidId(blockId) && resource.data.blockerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.blockerId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(blockId) &&
+                       incoming().blockerId == request.auth.uid &&
+                       incoming().keys().hasAll(['blockerId', 'blockedUserId', 'blockedUserName', 'createdAt']) &&
+                       incoming().keys().hasOnly(['blockerId', 'blockedUserId', 'blockedUserName', 'createdAt']) &&
+                       validStr(incoming().blockedUserId, 1, 128) &&
+                       validStr(incoming().blockedUserName, 1, 120) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(blockId) && existing().blockerId == request.auth.uid;
+    }
+
+    match /group_productions/{prodId} {
+      allow get: if isSignedIn() && isValidId(prodId) && (isEditor() || resource.data.userId == request.auth.uid);
+      allow list: if isSignedIn() && (isEditor() || resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(prodId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       incoming().keys().hasAll(['userId', 'title', 'membersSummary', 'organizationId', 'organizationTitle', 'activityType', 'genre', 'neededInstruments', 'projectDetails', 'rehearsalVenue', 'status', 'adminNote', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'title', 'membersSummary', 'organizationId', 'organizationTitle', 'activityType', 'genre', 'neededInstruments', 'projectDetails', 'rehearsalVenue', 'status', 'adminNote', 'createdAt', 'updatedAt']) &&
+                       isValidGroupProduction(incoming());
+      allow update: if isEditor() && isValidId(prodId) &&
+                       isValidGroupProduction(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+      allow delete: if isOwner() && isValidId(prodId);
+    }
+
+    match /event_countdown_timers/{timerId} {
+      allow get: if isValidId(timerId) && (isEditor() || existing().active == true);
+      allow list: if isEditor() || resource.data.active == true;
+      allow create: if isEditor() && isValidId(timerId) &&
+                       incoming().keys().hasAll(['title', 'eventDateText', 'eventTimeText', 'targetEpochMs', 'description', 'location', 'contactPhone', 'ticketUrl', 'categoryScope', 'active', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['title', 'eventDateText', 'eventTimeText', 'targetEpochMs', 'description', 'location', 'contactPhone', 'ticketUrl', 'categoryScope', 'organizationId', 'active', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                       isValidCountdownTimer(incoming());
+      allow update: if isEditor() && isValidId(timerId) &&
+                       isValidCountdownTimer(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'eventDateText', 'eventTimeText', 'targetEpochMs', 'description', 'location', 'contactPhone', 'ticketUrl', 'categoryScope', 'organizationId', 'active', 'sortOrder', 'updatedAt']);
+      allow delete: if isEditor() && isValidId(timerId);
+    }
+
+    match /free_thinking_chairs/{chairId} {
+      allow get: if isValidId(chairId) && (isEditor() || existing().active == true);
+      allow list: if isEditor() || resource.data.active == true;
+      allow create: if isEditor() && isValidId(chairId) &&
+                       incoming().keys().hasAll(['title', 'topic', 'description', 'moderatorName', 'speakers', 'dateText', 'timeText', 'location', 'status', 'active', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['title', 'topic', 'description', 'moderatorName', 'speakers', 'dateText', 'timeText', 'location', 'organizationId', 'organizationTitle', 'capacity', 'status', 'active', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                       isValidFreeThinkingChair(incoming());
+      allow update: if isEditor() && isValidId(chairId) &&
+                       isValidFreeThinkingChair(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'topic', 'description', 'moderatorName', 'speakers', 'dateText', 'timeText', 'location', 'organizationId', 'organizationTitle', 'capacity', 'status', 'active', 'sortOrder', 'updatedAt']);
+      allow delete: if isEditor() && isValidId(chairId);
+    }
+
+    match /chair_registrations/{regId} {
+      allow get: if isSignedIn() && isValidId(regId) && (isEditor() || resource.data.userId == request.auth.uid);
+      allow list: if isSignedIn() && (isEditor() || resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(regId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       incoming().keys().hasAll(['chairId', 'userId', 'userName', 'phone', 'submissionKind', 'proposedTopic', 'notes', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['chairId', 'userId', 'userName', 'phone', 'submissionKind', 'proposedTopic', 'notes', 'status', 'adminNote', 'createdAt', 'updatedAt']) &&
+                       isValidChairRegistration(incoming());
+      allow update: if isEditor() && isValidId(regId) &&
+                       isValidChairRegistration(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+      allow delete: if isValidId(regId) && (isOwner() || (isSignedIn() && existing().userId == request.auth.uid));
+    }
+
+    match /admin_audit_logs/{logId} {
+      allow get, list: if isOwner();
+      allow create: if isAdmin() && isValidId(logId) && isValidAuditLog(incoming());
+      allow update, delete: if false;
+    }
+  }
+}

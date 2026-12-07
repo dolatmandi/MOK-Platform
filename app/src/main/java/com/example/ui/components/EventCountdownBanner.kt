@@ -1,0 +1,663 @@
+package com.example.ui.components
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.EventAvailable
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.example.data.model.CountdownScope
+import com.example.data.model.EventCountdownTimer
+import com.example.data.model.EventLifecycleStatus
+import com.example.data.model.HomeEventsDisplayConfig
+import com.example.data.model.MusicEvent
+import com.example.ui.theme.CreamBg
+import com.example.ui.theme.DarkBrown
+import com.example.ui.theme.DeepGold
+import com.example.ui.theme.GoldAccent
+import com.example.ui.theme.GoldLight
+import com.example.ui.theme.MokDeepNavy
+import com.example.ui.theme.MokMidnight
+import com.example.ui.theme.MokNavySlate
+import com.example.ui.theme.StageBurgundy
+import com.example.ui.theme.WarmWhite
+import com.example.util.JalaliCalendar
+import com.example.util.PosterMediaValidator
+import com.example.util.ServerClock
+import com.example.util.UrlUtils
+import kotlinx.coroutines.delay
+
+fun resolveVisibleCountdownTimers(
+    timers: List<EventCountdownTimer>,
+    events: List<MusicEvent>,
+    scopeKey: String,
+    nowMs: Long,
+    homeConfig: HomeEventsDisplayConfig?,
+    isHomePlacement: Boolean
+): List<EventCountdownTimer> {
+    if (isHomePlacement && homeConfig != null && !homeConfig.showHomeWidget) {
+        return emptyList()
+    }
+    val eventsById = events.associateBy { it.id }
+    val filtered = timers.filter { timer ->
+        val linked = if (timer.eventId.isNotBlank()) eventsById[timer.eventId] else null
+        if (linked == null && timer.eventId.isNotBlank() && events.isNotEmpty() && isHomePlacement) {
+            return@filter false
+        }
+        timer.shouldDisplayAt(nowMs = nowMs, linkedEvent = linked, forHome = isHomePlacement) &&
+            timer.matchesScope(scopeKey)
+    }
+
+    val primaryId = homeConfig?.primaryEventId.orEmpty().trim()
+    val sorted = filtered.sortedWith(
+        compareBy<EventCountdownTimer>(
+            { !(primaryId.isNotBlank() && (it.eventId == primaryId || it.id == primaryId)) },
+            {
+                val linked = eventsById[it.eventId]
+                linked?.effectiveLifecycleStatus(nowMs) == EventLifecycleStatus.CANCELLED
+            },
+            { it.remainingAt(nowMs).isExpired },
+            { it.targetEpochMs },
+            { it.sortOrder }
+        )
+    )
+    if (sorted.isNotEmpty()) return sorted
+
+    // Fallback: if homeConfig picks a published event with future startEpochMs even without standalone timer entry
+    if (isHomePlacement && homeConfig != null && primaryId.isNotBlank()) {
+        val primaryEv = eventsById[primaryId]
+        if (primaryEv != null && primaryEv.isVisibleToPublic(nowMs) && primaryEv.startEpochMs > 0L) {
+            return listOf(
+                EventCountdownTimer(
+                    id = "auto_${primaryEv.id}",
+                    title = primaryEv.title,
+                    displayTitle = primaryEv.title,
+                    subText = primaryEv.resolvedShortSummary(),
+                    eventDateText = primaryEv.resolvedDateText(),
+                    eventTimeText = primaryEv.resolvedTimeText(),
+                    targetEpochMs = primaryEv.startEpochMs,
+                    description = primaryEv.description,
+                    location = primaryEv.location,
+                    contactPhone = primaryEv.organizerPhone.ifBlank { primaryEv.supportPhone },
+                    ticketUrl = primaryEv.ticketUrl,
+                    registrationUrl = primaryEv.registrationLink,
+                    posterUrl = primaryEv.imageUrl,
+                    categoryScope = CountdownScope.ALL.key,
+                    active = true,
+                    eventId = primaryEv.id
+                )
+            )
+        }
+    }
+    return emptyList()
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun EventCountdownBanner(
+    timers: List<EventCountdownTimer>,
+    scopeKey: String = CountdownScope.ALL.key,
+    onOpenTicketUrl: (title: String, url: String) -> Unit = { _, _ -> },
+    onOpenAllEvents: (() -> Unit)? = null,
+    overrideNowMs: Long? = null,
+    modifier: Modifier = Modifier,
+    events: List<MusicEvent> = emptyList(),
+    homeConfig: HomeEventsDisplayConfig? = null,
+    isHomePlacement: Boolean = false,
+    onOpenEventDetails: ((String) -> Unit)? = null,
+    onOpenRegistrationUrl: ((String, String) -> Unit)? = null
+) {
+    val context = LocalContext.current
+    var liveNowMs by remember(overrideNowMs) {
+        mutableLongStateOf(overrideNowMs ?: ServerClock.nowMs())
+    }
+    LaunchedEffect(overrideNowMs) {
+        if (overrideNowMs != null) {
+            liveNowMs = overrideNowMs
+        } else {
+            while (true) {
+                liveNowMs = ServerClock.nowMs()
+                delay(1_000L)
+            }
+        }
+    }
+
+    val matchingTimers = remember(timers, events, scopeKey, liveNowMs, homeConfig, isHomePlacement) {
+        resolveVisibleCountdownTimers(
+            timers = timers,
+            events = events,
+            scopeKey = scopeKey,
+            nowMs = liveNowMs,
+            homeConfig = homeConfig,
+            isHomePlacement = isHomePlacement
+        )
+    }
+
+    if (matchingTimers.isEmpty()) return
+
+    var selectedTimerId by remember(matchingTimers.map { it.id }) {
+        mutableStateOf(matchingTimers.first().id)
+    }
+    val selectedTimer = matchingTimers.firstOrNull { it.id == selectedTimerId } ?: matchingTimers.first()
+    val linkedEvent = remember(events, selectedTimer.eventId) {
+        if (selectedTimer.eventId.isBlank()) null else events.firstOrNull { it.id == selectedTimer.eventId }
+    }
+    val lifecycleStatus = linkedEvent?.effectiveLifecycleStatus(liveNowMs)
+    val isCancelled = lifecycleStatus == EventLifecycleStatus.CANCELLED
+    val effectiveTargetMs = linkedEvent?.startEpochMs?.takeIf { it > 0L } ?: selectedTimer.targetEpochMs
+    val effectiveTimer = if (effectiveTargetMs != selectedTimer.targetEpochMs) {
+        selectedTimer.copy(targetEpochMs = effectiveTargetMs)
+    } else {
+        selectedTimer
+    }
+    val remaining = effectiveTimer.remainingAt(liveNowMs)
+    var detailsExpanded by remember(selectedTimer.id) { mutableStateOf(false) }
+
+    val resolvedTitle = selectedTimer.resolvedTitle().ifBlank { linkedEvent?.title.orEmpty() }
+    val resolvedSubText = selectedTimer.resolvedSubText().ifBlank { linkedEvent?.resolvedShortSummary().orEmpty() }
+    val resolvedPoster = (linkedEvent?.imageUrl?.ifBlank { selectedTimer.posterUrl } ?: selectedTimer.posterUrl).trim()
+    val resolvedLocation = (linkedEvent?.location?.ifBlank { selectedTimer.location } ?: selectedTimer.location).trim()
+    val resolvedDate = (linkedEvent?.resolvedDateText()?.ifBlank { selectedTimer.eventDateText } ?: selectedTimer.eventDateText).trim()
+    val resolvedTime = (linkedEvent?.resolvedTimeText()?.ifBlank { selectedTimer.eventTimeText } ?: selectedTimer.eventTimeText).trim()
+    val resolvedTicketUrl = (linkedEvent?.ticketUrl?.ifBlank { selectedTimer.ticketUrl } ?: selectedTimer.ticketUrl).trim()
+    val resolvedRegUrl = (linkedEvent?.registrationLink?.ifBlank { selectedTimer.registrationUrl } ?: selectedTimer.registrationUrl).trim()
+    val resolvedPhone = (linkedEvent?.organizerPhone?.ifBlank { selectedTimer.contactPhone } ?: selectedTimer.contactPhone).trim()
+
+    val showPoster = homeConfig?.showPoster ?: true
+    val showShortDesc = homeConfig?.showShortDescription ?: true
+    val showLocation = homeConfig?.showLocation ?: isHomePlacement
+    val showTicketBtn = homeConfig?.showTicketButton ?: true
+    val showRegBtn = homeConfig?.showRegistrationButton ?: true
+    val showDetailsBtn = homeConfig?.showDetailsButton ?: true
+    val blockOrder = homeConfig?.infoBlockOrder?.takeIf { it.isNotEmpty() }
+        ?: listOf("POSTER", "COUNTDOWN", "DESCRIPTION", "LOCATION", "ACTIONS")
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("event_countdown_banner"),
+        shape = RoundedCornerShape(22.dp),
+        color = MokMidnight,
+        border = BorderStroke(1.5.dp, MetallicGoldBrush),
+        shadowElevation = 8.dp
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(MokMidnight, MokDeepNavy, MokMidnight)
+                    )
+                )
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp)
+                    .testTag("event_countdown_card_${selectedTimer.id}"),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (isCancelled) StageBurgundy else GoldAccent),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Timer,
+                                contentDescription = "شمارش معکوس رویداد",
+                                tint = if (isCancelled) WarmWhite else MokMidnight,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "شمارش معکوس رویداد",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = GoldLight,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = resolvedTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = WarmWhite,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    when {
+                        isCancelled -> {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = StageBurgundy,
+                                border = BorderStroke(1.dp, GoldLight.copy(alpha = 0.6f)),
+                                modifier = Modifier.testTag("countdown_cancelled_badge")
+                            ) {
+                                Text(
+                                    text = "لغو شده",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = WarmWhite,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                        remaining.isExpired -> {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = StageBurgundy,
+                                border = BorderStroke(1.dp, GoldLight.copy(alpha = 0.6f)),
+                                modifier = Modifier.testTag("countdown_expired_badge")
+                            ) {
+                                Text(
+                                    text = selectedTimer.expiredMessage.ifBlank { "این رویداد به پایان رسید" },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = WarmWhite,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                        else -> {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = GoldAccent.copy(alpha = 0.20f),
+                                border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.7f))
+                            ) {
+                                Text(
+                                    text = CountdownScope.fromRaw(selectedTimer.categoryScope).titleFa,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = GoldLight,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (matchingTimers.size > 1) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        matchingTimers.forEach { item ->
+                            FilterChip(
+                                selected = item.id == selectedTimer.id,
+                                onClick = { selectedTimerId = item.id },
+                                label = { Text(item.resolvedTitle(), maxLines = 1) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = GoldAccent,
+                                    selectedLabelColor = MokMidnight,
+                                    containerColor = MokNavySlate,
+                                    labelColor = WarmWhite
+                                ),
+                                modifier = Modifier.testTag("timer_chip_${item.id}")
+                            )
+                        }
+                    }
+                }
+
+                if (isCancelled) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = StageBurgundy.copy(alpha = 0.25f),
+                        border = BorderStroke(1.dp, StageBurgundy)
+                    ) {
+                        Text(
+                            text = selectedTimer.cancelledMessage.ifBlank { "این رویداد توسط برگزارکننده لغو شده است." },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = WarmWhite,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+
+                blockOrder.forEach { blockKey ->
+                    when (blockKey) {
+                        "POSTER" -> {
+                            if (showPoster && resolvedPoster.isNotBlank() && PosterMediaValidator.isSafePosterUrl(resolvedPoster)) {
+                                AsyncImage(
+                                    model = resolvedPoster,
+                                    contentDescription = "پوستر $resolvedTitle",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(150.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                )
+                            }
+                        }
+                        "COUNTDOWN" -> {
+                            if (!isCancelled) {
+                                val unitSpecs = buildList {
+                                    if (selectedTimer.showDays) add(Triple(remaining.days.coerceAtLeast(0L), "روز", "countdown_days"))
+                                    if (selectedTimer.showHours) add(Triple(remaining.hours.coerceAtLeast(0L), "ساعت", "countdown_hours"))
+                                    if (selectedTimer.showMinutes) add(Triple(remaining.minutes.coerceAtLeast(0L), "دقیقه", "countdown_minutes"))
+                                    if (selectedTimer.showSeconds) add(Triple(remaining.seconds.coerceAtLeast(0L), "ثانیه", "countdown_seconds"))
+                                }
+                                if (unitSpecs.isNotEmpty()) {
+                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            unitSpecs.forEach { (value, label, tag) ->
+                                                CountdownUnitCell(
+                                                    value = value,
+                                                    label = label,
+                                                    tag = tag,
+                                                    expired = remaining.isExpired,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        "DESCRIPTION" -> {
+                            if (showShortDesc && resolvedSubText.isNotBlank()) {
+                                Text(
+                                    text = resolvedSubText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = WarmWhite.copy(alpha = 0.90f)
+                                )
+                            }
+                        }
+                        "LOCATION" -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (resolvedDate.isNotBlank() || resolvedTime.isNotBlank() || (showLocation && resolvedLocation.isNotBlank())) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Schedule,
+                                            contentDescription = null,
+                                            tint = GoldLight,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        val metaText = buildList {
+                                            val dt = listOf(resolvedDate, resolvedTime).filter { it.isNotBlank() }.joinToString(" • ")
+                                            if (dt.isNotBlank()) add(dt)
+                                            if (showLocation && resolvedLocation.isNotBlank()) add(resolvedLocation)
+                                        }.joinToString(" | ")
+                                        Text(
+                                            text = metaText,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = WarmWhite.copy(alpha = 0.92f),
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                } else {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+
+                                TextButton(
+                                    onClick = { detailsExpanded = !detailsExpanded },
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("countdown_details_toggle")
+                                ) {
+                                    Text(
+                                        text = if (detailsExpanded) "بستن جزئیات" else "جزئیات رویداد",
+                                        color = GoldLight,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Icon(
+                                        imageVector = if (detailsExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                        contentDescription = if (detailsExpanded) "بستن جزئیات رویداد" else "نمایش جزئیات رویداد",
+                                        tint = GoldLight
+                                    )
+                                }
+                            }
+                        }
+                        "ACTIONS" -> {
+                            if (showDetailsBtn && linkedEvent != null && onOpenEventDetails != null) {
+                                Button(
+                                    onClick = { onOpenEventDetails(linkedEvent.id) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = MokMidnight),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("home_event_details_btn")
+                                ) {
+                                    Icon(Icons.Default.Info, contentDescription = null, tint = MokMidnight, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("مشاهده جزئیات کامل رویداد", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                AnimatedVisibility(visible = detailsExpanded) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = CreamBg,
+                        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.55f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("countdown_details_panel")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (resolvedLocation.isNotBlank()) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.LocationOn,
+                                        contentDescription = "مکان رویداد",
+                                        tint = DeepGold,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = "مکان: $resolvedLocation",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = DarkBrown,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            if (selectedTimer.description.isNotBlank()) {
+                                Text(
+                                    text = selectedTimer.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = DarkBrown
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (resolvedPhone.isNotBlank()) {
+                                    OutlinedButton(
+                                        onClick = { UrlUtils.dialPhone(context, resolvedPhone) },
+                                        border = BorderStroke(1.dp, DeepGold),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = DarkBrown),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("countdown_phone_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Call,
+                                            contentDescription = "تماس با هماهنگی رویداد",
+                                            tint = DeepGold,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(resolvedPhone, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                                if (showTicketBtn && resolvedTicketUrl.isNotBlank() && UrlUtils.isSafeWebUrl(resolvedTicketUrl)) {
+                                    OutlinedButton(
+                                        onClick = { onOpenTicketUrl(resolvedTitle, resolvedTicketUrl) },
+                                        border = BorderStroke(1.dp, MokDeepNavy),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MokDeepNavy),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("countdown_ticket_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                            contentDescription = "لینک رویداد یا تهیه بلیت",
+                                            tint = MokDeepNavy,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("لینک ثبت‌نام / بلیت", fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                            if (showRegBtn && resolvedRegUrl.isNotBlank() && UrlUtils.isSafeWebUrl(resolvedRegUrl) && onOpenRegistrationUrl != null) {
+                                OutlinedButton(
+                                    onClick = { onOpenRegistrationUrl("ثبت‌نام $resolvedTitle", resolvedRegUrl) },
+                                    border = BorderStroke(1.dp, DeepGold),
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                ) {
+                                    Text("لینک مستقیم ثبت‌نام رویداد", color = DarkBrown, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            if (onOpenAllEvents != null) {
+                                OutlinedButton(
+                                    onClick = onOpenAllEvents,
+                                    border = BorderStroke(1.dp, GoldAccent),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("countdown_all_events_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.EventAvailable,
+                                        contentDescription = null,
+                                        tint = DeepGold,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("مشاهده برنامه‌ها و رویدادها", color = DarkBrown, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CountdownUnitCell(
+    value: Long,
+    label: String,
+    tag: String,
+    expired: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val formatted = value.coerceAtLeast(0L).toString().padStart(2, '0')
+    Surface(
+        modifier = modifier.height(72.dp),
+        shape = RoundedCornerShape(14.dp),
+        color = if (expired) MokNavySlate.copy(alpha = 0.65f) else MokNavySlate,
+        border = BorderStroke(1.dp, GoldAccent.copy(alpha = if (expired) 0.30f else 0.72f))
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = formatted,
+                style = MaterialTheme.typography.headlineSmall,
+                color = if (expired) WarmWhite.copy(alpha = 0.65f) else GoldLight,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.testTag(tag)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = WarmWhite.copy(alpha = 0.88f),
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}

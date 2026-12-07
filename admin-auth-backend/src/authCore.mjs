@@ -1,0 +1,1743 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import bcrypt from "bcryptjs";
+
+const BCRYPT_ROUNDS = 10;
+const MAX_FAILED_ATTEMPTS = 5;
+const LOCKOUT_MS = 15 * 60 * 1000;
+const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+
+export const ADMIN_ROLES = ["Owner", "Admin", "Content Manager", "Org Manager"];
+export const USER_ROLES = ["USER", "STUDENT", "AMBASSADOR", "ORG_MANAGER"];
+export const ADMIN_PERMISSION_KEYS = [
+  "PAGES", "ARTISTS", "MEDIA", "EVENTS",
+  "EVENTS_VIEW", "EVENTS_CREATE", "EVENTS_EDIT", "EVENTS_PUBLISH", "EVENTS_POSTERS", "EVENTS_DELETE", "EVENT_CATEGORIES",
+  "VENUES", "CAMPAIGNS", "REQUESTS", "TIMERS", "CHAIRS", "USERS",
+];
+export const ANGELS_STATUSES = ["NONE", "PENDING", "APPROVED", "REJECTED"];
+
+export function isSafeHttpUrl(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return true;
+  if (/^(javascript|data|vbscript|file):/i.test(s)) return false;
+  return /^https?:\/\/.+/i.test(s);
+}
+
+export function isSafePosterImageUrl(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return true;
+  if (/^(javascript|data|vbscript|file):/i.test(s)) return false;
+  if (/\.(svg|html?|js|mjs|exe|sh|bat|php|apk)(\?|#|$)/i.test(s)) return false;
+  return /^https?:\/\/.+/i.test(s) || /^content:\/\/.+/.test(s) || /^file:\/\/.+\.(jpe?g|png|webp)$/i.test(s);
+}
+
+function hasEffectivePermission(perms, requiredPermission) {
+  if (!requiredPermission) return true;
+  if (perms.includes("ALL")) return true;
+  if (perms.includes(requiredPermission)) return true;
+  if (requiredPermission.startsWith("EVENTS_") && perms.includes("EVENTS")) return true;
+  if (requiredPermission === "TIMERS" && perms.includes("EVENTS")) return true;
+  return false;
+}
+
+export function hashPassword(plainText) {
+  if (typeof plainText !== "string" || plainText.length === 0) {
+    throw new Error("Password must be a non-empty string");
+  }
+  return bcrypt.hashSync(plainText, BCRYPT_ROUNDS);
+}
+
+export function verifyPassword(plainText, encodedHash) {
+  if (typeof plainText !== "string" || typeof encodedHash !== "string" || !encodedHash) {
+    return false;
+  }
+  if (encodedHash.startsWith("$2a$") || encodedHash.startsWith("$2b$") || encodedHash.startsWith("$2y$")) {
+    return bcrypt.compareSync(plainText, encodedHash);
+  }
+  return false;
+}
+
+export function normalizePhone(rawPhone) {
+  const digits = String(rawPhone || "")
+    .replace(/[\s\-()]/g, "")
+    .replace(/^\+98/, "0")
+    .replace(/^0098/, "0");
+  if (!/^09\d{9}$/.test(digits) && !/^\d{10,15}$/.test(digits)) {
+    return null;
+  }
+  return digits;
+}
+
+export class BetmoAuthService {
+  constructor({ storePath = null, tokenSecret, recoveryWebhookUrl = null, nowFn = () => Date.now() } = {}) {
+    this.storePath = storePath ? path.resolve(storePath) : null;
+    this.tokenSecret = tokenSecret && tokenSecret.length >= 16
+      ? tokenSecret
+      : crypto.randomBytes(32).toString("hex");
+    this.recoveryWebhookUrl = (recoveryWebhookUrl || process.env.RECOVERY_WEBHOOK_URL || "").trim() || null;
+    this.nowFn = nowFn;
+    this.attempts = new Map();
+    this.state = this._loadState();
+  }
+
+  _loadState() {
+    if (this.storePath && fs.existsSync(this.storePath)) {
+      const parsed = JSON.parse(fs.readFileSync(this.storePath, "utf8"));
+      return {
+        bootstrapCompleted: Boolean(parsed.bootstrapCompleted),
+        admins: parsed.admins || {},
+        users: parsed.users || {},
+        requests: parsed.requests || [],
+        orgMemberships: parsed.orgMemberships || [],
+        recoveryRequests: parsed.recoveryRequests || [],
+        cmsItems: parsed.cmsItems || {},
+        chatMessages: parsed.chatMessages || [],
+        chatReports: parsed.chatReports || [],
+        groupProductions: parsed.groupProductions || [],
+        chatRooms: parsed.chatRooms || [],
+        tickets: parsed.tickets || [],
+        notifications: parsed.notifications || [],
+        portalConfig: parsed.portalConfig || {},
+        auditLogs: parsed.auditLogs || [],
+        chairRegistrations: parsed.chairRegistrations || [],
+      };
+    }
+    return {
+      bootstrapCompleted: false,
+      admins: {},
+      users: {},
+      requests: [],
+      orgMemberships: [],
+      recoveryRequests: [],
+      cmsItems: {},
+      chatMessages: [],
+      chatReports: [],
+      groupProductions: [],
+      chatRooms: [],
+      tickets: [],
+      notifications: [],
+      portalConfig: {},
+      auditLogs: [],
+      chairRegistrations: [],
+    };
+  }
+
+  _recordAuditLog({ actorUsername, actorRole = "", action, targetType = "", targetId = "", summary = "", metadata = {} }) {
+    this.state.auditLogs = this.state.auditLogs || [];
+    const entry = {
+      id: `audit_${crypto.randomBytes(6).toString("hex")}`,
+      actorUsername: String(actorUsername || "system").slice(0, 120),
+      actorRole: String(actorRole || "").slice(0, 60),
+      action: String(action || "ACTION").slice(0, 80),
+      targetType: String(targetType || "").slice(0, 80),
+      targetId: String(targetId || "").slice(0, 128),
+      summary: String(summary || "").slice(0, 500),
+      metadata: metadata && typeof metadata === "object" ? metadata : {},
+      createdAt: new Date(this.nowFn()).toISOString(),
+    };
+    this.state.auditLogs.unshift(entry);
+    if (this.state.auditLogs.length > 500) {
+      this.state.auditLogs = this.state.auditLogs.slice(0, 500);
+    }
+    return entry;
+  }
+
+  _persist() {
+    if (!this.storePath) return;
+    fs.mkdirSync(path.dirname(this.storePath), { recursive: true });
+    fs.writeFileSync(this.storePath, JSON.stringify(this.state, null, 2), { mode: 0o600 });
+  }
+
+  bootstrapOwnerIfNeeded({ username, initialPassword } = {}) {
+    if (this.state.bootstrapCompleted) {
+      return { created: false, reason: "BOOTSTRAP_ALREADY_COMPLETED" };
+    }
+    const existingOwners = Object.values(this.state.admins).filter((a) => a.role === "Owner");
+    if (existingOwners.length > 0) {
+      this.state.bootstrapCompleted = true;
+      this._persist();
+      return { created: false, reason: "EXISTING_OWNER_PRESERVED" };
+    }
+    if (!username || !initialPassword) {
+      return { created: false, reason: "BOOTSTRAP_ENV_NOT_CONFIGURED" };
+    }
+
+    const normalized = String(username).trim().toLowerCase();
+    if (this.state.admins[normalized]) {
+      return { created: false, reason: "USERNAME_EXISTS" };
+    }
+
+    this.state.admins[normalized] = {
+      username: normalized,
+      role: "Owner",
+      permissions: ["ALL"],
+      mustChangePassword: true,
+      initialPasswordInvalidated: false,
+      initialPasswordDigest: crypto.createHash("sha256").update(String(initialPassword)).digest("hex"),
+      passwordHash: hashPassword(String(initialPassword)),
+      tokenVersion: 1,
+      createdAt: new Date(this.nowFn()).toISOString(),
+      updatedAt: new Date(this.nowFn()).toISOString(),
+    };
+    this.state.bootstrapCompleted = true;
+    this._persist();
+    return { created: true, username: normalized };
+  }
+
+  _issueToken({ subject, audience, role, tokenVersion, mustChangePassword = false }) {
+    const payload = {
+      sub: subject,
+      aud: audience,
+      role,
+      tv: tokenVersion,
+      mcp: Boolean(mustChangePassword),
+      exp: this.nowFn() + SESSION_TTL_MS,
+    };
+    const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+    const sig = crypto
+      .createHmac("sha256", this.tokenSecret)
+      .update(encoded)
+      .digest("base64url");
+    return `${encoded}.${sig}`;
+  }
+
+  verifyToken(token) {
+    if (typeof token !== "string" || !token.includes(".")) {
+      return { ok: false, status: 401, code: "INVALID_TOKEN", message: "نشست نامعتبر است." };
+    }
+    const [encoded, sig] = token.split(".");
+    const expectedSig = crypto
+      .createHmac("sha256", this.tokenSecret)
+      .update(encoded)
+      .digest("base64url");
+    const sigBuf = Buffer.from(sig);
+    const expBuf = Buffer.from(expectedSig);
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+      return { ok: false, status: 401, code: "INVALID_SIGNATURE", message: "توکن نامعتبر است." };
+    }
+    let payload;
+    try {
+      payload = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
+    } catch {
+      return { ok: false, status: 401, code: "MALFORMED_TOKEN", message: "توکن نامعتبر است." };
+    }
+    if (this.nowFn() > payload.exp) {
+      return { ok: false, status: 401, code: "TOKEN_EXPIRED", message: "نشست شما منقضی شده است." };
+    }
+
+    if (payload.aud === "admin") {
+      const admin = this.state.admins[payload.sub];
+      if (!admin || admin.tokenVersion !== payload.tv || admin.isRevoked) {
+        return { ok: false, status: 401, code: "SESSION_REVOKED", message: "نشست قبلی لغو شده است. لطفاً مجدداً وارد شوید." };
+      }
+      return { ok: true, audience: "admin", admin, payload };
+    }
+
+    if (payload.aud === "user") {
+      const user = this.state.users[payload.sub];
+      if (!user || user.tokenVersion !== payload.tv) {
+        return { ok: false, status: 401, code: "SESSION_REVOKED", message: "نشست شما لغو شده است." };
+      }
+      return { ok: true, audience: "user", user, payload };
+    }
+
+    return { ok: false, status: 401, code: "INVALID_AUDIENCE", message: "نشست نامعتبر است." };
+  }
+
+  _checkRateLimit(key) {
+    const now = this.nowFn();
+    const record = this.attempts.get(key) || { count: 0, lockedUntil: 0 };
+    if (record.lockedUntil > now) {
+      const retryAfterSeconds = Math.ceil((record.lockedUntil - now) / 1000);
+      return {
+        blocked: true,
+        status: 429,
+        code: "RATE_LIMITED",
+        retryAfterSeconds,
+        message: `تلاش‌های ناموفق بیش از حد مجاز بوده است. لطفاً ${Math.ceil(retryAfterSeconds / 60)} دقیقه دیگر تلاش کنید.`,
+      };
+    }
+    return { blocked: false, record, now };
+  }
+
+  _recordFailure(key, record, now) {
+    const nextCount = record.count + 1;
+    const lockedUntil = nextCount >= MAX_FAILED_ATTEMPTS ? now + LOCKOUT_MS : 0;
+    this.attempts.set(key, { count: nextCount, lockedUntil });
+    return {
+      ok: false,
+      status: lockedUntil > 0 ? 429 : 401,
+      code: lockedUntil > 0 ? "RATE_LIMITED" : "INVALID_CREDENTIALS",
+      retryAfterSeconds: lockedUntil > 0 ? Math.ceil(LOCKOUT_MS / 1000) : 0,
+      message: lockedUntil > 0
+        ? "حساب موقتاً به دلیل تلاش‌های ناموفق متعدد قفل شد."
+        : "نام کاربری/شماره موبایل یا رمز عبور نادرست است.",
+    };
+  }
+
+  // --- REGULAR USER & AMBASSADOR AUTH (MOBILE PHONE + PASSWORD, NO GMAIL, NO OTP) ---
+
+  registerUser({
+    firstName,
+    lastName,
+    phone,
+    password,
+    confirmPassword,
+    role = "USER",
+    organizationId = "",
+    position = "PUBLIC",
+    ageGroup = "",
+    primaryInstrument = "",
+    goalSummary = "",
+    profileMeta = {},
+  }) {
+    const fName = String(firstName || "").trim();
+    const lName = String(lastName || "").trim();
+    if (fName.length < 2 || lName.length < 2) {
+      return { ok: false, status: 400, code: "INVALID_NAME", message: "نام و نام خانوادگی معتبر وارد کنید." };
+    }
+    const normalizedPhone = normalizePhone(phone);
+    if (!normalizedPhone) {
+      return { ok: false, status: 400, code: "INVALID_PHONE", message: "شماره موبایل معتبر وارد کنید (مثال: 09123456789)." };
+    }
+    if (typeof password !== "string" || password.length < 8) {
+      return { ok: false, status: 400, code: "WEAK_PASSWORD", message: "رمز عبور باید حداقل ۸ کاراکتر باشد." };
+    }
+    if (password !== confirmPassword) {
+      return { ok: false, status: 400, code: "PASSWORD_MISMATCH", message: "رمز عبور و تکرار آن مطابقت ندارند." };
+    }
+    if (this.state.users[normalizedPhone]) {
+      return { ok: false, status: 409, code: "DUPLICATE_PHONE", message: "این شماره موبایل قبلاً ثبت شده است." };
+    }
+
+    const safeRole = role === "STUDENT" ? "STUDENT" : "USER";
+    const userId = `u_${crypto.randomBytes(8).toString("hex")}`;
+    const userRecord = {
+      userId,
+      firstName: fName.slice(0, 80),
+      lastName: lName.slice(0, 80),
+      fullName: `${fName} ${lName}`.trim().slice(0, 160),
+      phone: normalizedPhone,
+      phoneVerified: false, // SMS/OTP disabled in current release
+      role: safeRole, // Only USER or STUDENT allowed at self-registration
+      angelsStatus: "NONE",
+      organizationId: String(organizationId || "").slice(0, 128),
+      managedOrganizationId: "",
+      assignedOrgTitle: "",
+      position: String(position || "PUBLIC").slice(0, 32),
+      ageGroup: String(ageGroup || "").trim().slice(0, 60),
+      primaryInstrument: String(primaryInstrument || "").trim().slice(0, 120),
+      goalSummary: String(goalSummary || "").trim().slice(0, 500),
+      profileMeta: profileMeta && typeof profileMeta === "object" && !Array.isArray(profileMeta) ? profileMeta : {},
+      chatRulesAccepted: false,
+      blockedUserIds: [],
+      passwordHash: hashPassword(password),
+      tokenVersion: 1,
+      createdAt: new Date(this.nowFn()).toISOString(),
+      updatedAt: new Date(this.nowFn()).toISOString(),
+    };
+    this.state.users[normalizedPhone] = userRecord;
+    this._persist();
+
+    const token = this._issueToken({
+      subject: normalizedPhone,
+      audience: "user",
+      role: safeRole,
+      tokenVersion: 1,
+    });
+    return {
+      ok: true,
+      status: 201,
+      data: this._formatUserSessionResponse(userRecord, token),
+    };
+  }
+
+  updateOwnProfile({ token, firstName, lastName, ageGroup, primaryInstrument, goalSummary, profileMeta }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (auth.audience !== "user") {
+      return { ok: false, status: 400, code: "USER_REQUIRED", message: "ویرایش پروفایل فقط برای حساب کاربری مجاز است." };
+    }
+    const u = auth.user;
+    const fName = String(firstName ?? u.firstName ?? "").trim().slice(0, 80);
+    const lName = String(lastName ?? u.lastName ?? "").trim().slice(0, 80);
+    if (fName.length < 2 || lName.length < 2) {
+      return { ok: false, status: 400, code: "INVALID_NAME", message: "نام و نام خانوادگی معتبر وارد کنید." };
+    }
+    u.firstName = fName;
+    u.lastName = lName;
+    u.fullName = `${fName} ${lName}`.trim().slice(0, 160);
+    u.ageGroup = String(ageGroup ?? u.ageGroup ?? "").trim().slice(0, 60);
+    u.primaryInstrument = String(primaryInstrument ?? u.primaryInstrument ?? "").trim().slice(0, 120);
+    u.goalSummary = String(goalSummary ?? u.goalSummary ?? "").trim().slice(0, 500);
+    if (profileMeta && typeof profileMeta === "object" && !Array.isArray(profileMeta)) u.profileMeta = profileMeta;
+    u.updatedAt = new Date(this.nowFn()).toISOString();
+    this._persist();
+    return { ok: true, status: 200, data: this._formatUserSessionResponse(u, token) };
+  }
+
+  loginUser({ phone, password, clientIp = "unknown" }) {
+    const normalizedPhone = normalizePhone(phone) || String(phone || "").trim();
+    const attemptKey = `user:${normalizedPhone}:${clientIp}`;
+    const limit = this._checkRateLimit(attemptKey);
+    if (limit.blocked) return { ok: false, ...limit };
+
+    const user = this.state.users[normalizedPhone];
+    const valid = Boolean(user && verifyPassword(String(password || ""), user.passwordHash));
+    if (!valid) {
+      return this._recordFailure(attemptKey, limit.record, limit.now);
+    }
+
+    this.attempts.delete(attemptKey);
+    const token = this._issueToken({
+      subject: user.phone,
+      audience: "user",
+      role: user.role || "USER",
+      tokenVersion: user.tokenVersion,
+    });
+    return {
+      ok: true,
+      status: 200,
+      data: this._formatUserSessionResponse(user, token),
+    };
+  }
+
+  _formatUserSessionResponse(user, token) {
+    return {
+      token,
+      userId: user.userId,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      fullName: user.fullName,
+      phone: user.phone,
+      phoneVerified: Boolean(user.phoneVerified),
+      role: user.role || "USER",
+      angelsStatus: user.angelsStatus || "NONE",
+      organizationId: user.organizationId || "",
+      managedOrganizationId: user.managedOrganizationId || "",
+      assignedOrgTitle: user.assignedOrgTitle || "",
+      position: user.position || "PUBLIC",
+      chatRulesAccepted: Boolean(user.chatRulesAccepted),
+      ageGroup: user.ageGroup || "",
+      primaryInstrument: user.primaryInstrument || "",
+      goalSummary: user.goalSummary || "",
+      profileMeta: user.profileMeta || {},
+    };
+  }
+
+  // --- ADMIN AUTH (USERNAME + PASSWORD ONLY, SEPARATE ROUTE) ---
+
+  loginAdmin({ username, password, clientIp = "unknown" }) {
+    const normalized = String(username || "").trim().toLowerCase();
+    const attemptKey = `admin:${normalized}:${clientIp}`;
+    const limit = this._checkRateLimit(attemptKey);
+    if (limit.blocked) return { ok: false, ...limit };
+
+    const admin = this.state.admins[normalized];
+    const valid = Boolean(admin && verifyPassword(String(password || ""), admin.passwordHash));
+    if (!valid) {
+      return this._recordFailure(attemptKey, limit.record, limit.now);
+    }
+    if (admin.isRevoked) {
+      return {
+        ok: false,
+        status: 403,
+        code: "ADMIN_REVOKED",
+        message: "دسترسی این حساب مدیریتی توسط مدیر کل لغو شده است.",
+      };
+    }
+
+    this.attempts.delete(attemptKey);
+    const token = this._issueToken({
+      subject: admin.username,
+      audience: "admin",
+      role: admin.role,
+      tokenVersion: admin.tokenVersion,
+      mustChangePassword: admin.mustChangePassword,
+    });
+    this._recordAuditLog({
+      actorUsername: admin.username,
+      actorRole: admin.role,
+      action: "ADMIN_LOGIN",
+      targetType: "ADMIN",
+      targetId: admin.username,
+      summary: `ورود مدیر ${admin.username} (${admin.role})`,
+    });
+    this._persist();
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        token,
+        username: admin.username,
+        role: admin.role,
+        permissions: admin.permissions,
+        managedOrganizationId: admin.managedOrganizationId || "",
+        displayTitle: admin.displayTitle || "",
+        isRevoked: Boolean(admin.isRevoked),
+        mustChangePassword: Boolean(admin.mustChangePassword),
+        tokenVersion: admin.tokenVersion,
+        angelsStatus: "APPROVED",
+      },
+    };
+  }
+
+  requireAuthenticatedUserOrAdmin(token) {
+    return this.verifyToken(token);
+  }
+
+  requireActiveAdmin(token, { allowWhenPasswordChangeRequired = false, requiredRoles = ADMIN_ROLES, requiredPermission = null } = {}) {
+    const check = this.verifyToken(token);
+    if (!check.ok) return check;
+    if (check.audience !== "admin" || !ADMIN_ROLES.includes(check.admin.role)) {
+      return {
+        ok: false,
+        status: 403,
+        code: "FORBIDDEN_USER_ROUTE",
+        message: "کاربران عادی و سفیران اجازه دسترسی به پنل مدیریت را ندارند.",
+      };
+    }
+    if (check.admin.isRevoked) {
+      return {
+        ok: false,
+        status: 403,
+        code: "ADMIN_REVOKED",
+        message: "دسترسی این حساب مدیریتی لغو شده است.",
+      };
+    }
+    if (!allowWhenPasswordChangeRequired && check.admin.mustChangePassword) {
+      return {
+        ok: false,
+        status: 403,
+        code: "PASSWORD_CHANGE_REQUIRED",
+        message: "ابتدا باید رمز عبور اولیه را تغییر دهید.",
+      };
+    }
+    if (!requiredRoles.includes(check.admin.role)) {
+      return {
+        ok: false,
+        status: 403,
+        code: "INSUFFICIENT_ROLE",
+        message: "نقش شما مجوز انجام این عملیات مدیریتی را ندارد.",
+      };
+    }
+    if (requiredPermission && check.admin.role !== "Owner") {
+      const perms = Array.isArray(check.admin.permissions) ? check.admin.permissions : [];
+      if (!hasEffectivePermission(perms, requiredPermission)) {
+        return {
+          ok: false,
+          status: 403,
+          code: "INSUFFICIENT_PERMISSION",
+          message: "دسترسی به این بخش برای حساب شما فعال نیست.",
+        };
+      }
+    }
+    return check;
+  }
+
+  changePassword({ token, newPassword, confirmPassword }) {
+    const auth = this.requireActiveAdmin(token, { allowWhenPasswordChangeRequired: true });
+    if (!auth.ok) return auth;
+
+    if (typeof newPassword !== "string" || newPassword.length < 12) {
+      return {
+        ok: false,
+        status: 400,
+        code: "WEAK_PASSWORD",
+        message: "رمز عبور جدید باید حداقل ۱۲ کاراکتر داشته باشد.",
+      };
+    }
+    if (newPassword !== confirmPassword) {
+      return {
+        ok: false,
+        status: 400,
+        code: "PASSWORD_MISMATCH",
+        message: "رمز جدید و تکرار آن با یکدیگر مطابقت ندارند.",
+      };
+    }
+
+    const admin = auth.admin;
+    const newDigest = crypto.createHash("sha256").update(newPassword).digest("hex");
+    if (
+      (admin.initialPasswordDigest && newDigest === admin.initialPasswordDigest) ||
+      verifyPassword(newPassword, admin.passwordHash)
+    ) {
+      return {
+        ok: false,
+        status: 400,
+        code: "INITIAL_PASSWORD_FORBIDDEN",
+        message: "امکان استفاده مجدد از رمز اولیه یا رمز فعلی وجود ندارد.",
+      };
+    }
+
+    admin.passwordHash = hashPassword(newPassword);
+    admin.mustChangePassword = false;
+    admin.initialPasswordInvalidated = true;
+    admin.tokenVersion += 1;
+    admin.updatedAt = new Date(this.nowFn()).toISOString();
+    this._persist();
+
+    const freshToken = this._issueToken({
+      subject: admin.username,
+      audience: "admin",
+      role: admin.role,
+      tokenVersion: admin.tokenVersion,
+      mustChangePassword: false,
+    });
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        token: freshToken,
+        username: admin.username,
+        role: admin.role,
+        permissions: admin.permissions,
+        managedOrganizationId: admin.managedOrganizationId || "",
+        displayTitle: admin.displayTitle || "",
+        isRevoked: Boolean(admin.isRevoked),
+        mustChangePassword: false,
+        tokenVersion: admin.tokenVersion,
+        angelsStatus: "APPROVED",
+      },
+    };
+  }
+
+  logoutAllSessions({ token }) {
+    const auth = this.requireActiveAdmin(token, { allowWhenPasswordChangeRequired: false });
+    if (!auth.ok) return auth;
+    auth.admin.tokenVersion += 1;
+    auth.admin.updatedAt = new Date(this.nowFn()).toISOString();
+    this._persist();
+    const freshToken = this._issueToken({
+      subject: auth.admin.username,
+      audience: "admin",
+      role: auth.admin.role,
+      tokenVersion: auth.admin.tokenVersion,
+      mustChangePassword: false,
+    });
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        token: freshToken,
+        tokenVersion: auth.admin.tokenVersion,
+      },
+    };
+  }
+
+  listAdmins({ token }) {
+    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"] });
+    if (!auth.ok) return auth;
+    const admins = Object.values(this.state.admins).map((a) => ({
+      username: a.username,
+      role: a.role,
+      permissions: a.permissions,
+      managedOrganizationId: a.managedOrganizationId || "",
+      displayTitle: a.displayTitle || "",
+      isRevoked: Boolean(a.isRevoked),
+      revokedAt: a.revokedAt || "",
+      mustChangePassword: Boolean(a.mustChangePassword),
+      createdAt: a.createdAt,
+    }));
+    return { ok: true, status: 200, data: { admins } };
+  }
+
+  listAuditLogs({ token, limit = 100 }) {
+    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"] });
+    if (!auth.ok) return auth;
+    const max = Math.min(Math.max(1, Number(limit) || 100), 300);
+    return {
+      ok: true,
+      status: 200,
+      data: { logs: (this.state.auditLogs || []).slice(0, max) },
+    };
+  }
+
+  listUsers({ token }) {
+    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"], requiredPermission: "USERS" });
+    if (!auth.ok) return auth;
+    const users = Object.values(this.state.users).map((u) => ({
+      userId: u.userId,
+      fullName: u.fullName,
+      phone: u.phone,
+      role: u.role || "USER",
+      angelsStatus: u.angelsStatus || "NONE",
+      organizationId: u.organizationId || "",
+      managedOrganizationId: u.managedOrganizationId || "",
+      assignedOrgTitle: u.assignedOrgTitle || "",
+      position: u.position || "PUBLIC",
+      createdAt: u.createdAt,
+    }));
+    return { ok: true, status: 200, data: { users } };
+  }
+
+  setUserRole({ token, phoneOrUserId, newRole, organizationId = "", assignedOrgTitle = "", managedOrganizationId = "" }) {
+    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"], requiredPermission: "USERS" });
+    if (!auth.ok) return auth;
+    if (!USER_ROLES.includes(newRole)) {
+      return {
+        ok: false,
+        status: 400,
+        code: "INVALID_USER_ROLE",
+        message: "نقش انتخاب‌شده معتبر نیست (USER, STUDENT, AMBASSADOR, ORG_MANAGER).",
+      };
+    }
+    const target = this._findUser(phoneOrUserId);
+    if (!target) {
+      return { ok: false, status: 404, code: "USER_NOT_FOUND", message: "کاربر مورد نظر یافت نشد." };
+    }
+    target.role = newRole;
+    if (organizationId) target.organizationId = String(organizationId).slice(0, 128);
+    if (assignedOrgTitle) target.assignedOrgTitle = String(assignedOrgTitle).slice(0, 160);
+    if (newRole === "ORG_MANAGER") {
+      target.managedOrganizationId = String(managedOrganizationId || organizationId || target.organizationId || "").slice(0, 128);
+    } else if (managedOrganizationId !== undefined) {
+      target.managedOrganizationId = String(managedOrganizationId || "").slice(0, 128);
+    }
+    target.updatedAt = new Date(this.nowFn()).toISOString();
+    this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "USER_ROLE_CHANGE",
+      targetType: "USER",
+      targetId: target.userId,
+      summary: `تغییر نقش ${target.fullName} به ${newRole}`,
+    });
+    this._persist();
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        userId: target.userId,
+        phone: target.phone,
+        fullName: target.fullName,
+        role: target.role,
+        organizationId: target.organizationId,
+        managedOrganizationId: target.managedOrganizationId || "",
+        assignedOrgTitle: target.assignedOrgTitle,
+      },
+    };
+  }
+
+  setUserAngelsStatus({ token, phoneOrUserId, angelsStatus }) {
+    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"], requiredPermission: "USERS" });
+    if (!auth.ok) return auth;
+    if (!ANGELS_STATUSES.includes(angelsStatus)) {
+      return { ok: false, status: 400, code: "INVALID_ANGELS_STATUS", message: "وضعیت انجلز نامعتبر است." };
+    }
+    const target = this._findUser(phoneOrUserId);
+    if (!target) {
+      return { ok: false, status: 404, code: "USER_NOT_FOUND", message: "کاربر مورد نظر یافت نشد." };
+    }
+    target.angelsStatus = angelsStatus;
+    target.updatedAt = new Date(this.nowFn()).toISOString();
+    this._persist();
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        userId: target.userId,
+        phone: target.phone,
+        angelsStatus: target.angelsStatus,
+      },
+    };
+  }
+
+  _findUser(phoneOrUserId) {
+    const normalized = normalizePhone(phoneOrUserId);
+    if (normalized && this.state.users[normalized]) {
+      return this.state.users[normalized];
+    }
+    return Object.values(this.state.users).find(
+      (u) => u.userId === phoneOrUserId || u.phone === phoneOrUserId
+    ) || null;
+  }
+
+  createAdmin({
+    token,
+    username,
+    password,
+    role = "Content Manager",
+    permissions = ["PAGES"],
+    managedOrganizationId = "",
+    displayTitle = "",
+  }) {
+    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"] });
+    if (!auth.ok) return auth;
+
+    const targetRole = ADMIN_ROLES.includes(role) ? role : "Content Manager";
+    if (auth.admin.role !== "Owner" && !["Content Manager", "Org Manager"].includes(targetRole)) {
+      return {
+        ok: false,
+        status: 403,
+        code: "FORBIDDEN",
+        message: "فقط مالک (Owner) می‌تواند نقش‌های Owner یا Admin ایجاد کند.",
+      };
+    }
+
+    const normalized = String(username || "").trim().toLowerCase();
+    if (!normalized || normalized.length < 3) {
+      return { ok: false, status: 400, code: "INVALID_USERNAME", message: "نام کاربری معتبر وارد کنید." };
+    }
+    if (this.state.admins[normalized]) {
+      return { ok: false, status: 409, code: "ADMIN_EXISTS", message: "این حساب مدیریت قبلاً ایجاد شده است." };
+    }
+    if (typeof password !== "string" || password.length < 12) {
+      return { ok: false, status: 400, code: "WEAK_PASSWORD", message: "رمز مدیر جدید باید حداقل ۱۲ کاراکتر باشد." };
+    }
+
+    const perms = targetRole === "Owner"
+      ? ["ALL"]
+      : (Array.isArray(permissions) && permissions.length > 0
+        ? permissions
+        : (targetRole === "Admin" ? ["ALL"] : ["PAGES"]));
+
+    this.state.admins[normalized] = {
+      username: normalized,
+      role: targetRole,
+      permissions: perms,
+      managedOrganizationId: String(managedOrganizationId || "").trim().slice(0, 128),
+      displayTitle: String(displayTitle || "").trim().slice(0, 120),
+      isRevoked: false,
+      revokedAt: "",
+      mustChangePassword: true,
+      initialPasswordInvalidated: true,
+      initialPasswordDigest: null,
+      passwordHash: hashPassword(password),
+      tokenVersion: 1,
+      createdAt: new Date(this.nowFn()).toISOString(),
+      updatedAt: new Date(this.nowFn()).toISOString(),
+    };
+    this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "ADMIN_CREATE",
+      targetType: "ADMIN",
+      targetId: normalized,
+      summary: `ایجاد مدیر ${normalized} با نقش ${targetRole} و دسترسی‌های [${perms.join(", ")}]`,
+    });
+    this._persist();
+    return {
+      ok: true,
+      status: 201,
+      data: {
+        username: normalized,
+        role: targetRole,
+        permissions: this.state.admins[normalized].permissions,
+        managedOrganizationId: this.state.admins[normalized].managedOrganizationId,
+        displayTitle: this.state.admins[normalized].displayTitle,
+        isRevoked: false,
+        mustChangePassword: true,
+      },
+    };
+  }
+
+  updateAdminRole({ token, targetUsername, newRole, permissions, isRevoked, managedOrganizationId, displayTitle }) {
+    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner"] });
+    if (!auth.ok) return auth;
+    const normalized = String(targetUsername || "").trim().toLowerCase();
+    const target = this.state.admins[normalized];
+    if (!target) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "مدیر مورد نظر یافت نشد." };
+    }
+    const resolvedRole = newRole || target.role;
+    if (!ADMIN_ROLES.includes(resolvedRole)) {
+      return { ok: false, status: 400, code: "INVALID_ROLE", message: "نقش انتخاب‌شده معتبر نیست." };
+    }
+    if (target.role === "Owner" && (resolvedRole !== "Owner" || isRevoked === true)) {
+      return { ok: false, status: 403, code: "OWNER_PROTECTED", message: "امکان کاهش سطح یا لغو دسترسی مالک وجود ندارد." };
+    }
+    target.role = resolvedRole;
+    if (Array.isArray(permissions)) {
+      target.permissions = resolvedRole === "Owner" ? ["ALL"] : permissions;
+    }
+    if (typeof managedOrganizationId === "string") {
+      target.managedOrganizationId = managedOrganizationId.trim().slice(0, 128);
+    }
+    if (typeof displayTitle === "string") {
+      target.displayTitle = displayTitle.trim().slice(0, 120);
+    }
+    if (typeof isRevoked === "boolean") {
+      target.isRevoked = isRevoked;
+      target.revokedAt = isRevoked ? new Date(this.nowFn()).toISOString() : "";
+      if (isRevoked) {
+        target.tokenVersion = (target.tokenVersion || 1) + 1;
+      }
+    }
+    target.updatedAt = new Date(this.nowFn()).toISOString();
+    this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: isRevoked === true ? "ADMIN_REVOKE" : (isRevoked === false ? "ADMIN_RESTORE" : "ADMIN_UPDATE"),
+      targetType: "ADMIN",
+      targetId: normalized,
+      summary: `به‌روزرسانی ${normalized}: نقش=${target.role}، دسترسی=[${(target.permissions || []).join(", ")}]، لغو=${Boolean(target.isRevoked)}`,
+    });
+    this._persist();
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        username: target.username,
+        role: target.role,
+        permissions: target.permissions,
+        managedOrganizationId: target.managedOrganizationId || "",
+        displayTitle: target.displayTitle || "",
+        isRevoked: Boolean(target.isRevoked),
+      },
+    };
+  }
+
+  submitUserRequest({
+    token,
+    userName,
+    phone,
+    requestType,
+    targetTitle,
+    description,
+    organizationId = "",
+    participantRole = "",
+    instrument = "",
+    ambassadorId = "",
+    ambassadorName = "",
+  }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const actorId = auth.audience === "user" ? auth.user.userId : auth.admin.username;
+    const item = {
+      id: `req_${crypto.randomBytes(6).toString("hex")}`,
+      userId: actorId,
+      userName: String(userName || "").trim().slice(0, 120),
+      phone: String(phone || "").trim().slice(0, 40),
+      requestType: String(requestType || "CONTACT"),
+      targetTitle: String(targetTitle || "").trim().slice(0, 160),
+      description: String(description || "").trim().slice(0, 4000),
+      organizationId: String(organizationId || "").trim().slice(0, 128),
+      participantRole: String(participantRole || "").trim().slice(0, 40),
+      instrument: String(instrument || "").trim().slice(0, 120),
+      ambassadorId: String(ambassadorId || "").trim().slice(0, 128),
+      ambassadorName: String(ambassadorName || "").trim().slice(0, 120),
+      status: "NEW",
+      createdAt: new Date(this.nowFn()).toISOString(),
+    };
+    if (requestType === "ANGELS" && auth.audience === "user") {
+      auth.user.angelsStatus = "PENDING";
+      auth.user.updatedAt = new Date(this.nowFn()).toISOString();
+    }
+    this.state.requests.push(item);
+    this._persist();
+    return { ok: true, status: 201, data: item };
+  }
+
+  submitAmbassadorRequest({
+    token,
+    recruitName,
+    recruitPhone,
+    organizationId,
+    organizationTitle,
+    positionType = "SPECIALIZED",
+    instrument = "",
+    notes = "",
+  }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const isAdmin = auth.audience === "admin" && !auth.admin.mustChangePassword;
+    const isAmbassador = auth.audience === "user" && auth.user.role === "AMBASSADOR";
+    if (!isAdmin && !isAmbassador) {
+      return {
+        ok: false,
+        status: 403,
+        code: "AMBASSADOR_REQUIRED",
+        message: "فقط سفیران تاییدشده (Ambassador) یا مدیران مجاز به ثبت معرفی‌نامه سفیر هستند.",
+      };
+    }
+    const rName = String(recruitName || "").trim();
+    const rPhone = String(recruitPhone || "").trim();
+    if (rName.length < 2 || rPhone.length < 5) {
+      return { ok: false, status: 400, code: "INVALID_RECRUIT", message: "نام و شماره تماس متقاضی را به‌درستی وارد کنید." };
+    }
+    const ambassadorId = auth.audience === "user" ? auth.user.userId : auth.admin.username;
+    const ambassadorName = auth.audience === "user" ? auth.user.fullName : auth.admin.username;
+    const item = {
+      id: `amb_${crypto.randomBytes(6).toString("hex")}`,
+      userId: ambassadorId,
+      userName: rName.slice(0, 120),
+      phone: rPhone.slice(0, 40),
+      requestType: "AMBASSADOR_REFERRAL",
+      targetTitle: String(organizationTitle || organizationId || "تشکل موسیقی").trim().slice(0, 160),
+      description: String(notes || `معرفی از طریق سفیر (${positionType})`).trim().slice(0, 4000),
+      organizationId: String(organizationId || "").trim().slice(0, 128),
+      participantRole: String(positionType || "SPECIALIZED").slice(0, 40),
+      instrument: String(instrument || "").trim().slice(0, 120),
+      ambassadorId,
+      ambassadorName,
+      status: "NEW",
+      createdAt: new Date(this.nowFn()).toISOString(),
+    };
+    this.state.requests.push(item);
+    this._persist();
+    return { ok: true, status: 201, data: item };
+  }
+
+  listAmbassadorRequests({ token }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const isAdmin = auth.audience === "admin" && !auth.admin.mustChangePassword;
+    const isAmbassador = auth.audience === "user" && auth.user.role === "AMBASSADOR";
+    if (!isAdmin && !isAmbassador) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "دسترسی غیرمجاز." };
+    }
+    const filtered = isAdmin
+      ? this.state.requests.filter((r) => r.requestType === "AMBASSADOR_REFERRAL")
+      : this.state.requests.filter(
+        (r) => r.requestType === "AMBASSADOR_REFERRAL" && r.ambassadorId === auth.user.userId
+      );
+    return { ok: true, status: 200, data: { requests: filtered } };
+  }
+
+  listRequests({ token }) {
+    const auth = this.requireActiveAdmin(token, { requiredPermission: "REQUESTS" });
+    if (!auth.ok) return auth;
+    return { ok: true, status: 200, data: { requests: this.state.requests } };
+  }
+
+  acceptChatRules({ token }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (auth.audience === "user") {
+      auth.user.chatRulesAccepted = true;
+      auth.user.updatedAt = new Date(this.nowFn()).toISOString();
+      this._persist();
+    }
+    return { ok: true, status: 200, data: { chatRulesAccepted: true } };
+  }
+
+  createChatRoom({ token, title, roomType = "GROUP", scopeKey = "", memberIds = [], description = "" }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const cleanTitle = String(title || "").trim();
+    if (!cleanTitle) return { ok: false, status: 400, code: "TITLE_REQUIRED", message: "عنوان اتاق گفتگو الزامی است." };
+    const validType = ["HOUSE", "CLUB", "GROUP", "DIRECT"].includes(roomType) ? roomType : "GROUP";
+    if ((validType === "HOUSE" || validType === "CLUB") && auth.audience !== "admin") {
+      return { ok: false, status: 403, code: "ADMIN_REQUIRED", message: "ساخت اتاق رسمی خانه یا کلوب فقط توسط مدیر مجاز است." };
+    }
+    const actorId = auth.audience === "user" ? auth.user.userId : `admin:${auth.admin.username}`;
+    const members = Array.from(new Set([actorId, ...(Array.isArray(memberIds) ? memberIds.map(String) : [])].filter(Boolean)));
+    const room = {
+      id: `room_${crypto.randomBytes(6).toString("hex")}`,
+      title: cleanTitle.slice(0, 160),
+      roomType: validType,
+      scopeKey: String(scopeKey || "").slice(0, 128),
+      description: String(description || "").slice(0, 500),
+      allowMedia: true,
+      memberIds: members,
+      createdBy: actorId,
+      active: true,
+      createdAt: new Date(this.nowFn()).toISOString(),
+    };
+    this.state.chatRooms.push(room);
+    this._persist();
+    return { ok: true, status: 201, data: room };
+  }
+
+  manageChatRoomMembers({ token, roomId, addUserId = "", removeUserId = "" }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const room = this.state.chatRooms.find((r) => r.id === roomId);
+    if (!room) return { ok: false, status: 404, code: "ROOM_NOT_FOUND", message: "اتاق گفتگو یافت نشد." };
+    const actorId = auth.audience === "user" ? auth.user.userId : `admin:${auth.admin.username}`;
+    if (auth.audience !== "admin" && room.createdBy !== actorId) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "فقط سازنده اتاق یا مدیر می‌تواند اعضا را تغییر دهد." };
+    }
+    if (addUserId && !room.memberIds.includes(addUserId)) room.memberIds.push(addUserId);
+    if (removeUserId && removeUserId !== room.createdBy) room.memberIds = room.memberIds.filter((m) => m !== removeUserId);
+    this._persist();
+    return { ok: true, status: 200, data: room };
+  }
+
+  postChatMessage({
+    token,
+    roomId,
+    text = "",
+    mediaType = "TEXT",
+    mediaUrl = "",
+    attachmentUrl = "",
+    sharedWorkTitle = "",
+    replyToId = "",
+    replyPreview = "",
+    attachmentName = "",
+    attachmentSizeBytes = 0,
+    attachmentMime = "",
+  }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (auth.audience === "user" && !auth.user.chatRulesAccepted) {
+      return {
+        ok: false,
+        status: 403,
+        code: "RULES_NOT_ACCEPTED",
+        message: "ابتدا باید قوانین تالار گفتگو و شبکه اجتماعی BTMO را بپذیرید.",
+      };
+    }
+    const resolvedUrl = String(attachmentUrl || mediaUrl || "").trim();
+    const sizeNum = Number(attachmentSizeBytes || 0);
+    if (sizeNum > 52428800) {
+      return { ok: false, status: 400, code: "FILE_TOO_LARGE", message: "حجم فایل پیوست نباید بیش از ۵۰ مگابایت باشد." };
+    }
+    const cleanText = String(text || "").trim();
+    if (!cleanText && !resolvedUrl) {
+      return { ok: false, status: 400, code: "EMPTY_MESSAGE", message: "متن یا رسانه پیام نمی‌تواند خالی باشد." };
+    }
+    const senderId = auth.audience === "user" ? auth.user.userId : auth.admin.username;
+    const msg = {
+      id: `msg_${crypto.randomBytes(6).toString("hex")}`,
+      roomId: String(roomId || "").trim().slice(0, 128),
+      senderId,
+      senderName: auth.audience === "user" ? auth.user.fullName : auth.admin.username,
+      text: cleanText.slice(0, 2000),
+      mediaType: String(mediaType || "TEXT").slice(0, 20),
+      mediaUrl: resolvedUrl.slice(0, 500),
+      sharedWorkTitle: String(sharedWorkTitle || "").slice(0, 160),
+      replyToId: String(replyToId || "").slice(0, 128),
+      replyPreview: String(replyPreview || "").slice(0, 240),
+      attachmentName: String(attachmentName || "").slice(0, 180),
+      attachmentSizeBytes: Math.max(0, sizeNum),
+      attachmentMime: String(attachmentMime || "").slice(0, 120),
+      readBy: [senderId],
+      createdAt: new Date(this.nowFn()).toISOString(),
+    };
+    this.state.chatMessages.push(msg);
+    this._persist();
+    return { ok: true, status: 201, data: msg };
+  }
+
+  markChatMessagesRead({ token, roomId }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const actorId = auth.audience === "user" ? auth.user.userId : auth.admin.username;
+    let updatedCount = 0;
+    for (const m of this.state.chatMessages) {
+      if (m.roomId === roomId) {
+        m.readBy = Array.isArray(m.readBy) ? m.readBy : [];
+        if (!m.readBy.includes(actorId)) {
+          m.readBy.push(actorId);
+          updatedCount += 1;
+        }
+      }
+    }
+    this._persist();
+    return { ok: true, status: 200, data: { updatedCount } };
+  }
+
+  reportChatViolation({ token, roomId, messageId = "", reportedUserId = "", reportedUserName = "", reason }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const cleanReason = String(reason || "").trim();
+    if (!cleanReason) {
+      return { ok: false, status: 400, code: "REASON_REQUIRED", message: "علت گزارش تخلف را وارد کنید." };
+    }
+    const report = {
+      id: `rep_${crypto.randomBytes(6).toString("hex")}`,
+      reporterId: auth.audience === "user" ? auth.user.userId : auth.admin.username,
+      reporterName: auth.audience === "user" ? auth.user.fullName : auth.admin.username,
+      roomId: String(roomId || "").slice(0, 128),
+      messageId: String(messageId || "").slice(0, 128),
+      reportedUserId: String(reportedUserId || "").slice(0, 128),
+      reportedUserName: String(reportedUserName || "").slice(0, 120),
+      reason: cleanReason.slice(0, 1000),
+      status: "NEW",
+      createdAt: new Date(this.nowFn()).toISOString(),
+    };
+    this.state.chatReports.push(report);
+    this._persist();
+    return { ok: true, status: 201, data: report };
+  }
+
+  submitGroupProduction({
+    token,
+    orgId,
+    orgTitle,
+    memberNames,
+    activityType,
+    genre,
+    neededInstruments,
+    projectDetails,
+    venuePreference = "",
+  }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const prod = {
+      id: `prod_${crypto.randomBytes(6).toString("hex")}`,
+      creatorId: auth.audience === "user" ? auth.user.userId : auth.admin.username,
+      creatorName: auth.audience === "user" ? auth.user.fullName : auth.admin.username,
+      orgId: String(orgId || "").trim().slice(0, 128),
+      orgTitle: String(orgTitle || "").trim().slice(0, 160),
+      memberNames: String(memberNames || "").trim().slice(0, 600),
+      activityType: String(activityType || "").trim().slice(0, 160),
+      genre: String(genre || "").trim().slice(0, 120),
+      neededInstruments: String(neededInstruments || "").trim().slice(0, 300),
+      projectDetails: String(projectDetails || "").trim().slice(0, 2000),
+      venuePreference: String(venuePreference || "").trim().slice(0, 300),
+      status: "PENDING",
+      createdAt: new Date(this.nowFn()).toISOString(),
+    };
+    this.state.groupProductions.push(prod);
+    this._persist();
+    return { ok: true, status: 201, data: prod };
+  }
+
+  upsertCmsItem({ token, collection, item }) {
+    const collectionPermMap = {
+      categories: "PAGES",
+      pages: "PAGES",
+      organizations: "PAGES",
+      floors: "PAGES",
+      positions_config: "PAGES",
+      social_links: "CAMPAIGNS",
+      houses: "VENUES",
+      clubs: "VENUES",
+      chat_rooms: "REQUESTS",
+      media: "MEDIA",
+      events: "EVENTS_VIEW",
+      event_categories: "EVENT_CATEGORIES",
+      workshops: "EVENTS",
+      artists: "ARTISTS",
+      venues: "VENUES",
+      stores: "VENUES",
+      products: "VENUES",
+      campaigns: "CAMPAIGNS",
+      external_links: "CAMPAIGNS",
+      contact_settings: "PAGES",
+      news_posts: "MEDIA",
+      internal_banners: "PAGES",
+      barg_rizan_entries: "MEDIA",
+      notable_members: "PAGES",
+      suggestions: "REQUESTS",
+      event_countdown_timers: "TIMERS",
+      free_thinking_chairs: "CHAIRS",
+    };
+    const perm = collectionPermMap[collection];
+    if (!perm) {
+      return { ok: false, status: 400, code: "INVALID_COLLECTION", message: "مجموعه نامعتبر است." };
+    }
+    const auth = this.requireActiveAdmin(token, { requiredPermission: perm });
+    if (!auth.ok) return auth;
+
+    if (collection === "event_categories" && auth.admin.role !== "Owner") {
+      return { ok: false, status: 403, code: "OWNER_REQUIRED", message: "فقط مالک سامانه مجاز به مدیریت دسته‌بندی رویدادها است." };
+    }
+
+    // Validate links & posters server-side
+    if (collection === "events" || collection === "event_countdown_timers") {
+      const webFields = [item?.ticketUrl, item?.ticket_url, item?.registrationLink, item?.registration_link, item?.registrationUrl, item?.registration_url, item?.websiteUrl, item?.website_url, item?.mapUrl, item?.map_url, item?.videoLink, item?.video_link];
+      if (webFields.some((u) => !isSafeHttpUrl(u))) {
+        return { ok: false, status: 400, code: "INVALID_URL", message: "لینک‌های ثبت‌نام، بلیت، نقشه یا وب‌سایت باید با http/https معتبر باشند." };
+      }
+      const posterFields = [item?.imageUrl, item?.image_url, item?.posterUrl, item?.poster_url];
+      if (posterFields.some((p) => !isSafePosterImageUrl(p))) {
+        return { ok: false, status: 400, code: "INVALID_POSTER", message: "فرمت یا نشانی پوستر مجاز نیست." };
+      }
+    }
+
+    const list = this.state.cmsItems[collection] || [];
+    const existing = list.find((x) => x.id === item?.id);
+    if (collection === "events" && auth.admin.role !== "Owner") {
+      const perms = Array.isArray(auth.admin.permissions) ? auth.admin.permissions : [];
+      const needed = [];
+      if (!existing) needed.push("EVENTS_CREATE");
+      else {
+        const nextStatus = String(item?.status || existing.status || "").toUpperCase();
+        const prevStatus = String(existing.status || "").toUpperCase();
+        if (nextStatus === "ARCHIVED") needed.push("EVENTS_DELETE");
+        else if (nextStatus !== prevStatus && ["PUBLISHED", "CANCELLED", "SCHEDULED", "DRAFT", "ACTIVE", "INACTIVE"].includes(nextStatus)) {
+          needed.push("EVENTS_PUBLISH");
+        }
+        const onlyPosterChanged =
+          (item?.imageUrl !== existing.imageUrl || JSON.stringify(item?.galleryImages || []) !== JSON.stringify(existing.galleryImages || [])) &&
+          (item?.title || existing.title) === existing.title &&
+          Number(item?.startEpochMs ?? existing.startEpochMs ?? 0) === Number(existing.startEpochMs ?? 0);
+        if (onlyPosterChanged) {
+          needed.push("EVENTS_POSTERS");
+        } else {
+          needed.push("EVENTS_EDIT");
+        }
+      }
+      const missing = needed.find((p) => !hasEffectivePermission(perms, p));
+      if (missing) {
+        return { ok: false, status: 403, code: "INSUFFICIENT_PERMISSION", message: "مجوز کافی برای تغییر یا انتشار رویداد ندارید." };
+      }
+    }
+
+    // Org Manager isolation check when managedOrganizationId is configured
+    const managedOrg = String(auth.admin.managedOrganizationId || "").trim();
+    if (auth.admin.role === "Org Manager" && managedOrg) {
+      const targetOrg = String(item?.organizationId || item?.ownerId || item?.id || "").trim();
+      if (targetOrg && targetOrg !== managedOrg) {
+        return {
+          ok: false,
+          status: 403,
+          code: "ORG_SCOPE_FORBIDDEN",
+          message: "مدیر تشکل فقط مجاز به ویرایش داده‌های تشکل متبوع خود است.",
+        };
+      }
+    }
+
+    const id = item?.id || `${collection}_${crypto.randomBytes(4).toString("hex")}`;
+    const saved = {
+      ...item,
+      ...(auth.admin.role === "Org Manager" && managedOrg && !item?.organizationId ? { organizationId: managedOrg } : {}),
+      id,
+      updatedBy: auth.admin.username,
+      createdBy: existing?.createdBy || item?.createdBy || auth.admin.username,
+      updatedAt: new Date(this.nowFn()).toISOString(),
+    };
+    const idx = list.findIndex((x) => x.id === id);
+    if (idx >= 0) list[idx] = saved;
+    else list.push(saved);
+    this.state.cmsItems[collection] = list;
+
+    let auditAction = "CMS_UPSERT";
+    if (collection === "events") {
+      if (!existing) auditAction = "CREATE_EVENT";
+      else if (String(saved.status).toUpperCase() === "ARCHIVED") auditAction = "ARCHIVE_EVENT";
+      else if (String(saved.status).toUpperCase() !== String(existing.status).toUpperCase()) auditAction = "PUBLISH_OR_STATUS_EVENT";
+      else if (Number(saved.startEpochMs || 0) !== Number(existing.startEpochMs || 0) || Number(saved.endEpochMs || 0) !== Number(existing.endEpochMs || 0)) auditAction = "CHANGE_EVENT_SCHEDULE";
+      else auditAction = "UPDATE_EVENT";
+    } else if (collection === "event_countdown_timers") {
+      auditAction = "UPDATE_TIMER";
+    } else if (collection === "event_categories") {
+      auditAction = "UPDATE_EVENT_CATEGORIES";
+    }
+
+    this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: auditAction,
+      targetType: collection,
+      targetId: id,
+      summary: `ثبت/ویرایش در ${collection}: ${item?.title || item?.name || id}`,
+    });
+    this._persist();
+    return { ok: true, status: 200, data: saved };
+  }
+
+  deleteCmsItem({ token, collection, id }) {
+    const collectionPermMap = {
+      categories: "PAGES",
+      pages: "PAGES",
+      organizations: "PAGES",
+      floors: "PAGES",
+      positions_config: "PAGES",
+      social_links: "CAMPAIGNS",
+      houses: "VENUES",
+      clubs: "VENUES",
+      chat_rooms: "REQUESTS",
+      media: "MEDIA",
+      events: "EVENTS_DELETE",
+      event_categories: "EVENT_CATEGORIES",
+      workshops: "EVENTS",
+      artists: "ARTISTS",
+      venues: "VENUES",
+      stores: "VENUES",
+      products: "VENUES",
+      campaigns: "CAMPAIGNS",
+      external_links: "CAMPAIGNS",
+      news_posts: "MEDIA",
+      internal_banners: "PAGES",
+      barg_rizan_entries: "MEDIA",
+      notable_members: "PAGES",
+      suggestions: "REQUESTS",
+      event_countdown_timers: "TIMERS",
+      free_thinking_chairs: "CHAIRS",
+    };
+    const perm = collectionPermMap[collection];
+    if (!perm) {
+      return { ok: false, status: 400, code: "INVALID_COLLECTION", message: "مجموعه نامعتبر است." };
+    }
+    const auth = this.requireActiveAdmin(token, { requiredPermission: perm });
+    if (!auth.ok) return auth;
+    if (collection === "event_categories" && auth.admin.role !== "Owner") {
+      return { ok: false, status: 403, code: "OWNER_REQUIRED", message: "فقط مالک سامانه مجاز به حذف دسته‌بندی رویدادها است." };
+    }
+    const list = this.state.cmsItems[collection] || [];
+    const target = list.find((x) => x.id === id);
+    const managedOrg = String(auth.admin.managedOrganizationId || "").trim();
+    if (auth.admin.role === "Org Manager" && managedOrg && target) {
+      const targetOrg = String(target.organizationId || target.ownerId || "").trim();
+      if (targetOrg && targetOrg !== managedOrg) {
+        return { ok: false, status: 403, code: "ORG_SCOPE_FORBIDDEN", message: "حذف خارج از محدوده تشکل مجاز نیست." };
+      }
+    }
+    this.state.cmsItems[collection] = list.filter((x) => x.id !== id);
+    this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: collection === "events" ? "DELETE_EVENT" : "CMS_DELETE",
+      targetType: collection,
+      targetId: id,
+      summary: `حذف از ${collection}: ${id}`,
+    });
+    this._persist();
+    return { ok: true, status: 200, data: { deleted: true, id } };
+  }
+
+  submitChairRegistration({ token, chairId = "", userName = "", phone = "", submissionKind = "ATTENDEE", proposedTopic = "", notes = "" }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (auth.audience !== "user") {
+      return { ok: false, status: 400, code: "USER_REQUIRED", message: "ثبت درخواست کرسی از حساب کاربری انجام می‌شود." };
+    }
+    const validKind = ["ATTENDEE", "SPEAKER", "TOPIC_PROPOSAL"].includes(submissionKind) ? submissionKind : "ATTENDEE";
+    const cleanName = String(userName || auth.user.fullName || "").trim();
+    const cleanPhone = String(phone || auth.user.phone || "").trim();
+    if (cleanName.length < 2 || cleanPhone.length < 5) {
+      return { ok: false, status: 400, code: "INVALID_CONTACT", message: "نام و شماره تماس معتبر وارد کنید." };
+    }
+    if (validKind === "TOPIC_PROPOSAL" && String(proposedTopic || "").trim().length < 3) {
+      return { ok: false, status: 400, code: "TOPIC_REQUIRED", message: "موضوع پیشنهادی را بنویسید." };
+    }
+    this.state.chairRegistrations = this.state.chairRegistrations || [];
+    const item = {
+      id: `chreg_${crypto.randomBytes(6).toString("hex")}`,
+      chairId: String(chairId || "").trim().slice(0, 128),
+      userId: auth.user.userId,
+      userName: cleanName.slice(0, 120),
+      phone: cleanPhone.slice(0, 40),
+      submissionKind: validKind,
+      proposedTopic: String(proposedTopic || "").trim().slice(0, 400),
+      notes: String(notes || "").trim().slice(0, 2000),
+      status: "PENDING",
+      adminNote: "",
+      createdAt: new Date(this.nowFn()).toISOString(),
+    };
+    this.state.chairRegistrations.unshift(item);
+    this._persist();
+    return { ok: true, status: 201, data: item };
+  }
+
+  listChairRegistrations({ token }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const all = this.state.chairRegistrations || [];
+    if (auth.audience === "admin") {
+      const check = this.requireActiveAdmin(token, { requiredPermission: "CHAIRS" });
+      if (!check.ok) {
+        const reqCheck = this.requireActiveAdmin(token, { requiredPermission: "REQUESTS" });
+        if (!reqCheck.ok) return check;
+      }
+      return { ok: true, status: 200, data: { registrations: all } };
+    }
+    return {
+      ok: true,
+      status: 200,
+      data: { registrations: all.filter((r) => r.userId === auth.user.userId) },
+    };
+  }
+
+  updateChairRegistrationStatus({ token, registrationId, status, adminNote = "" }) {
+    const auth = this.requireActiveAdmin(token, { requiredPermission: "CHAIRS" });
+    if (!auth.ok) return auth;
+    if (!["PENDING", "APPROVED", "REJECTED"].includes(status)) {
+      return { ok: false, status: 400, code: "INVALID_STATUS", message: "وضعیت معتبر نیست." };
+    }
+    const target = (this.state.chairRegistrations || []).find((r) => r.id === registrationId);
+    if (!target) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "ثبت‌نام یا پیشنهاد کرسی یافت نشد." };
+    }
+    target.status = status;
+    if (adminNote) target.adminNote = String(adminNote).trim().slice(0, 1000);
+    target.updatedAt = new Date(this.nowFn()).toISOString();
+    this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "CHAIR_REGISTRATION_REVIEW",
+      targetType: "chair_registrations",
+      targetId: registrationId,
+      summary: `تغییر وضعیت درخواست کرسی ${registrationId} به ${status}`,
+    });
+    this._persist();
+    return { ok: true, status: 200, data: target };
+  }
+
+  listUserMemberships({ token }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const items = auth.audience === "admin"
+      ? this.state.orgMemberships
+      : this.state.orgMemberships.filter((m) => m.userId === auth.user.userId);
+    return { ok: true, status: 200, data: { memberships: items } };
+  }
+
+  requestOrgMembership({ token, organizationId, trackKey = "PUBLIC", subUnit = "" }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (auth.audience !== "user") {
+      return { ok: false, status: 400, code: "USER_REQUIRED", message: "ثبت عضویت تشکل از حساب کاربری انجام می‌شود." };
+    }
+    const cleanOrg = String(organizationId || "").trim().slice(0, 128);
+    if (!cleanOrg) {
+      return { ok: false, status: 400, code: "ORG_REQUIRED", message: "تشکل مورد نظر را انتخاب کنید." };
+    }
+    const validTrack = ["PUBLIC", "SPECIALIZED", "ATLAS", "ANGELS"].includes(trackKey) ? trackKey : "PUBLIC";
+    const cleanSubUnit = String(subUnit || "").trim().slice(0, 160);
+    const existing = this.state.orgMemberships.find(
+      (m) => m.userId === auth.user.userId && m.organizationId === cleanOrg && m.trackKey === validTrack && m.subUnit === cleanSubUnit
+    );
+    if (existing) {
+      return { ok: true, status: 200, data: existing };
+    }
+    const item = {
+      id: `mem_${crypto.randomBytes(6).toString("hex")}`,
+      userId: auth.user.userId,
+      organizationId: cleanOrg,
+      trackKey: validTrack,
+      subUnit: cleanSubUnit,
+      status: "PENDING",
+      createdAt: new Date(this.nowFn()).toISOString(),
+    };
+    this.state.orgMemberships.push(item);
+    this._persist();
+    return { ok: true, status: 201, data: item };
+  }
+
+  updateOrgMembershipStatus({ token, membershipId, status }) {
+    const auth = this.requireActiveAdmin(token, { requiredPermission: "REQUESTS" });
+    if (!auth.ok) return auth;
+    if (!["PENDING", "APPROVED", "REJECTED"].includes(status)) {
+      return { ok: false, status: 400, code: "INVALID_STATUS", message: "وضعیت عضویت معتبر نیست." };
+    }
+    const target = this.state.orgMemberships.find((m) => m.id === membershipId);
+    if (!target) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "درخواست عضویت یافت نشد." };
+    }
+    target.status = status;
+    target.updatedAt = new Date(this.nowFn()).toISOString();
+    this._persist();
+    return { ok: true, status: 200, data: target };
+  }
+
+  getServerTime() {
+    const serverNowMs = this.nowFn();
+    return { ok: true, status: 200, data: { serverNowMs, iso: new Date(serverNowMs).toISOString() } };
+  }
+
+  getPortalConfig() {
+    return { ok: true, status: 200, data: this.state.portalConfig || {} };
+  }
+
+  savePortalConfig({ token, key, value }) {
+    const isOwnerOnlyKey = ["mok_events_display_config", "mok_event_categories"].includes(key);
+    const auth = this.requireActiveAdmin(
+      token,
+      isOwnerOnlyKey ? { requiredRoles: ["Owner"] } : { requiredPermission: "PAGES" }
+    );
+    if (!auth.ok) return auth;
+    if (!["oun_ba_man_config", "registration_form_config", "mok_events_display_config", "mok_event_categories", "mok_notable_members", "mok_suggestions_public"].includes(key)) {
+      return { ok: false, status: 400, code: "INVALID_CONFIG_KEY", message: "کلید تنظیمات معتبر نیست." };
+    }
+    this.state.portalConfig[key] = value || {};
+    if (isOwnerOnlyKey) {
+      this._recordAuditLog({
+        actorUsername: auth.admin.username,
+        actorRole: auth.admin.role,
+        action: key === "mok_events_display_config" ? "UPDATE_HOME_EVENT_DISPLAY" : "UPDATE_EVENT_CATEGORIES",
+        targetType: "portal_config",
+        targetId: key,
+        summary: key === "mok_events_display_config" ? "تغییر تنظیمات نمایش رویداد در صفحه اصلی" : "به‌روزرسانی دسته‌بندی رویدادها",
+      });
+    }
+    this._persist();
+    return { ok: true, status: 200, data: { key, value: this.state.portalConfig[key] } };
+  }
+
+  listSupportTickets({ token }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const isAdmin = auth.audience === "admin" && !auth.admin.mustChangePassword;
+    const tickets = isAdmin
+      ? this.state.tickets
+      : this.state.tickets.filter((t) => t.userId === auth.user.userId);
+    const messages = tickets.flatMap((t) => t.messages || []);
+    return { ok: true, status: 200, data: { tickets, messages } };
+  }
+
+  createSupportTicket({ token, subject, category = "GENERAL", priority = "NORMAL", initialMessage }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (auth.audience !== "user") {
+      return { ok: false, status: 400, code: "USER_REQUIRED", message: "ایجاد تیکت توسط کاربر انجام می‌شود." };
+    }
+    const id = `tkt_${crypto.randomBytes(6).toString("hex")}`;
+    const now = new Date(this.nowFn()).toISOString();
+    const firstMsg = {
+      id: `tmsg_${crypto.randomBytes(6).toString("hex")}`,
+      ticketId: id,
+      senderId: auth.user.userId,
+      senderName: auth.user.fullName,
+      isAdmin: false,
+      body: String(initialMessage || "").trim().slice(0, 4000),
+      createdAt: now,
+    };
+    const ticket = {
+      id,
+      userId: auth.user.userId,
+      userName: auth.user.fullName,
+      phone: auth.user.phone,
+      subject: String(subject || "").trim().slice(0, 180),
+      category,
+      status: "OPEN",
+      priority,
+      createdAt: now,
+      updatedAt: now,
+      messages: [firstMsg],
+    };
+    this.state.tickets.unshift(ticket);
+    this._persist();
+    return { ok: true, status: 201, data: { ticket, message: firstMsg } };
+  }
+
+  replySupportTicket({ token, ticketId, body }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const ticket = this.state.tickets.find((t) => t.id === ticketId);
+    if (!ticket) return { ok: false, status: 404, code: "NOT_FOUND", message: "تیکت یافت نشد." };
+    const isAdmin = auth.audience === "admin" && !auth.admin.mustChangePassword;
+    if (!isAdmin && ticket.userId !== auth.user.userId) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "دسترسی مجاز نیست." };
+    }
+    const msg = {
+      id: `tmsg_${crypto.randomBytes(6).toString("hex")}`,
+      ticketId,
+      senderId: isAdmin ? `admin:${auth.admin.username}` : auth.user.userId,
+      senderName: isAdmin ? `پشتیبانی (${auth.admin.username})` : auth.user.fullName,
+      isAdmin,
+      body: String(body || "").trim().slice(0, 4000),
+      createdAt: new Date(this.nowFn()).toISOString(),
+    };
+    ticket.messages = ticket.messages || [];
+    ticket.messages.push(msg);
+    if (isAdmin && ticket.status === "OPEN") ticket.status = "ANSWERED";
+    ticket.updatedAt = msg.createdAt;
+    this._persist();
+    return { ok: true, status: 201, data: msg };
+  }
+
+  updateSupportTicketStatus({ token, ticketId, status }) {
+    const auth = this.requireActiveAdmin(token, { requiredPermission: "REQUESTS" });
+    if (!auth.ok) return auth;
+    const ticket = this.state.tickets.find((t) => t.id === ticketId);
+    if (!ticket) return { ok: false, status: 404, code: "NOT_FOUND", message: "تیکت یافت نشد." };
+    ticket.status = status;
+    ticket.updatedAt = new Date(this.nowFn()).toISOString();
+    this._persist();
+    return { ok: true, status: 200, data: ticket };
+  }
+
+  listNotifications({ token }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const isAdmin = auth.audience === "admin";
+    const actorId = isAdmin ? `admin:${auth.admin.username}` : auth.user.userId;
+    const role = isAdmin ? auth.admin.role : (auth.user.role || "USER");
+    const notifications = (this.state.notifications || []).filter((n) => {
+      if (isAdmin) return true;
+      return (!n.targetUserId || n.targetUserId === actorId) && (!n.targetRole || n.targetRole === role);
+    });
+    return { ok: true, status: 200, data: { notifications } };
+  }
+
+  sendNotification({ token, title, body, category = "ANNOUNCEMENT", routeKey = "HOME", targetUserId = "", targetRole = "" }) {
+    const auth = this.requireActiveAdmin(token, { requiredPermission: "PAGES" });
+    if (!auth.ok) return auth;
+    const notif = {
+      id: `notif_${crypto.randomBytes(6).toString("hex")}`,
+      targetUserId: targetUserId || "",
+      targetRole: targetRole || "",
+      title: String(title || "").trim().slice(0, 160),
+      body: String(body || "").trim().slice(0, 1000),
+      category,
+      routeKey,
+      readBy: [],
+      isRead: false,
+      createdAt: new Date(this.nowFn()).toISOString(),
+    };
+    this.state.notifications.unshift(notif);
+    this._persist();
+    return { ok: true, status: 201, data: notif };
+  }
+
+  markNotificationRead({ token, notificationId }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const actorId = auth.audience === "user" ? auth.user.userId : `admin:${auth.admin.username}`;
+    const n = this.state.notifications.find((x) => x.id === notificationId);
+    if (!n) return { ok: false, status: 404, code: "NOT_FOUND", message: "اعلان یافت نشد." };
+    n.readBy = Array.isArray(n.readBy) ? n.readBy : [];
+    if (!n.readBy.includes(actorId)) n.readBy.push(actorId);
+    if (n.targetUserId) n.isRead = true;
+    this._persist();
+    return { ok: true, status: 200, data: n };
+  }
+
+  getAdminStats({ token }) {
+    const auth = this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    const users = Object.values(this.state.users || {});
+    const rooms = this.state.chatRooms || [];
+    const tickets = this.state.tickets || [];
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        usersCount: users.length,
+        organizationsCount: (this.state.cmsItems.organizations || []).length,
+        productsCount: (this.state.cmsItems.products || []).length,
+        eventsCount: (this.state.cmsItems.events || []).length,
+        workshopsCount: (this.state.cmsItems.workshops || []).length,
+        membershipsCount: this.state.orgMemberships.length,
+        pendingMembershipsCount: this.state.orgMemberships.filter((m) => m.status === "PENDING").length,
+        requestsCount: this.state.requests.length,
+        newRequestsCount: this.state.requests.filter((r) => r.status === "NEW").length,
+        chatRoomsCount: rooms.length,
+        directOrGroupRoomsCount: rooms.filter((r) => r.roomType === "GROUP" || r.roomType === "DIRECT").length,
+        ticketsCount: tickets.length,
+        unansweredTicketsCount: tickets.filter((t) => t.status === "OPEN").length,
+      },
+    };
+  }
+
+  async requestPasswordRecovery({ phone }) {
+    const normalizedPhone = normalizePhone(phone);
+    if (!normalizedPhone) {
+      return { ok: false, status: 400, code: "INVALID_PHONE", message: "شماره موبایل معتبر وارد کنید (مثال: 09123456789)." };
+    }
+    if (!this.recoveryWebhookUrl) {
+      return {
+        ok: false,
+        status: 503,
+        code: "RECOVERY_PROVIDER_NOT_CONFIGURED",
+        message: "سرویس خودکار بازیابی رمز عبور هنوز به درگاه ارسال کد متصل نشده است. برای بازیابی حساب با پشتیبانی BTMO (+989183596901) یا گفتگوی آنلاین تماس بگیرید.",
+      };
+    }
+    const reqItem = {
+      id: `rec_${crypto.randomBytes(6).toString("hex")}`,
+      phone: normalizedPhone,
+      status: "QUEUED",
+      createdAt: new Date(this.nowFn()).toISOString(),
+    };
+    this.state.recoveryRequests.push(reqItem);
+    this._persist();
+    return {
+      ok: true,
+      status: 202,
+      data: {
+        requestId: reqItem.id,
+        status: "QUEUED",
+        message: "درخواست بازیابی رمز عبور ثبت و به درگاه بازیابی ارسال شد.",
+      },
+    };
+  }
+}
+
+export { BetmoAuthService as AdminAuthService, BetmoAuthService as BtmoAuthService };

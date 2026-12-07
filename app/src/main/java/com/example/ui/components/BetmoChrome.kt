@@ -1,0 +1,1596 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Apartment
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.SupportAgent
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.MenuAnchorType
+import androidx.compose.ui.graphics.Color
+import com.example.R
+import com.example.data.model.BreadcrumbEntry
+import com.example.data.model.ContactSettings
+import com.example.data.model.ExternalLink
+import com.example.data.model.InternalBanner
+import com.example.data.model.OrganizationItem
+import com.example.data.model.UserPosition
+import com.example.ui.theme.CinzelFontFamily
+import com.example.ui.theme.CreamBg
+import com.example.ui.theme.DarkBrown
+import com.example.ui.theme.DeepGold
+import com.example.ui.theme.GoldAccent
+import com.example.ui.theme.GoldLight
+import com.example.ui.theme.LuxuryBlack
+import com.example.ui.theme.StageBurgundy
+import com.example.ui.theme.WarmWhite
+import com.example.util.UrlUtils
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BetmoTopBar(
+    title: String,
+    canNavigateBack: Boolean,
+    isEditor: Boolean,
+    onNavigateBack: () -> Unit,
+    onOpenDrawer: () -> Unit,
+    onOpenElevator: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onOpenAdmin: () -> Unit,
+    onShare: (() -> Unit)? = null,
+    showBtmoAccent: Boolean = false,
+    unreadNotificationsCount: Int = 0,
+    onOpenNotifications: (() -> Unit)? = null
+) {
+    Column {
+        TopAppBar(
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = LuxuryBlack,
+                titleContentColor = WarmWhite,
+                navigationIconContentColor = GoldLight,
+                actionIconContentColor = GoldLight
+            ),
+            navigationIcon = {
+                if (canNavigateBack) {
+                    IconButton(
+                        onClick = onNavigateBack,
+                        modifier = Modifier.testTag("top_bar_back")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "بازگشت"
+                        )
+                    }
+                } else {
+                    IconButton(
+                        onClick = onOpenDrawer,
+                        modifier = Modifier.testTag("top_bar_menu")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Menu,
+                            contentDescription = "منوی اصلی"
+                        )
+                    }
+                }
+            },
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.2.dp, MetallicGoldBrush),
+                        color = LuxuryBlack,
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.mok_logo),
+                            contentDescription = "نشان رسمی MOK",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(2.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = WarmWhite
+                        )
+                        Text(
+                            text = if (showBtmoAccent) "مرکز تخصصی MOK" else "MOK | موسیقی کرمانشاه",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = GoldLight,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            },
+            actions = {
+                TextButton(
+                    onClick = onOpenElevator,
+                    modifier = Modifier.testTag("top_bar_elevator")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Apartment,
+                        contentDescription = "راهنمای طبقات",
+                        tint = GoldLight,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = "راهنمای طبقات",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = GoldLight,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                if (onShare != null) {
+                    IconButton(
+                        onClick = onShare,
+                        modifier = Modifier.testTag("top_bar_share")
+                    ) {
+                        Icon(Icons.Default.Share, contentDescription = "اشتراک‌گذاری")
+                    }
+                }
+                if (onOpenNotifications != null) {
+                    IconButton(
+                        onClick = onOpenNotifications,
+                        modifier = Modifier.testTag("top_bar_notifications")
+                    ) {
+                        BadgedBox(
+                            badge = {
+                                if (unreadNotificationsCount > 0) {
+                                    Badge(containerColor = GoldAccent, contentColor = LuxuryBlack) {
+                                        Text(unreadNotificationsCount.coerceAtMost(99).toString())
+                                    }
+                                }
+                            }
+                        ) {
+                            Icon(Icons.Default.Notifications, contentDescription = "اعلان‌ها")
+                        }
+                    }
+                }
+                IconButton(
+                    onClick = onOpenSearch,
+                    modifier = Modifier.testTag("top_bar_search")
+                ) {
+                    Icon(Icons.Default.Search, contentDescription = "جستجو")
+                }
+                IconButton(
+                    onClick = onOpenAdmin,
+                    modifier = Modifier.testTag("top_bar_admin")
+                ) {
+                    Icon(
+                        Icons.Default.AdminPanelSettings,
+                        contentDescription = "پنل مدیریت",
+                        tint = if (isEditor) GoldAccent else GoldLight
+                    )
+                }
+            }
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.5.dp)
+                .background(MetallicGoldBrush)
+        )
+    }
+}
+
+@Composable
+fun BtmoBreadcrumbBar(
+    breadcrumbs: List<BreadcrumbEntry>,
+    onNavigateBreadcrumb: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (breadcrumbs.isEmpty()) return
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("breadcrumb_bar"),
+        color = CreamBg,
+        border = BorderStroke(0.5.dp, GoldAccent.copy(alpha = 0.25f))
+    ) {
+        Row(
+            modifier = Modifier
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 14.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = "مسیر:",
+                style = MaterialTheme.typography.labelSmall,
+                color = DeepGold,
+                fontWeight = FontWeight.Bold
+            )
+            breadcrumbs.forEachIndexed { idx, entry ->
+                val isLast = idx == breadcrumbs.lastIndex
+                Text(
+                    text = entry.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (isLast) FontWeight.Bold else FontWeight.Medium,
+                    color = if (isLast) DarkBrown else DeepGold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(enabled = !isLast) { onNavigateBreadcrumb(entry.routeKey) }
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                )
+                if (!isLast) {
+                    Icon(
+                        imageVector = Icons.Default.ChevronLeft,
+                        contentDescription = null,
+                        tint = DeepGold.copy(alpha = 0.7f),
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PersistentSupportFab(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.2.dp, MetallicGoldBrush),
+        shadowElevation = 8.dp,
+        color = LuxuryBlack
+    ) {
+        ExtendedFloatingActionButton(
+            onClick = onClick,
+            containerColor = LuxuryBlack,
+            contentColor = GoldLight,
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.testTag("persistent_support_fab"),
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.SupportAgent,
+                    contentDescription = "پشتیبانی و راهنمایی",
+                    tint = GoldAccent
+                )
+            },
+            text = {
+                Text(
+                    text = "پشتیبانی و راهنمایی",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        )
+    }
+}
+
+@Composable
+fun SupportHelpDialog(
+    contactSettings: ContactSettings,
+    onDismiss: () -> Unit,
+    onOpenContactPage: () -> Unit,
+    onOpenCrispChat: (() -> Unit)? = null,
+    onOpenSupportTickets: (() -> Unit)? = null
+) {
+    val context = LocalContext.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = WarmWhite,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Default.SupportAgent, contentDescription = null, tint = DeepGold)
+                Text(
+                    text = "پشتیبانی و راهنمایی MOK",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = DarkBrown,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = if (onOpenCrispChat != null) {
+                        "ابتدا از راهنمای پاسخگویی، گفتگوی آنلاین یا تیکت استفاده کنید؛ در صورت نیاز تماس مستقیم هم در پایان همین بخش در دسترس است."
+                    } else {
+                        "برای دریافت راهنمایی و پشتیبانی می‌توانید از بخش تیکت پشتیبانی یا تماس مستقیم زیر استفاده کنید."
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                    color = DeepGold,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = contactSettings.supportText.ifBlank {
+                        "هرجا سؤال یا مشکلی داشتید، با ما تماس بگیرید."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = DarkBrown
+                )
+                if (onOpenCrispChat != null) {
+                    LuxuryGoldButton(
+                        onClick = {
+                            onDismiss()
+                            onOpenCrispChat()
+                        },
+                        darkStyle = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("support_dialog_crisp_btn")
+                    ) {
+                        Icon(Icons.Default.Forum, contentDescription = null, tint = GoldAccent)
+                        Spacer(Modifier.width(8.dp))
+                        Text("گفتگوی آنلاین پشتیبانی (Crisp)", fontWeight = FontWeight.Bold)
+                    }
+                }
+                if (onOpenSupportTickets != null) {
+                    OutlinedButton(
+                        onClick = {
+                            onDismiss()
+                            onOpenSupportTickets()
+                        },
+                        border = BorderStroke(1.2.dp, DeepGold),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("support_dialog_tickets_btn")
+                    ) {
+                        Text("ارسال و پیگیری تیکت پشتیبانی", color = DarkBrown, fontWeight = FontWeight.Bold)
+                    }
+                }
+                HorizontalDivider(color = GoldAccent.copy(alpha = 0.25f))
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = LuxuryBlack,
+                    border = BorderStroke(1.dp, MetallicGoldBrush),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "شماره تماس مستقیم پشتیبانی تشکل‌های موسیقی کرمانشاه",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = GoldLight
+                        )
+                        Button(
+                            onClick = { UrlUtils.dialPhone(context, contactSettings.primaryPhone) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("support_dialog_call_btn"),
+                            colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = LuxuryBlack)
+                        ) {
+                            Icon(Icons.Default.Call, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Text(contactSettings.primaryPhone, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onDismiss()
+                    onOpenContactPage()
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite),
+                modifier = Modifier.testTag("support_dialog_contact_page_btn")
+            ) {
+                Text("صفحه ارتباط با ما و پیام")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("بستن", color = DeepGold)
+            }
+        }
+    )
+}
+
+@Composable
+fun CrispChatDialog(
+    websiteId: String?,
+    contactSettings: ContactSettings,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    if (websiteId.isNullOrBlank()) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            containerColor = WarmWhite,
+            title = {
+                Text(
+                    text = "گفتگوی آنلاین پشتیبانی (Crisp)",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = DarkBrown,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.testTag("crisp_unconfigured_notice")
+                ) {
+                    Text(
+                        text = "شناسه Crisp Website ID هنوز در تنظیمات برنامه (CRISP_WEBSITE_ID در Secrets) ثبت نشده است.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = DarkBrown
+                    )
+                    Text(
+                        text = "تا زمان فعال‌سازی چت آنلاین، می‌توانید از تماس مستقیم با پشتیبانی استفاده کنید.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DeepGold
+                    )
+                    Button(
+                        onClick = { UrlUtils.dialPhone(context, contactSettings.primaryPhone) },
+                        colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = LuxuryBlack),
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                    ) {
+                        Icon(Icons.Default.Call, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("تماس مستقیم: ${contactSettings.primaryPhone}", fontWeight = FontWeight.Bold)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = onDismiss) {
+                    Text("بستن", color = DarkBrown)
+                }
+            }
+        )
+        return
+    }
+
+    val crispUrl = "https://go.crisp.chat/chat/embed/?website_id=$websiteId"
+    var isLoading by remember { mutableStateOf(true) }
+    var hasError by remember { mutableStateOf(false) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 700.dp)
+                .height(600.dp)
+                .padding(16.dp)
+                .testTag("crisp_webview_dialog"),
+            shape = RoundedCornerShape(22.dp),
+            color = WarmWhite,
+            border = BorderStroke(1.2.dp, MetallicGoldBrush)
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(LuxuryBlack)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Default.Forum, contentDescription = null, tint = GoldLight)
+                        Text(
+                            text = "پشتیبانی آنلاین MOK",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = WarmWhite,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = { UrlUtils.openExternalBrowser(context, crispUrl) }) {
+                            Text("مرورگر", color = GoldLight)
+                        }
+                        TextButton(onClick = onDismiss) {
+                            Text("بستن", color = WarmWhite)
+                        }
+                    }
+                }
+
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    if (hasError) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
+                        ) {
+                            Text(
+                                text = "امکان بارگذاری پنجره گفتگوی آنلاین وجود ندارد.",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = DarkBrown,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Button(
+                                onClick = { UrlUtils.openExternalBrowser(context, crispUrl) },
+                                colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
+                                modifier = Modifier.fillMaxWidth().height(48.dp)
+                            ) {
+                                Text("باز کردن گفتگو در مرورگر")
+                            }
+                            OutlinedButton(
+                                onClick = { UrlUtils.dialPhone(context, contactSettings.primaryPhone) },
+                                modifier = Modifier.fillMaxWidth().height(48.dp)
+                            ) {
+                                Text("تماس مستقیم با پشتیبانی")
+                            }
+                        }
+                    } else {
+                        SafeWebView(
+                            url = crispUrl,
+                            onPageStarted = { isLoading = true },
+                            onPageFinished = { isLoading = false },
+                            onPageError = {
+                                isLoading = false
+                                hasError = true
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        if (isLoading) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(WarmWhite.copy(alpha = 0.72f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(color = DeepGold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun GuestAuthPromptDialog(
+    onDismiss: () -> Unit,
+    onGoRegister: () -> Unit,
+    onGoLogin: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = WarmWhite,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Default.Lock, contentDescription = null, tint = DeepGold)
+                Text(
+                    text = "نیاز به حساب کاربری",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = DarkBrown,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.testTag("guest_auth_prompt_dialog")
+            ) {
+                Text(
+                    text = "برای استفاده از این امکان، لطفاً حساب کاربری خود را ایجاد کنید.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = DarkBrown,
+                    fontWeight = FontWeight.SemiBold
+                )
+                LuxuryGoldButton(
+                    onClick = {
+                        onDismiss()
+                        onGoRegister()
+                    },
+                    darkStyle = true,
+                    modifier = Modifier.fillMaxWidth().testTag("guest_prompt_register_btn")
+                ) {
+                    Text("ثبت‌نام و عضویت", fontWeight = FontWeight.Bold)
+                }
+                LuxuryGoldButton(
+                    onClick = {
+                        onDismiss()
+                        onGoLogin()
+                    },
+                    darkStyle = false,
+                    modifier = Modifier.fillMaxWidth().testTag("guest_prompt_login_btn")
+                ) {
+                    Text("ورود کاربران", fontWeight = FontWeight.Bold)
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("guest_prompt_cancel_btn")
+            ) {
+                Text("انصراف", color = DeepGold)
+            }
+        }
+    )
+}
+
+@Composable
+fun PublicSpecializedRedirectDialog(
+    onDismiss: () -> Unit,
+    onGoPerformances: () -> Unit,
+    onGoEvents: () -> Unit,
+    onGoBargRizan: () -> Unit,
+    onGoContact: () -> Unit,
+    onChangePosition: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = WarmWhite,
+        title = {
+            Text(
+                text = "پیشنهاد مسیر مناسب‌تر",
+                style = MaterialTheme.typography.titleLarge,
+                color = DarkBrown,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.testTag("public_redirect_dialog")
+            ) {
+                Text(
+                    text = "به نظر می‌رسد بخش اجراها و رویدادها برای آشنایی شما با فعالیت‌های موسیقی مناسب‌تر باشد.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = DarkBrown
+                )
+                LuxuryGoldButton(
+                    onClick = { onDismiss(); onGoPerformances() },
+                    darkStyle = true,
+                    modifier = Modifier.fillMaxWidth().testTag("redirect_performances_btn")
+                ) {
+                    Text("مشاهده اجراها", fontWeight = FontWeight.Bold)
+                }
+                LuxuryGoldButton(
+                    onClick = { onDismiss(); onGoEvents() },
+                    darkStyle = false,
+                    modifier = Modifier.fillMaxWidth().testTag("redirect_events_btn")
+                ) {
+                    Text("رویدادها", fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(
+                    onClick = { onDismiss(); onGoBargRizan() },
+                    border = BorderStroke(1.dp, DeepGold),
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("redirect_barg_rizan_btn")
+                ) {
+                    Text("برگریزان", color = DarkBrown, fontWeight = FontWeight.SemiBold)
+                }
+                OutlinedButton(
+                    onClick = { onDismiss(); onGoContact() },
+                    border = BorderStroke(1.dp, DeepGold),
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("redirect_contact_btn")
+                ) {
+                    Text("راه‌های ارتباطی", color = DarkBrown, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onDismiss(); onChangePosition() }) {
+                Text("تغییر جایگاه به تخصصی", color = DeepGold, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("بستن", color = DarkBrown)
+            }
+        }
+    )
+}
+
+@Composable
+fun BetmoContactFooter(
+    contactSettings: ContactSettings,
+    onOpenContactPage: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = LuxuryBlack,
+        border = BorderStroke(1.2.dp, MetallicGoldBrush),
+        shadowElevation = 6.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(DarkBrown, LuxuryBlack)
+                    )
+                )
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.2.dp, GoldAccent),
+                    color = LuxuryBlack
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.mok_logo),
+                        contentDescription = "MOK",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .padding(2.dp)
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = contactSettings.academyName.ifBlank { "MOK | تشکل‌های موسیقی کرمانشاه" },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = GoldLight,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = if (contactSettings.teacherName.isNotBlank()) {
+                            "مسئول هماهنگی: ${contactSettings.teacherName}"
+                        } else {
+                            "پشتیبانی و ارتباط مستقیم با پلتفرم MOK"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = WarmWhite.copy(alpha = 0.85f)
+                    )
+                }
+            }
+
+            Text(
+                text = contactSettings.supportText.ifBlank {
+                    stringResource(R.string.btmo_default_support_text)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = WarmWhite.copy(alpha = 0.92f)
+            )
+
+            HorizontalDivider(color = GoldAccent.copy(alpha = 0.25f))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Button(
+                    onClick = { UrlUtils.dialPhone(context, contactSettings.primaryPhone) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("footer_direct_call_button"),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = GoldAccent,
+                        contentColor = LuxuryBlack
+                    )
+                ) {
+                    Icon(Icons.Default.Call, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Text(
+                            text = contactSettings.primaryPhone,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = onOpenContactPage,
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("footer_contact_page_button"),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.2.dp, GoldLight),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = GoldLight)
+                ) {
+                    Text("ارتباط با ما", fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun BetmoEmptyStateCard(
+    title: String,
+    subtitle: String,
+    isEditor: Boolean,
+    onOpenAdmin: () -> Unit,
+    onContactSupport: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BetmoLuxuryGlassCard(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(GoldLight.copy(alpha = 0.28f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.MusicNote,
+                    contentDescription = null,
+                    tint = DeepGold,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = DarkBrown,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (isEditor) {
+                LuxuryGoldButton(onClick = onOpenAdmin, darkStyle = true) {
+                    Text("افزودن از پنل مدیریت")
+                }
+            } else {
+                TextButton(
+                    onClick = onContactSupport,
+                    modifier = Modifier.height(48.dp)
+                ) {
+                    Text("ارتباط و راهنمایی از پشتیبانی", color = DeepGold, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun BetmoLinkActionCard(
+    link: ExternalLink,
+    onOpenLink: (ExternalLink) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BetmoLuxuryGlassCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("external_link_card_${link.id}"),
+        shape = RoundedCornerShape(16.dp),
+        onClick = { onOpenLink(link) }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(GoldLight.copy(alpha = 0.30f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Language,
+                    contentDescription = null,
+                    tint = DeepGold
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = link.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = DarkBrown,
+                    fontWeight = FontWeight.Bold
+                )
+                if (link.description.isNotBlank()) {
+                    Text(
+                        text = link.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                contentDescription = "باز کردن لینک",
+                tint = DeepGold
+            )
+        }
+    }
+}
+
+@Composable
+fun RequestSubmissionDialog(
+    title: String,
+    requestType: String,
+    targetTitle: String,
+    defaultName: String,
+    onDismiss: () -> Unit,
+    onSubmit: (userName: String, phone: String, requestType: String, targetTitle: String, description: String) -> Unit
+) {
+    var name by remember { mutableStateOf(defaultName) }
+    var phone by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var validationError by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = WarmWhite,
+        title = {
+            Text(text = title, style = MaterialTheme.typography.titleLarge, color = DarkBrown, fontWeight = FontWeight.Bold)
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "بخش مرتبط: $targetTitle",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = DeepGold,
+                    fontWeight = FontWeight.SemiBold
+                )
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it; validationError = null },
+                    label = { Text("نام و نام خانوادگی") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("request_dialog_name")
+                )
+                OutlinedTextField(
+                    value = phone,
+                    onValueChange = { phone = it; validationError = null },
+                    label = { Text("شماره تماس") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("request_dialog_phone")
+                )
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it; validationError = null },
+                    label = { Text("توضیحات / پیام") },
+                    minLines = 3,
+                    maxLines = 5,
+                    modifier = Modifier.fillMaxWidth().testTag("request_dialog_description")
+                )
+                if (validationError != null) {
+                    Text(
+                        text = validationError!!,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    when {
+                        name.trim().isEmpty() -> validationError = "لطفاً نام خود را وارد کنید."
+                        phone.trim().length < 3 -> validationError = "شماره تماس معتبر وارد کنید."
+                        description.trim().isEmpty() -> validationError = "متن پیام یا درخواست را بنویسید."
+                        else -> {
+                            onSubmit(name, phone, requestType, targetTitle, description)
+                            onDismiss()
+                        }
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite),
+                modifier = Modifier.testTag("submit_request_confirm")
+            ) {
+                Text("ثبت درخواست")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("انصراف", color = DeepGold)
+            }
+        }
+    )
+}
+
+@Composable
+fun InternalBannerStrip(
+    banners: List<InternalBanner>,
+    placement: String,
+    onOpenBannerRoute: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val visibleBanners = remember(banners, placement) {
+        banners.filter {
+            it.active && (it.placement.equals("ALL", ignoreCase = true) ||
+                it.placement.equals(placement, ignoreCase = true))
+        }.sortedBy { it.sortOrder }
+    }
+    if (visibleBanners.isEmpty()) return
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("internal_banner_strip_$placement"),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        visibleBanners.forEach { banner ->
+            val accent = Color(banner.accentColorHex)
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = LuxuryBlack,
+                border = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.72f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenBannerRoute(banner.targetRouteKey) }
+                    .testTag("internal_banner_${banner.id}")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(accent.copy(alpha = 0.35f), LuxuryBlack)
+                            )
+                        )
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = accent.copy(alpha = 0.85f),
+                        border = BorderStroke(1.dp, GoldLight.copy(alpha = 0.55f)),
+                        modifier = Modifier.size(44.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.Campaign,
+                                contentDescription = null,
+                                tint = GoldLight
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = banner.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = GoldLight,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (banner.subtitle.isNotBlank()) {
+                            Text(
+                                text = banner.subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = WarmWhite.copy(alpha = 0.86f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = GoldAccent,
+                        modifier = Modifier.padding(start = 2.dp)
+                    ) {
+                        Text(
+                            text = banner.ctaLabel.ifBlank { "مشاهده" },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = LuxuryBlack,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PositionApplicationDialog(
+    position: UserPosition,
+    targetTitle: String,
+    organizations: List<OrganizationItem>,
+    defaultName: String,
+    defaultPhone: String = "",
+    onDismiss: () -> Unit,
+    onSubmit: (userName: String, phone: String, requestType: String, targetTitle: String, description: String) -> Unit
+) {
+    val nameParts = remember(defaultName) {
+        val parts = defaultName.trim().split(" ").filter { it.isNotBlank() }
+        (parts.firstOrNull() ?: "") to parts.drop(1).joinToString(" ")
+    }
+    var firstName by remember { mutableStateOf(nameParts.first) }
+    var lastName by remember { mutableStateOf(nameParts.second) }
+    var age by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf(defaultPhone) }
+    var selectedOrgTitle by remember(organizations) {
+        mutableStateOf(organizations.firstOrNull { it.active }?.name ?: "انجمن موسیقی")
+    }
+    var orgDropdownExpanded by remember { mutableStateOf(false) }
+
+    // SPECIALIZED (Students)
+    var eduLevel by remember { mutableStateOf("متوسطه اول") }
+    var gradeLevel by remember { mutableStateOf("") }
+    var schoolName by remember { mutableStateOf("") }
+    var schoolType by remember { mutableStateOf("دولتی / عادی") }
+    var studyCity by remember { mutableStateOf("کرمانشاه") }
+
+    // ATLAS (Outside BTMO)
+    var primaryInstrument by remember { mutableStateOf("") }
+    var otherInstruments by remember { mutableStateOf("") }
+    var trainingDuration by remember { mutableStateOf("") }
+    var trainingPlace by remember { mutableStateOf("") }
+    var teacherOrCenter by remember { mutableStateOf("") }
+    var destinationGroup by remember { mutableStateOf("اطلس هنرمندان MOK") }
+
+    // ANGELS
+    var musicHistory by remember { mutableStateOf("") }
+    var angelsReviewInfo by remember { mutableStateOf("") }
+    var colorPreferenceNote by remember { mutableStateOf("") }
+
+    var validationError by remember { mutableStateOf<String?>(null) }
+
+    val requestType = when (position) {
+        UserPosition.SPECIALIZED -> "POSITION_SPECIALIZED"
+        UserPosition.ATLAS -> "POSITION_ATLAS"
+        UserPosition.ANGELS -> "ANGELS"
+        UserPosition.PUBLIC -> "POSITION_PUBLIC"
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.94f)
+                .widthIn(max = 560.dp)
+                .testTag("position_application_dialog_${position.key}"),
+            shape = RoundedCornerShape(24.dp),
+            color = WarmWhite,
+            border = BorderStroke(1.5.dp, GoldAccent)
+        ) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "فرم درخواست عضویت: ${position.titleFa}",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = DarkBrown,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "ثبت فرم به‌معنای ارسال درخواست جهت بررسی است و تأیید نهایی توسط مدیریت انجام می‌شود.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = StageBurgundy
+                        )
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Default.Close, contentDescription = "بستن", tint = DarkBrown)
+                    }
+                }
+
+                HorizontalDivider(color = GoldAccent.copy(alpha = 0.35f))
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = firstName,
+                        onValueChange = { firstName = it; validationError = null },
+                        label = { Text("نام") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f).testTag("pos_form_first_name")
+                    )
+                    OutlinedTextField(
+                        value = lastName,
+                        onValueChange = { lastName = it; validationError = null },
+                        label = { Text("نام خانوادگی") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f).testTag("pos_form_last_name")
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = age,
+                        onValueChange = { age = it; validationError = null },
+                        label = { Text("سن") },
+                        singleLine = true,
+                        modifier = Modifier.weight(0.7f).testTag("pos_form_age")
+                    )
+                    OutlinedTextField(
+                        value = phone,
+                        onValueChange = { phone = it; validationError = null },
+                        label = { Text("شماره تماس") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1.3f).testTag("pos_form_phone")
+                    )
+                }
+
+                ExposedDropdownMenuBox(
+                    expanded = orgDropdownExpanded,
+                    onExpandedChange = { orgDropdownExpanded = !orgDropdownExpanded },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    OutlinedTextField(
+                        value = selectedOrgTitle,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("تشکل / سازمان وابسته") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = orgDropdownExpanded) },
+                        modifier = Modifier
+                            .menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = true)
+                            .fillMaxWidth()
+                    )
+                    ExposedDropdownMenu(
+                        expanded = orgDropdownExpanded,
+                        onDismissRequest = { orgDropdownExpanded = false }
+                    ) {
+                        organizations.filter { it.active }.forEach { org ->
+                            DropdownMenuItem(
+                                text = { Text(org.name) },
+                                onClick = {
+                                    selectedOrgTitle = org.name
+                                    orgDropdownExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+
+                when (position) {
+                    UserPosition.SPECIALIZED -> {
+                        Text(
+                            text = "مشخصات دانش‌آموزی (ویژه جامعه اختصاصی)",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = DeepGold,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("دبستان", "متوسطه اول", "متوسطه دوم").forEach { lvl ->
+                                val selected = eduLevel == lvl
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (selected) DarkBrown else CreamBg,
+                                    border = BorderStroke(1.dp, if (selected) GoldAccent else DeepGold.copy(alpha = 0.4f)),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { eduLevel = lvl }
+                                ) {
+                                    Text(
+                                        text = lvl,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (selected) GoldLight else DarkBrown,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = gradeLevel,
+                                onValueChange = { gradeLevel = it; validationError = null },
+                                label = { Text("پایه تحصیلی") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f).testTag("pos_spec_grade")
+                            )
+                            OutlinedTextField(
+                                value = studyCity,
+                                onValueChange = { studyCity = it; validationError = null },
+                                label = { Text("شهر محل تحصیل") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f).testTag("pos_spec_city")
+                            )
+                        }
+                        OutlinedTextField(
+                            value = schoolName,
+                            onValueChange = { schoolName = it; validationError = null },
+                            label = { Text("نام مدرسه") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("pos_spec_school")
+                        )
+                        OutlinedTextField(
+                            value = schoolType,
+                            onValueChange = { schoolType = it },
+                            label = { Text("نوع مدرسه / دوره") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    UserPosition.ATLAS -> {
+                        Text(
+                            text = "مشخصات آموزشی خارج از بتمو (اطلس هنرمندان)",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = DeepGold,
+                            fontWeight = FontWeight.Bold
+                        )
+                        OutlinedTextField(
+                            value = primaryInstrument,
+                            onValueChange = { primaryInstrument = it; validationError = null },
+                            label = { Text("ساز تخصصی") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("pos_atlas_instrument")
+                        )
+                        OutlinedTextField(
+                            value = otherInstruments,
+                            onValueChange = { otherInstruments = it },
+                            label = { Text("سازهای دیگر (اختیاری)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = trainingDuration,
+                                onValueChange = { trainingDuration = it; validationError = null },
+                                label = { Text("مدت زمان آموزش") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f).testTag("pos_atlas_duration")
+                            )
+                            OutlinedTextField(
+                                value = trainingPlace,
+                                onValueChange = { trainingPlace = it; validationError = null },
+                                label = { Text("محل آموزش") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f).testTag("pos_atlas_place")
+                            )
+                        }
+                        OutlinedTextField(
+                            value = teacherOrCenter,
+                            onValueChange = { teacherOrCenter = it },
+                            label = { Text("نام استاد یا مرکز آموزشی (اختیاری)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = destinationGroup,
+                            onValueChange = { destinationGroup = it },
+                            label = { Text("تشکل یا مجموعه مقصد") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    UserPosition.ANGELS -> {
+                        Text(
+                            text = "پرونده تأیید و دسته‌بندی رنگی انجلسها (Angels)",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = DeepGold,
+                            fontWeight = FontWeight.Bold
+                        )
+                        OutlinedTextField(
+                            value = primaryInstrument,
+                            onValueChange = { primaryInstrument = it; validationError = null },
+                            label = { Text("ساز تخصصی") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("pos_angels_instrument")
+                        )
+                        OutlinedTextField(
+                            value = musicHistory,
+                            onValueChange = { musicHistory = it; validationError = null },
+                            label = { Text("سابقه موسیقی و سوابق اجرایی در بتمو / تشکل‌ها") },
+                            minLines = 2,
+                            modifier = Modifier.fillMaxWidth().testTag("pos_angels_history")
+                        )
+                        OutlinedTextField(
+                            value = angelsReviewInfo,
+                            onValueChange = { angelsReviewInfo = it },
+                            label = { Text("اطلاعات بررسی و تأیید انجلس") },
+                            minLines = 2,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = colorPreferenceNote,
+                            onValueChange = { colorPreferenceNote = it },
+                            label = { Text("اطلاعات تعیین دسته رنگی (طلایی، قرمز، آبی، سبز، تیره)") },
+                            minLines = 2,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    UserPosition.PUBLIC -> {
+                        OutlinedTextField(
+                            value = primaryInstrument,
+                            onValueChange = { primaryInstrument = it },
+                            label = { Text("علاقه‌مندی یا ساز (اختیاری)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+
+                if (validationError != null) {
+                    Text(
+                        text = validationError!!,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TextButton(onClick = onDismiss, modifier = Modifier.weight(0.8f)) {
+                        Text("انصراف", color = DeepGold)
+                    }
+                    Button(
+                        onClick = {
+                            val fullName = "${firstName.trim()} ${lastName.trim()}".trim()
+                            when {
+                                firstName.trim().isEmpty() || lastName.trim().isEmpty() ->
+                                    validationError = "نام و نام خانوادگی را کامل وارد کنید."
+                                age.trim().isEmpty() ->
+                                    validationError = "سن خود را وارد کنید."
+                                phone.trim().length < 5 ->
+                                    validationError = "شماره تماس معتبر وارد کنید."
+                                position == UserPosition.SPECIALIZED && (gradeLevel.isBlank() || schoolName.isBlank()) ->
+                                    validationError = "پایه تحصیلی و نام مدرسه را وارد کنید."
+                                position == UserPosition.ATLAS && (primaryInstrument.isBlank() || trainingDuration.isBlank() || trainingPlace.isBlank()) ->
+                                    validationError = "ساز تخصصی، مدت آموزش و محل آموزش را وارد کنید."
+                                position == UserPosition.ANGELS && (primaryInstrument.isBlank() || musicHistory.isBlank()) ->
+                                    validationError = "ساز و سابقه موسیقی خود را وارد کنید."
+                                else -> {
+                                    val summary = buildString {
+                                        appendLine("نوع عضویت درخواستی: ${position.titleFa}")
+                                        appendLine("نام و نام خانوادگی: $fullName | سن: ${age.trim()}")
+                                        appendLine("تشکل / سازمان وابسته: $selectedOrgTitle")
+                                        when (position) {
+                                            UserPosition.SPECIALIZED -> {
+                                                appendLine("مقطع: $eduLevel | پایه: ${gradeLevel.trim()} | شهر: ${studyCity.trim()}")
+                                                append("مدرسه: ${schoolName.trim()} (${schoolType.trim()})")
+                                            }
+                                            UserPosition.ATLAS -> {
+                                                appendLine("ساز تخصصی: ${primaryInstrument.trim()} | سازهای دیگر: ${otherInstruments.ifBlank { "-" }}")
+                                                appendLine("مدت آموزش: ${trainingDuration.trim()} | محل آموزش: ${trainingPlace.trim()}")
+                                                append("استاد/مرکز: ${teacherOrCenter.ifBlank { "-" }} | مقصد: ${destinationGroup.trim()}")
+                                            }
+                                            UserPosition.ANGELS -> {
+                                                appendLine("ساز: ${primaryInstrument.trim()} | سابقه: ${musicHistory.trim()}")
+                                                appendLine("اطلاعات بررسی و تأیید انجلس: ${angelsReviewInfo.ifBlank { "آماده ارزیابی" }}")
+                                                append("تعیین دسته رنگی: ${colorPreferenceNote.ifBlank { "در انتظار تعیین توسط مدیریت" }}")
+                                            }
+                                            UserPosition.PUBLIC -> append("علاقه‌مندی: ${primaryInstrument.ifBlank { "جامعه عمومی" }}")
+                                        }
+                                    }
+                                    onSubmit(fullName, phone.trim(), requestType, targetTitle, summary)
+                                    onDismiss()
+                                }
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .weight(1.4f)
+                            .height(48.dp)
+                            .testTag("submit_position_application_btn")
+                    ) {
+                        Text("ارسال درخواست برای بررسی", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,4525 @@
+package com.example.ui.navigation
+
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Login
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.AccessibilityNew
+import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Apartment
+import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContactPhone
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Healing
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.Hub
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Newspaper
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Stadium
+import androidx.compose.material.icons.filled.Stars
+import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.SupportAgent
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationDrawerItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.example.R
+import com.example.data.model.AccessCheckResult
+import com.example.data.model.Artist
+import com.example.data.model.AuthAudience
+import com.example.data.model.BargRizanEmoji
+import com.example.data.model.Campaign
+import com.example.data.model.CategoryNode
+import com.example.data.model.CountdownScope
+import com.example.data.model.ExternalLink
+import com.example.data.model.InstrumentHouse
+import com.example.data.model.MediaItem
+import com.example.data.model.MusicEvent
+import com.example.data.model.OrganizationItem
+import com.example.data.model.PortalAuthSession
+import com.example.data.model.PositionConfig
+import com.example.data.model.ProductItem
+import com.example.data.model.RegistrationFormConfig
+import com.example.data.model.SeedData
+import com.example.data.model.Store
+import com.example.data.model.UserPosition
+import com.example.data.model.UserRole
+import com.example.data.model.Venue
+import com.example.data.model.Workshop
+import com.example.data.repository.BetmoRepository
+import com.example.data.repository.PreferencesRepository
+import com.example.data.supabase.SupabaseConfig
+import com.example.ui.components.BetmoTopBar
+import com.example.ui.components.BtmoBreadcrumbBar
+import com.example.ui.components.CrispChatDialog
+import com.example.ui.components.GuestAuthPromptDialog
+import com.example.ui.components.InAppBrowserDialog
+import com.example.ui.components.MetallicGoldBrush
+import com.example.ui.components.MusicalRhythmDivider
+import com.example.ui.components.PersistentSupportFab
+import com.example.ui.components.PublicSpecializedRedirectDialog
+import com.example.ui.components.SupportHelpDialog
+import com.example.ui.screens.AboutBtmoScreen
+import com.example.ui.screens.AdminDashboardScreen
+import com.example.ui.screens.AmbassadorPortalScreen
+import com.example.ui.screens.AngelsSkillCenterScreen
+import com.example.ui.screens.ArcCoreSectionDetailScreen
+import com.example.ui.screens.ArcMusicScreen
+import com.example.ui.screens.ArcSubsectionDetailScreen
+import com.example.ui.screens.ArtistDetailScreen
+import com.example.ui.screens.AtlasPortalScreen
+import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.AzadKanoonScreen
+import com.example.ui.screens.BandExplorerScreen
+import com.example.ui.screens.BandPathDetailScreen
+import com.example.ui.screens.BargRizanScreen
+import com.example.ui.screens.BtmoChatHubScreen
+import com.example.ui.screens.BtmoSubPageDetailScreen
+import com.example.ui.screens.CampaignDetailScreen
+import com.example.ui.screens.CampaignsScreen
+import com.example.ui.screens.CivicSectorScreen
+import com.example.ui.screens.ClubsScreen
+import com.example.ui.screens.ColorfulAssociationsPortalScreen
+import com.example.ui.screens.CommunityGroupDetailScreen
+import com.example.ui.screens.CommunityOnboardingScreen
+import com.example.ui.screens.CommunityScreen
+import com.example.ui.screens.ContactUsScreen
+import com.example.ui.screens.CreateOrganizationDialog
+import com.example.ui.screens.EventDetailScreen
+import com.example.ui.screens.ForceChangePasswordScreen
+import com.example.ui.screens.FreeThinkingChairsScreen
+import com.example.ui.screens.GlobalSearchScreen
+import com.example.ui.screens.GoldenAngelsPortalScreen
+import com.example.ui.screens.GoldenElevatorModal
+import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.HouseDetailScreen
+import com.example.ui.screens.IndependentSectorScreen
+import com.example.ui.screens.InstrumentCategoryScreen
+import com.example.ui.screens.KermanshahLandingScreen
+import com.example.ui.screens.MusicClinicContent
+import com.example.ui.screens.MusicEducationGatewayScreen
+import com.example.ui.screens.MusiciansSectorScreen
+import com.example.ui.screens.NewsScreen
+import com.example.ui.screens.NotableMembersGazetteScreen
+import com.example.ui.screens.NotificationsScreen
+import com.example.ui.screens.OrganizationCategoryHubScreen
+import com.example.ui.screens.OrganizationDetailScreen
+import com.example.ui.screens.PaykarhaHubScreen
+import com.example.ui.screens.PerformancesScreen
+import com.example.ui.screens.PositionDetailScreen
+import com.example.ui.screens.PositionsHubScreen
+import com.example.ui.screens.ProductDetailScreen
+import com.example.ui.screens.ProfileScreen
+import com.example.ui.screens.ProgramsScreen
+import com.example.ui.screens.ProposalsPortalScreen
+import com.example.ui.screens.QuickAccessHubScreen
+import com.example.ui.screens.SarayeNavazandeganScreen
+import com.example.ui.screens.SplashScreen
+import com.example.ui.screens.StoreDetailScreen
+import com.example.ui.screens.StoresScreen
+import com.example.ui.screens.StudentOnboardingScreen
+import com.example.ui.screens.StudentSchoolSectorScreen
+import com.example.ui.screens.SupportTicketsScreen
+import com.example.ui.screens.TalentPlanScreen
+import com.example.ui.screens.UniversitySectorScreen
+import com.example.ui.screens.VenueDetailScreen
+import com.example.ui.screens.VideoPlayerScreen
+import com.example.ui.screens.WelcomeScreen
+import com.example.ui.screens.WorkshopDetailScreen
+import com.example.ui.theme.CreamBg
+import com.example.ui.theme.DarkBrown
+import com.example.ui.theme.DeepGold
+import com.example.ui.theme.GoldAccent
+import com.example.ui.theme.GoldHairline
+import com.example.ui.theme.GoldLight
+import com.example.ui.theme.LocalReduceMotion
+import com.example.ui.theme.LuxuryBlack
+import com.example.ui.theme.WarmWhite
+import com.example.ui.viewmodel.BetmoViewModel
+import com.example.util.UrlUtils
+import kotlinx.coroutines.launch
+
+private object BetmoRoutes {
+    const val LANDING = "landing"
+    const val COMMUNITY_ONBOARDING = "community_onboarding"
+    const val ORG_TRACKS = "org_tracks"
+    const val SECTOR_STUDENT = "sector_student"
+    const val SECTOR_UNIVERSITY = "sector_university"
+    const val AZAD_KANOON = "azad_kanoon"
+    const val SECTOR_CIVIC = "sector_civic"
+    const val SECTOR_MUSICIANS = "sector_musicians"
+    const val SECTOR_INDEPENDENT = "sector_independent"
+    const val HOME = "home"
+    const val COMMUNITY = "community"
+    const val STORES = "stores"
+    const val MUSIC_SERVICES = "music_services"
+    const val ARC_MUSIC = "arc_music"
+    const val PERFORMANCES = "performances"
+    const val PROGRAMS = "programs"
+    const val PROGRAMS_PATTERN = "programs?tab={tab}"
+    const val BARG_RIZAN = "barg_rizan"
+    const val CAMPAIGNS = "campaigns"
+    const val POSITIONS = "positions"
+    const val ABOUT_BTMO = "about_btmo"
+    const val ANGELS_SKILL_CENTER = "angels_skill_center"
+    const val SARAYE_NAVAZANDEGAN = "saraye_navazandegan"
+    const val CLUBS = "clubs"
+    const val CHAT_HUB = "chat_hub?roomId={roomId}"
+    const val AMBASSADOR_PORTAL = "ambassador_portal"
+    const val ATLAS_PORTAL = "atlas_portal"
+    const val COLORFUL_PORTALS = "colorful_portals"
+    const val GOLDEN_ANGELS_PORTAL = "golden_angels_portal"
+    const val SEARCH = "search"
+    const val CONTACT = "contact"
+    const val ADMIN = "admin"
+    const val OUN_BA_MAN = "oun_ba_man"
+    const val TALENT_PLAN = "talent_plan"
+    const val SUPPORT_TICKETS = "support_tickets"
+    const val NOTIFICATIONS = "notifications"
+    const val NEWS = "news"
+    const val BAND = "band"
+    const val SUGGESTIONS = "suggestions"
+    const val NOTABLE_MEMBERS = "notable_members"
+    const val PROFILE = "profile"
+    const val QUICK_ACCESS = "quick_access"
+    const val PAYKARHA = "paykarha"
+    const val MUSIC_EDUCATION = "music_education"
+    const val CLINIC_MUSIC = "clinic_music"
+    const val STUDENT_ONBOARDING = "student_onboarding"
+    const val CHAIRS = "chairs"
+
+    const val BAND_DETAIL = "band_detail/{pathId}"
+    const val ORG_DETAIL = "org/{orgId}"
+    const val POSITION_DETAIL = "position/{posKey}"
+    const val INSTRUMENT = "instrument/{catId}"
+    const val ARTIST = "artist/{artistId}"
+    const val COMMUNITY_GROUP = "community_group/{groupId}"
+    const val STORE_DETAIL = "store/{storeId}"
+    const val ARC_SUB = "arc_sub/{subId}"
+    const val ARC_CORE = "arc_core/{sectionId}"
+    const val BTMO_SUBPAGE = "btmo_subpage/{subPageKey}"
+    const val VENUE_DETAIL = "venue/{venueId}"
+    const val VIDEO_PLAYER = "video/{mediaId}"
+    const val CAMPAIGN_DETAIL = "campaign/{campaignId}"
+    const val CUSTOM_CATEGORY = "custom_category/{catId}"
+    const val PRODUCT_DETAIL = "product/{productId}"
+    const val HOUSE_DETAIL = "house/{houseId}"
+    const val EVENT_DETAIL = "event/{eventId}"
+    const val WORKSHOP_DETAIL = "workshop/{workshopId}"
+
+    fun bandDetail(pathId: String) = "band_detail/${Uri.encode(pathId)}"
+    fun orgDetail(orgId: String) = "org/${Uri.encode(orgId)}"
+    fun positionDetail(posKey: String) = "position/${Uri.encode(posKey)}"
+    fun chatHub(roomId: String = "") =
+        if (roomId.isBlank()) "chat_hub?roomId=" else "chat_hub?roomId=${Uri.encode(roomId)}"
+    fun instrument(catId: String) = "instrument/${Uri.encode(catId)}"
+    fun artist(artistId: String) = "artist/${Uri.encode(artistId)}"
+    fun communityGroup(groupId: String) = "community_group/${Uri.encode(groupId)}"
+    fun store(storeId: String) = "store/${Uri.encode(storeId)}"
+    fun arcSub(subId: String) = "arc_sub/${Uri.encode(subId)}"
+    fun arcCore(sectionId: String) = "arc_core/${Uri.encode(sectionId)}"
+    fun btmoSubPage(subPageKey: String) = "btmo_subpage/${Uri.encode(subPageKey)}"
+    fun venue(venueId: String) = "venue/${Uri.encode(venueId)}"
+    fun video(mediaId: String) = "video/${Uri.encode(mediaId)}"
+    fun campaign(campaignId: String) = "campaign/${Uri.encode(campaignId)}"
+    fun customCategory(catId: String) = "custom_category/${Uri.encode(catId)}"
+    fun product(productId: String) = "product/${Uri.encode(productId)}"
+    fun house(houseId: String) = "house/${Uri.encode(houseId)}"
+    fun event(eventId: String) = "event/${Uri.encode(eventId)}"
+    fun programs(tab: Int = 0) = if (tab <= 0) PROGRAMS else "programs?tab=$tab"
+    fun workshop(workshopId: String) = "workshop/${Uri.encode(workshopId)}"
+}
+
+private enum class OnboardingStage {
+    SPLASH,
+    WELCOME,
+    MAIN
+}
+
+private fun defaultVisitorSession(): PortalAuthSession = PortalAuthSession(
+    authenticated = false,
+    audience = AuthAudience.VISITOR,
+    userId = "visitor",
+    displayName = "مهمان MOK",
+    role = UserRole.GUEST,
+    roleLabel = UserRole.GUEST.persianLabel,
+    position = UserPosition.PUBLIC
+)
+
+@Composable
+fun BetmoRootApp() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val preferencesRepo = remember(context) { PreferencesRepository(context.applicationContext) }
+    val skipWelcome by preferencesRepo.skipWelcome.collectAsStateWithLifecycle(initialValue = false)
+    val reduceMotion by preferencesRepo.reduceMotion.collectAsStateWithLifecycle(initialValue = false)
+
+    var stage by rememberSaveable { mutableStateOf(OnboardingStage.SPLASH) }
+    var showAuthScreen by rememberSaveable { mutableStateOf(false) }
+    var authInitialRegisterMode by rememberSaveable { mutableStateOf(false) }
+    var pendingRouteAfterAuth by rememberSaveable { mutableStateOf<String?>(null) }
+    var portalSession by remember { mutableStateOf(defaultVisitorSession()) }
+    var cachedRegFormConfig by remember { mutableStateOf(SeedData.defaultRegistrationFormConfig) }
+
+    CompositionLocalProvider(LocalReduceMotion provides reduceMotion) {
+        when (stage) {
+            OnboardingStage.SPLASH -> {
+                SplashScreen(
+                    onEnterApp = {
+                        stage = OnboardingStage.MAIN
+                    },
+                    onRegisterClick = {
+                        authInitialRegisterMode = true
+                        pendingRouteAfterAuth = BetmoRoutes.HOME
+                        showAuthScreen = true
+                        stage = OnboardingStage.MAIN
+                    },
+                    onGuestEnterClick = {
+                        stage = OnboardingStage.MAIN
+                    },
+                    onNavigateQuickTarget = { targetKey ->
+                        pendingRouteAfterAuth = targetKey
+                        stage = OnboardingStage.MAIN
+                    }
+                )
+            }
+            OnboardingStage.WELCOME -> {
+                WelcomeScreen(
+                    onContinue = { rememberSkip ->
+                        if (rememberSkip) {
+                            scope.launch { preferencesRepo.setSkipWelcome(true) }
+                        }
+                        stage = OnboardingStage.MAIN
+                    },
+                    onOpenRegister = {
+                        authInitialRegisterMode = true
+                        pendingRouteAfterAuth = BetmoRoutes.HOME
+                        showAuthScreen = true
+                        stage = OnboardingStage.MAIN
+                    },
+                    onOpenLogin = {
+                        authInitialRegisterMode = false
+                        pendingRouteAfterAuth = BetmoRoutes.HOME
+                        showAuthScreen = true
+                        stage = OnboardingStage.MAIN
+                    }
+                )
+            }
+            OnboardingStage.MAIN -> {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    BetmoMainPortal(
+                        externalSession = portalSession,
+                        preferencesRepository = preferencesRepo,
+                        reduceMotion = reduceMotion,
+                        initialPendingRoute = pendingRouteAfterAuth,
+                        onConsumePendingRoute = { pendingRouteAfterAuth = null },
+                        onToggleReduceMotion = { enabled ->
+                            scope.launch { preferencesRepo.setReduceMotion(enabled) }
+                        },
+                        onSessionUpdated = { portalSession = it },
+                        onRegistrationFormConfigLoaded = { cachedRegFormConfig = it },
+                        onOpenAuth = { registerMode, pendingRoute ->
+                            authInitialRegisterMode = registerMode
+                            pendingRouteAfterAuth = pendingRoute
+                            showAuthScreen = true
+                        },
+                        onSignOut = {
+                            portalSession = defaultVisitorSession()
+                            pendingRouteAfterAuth = null
+                            authInitialRegisterMode = false
+                            showAuthScreen = true
+                        }
+                    )
+
+                    if (showAuthScreen) {
+                        BackHandler {
+                            pendingRouteAfterAuth = null
+                            showAuthScreen = false
+                        }
+                        Surface(
+                            modifier = Modifier.fillMaxSize(),
+                            color = WarmWhite
+                        ) {
+                            AuthScreen(
+                                organizations = SeedData.defaultOrganizations,
+                                initialRegisterMode = authInitialRegisterMode,
+                                registrationFormConfig = cachedRegFormConfig,
+                                onAuthenticated = { session ->
+                                    portalSession = session
+                                    showAuthScreen = false
+                                },
+                                onContinueAsVisitor = {
+                                    if (!portalSession.authenticated) {
+                                        portalSession = defaultVisitorSession()
+                                    }
+                                    pendingRouteAfterAuth = null
+                                    showAuthScreen = false
+                                },
+                                focusAdminSection = pendingRouteAfterAuth == BetmoRoutes.ADMIN,
+                                onOpenStudentOnboarding = {
+                                    showAuthScreen = false
+                                    pendingRouteAfterAuth = BetmoRoutes.STUDENT_ONBOARDING
+                                    stage = OnboardingStage.MAIN
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BetmoMainPortal(
+    externalSession: PortalAuthSession,
+    preferencesRepository: PreferencesRepository? = null,
+    reduceMotion: Boolean = false,
+    initialPendingRoute: String? = null,
+    onConsumePendingRoute: () -> Unit = {},
+    onToggleReduceMotion: (Boolean) -> Unit = {},
+    onSessionUpdated: (PortalAuthSession) -> Unit,
+    onRegistrationFormConfigLoaded: (RegistrationFormConfig) -> Unit = {},
+    onOpenAuth: (registerMode: Boolean, pendingRoute: String?) -> Unit = { _, _ -> },
+    onSignOut: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val viewModel: BetmoViewModel = viewModel(
+        key = "mok_main_portal_vm",
+        factory = viewModelFactory {
+            initializer {
+                val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY]
+                    ?: error("Application instance required")
+                BetmoViewModel(BetmoRepository(app), externalSession, preferencesRepository)
+            }
+        }
+    )
+
+    LaunchedEffect(externalSession) {
+        if (viewModel.portalSession.value != externalSession) {
+            viewModel.updateSession(externalSession)
+        }
+    }
+
+    val portalSession by viewModel.portalSession.collectAsStateWithLifecycle()
+    val adminSession by viewModel.adminSession.collectAsStateWithLifecycle()
+    val backendAdmins by viewModel.backendAdmins.collectAsStateWithLifecycle()
+    val organizations by viewModel.organizations.collectAsStateWithLifecycle()
+    val orgMemberships by viewModel.orgMemberships.collectAsStateWithLifecycle()
+    val floors by viewModel.floors.collectAsStateWithLifecycle()
+    val positionsConfig by viewModel.positionsConfig.collectAsStateWithLifecycle()
+    val socialLinks by viewModel.socialLinks.collectAsStateWithLifecycle()
+    val houses by viewModel.houses.collectAsStateWithLifecycle()
+    val clubs by viewModel.clubs.collectAsStateWithLifecycle()
+    val chatRooms by viewModel.chatRooms.collectAsStateWithLifecycle()
+    val chatMessages by viewModel.chatMessages.collectAsStateWithLifecycle()
+    val blockedUsers by viewModel.blockedUsers.collectAsStateWithLifecycle()
+    val groupProductions by viewModel.groupProductions.collectAsStateWithLifecycle()
+    val activePosition by viewModel.activePosition.collectAsStateWithLifecycle()
+    val activeOrganizationId by viewModel.activeOrganizationId.collectAsStateWithLifecycle()
+    val selectedHouseId by viewModel.selectedHouseId.collectAsStateWithLifecycle()
+    val joinedClubIds by viewModel.joinedClubIds.collectAsStateWithLifecycle()
+    val breadcrumbs by viewModel.breadcrumbs.collectAsStateWithLifecycle()
+    val showPublicRedirectDialog by viewModel.showPublicRedirectDialog.collectAsStateWithLifecycle()
+    val hasVerifiedSpecializedAccess by viewModel.hasVerifiedSpecializedAccess.collectAsStateWithLifecycle()
+    val selectedBandPath by viewModel.selectedBandPath.collectAsStateWithLifecycle()
+    val musicClinicDraft by viewModel.musicClinicDraft.collectAsStateWithLifecycle()
+
+    val categories by viewModel.categories.collectAsStateWithLifecycle()
+    val pages by viewModel.pages.collectAsStateWithLifecycle()
+    val mediaItems by viewModel.mediaItems.collectAsStateWithLifecycle()
+    val externalLinks by viewModel.externalLinks.collectAsStateWithLifecycle()
+    val events by viewModel.events.collectAsStateWithLifecycle()
+    val workshops by viewModel.workshops.collectAsStateWithLifecycle()
+    val artists by viewModel.artists.collectAsStateWithLifecycle()
+    val venues by viewModel.venues.collectAsStateWithLifecycle()
+    val campaigns by viewModel.campaigns.collectAsStateWithLifecycle()
+    val stores by viewModel.stores.collectAsStateWithLifecycle()
+    val products by viewModel.products.collectAsStateWithLifecycle()
+    val supportTickets by viewModel.supportTickets.collectAsStateWithLifecycle()
+    val ticketMessages by viewModel.ticketMessages.collectAsStateWithLifecycle()
+    val notifications by viewModel.notifications.collectAsStateWithLifecycle()
+    val unreadNotificationCount by viewModel.unreadNotificationCount.collectAsStateWithLifecycle()
+    val newsPosts by viewModel.newsPosts.collectAsStateWithLifecycle()
+    val newsComments by viewModel.newsComments.collectAsStateWithLifecycle()
+    val likedNewsIds by viewModel.likedNewsIds.collectAsStateWithLifecycle()
+    val bookmarkedNewsIds by viewModel.bookmarkedNewsIds.collectAsStateWithLifecycle()
+    val ounBaManConfig by viewModel.ounBaManConfig.collectAsStateWithLifecycle()
+    val registrationFormConfig by viewModel.registrationFormConfig.collectAsStateWithLifecycle()
+    val internalBanners by viewModel.internalBanners.collectAsStateWithLifecycle()
+    val bargRizanEntries by viewModel.bargRizanEntries.collectAsStateWithLifecycle()
+    val bargRizanComments by viewModel.bargRizanComments.collectAsStateWithLifecycle()
+    val likedBargRizanIds by viewModel.likedBargRizanIds.collectAsStateWithLifecycle()
+    val bargRizanUserReactions by viewModel.bargRizanUserReactions.collectAsStateWithLifecycle()
+    val notableMembers by viewModel.notableMembers.collectAsStateWithLifecycle()
+    val suggestions by viewModel.suggestions.collectAsStateWithLifecycle()
+    val chatUploadState by viewModel.chatUploadState.collectAsStateWithLifecycle()
+    val managedUsers by viewModel.managedUsers.collectAsStateWithLifecycle()
+    val contactSettings by viewModel.contactSettings.collectAsStateWithLifecycle()
+    val requests by viewModel.requests.collectAsStateWithLifecycle()
+    val eventTimers by viewModel.eventTimers.collectAsStateWithLifecycle()
+    val eventCategories by viewModel.eventCategories.collectAsStateWithLifecycle()
+    val homeEventsDisplayConfig by viewModel.homeEventsDisplayConfig.collectAsStateWithLifecycle()
+    val freeThinkingChairs by viewModel.freeThinkingChairs.collectAsStateWithLifecycle()
+    val chairRegistrations by viewModel.chairRegistrations.collectAsStateWithLifecycle()
+    val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
+
+    LaunchedEffect(portalSession) {
+        onSessionUpdated(portalSession)
+    }
+
+    LaunchedEffect(registrationFormConfig) {
+        onRegistrationFormConfigLoaded(registrationFormConfig)
+    }
+
+    // Immediate non-skippable password rotation lock for Bootstrap Admin (`admin/admin`)
+    if (portalSession.isAdminSession && portalSession.mustChangePassword) {
+        ForceChangePasswordScreen(
+            username = portalSession.username,
+            isLoading = adminSession.isLoading,
+            errorMessage = adminSession.errorMessage,
+            onSubmitNewPassword = { newPass, confirmPass ->
+                viewModel.changeAdminPassword(newPass, confirmPass)
+            }
+        )
+        return
+    }
+
+    val currentRole = portalSession.role
+    val currentUserName = portalSession.displayName.ifBlank {
+        portalSession.username.ifBlank { "مهمان MOK" }
+    }
+    val isEditor = portalSession.isAdminSession && !portalSession.mustChangePassword
+    val snackbarHostState = remember { SnackbarHostState() }
+    var inAppBrowserTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var showElevatorModal by remember { mutableStateOf(false) }
+    var showSupportDialog by remember { mutableStateOf(false) }
+    var showCrispChatDialog by remember { mutableStateOf(false) }
+    var showGuestAuthDialog by remember { mutableStateOf(false) }
+    var pendingAuthRoute by remember { mutableStateOf<String?>(null) }
+    var clubChatBlockedNotice by remember { mutableStateOf<String?>(null) }
+    var showCreateOrgDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(viewModel) {
+        viewModel.toastMessage.collect { msg ->
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
+
+    LaunchedEffect(errorMessage) {
+        val msg = errorMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(msg)
+        viewModel.clearError()
+    }
+
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val rawCurrentRoute = backStackEntry?.destination?.route ?: BetmoRoutes.HOME
+    val currentRoute = if (rawCurrentRoute == BetmoRoutes.PROGRAMS_PATTERN) BetmoRoutes.PROGRAMS else rawCurrentRoute
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    var highlightHomeTab by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(currentRoute) {
+        if (currentRoute == BetmoRoutes.HOME) {
+            highlightHomeTab = false
+        }
+    }
+    val showHomeGuide = highlightHomeTab && currentRoute !in setOf(BetmoRoutes.HOME, BetmoRoutes.LANDING)
+    val homeGlowAlpha = if (!showHomeGuide) {
+        0f
+    } else if (reduceMotion) {
+        0.78f
+    } else {
+        val infiniteTransition = rememberInfiniteTransition(label = "home_tab_guide_pulse")
+        val animatedGlow by infiniteTransition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 0.95f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1100),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "home_glow_alpha"
+        )
+        animatedGlow
+    }
+    val navigateHomeGuest: () -> Unit = {
+        highlightHomeTab = false
+        navController.navigate(BetmoRoutes.HOME) { launchSingleTop = true }
+    }
+
+    val openAdminPanelOrAuth: () -> Unit = {
+        if (isEditor) {
+            navController.navigate(BetmoRoutes.ADMIN) { launchSingleTop = true }
+        } else {
+            onOpenAuth(false, BetmoRoutes.ADMIN)
+        }
+    }
+
+    val topLevelRoutes = remember {
+        setOf(
+            BetmoRoutes.LANDING,
+            BetmoRoutes.HOME,
+            BetmoRoutes.COMMUNITY,
+            BetmoRoutes.STORES,
+            BetmoRoutes.MUSIC_SERVICES,
+            BetmoRoutes.ARC_MUSIC,
+            BetmoRoutes.PERFORMANCES,
+            BetmoRoutes.PROGRAMS,
+            BetmoRoutes.BARG_RIZAN,
+            BetmoRoutes.NEWS,
+            BetmoRoutes.BAND,
+            BetmoRoutes.CAMPAIGNS,
+            BetmoRoutes.PROFILE,
+            BetmoRoutes.PAYKARHA,
+            BetmoRoutes.MUSIC_EDUCATION,
+            BetmoRoutes.CLINIC_MUSIC
+        )
+    }
+
+    val canNavigateBack = currentRoute !in topLevelRoutes && navController.previousBackStackEntry != null
+
+    val mainMenuItems = remember(categories) {
+        val fromRepo = categories.filter {
+            it.sectionType == "MAIN_MENU" &&
+                it.active &&
+                it.slug != "arc-music" &&
+                it.id != "menu_arc_music" &&
+                !it.title.contains("آرک موسیقی")
+        }
+        val bySlug = fromRepo.associateBy { it.slug }
+        SeedData.mainMenuCategories.map { seed -> bySlug[seed.slug] ?: seed }
+    }
+
+    val navigateWithSpecializedCheck: (String) -> Unit = { route ->
+        if (!viewModel.checkSpecializedAccessAndPromptIfPublic()) {
+            navController.navigate(route) { launchSingleTop = true }
+        }
+    }
+
+    val navigateToElevatorFloorKey: (String) -> Unit = { rawKey ->
+        when (rawKey.trim().uppercase()) {
+            "LANDING" -> navController.navigate(BetmoRoutes.LANDING) { launchSingleTop = true }
+            "HOME" -> navController.navigate(BetmoRoutes.HOME) { launchSingleTop = true }
+            "PERFORMANCES" -> navController.navigate(BetmoRoutes.PERFORMANCES) { launchSingleTop = true }
+            "SARAYE_NAVAZANDEGAN" -> navigateWithSpecializedCheck(BetmoRoutes.SARAYE_NAVAZANDEGAN)
+            "CLUBS" -> navController.navigate(BetmoRoutes.CLUBS) { launchSingleTop = true }
+            "COMMUNITY" -> navController.navigate(BetmoRoutes.COMMUNITY) { launchSingleTop = true }
+            "ORG_TRACKS" -> navController.navigate(BetmoRoutes.ORG_TRACKS) { launchSingleTop = true }
+            "SECTOR_STUDENT" -> navController.navigate(BetmoRoutes.SECTOR_STUDENT) { launchSingleTop = true }
+            "SECTOR_UNIVERSITY" -> navController.navigate(BetmoRoutes.SECTOR_UNIVERSITY) { launchSingleTop = true }
+            "AZAD_KANOON" -> navController.navigate(BetmoRoutes.AZAD_KANOON) { launchSingleTop = true }
+            "SECTOR_CIVIC" -> navController.navigate(BetmoRoutes.SECTOR_CIVIC) { launchSingleTop = true }
+            "SECTOR_MUSICIANS" -> navController.navigate(BetmoRoutes.SECTOR_MUSICIANS) { launchSingleTop = true }
+            "SECTOR_INDEPENDENT" -> navController.navigate(BetmoRoutes.SECTOR_INDEPENDENT) { launchSingleTop = true }
+            "POSITIONS" -> navController.navigate(BetmoRoutes.POSITIONS) { launchSingleTop = true }
+            "ABOUT_BTMO" -> navController.navigate(BetmoRoutes.ABOUT_BTMO) { launchSingleTop = true }
+            "ANGELS_SKILL_CENTER" -> navController.navigate(BetmoRoutes.ANGELS_SKILL_CENTER) { launchSingleTop = true }
+            "BARG_RIZAN" -> navController.navigate(BetmoRoutes.BARG_RIZAN) { launchSingleTop = true }
+            "PROGRAMS" -> navController.navigate(BetmoRoutes.PROGRAMS) { launchSingleTop = true }
+            "CAMPAIGNS" -> navController.navigate(BetmoRoutes.CAMPAIGNS) { launchSingleTop = true }
+            "STORES" -> navController.navigate(BetmoRoutes.STORES) { launchSingleTop = true }
+            "MUSIC_SERVICES" -> navController.navigate(BetmoRoutes.MUSIC_SERVICES) { launchSingleTop = true }
+            "ARC_MUSIC" -> navController.navigate(BetmoRoutes.ARC_MUSIC) { launchSingleTop = true }
+            "CHAT_HUB" -> navigateWithSpecializedCheck(BetmoRoutes.chatHub())
+            "AMBASSADOR_PORTAL" -> navController.navigate(BetmoRoutes.AMBASSADOR_PORTAL) { launchSingleTop = true }
+            "ATLAS_PORTAL" -> navController.navigate(BetmoRoutes.ATLAS_PORTAL) { launchSingleTop = true }
+            "COLORFUL_PORTALS" -> navController.navigate(BetmoRoutes.COLORFUL_PORTALS) { launchSingleTop = true }
+            "GOLDEN_ANGELS_PORTAL" -> navController.navigate(BetmoRoutes.GOLDEN_ANGELS_PORTAL) { launchSingleTop = true }
+            "OUN_BA_MAN" -> navController.navigate(BetmoRoutes.BAND) { launchSingleTop = true }
+            "TALENT_PLAN" -> navController.navigate(BetmoRoutes.TALENT_PLAN) { launchSingleTop = true }
+            "SUPPORT_TICKETS" -> navController.navigate(BetmoRoutes.SUPPORT_TICKETS) { launchSingleTop = true }
+            "NOTIFICATIONS" -> navController.navigate(BetmoRoutes.NOTIFICATIONS) { launchSingleTop = true }
+            "NEWS" -> navController.navigate(BetmoRoutes.NEWS) { launchSingleTop = true }
+            "BAND" -> navController.navigate(BetmoRoutes.BAND) { launchSingleTop = true }
+            "SUGGESTIONS" -> navController.navigate(BetmoRoutes.SUGGESTIONS) { launchSingleTop = true }
+            "NOTABLE_MEMBERS" -> navController.navigate(BetmoRoutes.NOTABLE_MEMBERS) { launchSingleTop = true }
+            "CONTACT" -> navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+            "PROFILE" -> navController.navigate(BetmoRoutes.PROFILE) { launchSingleTop = true }
+            "QUICK_ACCESS" -> navController.navigate(BetmoRoutes.QUICK_ACCESS) { launchSingleTop = true }
+            "PAYKARHA" -> navController.navigate(BetmoRoutes.PAYKARHA) { launchSingleTop = true }
+            "MUSIC_EDUCATION" -> navController.navigate(BetmoRoutes.MUSIC_EDUCATION) { launchSingleTop = true }
+            "CLINIC_MUSIC" -> navController.navigate(BetmoRoutes.CLINIC_MUSIC) { launchSingleTop = true }
+            "STUDENT_ONBOARDING" -> navController.navigate(BetmoRoutes.STUDENT_ONBOARDING) { launchSingleTop = true }
+            "CHAIRS" -> navController.navigate(BetmoRoutes.CHAIRS) { launchSingleTop = true }
+            "ADMIN" -> {
+                if (isEditor) {
+                    navController.navigate(BetmoRoutes.ADMIN) { launchSingleTop = true }
+                } else {
+                    onOpenAuth(false, BetmoRoutes.ADMIN)
+                }
+            }
+            else -> navController.navigate(BetmoRoutes.HOME) { launchSingleTop = true }
+        }
+    }
+
+    LaunchedEffect(initialPendingRoute, isEditor) {
+        val target = initialPendingRoute
+        if (!target.isNullOrBlank()) {
+            if (target == BetmoRoutes.ADMIN || target.equals("ADMIN", ignoreCase = true)) {
+                if (isEditor) {
+                    navController.navigate(BetmoRoutes.ADMIN) { launchSingleTop = true }
+                    onConsumePendingRoute()
+                }
+            } else {
+                when (target) {
+                    BetmoRoutes.HOME,
+                    BetmoRoutes.PROFILE,
+                    BetmoRoutes.CLUBS,
+                    BetmoRoutes.PROGRAMS,
+                    BetmoRoutes.PERFORMANCES,
+                    BetmoRoutes.BAND,
+                    BetmoRoutes.COMMUNITY,
+                    BetmoRoutes.STORES,
+                    BetmoRoutes.PAYKARHA,
+                    BetmoRoutes.MUSIC_EDUCATION,
+                    BetmoRoutes.ARC_MUSIC,
+                    BetmoRoutes.CLINIC_MUSIC,
+                    BetmoRoutes.STUDENT_ONBOARDING,
+                    BetmoRoutes.CHAIRS,
+                    BetmoRoutes.SECTOR_STUDENT,
+                    BetmoRoutes.QUICK_ACCESS -> {
+                        if (target != currentRoute) {
+                            navController.navigate(target) { launchSingleTop = true }
+                        }
+                    }
+                    else -> navigateToElevatorFloorKey(target)
+                }
+                onConsumePendingRoute()
+            }
+        }
+    }
+
+    val openMainSlug: (String) -> Unit = { slug ->
+        val route = routeForMenuSlug(slug)
+        if (route != null) {
+            navController.navigate(route) {
+                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        } else {
+            val cat = mainMenuItems.firstOrNull { it.slug == slug }
+            if (cat != null) {
+                navController.navigate(BetmoRoutes.customCategory(cat.id)) {
+                    launchSingleTop = true
+                }
+            }
+        }
+    }
+
+    val openExternalLink: (ExternalLink) -> Unit = { link ->
+        if (!UrlUtils.isSafeWebUrl(link.url)) {
+            scope.launch { snackbarHostState.showSnackbar("نشانی لینک معتبر نیست.") }
+        } else if (link.openMode == "EXTERNAL") {
+            UrlUtils.openExternalBrowser(context, link.url)
+        } else {
+            inAppBrowserTarget = link.title to link.url
+        }
+    }
+
+    val openInAppUrl: (String, String) -> Unit = { title, url ->
+        if (UrlUtils.isSafeWebUrl(url)) {
+            inAppBrowserTarget = title to url
+        } else {
+            scope.launch { snackbarHostState.showSnackbar("نشانی لینک معتبر نیست.") }
+        }
+    }
+
+    val screenTitle = remember(
+        currentRoute,
+        backStackEntry,
+        categories,
+        organizations,
+        positionsConfig,
+        artists,
+        stores,
+        venues,
+        mediaItems,
+        campaigns,
+        products,
+        events,
+        workshops,
+        houses
+    ) {
+        resolveScreenTitle(
+            route = currentRoute,
+            args = backStackEntry?.arguments,
+            categories = categories,
+            organizations = organizations,
+            positions = positionsConfig,
+            artists = artists,
+            stores = stores,
+            venues = venues,
+            mediaItems = mediaItems,
+            campaigns = campaigns,
+            products = products,
+            events = events,
+            workshops = workshops,
+            houses = houses
+        )
+    }
+
+    val actualRoute = remember(currentRoute, backStackEntry) {
+        resolveActualRoute(currentRoute, backStackEntry?.arguments)
+    }
+
+    LaunchedEffect(actualRoute, screenTitle) {
+        val bcKey = if (currentRoute == BetmoRoutes.LANDING) "LANDING" else actualRoute
+        viewModel.pushBreadcrumb(bcKey, screenTitle)
+    }
+
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet(
+                drawerContainerColor = WarmWhite,
+                modifier = Modifier.width(304.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 12.dp)
+                ) {
+                    // Drawer Luxury Brand Header
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        color = LuxuryBlack,
+                        border = BorderStroke(1.2.dp, MetallicGoldBrush),
+                        shadowElevation = 4.dp
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.2.dp, GoldAccent),
+                                color = LuxuryBlack
+                            ) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.mok_logo),
+                                    contentDescription = "MOK",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .padding(2.dp)
+                                        .size(48.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.btmo_persian_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = WarmWhite,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "$currentUserName • ${currentRole.persianLabel}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = GoldLight,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(6.dp))
+
+                    NavigationDrawerItem(
+                        label = { Text("پروفایل کاربری", fontWeight = if (currentRoute == BetmoRoutes.PROFILE) FontWeight.Bold else FontWeight.Normal) },
+                        selected = currentRoute == BetmoRoutes.PROFILE,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            navController.navigate(BetmoRoutes.PROFILE) { launchSingleTop = true }
+                        },
+                        icon = { Icon(Icons.Default.Person, contentDescription = null) },
+                        colors = NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
+                            selectedIconColor = DarkBrown,
+                            selectedTextColor = DarkBrown
+                        ),
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                            .testTag("drawer_item_profile")
+                    )
+
+                    NavigationDrawerItem(
+                        label = { Text("پای‌کارها (سفیران، Angels، اطلس‌ها)") },
+                        selected = currentRoute == BetmoRoutes.PAYKARHA,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            navController.navigate(BetmoRoutes.PAYKARHA) { launchSingleTop = true }
+                        },
+                        icon = { Icon(Icons.Default.VerifiedUser, contentDescription = null) },
+                        colors = NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
+                            selectedIconColor = DarkBrown,
+                            selectedTextColor = DarkBrown
+                        ),
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                            .testTag("drawer_item_paykarha")
+                    )
+
+                    NavigationDrawerItem(
+                        label = { Text("آموزش موسیقی") },
+                        selected = currentRoute == BetmoRoutes.MUSIC_EDUCATION,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            navController.navigate(BetmoRoutes.MUSIC_EDUCATION) { launchSingleTop = true }
+                        },
+                        icon = { Icon(Icons.Default.School, contentDescription = null) },
+                        colors = NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
+                            selectedIconColor = DarkBrown,
+                            selectedTextColor = DarkBrown
+                        ),
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                            .testTag("drawer_item_music_education")
+                    )
+
+                    NavigationDrawerItem(
+                        label = { Text("CLINIC MUSIC (کلینیک موزیک)") },
+                        selected = currentRoute == BetmoRoutes.CLINIC_MUSIC,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            navController.navigate(BetmoRoutes.CLINIC_MUSIC) { launchSingleTop = true }
+                        },
+                        icon = { Icon(Icons.Default.Healing, contentDescription = null) },
+                        colors = NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
+                            selectedIconColor = DarkBrown,
+                            selectedTextColor = DarkBrown
+                        ),
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                            .testTag("drawer_item_clinic_music")
+                    )
+
+                    NavigationDrawerItem(
+                        label = { Text("ورودی لابی MOK", fontWeight = if (currentRoute == BetmoRoutes.LANDING) FontWeight.Bold else FontWeight.Normal) },
+                        selected = currentRoute == BetmoRoutes.LANDING,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            navController.navigate(BetmoRoutes.LANDING) { launchSingleTop = true }
+                        },
+                        icon = { Icon(Icons.Default.Apartment, contentDescription = null) },
+                        colors = NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
+                            selectedIconColor = DarkBrown,
+                            selectedTextColor = DarkBrown
+                        ),
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                            .testTag("drawer_item_landing")
+                    )
+
+                    mainMenuItems.forEach { menu ->
+                        val targetRoute = routeForMenuSlug(menu.slug) ?: BetmoRoutes.customCategory(menu.id)
+                        val selected = currentRoute == targetRoute
+                        NavigationDrawerItem(
+                            label = { Text(menu.title, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal) },
+                            selected = selected,
+                            onClick = {
+                                scope.launch { drawerState.close() }
+                                openMainSlug(menu.slug)
+                            },
+                            icon = { Icon(iconForMenuSlug(menu.slug), contentDescription = null) },
+                            colors = NavigationDrawerItemDefaults.colors(
+                                selectedContainerColor = GoldLight.copy(alpha = 0.30f),
+                                selectedIconColor = DarkBrown,
+                                selectedTextColor = DarkBrown,
+                                unselectedIconColor = DarkBrown.copy(alpha = 0.72f),
+                                unselectedTextColor = DarkBrown
+                            ),
+                            modifier = Modifier
+                                .padding(horizontal = 12.dp, vertical = 2.dp)
+                                .testTag("drawer_item_${menu.slug}")
+                        )
+                    }
+
+                    HorizontalDivider(
+                        color = GoldHairline,
+                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 16.dp)
+                    )
+
+                    NavigationDrawerItem(
+                        label = { Text("تشکل مناسب خود را انتخاب کنید") },
+                        selected = currentRoute == BetmoRoutes.ORG_TRACKS,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            navController.navigate(BetmoRoutes.ORG_TRACKS) { launchSingleTop = true }
+                        },
+                        icon = { Icon(Icons.Default.Groups, contentDescription = null) },
+                        colors = NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
+                            selectedIconColor = DarkBrown,
+                            selectedTextColor = DarkBrown
+                        ),
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                            .testTag("drawer_item_org_tracks")
+                    )
+
+                    NavigationDrawerItem(
+                        label = { Text("۴ دسته‌بندی و بخش انجلس") },
+                        selected = currentRoute == BetmoRoutes.POSITIONS,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            navController.navigate(BetmoRoutes.POSITIONS) { launchSingleTop = true }
+                        },
+                        icon = { Icon(Icons.Default.Explore, contentDescription = null) },
+                        colors = NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
+                            selectedIconColor = DarkBrown,
+                            selectedTextColor = DarkBrown
+                        ),
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                            .testTag("drawer_item_positions")
+                    )
+
+                    NavigationDrawerItem(
+                        label = { Text("آشنایی با BTMO") },
+                        selected = currentRoute == BetmoRoutes.ABOUT_BTMO,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            navController.navigate(BetmoRoutes.ABOUT_BTMO) { launchSingleTop = true }
+                        },
+                        icon = { Icon(Icons.Default.Hub, contentDescription = null) },
+                        colors = NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
+                            selectedIconColor = DarkBrown,
+                            selectedTextColor = DarkBrown
+                        ),
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                            .testTag("drawer_item_about_btmo")
+                    )
+
+                    NavigationDrawerItem(
+                        label = { Text("سرای نوازندگان (خانه‌های ساز)") },
+                        selected = currentRoute == BetmoRoutes.SARAYE_NAVAZANDEGAN,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            navigateWithSpecializedCheck(BetmoRoutes.SARAYE_NAVAZANDEGAN)
+                        },
+                        icon = { Icon(Icons.Default.MusicNote, contentDescription = null) },
+                        colors = NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
+                            selectedIconColor = DarkBrown,
+                            selectedTextColor = DarkBrown
+                        ),
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                            .testTag("drawer_item_houses")
+                    )
+
+                    NavigationDrawerItem(
+                        label = { Text("کلوب‌ها و باشگاه‌های موسیقی") },
+                        selected = currentRoute == BetmoRoutes.CLUBS,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            navController.navigate(BetmoRoutes.CLUBS) { launchSingleTop = true }
+                        },
+                        icon = { Icon(Icons.Default.Groups, contentDescription = null) },
+                        colors = NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
+                            selectedIconColor = DarkBrown,
+                            selectedTextColor = DarkBrown
+                        ),
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                            .testTag("drawer_item_clubs")
+                    )
+
+                    NavigationDrawerItem(
+                        label = { Text("باشگاه‌ها و دسترسی سریع MOK") },
+                        selected = currentRoute == BetmoRoutes.QUICK_ACCESS,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            navController.navigate(BetmoRoutes.QUICK_ACCESS) { launchSingleTop = true }
+                        },
+                        icon = { Icon(Icons.Default.VideoLibrary, contentDescription = null) },
+                        colors = NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
+                            selectedIconColor = DarkBrown,
+                            selectedTextColor = DarkBrown
+                        ),
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                            .testTag("drawer_item_quick_access")
+                    )
+
+                    NavigationDrawerItem(
+                        label = { Text("فضای گفتگو و تولید اثر") },
+                        selected = currentRoute == BetmoRoutes.CHAT_HUB,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            navigateWithSpecializedCheck(BetmoRoutes.chatHub())
+                        },
+                        icon = { Icon(Icons.Default.Forum, contentDescription = null) },
+                        colors = NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
+                            selectedIconColor = DarkBrown,
+                            selectedTextColor = DarkBrown
+                        ),
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                            .testTag("drawer_item_chat_hub")
+                    )
+
+                    NavigationDrawerItem(
+                        label = { Text("پورتال سفیران MOK") },
+                        selected = currentRoute == BetmoRoutes.AMBASSADOR_PORTAL,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            navController.navigate(BetmoRoutes.AMBASSADOR_PORTAL) { launchSingleTop = true }
+                        },
+                        icon = { Icon(Icons.Default.VerifiedUser, contentDescription = null) },
+                        colors = NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
+                            selectedIconColor = DarkBrown,
+                            selectedTextColor = DarkBrown
+                        ),
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                            .testTag("drawer_item_ambassador")
+                    )
+
+                    NavigationDrawerItem(
+                        label = { Text("گروه‌نوازی و پویش اون با من") },
+                        selected = currentRoute == BetmoRoutes.BAND,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            navController.navigate(BetmoRoutes.BAND) { launchSingleTop = true }
+                        },
+                        icon = { Icon(Icons.Default.Layers, contentDescription = null) },
+                        colors = NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
+                            selectedIconColor = DarkBrown,
+                            selectedTextColor = DarkBrown
+                        ),
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                            .testTag("drawer_item_band")
+                    )
+
+                    NavigationDrawerItem(
+                        label = { Text("اخبار و اطلاعیه‌های MOK") },
+                        selected = currentRoute == BetmoRoutes.NEWS,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            navController.navigate(BetmoRoutes.NEWS) { launchSingleTop = true }
+                        },
+                        icon = { Icon(Icons.Default.Newspaper, contentDescription = null) },
+                        colors = NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
+                            selectedIconColor = DarkBrown,
+                            selectedTextColor = DarkBrown
+                        ),
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                            .testTag("drawer_item_news")
+                    )
+
+                    NavigationDrawerItem(
+                        label = { Text("پورتال پیشنهادات MOK") },
+                        selected = currentRoute == BetmoRoutes.SUGGESTIONS,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            navController.navigate(BetmoRoutes.SUGGESTIONS) { launchSingleTop = true }
+                        },
+                        icon = { Icon(Icons.Default.Lightbulb, contentDescription = null) },
+                        colors = NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
+                            selectedIconColor = DarkBrown,
+                            selectedTextColor = DarkBrown
+                        ),
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                            .testTag("drawer_item_suggestions")
+                    )
+
+                    NavigationDrawerItem(
+                        label = { Text("ارک موسیقی — ۴ مرحله استعدادیابی") },
+                        selected = currentRoute == BetmoRoutes.TALENT_PLAN,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            navController.navigate(BetmoRoutes.TALENT_PLAN) { launchSingleTop = true }
+                        },
+                        icon = { Icon(Icons.Default.Stars, contentDescription = null) },
+                        colors = NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
+                            selectedIconColor = DarkBrown,
+                            selectedTextColor = DarkBrown
+                        ),
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                            .testTag("drawer_item_talent_plan")
+                    )
+
+                    NavigationDrawerItem(
+                        label = {
+                            Text(
+                                if (unreadNotificationCount > 0) {
+                                    "اعلان‌ها و اطلاعیه‌ها ($unreadNotificationCount جدید)"
+                                } else {
+                                    "اعلان‌ها و اطلاعیه‌ها"
+                                }
+                            )
+                        },
+                        selected = currentRoute == BetmoRoutes.NOTIFICATIONS,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            navController.navigate(BetmoRoutes.NOTIFICATIONS) { launchSingleTop = true }
+                        },
+                        icon = { Icon(Icons.Default.Notifications, contentDescription = null) },
+                        colors = NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
+                            selectedIconColor = DarkBrown,
+                            selectedTextColor = DarkBrown
+                        ),
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                            .testTag("drawer_item_notifications")
+                    )
+
+                    NavigationDrawerItem(
+                        label = { Text("تیکت‌ها و پیگیری پشتیبانی") },
+                        selected = currentRoute == BetmoRoutes.SUPPORT_TICKETS,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            navController.navigate(BetmoRoutes.SUPPORT_TICKETS) { launchSingleTop = true }
+                        },
+                        icon = { Icon(Icons.Default.SupportAgent, contentDescription = null) },
+                        colors = NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
+                            selectedIconColor = DarkBrown,
+                            selectedTextColor = DarkBrown
+                        ),
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                            .testTag("drawer_item_tickets")
+                    )
+
+                    HorizontalDivider(
+                        color = GoldHairline,
+                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 16.dp)
+                    )
+
+                    NavigationDrawerItem(
+                        label = { Text("جستجوی سراسری") },
+                        selected = currentRoute == BetmoRoutes.SEARCH,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            navController.navigate(BetmoRoutes.SEARCH) { launchSingleTop = true }
+                        },
+                        icon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        colors = NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
+                            selectedIconColor = DarkBrown,
+                            selectedTextColor = DarkBrown
+                        ),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+                    )
+
+                    NavigationDrawerItem(
+                        label = { Text("ارتباط با ما") },
+                        selected = currentRoute == BetmoRoutes.CONTACT,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                        },
+                        icon = { Icon(Icons.Default.ContactPhone, contentDescription = null) },
+                        colors = NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
+                            selectedIconColor = DarkBrown,
+                            selectedTextColor = DarkBrown
+                        ),
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                            .testTag("drawer_item_contact")
+                    )
+
+                    NavigationDrawerItem(
+                        label = { Text("ثبت‌نام هوشمند دانش‌آموزی") },
+                        selected = currentRoute == BetmoRoutes.STUDENT_ONBOARDING,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            navController.navigate(BetmoRoutes.STUDENT_ONBOARDING) { launchSingleTop = true }
+                        },
+                        icon = { Icon(Icons.Default.School, contentDescription = null) },
+                        colors = NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
+                            selectedIconColor = DarkBrown,
+                            selectedTextColor = DarkBrown
+                        ),
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                            .testTag("drawer_item_student_onboarding")
+                    )
+
+                    NavigationDrawerItem(
+                        label = { Text("کرسی‌های آزاداندیشی") },
+                        selected = currentRoute == BetmoRoutes.CHAIRS,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            navController.navigate(BetmoRoutes.CHAIRS) { launchSingleTop = true }
+                        },
+                        icon = { Icon(Icons.Default.Forum, contentDescription = null) },
+                        colors = NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
+                            selectedIconColor = DarkBrown,
+                            selectedTextColor = DarkBrown
+                        ),
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                            .testTag("drawer_item_chairs")
+                    )
+
+                    NavigationDrawerItem(
+                        label = { Text("پنل مدیریت") },
+                        selected = currentRoute == BetmoRoutes.ADMIN,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            openAdminPanelOrAuth()
+                        },
+                        icon = { Icon(Icons.Default.AdminPanelSettings, contentDescription = null, tint = DeepGold) },
+                        colors = NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = GoldLight.copy(alpha = 0.35f),
+                            selectedIconColor = DarkBrown,
+                            selectedTextColor = DarkBrown
+                        ),
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                            .testTag("drawer_item_admin")
+                    )
+
+                    MusicalRhythmDivider(
+                        accentColor = DeepGold,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                    )
+
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = CreamBg,
+                        border = BorderStroke(1.dp, GoldHairline),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 4.dp)
+                            .clickable { onToggleReduceMotion(!reduceMotion) }
+                            .testTag("drawer_reduce_motion_toggle")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AccessibilityNew,
+                                contentDescription = null,
+                                tint = DeepGold
+                            )
+                            Text(
+                                text = "کاهش انیمیشن‌ها (دسترسی‌پذیری)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = DarkBrown,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Switch(
+                                checked = reduceMotion,
+                                onCheckedChange = onToggleReduceMotion,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = WarmWhite,
+                                    checkedTrackColor = DeepGold
+                                )
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(
+                        color = GoldHairline,
+                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 16.dp)
+                    )
+
+                    NavigationDrawerItem(
+                        label = {
+                            Text(
+                                text = if (portalSession.authenticated) "خروج از حساب" else "ورود / ثبت‌نام یا ورود مدیریت"
+                            )
+                        },
+                        selected = false,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            onSignOut()
+                        },
+                        icon = {
+                            Icon(
+                                imageVector = if (portalSession.authenticated) Icons.AutoMirrored.Filled.Logout else Icons.AutoMirrored.Filled.Login,
+                                contentDescription = null,
+                                tint = if (portalSession.authenticated) MaterialTheme.colorScheme.error else DeepGold
+                            )
+                        },
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                            .testTag("drawer_item_signout")
+                    )
+                }
+            }
+        }
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val isWide = maxWidth >= 720.dp
+
+            val bottomTabs = remember {
+                listOf(
+                    Triple(BetmoRoutes.HOME, "خانه", Icons.Default.Home),
+                    Triple(BetmoRoutes.COMMUNITY, "تشکل‌ها", Icons.Default.Groups),
+                    Triple(BetmoRoutes.PERFORMANCES, "اجراها", Icons.Default.Stadium),
+                    Triple(BetmoRoutes.PROGRAMS, "برنامه‌ها", Icons.Default.Event),
+                    Triple(BetmoRoutes.BARG_RIZAN, "برگزیدگان", Icons.Default.EmojiEvents),
+                    Triple(BetmoRoutes.NEWS, "اخبار", Icons.Default.Newspaper),
+                    Triple(BetmoRoutes.PROFILE, "پروفایل کاربری", Icons.Default.Person)
+                )
+            }
+
+            Scaffold(
+                contentWindowInsets = WindowInsets.safeDrawing,
+                snackbarHost = { SnackbarHost(snackbarHostState) },
+                floatingActionButton = {
+                    if (currentRoute != BetmoRoutes.ADMIN && currentRoute != BetmoRoutes.CHAT_HUB) {
+                        PersistentSupportFab(onClick = { showSupportDialog = true })
+                    }
+                },
+                topBar = {
+                    Column {
+                        BetmoTopBar(
+                            title = screenTitle,
+                            canNavigateBack = canNavigateBack,
+                            isEditor = isEditor,
+                            onNavigateBack = { navController.popBackStack() },
+                            onOpenDrawer = { scope.launch { drawerState.open() } },
+                            onOpenElevator = { showElevatorModal = true },
+                            onOpenSearch = {
+                                navController.navigate(BetmoRoutes.SEARCH) { launchSingleTop = true }
+                            },
+                            onOpenAdmin = openAdminPanelOrAuth,
+                            onShare = {
+                                UrlUtils.shareContent(
+                                    context = context,
+                                    title = "جامعه موسیقی کرمانشاه - $screenTitle",
+                                    description = contactSettings.aboutText
+                                )
+                            },
+                            showBtmoAccent = currentRoute in setOf(
+                                BetmoRoutes.ABOUT_BTMO,
+                                BetmoRoutes.BTMO_SUBPAGE,
+                                BetmoRoutes.POSITIONS,
+                                BetmoRoutes.POSITION_DETAIL,
+                                BetmoRoutes.ANGELS_SKILL_CENTER,
+                                BetmoRoutes.AMBASSADOR_PORTAL,
+                                BetmoRoutes.ADMIN
+                            ),
+                            unreadNotificationsCount = unreadNotificationCount,
+                            onOpenNotifications = {
+                                navController.navigate(BetmoRoutes.NOTIFICATIONS) { launchSingleTop = true }
+                            }
+                        )
+                        BtmoBreadcrumbBar(
+                            breadcrumbs = breadcrumbs,
+                            onNavigateBreadcrumb = { bcKey ->
+                                val target = if (bcKey == "LANDING") BetmoRoutes.LANDING else bcKey
+                                navController.navigate(target) { launchSingleTop = true }
+                            }
+                        )
+                        AnimatedVisibility(visible = showHomeGuide) {
+                            Surface(
+                                color = LuxuryBlack,
+                                border = BorderStroke(1.2.dp, GoldAccent.copy(alpha = homeGlowAlpha.coerceAtLeast(0.45f))),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                                    .testTag("home_guide_highlight_cue")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Home,
+                                        contentDescription = null,
+                                        tint = GoldLight
+                                    )
+                                    Text(
+                                        text = "برای دسترسی کامل به همه بخش‌ها و خدمات، به تب «خانه» بروید.",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = WarmWhite,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Button(
+                                        onClick = navigateHomeGuest,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = GoldAccent,
+                                            contentColor = LuxuryBlack
+                                        ),
+                                        modifier = Modifier
+                                            .height(36.dp)
+                                            .testTag("home_guide_cue_go_btn")
+                                    ) {
+                                        Text("ورود به خانه", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                    }
+                                    IconButton(
+                                        onClick = { highlightHomeTab = false },
+                                        modifier = Modifier.testTag("home_guide_cue_dismiss_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "بستن راهنما",
+                                            tint = GoldLight
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                bottomBar = {
+                    if (!isWide) {
+                        Surface(
+                            color = WarmWhite,
+                            shadowElevation = 4.dp
+                        ) {
+                            Column {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(1.dp)
+                                        .background(GoldHairline)
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .navigationBarsPadding()
+                                        .heightIn(min = 68.dp)
+                                        .padding(horizontal = 4.dp, vertical = 4.dp)
+                                        .testTag("bottom_nav_bar"),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    bottomTabs.forEach { (route, label, icon) ->
+                                        val selected = currentRoute == route
+                                        val isHighlightedHome = route == BetmoRoutes.HOME && homeGlowAlpha > 0f
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 58.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .then(
+                                                    if (isHighlightedHome) {
+                                                        Modifier
+                                                            .border(
+                                                                width = 1.5.dp,
+                                                                color = GoldAccent.copy(alpha = homeGlowAlpha),
+                                                                shape = RoundedCornerShape(12.dp)
+                                                            )
+                                                            .background(
+                                                                color = GoldLight.copy(alpha = homeGlowAlpha * 0.22f),
+                                                                shape = RoundedCornerShape(12.dp)
+                                                            )
+                                                    } else {
+                                                        Modifier
+                                                    }
+                                                )
+                                                .clickable(
+                                                    interactionSource = remember { MutableInteractionSource() },
+                                                    indication = ripple(bounded = true)
+                                                ) {
+                                                    if (route == BetmoRoutes.HOME) highlightHomeTab = false
+                                                    navController.navigate(route) {
+                                                        popUpTo(navController.graph.findStartDestination().id) {
+                                                            saveState = true
+                                                        }
+                                                        launchSingleTop = true
+                                                        restoreState = true
+                                                    }
+                                                }
+                                                .padding(horizontal = 2.dp, vertical = 4.dp)
+                                                .testTag("bottom_tab_$route"),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.Center
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .background(
+                                                        if (selected) GoldLight.copy(alpha = 0.42f) else Color.Transparent
+                                                    )
+                                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = icon,
+                                                    contentDescription = label,
+                                                    tint = when {
+                                                        selected -> DarkBrown
+                                                        isHighlightedHome -> DeepGold
+                                                        else -> DarkBrown.copy(alpha = 0.65f)
+                                                    },
+                                                    modifier = Modifier.size(if (isHighlightedHome) 21.dp else 19.dp)
+                                                )
+                                            }
+                                            Spacer(Modifier.height(2.dp))
+                                            Text(
+                                                text = label,
+                                                maxLines = 2,
+                                                textAlign = TextAlign.Center,
+                                                fontWeight = if (selected || isHighlightedHome) FontWeight.Bold else FontWeight.Medium,
+                                                color = when {
+                                                    selected -> DeepGold
+                                                    isHighlightedHome -> DeepGold
+                                                    else -> DarkBrown.copy(alpha = 0.78f)
+                                                },
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontSize = 9.sp,
+                                                    lineHeight = 11.sp
+                                                )
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            ) { innerPadding ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(CreamBg)
+                        .padding(innerPadding)
+                ) {
+                    if (isWide) {
+                        NavigationRail(
+                            containerColor = WarmWhite,
+                            contentColor = DarkBrown
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                val isHomeSelected = currentRoute == BetmoRoutes.HOME
+                                val isHighlightedHomeRail = homeGlowAlpha > 0f
+                                NavigationRailItem(
+                                    selected = isHomeSelected,
+                                    onClick = {
+                                        highlightHomeTab = false
+                                        navController.navigate(BetmoRoutes.HOME) {
+                                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    },
+                                    icon = { Icon(Icons.Default.Home, contentDescription = "خانه") },
+                                    label = { Text("خانه", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    colors = NavigationRailItemDefaults.colors(
+                                        selectedIconColor = DarkBrown,
+                                        selectedTextColor = DeepGold,
+                                        indicatorColor = GoldLight.copy(alpha = 0.40f)
+                                    ),
+                                    modifier = Modifier
+                                        .testTag("rail_item_home")
+                                        .then(
+                                            if (isHighlightedHomeRail) {
+                                                Modifier
+                                                    .border(1.4.dp, GoldAccent.copy(alpha = homeGlowAlpha), RoundedCornerShape(12.dp))
+                                                    .background(GoldLight.copy(alpha = homeGlowAlpha * 0.20f), RoundedCornerShape(12.dp))
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                )
+                                mainMenuItems.forEach { menu ->
+                                    val route = routeForMenuSlug(menu.slug) ?: BetmoRoutes.customCategory(menu.id)
+                                    val selected = currentRoute == route
+                                    NavigationRailItem(
+                                        selected = selected,
+                                        onClick = { openMainSlug(menu.slug) },
+                                        icon = { Icon(iconForMenuSlug(menu.slug), contentDescription = menu.title) },
+                                        label = { Text(menu.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                        colors = NavigationRailItemDefaults.colors(
+                                            selectedIconColor = DarkBrown,
+                                            selectedTextColor = DeepGold,
+                                            indicatorColor = GoldLight.copy(alpha = 0.40f)
+                                        )
+                                    )
+                                }
+                                NavigationRailItem(
+                                    selected = currentRoute == BetmoRoutes.NEWS,
+                                    onClick = { navController.navigate(BetmoRoutes.NEWS) { launchSingleTop = true } },
+                                    icon = { Icon(Icons.Default.Newspaper, contentDescription = "اخبار") },
+                                    label = { Text("اخبار", maxLines = 1) },
+                                    colors = NavigationRailItemDefaults.colors(
+                                        selectedIconColor = DarkBrown,
+                                        selectedTextColor = DeepGold,
+                                        indicatorColor = GoldLight.copy(alpha = 0.40f)
+                                    )
+                                )
+                                NavigationRailItem(
+                                    selected = currentRoute == BetmoRoutes.BAND,
+                                    onClick = { navController.navigate(BetmoRoutes.BAND) { launchSingleTop = true } },
+                                    icon = { Icon(Icons.Default.Layers, contentDescription = "گروه‌نوازی") },
+                                    label = { Text("گروه‌نوازی", maxLines = 1) },
+                                    colors = NavigationRailItemDefaults.colors(
+                                        selectedIconColor = DarkBrown,
+                                        selectedTextColor = DeepGold,
+                                        indicatorColor = GoldLight.copy(alpha = 0.40f)
+                                    )
+                                )
+                                NavigationRailItem(
+                                    selected = currentRoute == BetmoRoutes.POSITIONS,
+                                    onClick = { navController.navigate(BetmoRoutes.POSITIONS) { launchSingleTop = true } },
+                                    icon = { Icon(Icons.Default.Explore, contentDescription = "۴ دسته‌بندی") },
+                                    label = { Text("دسته‌بندی‌ها", maxLines = 1) },
+                                    colors = NavigationRailItemDefaults.colors(
+                                        selectedIconColor = DarkBrown,
+                                        selectedTextColor = DeepGold,
+                                        indicatorColor = GoldLight.copy(alpha = 0.40f)
+                                    )
+                                )
+                                NavigationRailItem(
+                                    selected = currentRoute == BetmoRoutes.QUICK_ACCESS,
+                                    onClick = { navController.navigate(BetmoRoutes.QUICK_ACCESS) { launchSingleTop = true } },
+                                    icon = { Icon(Icons.Default.VideoLibrary, contentDescription = "باشگاه‌ها") },
+                                    label = { Text("باشگاه‌ها", maxLines = 1) },
+                                    colors = NavigationRailItemDefaults.colors(
+                                        selectedIconColor = DarkBrown,
+                                        selectedTextColor = DeepGold,
+                                        indicatorColor = GoldLight.copy(alpha = 0.40f)
+                                    )
+                                )
+                                NavigationRailItem(
+                                    selected = currentRoute == BetmoRoutes.CONTACT,
+                                    onClick = { navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true } },
+                                    icon = { Icon(Icons.Default.ContactPhone, contentDescription = "ارتباط با ما") },
+                                    label = { Text("ارتباط با ما", maxLines = 1) },
+                                    colors = NavigationRailItemDefaults.colors(
+                                        selectedIconColor = DarkBrown,
+                                        selectedTextColor = DeepGold,
+                                        indicatorColor = GoldLight.copy(alpha = 0.40f)
+                                    )
+                                )
+                                NavigationRailItem(
+                                    selected = currentRoute == BetmoRoutes.PROFILE,
+                                    onClick = { navController.navigate(BetmoRoutes.PROFILE) { launchSingleTop = true } },
+                                    icon = { Icon(Icons.Default.Person, contentDescription = "پروفایل کاربری") },
+                                    label = { Text("پروفایل کاربری", maxLines = 1) },
+                                    colors = NavigationRailItemDefaults.colors(
+                                        selectedIconColor = DarkBrown,
+                                        selectedTextColor = DeepGold,
+                                        indicatorColor = GoldLight.copy(alpha = 0.40f)
+                                    )
+                                )
+                            }
+                        }
+                    }
+
+                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        val requireAuthOr: (String?, () -> Unit) -> Unit = { targetRoute, action ->
+                            if (portalSession.authenticated) {
+                                action()
+                            } else {
+                                pendingAuthRoute = targetRoute ?: actualRoute
+                                showGuestAuthDialog = true
+                            }
+                        }
+
+                        NavHost(
+                            navController = navController,
+                            startDestination = BetmoRoutes.HOME,
+                            enterTransition = {
+                                if (reduceMotion) EnterTransition.None
+                                else fadeIn(tween(260)) + slideInHorizontally(tween(260)) { it / 12 }
+                            },
+                            exitTransition = {
+                                if (reduceMotion) ExitTransition.None else fadeOut(tween(200))
+                            },
+                            popEnterTransition = {
+                                if (reduceMotion) EnterTransition.None
+                                else fadeIn(tween(240)) + slideInHorizontally(tween(240)) { -it / 12 }
+                            },
+                            popExitTransition = {
+                                if (reduceMotion) ExitTransition.None else fadeOut(tween(200))
+                            }
+                        ) {
+                            composable(BetmoRoutes.LANDING) {
+                                KermanshahLandingScreen(
+                                    contactSettings = contactSettings,
+                                    onEnterCommunity = {
+                                        navController.navigate(BetmoRoutes.COMMUNITY_ONBOARDING) {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onOpenWhereIsMyGuide = { showElevatorModal = true },
+                                    onOpenSupport = { showSupportDialog = true },
+                                    session = portalSession,
+                                    onOpenRegister = { onOpenAuth(true, BetmoRoutes.ORG_TRACKS) },
+                                    onOpenLogin = { onOpenAuth(false, BetmoRoutes.LANDING) },
+                                    onOpenOrgTracks = {
+                                        navController.navigate(BetmoRoutes.ORG_TRACKS) { launchSingleTop = true }
+                                    },
+                                    onOpenAboutBtmo = {
+                                        navController.navigate(BetmoRoutes.ABOUT_BTMO) { launchSingleTop = true }
+                                    },
+                                    onOpenBand = {
+                                        navController.navigate(BetmoRoutes.BAND) { launchSingleTop = true }
+                                    },
+                                    onOpenHomeGuest = navigateHomeGuest
+                                )
+                            }
+
+                            composable(BetmoRoutes.COMMUNITY_ONBOARDING) {
+                                CommunityOnboardingScreen(
+                                    organizations = organizations,
+                                    selectedOrganizationId = activeOrganizationId,
+                                    onSelectOrganization = { org ->
+                                        viewModel.selectOrganization(org.id)
+                                        navController.navigate(BetmoRoutes.orgDetail(org.id)) {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onContinueWithoutOrg = navigateHomeGuest,
+                                    onOpenPositions = {
+                                        navController.navigate(BetmoRoutes.POSITIONS) {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onOpenOrgTracks = {
+                                        navController.navigate(BetmoRoutes.ORG_TRACKS) { launchSingleTop = true }
+                                    },
+                                     onSelectSectorTrack = { sectorKey ->
+                                         val sectorRoute = when (sectorKey) {
+                                             "STUDENT_SCHOOL" -> BetmoRoutes.SECTOR_STUDENT
+                                             "UNIVERSITY" -> BetmoRoutes.SECTOR_UNIVERSITY
+                                             "CIVIC" -> BetmoRoutes.SECTOR_CIVIC
+                                             "MUSICIANS" -> BetmoRoutes.SECTOR_MUSICIANS
+                                             else -> BetmoRoutes.SECTOR_INDEPENDENT
+                                         }
+                                         navController.navigate(sectorRoute) { launchSingleTop = true }
+                                     },
+                                     onOpenBand = {
+                                         navController.navigate(BetmoRoutes.BAND) { launchSingleTop = true }
+                                     },
+                                     onGoHome = navigateHomeGuest
+                                 )
+                             }
+
+                             composable(BetmoRoutes.ORG_TRACKS) {
+                                 OrganizationCategoryHubScreen(
+                                     organizations = organizations,
+                                     memberships = orgMemberships,
+                                     contactSettings = contactSettings,
+                                     onOpenStudentSector = {
+                                         navController.navigate(BetmoRoutes.SECTOR_STUDENT) { launchSingleTop = true }
+                                     },
+                                     onOpenUniversitySector = {
+                                         navController.navigate(BetmoRoutes.SECTOR_UNIVERSITY) { launchSingleTop = true }
+                                     },
+                                     onOpenCivicSector = {
+                                         navController.navigate(BetmoRoutes.SECTOR_CIVIC) { launchSingleTop = true }
+                                     },
+                                     onOpenMusiciansSector = {
+                                         navController.navigate(BetmoRoutes.SECTOR_MUSICIANS) { launchSingleTop = true }
+                                     },
+                                     onOpenIndependentSector = {
+                                         navController.navigate(BetmoRoutes.SECTOR_INDEPENDENT) { launchSingleTop = true }
+                                     },
+                                     onOpenContact = {
+                                         navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                     }
+                                 )
+                             }
+
+                             composable(BetmoRoutes.ABOUT_BTMO) {
+                                 AboutBtmoScreen(
+                                     contactSettings = contactSettings,
+                                     onOpenOrgTracks = {
+                                         navController.navigate(BetmoRoutes.ORG_TRACKS) { launchSingleTop = true }
+                                     },
+                                     onOpenPositions = {
+                                         navController.navigate(BetmoRoutes.POSITIONS) { launchSingleTop = true }
+                                     },
+                                     onOpenHouses = {
+                                         navigateWithSpecializedCheck(BetmoRoutes.SARAYE_NAVAZANDEGAN)
+                                     },
+                                     onOpenClubs = {
+                                         navController.navigate(BetmoRoutes.CLUBS) { launchSingleTop = true }
+                                     },
+                                     onOpenAmbassadorPortal = {
+                                         navController.navigate(BetmoRoutes.AMBASSADOR_PORTAL) { launchSingleTop = true }
+                                     },
+                                     onOpenChatHub = {
+                                         navigateWithSpecializedCheck(BetmoRoutes.chatHub())
+                                     },
+                                     onOpenContact = {
+                                         navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                     },
+                                     onOpenBtmoSubPage = { subKey ->
+                                         when (subKey.trim().uppercase()) {
+                                             "AZAD_KANOON", "SECTOR_STUDENT", "ANGELS_SKILL_CENTER" ->
+                                                 navigateToElevatorFloorKey(subKey)
+                                             else -> navController.navigate(BetmoRoutes.btmoSubPage(subKey)) { launchSingleTop = true }
+                                         }
+                                     },
+                                     onOpenOunBaMan = {
+                                         navController.navigate(BetmoRoutes.BAND) { launchSingleTop = true }
+                                     }
+                                 )
+                             }
+
+                            composable(BetmoRoutes.SECTOR_STUDENT) {
+                                StudentSchoolSectorScreen(
+                                    session = portalSession,
+                                    organizations = organizations,
+                                    memberships = orgMemberships,
+                                    contactSettings = contactSettings,
+                                    onRequestMembership = { orgId, trackKey, subUnit ->
+                                        requireAuthOr(BetmoRoutes.SECTOR_STUDENT) {
+                                            viewModel.requestOrgMembership(orgId, trackKey, subUnit)
+                                        }
+                                    },
+                                    onRequireAuth = {
+                                        pendingAuthRoute = BetmoRoutes.SECTOR_STUDENT
+                                        showGuestAuthDialog = true
+                                    },
+                                    onOpenPosition = { pos ->
+                                        viewModel.selectPosition(pos)
+                                        navController.navigate(BetmoRoutes.positionDetail(pos.key)) { launchSingleTop = true }
+                                    },
+                                    onOpenOrganization = { orgId ->
+                                        navController.navigate(BetmoRoutes.orgDetail(orgId)) { launchSingleTop = true }
+                                    },
+                                    onOpenPrograms = {
+                                        navController.navigate(BetmoRoutes.PROGRAMS) { launchSingleTop = true }
+                                    },
+                                    onOpenBargRizan = {
+                                        navController.navigate(BetmoRoutes.BARG_RIZAN) { launchSingleTop = true }
+                                    },
+                                    onOpenContact = {
+                                        navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                    },
+                                    onOpenPerformances = {
+                                        navController.navigate(BetmoRoutes.PERFORMANCES) { launchSingleTop = true }
+                                    },
+                                    onOpenStores = {
+                                        navController.navigate(BetmoRoutes.STORES) { launchSingleTop = true }
+                                    },
+                                    onBackToOrgTracks = {
+                                        navController.navigate(BetmoRoutes.ORG_TRACKS) { launchSingleTop = true }
+                                    },
+                                    onOpenMusiciansSector = {
+                                        navController.navigate(BetmoRoutes.SECTOR_MUSICIANS) { launchSingleTop = true }
+                                    },
+                                    notableMembers = notableMembers,
+                                    onUploadMemberPhoto = viewModel::uploadPublicMemberPhoto,
+                                    onRegisterOrgMemberInGazette = { f, l, inst, desc, orgName, trackType, photo, onDone ->
+                                        requireAuthOr(BetmoRoutes.SECTOR_STUDENT) {
+                                            viewModel.registerOrgMemberInGazette(f, l, inst, desc, orgName, trackType, photo, onDone)
+                                        }
+                                    },
+                                    onOpenStudentOnboarding = {
+                                        navController.navigate(BetmoRoutes.STUDENT_ONBOARDING) { launchSingleTop = true }
+                                    }
+                                )
+                            }
+
+                            composable(BetmoRoutes.SECTOR_UNIVERSITY) {
+                                UniversitySectorScreen(
+                                    session = portalSession,
+                                    organizations = organizations,
+                                    memberships = orgMemberships,
+                                    events = events,
+                                    stores = stores,
+                                    venues = venues,
+                                    mediaItems = mediaItems,
+                                    contactSettings = contactSettings,
+                                    onOpenAzadKanoon = {
+                                        navController.navigate(BetmoRoutes.AZAD_KANOON) { launchSingleTop = true }
+                                    },
+                                    onOpenOrganization = { orgId ->
+                                        navController.navigate(BetmoRoutes.orgDetail(orgId)) { launchSingleTop = true }
+                                    },
+                                    onRequestMembership = { orgId, trackKey, subUnit ->
+                                        requireAuthOr(BetmoRoutes.SECTOR_UNIVERSITY) {
+                                            viewModel.requestOrgMembership(orgId, trackKey, subUnit)
+                                        }
+                                    },
+                                    onRequireAuth = {
+                                        pendingAuthRoute = BetmoRoutes.SECTOR_UNIVERSITY
+                                        showGuestAuthDialog = true
+                                    },
+                                    onOpenPrograms = {
+                                        navController.navigate(BetmoRoutes.PROGRAMS) { launchSingleTop = true }
+                                    },
+                                    onOpenStores = {
+                                        navController.navigate(BetmoRoutes.STORES) { launchSingleTop = true }
+                                    },
+                                    onOpenPerformances = {
+                                        navController.navigate(BetmoRoutes.PERFORMANCES) { launchSingleTop = true }
+                                    },
+                                    onOpenVideo = { mediaId ->
+                                        navController.navigate(BetmoRoutes.video(mediaId)) { launchSingleTop = true }
+                                    },
+                                    onOpenContact = {
+                                        navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                    },
+                                    onOpenPosition = { pos ->
+                                        viewModel.selectPosition(pos)
+                                        navController.navigate(BetmoRoutes.positionDetail(pos.key)) { launchSingleTop = true }
+                                    },
+                                    onBackToOrgTracks = {
+                                        navController.navigate(BetmoRoutes.ORG_TRACKS) { launchSingleTop = true }
+                                    },
+                                    onOpenMusiciansSector = {
+                                        navController.navigate(BetmoRoutes.SECTOR_MUSICIANS) { launchSingleTop = true }
+                                    },
+                                    notableMembers = notableMembers,
+                                    onUploadMemberPhoto = viewModel::uploadPublicMemberPhoto,
+                                    onRegisterOrgMemberInGazette = { f, l, inst, desc, orgName, trackType, photo, onDone ->
+                                        requireAuthOr(BetmoRoutes.SECTOR_UNIVERSITY) {
+                                            viewModel.registerOrgMemberInGazette(f, l, inst, desc, orgName, trackType, photo, onDone)
+                                        }
+                                    }
+                                )
+                            }
+
+                            composable(BetmoRoutes.AZAD_KANOON) {
+                                val azadOrg = organizations.firstOrNull { it.id == "org_azad_kanoon_honari" }
+                                    ?: SeedData.defaultOrganizations.firstOrNull { it.id == "org_azad_kanoon_honari" }
+                                AzadKanoonScreen(
+                                    session = portalSession,
+                                    organization = azadOrg,
+                                    memberships = orgMemberships,
+                                    events = events,
+                                    mediaItems = mediaItems,
+                                    contactSettings = contactSettings,
+                                    onRequestMembership = { trackKey, subUnit ->
+                                        requireAuthOr(BetmoRoutes.AZAD_KANOON) {
+                                            viewModel.requestOrgMembership(
+                                                azadOrg?.id ?: "org_azad_kanoon_honari",
+                                                trackKey,
+                                                subUnit
+                                            )
+                                        }
+                                    },
+                                    onRequireAuth = {
+                                        pendingAuthRoute = BetmoRoutes.AZAD_KANOON
+                                        showGuestAuthDialog = true
+                                    },
+                                    onOpenVideo = { mediaId ->
+                                        navController.navigate(BetmoRoutes.video(mediaId)) { launchSingleTop = true }
+                                    },
+                                    onOpenPrograms = {
+                                        navController.navigate(BetmoRoutes.PROGRAMS) { launchSingleTop = true }
+                                    },
+                                    onOpenContact = {
+                                        navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                    },
+                                    onBackToOrgTracks = {
+                                        navController.navigate(BetmoRoutes.ORG_TRACKS) { launchSingleTop = true }
+                                    },
+                                    notableMembers = notableMembers,
+                                    onUploadMemberPhoto = viewModel::uploadPublicMemberPhoto,
+                                    onRegisterOrgMemberInGazette = { f, l, inst, desc, orgName, trackType, photo, onDone ->
+                                        requireAuthOr(BetmoRoutes.AZAD_KANOON) {
+                                            viewModel.registerOrgMemberInGazette(f, l, inst, desc, orgName, trackType, photo, onDone)
+                                        }
+                                    }
+                                )
+                            }
+
+                            composable(BetmoRoutes.SECTOR_CIVIC) {
+                                CivicSectorScreen(
+                                    session = portalSession,
+                                    organizations = organizations,
+                                    memberships = orgMemberships,
+                                    events = events,
+                                    campaigns = campaigns,
+                                    stores = stores,
+                                    venues = venues,
+                                    contactSettings = contactSettings,
+                                    onRequestMembership = { orgId, trackKey, subUnit ->
+                                        requireAuthOr(BetmoRoutes.SECTOR_CIVIC) {
+                                            viewModel.requestOrgMembership(orgId, trackKey, subUnit)
+                                        }
+                                    },
+                                    onRequireAuth = {
+                                        pendingAuthRoute = BetmoRoutes.SECTOR_CIVIC
+                                        showGuestAuthDialog = true
+                                    },
+                                    onOpenPerformances = {
+                                        navController.navigate(BetmoRoutes.PERFORMANCES) { launchSingleTop = true }
+                                    },
+                                    onOpenStores = {
+                                        navController.navigate(BetmoRoutes.STORES) { launchSingleTop = true }
+                                    },
+                                    onOpenPrograms = {
+                                        navController.navigate(BetmoRoutes.PROGRAMS) { launchSingleTop = true }
+                                    },
+                                    onOpenCampaigns = {
+                                        navController.navigate(BetmoRoutes.CAMPAIGNS) { launchSingleTop = true }
+                                    },
+                                    onOpenBargRizan = {
+                                        navController.navigate(BetmoRoutes.BARG_RIZAN) { launchSingleTop = true }
+                                    },
+                                    onOpenContact = {
+                                        navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                    },
+                                    onOpenPosition = { pos ->
+                                        viewModel.selectPosition(pos)
+                                        navController.navigate(BetmoRoutes.positionDetail(pos.key)) { launchSingleTop = true }
+                                    },
+                                    onBackToOrgTracks = {
+                                        navController.navigate(BetmoRoutes.ORG_TRACKS) { launchSingleTop = true }
+                                    },
+                                    onOpenMusiciansSector = {
+                                        navController.navigate(BetmoRoutes.SECTOR_MUSICIANS) { launchSingleTop = true }
+                                    },
+                                    notableMembers = notableMembers,
+                                    onUploadMemberPhoto = viewModel::uploadPublicMemberPhoto,
+                                    onRegisterOrgMemberInGazette = { f, l, inst, desc, orgName, trackType, photo, onDone ->
+                                        requireAuthOr(BetmoRoutes.SECTOR_CIVIC) {
+                                            viewModel.registerOrgMemberInGazette(f, l, inst, desc, orgName, trackType, photo, onDone)
+                                        }
+                                    }
+                                )
+                            }
+
+                            composable(BetmoRoutes.SECTOR_MUSICIANS) {
+                                MusiciansSectorScreen(
+                                    session = portalSession,
+                                    organizations = organizations,
+                                    memberships = orgMemberships,
+                                    events = events,
+                                    workshops = workshops,
+                                    stores = stores,
+                                    venues = venues,
+                                    mediaItems = mediaItems,
+                                    contactSettings = contactSettings,
+                                    hasVerifiedSpecializedAccess = hasVerifiedSpecializedAccess,
+                                    onRequestMembership = { orgId, trackKey, subUnit ->
+                                        requireAuthOr(BetmoRoutes.SECTOR_MUSICIANS) {
+                                            viewModel.requestOrgMembership(orgId, trackKey, subUnit)
+                                        }
+                                    },
+                                    onRequireAuth = {
+                                        pendingAuthRoute = BetmoRoutes.SECTOR_MUSICIANS
+                                        showGuestAuthDialog = true
+                                    },
+                                    onOpenBand = {
+                                        navController.navigate(BetmoRoutes.BAND) { launchSingleTop = true }
+                                    },
+                                    onOpenClubs = {
+                                        navController.navigate(BetmoRoutes.CLUBS) { launchSingleTop = true }
+                                    },
+                                    onOpenSaraye = {
+                                        navigateWithSpecializedCheck(BetmoRoutes.SARAYE_NAVAZANDEGAN)
+                                    },
+                                    onOpenPrograms = {
+                                        navController.navigate(BetmoRoutes.PROGRAMS) { launchSingleTop = true }
+                                    },
+                                    onOpenPerformances = {
+                                        navController.navigate(BetmoRoutes.PERFORMANCES) { launchSingleTop = true }
+                                    },
+                                    onOpenStores = {
+                                        navController.navigate(BetmoRoutes.STORES) { launchSingleTop = true }
+                                    },
+                                    onOpenVideo = { mediaId ->
+                                        navController.navigate(BetmoRoutes.video(mediaId)) { launchSingleTop = true }
+                                    },
+                                    onOpenPosition = { pos ->
+                                        viewModel.selectPosition(pos)
+                                        navController.navigate(BetmoRoutes.positionDetail(pos.key)) { launchSingleTop = true }
+                                    },
+                                    onBackToOrgTracks = {
+                                        navController.navigate(BetmoRoutes.ORG_TRACKS) { launchSingleTop = true }
+                                    },
+                                    onOpenContact = {
+                                        navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                    },
+                                    onOpenStudentSector = {
+                                        navController.navigate(BetmoRoutes.SECTOR_STUDENT) { launchSingleTop = true }
+                                    },
+                                    onOpenUniversitySector = {
+                                        navController.navigate(BetmoRoutes.SECTOR_UNIVERSITY) { launchSingleTop = true }
+                                    },
+                                    onOpenCivicSector = {
+                                        navController.navigate(BetmoRoutes.SECTOR_CIVIC) { launchSingleTop = true }
+                                    },
+                                    onOpenIndependentSector = {
+                                        navController.navigate(BetmoRoutes.SECTOR_INDEPENDENT) { launchSingleTop = true }
+                                    },
+                                    notableMembers = notableMembers,
+                                    onUploadMemberPhoto = viewModel::uploadPublicMemberPhoto,
+                                    onRegisterOrgMemberInGazette = { f, l, inst, desc, orgName, trackType, photo, onDone ->
+                                        requireAuthOr(BetmoRoutes.SECTOR_MUSICIANS) {
+                                            viewModel.registerOrgMemberInGazette(f, l, inst, desc, orgName, trackType, photo, onDone)
+                                        }
+                                    },
+                                    isAuthenticated = portalSession.authenticated,
+                                    onOpenAuth = { registerMode ->
+                                        onOpenAuth(registerMode, BetmoRoutes.SECTOR_MUSICIANS)
+                                    },
+                                    onOpenProfile = {
+                                        navController.navigate(BetmoRoutes.PROFILE) { launchSingleTop = true }
+                                    }
+                                )
+                            }
+
+                            composable(BetmoRoutes.SECTOR_INDEPENDENT) {
+                                IndependentSectorScreen(
+                                    organizations = organizations,
+                                    memberships = orgMemberships,
+                                    contactSettings = contactSettings,
+                                    onOpenOrganization = { orgId ->
+                                        navController.navigate(BetmoRoutes.orgDetail(orgId)) { launchSingleTop = true }
+                                    },
+                                    onOpenContact = {
+                                        navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                    },
+                                    onOpenPosition = { pos ->
+                                        viewModel.selectPosition(pos)
+                                        navController.navigate(BetmoRoutes.positionDetail(pos.key)) { launchSingleTop = true }
+                                    },
+                                    onBackToOrgTracks = {
+                                        navController.navigate(BetmoRoutes.ORG_TRACKS) { launchSingleTop = true }
+                                    },
+                                    onOpenMusiciansSector = {
+                                        navController.navigate(BetmoRoutes.SECTOR_MUSICIANS) { launchSingleTop = true }
+                                    },
+                                    notableMembers = notableMembers,
+                                    currentUserName = currentUserName,
+                                    onUploadMemberPhoto = viewModel::uploadPublicMemberPhoto,
+                                    onRegisterOrgMemberInGazette = { f, l, inst, desc, orgName, trackType, photo, onDone ->
+                                        requireAuthOr(BetmoRoutes.SECTOR_INDEPENDENT) {
+                                            viewModel.registerOrgMemberInGazette(f, l, inst, desc, orgName, trackType, photo, onDone)
+                                        }
+                                    }
+                                )
+                            }
+
+                            composable(
+                                route = BetmoRoutes.ORG_DETAIL,
+                                arguments = listOf(navArgument("orgId") { type = NavType.StringType })
+                            ) { entry ->
+                                val orgId = Uri.decode(entry.arguments?.getString("orgId").orEmpty())
+                                val org = organizations.firstOrNull { it.id == orgId }
+                                    ?: SeedData.defaultOrganizations.firstOrNull { it.id == orgId }
+                                OrganizationDetailScreen(
+                                    organization = org,
+                                    session = portalSession,
+                                    onSubmitMembershipRequest = { name, phone, type, target, desc, targetOrgId ->
+                                        requireAuthOr(BetmoRoutes.orgDetail(orgId)) {
+                                            viewModel.submitRequest(
+                                                userName = name,
+                                                phone = phone,
+                                                requestType = type,
+                                                targetTitle = target,
+                                                description = desc,
+                                                organizationId = targetOrgId
+                                            )
+                                        }
+                                    },
+                                    onBackToOnboarding = {
+                                        navController.navigate(BetmoRoutes.COMMUNITY_ONBOARDING) {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    memberships = orgMemberships,
+                                    events = events,
+                                    mediaItems = mediaItems.filter { (it.approved && it.active) || isEditor },
+                                    onRequestDirectMembership = { trackKey, subUnit ->
+                                        requireAuthOr(BetmoRoutes.orgDetail(orgId)) {
+                                            viewModel.requestOrgMembership(orgId, trackKey, subUnit)
+                                        }
+                                    },
+                                    onRequireAuth = {
+                                        pendingAuthRoute = BetmoRoutes.orgDetail(orgId)
+                                        showGuestAuthDialog = true
+                                    },
+                                    onOpenPrograms = {
+                                        navController.navigate(BetmoRoutes.PROGRAMS) { launchSingleTop = true }
+                                    },
+                                    onOpenMedia = { id ->
+                                        navController.navigate(BetmoRoutes.video(id)) { launchSingleTop = true }
+                                    },
+                                    onBackToOrgTracks = {
+                                        navController.navigate(BetmoRoutes.ORG_TRACKS) { launchSingleTop = true }
+                                    },
+                                    products = products,
+                                    onOpenProduct = { productId ->
+                                        navController.navigate(BetmoRoutes.product(productId)) { launchSingleTop = true }
+                                    },
+                                    notableMembers = notableMembers,
+                                    onUploadMemberPhoto = viewModel::uploadPublicMemberPhoto,
+                                    onRegisterOrgMemberInGazette = { f, l, inst, desc, orgName, trackType, photo, onDone ->
+                                        requireAuthOr(BetmoRoutes.orgDetail(orgId)) {
+                                            viewModel.registerOrgMemberInGazette(f, l, inst, desc, orgName, trackType, photo, onDone)
+                                        }
+                                    }
+                                )
+                            }
+
+                            composable(BetmoRoutes.POSITIONS) {
+                                PositionsHubScreen(
+                                    positions = positionsConfig,
+                                    activePosition = activePosition,
+                                    portalSession = portalSession,
+                                    onSelectAndOpenPosition = { posConfig ->
+                                        viewModel.selectPosition(UserPosition.fromRaw(posConfig.positionKey))
+                                        navController.navigate(BetmoRoutes.positionDetail(posConfig.positionKey)) {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onOpenElevator = { showElevatorModal = true },
+                                    onOpenBand = {
+                                        navController.navigate(BetmoRoutes.BAND) { launchSingleTop = true }
+                                    }
+                                )
+                            }
+
+                            composable(
+                                route = BetmoRoutes.POSITION_DETAIL,
+                                arguments = listOf(navArgument("posKey") { type = NavType.StringType })
+                            ) { entry ->
+                                val posKey = Uri.decode(entry.arguments?.getString("posKey").orEmpty())
+                                val config = positionsConfig.firstOrNull { it.positionKey.equals(posKey, true) }
+                                    ?: SeedData.defaultPositions.firstOrNull { it.positionKey.equals(posKey, true) }
+                                PositionDetailScreen(
+                                    positionConfig = config,
+                                    portalSession = portalSession,
+                                    contactSettings = contactSettings,
+                                    onOpenPerformances = {
+                                        navController.navigate(BetmoRoutes.PERFORMANCES) { launchSingleTop = true }
+                                    },
+                                    onOpenEvents = {
+                                        navController.navigate(BetmoRoutes.PROGRAMS) { launchSingleTop = true }
+                                    },
+                                    onOpenBargRizan = {
+                                        navController.navigate(BetmoRoutes.BARG_RIZAN) { launchSingleTop = true }
+                                    },
+                                    onOpenContact = {
+                                        navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                    },
+                                    onOpenHouses = {
+                                        navigateWithSpecializedCheck(BetmoRoutes.SARAYE_NAVAZANDEGAN)
+                                    },
+                                    onOpenClubs = {
+                                        navigateWithSpecializedCheck(BetmoRoutes.CLUBS)
+                                    },
+                                    onOpenChatHub = {
+                                        navigateWithSpecializedCheck(BetmoRoutes.chatHub())
+                                    },
+                                    onOpenAngelsSkillCenter = {
+                                        navController.navigate(BetmoRoutes.ANGELS_SKILL_CENTER) { launchSingleTop = true }
+                                    },
+                                    onSubmitRequest = { name, phone, type, target, desc ->
+                                        requireAuthOr(BetmoRoutes.positionDetail(posKey)) {
+                                            viewModel.submitRequest(name, phone, type, target, desc)
+                                        }
+                                    }
+                                )
+                            }
+
+                            composable(BetmoRoutes.ANGELS_SKILL_CENTER) {
+                                AngelsSkillCenterScreen(
+                                    portalSession = portalSession,
+                                    pages = pages,
+                                    contactSettings = contactSettings,
+                                    onSubmitRequest = { name, phone, type, target, desc ->
+                                        requireAuthOr(BetmoRoutes.ANGELS_SKILL_CENTER) {
+                                            viewModel.submitRequest(name, phone, type, target, desc)
+                                        }
+                                    },
+                                    onBackToAngels = {
+                                        navController.navigate(BetmoRoutes.positionDetail(UserPosition.ANGELS.key)) {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onOpenContact = {
+                                        navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                    }
+                                )
+                            }
+
+                            composable(BetmoRoutes.SARAYE_NAVAZANDEGAN) {
+                                SarayeNavazandeganScreen(
+                                    houses = houses,
+                                    selectedHouseId = selectedHouseId,
+                                    contactSettings = contactSettings,
+                                    onSelectPrimaryHouse = { houseId ->
+                                        requireAuthOr(BetmoRoutes.SARAYE_NAVAZANDEGAN) {
+                                            viewModel.selectPrimaryHouse(houseId)
+                                        }
+                                    },
+                                    onOpenInternalSpace = { house ->
+                                        val roomId = chatRooms.firstOrNull {
+                                            it.scopeKey == house.id || it.roomType == "HOUSE"
+                                        }?.id.orEmpty()
+                                        navigateWithSpecializedCheck(BetmoRoutes.chatHub(roomId))
+                                    },
+                                    onOpenPublicBargRizan = {
+                                        navController.navigate(BetmoRoutes.BARG_RIZAN) { launchSingleTop = true }
+                                    },
+                                    onOpenContact = {
+                                        navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                    },
+                                    onOpenHouseDetail = { houseId ->
+                                        navController.navigate(BetmoRoutes.house(houseId)) { launchSingleTop = true }
+                                    }
+                                )
+                            }
+
+                            composable(BetmoRoutes.CLUBS) {
+                                ClubsScreen(
+                                    clubs = clubs,
+                                    joinedClubIds = joinedClubIds,
+                                    contactSettings = contactSettings,
+                                    onToggleJoinClub = { clubId ->
+                                        requireAuthOr(BetmoRoutes.CLUBS) {
+                                            viewModel.toggleClubMembership(clubId)
+                                        }
+                                    },
+                                    onOpenInternalSpace = { club ->
+                                        when (val access = viewModel.checkClubChatAccess("CLUB")) {
+                                            AccessCheckResult.Allowed -> {
+                                                val roomId = chatRooms.firstOrNull {
+                                                    it.scopeKey == club.id || it.roomType == "CLUB"
+                                                }?.id.orEmpty()
+                                                navController.navigate(BetmoRoutes.chatHub(roomId)) { launchSingleTop = true }
+                                            }
+                                            is AccessCheckResult.Denied -> {
+                                                clubChatBlockedNotice = access.message
+                                            }
+                                        }
+                                    },
+                                    onOpenPublicBargRizan = {
+                                        navController.navigate(BetmoRoutes.BARG_RIZAN) { launchSingleTop = true }
+                                    },
+                                    onOpenContact = {
+                                        navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                    },
+                                    portalSession = portalSession,
+                                    internalBanners = internalBanners,
+                                    onOpenBannerRoute = navigateToElevatorFloorKey,
+                                    mediaItems = mediaItems,
+                                    bargRizanEntries = bargRizanEntries,
+                                    onOpenVideo = { mediaId ->
+                                        navController.navigate(BetmoRoutes.video(mediaId)) { launchSingleTop = true }
+                                    },
+                                    onOpenPerformances = {
+                                        navController.navigate(BetmoRoutes.PERFORMANCES) { launchSingleTop = true }
+                                    },
+                                    isAuthenticated = portalSession.authenticated,
+                                    onOpenAuth = { registerMode ->
+                                        onOpenAuth(registerMode, BetmoRoutes.CLUBS)
+                                    },
+                                    onOpenProfile = {
+                                        navController.navigate(BetmoRoutes.PROFILE) { launchSingleTop = true }
+                                    },
+                                    onOpenQuickAccess = {
+                                        navController.navigate(BetmoRoutes.QUICK_ACCESS) { launchSingleTop = true }
+                                    },
+                                    eventTimers = eventTimers,
+                                    onOpenInAppUrl = openInAppUrl
+                                )
+                            }
+
+                            composable(
+                                route = BetmoRoutes.CHAT_HUB,
+                                arguments = listOf(
+                                    navArgument("roomId") {
+                                        type = NavType.StringType
+                                        defaultValue = ""
+                                    }
+                                )
+                            ) { entry ->
+                                val roomId = Uri.decode(entry.arguments?.getString("roomId").orEmpty())
+                                BtmoChatHubScreen(
+                                    portalSession = portalSession,
+                                    chatRooms = chatRooms,
+                                    chatMessages = chatMessages,
+                                    blockedUsers = blockedUsers,
+                                    organizations = organizations,
+                                    groupProductions = groupProductions,
+                                    initialRoomId = roomId,
+                                    onOpenAuth = {
+                                        pendingAuthRoute = BetmoRoutes.chatHub(roomId)
+                                        showGuestAuthDialog = true
+                                    },
+                                    onAcceptChatRules = { viewModel.acceptChatRules() },
+                                    onCreateRoom = { title, rType, scopeKey ->
+                                        viewModel.createChatRoom(title, rType, scopeKey)
+                                    },
+                                    onPostMessage = { rId, mType, text, attach ->
+                                        viewModel.postChatMessage(rId, mType, text, attach)
+                                    },
+                                    onReportViolation = { rId, mId, uId, uName, reason ->
+                                        viewModel.reportChatViolation(rId, mId, uId, uName, reason)
+                                    },
+                                    onBlockUser = { uId, uName ->
+                                        viewModel.blockChatUser(uId, uName)
+                                    },
+                                    onSubmitGroupProduction = { title, membersSummary, orgId, orgTitle, actType, genre, inst, details, venue ->
+                                        viewModel.submitGroupProduction(
+                                            title = title,
+                                            membersSummary = membersSummary,
+                                            organizationId = orgId,
+                                            organizationTitle = orgTitle,
+                                            activityType = actType,
+                                            genre = genre,
+                                            neededInstruments = inst,
+                                            projectDetails = details,
+                                            rehearsalVenue = venue
+                                        )
+                                    },
+                                    chatUploadState = chatUploadState,
+                                    managedUsers = managedUsers,
+                                    onCreateRoomExtended = { title, rType, scopeKey, memberIds, description ->
+                                        viewModel.createChatRoom(title, rType, scopeKey, memberIds, description)
+                                    },
+                                    onPostMessageExtended = { rId, mType, text, attach, replyId, replyPrev, aName, aSize, aMime ->
+                                        viewModel.postChatMessage(rId, mType, text, attach, replyId, replyPrev, aName, aSize, aMime)
+                                    },
+                                    onManageMembers = { rId, addUId, removeUId ->
+                                        viewModel.manageChatRoomMembers(rId, addUId, removeUId)
+                                    },
+                                    onUploadFile = { rId, fName, fSize, fMime, openStream ->
+                                        viewModel.uploadAndPrepareChatAttachment(rId, fName, fSize, fMime, openStream)
+                                    },
+                                    onCancelUpload = { viewModel.cancelChatUpload() },
+                                    onClearUpload = { viewModel.clearChatUploadState() },
+                                    onMarkRoomRead = { rId -> viewModel.markChatMessagesRead(rId) }
+                                )
+                            }
+
+                            composable(BetmoRoutes.AMBASSADOR_PORTAL) {
+                                AmbassadorPortalScreen(
+                                    portalSession = portalSession,
+                                    organizations = organizations,
+                                    requests = requests,
+                                    contactSettings = contactSettings,
+                                    onSubmitAmbassadorReferral = { candidateName, candidatePhone, orgId, targetTitle, instrument, notes ->
+                                        requireAuthOr(BetmoRoutes.AMBASSADOR_PORTAL) {
+                                            viewModel.submitRequest(
+                                                userName = candidateName,
+                                                phone = candidatePhone,
+                                                requestType = "AMBASSADOR_REFERRAL",
+                                                targetTitle = targetTitle,
+                                                description = notes,
+                                                organizationId = orgId,
+                                                instrument = instrument
+                                            )
+                                        }
+                                    },
+                                    onSubmitRequest = { name, phone, type, target, desc ->
+                                        requireAuthOr(BetmoRoutes.AMBASSADOR_PORTAL) {
+                                            viewModel.submitRequest(name, phone, type, target, desc)
+                                        }
+                                    },
+                                    onOpenContact = {
+                                        navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                    },
+                                    onSubmitAmbassadorWithLiaisons = { fullName, phone, orgName, orgType, schoolOrOrgName, liaisons, notes ->
+                                        requireAuthOr(BetmoRoutes.AMBASSADOR_PORTAL) {
+                                            viewModel.submitAmbassadorApplicationWithLiaisons(
+                                                fullName = fullName,
+                                                phone = phone,
+                                                orgName = orgName,
+                                                orgType = orgType,
+                                                schoolOrOrgName = schoolOrOrgName,
+                                                liaisons = liaisons,
+                                                notes = notes
+                                            )
+                                        }
+                                    }
+                                )
+                            }
+
+                            composable(BetmoRoutes.ATLAS_PORTAL) {
+                                AtlasPortalScreen(
+                                    portalSession = portalSession,
+                                    organizations = organizations,
+                                    contactSettings = contactSettings,
+                                    onSubmitRequest = { name, phone, type, target, desc ->
+                                        requireAuthOr(BetmoRoutes.ATLAS_PORTAL) {
+                                            viewModel.submitRequest(name, phone, type, target, desc)
+                                        }
+                                    },
+                                    onOpenAboutBtmo = {
+                                        navController.navigate(BetmoRoutes.ABOUT_BTMO) { launchSingleTop = true }
+                                    },
+                                    onOpenClubs = {
+                                        navController.navigate(BetmoRoutes.CLUBS) { launchSingleTop = true }
+                                    },
+                                    onOpenContact = {
+                                        navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                    },
+                                    notableMembers = notableMembers,
+                                    onUploadMemberPhoto = viewModel::uploadPublicMemberPhoto,
+                                    onRegisterOrgMemberInGazette = { f, l, inst, desc, orgName, trackType, photo, onDone ->
+                                        requireAuthOr(BetmoRoutes.ATLAS_PORTAL) {
+                                            viewModel.registerOrgMemberInGazette(f, l, inst, desc, orgName, trackType, photo, onDone)
+                                        }
+                                    }
+                                )
+                            }
+
+                            composable(BetmoRoutes.COLORFUL_PORTALS) {
+                                ColorfulAssociationsPortalScreen(
+                                    portalSession = portalSession,
+                                    organizations = organizations,
+                                    contactSettings = contactSettings,
+                                    onRequestOrgMembership = { orgId, trackKey, subUnit ->
+                                        requireAuthOr(BetmoRoutes.COLORFUL_PORTALS) {
+                                            viewModel.requestOrgMembership(orgId, trackKey, subUnit)
+                                        }
+                                    },
+                                    onSubmitRequest = { name, phone, type, target, desc ->
+                                        requireAuthOr(BetmoRoutes.COLORFUL_PORTALS) {
+                                            viewModel.submitRequest(name, phone, type, target, desc)
+                                        }
+                                    },
+                                    onOpenAboutBtmo = {
+                                        navController.navigate(BetmoRoutes.ABOUT_BTMO) { launchSingleTop = true }
+                                    },
+                                    onOpenContact = {
+                                        navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                    }
+                                )
+                            }
+
+                            composable(BetmoRoutes.GOLDEN_ANGELS_PORTAL) {
+                                GoldenAngelsPortalScreen(
+                                    portalSession = portalSession,
+                                    organizations = organizations,
+                                    contactSettings = contactSettings,
+                                    onSubmitRequest = { name, phone, type, target, desc ->
+                                        requireAuthOr(BetmoRoutes.GOLDEN_ANGELS_PORTAL) {
+                                            viewModel.submitRequest(name, phone, type, target, desc)
+                                        }
+                                    },
+                                    onOpenAboutBtmo = {
+                                        navController.navigate(BetmoRoutes.ABOUT_BTMO) { launchSingleTop = true }
+                                    },
+                                    onOpenAngelsSkillCenter = {
+                                        navController.navigate(BetmoRoutes.ANGELS_SKILL_CENTER) { launchSingleTop = true }
+                                    },
+                                    onOpenContact = {
+                                        navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                    }
+                                )
+                            }
+
+                            composable(BetmoRoutes.HOME) {
+                                HomeScreen(
+                                    categories = categories,
+                                    artists = artists,
+                                    featuredMedia = mediaItems.filter { (it.approved && it.active) || isEditor },
+                                    contactSettings = contactSettings,
+                                    isEditor = isEditor,
+                                    onOpenMainSection = openMainSlug,
+                                    onOpenInstrumentCategory = { catId ->
+                                        navController.navigate(BetmoRoutes.instrument(catId))
+                                    },
+                                    onOpenMediaItem = { mediaId ->
+                                        navController.navigate(BetmoRoutes.video(mediaId))
+                                    },
+                                    onOpenSearch = {
+                                        navController.navigate(BetmoRoutes.SEARCH)
+                                    },
+                                    onOpenContact = {
+                                        navController.navigate(BetmoRoutes.CONTACT)
+                                    },
+                                    onOpenAdmin = openAdminPanelOrAuth,
+                                    onOpenPositions = {
+                                        navController.navigate(BetmoRoutes.POSITIONS) { launchSingleTop = true }
+                                    },
+                                    onOpenHouses = {
+                                        navigateWithSpecializedCheck(BetmoRoutes.SARAYE_NAVAZANDEGAN)
+                                    },
+                                    onOpenClubs = {
+                                        navController.navigate(BetmoRoutes.CLUBS) { launchSingleTop = true }
+                                    },
+                                    onOpenAmbassadorPortal = {
+                                        navController.navigate(BetmoRoutes.AMBASSADOR_PORTAL) { launchSingleTop = true }
+                                    },
+                                    onOpenAboutBtmo = {
+                                        navController.navigate(BetmoRoutes.ABOUT_BTMO) { launchSingleTop = true }
+                                    },
+                                    onOpenBand = {
+                                        navController.navigate(BetmoRoutes.BAND) { launchSingleTop = true }
+                                    },
+                                    onOpenNews = {
+                                        navController.navigate(BetmoRoutes.NEWS) { launchSingleTop = true }
+                                    },
+                                    internalBanners = internalBanners,
+                                    onOpenBannerRoute = navigateToElevatorFloorKey,
+                                    onOpenAtlasPortal = {
+                                        navController.navigate(BetmoRoutes.ATLAS_PORTAL) { launchSingleTop = true }
+                                    },
+                                    onOpenColorfulPortal = {
+                                        navController.navigate(BetmoRoutes.COLORFUL_PORTALS) { launchSingleTop = true }
+                                    },
+                                    onOpenGoldenAngelsPortal = {
+                                        navController.navigate(BetmoRoutes.GOLDEN_ANGELS_PORTAL) { launchSingleTop = true }
+                                    },
+                                    onOpenSuggestions = {
+                                        navController.navigate(BetmoRoutes.SUGGESTIONS) { launchSingleTop = true }
+                                    },
+                                    onOpenNotableMembers = {
+                                        navController.navigate(BetmoRoutes.NOTABLE_MEMBERS) { launchSingleTop = true }
+                                    },
+                                    onOpenCreateOrgRequest = {
+                                        requireAuthOr(BetmoRoutes.HOME) {
+                                            showCreateOrgDialog = true
+                                        }
+                                    },
+                                    onOpenProgramsTab = { tab ->
+                                        navController.navigate(BetmoRoutes.programs(tab)) { launchSingleTop = true }
+                                    },
+                                    onOpenOunBaMan = {
+                                        navController.navigate(BetmoRoutes.BAND) { launchSingleTop = true }
+                                    },
+                                    onOpenPaykarha = {
+                                        navController.navigate(BetmoRoutes.PAYKARHA) { launchSingleTop = true }
+                                    },
+                                    onOpenMusicEducation = {
+                                        navController.navigate(BetmoRoutes.MUSIC_EDUCATION) { launchSingleTop = true }
+                                    },
+                                    onOpenClinicMusic = {
+                                        navController.navigate(BetmoRoutes.CLINIC_MUSIC) { launchSingleTop = true }
+                                    },
+                                    onOpenElevator = {
+                                        showElevatorModal = true
+                                    },
+                                    onOpenBargRizan = {
+                                        navController.navigate(BetmoRoutes.BARG_RIZAN) { launchSingleTop = true }
+                                    },
+                                    isAuthenticated = portalSession.authenticated,
+                                    onOpenAuth = { registerMode ->
+                                        onOpenAuth(registerMode, BetmoRoutes.HOME)
+                                    },
+                                    onOpenProfile = {
+                                        navController.navigate(BetmoRoutes.PROFILE) { launchSingleTop = true }
+                                    },
+                                    onOpenSupport = {
+                                        showSupportDialog = true
+                                    },
+                                    eventTimers = eventTimers,
+                                    onOpenStudentOnboarding = {
+                                        navController.navigate(BetmoRoutes.STUDENT_ONBOARDING) { launchSingleTop = true }
+                                    },
+                                    onOpenChairs = {
+                                        navController.navigate(BetmoRoutes.CHAIRS) { launchSingleTop = true }
+                                    },
+                                    onOpenInAppUrl = openInAppUrl,
+                                    events = events,
+                                    homeEventsDisplayConfig = homeEventsDisplayConfig,
+                                    onOpenEventDetail = { eid ->
+                                        navController.navigate(BetmoRoutes.event(eid)) { launchSingleTop = true }
+                                    }
+                                )
+                            }
+
+                            composable(BetmoRoutes.QUICK_ACCESS) {
+                                QuickAccessHubScreen(
+                                    contactSettings = contactSettings,
+                                    onOpenClubs = {
+                                        navController.navigate(BetmoRoutes.CLUBS) { launchSingleTop = true }
+                                    },
+                                    onOpenBand = {
+                                        navController.navigate(BetmoRoutes.BAND) { launchSingleTop = true }
+                                    },
+                                    onOpenMainSection = openMainSlug,
+                                    onOpenPaykarha = {
+                                        navController.navigate(BetmoRoutes.PAYKARHA) { launchSingleTop = true }
+                                    },
+                                    onOpenMusicEducation = {
+                                        navController.navigate(BetmoRoutes.MUSIC_EDUCATION) { launchSingleTop = true }
+                                    },
+                                    onOpenClinicMusic = {
+                                        navController.navigate(BetmoRoutes.CLINIC_MUSIC) { launchSingleTop = true }
+                                    },
+                                    onOpenContact = {
+                                        navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                    }
+                                )
+                            }
+
+                            composable(BetmoRoutes.PROFILE) {
+                                ProfileScreen(
+                                    portalSession = portalSession,
+                                    organizations = organizations,
+                                    contactSettings = contactSettings,
+                                    reduceMotion = reduceMotion,
+                                    unreadNotificationsCount = unreadNotificationCount,
+                                    onToggleReduceMotion = onToggleReduceMotion,
+                                    onUpdateProfile = { fName, lName, age, inst, goal ->
+                                        viewModel.updateOwnProfile(
+                                            firstName = fName,
+                                            lastName = lName,
+                                            ageGroup = age,
+                                            primaryInstrument = inst,
+                                            goalSummary = goal
+                                        )
+                                    },
+                                    onOpenAuth = { registerMode ->
+                                        onOpenAuth(registerMode, BetmoRoutes.PROFILE)
+                                    },
+                                    onSignOut = onSignOut,
+                                    onOpenNotifications = {
+                                        navController.navigate(BetmoRoutes.NOTIFICATIONS) { launchSingleTop = true }
+                                    },
+                                    onOpenTickets = {
+                                        navController.navigate(BetmoRoutes.SUPPORT_TICKETS) { launchSingleTop = true }
+                                    },
+                                    onOpenAdmin = openAdminPanelOrAuth,
+                                    onOpenContact = {
+                                        navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                    },
+                                    requests = requests,
+                                    joinedClubIds = joinedClubIds,
+                                    clubs = clubs,
+                                    houses = houses,
+                                    selectedHouseId = selectedHouseId,
+                                    orgMemberships = orgMemberships,
+                                    onUpdateProfileWithMeta = { fName, lName, age, inst, goal, meta ->
+                                        viewModel.updateOwnProfile(
+                                            firstName = fName,
+                                            lastName = lName,
+                                            ageGroup = age,
+                                            primaryInstrument = inst,
+                                            goalSummary = goal,
+                                            profileMeta = meta
+                                        )
+                                    },
+                                    onOpenStudentOnboarding = {
+                                        navController.navigate(BetmoRoutes.STUDENT_ONBOARDING) { launchSingleTop = true }
+                                    }
+                                )
+                            }
+
+                            composable(BetmoRoutes.PAYKARHA) {
+                                PaykarhaHubScreen(
+                                    contactSettings = contactSettings,
+                                    onOpenAmbassadorPortal = {
+                                        navController.navigate(BetmoRoutes.AMBASSADOR_PORTAL) { launchSingleTop = true }
+                                    },
+                                    onOpenColorfulAngels = {
+                                        navController.navigate(BetmoRoutes.COLORFUL_PORTALS) { launchSingleTop = true }
+                                    },
+                                    onOpenAtlasPortal = {
+                                        navController.navigate(BetmoRoutes.ATLAS_PORTAL) { launchSingleTop = true }
+                                    },
+                                    onOpenContact = {
+                                        navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                    }
+                                )
+                            }
+
+                            composable(BetmoRoutes.MUSIC_EDUCATION) {
+                                MusicEducationGatewayScreen(
+                                    contactSettings = contactSettings,
+                                    onOpenArcMusic = {
+                                        navController.navigate(BetmoRoutes.ARC_MUSIC) { launchSingleTop = true }
+                                    },
+                                    onOpenWorkshops = {
+                                        navController.navigate(BetmoRoutes.programs(1)) { launchSingleTop = true }
+                                    },
+                                    onOpenContact = {
+                                        navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                    }
+                                )
+                            }
+
+                            composable(BetmoRoutes.CLINIC_MUSIC) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(CreamBg)
+                                        .verticalScroll(rememberScrollState())
+                                        .padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    MusicClinicContent(
+                                        currentUserName = currentUserName,
+                                        clinicDraft = musicClinicDraft,
+                                        onClinicDraftChange = viewModel::updateMusicClinicDraft,
+                                        onSubmitClinicRequest = { name, phone, target, desc ->
+                                            requireAuthOr(BetmoRoutes.CLINIC_MUSIC) {
+                                                viewModel.submitRequest(name, phone, "MUSIC_CLINIC", target, desc)
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+
+                            composable(
+                                route = BetmoRoutes.INSTRUMENT,
+                                arguments = listOf(navArgument("catId") { type = NavType.StringType })
+                            ) { entry ->
+                                val catId = Uri.decode(entry.arguments?.getString("catId").orEmpty())
+                                val category = categories.firstOrNull { it.id == catId }
+                                    ?: SeedData.homeInstrumentCategories.firstOrNull { it.id == catId }
+                                    ?: SeedData.homeInstrumentCategories.first()
+                                InstrumentCategoryScreen(
+                                    category = category,
+                                    artists = artists,
+                                    pages = pages,
+                                    mediaItems = mediaItems,
+                                    links = externalLinks,
+                                    contactSettings = contactSettings,
+                                    isEditor = isEditor,
+                                    onOpenArtist = { id -> navController.navigate(BetmoRoutes.artist(id)) },
+                                    onOpenMedia = { id -> navController.navigate(BetmoRoutes.video(id)) },
+                                    onOpenLink = openExternalLink,
+                                    onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
+                                    onOpenAdmin = { navController.navigate(BetmoRoutes.ADMIN) }
+                                )
+                            }
+
+                            composable(
+                                route = BetmoRoutes.CUSTOM_CATEGORY,
+                                arguments = listOf(navArgument("catId") { type = NavType.StringType })
+                            ) { entry ->
+                                val catId = Uri.decode(entry.arguments?.getString("catId").orEmpty())
+                                val category = categories.firstOrNull { it.id == catId }
+                                    ?: CategoryNode(id = catId, title = "بخش سفارشی")
+                                InstrumentCategoryScreen(
+                                    category = category,
+                                    artists = artists,
+                                    pages = pages,
+                                    mediaItems = mediaItems,
+                                    links = externalLinks,
+                                    contactSettings = contactSettings,
+                                    isEditor = isEditor,
+                                    onOpenArtist = { id -> navController.navigate(BetmoRoutes.artist(id)) },
+                                    onOpenMedia = { id -> navController.navigate(BetmoRoutes.video(id)) },
+                                    onOpenLink = openExternalLink,
+                                    onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
+                                    onOpenAdmin = { navController.navigate(BetmoRoutes.ADMIN) }
+                                )
+                            }
+
+                            composable(
+                                route = BetmoRoutes.ARTIST,
+                                arguments = listOf(navArgument("artistId") { type = NavType.StringType })
+                            ) { entry ->
+                                val artistId = Uri.decode(entry.arguments?.getString("artistId").orEmpty())
+                                val artist = artists.firstOrNull { it.id == artistId }
+                                ArtistDetailScreen(
+                                    artist = artist,
+                                    contactSettings = contactSettings,
+                                    onOpenInAppUrl = openInAppUrl,
+                                    onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) }
+                                )
+                            }
+
+                            composable(BetmoRoutes.COMMUNITY) {
+                                CommunityScreen(
+                                    categories = categories,
+                                    contactSettings = contactSettings,
+                                    onOpenGroup = { groupId ->
+                                        navController.navigate(BetmoRoutes.communityGroup(groupId))
+                                    },
+                                    onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
+                                    organizations = organizations,
+                                    onOpenOrganization = { orgId ->
+                                        navController.navigate(BetmoRoutes.orgDetail(orgId)) { launchSingleTop = true }
+                                    },
+                                    onOpenAmbassadorPortal = {
+                                        navController.navigate(BetmoRoutes.AMBASSADOR_PORTAL) { launchSingleTop = true }
+                                    },
+                                    onOpenSkillCenterRedirect = {
+                                        navController.navigate(BetmoRoutes.positionDetail(UserPosition.ANGELS.key)) {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onOpenOrgTracks = {
+                                        navController.navigate(BetmoRoutes.ORG_TRACKS) { launchSingleTop = true }
+                                    },
+                                    onOpenBand = {
+                                        navController.navigate(BetmoRoutes.BAND) { launchSingleTop = true }
+                                    },
+                                    onOpenClubs = {
+                                        navController.navigate(BetmoRoutes.CLUBS) { launchSingleTop = true }
+                                    },
+                                    onOpenSaraye = {
+                                        navigateWithSpecializedCheck(BetmoRoutes.SARAYE_NAVAZANDEGAN)
+                                    },
+                                    onOpenPerformances = {
+                                        navController.navigate(BetmoRoutes.PERFORMANCES) { launchSingleTop = true }
+                                    },
+                                    onOpenStudentSector = {
+                                        navController.navigate(BetmoRoutes.SECTOR_STUDENT) { launchSingleTop = true }
+                                    },
+                                    onOpenUniversitySector = {
+                                        navController.navigate(BetmoRoutes.SECTOR_UNIVERSITY) { launchSingleTop = true }
+                                    },
+                                    onOpenCivicSector = {
+                                        navController.navigate(BetmoRoutes.SECTOR_CIVIC) { launchSingleTop = true }
+                                    },
+                                    onOpenMusiciansSector = {
+                                        navController.navigate(BetmoRoutes.SECTOR_MUSICIANS) { launchSingleTop = true }
+                                    },
+                                    isAuthenticated = portalSession.authenticated,
+                                    onOpenAuth = { registerMode ->
+                                        onOpenAuth(registerMode, BetmoRoutes.COMMUNITY)
+                                    },
+                                    onOpenProfile = {
+                                        navController.navigate(BetmoRoutes.PROFILE) { launchSingleTop = true }
+                                    }
+                                )
+                            }
+
+                            composable(
+                                route = BetmoRoutes.COMMUNITY_GROUP,
+                                arguments = listOf(navArgument("groupId") { type = NavType.StringType })
+                            ) { entry ->
+                                val groupId = Uri.decode(entry.arguments?.getString("groupId").orEmpty())
+                                val group = categories.firstOrNull { it.id == groupId }
+                                    ?: SeedData.communityGroups.firstOrNull { it.id == groupId }
+                                    ?: SeedData.communityGroups.first()
+                                CommunityGroupDetailScreen(
+                                    group = group,
+                                    pages = pages,
+                                    mediaItems = mediaItems,
+                                    links = externalLinks,
+                                    contactSettings = contactSettings,
+                                    currentUserName = currentUserName,
+                                    isEditor = isEditor,
+                                    onOpenMedia = { id -> navController.navigate(BetmoRoutes.video(id)) },
+                                    onOpenLink = openExternalLink,
+                                    onSubmitRequest = { name, phone, type, target, desc ->
+                                        requireAuthOr(BetmoRoutes.communityGroup(groupId)) {
+                                            viewModel.submitRequest(name, phone, type, target, desc)
+                                        }
+                                    },
+                                    onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
+                                    onOpenAdmin = { navController.navigate(BetmoRoutes.ADMIN) }
+                                )
+                            }
+
+                            composable(BetmoRoutes.STORES) {
+                                StoresScreen(
+                                    stores = stores,
+                                    contactSettings = contactSettings,
+                                    isEditor = isEditor,
+                                    onOpenStore = { id -> navController.navigate(BetmoRoutes.store(id)) },
+                                    onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
+                                    onOpenAdmin = { navController.navigate(BetmoRoutes.ADMIN) },
+                                    servicesOnlyMode = false,
+                                    onOpenArcMusic = {
+                                        navController.navigate(BetmoRoutes.programs(2)) { launchSingleTop = true }
+                                    },
+                                    onOpenClinicMusic = {
+                                        navController.navigate(BetmoRoutes.CLINIC_MUSIC) { launchSingleTop = true }
+                                    },
+                                    isAuthenticated = portalSession.authenticated,
+                                    onOpenAuth = { registerMode ->
+                                        onOpenAuth(registerMode, BetmoRoutes.STORES)
+                                    },
+                                    onOpenProfile = {
+                                        navController.navigate(BetmoRoutes.PROFILE) { launchSingleTop = true }
+                                    }
+                                )
+                            }
+
+                            composable(BetmoRoutes.MUSIC_SERVICES) {
+                                StoresScreen(
+                                    stores = stores,
+                                    contactSettings = contactSettings,
+                                    isEditor = isEditor,
+                                    onOpenStore = { id -> navController.navigate(BetmoRoutes.store(id)) },
+                                    onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
+                                    onOpenAdmin = { navController.navigate(BetmoRoutes.ADMIN) },
+                                    servicesOnlyMode = true,
+                                    currentUserName = currentUserName,
+                                    onSubmitServiceRequest = { name, phone, type, target, desc ->
+                                        requireAuthOr(BetmoRoutes.MUSIC_SERVICES) {
+                                            viewModel.submitRequest(name, phone, type, target, desc)
+                                        }
+                                    },
+                                    onOpenArcMusic = {
+                                        navController.navigate(BetmoRoutes.programs(2)) { launchSingleTop = true }
+                                    },
+                                    onOpenClinicMusic = {
+                                        navController.navigate(BetmoRoutes.CLINIC_MUSIC) { launchSingleTop = true }
+                                    },
+                                    isAuthenticated = portalSession.authenticated,
+                                    onOpenAuth = { registerMode ->
+                                        onOpenAuth(registerMode, BetmoRoutes.MUSIC_SERVICES)
+                                    },
+                                    onOpenProfile = {
+                                        navController.navigate(BetmoRoutes.PROFILE) { launchSingleTop = true }
+                                    }
+                                )
+                            }
+
+                            composable(
+                                route = BetmoRoutes.STORE_DETAIL,
+                                arguments = listOf(navArgument("storeId") { type = NavType.StringType })
+                            ) { entry ->
+                                val storeId = Uri.decode(entry.arguments?.getString("storeId").orEmpty())
+                                val store = stores.firstOrNull { it.id == storeId }
+                                StoreDetailScreen(
+                                    store = store,
+                                    contactSettings = contactSettings,
+                                    onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
+                                    products = products,
+                                    onOpenProduct = { pid ->
+                                        navController.navigate(BetmoRoutes.product(pid)) { launchSingleTop = true }
+                                    }
+                                )
+                            }
+
+                            composable(BetmoRoutes.ARC_MUSIC) {
+                                ArcMusicScreen(
+                                    categories = categories,
+                                    contactSettings = contactSettings,
+                                    onOpenSubsection = { subId -> navController.navigate(BetmoRoutes.arcSub(subId)) },
+                                    onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
+                                    onOpenCoreSection = { secId ->
+                                        navController.navigate(BetmoRoutes.arcCore(secId)) { launchSingleTop = true }
+                                    },
+                                    onOpenTalentPlan = {
+                                        navController.navigate(BetmoRoutes.TALENT_PLAN) { launchSingleTop = true }
+                                    },
+                                    onOpenWorkshops = {
+                                        navController.navigate(BetmoRoutes.programs(1)) { launchSingleTop = true }
+                                    },
+                                    onOpenAboutBtmo = {
+                                        navController.navigate(BetmoRoutes.ABOUT_BTMO) { launchSingleTop = true }
+                                    },
+                                    onOpenPerformances = {
+                                        navController.navigate(BetmoRoutes.PERFORMANCES) { launchSingleTop = true }
+                                    },
+                                    onOpenClubs = {
+                                        navController.navigate(BetmoRoutes.CLUBS) { launchSingleTop = true }
+                                    },
+                                    onOpenHouses = {
+                                        navigateWithSpecializedCheck(BetmoRoutes.SARAYE_NAVAZANDEGAN)
+                                    },
+                                    events = events,
+                                    onOpenMusicEducation = {
+                                        navController.navigate(BetmoRoutes.MUSIC_EDUCATION) { launchSingleTop = true }
+                                    },
+                                    currentUserName = currentUserName,
+                                    defaultPhone = portalSession.phone,
+                                    onSubmitRequest = { name, phone, type, target, desc ->
+                                        requireAuthOr(BetmoRoutes.ARC_MUSIC) {
+                                            viewModel.submitRequest(name, phone, type, target, desc)
+                                        }
+                                    }
+                                )
+                            }
+
+                            composable(
+                                route = BetmoRoutes.ARC_SUB,
+                                arguments = listOf(navArgument("subId") { type = NavType.StringType })
+                            ) { entry ->
+                                val subId = Uri.decode(entry.arguments?.getString("subId").orEmpty())
+                                val sub = categories.firstOrNull { it.id == subId }
+                                    ?: SeedData.arcMusicSubsections.firstOrNull { it.id == subId }
+                                    ?: SeedData.arcMusicSubsections.first()
+                                ArcSubsectionDetailScreen(
+                                    subsection = sub,
+                                    pages = pages,
+                                    links = externalLinks,
+                                    contactSettings = contactSettings,
+                                    currentUserName = currentUserName,
+                                    isEditor = isEditor,
+                                    onOpenLink = openExternalLink,
+                                    onSubmitRequest = { name, phone, type, target, desc ->
+                                        requireAuthOr(BetmoRoutes.arcSub(subId)) {
+                                            viewModel.submitRequest(name, phone, type, target, desc)
+                                        }
+                                    },
+                                    onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
+                                    onOpenAdmin = { navController.navigate(BetmoRoutes.ADMIN) }
+                                )
+                            }
+
+                            composable(
+                                route = BetmoRoutes.ARC_CORE,
+                                arguments = listOf(navArgument("sectionId") { type = NavType.StringType })
+                            ) { entry ->
+                                val sectionId = Uri.decode(entry.arguments?.getString("sectionId").orEmpty())
+                                ArcCoreSectionDetailScreen(
+                                    sectionId = sectionId,
+                                    pages = pages,
+                                    externalLinks = externalLinks,
+                                    workshops = workshops,
+                                    contactSettings = contactSettings,
+                                    isEditor = isEditor,
+                                    onOpenLink = openExternalLink,
+                                    onOpenWorkshopDetail = { wid ->
+                                        navController.navigate(BetmoRoutes.workshop(wid)) { launchSingleTop = true }
+                                    },
+                                    onOpenProgramsWorkshops = {
+                                        navController.navigate(BetmoRoutes.programs(1)) { launchSingleTop = true }
+                                    },
+                                    onOpenAdmin = { navController.navigate(BetmoRoutes.ADMIN) { launchSingleTop = true } },
+                                    onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true } },
+                                    onOpenAboutBtmo = { navController.navigate(BetmoRoutes.ABOUT_BTMO) { launchSingleTop = true } },
+                                    onOpenTalentPlan = { navController.navigate(BetmoRoutes.TALENT_PLAN) { launchSingleTop = true } },
+                                    onOpenAtlasOrBargRizan = { navController.navigate(BetmoRoutes.ATLAS_PORTAL) { launchSingleTop = true } }
+                                )
+                            }
+
+                            composable(
+                                route = BetmoRoutes.BTMO_SUBPAGE,
+                                arguments = listOf(navArgument("subPageKey") { type = NavType.StringType })
+                            ) { entry ->
+                                val subPageKey = Uri.decode(entry.arguments?.getString("subPageKey").orEmpty())
+                                BtmoSubPageDetailScreen(
+                                    subPageKey = subPageKey,
+                                    pages = pages,
+                                    externalLinks = externalLinks,
+                                    contactSettings = contactSettings,
+                                    isEditor = isEditor,
+                                    onOpenLink = openExternalLink,
+                                    onOpenAngelsCenter = {
+                                        navController.navigate(BetmoRoutes.ANGELS_SKILL_CENTER) { launchSingleTop = true }
+                                    },
+                                    onOpenPerformances = {
+                                        navController.navigate(BetmoRoutes.PERFORMANCES) { launchSingleTop = true }
+                                    },
+                                    onOpenPrograms = {
+                                        navController.navigate(BetmoRoutes.PROGRAMS) { launchSingleTop = true }
+                                    },
+                                    onOpenAdmin = { navController.navigate(BetmoRoutes.ADMIN) { launchSingleTop = true } },
+                                    onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true } }
+                                )
+                            }
+
+                            composable(BetmoRoutes.PERFORMANCES) {
+                                PerformancesScreen(
+                                    venues = venues,
+                                    contactSettings = contactSettings,
+                                    isEditor = isEditor,
+                                    onOpenVenue = { id -> navController.navigate(BetmoRoutes.venue(id)) },
+                                    onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
+                                    onOpenAdmin = { navController.navigate(BetmoRoutes.ADMIN) },
+                                    onOpenSarayeNavazandegan = {
+                                        navigateWithSpecializedCheck(BetmoRoutes.SARAYE_NAVAZANDEGAN)
+                                    },
+                                    onOpenGenreClubs = {
+                                        navController.navigate(BetmoRoutes.CLUBS) { launchSingleTop = true }
+                                    },
+                                    internalBanners = internalBanners,
+                                    onOpenBannerRoute = navigateToElevatorFloorKey,
+                                    onOpenBargRizan = {
+                                        navController.navigate(BetmoRoutes.BARG_RIZAN) { launchSingleTop = true }
+                                    },
+                                    houses = houses,
+                                    onOpenHouse = { houseId ->
+                                        navController.navigate(BetmoRoutes.house(houseId)) { launchSingleTop = true }
+                                    },
+                                    eventTimers = eventTimers,
+                                    onOpenInAppUrl = openInAppUrl
+                                )
+                            }
+
+                            composable(
+                                route = BetmoRoutes.VENUE_DETAIL,
+                                arguments = listOf(navArgument("venueId") { type = NavType.StringType })
+                            ) { entry ->
+                                val venueId = Uri.decode(entry.arguments?.getString("venueId").orEmpty())
+                                val venue = venues.firstOrNull { it.id == venueId }
+                                VenueDetailScreen(
+                                    venue = venue,
+                                    contactSettings = contactSettings,
+                                    onOpenInAppUrl = openInAppUrl,
+                                    onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
+                                    products = products,
+                                    events = events,
+                                    onOpenProduct = { pid ->
+                                        navController.navigate(BetmoRoutes.product(pid)) { launchSingleTop = true }
+                                    },
+                                    onOpenEvent = { eid ->
+                                        navController.navigate(BetmoRoutes.event(eid)) { launchSingleTop = true }
+                                    },
+                                    onOpenOrgTracks = {
+                                        navController.navigate(BetmoRoutes.ORG_TRACKS) { launchSingleTop = true }
+                                    }
+                                )
+                            }
+
+                            composable(
+                                route = BetmoRoutes.PROGRAMS_PATTERN,
+                                arguments = listOf(
+                                    navArgument("tab") {
+                                        type = NavType.IntType
+                                        defaultValue = 0
+                                    }
+                                )
+                            ) { entry ->
+                                val initialProgramsTab = entry.arguments?.getInt("tab") ?: 0
+                                ProgramsScreen(
+                                    events = events,
+                                    workshops = workshops,
+                                    campaigns = campaigns,
+                                    pages = pages,
+                                    contactSettings = contactSettings,
+                                    currentUserName = currentUserName,
+                                    isEditor = isEditor,
+                                    onOpenCampaign = { id -> navController.navigate(BetmoRoutes.campaign(id)) },
+                                    onOpenInAppUrl = openInAppUrl,
+                                    onSubmitRequest = { name, phone, type, target, desc ->
+                                        val tabRoute = when {
+                                            type == "MUSIC_CLINIC" -> BetmoRoutes.programs(3)
+                                            type.startsWith("ARC_") -> BetmoRoutes.programs(2)
+                                            else -> BetmoRoutes.TALENT_PLAN
+                                        }
+                                        requireAuthOr(tabRoute) {
+                                            viewModel.submitRequest(name, phone, type, target, desc)
+                                        }
+                                    },
+                                    onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
+                                    onOpenAdmin = { navController.navigate(BetmoRoutes.ADMIN) },
+                                    onOpenCampaignsSection = {
+                                        navController.navigate(BetmoRoutes.CAMPAIGNS) { launchSingleTop = true }
+                                    },
+                                    onOpenEventDetail = { eid ->
+                                        navController.navigate(BetmoRoutes.event(eid)) { launchSingleTop = true }
+                                    },
+                                    onOpenWorkshopDetail = { wid ->
+                                        navController.navigate(BetmoRoutes.workshop(wid)) { launchSingleTop = true }
+                                    },
+                                    onOpenTalentPlan = {
+                                        navController.navigate(BetmoRoutes.TALENT_PLAN) { launchSingleTop = true }
+                                    },
+                                    onSubmitEventRegistration = { name, phone, type, title, desc, role, inst ->
+                                        requireAuthOr(BetmoRoutes.programs(0)) {
+                                            viewModel.submitRequest(
+                                                userName = name,
+                                                phone = phone,
+                                                requestType = type,
+                                                targetTitle = title,
+                                                description = desc,
+                                                participantRole = role,
+                                                instrument = inst
+                                            )
+                                        }
+                                    },
+                                    portalSession = portalSession,
+                                    internalBanners = internalBanners,
+                                    onOpenBannerRoute = navigateToElevatorFloorKey,
+                                    onOpenOunBaMan = {
+                                        navController.navigate(BetmoRoutes.BAND) { launchSingleTop = true }
+                                    },
+                                    onSubmitWorkshopRegistration = { ws, name, phone, details ->
+                                        requireAuthOr(BetmoRoutes.programs(1)) {
+                                            viewModel.submitWorkshopRegistration(ws, name, phone, details)
+                                        }
+                                    },
+                                    onSubmitCampaignRegistration = { camp, name, phone, details ->
+                                        requireAuthOr(BetmoRoutes.programs(2)) {
+                                            viewModel.submitCampaignRegistration(camp, name, phone, details)
+                                        }
+                                    },
+                                    categories = categories,
+                                    venues = venues,
+                                    onOpenClubs = {
+                                        navController.navigate(BetmoRoutes.CLUBS) { launchSingleTop = true }
+                                    },
+                                    onOpenHouses = {
+                                        navigateWithSpecializedCheck(BetmoRoutes.SARAYE_NAVAZANDEGAN)
+                                    },
+                                    onOpenPerformances = {
+                                        navController.navigate(BetmoRoutes.PERFORMANCES) { launchSingleTop = true }
+                                    },
+                                    onOpenAboutBtmo = {
+                                        navController.navigate(BetmoRoutes.ABOUT_BTMO) { launchSingleTop = true }
+                                    },
+                                    onOpenArcCoreSection = { secId ->
+                                        navController.navigate(BetmoRoutes.arcCore(secId)) { launchSingleTop = true }
+                                    },
+                                    onOpenArcSubsection = { subId ->
+                                        navController.navigate(BetmoRoutes.arcSub(subId)) { launchSingleTop = true }
+                                    },
+                                    onSubmitCampaignParticipation = { camp, name, phone, details, inst, role ->
+                                        requireAuthOr(BetmoRoutes.programs(2)) {
+                                            viewModel.submitCampaignRegistration(camp, name, phone, details, inst, role)
+                                        }
+                                    },
+                                    initialTabIndex = initialProgramsTab,
+                                    musicClinicDraft = musicClinicDraft,
+                                    onMusicClinicDraftChange = viewModel::updateMusicClinicDraft,
+                                    onRequireAuth = { tab ->
+                                        pendingAuthRoute = BetmoRoutes.programs(tab)
+                                        showGuestAuthDialog = true
+                                    },
+                                    onOpenMusicEducation = {
+                                        navController.navigate(BetmoRoutes.MUSIC_EDUCATION) { launchSingleTop = true }
+                                    },
+                                    eventTimers = eventTimers,
+                                    onOpenChairs = {
+                                        navController.navigate(BetmoRoutes.CHAIRS) { launchSingleTop = true }
+                                    },
+                                    eventCategories = eventCategories
+                                )
+                            }
+
+                            composable(
+                                route = BetmoRoutes.EVENT_DETAIL,
+                                arguments = listOf(navArgument("eventId") { type = NavType.StringType })
+                            ) { entry ->
+                                val eventId = Uri.decode(entry.arguments?.getString("eventId").orEmpty())
+                                val event = events.firstOrNull { it.id == eventId }
+                                EventDetailScreen(
+                                    event = event,
+                                    workshops = workshops,
+                                    products = products,
+                                    contactSettings = contactSettings,
+                                    currentUserName = currentUserName,
+                                    onOpenInAppUrl = openInAppUrl,
+                                    onOpenWorkshop = { wid ->
+                                        navController.navigate(BetmoRoutes.workshop(wid)) { launchSingleTop = true }
+                                    },
+                                    onOpenProduct = { pid ->
+                                        navController.navigate(BetmoRoutes.product(pid)) { launchSingleTop = true }
+                                    },
+                                    onSubmitRegistration = { name, phone, type, title, desc, role, inst ->
+                                        requireAuthOr(BetmoRoutes.event(eventId)) {
+                                            viewModel.submitRequest(
+                                                userName = name,
+                                                phone = phone,
+                                                requestType = type,
+                                                targetTitle = title,
+                                                description = desc,
+                                                participantRole = role,
+                                                instrument = inst
+                                            )
+                                        }
+                                    },
+                                    onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true } },
+                                    portalSession = portalSession,
+                                    onRequireAuth = {
+                                        pendingAuthRoute = BetmoRoutes.event(eventId)
+                                        showGuestAuthDialog = true
+                                    },
+                                    eventCategories = eventCategories,
+                                    eventTimers = eventTimers
+                                )
+                            }
+
+                            composable(
+                                route = BetmoRoutes.WORKSHOP_DETAIL,
+                                arguments = listOf(navArgument("workshopId") { type = NavType.StringType })
+                            ) { entry ->
+                                val workshopId = Uri.decode(entry.arguments?.getString("workshopId").orEmpty())
+                                val workshop = workshops.firstOrNull { it.id == workshopId }
+                                WorkshopDetailScreen(
+                                    workshop = workshop,
+                                    events = events,
+                                    contactSettings = contactSettings,
+                                    currentUserName = currentUserName,
+                                    onOpenInAppUrl = openInAppUrl,
+                                    onOpenEvent = { eid ->
+                                        navController.navigate(BetmoRoutes.event(eid)) { launchSingleTop = true }
+                                    },
+                                    onSubmitWorkshopRegistration = { name, phone, _, _, desc ->
+                                        requireAuthOr(BetmoRoutes.workshop(workshopId)) {
+                                            if (workshop != null) {
+                                                viewModel.submitWorkshopRegistration(workshop, name, phone, desc)
+                                            }
+                                        }
+                                    },
+                                    onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true } },
+                                    portalSession = portalSession,
+                                    onRequireAuth = {
+                                        pendingAuthRoute = BetmoRoutes.workshop(workshopId)
+                                        showGuestAuthDialog = true
+                                    }
+                                )
+                            }
+
+                            composable(BetmoRoutes.TALENT_PLAN) {
+                                TalentPlanScreen(
+                                    pages = pages,
+                                    contactSettings = contactSettings,
+                                    currentUserName = currentUserName,
+                                    onSubmitTalentRequest = { name, phone, type, title, desc ->
+                                        requireAuthOr(BetmoRoutes.TALENT_PLAN) {
+                                            viewModel.submitRequest(name, phone, type, title, desc)
+                                        }
+                                    },
+                                    onOpenOunBaMan = {
+                                        navController.navigate(BetmoRoutes.BAND) { launchSingleTop = true }
+                                    },
+                                    onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true } }
+                                )
+                            }
+
+                            composable(BetmoRoutes.BARG_RIZAN) {
+                                BargRizanScreen(
+                                    mediaItems = mediaItems,
+                                    categories = categories,
+                                    contactSettings = contactSettings,
+                                    isEditor = isEditor,
+                                    onOpenVideo = { id -> navController.navigate(BetmoRoutes.video(id)) },
+                                    onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
+                                    onOpenAdmin = { navController.navigate(BetmoRoutes.ADMIN) },
+                                    products = products,
+                                    onOpenProduct = { pid ->
+                                        navController.navigate(BetmoRoutes.product(pid)) { launchSingleTop = true }
+                                    },
+                                    monthlyEntries = bargRizanEntries,
+                                    comments = bargRizanComments,
+                                    likedEntryIds = likedBargRizanIds,
+                                    userReactions = bargRizanUserReactions,
+                                    currentUserName = currentUserName,
+                                    onToggleLike = { entryId -> viewModel.toggleBargRizanLike(entryId) },
+                                    onToggleEmoji = { entryId, emoji ->
+                                        viewModel.toggleBargRizanEmoji(entryId, emoji.symbol)
+                                    },
+                                    onAddComment = { entryId, body ->
+                                        requireAuthOr(BetmoRoutes.BARG_RIZAN) {
+                                            viewModel.addBargRizanComment(entryId, body)
+                                        }
+                                    },
+                                    onSubmitChallenger = { performer, title, orgTitle, genre, videoUrl, note ->
+                                        requireAuthOr(BetmoRoutes.BARG_RIZAN) {
+                                            viewModel.submitBargRizanChallenger(
+                                                performerName = performer,
+                                                title = title,
+                                                intro = note.ifBlank { "اثر ارسالی کاربر برای رقابت ماهانه برگریزان" },
+                                                organizationTitle = orgTitle,
+                                                genreOrInstrument = genre,
+                                                videoUrl = videoUrl,
+                                                challengerNote = note
+                                            )
+                                        }
+                                    },
+                                    isAuthenticated = portalSession.authenticated,
+                                    onOpenAuth = { registerMode ->
+                                        onOpenAuth(registerMode, BetmoRoutes.BARG_RIZAN)
+                                    },
+                                    onOpenProfile = {
+                                        navController.navigate(BetmoRoutes.PROFILE) { launchSingleTop = true }
+                                    }
+                                )
+                            }
+
+                            composable(
+                                route = BetmoRoutes.VIDEO_PLAYER,
+                                arguments = listOf(navArgument("mediaId") { type = NavType.StringType })
+                            ) { entry ->
+                                val mediaId = Uri.decode(entry.arguments?.getString("mediaId").orEmpty())
+                                val media = mediaItems.firstOrNull { it.id == mediaId }
+                                VideoPlayerScreen(
+                                    media = media,
+                                    contactSettings = contactSettings,
+                                    onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) }
+                                )
+                            }
+
+                            composable(BetmoRoutes.CAMPAIGNS) {
+                                CampaignsScreen(
+                                    campaigns = campaigns,
+                                    contactSettings = contactSettings,
+                                    isEditor = isEditor,
+                                    onOpenCampaign = { id -> navController.navigate(BetmoRoutes.campaign(id)) },
+                                    onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
+                                    onOpenAdmin = { navController.navigate(BetmoRoutes.ADMIN) },
+                                    onOpenOunBaMan = {
+                                        navController.navigate(BetmoRoutes.BAND) { launchSingleTop = true }
+                                    },
+                                    portalSession = portalSession,
+                                    internalBanners = internalBanners,
+                                    onOpenBannerRoute = navigateToElevatorFloorKey,
+                                    currentUserName = currentUserName,
+                                    onSubmitCampaignRegistration = { camp, name, phone, details ->
+                                        requireAuthOr(BetmoRoutes.CAMPAIGNS) {
+                                            viewModel.submitCampaignRegistration(camp, name, phone, details)
+                                        }
+                                    },
+                                    onSubmitCampaignParticipation = { camp, name, phone, details, inst, role ->
+                                        requireAuthOr(BetmoRoutes.CAMPAIGNS) {
+                                            viewModel.submitCampaignRegistration(camp, name, phone, details, inst, role)
+                                        }
+                                    },
+                                    onRequireAuth = {
+                                        pendingAuthRoute = BetmoRoutes.CAMPAIGNS
+                                        showGuestAuthDialog = true
+                                    }
+                                )
+                            }
+
+                            composable(BetmoRoutes.OUN_BA_MAN) {
+                                BandExplorerScreen(
+                                    selectedPath = selectedBandPath,
+                                    contactSettings = contactSettings,
+                                    onSelectPath = { path ->
+                                        viewModel.selectBandPath(path)
+                                    },
+                                    onOpenPathDetail = { path ->
+                                        viewModel.selectBandPath(path)
+                                        navController.navigate(BetmoRoutes.bandDetail(path.pathId)) { launchSingleTop = true }
+                                    },
+                                    onOpenContact = {
+                                        navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                    },
+                                    ounBaManConfig = ounBaManConfig,
+                                    campaigns = campaigns,
+                                    venues = venues,
+                                    onOpenCampaign = { cid ->
+                                        navController.navigate(BetmoRoutes.campaign(cid)) { launchSingleTop = true }
+                                    },
+                                    onOpenVenue = { vid ->
+                                        navController.navigate(BetmoRoutes.venue(vid)) { launchSingleTop = true }
+                                    }
+                                )
+                            }
+
+                            composable(
+                                route = BetmoRoutes.CAMPAIGN_DETAIL,
+                                arguments = listOf(navArgument("campaignId") { type = NavType.StringType })
+                            ) { entry ->
+                                val campaignId = Uri.decode(entry.arguments?.getString("campaignId").orEmpty())
+                                val campaign = campaigns.firstOrNull { it.id == campaignId }
+                                CampaignDetailScreen(
+                                    campaign = campaign,
+                                    contactSettings = contactSettings,
+                                    onOpenInAppUrl = openInAppUrl,
+                                    onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
+                                    portalSession = portalSession,
+                                    currentUserName = currentUserName,
+                                    onSubmitCampaignRegistration = { camp, name, phone, details ->
+                                        requireAuthOr(BetmoRoutes.campaign(campaignId)) {
+                                            viewModel.submitCampaignRegistration(camp, name, phone, details)
+                                        }
+                                    },
+                                    onSubmitCampaignParticipation = { camp, name, phone, details, inst, role ->
+                                        requireAuthOr(BetmoRoutes.campaign(campaignId)) {
+                                            viewModel.submitCampaignRegistration(camp, name, phone, details, inst, role)
+                                        }
+                                    },
+                                    onRequireAuth = {
+                                        pendingAuthRoute = BetmoRoutes.campaign(campaignId)
+                                        showGuestAuthDialog = true
+                                    }
+                                )
+                            }
+
+                            composable(
+                                route = BetmoRoutes.PRODUCT_DETAIL,
+                                arguments = listOf(navArgument("productId") { type = NavType.StringType })
+                            ) { entry ->
+                                val productId = Uri.decode(entry.arguments?.getString("productId").orEmpty())
+                                val product = products.firstOrNull { it.id == productId }
+                                ProductDetailScreen(
+                                    product = product,
+                                    events = events,
+                                    organizations = organizations,
+                                    stores = stores,
+                                    venues = venues,
+                                    houses = houses,
+                                    contactSettings = contactSettings,
+                                    onOpenInAppUrl = openInAppUrl,
+                                    onOpenEvent = { eid ->
+                                        navController.navigate(BetmoRoutes.event(eid)) { launchSingleTop = true }
+                                    },
+                                    onOpenStore = { sid ->
+                                        navController.navigate(BetmoRoutes.store(sid)) { launchSingleTop = true }
+                                    },
+                                    onOpenVenue = { vid ->
+                                        navController.navigate(BetmoRoutes.venue(vid)) { launchSingleTop = true }
+                                    },
+                                    onOpenHouse = { hid ->
+                                        navController.navigate(BetmoRoutes.house(hid)) { launchSingleTop = true }
+                                    },
+                                    onOpenOrganization = { oid ->
+                                        navController.navigate(BetmoRoutes.orgDetail(oid)) { launchSingleTop = true }
+                                    },
+                                    onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true } }
+                                )
+                            }
+
+                            composable(
+                                route = BetmoRoutes.HOUSE_DETAIL,
+                                arguments = listOf(navArgument("houseId") { type = NavType.StringType })
+                            ) { entry ->
+                                val houseId = Uri.decode(entry.arguments?.getString("houseId").orEmpty())
+                                val house = houses.firstOrNull { it.id == houseId }
+                                HouseDetailScreen(
+                                    house = house,
+                                    products = products,
+                                    contactSettings = contactSettings,
+                                    isSelectedPrimary = selectedHouseId == houseId,
+                                    onSelectPrimaryHouse = { hid ->
+                                        requireAuthOr(BetmoRoutes.house(houseId)) {
+                                            if (!viewModel.checkSpecializedAccessAndPromptIfPublic()) {
+                                                viewModel.selectPrimaryHouse(hid)
+                                            }
+                                        }
+                                    },
+                                    onOpenInternalSpace = { h ->
+                                        val roomId = chatRooms.firstOrNull {
+                                            it.scopeKey == h.id || it.roomType == "HOUSE"
+                                        }?.id.orEmpty()
+                                        navigateWithSpecializedCheck(BetmoRoutes.chatHub(roomId))
+                                    },
+                                    onOpenPublicBargRizan = {
+                                        navController.navigate(BetmoRoutes.BARG_RIZAN) { launchSingleTop = true }
+                                    },
+                                    onOpenProduct = { pid ->
+                                        navController.navigate(BetmoRoutes.product(pid)) { launchSingleTop = true }
+                                    },
+                                    onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true } }
+                                )
+                            }
+
+                            composable(BetmoRoutes.SUPPORT_TICKETS) {
+                                SupportTicketsScreen(
+                                    portalSession = portalSession,
+                                    tickets = supportTickets,
+                                    ticketMessages = ticketMessages,
+                                    onRequireAuth = {
+                                        pendingAuthRoute = BetmoRoutes.SUPPORT_TICKETS
+                                        showGuestAuthDialog = true
+                                    },
+                                    onCreateTicket = { subj, cat, prio, msg ->
+                                        viewModel.createSupportTicket(subj, cat, prio, msg)
+                                    },
+                                    onReplyTicket = { tid, body ->
+                                        viewModel.replySupportTicket(tid, body)
+                                    }
+                                )
+                            }
+
+                            composable(BetmoRoutes.NOTIFICATIONS) {
+                                NotificationsScreen(
+                                    portalSession = portalSession,
+                                    notifications = notifications,
+                                    onMarkRead = { nid -> viewModel.markNotificationRead(nid) },
+                                    onOpenRoute = { rKey -> navigateToElevatorFloorKey(rKey) }
+                                )
+                            }
+
+                            composable(BetmoRoutes.SEARCH) {
+                                GlobalSearchScreen(
+                                    categories = categories,
+                                    artists = artists,
+                                    events = events,
+                                    workshops = workshops,
+                                    mediaItems = mediaItems,
+                                    stores = stores,
+                                    venues = venues,
+                                    campaigns = campaigns,
+                                    pages = pages,
+                                    onOpenArtist = { id -> navController.navigate(BetmoRoutes.artist(id)) },
+                                    onOpenCategory = { cat ->
+                                        when (cat.sectionType) {
+                                            "MAIN_MENU" -> openMainSlug(cat.slug)
+                                            "HOME_INSTRUMENT" -> navController.navigate(BetmoRoutes.instrument(cat.id))
+                                            "COMMUNITY_GROUP" -> navController.navigate(BetmoRoutes.communityGroup(cat.id))
+                                            "ARC_MUSIC" -> navController.navigate(BetmoRoutes.arcSub(cat.id))
+                                            else -> navController.navigate(BetmoRoutes.customCategory(cat.id))
+                                        }
+                                    },
+                                    onOpenVideo = { id -> navController.navigate(BetmoRoutes.video(id)) },
+                                    onOpenStore = { id -> navController.navigate(BetmoRoutes.store(id)) },
+                                    onOpenVenue = { id -> navController.navigate(BetmoRoutes.venue(id)) },
+                                    onOpenCampaign = { id -> navController.navigate(BetmoRoutes.campaign(id)) },
+                                    onOpenPrograms = { openMainSlug("programs") },
+                                    products = products,
+                                    onOpenProduct = { pid ->
+                                        navController.navigate(BetmoRoutes.product(pid)) { launchSingleTop = true }
+                                    }
+                                )
+                            }
+
+                            composable(BetmoRoutes.CONTACT) {
+                                ContactUsScreen(
+                                    contactSettings = contactSettings,
+                                    socialLinks = socialLinks,
+                                    defaultUserName = currentUserName,
+                                    onSubmitContactMessage = { name, phone, type, target, desc ->
+                                        requireAuthOr(BetmoRoutes.CONTACT) {
+                                            viewModel.submitRequest(name, phone, type, target, desc)
+                                        }
+                                    }
+                                )
+                            }
+
+                            composable(BetmoRoutes.BAND) {
+                                BandExplorerScreen(
+                                    selectedPath = selectedBandPath,
+                                    contactSettings = contactSettings,
+                                    onSelectPath = { path ->
+                                        viewModel.selectBandPath(path)
+                                    },
+                                    onOpenPathDetail = { path ->
+                                        viewModel.selectBandPath(path)
+                                        navController.navigate(BetmoRoutes.bandDetail(path.pathId)) { launchSingleTop = true }
+                                    },
+                                    onOpenContact = {
+                                        navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                    },
+                                    ounBaManConfig = ounBaManConfig,
+                                    campaigns = campaigns,
+                                    venues = venues,
+                                    onOpenCampaign = { cid ->
+                                        navController.navigate(BetmoRoutes.campaign(cid)) { launchSingleTop = true }
+                                    },
+                                    onOpenVenue = { vid ->
+                                        navController.navigate(BetmoRoutes.venue(vid)) { launchSingleTop = true }
+                                    },
+                                    eventTimers = eventTimers,
+                                    onOpenInAppUrl = openInAppUrl
+                                )
+                            }
+
+                            composable(
+                                route = BetmoRoutes.BAND_DETAIL,
+                                arguments = listOf(navArgument("pathId") { type = NavType.StringType })
+                            ) { entry ->
+                                val pathId = Uri.decode(entry.arguments?.getString("pathId").orEmpty())
+                                val resolvedPath = com.example.data.model.BandCatalog.findByPathId(pathId)
+                                    ?: selectedBandPath
+                                    ?: com.example.data.model.BandCatalog.allPaths.first()
+                                BandPathDetailScreen(
+                                    path = resolvedPath,
+                                    contactSettings = contactSettings,
+                                    organizations = organizations,
+                                    clubs = clubs,
+                                    events = events,
+                                    workshops = workshops,
+                                    mediaItems = mediaItems,
+                                    session = portalSession,
+                                    onSubmitRequest = { name, phone, type, title, desc ->
+                                        requireAuthOr(BetmoRoutes.bandDetail(resolvedPath.pathId)) {
+                                            viewModel.submitRequest(name, phone, type, title, desc)
+                                        }
+                                    },
+                                    onOpenOrganization = { orgId ->
+                                        navController.navigate(BetmoRoutes.orgDetail(orgId)) { launchSingleTop = true }
+                                    },
+                                    onOpenPrograms = {
+                                        navController.navigate(BetmoRoutes.PROGRAMS) { launchSingleTop = true }
+                                    },
+                                    onOpenVideo = { id ->
+                                        navController.navigate(BetmoRoutes.video(id)) { launchSingleTop = true }
+                                    },
+                                    onOpenContact = {
+                                        navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                    }
+                                )
+                            }
+
+                            composable(BetmoRoutes.NEWS) {
+                                NewsScreen(
+                                    newsPosts = newsPosts,
+                                    comments = newsComments,
+                                    likedNewsIds = likedNewsIds,
+                                    bookmarkedNewsIds = bookmarkedNewsIds,
+                                    session = portalSession,
+                                    isEditor = isEditor,
+                                    contactSettings = contactSettings,
+                                    onToggleLike = { postId -> viewModel.toggleNewsLike(postId) },
+                                    onToggleBookmark = { postId -> viewModel.toggleNewsBookmark(postId) },
+                                    onAddComment = { postId, body ->
+                                        if (portalSession.authenticated) {
+                                            viewModel.addNewsComment(postId, body)
+                                        } else {
+                                            pendingAuthRoute = BetmoRoutes.NEWS
+                                            showGuestAuthDialog = true
+                                        }
+                                    },
+                                    onRequireAuth = {
+                                        pendingAuthRoute = BetmoRoutes.NEWS
+                                        showGuestAuthDialog = true
+                                    },
+                                    onOpenInAppUrl = openInAppUrl,
+                                    onOpenAdminNews = {
+                                        navController.navigate(BetmoRoutes.ADMIN) { launchSingleTop = true }
+                                    },
+                                    onOpenContact = {
+                                        navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                    }
+                                )
+                            }
+
+                            composable(BetmoRoutes.SUGGESTIONS) {
+                                ProposalsPortalScreen(
+                                    portalSession = portalSession,
+                                    suggestions = suggestions,
+                                    contactSettings = contactSettings,
+                                    onSubmitSuggestion = { title, category, description ->
+                                        requireAuthOr(BetmoRoutes.SUGGESTIONS) {
+                                            viewModel.submitSuggestion(title, category, description)
+                                        }
+                                    },
+                                    onRequireAuth = {
+                                        pendingAuthRoute = BetmoRoutes.SUGGESTIONS
+                                        showGuestAuthDialog = true
+                                    },
+                                    onOpenContact = {
+                                        navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                    }
+                                )
+                            }
+
+                            composable(BetmoRoutes.NOTABLE_MEMBERS) {
+                                NotableMembersGazetteScreen(
+                                    members = notableMembers,
+                                    isEditor = isEditor,
+                                    contactSettings = contactSettings,
+                                    onOpenAdminHonorRoll = {
+                                        navController.navigate(BetmoRoutes.ADMIN) { launchSingleTop = true }
+                                    },
+                                    onOpenContact = {
+                                        navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                    }
+                                )
+                            }
+
+                            composable(BetmoRoutes.STUDENT_ONBOARDING) {
+                                StudentOnboardingScreen(
+                                    portalSession = portalSession,
+                                    onSubmitOnboarding = { data, isPartial, onComplete ->
+                                        viewModel.submitStudentOnboarding(data, isPartial, onComplete)
+                                    },
+                                    onOpenBand = {
+                                        navController.navigate(BetmoRoutes.BAND) { launchSingleTop = true }
+                                    },
+                                    onOpenArcMusic = {
+                                        navController.navigate(BetmoRoutes.ARC_MUSIC) { launchSingleTop = true }
+                                    },
+                                    onOpenClubs = {
+                                        navController.navigate(BetmoRoutes.CLUBS) { launchSingleTop = true }
+                                    },
+                                    onOpenMusicEducation = {
+                                        navController.navigate(BetmoRoutes.MUSIC_EDUCATION) { launchSingleTop = true }
+                                    },
+                                    onOpenAmbassadorPortal = {
+                                        navController.navigate(BetmoRoutes.AMBASSADOR_PORTAL) { launchSingleTop = true }
+                                    },
+                                    onOpenProfile = {
+                                        navController.navigate(BetmoRoutes.PROFILE) { launchSingleTop = true }
+                                    },
+                                    onNavigateBack = {
+                                        navController.popBackStack()
+                                    }
+                                )
+                            }
+
+                            composable(BetmoRoutes.CHAIRS) {
+                                FreeThinkingChairsScreen(
+                                    chairs = freeThinkingChairs,
+                                    registrations = chairRegistrations,
+                                    portalSession = portalSession,
+                                    contactSettings = contactSettings,
+                                    onSubmitRegistration = { chairId, chairTitle, fullName, phone, kind, topic, notes, onDone ->
+                                        viewModel.submitChairRegistration(
+                                            chairId = chairId,
+                                            chairTitle = chairTitle,
+                                            fullName = fullName,
+                                            phone = phone,
+                                            registrationKind = kind,
+                                            proposedTopic = topic,
+                                            notes = notes,
+                                            onSuccessSubmitted = onDone
+                                        )
+                                    },
+                                    onOpenContact = {
+                                        navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                    }
+                                )
+                            }
+
+                            composable(BetmoRoutes.ADMIN) {
+                                if (isEditor) {
+                                    AdminDashboardScreen(
+                                        portalSession = portalSession,
+                                        adminSession = adminSession,
+                                        backendAdmins = backendAdmins,
+                                        categories = categories,
+                                        pages = pages,
+                                        mediaItems = mediaItems,
+                                        events = events,
+                                        workshops = workshops,
+                                        artists = artists,
+                                        venues = venues,
+                                        stores = stores,
+                                        campaigns = campaigns,
+                                        externalLinks = externalLinks,
+                                        requests = requests,
+                                        contactSettings = contactSettings,
+                                        onSignOutAdmin = onSignOut,
+                                        viewModel = viewModel
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(24.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            Text(
+                                                text = "برای ورود به پنل مدیریت با حساب مدیر وارد شوید.",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = DarkBrown,
+                                                textAlign = TextAlign.Center
+                                            )
+                                            Button(
+                                                onClick = { onOpenAuth(false, BetmoRoutes.ADMIN) },
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = DarkBrown,
+                                                    contentColor = GoldLight
+                                                ),
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("admin_gate_login_btn")
+                                            ) {
+                                                Text("ورود به پنل مدیریت", fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showElevatorModal) {
+        GoldenElevatorModal(
+            floors = floors,
+            currentRouteKey = routeToElevatorKey(currentRoute),
+            onDismiss = { showElevatorModal = false },
+            onEnterFloorRoute = { floor ->
+                navigateToElevatorFloorKey(floor.routeKey)
+            },
+            onEnterRouteKey = { key ->
+                navigateToElevatorFloorKey(key)
+            }
+        )
+    }
+
+    val crispWebsiteId = remember { SupabaseConfig.crispWebsiteIdOrNull() }
+    if (showSupportDialog) {
+        SupportHelpDialog(
+            contactSettings = contactSettings,
+            onDismiss = { showSupportDialog = false },
+            onOpenContactPage = {
+                navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+            },
+            onOpenCrispChat = if (crispWebsiteId != null) ({ showCrispChatDialog = true }) else null,
+            onOpenSupportTickets = {
+                navController.navigate(BetmoRoutes.SUPPORT_TICKETS) { launchSingleTop = true }
+            }
+        )
+    }
+
+    if (showCrispChatDialog && crispWebsiteId != null) {
+        CrispChatDialog(
+            websiteId = crispWebsiteId,
+            contactSettings = contactSettings,
+            onDismiss = { showCrispChatDialog = false }
+        )
+    }
+
+    if (showGuestAuthDialog) {
+        GuestAuthPromptDialog(
+            onDismiss = {
+                showGuestAuthDialog = false
+                pendingAuthRoute = null
+            },
+            onGoRegister = {
+                val target = pendingAuthRoute
+                showGuestAuthDialog = false
+                pendingAuthRoute = null
+                onOpenAuth(true, target)
+            },
+            onGoLogin = {
+                val target = pendingAuthRoute
+                showGuestAuthDialog = false
+                pendingAuthRoute = null
+                onOpenAuth(false, target)
+            }
+        )
+    }
+
+    if (showPublicRedirectDialog) {
+        PublicSpecializedRedirectDialog(
+            onDismiss = { viewModel.dismissPublicRedirectDialog() },
+            onGoPerformances = {
+                navController.navigate(BetmoRoutes.PERFORMANCES) { launchSingleTop = true }
+            },
+            onGoEvents = {
+                navController.navigate(BetmoRoutes.PROGRAMS) { launchSingleTop = true }
+            },
+            onGoBargRizan = {
+                navController.navigate(BetmoRoutes.BARG_RIZAN) { launchSingleTop = true }
+            },
+            onGoContact = {
+                navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+            },
+            onChangePosition = {
+                viewModel.selectPosition(UserPosition.SPECIALIZED)
+                navController.navigate(BetmoRoutes.positionDetail(UserPosition.SPECIALIZED.key)) {
+                    launchSingleTop = true
+                }
+            }
+        )
+    }
+
+    clubChatBlockedNotice?.let { msg ->
+        AlertDialog(
+            onDismissRequest = { clubChatBlockedNotice = null },
+            containerColor = WarmWhite,
+            title = {
+                Text(
+                    text = "دسترسی به گفتگوی کلوب",
+                    color = DarkBrown,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = msg,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = DarkBrown
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        clubChatBlockedNotice = null
+                        navController.navigate(BetmoRoutes.GOLDEN_ANGELS_PORTAL) { launchSingleTop = true }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight)
+                ) {
+                    Text("مشاهده پورتال گلدن انجلسها")
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { clubChatBlockedNotice = null }) {
+                    Text("متوجه شدم", color = DarkBrown)
+                }
+            }
+        )
+    }
+
+    inAppBrowserTarget?.let { (title, url) ->
+        InAppBrowserDialog(
+            title = title,
+            url = url,
+            onDismiss = { inAppBrowserTarget = null }
+        )
+    }
+
+    if (showCreateOrgDialog) {
+        CreateOrganizationDialog(
+            initialName = portalSession.displayName.takeIf { it != "مهمان MOK" }.orEmpty(),
+            initialPhone = portalSession.phone,
+            onDismiss = { showCreateOrgDialog = false },
+            onSubmit = { userName, phone, orgName, orgCategory, targetAudience, description ->
+                viewModel.submitCreateOrganizationRequest(
+                    userName = userName,
+                    phone = phone,
+                    orgName = orgName,
+                    orgCategory = orgCategory,
+                    targetAudience = targetAudience,
+                    description = description
+                )
+            }
+        )
+    }
+}
+
+private fun routeForMenuSlug(slug: String): String? = when (slug) {
+    "home" -> BetmoRoutes.HOME
+    "community" -> BetmoRoutes.COMMUNITY
+    "stores" -> BetmoRoutes.STORES
+    "music-services" -> BetmoRoutes.MUSIC_SERVICES
+    "houses" -> BetmoRoutes.SARAYE_NAVAZANDEGAN
+    "clubs" -> BetmoRoutes.CLUBS
+    "arc-music" -> BetmoRoutes.ARC_MUSIC
+    "performances" -> BetmoRoutes.PERFORMANCES
+    "programs" -> BetmoRoutes.PROGRAMS
+    "barg-rizan" -> BetmoRoutes.BARG_RIZAN
+    "campaigns" -> BetmoRoutes.CAMPAIGNS
+    else -> null
+}
+
+private fun iconForMenuSlug(slug: String): ImageVector = when (slug) {
+    "home" -> Icons.Default.Home
+    "community" -> Icons.Default.Groups
+    "stores" -> Icons.Default.Storefront
+    "music-services" -> Icons.Default.MusicNote
+    "houses" -> Icons.Default.MusicNote
+    "clubs" -> Icons.Default.Groups
+    "arc-music" -> Icons.Default.GraphicEq
+    "performances" -> Icons.Default.Stadium
+    "programs" -> Icons.Default.Event
+    "barg-rizan" -> Icons.Default.VideoLibrary
+    "campaigns" -> Icons.Default.Campaign
+    else -> Icons.Default.LibraryMusic
+}
+
+private fun resolveActualRoute(route: String, args: Bundle?): String = when (route) {
+    BetmoRoutes.ORG_DETAIL -> BetmoRoutes.orgDetail(Uri.decode(args?.getString("orgId").orEmpty()))
+    BetmoRoutes.POSITION_DETAIL -> BetmoRoutes.positionDetail(Uri.decode(args?.getString("posKey").orEmpty()))
+    BetmoRoutes.CHAT_HUB -> BetmoRoutes.chatHub(Uri.decode(args?.getString("roomId").orEmpty()))
+    BetmoRoutes.INSTRUMENT -> BetmoRoutes.instrument(Uri.decode(args?.getString("catId").orEmpty()))
+    BetmoRoutes.CUSTOM_CATEGORY -> BetmoRoutes.customCategory(Uri.decode(args?.getString("catId").orEmpty()))
+    BetmoRoutes.ARTIST -> BetmoRoutes.artist(Uri.decode(args?.getString("artistId").orEmpty()))
+    BetmoRoutes.COMMUNITY_GROUP -> BetmoRoutes.communityGroup(Uri.decode(args?.getString("groupId").orEmpty()))
+    BetmoRoutes.STORE_DETAIL -> BetmoRoutes.store(Uri.decode(args?.getString("storeId").orEmpty()))
+    BetmoRoutes.ARC_SUB -> BetmoRoutes.arcSub(Uri.decode(args?.getString("subId").orEmpty()))
+    BetmoRoutes.ARC_CORE -> BetmoRoutes.arcCore(Uri.decode(args?.getString("sectionId").orEmpty()))
+    BetmoRoutes.BTMO_SUBPAGE -> BetmoRoutes.btmoSubPage(Uri.decode(args?.getString("subPageKey").orEmpty()))
+    BetmoRoutes.VENUE_DETAIL -> BetmoRoutes.venue(Uri.decode(args?.getString("venueId").orEmpty()))
+    BetmoRoutes.VIDEO_PLAYER -> BetmoRoutes.video(Uri.decode(args?.getString("mediaId").orEmpty()))
+    BetmoRoutes.CAMPAIGN_DETAIL -> BetmoRoutes.campaign(Uri.decode(args?.getString("campaignId").orEmpty()))
+    BetmoRoutes.PRODUCT_DETAIL -> BetmoRoutes.product(Uri.decode(args?.getString("productId").orEmpty()))
+    BetmoRoutes.HOUSE_DETAIL -> BetmoRoutes.house(Uri.decode(args?.getString("houseId").orEmpty()))
+    BetmoRoutes.EVENT_DETAIL -> BetmoRoutes.event(Uri.decode(args?.getString("eventId").orEmpty()))
+    BetmoRoutes.WORKSHOP_DETAIL -> BetmoRoutes.workshop(Uri.decode(args?.getString("workshopId").orEmpty()))
+    BetmoRoutes.BAND_DETAIL -> BetmoRoutes.bandDetail(Uri.decode(args?.getString("pathId").orEmpty()))
+    BetmoRoutes.PROGRAMS_PATTERN -> BetmoRoutes.programs(args?.getInt("tab") ?: 0)
+    else -> route
+}
+
+private fun resolveScreenTitle(
+    route: String,
+    args: Bundle?,
+    categories: List<CategoryNode>,
+    organizations: List<OrganizationItem>,
+    positions: List<PositionConfig>,
+    artists: List<Artist>,
+    stores: List<Store>,
+    venues: List<Venue>,
+    mediaItems: List<MediaItem>,
+    campaigns: List<Campaign>,
+    products: List<ProductItem>,
+    events: List<MusicEvent>,
+    workshops: List<Workshop>,
+    houses: List<InstrumentHouse>
+): String {
+    return when (route) {
+        BetmoRoutes.LANDING -> "ورودی جامعه موسیقی"
+        BetmoRoutes.COMMUNITY_ONBOARDING -> "مسیر تشکل‌ها"
+        BetmoRoutes.ORG_TRACKS -> "انتخاب تشکل مناسب"
+        BetmoRoutes.SECTOR_STUDENT -> "تشکل‌های دانش‌آموزی"
+        BetmoRoutes.SECTOR_UNIVERSITY -> "تشکل‌های دانشجویی"
+        BetmoRoutes.AZAD_KANOON -> "کانون هنری دانشگاه آزاد"
+        BetmoRoutes.SECTOR_CIVIC -> "تشکل‌های شهروندی"
+        BetmoRoutes.SECTOR_MUSICIANS -> "تشکل نوازندگان و موزیسین‌ها"
+        BetmoRoutes.SECTOR_INDEPENDENT -> "تشکل‌های آزاد"
+        BetmoRoutes.HOME -> "خانه جامعه موسیقی"
+        BetmoRoutes.COMMUNITY -> "تشکل‌های موسیقی کرمانشاه"
+        BetmoRoutes.STORES -> "فروشگاه‌های موسیقی"
+        BetmoRoutes.MUSIC_SERVICES -> "مراکز خدمات موسیقی"
+        BetmoRoutes.ARC_MUSIC -> "ARC MUSIC"
+        BetmoRoutes.PERFORMANCES -> "اجراها و فضاها"
+        BetmoRoutes.PROGRAMS -> "برنامه‌ها و کارگاه‌ها"
+        BetmoRoutes.BARG_RIZAN -> "برگریزان"
+        BetmoRoutes.NEWS -> "اخبار MOK"
+        BetmoRoutes.SUGGESTIONS -> "پورتال پیشنهادات"
+        BetmoRoutes.NOTABLE_MEMBERS -> "اعضای شاخص MOK"
+        BetmoRoutes.BAND, BetmoRoutes.OUN_BA_MAN -> "گروه‌نوازی و پویش اون با من"
+        BetmoRoutes.PROFILE -> "پروفایل کاربری"
+        BetmoRoutes.QUICK_ACCESS -> "باشگاه‌ها"
+        BetmoRoutes.PAYKARHA -> "پای‌کارها"
+        BetmoRoutes.MUSIC_EDUCATION -> "آموزش موسیقی"
+        BetmoRoutes.CLINIC_MUSIC -> "CLINIC MUSIC"
+        BetmoRoutes.STUDENT_ONBOARDING -> "ثبت‌نام هوشمند دانش‌آموزی"
+        BetmoRoutes.CHAIRS -> "کرسی‌های آزاداندیشی"
+        BetmoRoutes.BAND_DETAIL -> {
+            val pathId = Uri.decode(args?.getString("pathId").orEmpty())
+            com.example.data.model.BandCatalog.findByPathId(pathId)?.rtlBreadcrumb ?: "جزئیات مسیر گروه‌نوازی"
+        }
+        BetmoRoutes.CAMPAIGNS -> "پویش‌ها"
+        BetmoRoutes.TALENT_PLAN -> "ارک موسیقی"
+        BetmoRoutes.SUPPORT_TICKETS -> "تیکت‌ها و پیگیری پشتیبانی"
+        BetmoRoutes.NOTIFICATIONS -> "اعلان‌ها و اطلاعیه‌ها"
+        BetmoRoutes.POSITIONS -> "۴ دسته‌بندی و انجلس"
+        BetmoRoutes.ABOUT_BTMO -> "آشنایی با BTMO"
+        BetmoRoutes.ANGELS_SKILL_CENTER -> "مرکز مهارت‌آموزی انجلس"
+        BetmoRoutes.SARAYE_NAVAZANDEGAN -> "سرای نوازندگان"
+        BetmoRoutes.CLUBS -> "کلوب‌ها و باشگاه‌های موسیقی"
+        BetmoRoutes.CHAT_HUB -> "فضای گفتگو و تولید اثر"
+        BetmoRoutes.AMBASSADOR_PORTAL -> "پورتال سفیران"
+        BetmoRoutes.ATLAS_PORTAL -> "پورتال اطلس هنرمندان"
+        BetmoRoutes.COLORFUL_PORTALS -> "پورتال Colorful Angels"
+        BetmoRoutes.GOLDEN_ANGELS_PORTAL -> "پورتال Golden Angels"
+        BetmoRoutes.SEARCH -> "جستجوی سراسری"
+        BetmoRoutes.CONTACT -> "ارتباط با ما"
+        BetmoRoutes.ADMIN -> "پنل مدیریت"
+        BetmoRoutes.ORG_DETAIL -> {
+            val id = Uri.decode(args?.getString("orgId").orEmpty())
+            organizations.firstOrNull { it.id == id }?.name
+                ?: SeedData.defaultOrganizations.firstOrNull { it.id == id }?.name
+                ?: "تشکل موسیقی"
+        }
+        BetmoRoutes.POSITION_DETAIL -> {
+            val key = Uri.decode(args?.getString("posKey").orEmpty())
+            positions.firstOrNull { it.positionKey.equals(key, true) }?.title
+                ?: SeedData.defaultPositions.firstOrNull { it.positionKey.equals(key, true) }?.title
+                ?: "دسته‌بندی"
+        }
+        BetmoRoutes.INSTRUMENT, BetmoRoutes.CUSTOM_CATEGORY -> {
+            val id = Uri.decode(args?.getString("catId").orEmpty())
+            categories.firstOrNull { it.id == id }?.title
+                ?: SeedData.homeInstrumentCategories.firstOrNull { it.id == id }?.title
+                ?: "دسته‌بندی موسیقی"
+        }
+        BetmoRoutes.ARTIST -> {
+            val id = Uri.decode(args?.getString("artistId").orEmpty())
+            artists.firstOrNull { it.id == id }?.name ?: "پروفایل هنرمند"
+        }
+        BetmoRoutes.COMMUNITY_GROUP -> {
+            val id = Uri.decode(args?.getString("groupId").orEmpty())
+            categories.firstOrNull { it.id == id }?.title
+                ?: SeedData.communityGroups.firstOrNull { it.id == id }?.title
+                ?: "تشکل‌های موسیقی"
+        }
+        BetmoRoutes.STORE_DETAIL -> {
+            val id = Uri.decode(args?.getString("storeId").orEmpty())
+            stores.firstOrNull { it.id == id }?.name ?: "جزئیات فروشگاه"
+        }
+        BetmoRoutes.ARC_SUB -> {
+            val id = Uri.decode(args?.getString("subId").orEmpty())
+            categories.firstOrNull { it.id == id }?.title
+                ?: SeedData.arcMusicSubsections.firstOrNull { it.id == id }?.title
+                ?: "ARC MUSIC"
+        }
+        BetmoRoutes.ARC_CORE -> {
+            val id = Uri.decode(args?.getString("sectionId").orEmpty())
+            SeedData.arcCoreSections.firstOrNull { it.first == id }?.second ?: "بخش تخصصی ARC MUSIC"
+        }
+        BetmoRoutes.BTMO_SUBPAGE -> {
+            val key = Uri.decode(args?.getString("subPageKey").orEmpty())
+            SeedData.btmoWorldSubPages.firstOrNull { it.first == key }?.second ?: "بخش اختصاصی MOK"
+        }
+        BetmoRoutes.VENUE_DETAIL -> {
+            val id = Uri.decode(args?.getString("venueId").orEmpty())
+            venues.firstOrNull { it.id == id }?.name ?: "جزئیات مکان اجرا"
+        }
+        BetmoRoutes.VIDEO_PLAYER -> {
+            val id = Uri.decode(args?.getString("mediaId").orEmpty())
+            mediaItems.firstOrNull { it.id == id }?.title ?: "پخش ویدئو"
+        }
+        BetmoRoutes.CAMPAIGN_DETAIL -> {
+            val id = Uri.decode(args?.getString("campaignId").orEmpty())
+            campaigns.firstOrNull { it.id == id }?.title ?: "جزئیات پویش"
+        }
+        BetmoRoutes.PRODUCT_DETAIL -> {
+            val id = Uri.decode(args?.getString("productId").orEmpty())
+            products.firstOrNull { it.id == id }?.title ?: "جزئیات محصول و خدمت"
+        }
+        BetmoRoutes.HOUSE_DETAIL -> {
+            val id = Uri.decode(args?.getString("houseId").orEmpty())
+            houses.firstOrNull { it.id == id }?.name ?: "جزئیات خانه ساز"
+        }
+        BetmoRoutes.EVENT_DETAIL -> {
+            val id = Uri.decode(args?.getString("eventId").orEmpty())
+            events.firstOrNull { it.id == id }?.title ?: "جزئیات رویداد"
+        }
+        BetmoRoutes.WORKSHOP_DETAIL -> {
+            val id = Uri.decode(args?.getString("workshopId").orEmpty())
+            workshops.firstOrNull { it.id == id }?.title ?: "جزئیات کارگاه آموزشی"
+        }
+        else -> "MOK"
+    }
+}
+
+private fun routeToElevatorKey(route: String): String = when (route) {
+    BetmoRoutes.LANDING -> "LANDING"
+    BetmoRoutes.HOME -> "HOME"
+    BetmoRoutes.PERFORMANCES, BetmoRoutes.VENUE_DETAIL -> "PERFORMANCES"
+    BetmoRoutes.SARAYE_NAVAZANDEGAN, BetmoRoutes.HOUSE_DETAIL -> "SARAYE_NAVAZANDEGAN"
+    BetmoRoutes.CLUBS -> "CLUBS"
+    BetmoRoutes.COMMUNITY,
+    BetmoRoutes.COMMUNITY_GROUP,
+    BetmoRoutes.ORG_DETAIL,
+    BetmoRoutes.ORG_TRACKS,
+    BetmoRoutes.SECTOR_STUDENT,
+    BetmoRoutes.SECTOR_UNIVERSITY,
+    BetmoRoutes.AZAD_KANOON,
+    BetmoRoutes.SECTOR_CIVIC,
+    BetmoRoutes.SECTOR_MUSICIANS,
+    BetmoRoutes.SECTOR_INDEPENDENT -> "COMMUNITY"
+    BetmoRoutes.POSITIONS, BetmoRoutes.POSITION_DETAIL, BetmoRoutes.ABOUT_BTMO, BetmoRoutes.BTMO_SUBPAGE -> "POSITIONS"
+    BetmoRoutes.ANGELS_SKILL_CENTER -> "ANGELS_SKILL_CENTER"
+    BetmoRoutes.BARG_RIZAN, BetmoRoutes.VIDEO_PLAYER -> "BARG_RIZAN"
+    BetmoRoutes.PROGRAMS, BetmoRoutes.EVENT_DETAIL, BetmoRoutes.WORKSHOP_DETAIL, BetmoRoutes.TALENT_PLAN -> "PROGRAMS"
+    BetmoRoutes.NEWS -> "NEWS"
+    BetmoRoutes.SUGGESTIONS -> "SUGGESTIONS"
+    BetmoRoutes.NOTABLE_MEMBERS -> "NOTABLE_MEMBERS"
+    BetmoRoutes.BAND, BetmoRoutes.BAND_DETAIL, BetmoRoutes.OUN_BA_MAN -> "BAND"
+    BetmoRoutes.CAMPAIGNS, BetmoRoutes.CAMPAIGN_DETAIL -> "CAMPAIGNS"
+    BetmoRoutes.STORES, BetmoRoutes.STORE_DETAIL, BetmoRoutes.PRODUCT_DETAIL, BetmoRoutes.MUSIC_SERVICES -> "STORES"
+    BetmoRoutes.ARC_MUSIC, BetmoRoutes.ARC_SUB, BetmoRoutes.ARC_CORE -> "ARC_MUSIC"
+    BetmoRoutes.CHAT_HUB -> "CHAT_HUB"
+    BetmoRoutes.AMBASSADOR_PORTAL -> "AMBASSADOR_PORTAL"
+    BetmoRoutes.ATLAS_PORTAL -> "ATLAS_PORTAL"
+    BetmoRoutes.COLORFUL_PORTALS -> "COLORFUL_PORTALS"
+    BetmoRoutes.GOLDEN_ANGELS_PORTAL -> "GOLDEN_ANGELS_PORTAL"
+    BetmoRoutes.SUPPORT_TICKETS -> "SUPPORT_TICKETS"
+    BetmoRoutes.NOTIFICATIONS -> "NOTIFICATIONS"
+    BetmoRoutes.CONTACT -> "CONTACT"
+    BetmoRoutes.PROFILE -> "PROFILE"
+    BetmoRoutes.QUICK_ACCESS -> "QUICK_ACCESS"
+    BetmoRoutes.PAYKARHA -> "PAYKARHA"
+    BetmoRoutes.MUSIC_EDUCATION -> "MUSIC_EDUCATION"
+    BetmoRoutes.CLINIC_MUSIC -> "CLINIC_MUSIC"
+    BetmoRoutes.STUDENT_ONBOARDING -> "STUDENT_ONBOARDING"
+    BetmoRoutes.CHAIRS -> "CHAIRS"
+    else -> ""
+}

@@ -27,6 +27,9 @@ import com.example.data.model.ChatMessage
 import com.example.data.model.ChatReport
 import com.example.data.model.ChatRoom
 import com.example.data.model.ChatUploadState
+import com.example.data.model.ClubExecutiveRequest
+import com.example.data.model.ClubPublicProgram
+import com.example.data.model.ClubSubscriptionConfig
 import com.example.data.model.CmsPage
 import com.example.data.model.ContactSettings
 import com.example.data.model.ElevatorFloor
@@ -38,11 +41,14 @@ import com.example.data.model.FreeThinkingChair
 import com.example.data.model.GenreClub
 import com.example.data.model.GroupProductionRequest
 import com.example.data.model.HomeEventsDisplayConfig
+import com.example.data.model.HouseSubscriptionConfig
 import com.example.data.model.InstrumentHouse
 import com.example.data.model.InternalBanner
 import com.example.data.model.LiaisonContact
+import com.example.data.model.ManagedHallBanner
 import com.example.data.model.MediaItem
 import com.example.data.model.MokAccessPolicy
+import com.example.data.model.MusicClinicProblemAxis
 import com.example.data.model.MusicEvent
 import com.example.data.model.NewsComment
 import com.example.data.model.NewsPost
@@ -57,6 +63,7 @@ import com.example.data.model.ProductItem
 import com.example.data.model.RegistrationFormConfig
 import com.example.data.model.SeedData
 import com.example.data.model.SocialLinkItem
+import com.example.data.model.SpaceSubscriptionMember
 import com.example.data.model.Store
 import com.example.data.model.StudentOnboardingData
 import com.example.data.model.SuggestionItem
@@ -281,6 +288,34 @@ class BetmoViewModel(
     val chairRegistrations: StateFlow<List<ChairRegistration>> = _portalSession.flatMapLatest { session ->
         repository.community.observeChairRegistrations(session)
     }.safeState(emptyList(), "ثبت‌نام کرسی‌ها")
+
+    val clubPublicPrograms: StateFlow<List<ClubPublicProgram>> = isEditorFlow.flatMapLatest { editor ->
+        repository.community.observeClubPublicPrograms(editor)
+    }.safeState(SeedData.defaultClubPublicPrograms, "برنامه‌های عمومی باشگاه‌ها")
+
+    val clinicProblems: StateFlow<List<MusicClinicProblemAxis>> = isEditorFlow.flatMapLatest { editor ->
+        repository.community.observeMusicClinicProblems(editor)
+    }.safeState(SeedData.defaultMusicClinicProblems, "محورهای کلینیک موسیقی")
+
+    val houseSubscriptionConfigs: StateFlow<List<HouseSubscriptionConfig>> =
+        repository.community.observeHouseSubscriptionConfigs()
+            .safeState(SeedData.defaultHouseSubscriptionConfigs, "تعرفه خانه‌های ساز")
+
+    val clubSubscriptionConfigs: StateFlow<List<ClubSubscriptionConfig>> =
+        repository.community.observeClubSubscriptionConfigs()
+            .safeState(SeedData.defaultClubSubscriptionConfigs, "تنظیمات کلوب‌ها")
+
+    val spaceMemberships: StateFlow<List<SpaceSubscriptionMember>> = _portalSession.flatMapLatest { session ->
+        repository.community.observeSpaceMemberships(session)
+    }.safeState(emptyList(), "اشتراک خانه‌ها و کلوب‌ها")
+
+    val clubExecutiveRequests: StateFlow<List<ClubExecutiveRequest>> = _portalSession.flatMapLatest { session ->
+        repository.community.observeClubExecutiveRequests(session)
+    }.safeState(emptyList(), "درخواست‌های اجرایی کلوب‌ها")
+
+    val managedHallBanners: StateFlow<List<ManagedHallBanner>> = isEditorFlow.flatMapLatest { editor ->
+        repository.community.observeManagedHallBanners(editor)
+    }.safeState(SeedData.defaultManagedHallBanners, "زیرساخت تالارها")
 
     val adminAuditLogs: StateFlow<List<AdminAuditLog>> = _portalSession.flatMapLatest { session ->
         repository.community.observeAuditLogs(session)
@@ -1390,6 +1425,145 @@ class BetmoViewModel(
     fun saveHomeEventsDisplayConfig(config: HomeEventsDisplayConfig) =
         runMutation("تنظیمات نمایش رویدادها در صفحه اصلی ذخیره شد.") {
             repository.community.saveHomeEventsDisplayConfig(_portalSession.value, config)
+        }
+
+    fun saveClubPublicProgram(program: ClubPublicProgram) =
+        runMutation("برنامه عمومی باشگاه ذخیره شد.") {
+            repository.community.saveClubPublicProgram(_portalSession.value, program)
+        }
+
+    fun deleteClubPublicProgram(id: String) =
+        runMutation("برنامه عمومی باشگاه حذف شد.") {
+            repository.community.deleteClubPublicProgram(_portalSession.value, id)
+        }
+
+    fun saveMusicClinicProblem(problem: MusicClinicProblemAxis) =
+        runMutation("محور مشکل کلینیک موسیقی ذخیره شد.") {
+            repository.community.saveMusicClinicProblem(_portalSession.value, problem)
+        }
+
+    fun deleteMusicClinicProblem(id: String) =
+        runMutation("محور مشکل کلینیک موسیقی حذف شد.") {
+            repository.community.deleteMusicClinicProblem(_portalSession.value, id)
+        }
+
+    fun submitSpaceSubscriptionRequest(
+        targetType: String,
+        targetId: String,
+        targetTitle: String,
+        paymentReference: String,
+        notes: String = "",
+        onSuccessSubmitted: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            repository.community.submitSpaceSubscriptionRequest(
+                _portalSession.value, targetType, targetId, targetTitle, paymentReference, notes
+            ).fold(
+                onSuccess = {
+                    val label = if (it.status == "PENDING_APPROVAL") {
+                        "درخواست عضویت اشتراکی شما ثبت شد و پس از بررسی مدیریت فعال می‌شود."
+                    } else {
+                        "درخواست عضویت ثبت شد و در انتظار ثبت اطلاعات پرداخت است."
+                    }
+                    _toastMessage.tryEmit(label)
+                    onSuccessSubmitted()
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "ثبت درخواست اشتراک ناموفق بود.")
+                }
+            )
+        }
+    }
+
+    fun saveHouseSubscriptionConfig(config: HouseSubscriptionConfig) =
+        runMutation("تعرفه و اطلاعات کارت خانه ساز ذخیره شد.") {
+            repository.community.saveHouseSubscriptionConfig(_portalSession.value, config)
+        }
+
+    fun saveClubSubscriptionConfig(config: ClubSubscriptionConfig) =
+        runMutation("تنظیمات کلوب ذخیره شد.") {
+            repository.community.saveClubSubscriptionConfig(_portalSession.value, config)
+        }
+
+    fun updateSpaceMembershipStatus(
+        membershipId: String,
+        newStatus: String,
+        durationDays: Int = 30,
+        adminNote: String = ""
+    ) = runMutation("وضعیت عضویت اشتراکی به‌روزرسانی شد.") {
+        repository.community.updateSpaceMembershipStatus(_portalSession.value, membershipId, newStatus, durationDays, adminNote)
+    }
+
+    fun createOrActivateSpaceMembershipForUser(
+        targetType: String,
+        targetId: String,
+        targetTitle: String,
+        userId: String,
+        userName: String,
+        phone: String,
+        durationDays: Int = 30,
+        adminNote: String = ""
+    ) = runMutation("عضویت اشتراکی فعال شد.") {
+        repository.community.createOrActivateSpaceMembershipForUser(
+            _portalSession.value, targetType, targetId, targetTitle, userId, userName, phone, durationDays, adminNote
+        ).map { Unit }
+    }
+
+    fun submitClubExecutiveRequest(
+        clubId: String,
+        clubTitle: String,
+        requestKind: String,
+        title: String,
+        preferredVenueCity: String = "",
+        equipmentNeeds: String = "",
+        needsFilming: Boolean = false,
+        description: String,
+        onSuccessSubmitted: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            repository.community.submitClubExecutiveRequest(
+                _portalSession.value,
+                clubId,
+                clubTitle,
+                requestKind,
+                title,
+                preferredVenueCity,
+                equipmentNeeds,
+                needsFilming,
+                description
+            ).fold(
+                onSuccess = {
+                    val msg = if (requestKind.equals("MUSIC_IDEA", ignoreCase = true)) {
+                        "ایده موسیقی شما برای کلوب ثبت شد."
+                    } else {
+                        "درخواست برگزاری اجرا برای بررسی تیم اجرایی ثبت شد."
+                    }
+                    _toastMessage.tryEmit(msg)
+                    onSuccessSubmitted()
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "ثبت درخواست کلوب ناموفق بود.")
+                }
+            )
+        }
+    }
+
+    fun updateClubExecutiveRequestStatus(
+        requestId: String,
+        status: String,
+        adminNote: String = ""
+    ) = runMutation("وضعیت درخواست کلوب به‌روزرسانی شد.") {
+        repository.community.updateClubExecutiveRequestStatus(_portalSession.value, requestId, status, adminNote)
+    }
+
+    fun saveManagedHallBanner(banner: ManagedHallBanner) =
+        runMutation("اطلاعات زیرساخت تالار ذخیره شد.") {
+            repository.community.saveManagedHallBanner(_portalSession.value, banner)
+        }
+
+    fun deleteManagedHallBanner(id: String) =
+        runMutation("رکورد تالار حذف شد.") {
+            repository.community.deleteManagedHallBanner(_portalSession.value, id)
         }
 
     fun deleteEvent(id: String) =

@@ -1327,13 +1327,13 @@ CREATE POLICY notifications_update_own ON public.notifications
 DROP POLICY IF EXISTS btmo_system_state_public_config_read ON public.btmo_system_state;
 CREATE POLICY btmo_system_state_public_config_read ON public.btmo_system_state
   FOR SELECT TO anon, authenticated
-  USING (key IN ('oun_ba_man_config', 'registration_form_config', 'mok_notable_members', 'mok_suggestions_public'));
+  USING (key IN ('oun_ba_man_config', 'registration_form_config', 'mok_notable_members', 'mok_suggestions_public', 'mok_events_display_config', 'mok_event_categories', 'mok_club_public_programs', 'mok_clinic_problems'));
 
 DROP POLICY IF EXISTS btmo_system_state_config_write ON public.btmo_system_state;
 CREATE POLICY btmo_system_state_config_write ON public.btmo_system_state
   FOR ALL TO authenticated
-  USING (public.btmo_is_editor() AND key IN ('oun_ba_man_config', 'registration_form_config', 'mok_notable_members', 'mok_suggestions_public'))
-  WITH CHECK (public.btmo_is_editor() AND key IN ('oun_ba_man_config', 'registration_form_config', 'mok_notable_members', 'mok_suggestions_public'));
+  USING (public.btmo_is_editor() AND key IN ('oun_ba_man_config', 'registration_form_config', 'mok_notable_members', 'mok_suggestions_public', 'mok_events_display_config', 'mok_event_categories', 'mok_club_public_programs', 'mok_clinic_problems'))
+  WITH CHECK (public.btmo_is_editor() AND key IN ('oun_ba_man_config', 'registration_form_config', 'mok_notable_members', 'mok_suggestions_public', 'mok_events_display_config', 'mok_event_categories', 'mok_club_public_programs', 'mok_clinic_problems'));
 
 -- 11. Chat File Storage Bucket (50MB Max, Non-Executable Safe Media/Docs) -----
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)

@@ -158,10 +158,6 @@ fun CommunityScreen(
                 accentColor = TraditionalJade,
                 backgroundImageRes = R.drawable.img_btmo_corridor
             ) {
-                BetmoAccentBadge(
-                    text = "شبکه زنده تشکل‌های موسیقی",
-                    accentColor = TraditionalJade
-                )
                 Text(
                     text = "تشکل‌های موسیقی کرمانشاه (MOK)",
                     style = MaterialTheme.typography.headlineSmall,
@@ -169,55 +165,10 @@ fun CommunityScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "MOK پیونددهنده تشکل‌های مستقل موسیقی کرمانشاه است؛ هر تشکل هویت و اعضای مستقل خود را دارد و در این شبکه با سایر انجمن‌ها و مراکز هم‌افزایی می‌کند.",
+                    text = "MOK پیونددهنده تشکل‌های مستقل موسیقی کرمانشاه است؛ هر تشکل هویت و اعضای مستقل خود را دارد و در این شبکه با سایر انجمن‌ها و مراکز هم‌افزایی می‌کند.\nشما می‌توانید به‌صورت هم‌زمان در بیش از یک تشکل عضو باشید و در فعالیت‌های آن‌ها مشارکت کنید.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = WarmWhite.copy(alpha = 0.92f)
                 )
-                Spacer(Modifier.height(4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(
-                        onClick = onOpenAmbassadorPortal,
-                        colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = LuxuryBlack),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("community_ambassador_btn")
-                    ) {
-                        Icon(Icons.Default.Badge, contentDescription = null)
-                        Spacer(Modifier.width(4.dp))
-                        Text("پورتال سفیران", fontWeight = FontWeight.Bold, maxLines = 1)
-                    }
-                    OutlinedButton(
-                        onClick = onOpenSkillCenterRedirect,
-                        border = BorderStroke(1.2.dp, GoldLight),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("community_angels_redirect_btn")
-                    ) {
-                        Icon(Icons.Default.WorkspacePremium, contentDescription = null, tint = GoldLight)
-                        Spacer(Modifier.width(4.dp))
-                        Text("انجلز و مهارت‌آموزی", color = WarmWhite, maxLines = 1)
-                    }
-                }
-                if (onOpenOrgTracks != null) {
-                    Spacer(Modifier.height(6.dp))
-                    OutlinedButton(
-                        onClick = onOpenOrgTracks,
-                        border = BorderStroke(1.2.dp, GoldAccent),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("community_org_tracks_btn")
-                    ) {
-                        Icon(Icons.Default.Groups, contentDescription = null, tint = GoldLight)
-                        Spacer(Modifier.width(6.dp))
-                        Text("تشکل مناسب خود را انتخاب کنید (۴ بخش اصلی)", color = GoldLight, fontWeight = FontWeight.Bold)
-                    }
-                }
             }
         }
 
@@ -334,87 +285,6 @@ fun CommunityScreen(
                             border = BorderStroke(1.dp, StageBurgundy),
                             modifier = Modifier.weight(1f).height(44.dp).testTag("community_sector_musicians_btn")
                         ) { Text("نوازندگان و موزیسین‌ها", color = StageBurgundy, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    }
-                }
-            }
-        }
-
-        item {
-            MusicalRhythmDivider(accentColor = DeepGold)
-            Text(
-                text = "شاخه‌های ارتباطی و زیرمجموعه‌های تشکل‌ها",
-                style = MaterialTheme.typography.titleMedium,
-                color = DarkBrown,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        itemsIndexed(unifiedOrganizations, key = { _, item -> "org_branch_${item.third}" }) { index, (group, matchedOrg, stableId) ->
-            val title = matchedOrg?.name ?: group?.title.orEmpty()
-            val description = matchedOrg?.description?.takeIf { it.isNotBlank() } ?: group?.description.orEmpty()
-            val cardTag = if (matchedOrg != null) "community_org_card_${matchedOrg.id}" else "community_group_card_$stableId"
-            StaggeredLuxuryReveal(index = index) {
-                BetmoLuxuryGlassCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag(cardTag),
-                    shape = RoundedCornerShape(18.dp),
-                    borderStroke = BorderStroke(1.dp, TraditionalJade.copy(alpha = 0.35f)),
-                    onClick = {
-                        if (matchedOrg != null) {
-                            onOpenOrganization(matchedOrg.id)
-                        } else if (group != null) {
-                            onOpenGroup(group.id)
-                        }
-                    }
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(46.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(TraditionalJade.copy(alpha = 0.14f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Default.Groups, contentDescription = null, tint = TraditionalJade)
-                        }
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Bold
-                            )
-                            if (matchedOrg != null && matchedOrg.categoryType.isNotBlank()) {
-                                Text(
-                                    text = matchedOrg.categoryType,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = DeepGold,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            if (description.isNotBlank()) {
-                                Text(
-                                    text = description,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TextSecondary
-                                )
-                            }
-                            if (matchedOrg != null && matchedOrg.services.isNotBlank()) {
-                                Text(
-                                    text = "خدمات: ${matchedOrg.services}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = DarkBrown.copy(alpha = 0.78f)
-                                )
-                            }
-                        }
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = DeepGold)
                     }
                 }
             }
@@ -653,29 +523,42 @@ fun StoresScreen(
     }
     var selectedCorridor by remember(servicesOnlyMode) { mutableStateOf("همه") }
     val filteredStores = remember(stores, selectedCorridor, servicesOnlyMode) {
+        val isServiceOnlyEntry: (Store) -> Boolean = { st ->
+            val serviceHaystack = "${st.name} ${st.services} ${st.description}"
+            val hasServiceKeyword = serviceHaystack.contains("تعمیر") || serviceHaystack.contains("صدا") ||
+                serviceHaystack.contains("استودیو") || serviceHaystack.contains("تنظیم") || serviceHaystack.contains("خدمات") ||
+                serviceHaystack.contains("پلاتو") || serviceHaystack.contains("کوک") || serviceHaystack.contains("نقاشی") ||
+                serviceHaystack.contains("خانه‌کاری")
+            val hasRetailProduct = st.products.isNotBlank() ||
+                "${st.name} ${st.products}".let {
+                    it.contains("فروش") || it.contains("کتاب") || it.contains("نت") || it.contains("پیانو") ||
+                        it.contains("گیتار") || it.contains("تار") || it.contains("ویولن")
+                }
+            (st.services.isNotBlank() || hasServiceKeyword) && !hasRetailProduct
+        }
         val baseStores = stores.filter { it.active }.let { active ->
             if (servicesOnlyMode) {
                 active.filter {
                     val h = "${it.name} ${it.services} ${it.description}"
                     it.services.isNotBlank() || h.contains("تعمیر") || h.contains("صدا") ||
                         h.contains("استودیو") || h.contains("تنظیم") || h.contains("خدمات") ||
-                        h.contains("پلاتو") || h.contains("کوک") || h.contains("نقاشی") || h.contains("اکسسوری")
+                        h.contains("پلاتو") || h.contains("کوک") || h.contains("نقاشی") || h.contains("خانه‌کاری")
                 }
             } else {
-                active
+                active.filterNot(isServiceOnlyEntry)
             }
         }
         when (selectedCorridor) {
             "سازفروشی‌ها" -> baseStores.filter {
-                val haystack = "${it.name} ${it.products} ${it.description} ${it.services}"
+                val haystack = "${it.name} ${it.products} ${it.description}"
                 haystack.contains("ساز") || haystack.contains("پیانو") || haystack.contains("گیتار") || haystack.contains("تار") || haystack.contains("ویولن")
             }
             "لوازم و اکسسوری موسیقی" -> baseStores.filter {
-                val haystack = "${it.name} ${it.products} ${it.description} ${it.services}"
+                val haystack = "${it.name} ${it.products} ${it.description}"
                 haystack.contains("لوازم") || haystack.contains("اکسسوری") || haystack.contains("سیم") || haystack.contains("کیف") || haystack.contains("تجهیزات")
             }
             "کتاب و منابع موسیقی" -> baseStores.filter {
-                val haystack = "${it.name} ${it.products} ${it.description} ${it.services}"
+                val haystack = "${it.name} ${it.products} ${it.description}"
                 haystack.contains("کتاب") || haystack.contains("نت") || haystack.contains("منابع") || haystack.contains("آموزش")
             }
             "نقاشی روی ساز" -> baseStores.filter {
@@ -693,8 +576,11 @@ fun StoresScreen(
                 h.contains("تعمیر") || h.contains("کوک") || h.contains("صدا") || h.contains("استودیو")
             }
             "سایر" -> baseStores.filter {
-                val haystack = "${it.name} ${it.products} ${it.description} ${it.services}"
-                !haystack.contains("کتاب") && !haystack.contains("اکسسوری") && !haystack.contains("نت")
+                val haystack = "${it.name} ${it.products} ${it.description}"
+                val isInstrument = haystack.contains("ساز") || haystack.contains("پیانو") || haystack.contains("گیتار") || haystack.contains("تار") || haystack.contains("ویولن")
+                val isAccessory = haystack.contains("لوازم") || haystack.contains("اکسسوری") || haystack.contains("سیم") || haystack.contains("کیف") || haystack.contains("تجهیزات")
+                val isBook = haystack.contains("کتاب") || haystack.contains("نت") || haystack.contains("منابع") || haystack.contains("آموزش")
+                !isInstrument && !isAccessory && !isBook
             }
             else -> baseStores
         }

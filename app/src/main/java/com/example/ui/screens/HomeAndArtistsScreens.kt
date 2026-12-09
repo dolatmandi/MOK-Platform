@@ -452,12 +452,6 @@ fun HomeScreen(
                         onClick = onOpenAtlasPortal
                     ),
                     HomePortalSpec(
-                        tag = "home_portal_colorful_btn",
-                        title = "Colorful Angels",
-                        style = HomePortalStyle.OUTLINED_NAVY,
-                        onClick = onOpenColorfulPortal
-                    ),
-                    HomePortalSpec(
                         tag = "home_portal_golden_btn",
                         title = "Golden Angels",
                         style = HomePortalStyle.OUTLINED_GOLD,
@@ -519,6 +513,7 @@ fun HomeScreen(
                                     modifier = Modifier.weight(1f)
                                 )
                             }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
                         }
                     }
                 }

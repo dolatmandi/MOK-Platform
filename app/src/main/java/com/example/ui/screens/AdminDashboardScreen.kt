@@ -60,6 +60,7 @@ import com.example.data.model.Artist
 import com.example.data.model.BackendAdminAccount
 import com.example.data.model.Campaign
 import com.example.data.model.CategoryNode
+import com.example.data.model.ClubPublicProgram
 import com.example.data.model.CmsPage
 import com.example.data.model.ContactSettings
 import com.example.data.model.ElevatorFloor
@@ -181,6 +182,14 @@ fun AdminDashboardScreen(
     val chairRegistrations by viewModel.chairRegistrations.collectAsStateWithLifecycle()
     val adminAuditLogs by viewModel.adminAuditLogs.collectAsStateWithLifecycle()
     val adminStats by viewModel.adminStats.collectAsStateWithLifecycle()
+    val clubPublicPrograms by viewModel.clubPublicPrograms.collectAsStateWithLifecycle()
+    val clinicProblems by viewModel.clinicProblems.collectAsStateWithLifecycle()
+    val houseSubscriptionConfigs by viewModel.houseSubscriptionConfigs.collectAsStateWithLifecycle()
+    val clubSubscriptionConfigs by viewModel.clubSubscriptionConfigs.collectAsStateWithLifecycle()
+    val spaceMemberships by viewModel.spaceMemberships.collectAsStateWithLifecycle()
+    val clubExecutiveRequests by viewModel.clubExecutiveRequests.collectAsStateWithLifecycle()
+    val managedHallBanners by viewModel.managedHallBanners.collectAsStateWithLifecycle()
+    val spaceSubsState = rememberAdminSpaceSubscriptionsState()
 
     val context = LocalContext.current
     val isOwner = portalSession.role == UserRole.OWNER
@@ -205,6 +214,7 @@ fun AdminDashboardScreen(
             add("ADMIN_OVERVIEW" to "نمای کلی")
         }
         if (hasPerm("PAGES")) {
+            add("SPACE_SUBSCRIPTIONS" to "اشتراک خانه‌ها، کلوب‌ها و تالارها")
             add("BTMO_STRUCTURE" to "تشکل‌ها، طبقات و لینک‌ها")
             add("EXPANSION_CMS" to "پویش اون با من، بنرها و ثبت‌نام")
             add("PAGES" to "صفحات")
@@ -287,6 +297,8 @@ fun AdminDashboardScreen(
     var editingHouse by remember { mutableStateOf<InstrumentHouse?>(null) }
     var editingClub by remember { mutableStateOf<GenreClub?>(null) }
     var houseClubDialogMode by remember { mutableStateOf<String?>(null) }
+    var editingClubProgram by remember { mutableStateOf<ClubPublicProgram?>(null) }
+    var showClubProgramDialog by remember { mutableStateOf(false) }
     var editingNews by remember { mutableStateOf<NewsPost?>(null) }
     var showNewsDialog by remember { mutableStateOf(false) }
     var editingNotableMember by remember { mutableStateOf<NotableMember?>(null) }
@@ -387,6 +399,17 @@ fun AdminDashboardScreen(
                     },
                     onRefreshStats = { viewModel.refreshAdminStats() }
                 )
+                "SPACE_SUBSCRIPTIONS" -> adminSpaceSubscriptionsSection(
+                    state = spaceSubsState,
+                    houses = houses,
+                    venues = venues,
+                    houseConfigs = houseSubscriptionConfigs,
+                    clubConfigs = clubSubscriptionConfigs,
+                    memberships = spaceMemberships,
+                    execRequests = clubExecutiveRequests,
+                    hallBanners = managedHallBanners,
+                    onDeleteHallBanner = { viewModel.deleteManagedHallBanner(it) }
+                )
                 "PRODUCTS" -> adminProductsSection(
                     products = products,
                     onAddProduct = { editingProduct = null; showProductDialog = true },
@@ -401,7 +424,10 @@ fun AdminDashboardScreen(
                     onSaveSubPageContent = { viewModel.savePage(it) },
                     internalBanners = internalBanners,
                     onSaveInternalBanner = { viewModel.saveInternalBanner(it) },
-                    onDeleteInternalBanner = { viewModel.deleteInternalBanner(it) }
+                    onDeleteInternalBanner = { viewModel.deleteInternalBanner(it) },
+                    clinicProblems = clinicProblems,
+                    onSaveClinicProblem = { viewModel.saveMusicClinicProblem(it) },
+                    onDeleteClinicProblem = { viewModel.deleteMusicClinicProblem(it) }
                 )
                 "SUPPORT_NOTIFS" -> adminSupportAndNotifsSection(
                     tickets = supportTickets,
@@ -440,7 +466,11 @@ fun AdminDashboardScreen(
                     onSetAngelsStatus = { uid, st -> viewModel.updateUserRoleAndAngels(uid, newAngelsStatus = st) },
                     onSetAngelsColorGroup = { uid, st, cg ->
                         viewModel.updateUserRoleAndAngels(uid, newAngelsStatus = st, newColorGroup = cg)
-                    }
+                    },
+                    clubPublicPrograms = clubPublicPrograms,
+                    onAddClubPublicProgram = { editingClubProgram = null; showClubProgramDialog = true },
+                    onEditClubPublicProgram = { editingClubProgram = it; showClubProgramDialog = true },
+                    onDeleteClubPublicProgram = { viewModel.deleteClubPublicProgram(it) }
                 )
                 "MODERATION" -> adminModerationAndProductionsSection(
                     chatReports = chatReports,
@@ -881,7 +911,8 @@ fun AdminDashboardScreen(
             initial = editingTimer,
             events = events,
             onDismiss = { showTimerDialog = false },
-            onSave = { viewModel.saveEventTimer(it) }
+            onSave = { viewModel.saveEventTimer(it) },
+            campaigns = campaigns
         )
     }
     if (showChairDialog) {
@@ -949,6 +980,13 @@ fun AdminDashboardScreen(
             onSaveClub = { viewModel.saveClub(it) }
         )
     }
+    if (showClubProgramDialog) {
+        ClubPublicProgramEditDialog(
+            initial = editingClubProgram,
+            onDismiss = { showClubProgramDialog = false },
+            onSave = { viewModel.saveClubPublicProgram(it) }
+        )
+    }
     reviewingRequest?.let { targetReq ->
         var noteText by remember(targetReq.id) { mutableStateOf(targetReq.reviewNotes) }
         var assigneeText by remember(targetReq.id) { mutableStateOf(targetReq.assignedTo) }
@@ -1008,6 +1046,25 @@ fun AdminDashboardScreen(
             }
         )
     }
+
+    AdminSpaceSubscriptionsDialogs(
+        state = spaceSubsState,
+        houses = houses,
+        venues = venues,
+        managedUsers = managedUsers,
+        onSaveHouseConfig = { viewModel.saveHouseSubscriptionConfig(it) },
+        onSaveClubConfig = { viewModel.saveClubSubscriptionConfig(it) },
+        onUpdateMembershipStatus = { id, status, days, note ->
+            viewModel.updateSpaceMembershipStatus(id, status, days, note)
+        },
+        onGrantMembership = { type, id, title, uid, uname, phone, days, note ->
+            viewModel.createOrActivateSpaceMembershipForUser(type, id, title, uid, uname, phone, days, note)
+        },
+        onUpdateExecRequestStatus = { reqId, st, note ->
+            viewModel.updateClubExecutiveRequestStatus(reqId, st, note)
+        },
+        onSaveHallBanner = { viewModel.saveManagedHallBanner(it) }
+    )
 }
 
 @Composable

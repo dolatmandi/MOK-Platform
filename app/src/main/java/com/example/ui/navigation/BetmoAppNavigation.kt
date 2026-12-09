@@ -174,6 +174,8 @@ import com.example.ui.components.MetallicGoldBrush
 import com.example.ui.components.MusicalRhythmDivider
 import com.example.ui.components.PersistentSupportFab
 import com.example.ui.components.PublicSpecializedRedirectDialog
+import com.example.ui.components.QuickAccessFloatingButton
+import com.example.ui.components.SlimCampaignCountdownStrip
 import com.example.ui.components.SupportHelpDialog
 import com.example.ui.screens.AboutBtmoScreen
 import com.example.ui.screens.AdminDashboardScreen
@@ -439,6 +441,9 @@ fun BetmoRootApp() {
                             pendingRouteAfterAuth = pendingRoute
                             showAuthScreen = true
                         },
+                        onOpenQuickAccessSplash = {
+                            stage = OnboardingStage.SPLASH
+                        },
                         onSignOut = {
                             portalSession = defaultVisitorSession()
                             pendingRouteAfterAuth = null
@@ -497,6 +502,7 @@ private fun BetmoMainPortal(
     onSessionUpdated: (PortalAuthSession) -> Unit,
     onRegistrationFormConfigLoaded: (RegistrationFormConfig) -> Unit = {},
     onOpenAuth: (registerMode: Boolean, pendingRoute: String?) -> Unit = { _, _ -> },
+    onOpenQuickAccessSplash: () -> Unit = {},
     onSignOut: () -> Unit
 ) {
     val context = LocalContext.current
@@ -579,6 +585,12 @@ private fun BetmoMainPortal(
     val homeEventsDisplayConfig by viewModel.homeEventsDisplayConfig.collectAsStateWithLifecycle()
     val freeThinkingChairs by viewModel.freeThinkingChairs.collectAsStateWithLifecycle()
     val chairRegistrations by viewModel.chairRegistrations.collectAsStateWithLifecycle()
+    val clubPublicPrograms by viewModel.clubPublicPrograms.collectAsStateWithLifecycle()
+    val clinicProblems by viewModel.clinicProblems.collectAsStateWithLifecycle()
+    val houseSubscriptionConfigs by viewModel.houseSubscriptionConfigs.collectAsStateWithLifecycle()
+    val clubSubscriptionConfigs by viewModel.clubSubscriptionConfigs.collectAsStateWithLifecycle()
+    val spaceMemberships by viewModel.spaceMemberships.collectAsStateWithLifecycle()
+    val clubExecutiveRequests by viewModel.clubExecutiveRequests.collectAsStateWithLifecycle()
     val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
 
     LaunchedEffect(portalSession) {
@@ -660,7 +672,14 @@ private fun BetmoMainPortal(
     }
     val navigateHomeGuest: () -> Unit = {
         highlightHomeTab = false
-        navController.navigate(BetmoRoutes.HOME) { launchSingleTop = true }
+        navController.navigate(BetmoRoutes.HOME) {
+            popUpTo(BetmoRoutes.HOME) {
+                inclusive = true
+                saveState = false
+            }
+            launchSingleTop = true
+            restoreState = false
+        }
     }
 
     val openAdminPanelOrAuth: () -> Unit = {
@@ -807,7 +826,9 @@ private fun BetmoMainPortal(
 
     val openMainSlug: (String) -> Unit = { slug ->
         val route = routeForMenuSlug(slug)
-        if (route != null) {
+        if (route == BetmoRoutes.HOME) {
+            navigateHomeGuest()
+        } else if (route != null) {
             navController.navigate(route) {
                 popUpTo(navController.graph.findStartDestination().id) { saveState = true }
                 launchSingleTop = true
@@ -1560,6 +1581,17 @@ private fun BetmoMainPortal(
                                 navController.navigate(target) { launchSingleTop = true }
                             }
                         )
+                        if (currentRoute !in setOf(BetmoRoutes.ADMIN, BetmoRoutes.CHAT_HUB)) {
+                            SlimCampaignCountdownStrip(
+                                timers = eventTimers,
+                                onOpenCampaign = { cid ->
+                                    navController.navigate(BetmoRoutes.campaign(cid)) { launchSingleTop = true }
+                                },
+                                onOpenAllCampaigns = {
+                                    navController.navigate(BetmoRoutes.CAMPAIGNS) { launchSingleTop = true }
+                                }
+                            )
+                        }
                         AnimatedVisibility(visible = showHomeGuide) {
                             Surface(
                                 color = LuxuryBlack,
@@ -1665,13 +1697,16 @@ private fun BetmoMainPortal(
                                                     interactionSource = remember { MutableInteractionSource() },
                                                     indication = ripple(bounded = true)
                                                 ) {
-                                                    if (route == BetmoRoutes.HOME) highlightHomeTab = false
-                                                    navController.navigate(route) {
-                                                        popUpTo(navController.graph.findStartDestination().id) {
-                                                            saveState = true
+                                                    if (route == BetmoRoutes.HOME) {
+                                                        navigateHomeGuest()
+                                                    } else {
+                                                        navController.navigate(route) {
+                                                            popUpTo(navController.graph.findStartDestination().id) {
+                                                                saveState = true
+                                                            }
+                                                            launchSingleTop = true
+                                                            restoreState = true
                                                         }
-                                                        launchSingleTop = true
-                                                        restoreState = true
                                                     }
                                                 }
                                                 .padding(horizontal = 2.dp, vertical = 4.dp)
@@ -1744,14 +1779,7 @@ private fun BetmoMainPortal(
                                 val isHighlightedHomeRail = homeGlowAlpha > 0f
                                 NavigationRailItem(
                                     selected = isHomeSelected,
-                                    onClick = {
-                                        highlightHomeTab = false
-                                        navController.navigate(BetmoRoutes.HOME) {
-                                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    },
+                                    onClick = { navigateHomeGuest() },
                                     icon = { Icon(Icons.Default.Home, contentDescription = "خانه") },
                                     label = { Text("خانه", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                     colors = NavigationRailItemDefaults.colors(
@@ -2563,7 +2591,8 @@ private fun BetmoMainPortal(
                                         navController.navigate(BetmoRoutes.QUICK_ACCESS) { launchSingleTop = true }
                                     },
                                     eventTimers = eventTimers,
-                                    onOpenInAppUrl = openInAppUrl
+                                    onOpenInAppUrl = openInAppUrl,
+                                    clubPublicPrograms = clubPublicPrograms
                                 )
                             }
 
@@ -2949,7 +2978,7 @@ private fun BetmoMainPortal(
                                         navController.navigate(BetmoRoutes.AMBASSADOR_PORTAL) { launchSingleTop = true }
                                     },
                                     onOpenColorfulAngels = {
-                                        navController.navigate(BetmoRoutes.COLORFUL_PORTALS) { launchSingleTop = true }
+                                        navController.navigate(BetmoRoutes.GOLDEN_ANGELS_PORTAL) { launchSingleTop = true }
                                     },
                                     onOpenAtlasPortal = {
                                         navController.navigate(BetmoRoutes.ATLAS_PORTAL) { launchSingleTop = true }
@@ -2992,7 +3021,8 @@ private fun BetmoMainPortal(
                                             requireAuthOr(BetmoRoutes.CLINIC_MUSIC) {
                                                 viewModel.submitRequest(name, phone, "MUSIC_CLINIC", target, desc)
                                             }
-                                        }
+                                        },
+                                        clinicProblems = clinicProblems
                                     )
                                 }
                             }
@@ -3360,7 +3390,12 @@ private fun BetmoMainPortal(
                                         navController.navigate(BetmoRoutes.house(houseId)) { launchSingleTop = true }
                                     },
                                     eventTimers = eventTimers,
-                                    onOpenInAppUrl = openInAppUrl
+                                    onOpenInAppUrl = openInAppUrl,
+                                    events = events,
+                                    clubConfigs = clubSubscriptionConfigs,
+                                    onOpenEventDetails = { eid ->
+                                        navController.navigate(BetmoRoutes.event(eid)) { launchSingleTop = true }
+                                    }
                                 )
                             }
 
@@ -3370,6 +3405,17 @@ private fun BetmoMainPortal(
                             ) { entry ->
                                 val venueId = Uri.decode(entry.arguments?.getString("venueId").orEmpty())
                                 val venue = venues.firstOrNull { it.id == venueId }
+                                val clubConfig = clubSubscriptionConfigs.firstOrNull { it.clubId == venueId }
+                                val clubMembership = spaceMemberships.firstOrNull {
+                                    it.targetType.equals("CLUB", true) &&
+                                        it.targetId == venueId &&
+                                        (it.userId == portalSession.userId ||
+                                            (portalSession.phone.isNotBlank() && it.phone == portalSession.phone))
+                                }
+                                val userClubRequests = clubExecutiveRequests.filter {
+                                    it.clubId == venueId &&
+                                        (portalSession.isAdminSession || it.userId == portalSession.userId)
+                                }
                                 VenueDetailScreen(
                                     venue = venue,
                                     contactSettings = contactSettings,
@@ -3385,6 +3431,46 @@ private fun BetmoMainPortal(
                                     },
                                     onOpenOrgTracks = {
                                         navController.navigate(BetmoRoutes.ORG_TRACKS) { launchSingleTop = true }
+                                    },
+                                    portalSession = portalSession,
+                                    clubConfig = clubConfig,
+                                    clubMembership = clubMembership,
+                                    clubExecutiveRequests = userClubRequests,
+                                    onRequireAuth = {
+                                        pendingAuthRoute = BetmoRoutes.venue(venueId)
+                                        showGuestAuthDialog = true
+                                    },
+                                    onOpenClubChat = { v ->
+                                        val normalizedScope = v.id.removePrefix("venue_")
+                                        val roomId = chatRooms.firstOrNull {
+                                            it.scopeKey == normalizedScope || it.scopeKey == v.id || it.id == "room_$normalizedScope"
+                                        }?.id.orEmpty()
+                                        navController.navigate(BetmoRoutes.chatHub(roomId)) { launchSingleTop = true }
+                                    },
+                                    onSubmitClubSubscription = { ref, note ->
+                                        requireAuthOr(BetmoRoutes.venue(venueId)) {
+                                            viewModel.submitSpaceSubscriptionRequest(
+                                                targetType = "CLUB",
+                                                targetId = venueId,
+                                                targetTitle = venue?.name.orEmpty(),
+                                                paymentReference = ref,
+                                                notes = note
+                                            )
+                                        }
+                                    },
+                                    onSubmitClubExecutiveRequest = { kind, title, city, equip, filming, desc ->
+                                        requireAuthOr(BetmoRoutes.venue(venueId)) {
+                                            viewModel.submitClubExecutiveRequest(
+                                                clubId = venueId,
+                                                clubTitle = venue?.name.orEmpty(),
+                                                requestKind = kind,
+                                                title = title,
+                                                preferredVenueCity = city,
+                                                equipmentNeeds = equip,
+                                                needsFilming = filming,
+                                                description = desc
+                                            )
+                                        }
                                     }
                                 )
                             }
@@ -3501,7 +3587,8 @@ private fun BetmoMainPortal(
                                     onOpenChairs = {
                                         navController.navigate(BetmoRoutes.CHAIRS) { launchSingleTop = true }
                                     },
-                                    eventCategories = eventCategories
+                                    eventCategories = eventCategories,
+                                    clinicProblems = clinicProblems
                                 )
                             }
 
@@ -3787,29 +3874,39 @@ private fun BetmoMainPortal(
                             ) { entry ->
                                 val houseId = Uri.decode(entry.arguments?.getString("houseId").orEmpty())
                                 val house = houses.firstOrNull { it.id == houseId }
+                                val houseSubConfig = houseSubscriptionConfigs.firstOrNull { it.houseId == houseId }
+                                val houseMembership = spaceMemberships.firstOrNull {
+                                    it.targetType.equals("HOUSE", true) &&
+                                        it.targetId == houseId &&
+                                        (it.userId == portalSession.userId ||
+                                            (portalSession.phone.isNotBlank() && it.phone == portalSession.phone))
+                                }
                                 HouseDetailScreen(
                                     house = house,
-                                    products = products,
                                     contactSettings = contactSettings,
-                                    isSelectedPrimary = selectedHouseId == houseId,
-                                    onSelectPrimaryHouse = { hid ->
+                                    portalSession = portalSession,
+                                    subscriptionConfig = houseSubConfig,
+                                    currentMembership = houseMembership,
+                                    onRequireAuth = {
+                                        pendingAuthRoute = BetmoRoutes.house(houseId)
+                                        showGuestAuthDialog = true
+                                    },
+                                    onSubmitSubscriptionRequest = { ref, note ->
                                         requireAuthOr(BetmoRoutes.house(houseId)) {
-                                            if (!viewModel.checkSpecializedAccessAndPromptIfPublic()) {
-                                                viewModel.selectPrimaryHouse(hid)
-                                            }
+                                            viewModel.submitSpaceSubscriptionRequest(
+                                                targetType = "HOUSE",
+                                                targetId = houseId,
+                                                targetTitle = house?.name.orEmpty(),
+                                                paymentReference = ref,
+                                                notes = note
+                                            )
                                         }
                                     },
-                                    onOpenInternalSpace = { h ->
+                                    onOpenInternalChat = { h ->
                                         val roomId = chatRooms.firstOrNull {
-                                            it.scopeKey == h.id || it.roomType == "HOUSE"
-                                        }?.id.orEmpty()
-                                        navigateWithSpecializedCheck(BetmoRoutes.chatHub(roomId))
-                                    },
-                                    onOpenPublicBargRizan = {
-                                        navController.navigate(BetmoRoutes.BARG_RIZAN) { launchSingleTop = true }
-                                    },
-                                    onOpenProduct = { pid ->
-                                        navController.navigate(BetmoRoutes.product(pid)) { launchSingleTop = true }
+                                            it.scopeKey == h.id || it.id == "room_${h.id}"
+                                        }?.id ?: chatRooms.firstOrNull { it.roomType == "HOUSE" }?.id.orEmpty()
+                                        navController.navigate(BetmoRoutes.chatHub(roomId)) { launchSingleTop = true }
                                     },
                                     onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true } }
                                 )
@@ -4129,6 +4226,15 @@ private fun BetmoMainPortal(
                                 }
                             }
                         }
+
+                        if (currentRoute != BetmoRoutes.ADMIN && currentRoute != BetmoRoutes.CHAT_HUB) {
+                            QuickAccessFloatingButton(
+                                onClick = onOpenQuickAccessSplash,
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .padding(start = 16.dp, bottom = 16.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -4396,7 +4502,7 @@ private fun resolveScreenTitle(
         BetmoRoutes.CHAT_HUB -> "فضای گفتگو و تولید اثر"
         BetmoRoutes.AMBASSADOR_PORTAL -> "پورتال سفیران"
         BetmoRoutes.ATLAS_PORTAL -> "پورتال اطلس هنرمندان"
-        BetmoRoutes.COLORFUL_PORTALS -> "پورتال Colorful Angels"
+        BetmoRoutes.COLORFUL_PORTALS -> "پورتال Golden Angels"
         BetmoRoutes.GOLDEN_ANGELS_PORTAL -> "پورتال Golden Angels"
         BetmoRoutes.SEARCH -> "جستجوی سراسری"
         BetmoRoutes.CONTACT -> "ارتباط با ما"

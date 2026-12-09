@@ -85,17 +85,22 @@ import com.example.data.model.Venue
 import com.example.data.model.Workshop
 import com.example.data.model.distinctByNormalizedId
 import com.example.data.repository.MusicClinicDraft
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.IconButton
+import com.example.data.model.MusicClinicProblemAxis
 import com.example.ui.components.BetmoAccentBadge
 import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.BetmoEmptyStateCard
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoSectionHeroCard
-import com.example.ui.components.EventCountdownBanner
-import com.example.ui.components.resolveVisibleCountdownTimers
 import com.example.ui.components.InternalBannerStrip
 import com.example.ui.components.LuxuryGoldButton
 import com.example.ui.components.MusicalRhythmDivider
 import com.example.ui.components.RequestSubmissionDialog
+import com.example.ui.components.SlimEventCountdownBar
 import com.example.ui.components.StaggeredLuxuryReveal
 import com.example.ui.components.programAccentForTab
 import com.example.ui.theme.CampaignBlue
@@ -188,7 +193,8 @@ fun ProgramsScreen(
     onOpenMusicEducation: () -> Unit = {},
     eventTimers: List<EventCountdownTimer> = emptyList(),
     onOpenChairs: () -> Unit = {},
-    eventCategories: List<EventCategory> = SeedData.defaultEventCategories
+    eventCategories: List<EventCategory> = SeedData.defaultEventCategories,
+    clinicProblems: List<MusicClinicProblemAxis> = SeedData.defaultMusicClinicProblems
 ) {
     // 4 Programs Categories: رویدادها، کارگاه‌ها، ARC MUSIC، کلینیک موزیک
     val tabs = listOf(
@@ -280,55 +286,19 @@ fun ProgramsScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "ثبت‌نام مجزا برای شرکت‌کنندگان (نوازندگان و گروه‌های اجرایی واجد شرایط) و تماشاگران علاقه‌مند در شبکه MOK",
+                                text = "شب‌های موسیقی کرمانشاه یکی از رویدادهای فعال در بستر موک است؛ ثبت‌نام مجزا برای شرکت‌کنندگان (نوازندگان و گروه‌های اجرایی) و تماشاگران علاقه‌مند.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = WarmWhite.copy(alpha = 0.90f)
                             )
                         }
                     }
-                    val visibleProgramTimers = resolveVisibleCountdownTimers(
-                        timers = eventTimers,
-                        events = uniqueEvents,
-                        scopeKey = CountdownScope.MUSIC_NIGHTS.key,
-                        nowMs = ServerClock.nowMs(),
-                        homeConfig = null,
-                        isHomePlacement = false
-                    )
-                    if (visibleProgramTimers.isNotEmpty()) {
-                        item {
-                            EventCountdownBanner(
-                                timers = eventTimers,
-                                scopeKey = CountdownScope.MUSIC_NIGHTS.key,
-                                onOpenTicketUrl = onOpenInAppUrl,
-                                events = uniqueEvents,
-                                isHomePlacement = false,
-                                onOpenEventDetails = onOpenEventDetail,
-                                onOpenRegistrationUrl = onOpenInAppUrl
-                            )
-                        }
-                    }
                     item {
-                        BetmoLuxuryGlassCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("programs_flute_resource_notice"),
-                            shape = RoundedCornerShape(16.dp),
-                            borderStroke = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.55f))
-                        ) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    text = "بخش فایل‌ها و نت‌های برنامه (وضعیت نت فلوت)",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = DarkBrown,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "فایل اصلی نت فلوت در پروژه موجود نیست؛ اصلاح میزان ۷ صفحه اول و محل دقیق دکمه «انجام دادم» در انتظار ارسال فایل اصلی و تأیید مدیریت است.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = DarkBrown.copy(alpha = 0.85f)
-                                )
-                            }
-                        }
+                        SlimEventCountdownBar(
+                            timers = eventTimers,
+                            events = uniqueEvents,
+                            scopeKey = CountdownScope.MUSIC_NIGHTS.key,
+                            onOpenEventDetails = onOpenEventDetail
+                        )
                     }
                     if (uniqueEvents.isEmpty()) {
                         item {
@@ -383,7 +353,6 @@ fun ProgramsScreen(
                                             Text("زمان: $resolvedDate $resolvedTime".trim(), style = MaterialTheme.typography.labelMedium, color = FestivalAmber, fontWeight = FontWeight.Bold)
                                         }
                                         if (ev.location.isNotBlank()) Text("مکان: ${ev.location}${if (ev.city.isNotBlank()) " (${ev.city})" else ""}", style = MaterialTheme.typography.bodySmall, color = DarkBrown, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        if (ev.artistsSummary.isNotBlank()) Text("بخش‌های مشارکت‌کننده: ${ev.artistsSummary}", style = MaterialTheme.typography.bodySmall, color = DarkBrown, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         if (ev.resolvedShortSummary().isNotBlank()) Text(ev.resolvedShortSummary(), style = MaterialTheme.typography.bodySmall, color = DarkBrown, maxLines = 2, overflow = TextOverflow.Ellipsis)
 
                                         MusicalRhythmDivider(accentColor = FestivalAmber)
@@ -667,6 +636,7 @@ fun ProgramsScreen(
                     item {
                         MusicClinicContent(
                             currentUserName = currentUserName,
+                            clinicProblems = clinicProblems,
                             clinicDraft = musicClinicDraft,
                             onClinicDraftChange = onMusicClinicDraftChange,
                             onSubmitClinicRequest = { name, phone, instrumentName, issueDesc ->
@@ -1576,53 +1546,81 @@ fun CampaignParticipationDialog(
 @Composable
 fun MusicClinicContent(
     currentUserName: String,
+    clinicProblems: List<MusicClinicProblemAxis> = SeedData.defaultMusicClinicProblems,
     clinicDraft: MusicClinicDraft = MusicClinicDraft(),
     onClinicDraftChange: (MusicClinicDraft) -> Unit = {},
     onSubmitClinicRequest: (userName: String, phone: String, instrumentName: String, issueDescription: String) -> Unit
 ) {
-    val clinicEvaluationCategories = listOf(
-        "الف. استیل و وضعیت بدن",
-        "ب. تنفس و صدادهی",
-        "ج. تکنیک و انگشت‌گذاری",
-        "د. ریتم و زمان‌بندی",
-        "ه. نت‌خوانی و تربیت شنوایی",
-        "و. کنترل استرس و تمرکز صحنه",
-        "ز. ارگونومی و نظم تمرین"
-    )
-    var selectedFocusCategory by remember {
-        mutableStateOf(
-            clinicDraft.service.takeIf { it in clinicEvaluationCategories } ?: clinicEvaluationCategories.first()
-        )
+    val activeProblems = remember(clinicProblems) {
+        clinicProblems
+            .filter { it.active }
+            .sortedBy { it.sortOrder }
+            .ifEmpty { SeedData.defaultMusicClinicProblems }
     }
+    var selectedProblemIds by remember { mutableStateOf(clinicDraft.selectedProblemIds) }
+    var expandedProblemIds by remember { mutableStateOf(emptySet<String>()) }
     var userName by remember(currentUserName) {
         mutableStateOf(clinicDraft.name.ifBlank { currentUserName })
     }
     var phone by remember { mutableStateOf(clinicDraft.phone) }
-    var customNotes by remember { mutableStateOf(clinicDraft.notes) }
+    var problemDescription by remember {
+        mutableStateOf(clinicDraft.problemDescription.ifBlank { clinicDraft.notes })
+    }
+    var extraNotes by remember { mutableStateOf(clinicDraft.extraNotes) }
     var hadPersistedDraft by remember {
-        mutableStateOf(clinicDraft.phone.isNotBlank() || clinicDraft.notes.isNotBlank())
+        mutableStateOf(
+            clinicDraft.phone.isNotBlank() ||
+                clinicDraft.problemDescription.isNotBlank() ||
+                clinicDraft.notes.isNotBlank() ||
+                clinicDraft.extraNotes.isNotBlank() ||
+                clinicDraft.selectedProblemIds.isNotEmpty()
+        )
     }
     var validationError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(clinicDraft) {
         val draftHasContent = clinicDraft.name.isNotBlank() ||
             clinicDraft.phone.isNotBlank() ||
-            clinicDraft.notes.isNotBlank()
+            clinicDraft.problemDescription.isNotBlank() ||
+            clinicDraft.notes.isNotBlank() ||
+            clinicDraft.extraNotes.isNotBlank() ||
+            clinicDraft.selectedProblemIds.isNotEmpty()
         if (draftHasContent) {
             hadPersistedDraft = true
-            if (clinicDraft.service in clinicEvaluationCategories) selectedFocusCategory = clinicDraft.service
+            if (clinicDraft.selectedProblemIds.isNotEmpty()) selectedProblemIds = clinicDraft.selectedProblemIds
             if (clinicDraft.name.isNotBlank()) userName = clinicDraft.name
             if (clinicDraft.phone.isNotBlank()) phone = clinicDraft.phone
-            if (clinicDraft.notes.isNotBlank()) customNotes = clinicDraft.notes
+            val mergedDesc = clinicDraft.problemDescription.ifBlank { clinicDraft.notes }
+            if (mergedDesc.isNotBlank()) problemDescription = mergedDesc
+            if (clinicDraft.extraNotes.isNotBlank()) extraNotes = clinicDraft.extraNotes
         } else if (hadPersistedDraft) {
             hadPersistedDraft = false
+            selectedProblemIds = emptySet()
             phone = ""
-            customNotes = ""
+            problemDescription = ""
+            extraNotes = ""
         }
     }
 
-    val syncDraft: (String, String, String, String) -> Unit = { cat, name, ph, notes ->
-        onClinicDraftChange(MusicClinicDraft(service = cat, name = name, phone = ph, notes = notes))
+    val selectedTitles = remember(activeProblems, selectedProblemIds) {
+        activeProblems.filter { it.id in selectedProblemIds }.map { it.title }
+    }
+
+    val syncDraft: (Set<String>, String, String, String, String) -> Unit = { ids, name, ph, desc, extra ->
+        val summaryLabel = activeProblems.filter { it.id in ids }
+            .joinToString("، ") { it.title }
+            .ifBlank { "کلینیک موسیقی" }
+        onClinicDraftChange(
+            MusicClinicDraft(
+                service = summaryLabel,
+                name = name,
+                phone = ph,
+                notes = desc,
+                selectedProblemIds = ids,
+                problemDescription = desc,
+                extraNotes = extra
+            )
+        )
     }
 
     Column(
@@ -1635,7 +1633,7 @@ fun MusicClinicContent(
             accentColor = ContemporaryTeal,
             backgroundImageRes = R.drawable.img_inst_piano
         ) {
-            BetmoAccentBadge(text = "کلینیک موزیک", accentColor = ContemporaryTeal)
+            BetmoAccentBadge(text = "کلینیک موسیقی MOK", accentColor = ContemporaryTeal)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.Healing, contentDescription = null, tint = GoldLight)
                 Text(
@@ -1647,9 +1645,9 @@ fun MusicClinicContent(
                 )
             }
             Text(
-                text = "ارزیابی تخصصی غیرسازمحور در ۷ محور فنی اجرا (از الف تا ز) و ثبت درخواست ارزیابی توسط کارشناسان کلینیک موزیک",
+                text = "بسیاری از مشکلات نوازندگی مانند استرس و ترس هنگام اجرا، مشکل حفظ ریتم، فراموشی نت‌ها، ترس از شروع و تمرین نادرست از این قبیل‌اند. اگر شما هم در نوازندگی یا شروع موسیقی با یکی از این مشکلات مواجه هستید، بدون توجه به نوع ساز، مسئله خود را از موارد زیر انتخاب و ثبت کنید تا راهنمایی متناسب دریافت نمایید.",
                 style = MaterialTheme.typography.bodySmall,
-                color = WarmWhite.copy(alpha = 0.92f)
+                color = WarmWhite.copy(alpha = 0.94f)
             )
         }
 
@@ -1659,35 +1657,139 @@ fun MusicClinicContent(
             borderStroke = BorderStroke(1.2.dp, ContemporaryTeal.copy(alpha = 0.45f))
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Column(
+                Text(
+                    text = "لطفاً محورهای مرتبط را انتخاب کرده و در صورت تمایل شرح دقیق‌تری از مشکل خود ثبت کنید:",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = ContemporaryTeal,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.testTag("music_clinic_focus_categories_card")
+                )
+
+                activeProblems.forEach { problem ->
+                    val isSelected = problem.id in selectedProblemIds
+                    val isExpanded = problem.id in expandedProblemIds
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isSelected) ContemporaryTeal.copy(alpha = 0.10f) else WarmWhite,
+                        border = BorderStroke(
+                            width = if (isSelected) 1.4.dp else 1.dp,
+                            color = if (isSelected) ContemporaryTeal else GoldAccent.copy(alpha = 0.35f)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("clinic_problem_card_${problem.id}")
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        expandedProblemIds = if (isExpanded) {
+                                            expandedProblemIds - problem.id
+                                        } else {
+                                            expandedProblemIds + problem.id
+                                        }
+                                    },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = isSelected,
+                                    onCheckedChange = { checked ->
+                                        val nextIds = if (checked) {
+                                            selectedProblemIds + problem.id
+                                        } else {
+                                            selectedProblemIds - problem.id
+                                        }
+                                        selectedProblemIds = nextIds
+                                        validationError = null
+                                        syncDraft(nextIds, userName, phone, problemDescription, extraNotes)
+                                    },
+                                    modifier = Modifier.testTag("clinic_problem_checkbox_${problem.id}")
+                                )
+                                Text(
+                                    text = problem.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = DarkBrown,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = {
+                                        expandedProblemIds = if (isExpanded) {
+                                            expandedProblemIds - problem.id
+                                        } else {
+                                            expandedProblemIds + problem.id
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("clinic_problem_expand_${problem.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                        contentDescription = if (isExpanded) "بستن توضیحات ${problem.title}" else "نمایش توضیحات ${problem.title}",
+                                        tint = ContemporaryTeal
+                                    )
+                                }
+                            }
+                            AnimatedVisibility(visible = isExpanded) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (problem.description.isNotBlank()) {
+                                        Text(
+                                            text = problem.description,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = DarkBrown.copy(alpha = 0.88f)
+                                        )
+                                    }
+                                    if (problem.subgroups.isNotEmpty()) {
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            problem.subgroups.forEach { sub ->
+                                                Surface(
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    color = ParchmentCream,
+                                                    border = BorderStroke(0.8.dp, ContemporaryTeal.copy(alpha = 0.35f))
+                                                ) {
+                                                    Text(
+                                                        text = "• $sub",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = DarkBrown,
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = ParchmentCream,
+                    border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.45f)),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("music_clinic_focus_categories_card"),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                        .testTag("music_clinic_selected_summary")
                 ) {
-                    Text(
-                        text = "۷ محور تخصصی ارزیابی (از الف تا ز — بدون محدودیت نوع ساز):",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = ContemporaryTeal,
-                        fontWeight = FontWeight.Bold
-                    )
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        clinicEvaluationCategories.forEachIndexed { idx, focusLabel ->
-                            val isCatSelected = selectedFocusCategory == focusLabel
-                            FilterChip(
-                                selected = isCatSelected,
-                                onClick = {
-                                    selectedFocusCategory = focusLabel
-                                    syncDraft(focusLabel, userName, phone, customNotes)
-                                },
-                                label = { Text(focusLabel, style = MaterialTheme.typography.labelSmall) },
-                                modifier = Modifier.testTag("clinic_focus_cat_$idx")
-                            )
-                        }
+                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = if (selectedTitles.isEmpty()) {
+                                "خلاصه موارد انتخاب‌شده: هنوز موردی انتخاب نشده است"
+                            } else {
+                                "موارد انتخاب‌شده (${selectedTitles.size}): ${selectedTitles.joinToString(" • ")}"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = DarkBrown,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
 
@@ -1696,7 +1798,7 @@ fun MusicClinicContent(
                     onValueChange = {
                         userName = it
                         validationError = null
-                        syncDraft(selectedFocusCategory, it, phone, customNotes)
+                        syncDraft(selectedProblemIds, it, phone, problemDescription, extraNotes)
                     },
                     label = { Text("نام و نام خانوادگی") },
                     singleLine = true,
@@ -1707,19 +1809,30 @@ fun MusicClinicContent(
                     onValueChange = {
                         phone = it
                         validationError = null
-                        syncDraft(selectedFocusCategory, userName, it, customNotes)
+                        syncDraft(selectedProblemIds, userName, it, problemDescription, extraNotes)
                     },
                     label = { Text("شماره تماس") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("music_clinic_phone_input")
                 )
                 OutlinedTextField(
-                    value = customNotes,
+                    value = problemDescription,
                     onValueChange = {
-                        customNotes = it
-                        syncDraft(selectedFocusCategory, userName, phone, it)
+                        problemDescription = it
+                        validationError = null
+                        syncDraft(selectedProblemIds, userName, phone, it, extraNotes)
                     },
-                    label = { Text("شرح مشکل نوازندگی و توضیحات کوتاه (اختیاری)") },
+                    label = { Text("شرح مشکل (توضیح تجربه یا وضعیت فعلی)") },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth().testTag("music_clinic_problem_desc_input")
+                )
+                OutlinedTextField(
+                    value = extraNotes,
+                    onValueChange = {
+                        extraNotes = it
+                        syncDraft(selectedProblemIds, userName, phone, problemDescription, it)
+                    },
+                    label = { Text("توضیحات تکمیلی و سابقه تمرین (اختیاری)") },
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth().testTag("music_clinic_notes_input")
                 )
@@ -1731,22 +1844,40 @@ fun MusicClinicContent(
                         when {
                             userName.trim().isEmpty() -> validationError = "نام خود را وارد کنید."
                             phone.trim().length < 5 -> validationError = "شماره تماس معتبر وارد کنید."
+                            selectedTitles.isEmpty() && problemDescription.isBlank() -> {
+                                validationError = "لطفاً دست‌کم یک محور مشکل را انتخاب کنید یا شرح مشکل خود را بنویسید."
+                            }
                             else -> {
-                                syncDraft(selectedFocusCategory, userName.trim(), phone.trim(), customNotes.trim())
+                                syncDraft(
+                                    selectedProblemIds,
+                                    userName.trim(),
+                                    phone.trim(),
+                                    problemDescription.trim(),
+                                    extraNotes.trim()
+                                )
+                                val targetLabel = selectedTitles.joinToString("، ")
+                                    .ifBlank { "ارزیابی تخصصی کلینیک موسیقی" }
                                 val fullIssue = buildString {
-                                    append("محور تخصصی: ").append(selectedFocusCategory)
-                                    if (customNotes.isNotBlank()) {
-                                        append("\nتوضیحات: ").append(customNotes.trim())
+                                    if (selectedTitles.isNotEmpty()) {
+                                        append("موارد انتخاب‌شده: ").append(selectedTitles.joinToString(" • "))
+                                    }
+                                    if (problemDescription.isNotBlank()) {
+                                        if (isNotEmpty()) append("\n")
+                                        append("شرح مشکل: ").append(problemDescription.trim())
+                                    }
+                                    if (extraNotes.isNotBlank()) {
+                                        if (isNotEmpty()) append("\n")
+                                        append("توضیحات تکمیلی: ").append(extraNotes.trim())
                                     }
                                 }
-                                onSubmitClinicRequest(userName.trim(), phone.trim(), selectedFocusCategory, fullIssue)
+                                onSubmitClinicRequest(userName.trim(), phone.trim(), targetLabel, fullIssue)
                             }
                         }
                     },
                     darkStyle = true,
                     modifier = Modifier.fillMaxWidth().testTag("music_clinic_submit_btn")
                 ) {
-                    Text("درخواست ارزیابی", fontWeight = FontWeight.Bold)
+                    Text("درخواست ارزیابی و مشاوره کلینیک موسیقی", fontWeight = FontWeight.Bold)
                 }
             }
         }

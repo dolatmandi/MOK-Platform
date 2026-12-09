@@ -107,15 +107,15 @@ fun BandExplorerScreen(
     onOpenInAppUrl: (String, String) -> Unit = { _, _ -> }
 ) {
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    // Single-open pillar accordion state for compact screens (starts on Water: Water -> Crust -> Mantle -> Core)
-    var expandedPillarKey by rememberSaveable { mutableStateOf<String?>(BandPillarId.WATER.key) }
-    // Independent wide-column open state
+    // Single-open pillar accordion state for compact screens (starts with all 4 pillars collapsed)
+    var expandedPillarKey by rememberSaveable { mutableStateOf<String?>(null) }
+    // Independent wide-column open state (starts collapsed on entry)
     val wideExpandedPillars = remember {
         mutableStateMapOf(
-            BandPillarId.WATER.key to true,
-            BandPillarId.CRUST.key to true,
-            BandPillarId.MANTLE.key to true,
-            BandPillarId.CORE.key to true
+            BandPillarId.WATER.key to false,
+            BandPillarId.CRUST.key to false,
+            BandPillarId.MANTLE.key to false,
+            BandPillarId.CORE.key to false
         )
     }
     val expandedCategories = remember { mutableStateMapOf<String, Boolean>() }
@@ -250,7 +250,7 @@ fun BandExplorerScreen(
                             ) {
                                 filteredPillars.forEach { pillar ->
                                     val isExpanded = cleanQuery.isNotBlank() ||
-                                        (wideExpandedPillars[pillar.id.key] ?: true)
+                                        (wideExpandedPillars[pillar.id.key] ?: false)
                                     Box(modifier = Modifier.weight(1f)) {
                                         BandPillarSectionContent(
                                             pillar = pillar,
@@ -513,7 +513,7 @@ fun BandPathDetailScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "این مسیر زیرشاخه‌ای از لایه ${path.pillarTitle} (${path.pillarId.subtitleFa}) در شاخه «${path.categoryTitle}»${if (!path.subCategoryTitle.isNullOrBlank()) " — بخش «${path.subCategoryTitle}»" else ""} برای گروه سنی «${path.ageGroup.titleFa}» است. می‌توانید درخواست حضور، تمرین یا اجرا در این مسیر را مستقیماً ثبت کنید.",
+                            text = "این مسیر زیرشاخه‌ای از لایه ${path.pillarTitle} در شاخه «${path.categoryTitle}»${if (!path.subCategoryTitle.isNullOrBlank()) " — بخش «${path.subCategoryTitle}»" else ""} برای گروه سنی «${path.ageGroup.titleFa}» است. می‌توانید درخواست حضور، تمرین یا اجرا در این مسیر را مستقیماً ثبت کنید.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = DarkBrown
                         )

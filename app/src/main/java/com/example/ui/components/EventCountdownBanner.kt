@@ -3,6 +3,7 @@ package com.example.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,12 +27,14 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -41,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +59,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -658,6 +663,247 @@ private fun CountdownUnitCell(
                 color = WarmWhite.copy(alpha = 0.88f),
                 textAlign = TextAlign.Center
             )
+        }
+    }
+}
+
+private fun formatCompactClock(rem: com.example.data.model.CountdownRemaining): String {
+    val d = rem.days.coerceAtLeast(0L).toString().padStart(2, '0')
+    val h = rem.hours.coerceAtLeast(0L).toString().padStart(2, '0')
+    val m = rem.minutes.coerceAtLeast(0L).toString().padStart(2, '0')
+    val s = rem.seconds.coerceAtLeast(0L).toString().padStart(2, '0')
+    return if (rem.days > 0L) "$d:$h:$m:$s" else "$h:$m:$s"
+}
+
+@Composable
+fun SlimCampaignCountdownStrip(
+    timers: List<EventCountdownTimer>,
+    onOpenCampaign: (String) -> Unit,
+    onOpenAllCampaigns: () -> Unit,
+    overrideNowMs: Long? = null,
+    modifier: Modifier = Modifier
+) {
+    var liveNowMs by remember(overrideNowMs) {
+        mutableLongStateOf(overrideNowMs ?: ServerClock.nowMs())
+    }
+    LaunchedEffect(overrideNowMs) {
+        if (overrideNowMs != null) {
+            liveNowMs = overrideNowMs
+        } else {
+            while (true) {
+                liveNowMs = ServerClock.nowMs()
+                delay(1_000L)
+            }
+        }
+    }
+
+    val activeCampaignTimers = remember(timers, liveNowMs) {
+        timers.filter { timer ->
+            val isCampaignScope = CountdownScope.fromRaw(timer.categoryScope) == CountdownScope.CAMPAIGNS ||
+                timer.resolvedCampaignId().isNotBlank()
+            val notExpired = !timer.remainingAt(liveNowMs).isExpired
+            val displayStarted = timer.displayStartEpochMs <= 0L || liveNowMs >= timer.displayStartEpochMs
+            timer.active && isCampaignScope && notExpired && displayStarted
+        }.sortedWith(compareBy<EventCountdownTimer>({ it.targetEpochMs }, { it.sortOrder }))
+    }
+
+    if (activeCampaignTimers.isEmpty()) return
+
+    var activeIndex by remember(activeCampaignTimers.size) { mutableIntStateOf(0) }
+    val safeIndex = activeIndex.coerceIn(0, activeCampaignTimers.lastIndex)
+    val selected = activeCampaignTimers[safeIndex]
+    val remaining = selected.remainingAt(liveNowMs)
+    val targetCampId = selected.resolvedCampaignId()
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .clickable {
+                if (targetCampId.isNotBlank()) onOpenCampaign(targetCampId) else onOpenAllCampaigns()
+            }
+            .testTag("global_campaign_countdown_strip"),
+        shape = RoundedCornerShape(12.dp),
+        color = MokMidnight,
+        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.72f)),
+        shadowElevation = 2.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 42.dp)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Timer,
+                contentDescription = "ساعت‌شمار پویش فعال",
+                tint = GoldAccent,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = selected.resolvedTitle(),
+                style = MaterialTheme.typography.labelMedium,
+                color = WarmWhite,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (activeCampaignTimers.size > 1) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MokNavySlate,
+                    border = BorderStroke(0.8.dp, GoldAccent.copy(alpha = 0.55f)),
+                    modifier = Modifier
+                        .clickable { activeIndex = (safeIndex + 1) % activeCampaignTimers.size }
+                        .testTag("campaign_countdown_next_btn")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.SwapHoriz,
+                            contentDescription = "پویش بعدی",
+                            tint = GoldLight,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = "${safeIndex + 1}/${activeCampaignTimers.size}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = GoldLight
+                        )
+                    }
+                }
+            }
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = GoldAccent.copy(alpha = 0.18f),
+                    border = BorderStroke(0.8.dp, GoldAccent.copy(alpha = 0.75f))
+                ) {
+                    Text(
+                        text = formatCompactClock(remaining),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = GoldLight,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                            .testTag("campaign_countdown_clock")
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SlimEventCountdownBar(
+    timers: List<EventCountdownTimer>,
+    events: List<MusicEvent> = emptyList(),
+    scopeKey: String = CountdownScope.MUSIC_NIGHTS.key,
+    onOpenEventDetails: (String) -> Unit = {},
+    overrideNowMs: Long? = null,
+    modifier: Modifier = Modifier
+) {
+    var liveNowMs by remember(overrideNowMs) {
+        mutableLongStateOf(overrideNowMs ?: ServerClock.nowMs())
+    }
+    LaunchedEffect(overrideNowMs) {
+        if (overrideNowMs != null) {
+            liveNowMs = overrideNowMs
+        } else {
+            while (true) {
+                liveNowMs = ServerClock.nowMs()
+                delay(1_000L)
+            }
+        }
+    }
+
+    val visibleTimers = remember(timers, events, scopeKey, liveNowMs) {
+        resolveVisibleCountdownTimers(
+            timers = timers,
+            events = events,
+            scopeKey = scopeKey,
+            nowMs = liveNowMs,
+            homeConfig = null,
+            isHomePlacement = false
+        ).filter { !it.remainingAt(liveNowMs).isExpired }
+    }
+    if (visibleTimers.isEmpty()) return
+
+    var activeIndex by remember(visibleTimers.size) { mutableIntStateOf(0) }
+    val safeIdx = activeIndex.coerceIn(0, visibleTimers.lastIndex)
+    val selected = visibleTimers[safeIdx]
+    val remaining = selected.remainingAt(liveNowMs)
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (selected.eventId.isNotBlank()) {
+                    Modifier.clickable { onOpenEventDetails(selected.eventId) }
+                } else Modifier
+            )
+            .testTag("slim_event_countdown_bar"),
+        shape = RoundedCornerShape(12.dp),
+        color = MokMidnight,
+        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.7f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 44.dp)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Timer,
+                contentDescription = "شمارش معکوس رویداد",
+                tint = GoldAccent,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = selected.resolvedTitle(),
+                style = MaterialTheme.typography.labelMedium,
+                color = WarmWhite,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (visibleTimers.size > 1) {
+                IconButton(
+                    onClick = { activeIndex = (safeIdx + 1) % visibleTimers.size },
+                    modifier = Modifier.size(28.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.SwapHoriz,
+                        contentDescription = "رویداد بعدی",
+                        tint = GoldLight,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = GoldAccent.copy(alpha = 0.2f),
+                    border = BorderStroke(0.8.dp, GoldAccent)
+                ) {
+                    Text(
+                        text = formatCompactClock(remaining),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = GoldLight,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
         }
     }
 }

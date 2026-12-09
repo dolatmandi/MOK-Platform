@@ -14,10 +14,13 @@ import kotlinx.coroutines.flow.map
 private val Context.betmoDataStore: DataStore<Preferences> by preferencesDataStore(name = "betmo_prefs")
 
 data class MusicClinicDraft(
-    val service: String = "۱. بهبود نوازندگی",
+    val service: String = "کلینیک موسیقی",
     val name: String = "",
     val phone: String = "",
-    val notes: String = ""
+    val notes: String = "",
+    val selectedProblemIds: Set<String> = emptySet(),
+    val problemDescription: String = "",
+    val extraNotes: String = ""
 )
 
 class PreferencesRepository(private val context: Context) {
@@ -32,6 +35,9 @@ class PreferencesRepository(private val context: Context) {
     private val clinicDraftNameKey = stringPreferencesKey("music_clinic_draft_name")
     private val clinicDraftPhoneKey = stringPreferencesKey("music_clinic_draft_phone")
     private val clinicDraftNotesKey = stringPreferencesKey("music_clinic_draft_notes")
+    private val clinicDraftProblemsKey = stringSetPreferencesKey("music_clinic_draft_problems")
+    private val clinicDraftProblemDescKey = stringPreferencesKey("music_clinic_draft_problem_desc")
+    private val clinicDraftExtraNotesKey = stringPreferencesKey("music_clinic_draft_extra_notes")
 
     val skipWelcome: Flow<Boolean> = context.betmoDataStore.data.map { prefs ->
         prefs[skipWelcomeKey] ?: false
@@ -62,11 +68,16 @@ class PreferencesRepository(private val context: Context) {
     }
 
     val musicClinicDraft: Flow<MusicClinicDraft> = context.betmoDataStore.data.map { prefs ->
+        val legacyNotes = prefs[clinicDraftNotesKey] ?: ""
+        val probDesc = prefs[clinicDraftProblemDescKey] ?: legacyNotes
         MusicClinicDraft(
-            service = prefs[clinicDraftServiceKey] ?: "۱. بهبود نوازندگی",
+            service = prefs[clinicDraftServiceKey] ?: "کلینیک موسیقی",
             name = prefs[clinicDraftNameKey] ?: "",
             phone = prefs[clinicDraftPhoneKey] ?: "",
-            notes = prefs[clinicDraftNotesKey] ?: ""
+            notes = legacyNotes,
+            selectedProblemIds = prefs[clinicDraftProblemsKey] ?: emptySet(),
+            problemDescription = probDesc,
+            extraNotes = prefs[clinicDraftExtraNotesKey] ?: ""
         )
     }
 
@@ -117,7 +128,11 @@ class PreferencesRepository(private val context: Context) {
             prefs[clinicDraftServiceKey] = draft.service
             prefs[clinicDraftNameKey] = draft.name
             prefs[clinicDraftPhoneKey] = draft.phone
-            prefs[clinicDraftNotesKey] = draft.notes
+            val mergedDesc = draft.problemDescription.ifBlank { draft.notes }
+            prefs[clinicDraftNotesKey] = mergedDesc
+            prefs[clinicDraftProblemDescKey] = mergedDesc
+            prefs[clinicDraftProblemsKey] = draft.selectedProblemIds
+            prefs[clinicDraftExtraNotesKey] = draft.extraNotes
         }
     }
 
@@ -127,6 +142,9 @@ class PreferencesRepository(private val context: Context) {
             prefs.remove(clinicDraftNameKey)
             prefs.remove(clinicDraftPhoneKey)
             prefs.remove(clinicDraftNotesKey)
+            prefs.remove(clinicDraftProblemsKey)
+            prefs.remove(clinicDraftProblemDescKey)
+            prefs.remove(clinicDraftExtraNotesKey)
         }
     }
 }

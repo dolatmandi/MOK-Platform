@@ -67,6 +67,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.data.model.AdminAuditLog
+import com.example.data.model.Campaign
 import com.example.data.model.CountdownScope
 import com.example.data.model.EventCategory
 import com.example.data.model.EventCountdownTimer
@@ -1476,10 +1477,12 @@ fun FullEventEditDialog(
 fun ExtendedTimerEditDialog(
     initial: EventCountdownTimer?,
     events: List<MusicEvent>,
+    campaigns: List<Campaign> = emptyList(),
     onDismiss: () -> Unit,
     onSave: (EventCountdownTimer) -> Unit
 ) {
-    var linkedEventId by remember(initial) { mutableStateOf(initial?.eventId ?: "") }
+    var linkedEventId by remember(initial) { mutableStateOf(initial?.eventId?.takeUnless { it.startsWith("campaign:", ignoreCase = true) } ?: "") }
+    var linkedCampaignId by remember(initial) { mutableStateOf(initial?.resolvedCampaignId() ?: "") }
     var title by remember(initial) { mutableStateOf(initial?.title ?: "") }
     var displayTitle by remember(initial) { mutableStateOf(initial?.displayTitle ?: "") }
     var subText by remember(initial) { mutableStateOf(initial?.subText ?: "") }
@@ -1531,8 +1534,11 @@ fun ExtendedTimerEditDialog(
                     Text("اتصال به رویداد (اختیاری):", style = MaterialTheme.typography.labelLarge, color = DarkBrown)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         FilterChip(
-                            selected = linkedEventId.isBlank(),
-                            onClick = { linkedEventId = "" },
+                            selected = linkedEventId.isBlank() && linkedCampaignId.isBlank(),
+                            onClick = {
+                                linkedEventId = ""
+                                linkedCampaignId = ""
+                            },
                             label = { Text("تایمر مستقل", style = MaterialTheme.typography.labelSmall) }
                         )
                         events.forEach { ev ->
@@ -1540,6 +1546,7 @@ fun ExtendedTimerEditDialog(
                                 selected = linkedEventId == ev.id,
                                 onClick = {
                                     linkedEventId = ev.id
+                                    linkedCampaignId = ""
                                     if (title.isBlank()) title = ev.title
                                     if (displayTitle.isBlank()) displayTitle = ev.title
                                     if (ev.startEpochMs > 0L) {
@@ -1552,6 +1559,26 @@ fun ExtendedTimerEditDialog(
                                     if (registrationUrl.isBlank()) registrationUrl = ev.registrationLink
                                 },
                                 label = { Text(ev.title, style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+                            )
+                        }
+                    }
+                }
+                if (campaigns.isNotEmpty()) {
+                    Text("یا اتصال به پویش فعال (نوار بالای برنامه):", style = MaterialTheme.typography.labelLarge, color = DarkBrown)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        campaigns.filter { it.isActiveCampaign }.forEach { camp ->
+                            FilterChip(
+                                selected = linkedCampaignId == camp.id,
+                                onClick = {
+                                    linkedCampaignId = camp.id
+                                    linkedEventId = ""
+                                    categoryScope = CountdownScope.CAMPAIGNS.key
+                                    if (title.isBlank()) title = camp.title
+                                    if (displayTitle.isBlank()) displayTitle = camp.title
+                                    if (subText.isBlank()) subText = camp.summary
+                                },
+                                label = { Text(camp.title, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
+                                modifier = Modifier.testTag("timer_campaign_chip_${camp.id}")
                             )
                         }
                     }
@@ -1643,6 +1670,7 @@ fun ExtendedTimerEditDialog(
                         return@Button
                     }
                     val linkedPoster = events.firstOrNull { it.id == linkedEventId }?.imageUrl.orEmpty()
+                    val effectiveEventId = if (linkedCampaignId.isNotBlank()) "campaign:${linkedCampaignId.trim()}" else linkedEventId.trim()
                     onSave(
                         EventCountdownTimer(
                             id = initial?.id ?: "",
@@ -1657,7 +1685,7 @@ fun ExtendedTimerEditDialog(
                             categoryScope = categoryScope,
                             active = active,
                             sortOrder = initial?.sortOrder ?: 1L,
-                            eventId = linkedEventId.trim(),
+                            eventId = effectiveEventId,
                             displayTitle = displayTitle.trim(),
                             subText = subText.trim(),
                             posterUrl = initial?.posterUrl?.ifBlank { linkedPoster } ?: linkedPoster,
@@ -1669,7 +1697,8 @@ fun ExtendedTimerEditDialog(
                             showSeconds = showSeconds,
                             expiredMessage = expiredMessage.trim(),
                             cancelledMessage = cancelledMessage.trim(),
-                            displayPlacement = displayPlacement
+                            displayPlacement = displayPlacement,
+                            campaignId = linkedCampaignId.trim()
                         )
                     )
                     onDismiss()

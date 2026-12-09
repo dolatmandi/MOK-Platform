@@ -44,6 +44,7 @@ import com.example.data.model.AngelsColorGroup
 import com.example.data.model.AngelsStatus
 import com.example.data.model.AppUser
 import com.example.data.model.ChatReport
+import com.example.data.model.ClubPublicProgram
 import com.example.data.model.ElevatorFloor
 import com.example.data.model.GenreClub
 import com.example.data.model.GroupProductionRequest
@@ -177,7 +178,11 @@ fun LazyListScope.adminHousesClubsAndUsersSection(
     onSetAngelsStatus: (userId: String, newStatus: AngelsStatus) -> Unit,
     onSetAngelsColorGroup: (userId: String, newStatus: AngelsStatus, colorGroup: AngelsColorGroup) -> Unit = { uid, st, _ ->
         onSetAngelsStatus(uid, st)
-    }
+    },
+    clubPublicPrograms: List<ClubPublicProgram> = emptyList(),
+    onAddClubPublicProgram: () -> Unit = {},
+    onEditClubPublicProgram: (ClubPublicProgram) -> Unit = {},
+    onDeleteClubPublicProgram: (String) -> Unit = {}
 ) {
     item {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -212,6 +217,60 @@ fun LazyListScope.adminHousesClubsAndUsersSection(
                     Text("سبک: ${club.genreName}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                 }
                 IconButton(onClick = { onEditClub(club) }) { Icon(Icons.Default.Edit, contentDescription = "ویرایش") }
+            }
+        }
+    }
+
+    item {
+        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = GoldAccent.copy(alpha = 0.4f))
+        Text(
+            text = "برنامه‌های عمومی باشگاه‌ها (۱. کلوب‌ها)",
+            style = MaterialTheme.typography.titleMedium,
+            color = DarkBrown,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.height(6.dp))
+        Button(
+            onClick = onAddClubPublicProgram,
+            colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
+            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("admin_add_club_program_btn")
+        ) {
+            Icon(Icons.Default.Add, contentDescription = null, tint = GoldLight)
+            Spacer(Modifier.width(6.dp))
+            Text("افزودن برنامه عمومی باشگاه", fontWeight = FontWeight.Bold)
+        }
+    }
+    if (clubPublicPrograms.isEmpty()) {
+        item {
+            Text(
+                text = "هنوز برنامه عمومی‌ای برای بخش باشگاه‌ها ثبت نشده است.",
+                style = MaterialTheme.typography.bodySmall,
+                color = DeepGold
+            )
+        }
+    } else {
+        items(clubPublicPrograms, key = { "club_pub_${it.id}" }) { prog ->
+            BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
+                Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "${prog.title} (${if (prog.active) "فعال" else "غیرفعال"})",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = DarkBrown,
+                            fontWeight = FontWeight.Bold
+                        )
+                        val meta = listOf(prog.dateTimeText, prog.location).filter { it.isNotBlank() }.joinToString(" • ")
+                        if (meta.isNotBlank()) {
+                            Text(meta, style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                        }
+                    }
+                    IconButton(onClick = { onEditClubPublicProgram(prog) }) {
+                        Icon(Icons.Default.Edit, contentDescription = "ویرایش برنامه باشگاه")
+                    }
+                    IconButton(onClick = { onDeleteClubPublicProgram(prog.id) }) {
+                        Icon(Icons.Default.Delete, contentDescription = "حذف برنامه باشگاه", tint = MaterialTheme.colorScheme.error)
+                    }
+                }
             }
         }
     }
@@ -547,3 +606,105 @@ fun HouseOrClubEditDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
     )
 }
+
+@Composable
+fun ClubPublicProgramEditDialog(
+    initial: ClubPublicProgram?,
+    onDismiss: () -> Unit,
+    onSave: (ClubPublicProgram) -> Unit
+) {
+    var title by remember { mutableStateOf(initial?.title.orEmpty()) }
+    var dateTimeText by remember { mutableStateOf(initial?.dateTimeText.orEmpty()) }
+    var location by remember { mutableStateOf(initial?.location.orEmpty()) }
+    var description by remember { mutableStateOf(initial?.description.orEmpty()) }
+    var details by remember { mutableStateOf(initial?.details.orEmpty()) }
+    var sortOrderText by remember { mutableStateOf((initial?.sortOrder ?: 1L).toString()) }
+    var active by remember { mutableStateOf(initial?.active ?: true) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = if (initial == null) "افزودن برنامه عمومی باشگاه" else "ویرایش برنامه باشگاه",
+                color = NavyBlue
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("عنوان برنامه") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("club_program_title_input")
+                )
+                OutlinedTextField(
+                    value = dateTimeText,
+                    onValueChange = { dateTimeText = it },
+                    label = { Text("زمان برگزاری") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = location,
+                    onValueChange = { location = it },
+                    label = { Text("مکان برگزاری") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    label = { Text("معرفی کوتاه") },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = details,
+                    onValueChange = { details = it },
+                    label = { Text("جزئیات و شرایط حضور") },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = sortOrderText,
+                    onValueChange = { sortOrderText = it },
+                    label = { Text("ترتیب نمایش") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = active, onCheckedChange = { active = it })
+                    Text("فعال در تب باشگاه‌ها")
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (title.isNotBlank()) {
+                        onSave(
+                            ClubPublicProgram(
+                                id = initial?.id.orEmpty(),
+                                title = title.trim(),
+                                dateTimeText = dateTimeText.trim(),
+                                location = location.trim(),
+                                description = description.trim(),
+                                details = details.trim(),
+                                active = active,
+                                sortOrder = sortOrderText.toLongOrNull() ?: 1L
+                            )
+                        )
+                        onDismiss()
+                    }
+                },
+                modifier = Modifier.testTag("club_program_save_btn")
+            ) { Text("ذخیره") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
+    )
+}
+

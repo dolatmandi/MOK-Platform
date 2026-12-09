@@ -1383,7 +1383,8 @@ enum class CountdownScope(val key: String, val titleFa: String) {
     MUSIC_NIGHTS("MUSIC_NIGHTS", "شب‌های موسیقی کرمانشاه"),
     HALLS("HALLS", "تالارها و سالن‌های اجرا"),
     CLUBS("CLUBS", "کلوب‌ها و باشگاه‌ها"),
-    BAND("BAND", "گروه‌نوازی (Band)");
+    BAND("BAND", "گروه‌نوازی (Band)"),
+    CAMPAIGNS("CAMPAIGNS", "پویش‌های فعال");
 
     companion object {
         fun fromRaw(raw: String?): CountdownScope {
@@ -1400,6 +1401,26 @@ data class CountdownRemaining(
     val minutes: Long,
     val seconds: Long,
     val isExpired: Boolean
+)
+
+data class ClubPublicProgram(
+    val id: String = "",
+    val title: String = "",
+    val dateTimeText: String = "",
+    val location: String = "",
+    val description: String = "",
+    val details: String = "",
+    val active: Boolean = true,
+    val sortOrder: Long = 0L
+)
+
+data class MusicClinicProblemAxis(
+    val id: String = "",
+    val title: String = "",
+    val description: String = "",
+    val subgroups: List<String> = emptyList(),
+    val active: Boolean = true,
+    val sortOrder: Long = 0L
 )
 
 @Keep
@@ -1432,7 +1453,8 @@ data class EventCountdownTimer(
     val showSeconds: Boolean = true,
     val expiredMessage: String = "این رویداد هم‌اکنون در حال برگزاری یا به پایان رسیده است.",
     val cancelledMessage: String = "این رویداد توسط برگزارکننده لغو شده است.",
-    val displayPlacement: String = TimerDisplayPlacement.HOME_AND_EVENT.key
+    val displayPlacement: String = TimerDisplayPlacement.HOME_AND_EVENT.key,
+    val campaignId: String = ""
 ) {
     val effectivePlacement: TimerDisplayPlacement
         get() = TimerDisplayPlacement.fromRaw(displayPlacement)
@@ -1440,6 +1462,15 @@ data class EventCountdownTimer(
     fun resolvedTitle(): String = displayTitle.ifBlank { title }
 
     fun resolvedSubText(): String = subText.ifBlank { description }
+
+    fun resolvedCampaignId(): String =
+        campaignId.trim().ifBlank {
+            if (eventId.startsWith("campaign:", ignoreCase = true)) {
+                eventId.substringAfter(":").trim()
+            } else {
+                ""
+            }
+        }
 
     fun remainingAt(nowMs: Long = com.example.util.ServerClock.nowMs()): CountdownRemaining {
         val diff = (targetEpochMs - nowMs).coerceAtLeast(0L)
@@ -1545,4 +1576,112 @@ data class StudentOnboardingData(
     val wantsAmbassador: Boolean? = null,
     val completedAtText: String = ""
 )
+
+data class HouseSubscriptionConfig(
+    val houseId: String = "",
+    val monthlyFeeText: String = "",
+    val cardNumber: String = "",
+    val subscriptionEnabled: Boolean = true,
+    val durationDays: Int = 30
+)
+
+data class ClubSubscriptionConfig(
+    val clubId: String = "",
+    val monthlyFeeText: String = "",
+    val cardNumber: String = "",
+    val accountHolderName: String = "",
+    val contactMethod: String = "",
+    val capacityCount: Int = 0,
+    val active: Boolean = true,
+    val durationDays: Int = 30
+)
+
+data class SpaceSubscriptionMember(
+    val id: String = "",
+    val targetType: String = "HOUSE", // HOUSE, CLUB
+    val targetId: String = "",
+    val targetTitle: String = "",
+    val userId: String = "",
+    val userName: String = "",
+    val phone: String = "",
+    val paymentReference: String = "",
+    val notes: String = "",
+    val status: String = "PENDING_APPROVAL", // PENDING_PAYMENT, PENDING_APPROVAL, ACTIVE, EXPIRED, CANCELLED
+    val startedAtEpochMs: Long = 0L,
+    val expiresAtEpochMs: Long = 0L,
+    val adminNote: String = "",
+    val createdAtText: String = ""
+) {
+    fun effectiveStatus(nowMs: Long = com.example.util.ServerClock.nowMs()): String {
+        val raw = status.trim().uppercase()
+        return if (raw == "ACTIVE" && expiresAtEpochMs > 0L && nowMs > expiresAtEpochMs) {
+            "EXPIRED"
+        } else {
+            raw.ifBlank { "NONE" }
+        }
+    }
+
+    fun isSubscriptionActive(nowMs: Long = com.example.util.ServerClock.nowMs()): Boolean =
+        effectiveStatus(nowMs) == "ACTIVE"
+
+    fun remainingDays(nowMs: Long = com.example.util.ServerClock.nowMs()): Int {
+        if (!isSubscriptionActive(nowMs) || expiresAtEpochMs <= nowMs) return 0
+        return ((expiresAtEpochMs - nowMs) / 86_400_000L).toInt().coerceAtLeast(1)
+    }
+
+    fun statusTitleFa(nowMs: Long = com.example.util.ServerClock.nowMs()): String =
+        when (effectiveStatus(nowMs)) {
+            "ACTIVE" -> "عضویت فعال"
+            "PENDING_PAYMENT" -> "در انتظار پرداخت"
+            "PENDING_APPROVAL" -> "در انتظار تأیید"
+            "EXPIRED" -> "منقضی‌شده"
+            "CANCELLED" -> "لغوشده"
+            else -> "بدون اشتراک"
+        }
+}
+
+data class ClubExecutiveRequest(
+    val id: String = "",
+    val clubId: String = "",
+    val clubTitle: String = "",
+    val requestKind: String = "EXECUTION", // EXECUTION, MUSIC_IDEA
+    val userId: String = "",
+    val userName: String = "",
+    val phone: String = "",
+    val title: String = "",
+    val preferredVenueCity: String = "",
+    val equipmentNeeds: String = "",
+    val needsFilming: Boolean = false,
+    val description: String = "",
+    val status: String = "NEW", // NEW, IN_REVIEW, APPROVED, SCHEDULED, REJECTED
+    val adminNote: String = "",
+    val createdAtText: String = ""
+) {
+    fun statusTitleFa(): String = when (status.trim().uppercase()) {
+        "IN_REVIEW" -> "در حال بررسی"
+        "APPROVED" -> "تأییدشده"
+        "SCHEDULED" -> "زمان‌بندی‌شده"
+        "REJECTED" -> "ردشده"
+        else -> "ثبت جدید"
+    }
+}
+
+/**
+ * Future-ready infrastructure model for "اجراها ← تالارها".
+ * Supports banner, event details, ticketing, and future detail modules
+ * (watch performance, ticket, gallery, videos, likes, comments, share, chat, voice).
+ * Current user UI stays hidden until Management activates hall listings.
+ */
+data class ManagedHallBanner(
+    val id: String = "",
+    val title: String = "",
+    val bannerImageUrl: String = "",
+    val description: String = "",
+    val eventDateTimeText: String = "",
+    val ticketUrl: String = "",
+    val address: String = "",
+    val active: Boolean = false,
+    val sortOrder: Long = 0L
+)
+
 

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Apartment
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Menu
@@ -346,6 +347,46 @@ fun PersistentSupportFab(
                 )
             }
         )
+    }
+}
+
+@Composable
+fun QuickAccessFloatingButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier
+            .size(54.dp)
+            .testTag("quick_access_floating_button"),
+        shape = CircleShape,
+        color = LuxuryBlack,
+        contentColor = GoldLight,
+        border = BorderStroke(1.2.dp, MetallicGoldBrush),
+        shadowElevation = 8.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.GridView,
+                contentDescription = "دسترسی سریع صفحه نخست MOK",
+                tint = GoldAccent,
+                modifier = Modifier.size(20.dp)
+            )
+            Text(
+                text = "دسترسی",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = androidx.compose.ui.unit.TextUnit(8.5f, androidx.compose.ui.unit.TextUnitType.Sp)),
+                color = GoldLight,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+        }
     }
 }
 

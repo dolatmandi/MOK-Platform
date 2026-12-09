@@ -13,6 +13,7 @@ import com.example.data.model.ChairRegistration
 import com.example.data.model.ChatMessage
 import com.example.data.model.ChatReport
 import com.example.data.model.ChatRoom
+import com.example.data.model.ClubPublicProgram
 import com.example.data.model.CmsPage
 import com.example.data.model.ContactSettings
 import com.example.data.model.CountdownScope
@@ -28,6 +29,7 @@ import com.example.data.model.HomeEventsDisplayConfig
 import com.example.data.model.InstrumentHouse
 import com.example.data.model.InternalBanner
 import com.example.data.model.MediaItem
+import com.example.data.model.MusicClinicProblemAxis
 import com.example.data.model.MusicEvent
 import com.example.data.model.TimerDisplayPlacement
 import com.example.data.model.NewsCategory
@@ -945,6 +947,14 @@ object SupabaseMappers {
     }.filter { it.id.isNotBlank() }
 
     fun mapEventCountdownTimers(arr: JSONArray): List<EventCountdownTimer> = mapArray(arr) { o ->
+        val rawEventId = o.str("event_id", "eventId")
+        val rawCampaignId = o.str("campaign_id", "campaignId").ifBlank {
+            if (rawEventId.startsWith("campaign:", ignoreCase = true)) {
+                rawEventId.substringAfter(":").trim()
+            } else {
+                ""
+            }
+        }
         EventCountdownTimer(
             id = o.str("id"),
             title = o.str("title"),
@@ -959,7 +969,7 @@ object SupabaseMappers {
             active = o.bool("active", default = true),
             createdBy = o.str("created_by", "createdBy"),
             sortOrder = o.num("sort_order", "sortOrder"),
-            eventId = o.str("event_id", "eventId"),
+            eventId = rawEventId,
             displayTitle = o.str("display_title", "displayTitle"),
             subText = o.str("sub_text", "subText"),
             posterUrl = o.str("poster_url", "posterUrl"),
@@ -981,9 +991,78 @@ object SupabaseMappers {
             ),
             displayPlacement = TimerDisplayPlacement.fromRaw(
                 o.str("display_placement", "displayPlacement", default = TimerDisplayPlacement.HOME_AND_EVENT.key)
-            ).key
+            ).key,
+            campaignId = rawCampaignId
         )
     }.filter { it.id.isNotBlank() && it.title.isNotBlank() }.distinctByNormalizedId { it.id }
+
+    fun mapClubPublicPrograms(obj: JSONObject?): List<ClubPublicProgram> {
+        if (obj == null || obj.length() == 0) return emptyList()
+        val arr = obj.optJSONArray("items") ?: return emptyList()
+        return mapArray(arr) { o ->
+            ClubPublicProgram(
+                id = o.str("id"),
+                title = o.str("title"),
+                dateTimeText = o.str("dateTimeText", "date_time_text"),
+                location = o.str("location"),
+                description = o.str("description"),
+                details = o.str("details"),
+                active = o.bool("active", default = true),
+                sortOrder = o.num("sortOrder", "sort_order")
+            )
+        }.filter { it.id.isNotBlank() && it.title.isNotBlank() }.distinctByNormalizedId { it.id }
+    }
+
+    fun encodeClubPublicPrograms(items: List<ClubPublicProgram>): JSONObject {
+        val arr = JSONArray()
+        items.forEach { item ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", item.id)
+                    put("title", item.title)
+                    put("dateTimeText", item.dateTimeText)
+                    put("location", item.location)
+                    put("description", item.description)
+                    put("details", item.details)
+                    put("active", item.active)
+                    put("sortOrder", item.sortOrder)
+                }
+            )
+        }
+        return JSONObject().put("items", arr)
+    }
+
+    fun mapMusicClinicProblems(obj: JSONObject?): List<MusicClinicProblemAxis> {
+        if (obj == null || obj.length() == 0) return emptyList()
+        val arr = obj.optJSONArray("items") ?: return emptyList()
+        return mapArray(arr) { o ->
+            MusicClinicProblemAxis(
+                id = o.str("id"),
+                title = o.str("title"),
+                description = o.str("description"),
+                subgroups = o.strList("subgroups"),
+                active = o.bool("active", default = true),
+                sortOrder = o.num("sortOrder", "sort_order")
+            )
+        }.filter { it.id.isNotBlank() && it.title.isNotBlank() }.distinctByNormalizedId { it.id }
+    }
+
+    fun encodeMusicClinicProblems(items: List<MusicClinicProblemAxis>): JSONObject {
+        val arr = JSONArray()
+        items.forEach { item ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", item.id)
+                    put("title", item.title)
+                    put("description", item.description)
+                    put("subgroups", JSONArray(item.subgroups))
+                    put("active", item.active)
+                    put("sortOrder", item.sortOrder)
+                }
+            )
+        }
+        return JSONObject().put("items", arr)
+    }
 
     fun mapFreeThinkingChairs(arr: JSONArray): List<FreeThinkingChair> = mapArray(arr) { o ->
         FreeThinkingChair(
@@ -1033,6 +1112,208 @@ object SupabaseMappers {
             createdAt = o.str("created_at", "createdAt")
         )
     }.filter { it.id.isNotBlank() || it.summary.isNotBlank() }
+
+    fun mapHouseSubscriptionConfigs(obj: JSONObject?): List<com.example.data.model.HouseSubscriptionConfig> {
+        if (obj == null || obj.length() == 0) return emptyList()
+        val arr = obj.optJSONArray("items") ?: return emptyList()
+        return mapArray(arr) { o ->
+            com.example.data.model.HouseSubscriptionConfig(
+                houseId = o.str("houseId", "house_id"),
+                monthlyFeeText = o.str("monthlyFeeText", "monthly_fee_text"),
+                cardNumber = o.str("cardNumber", "card_number"),
+                subscriptionEnabled = o.bool("subscriptionEnabled", "subscription_enabled", default = true),
+                durationDays = o.optInt("durationDays", o.optInt("duration_days", 30)).coerceIn(1, 365)
+            )
+        }.filter { it.houseId.isNotBlank() }.distinctByNormalizedId { it.houseId }
+    }
+
+    fun encodeHouseSubscriptionConfigs(items: List<com.example.data.model.HouseSubscriptionConfig>): JSONObject {
+        val arr = JSONArray()
+        items.forEach { item ->
+            arr.put(
+                JSONObject().apply {
+                    put("houseId", item.houseId)
+                    put("monthlyFeeText", item.monthlyFeeText)
+                    put("cardNumber", item.cardNumber)
+                    put("subscriptionEnabled", item.subscriptionEnabled)
+                    put("durationDays", item.durationDays)
+                }
+            )
+        }
+        return JSONObject().put("items", arr)
+    }
+
+    fun mapClubSubscriptionConfigs(obj: JSONObject?): List<com.example.data.model.ClubSubscriptionConfig> {
+        if (obj == null || obj.length() == 0) return emptyList()
+        val arr = obj.optJSONArray("items") ?: return emptyList()
+        return mapArray(arr) { o ->
+            com.example.data.model.ClubSubscriptionConfig(
+                clubId = o.str("clubId", "club_id"),
+                monthlyFeeText = o.str("monthlyFeeText", "monthly_fee_text"),
+                cardNumber = o.str("cardNumber", "card_number"),
+                accountHolderName = o.str("accountHolderName", "account_holder_name"),
+                contactMethod = o.str("contactMethod", "contact_method"),
+                capacityCount = o.optInt("capacityCount", o.optInt("capacity_count", 0)).coerceAtLeast(0),
+                active = o.bool("active", default = true),
+                durationDays = o.optInt("durationDays", o.optInt("duration_days", 30)).coerceIn(1, 365)
+            )
+        }.filter { it.clubId.isNotBlank() }.distinctByNormalizedId { it.clubId }
+    }
+
+    fun encodeClubSubscriptionConfigs(items: List<com.example.data.model.ClubSubscriptionConfig>): JSONObject {
+        val arr = JSONArray()
+        items.forEach { item ->
+            arr.put(
+                JSONObject().apply {
+                    put("clubId", item.clubId)
+                    put("monthlyFeeText", item.monthlyFeeText)
+                    put("cardNumber", item.cardNumber)
+                    put("accountHolderName", item.accountHolderName)
+                    put("contactMethod", item.contactMethod)
+                    put("capacityCount", item.capacityCount)
+                    put("active", item.active)
+                    put("durationDays", item.durationDays)
+                }
+            )
+        }
+        return JSONObject().put("items", arr)
+    }
+
+    fun mapSpaceMemberships(obj: JSONObject?): List<com.example.data.model.SpaceSubscriptionMember> {
+        if (obj == null || obj.length() == 0) return emptyList()
+        val arr = obj.optJSONArray("items") ?: return emptyList()
+        return mapArray(arr) { o ->
+            com.example.data.model.SpaceSubscriptionMember(
+                id = o.str("id"),
+                targetType = o.str("targetType", "target_type", default = "HOUSE").uppercase(),
+                targetId = o.str("targetId", "target_id"),
+                targetTitle = o.str("targetTitle", "target_title"),
+                userId = o.str("userId", "user_id"),
+                userName = o.str("userName", "user_name"),
+                phone = o.str("phone"),
+                paymentReference = o.str("paymentReference", "payment_reference"),
+                notes = o.str("notes"),
+                status = o.str("status", default = "PENDING_APPROVAL").uppercase(),
+                startedAtEpochMs = o.num("startedAtEpochMs", "started_at_epoch_ms"),
+                expiresAtEpochMs = o.num("expiresAtEpochMs", "expires_at_epoch_ms"),
+                adminNote = o.str("adminNote", "admin_note"),
+                createdAtText = o.str("createdAtText", "created_at_text")
+            )
+        }.filter { it.id.isNotBlank() && it.targetId.isNotBlank() }.distinctByNormalizedId { it.id }
+    }
+
+    fun encodeSpaceMemberships(items: List<com.example.data.model.SpaceSubscriptionMember>): JSONObject {
+        val arr = JSONArray()
+        items.forEach { item ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", item.id)
+                    put("targetType", item.targetType)
+                    put("targetId", item.targetId)
+                    put("targetTitle", item.targetTitle)
+                    put("userId", item.userId)
+                    put("userName", item.userName)
+                    put("phone", item.phone)
+                    put("paymentReference", item.paymentReference)
+                    put("notes", item.notes)
+                    put("status", item.status)
+                    put("startedAtEpochMs", item.startedAtEpochMs)
+                    put("expiresAtEpochMs", item.expiresAtEpochMs)
+                    put("adminNote", item.adminNote)
+                    put("createdAtText", item.createdAtText)
+                }
+            )
+        }
+        return JSONObject().put("items", arr)
+    }
+
+    fun mapClubExecutiveRequests(obj: JSONObject?): List<com.example.data.model.ClubExecutiveRequest> {
+        if (obj == null || obj.length() == 0) return emptyList()
+        val arr = obj.optJSONArray("items") ?: return emptyList()
+        return mapArray(arr) { o ->
+            com.example.data.model.ClubExecutiveRequest(
+                id = o.str("id"),
+                clubId = o.str("clubId", "club_id"),
+                clubTitle = o.str("clubTitle", "club_title"),
+                requestKind = o.str("requestKind", "request_kind", default = "EXECUTION").uppercase(),
+                userId = o.str("userId", "user_id"),
+                userName = o.str("userName", "user_name"),
+                phone = o.str("phone"),
+                title = o.str("title"),
+                preferredVenueCity = o.str("preferredVenueCity", "preferred_venue_city"),
+                equipmentNeeds = o.str("equipmentNeeds", "equipment_needs"),
+                needsFilming = o.bool("needsFilming", "needs_filming", default = false),
+                description = o.str("description"),
+                status = o.str("status", default = "NEW").uppercase(),
+                adminNote = o.str("adminNote", "admin_note"),
+                createdAtText = o.str("createdAtText", "created_at_text")
+            )
+        }.filter { it.id.isNotBlank() && it.title.isNotBlank() }.distinctByNormalizedId { it.id }
+    }
+
+    fun encodeClubExecutiveRequests(items: List<com.example.data.model.ClubExecutiveRequest>): JSONObject {
+        val arr = JSONArray()
+        items.forEach { item ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", item.id)
+                    put("clubId", item.clubId)
+                    put("clubTitle", item.clubTitle)
+                    put("requestKind", item.requestKind)
+                    put("userId", item.userId)
+                    put("userName", item.userName)
+                    put("phone", item.phone)
+                    put("title", item.title)
+                    put("preferredVenueCity", item.preferredVenueCity)
+                    put("equipmentNeeds", item.equipmentNeeds)
+                    put("needsFilming", item.needsFilming)
+                    put("description", item.description)
+                    put("status", item.status)
+                    put("adminNote", item.adminNote)
+                    put("createdAtText", item.createdAtText)
+                }
+            )
+        }
+        return JSONObject().put("items", arr)
+    }
+
+    fun mapManagedHallBanners(obj: JSONObject?): List<com.example.data.model.ManagedHallBanner> {
+        if (obj == null || obj.length() == 0) return emptyList()
+        val arr = obj.optJSONArray("items") ?: return emptyList()
+        return mapArray(arr) { o ->
+            com.example.data.model.ManagedHallBanner(
+                id = o.str("id"),
+                title = o.str("title"),
+                bannerImageUrl = o.str("bannerImageUrl", "banner_image_url"),
+                description = o.str("description"),
+                eventDateTimeText = o.str("eventDateTimeText", "event_date_time_text"),
+                ticketUrl = o.str("ticketUrl", "ticket_url"),
+                address = o.str("address"),
+                active = o.bool("active", default = false),
+                sortOrder = o.num("sortOrder", "sort_order")
+            )
+        }.filter { it.id.isNotBlank() && it.title.isNotBlank() }.distinctByNormalizedId { it.id }
+    }
+
+    fun encodeManagedHallBanners(items: List<com.example.data.model.ManagedHallBanner>): JSONObject {
+        val arr = JSONArray()
+        items.forEach { item ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", item.id)
+                    put("title", item.title)
+                    put("bannerImageUrl", item.bannerImageUrl)
+                    put("description", item.description)
+                    put("eventDateTimeText", item.eventDateTimeText)
+                    put("ticketUrl", item.ticketUrl)
+                    put("address", item.address)
+                    put("active", item.active)
+                    put("sortOrder", item.sortOrder)
+                }
+            )
+        }
+        return JSONObject().put("items", arr)
+    }
 }
 
 

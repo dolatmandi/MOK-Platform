@@ -193,7 +193,7 @@ object SeedData {
         ElevatorFloor(id = "floor_2", floorNumber = 2, title = "سرای نوازندگان (خانه‌های ساز)", sectionName = "سرای نوازندگان", intro = "خانه‌های تخصصی ۹ ساز جهت هم‌نوازی، گفتگو و تولید اثر", services = "انتخاب خانه ساز اصلی و ورود به فضای تخصصی", audience = "نوازندگان و خوانندگان", routeKey = "SARAYE_NAVAZANDEGAN", sortOrder = 2, active = true),
         ElevatorFloor(id = "floor_3", floorNumber = 3, title = "کلوب‌ها و باشگاه‌های موسیقی", sectionName = "کلوب‌ها", intro = "کلوب سنتی، پاپ، راک، کلاسیک، تلفیقی و محلی و باشگاه‌های تخصصی", services = "آشنایی با کلوب‌ها و باشگاه‌ها (گفتگوی کلوب مخصوص انجلسها)", audience = "اعضای کلوب‌ها و انجلسها", routeKey = "CLUBS", sortOrder = 3, active = true),
         ElevatorFloor(id = "floor_4", floorNumber = 4, title = "تشکل‌های جامعه موسیقی", sectionName = "تشکل‌ها", intro = "انجمن‌های دانش‌آموزی، دانشجویی، شهروندی، آموزشگاه‌ها و دانشگاه‌ها", services = "معرفی تشکل‌های مستقل و ثبت درخواست عضویت", audience = "اعضا و متقاضیان عضویت", routeKey = "COMMUNITY", sortOrder = 4, active = true),
-        ElevatorFloor(id = "floor_5", floorNumber = 5, title = "۴ دسته‌بندی و پورتال‌های ویژه", sectionName = "دسته‌بندی‌ها", intro = "جامعه عمومی، جامعه اختصاصی، اطلس هنرمندان و انجلسها", services = "تعیین دسته‌بندی، پورتال سفیران، اطلس، Colorful Angels و Golden Angels", audience = "تمامی کاربران", routeKey = "POSITIONS", sortOrder = 5, active = true),
+        ElevatorFloor(id = "floor_5", floorNumber = 5, title = "۴ دسته‌بندی و پورتال‌های ویژه", sectionName = "دسته‌بندی‌ها", intro = "جامعه عمومی، جامعه اختصاصی، اطلس هنرمندان و انجلسها", services = "تعیین دسته‌بندی، پورتال سفیران، اطلس و Golden Angels", audience = "تمامی کاربران", routeKey = "POSITIONS", sortOrder = 5, active = true),
         ElevatorFloor(id = "floor_6", floorNumber = 6, title = "برگریزان — اجراهای برتر ماه", sectionName = "برگریزان", intro = "نمایش برگزیدگان ماهانه، آرشیو ماه‌های گذشته و واکنش‌های مخاطبان", services = "مشاهده آثار برگزیده ماهانه و شرکت در رقابت ماهانه", audience = "عموم مخاطبان", routeKey = "BARG_RIZAN", sortOrder = 6, active = true),
         ElevatorFloor(id = "floor_7", floorNumber = 7, title = "برنامه‌ها: رویدادها، کارگاه‌ها، طرح‌ها و پویش‌ها", sectionName = "برنامه‌ها", intro = "شب‌های موسیقی کرمانشاه، کارگاه‌های رایگان و غیررایگان، ارک موسیقی و پویش‌ها", services = "ثبت‌نام شرکت‌کنندگان، تماشاگران، کارگاه‌ها و طرح‌ها", audience = "شرکت‌کنندگان و تماشاگران", routeKey = "PROGRAMS", sortOrder = 7, active = true),
         ElevatorFloor(id = "floor_8", floorNumber = 8, title = "گروه‌نوازی و پویش اون با من", sectionName = "گروه‌نوازی", intro = "ساختار چهارلایه گروه‌نوازی (Water، Crust، Mantle، Core) و پویش محوری «اون با من»", services = "انتخاب مسیر گروه‌نوازی و مشارکت در پویش‌های موسیقی", audience = "تمامی علاقه‌مندان و نوازندگان", routeKey = "BAND", sortOrder = 8, active = true),
@@ -235,9 +235,17 @@ object SeedData {
     val defaultChatRooms: List<ChatRoom> = listOf(
         ChatRoom(id = "room_house_violin", title = "گفتگوی خانه ویولن", roomType = "HOUSE", scopeKey = "house_violin", memberIds = emptyList(), createdBy = "system", active = true),
         ChatRoom(id = "room_house_piano", title = "گفتگوی خانه پیانو", roomType = "HOUSE", scopeKey = "house_piano", memberIds = emptyList(), createdBy = "system", active = true),
-        ChatRoom(id = "room_house_vocals", title = "گفتگوی خانه آواز", roomType = "HOUSE", scopeKey = "house_vocals", memberIds = emptyList(), createdBy = "system", active = true),
-        ChatRoom(id = "room_house_daf", title = "گفتگوی خانه دف و مقامی", roomType = "HOUSE", scopeKey = "house_daf", memberIds = emptyList(), createdBy = "system", active = true),
-        ChatRoom(id = "room_club_traditional", title = "اتاق کلوب موسیقی سنتی", roomType = "CLUB", scopeKey = "club_traditional", memberIds = emptyList(), createdBy = "system", active = true),
+        ChatRoom(id = "room_house_guitar", title = "گفتگوی خانه گیتار", roomType = "HOUSE", scopeKey = "house_guitar", memberIds = emptyList(), createdBy = "system", active = true),
+        ChatRoom(id = "room_house_flute", title = "گفتگوی خانه فلوت", roomType = "HOUSE", scopeKey = "house_flute", memberIds = emptyList(), createdBy = "system", active = true),
+        ChatRoom(id = "room_house_vocals", title = "گفتگوی خانه آواز و خوانندگان", roomType = "HOUSE", scopeKey = "house_vocals", memberIds = emptyList(), createdBy = "system", active = true),
+        ChatRoom(id = "room_house_santoor", title = "گفتگوی خانه سنتور", roomType = "HOUSE", scopeKey = "house_santoor", memberIds = emptyList(), createdBy = "system", active = true),
+        ChatRoom(id = "room_house_tar_setar", title = "گفتگوی خانه تار و سه‌تار", roomType = "HOUSE", scopeKey = "house_tar_setar", memberIds = emptyList(), createdBy = "system", active = true),
+        ChatRoom(id = "room_house_daf", title = "گفتگوی خانه دف", roomType = "HOUSE", scopeKey = "house_daf", memberIds = emptyList(), createdBy = "system", active = true),
+        ChatRoom(id = "room_house_percussion", title = "گفتگوی خانه سازهای کوبه‌ای", roomType = "HOUSE", scopeKey = "house_percussion", memberIds = emptyList(), createdBy = "system", active = true),
+        ChatRoom(id = "room_club_traditional", title = "اتاق کلوب سنتی", roomType = "CLUB", scopeKey = "club_traditional", memberIds = emptyList(), createdBy = "system", active = true),
+        ChatRoom(id = "room_club_pop", title = "اتاق کلوب پاپ", roomType = "CLUB", scopeKey = "club_pop", memberIds = emptyList(), createdBy = "system", active = true),
+        ChatRoom(id = "room_club_rock", title = "اتاق کلوب راک", roomType = "CLUB", scopeKey = "club_rock", memberIds = emptyList(), createdBy = "system", active = true),
+        ChatRoom(id = "room_club_classic", title = "اتاق کلوب کلاسیک", roomType = "CLUB", scopeKey = "club_classic", memberIds = emptyList(), createdBy = "system", active = true),
         ChatRoom(id = "room_club_fusion", title = "اتاق کلوب موسیقی تلفیقی", roomType = "CLUB", scopeKey = "club_fusion", memberIds = emptyList(), createdBy = "system", active = true),
         ChatRoom(id = "room_club_folk", title = "اتاق کلوب موسیقی محلی کرمانشاه", roomType = "CLUB", scopeKey = "club_folk", memberIds = emptyList(), createdBy = "system", active = true)
     )
@@ -361,34 +369,6 @@ object SeedData {
     )
 
     val defaultVenues: List<Venue> = listOf(
-        Venue(
-            id = "venue_hall_farhang",
-            venueType = "HALL",
-            genreKey = "traditional",
-            name = "تالار بزرگ فرهنگ و هنر کرمانشاه",
-            activityType = "تالار رسمی اجرا و شب‌های موسیقی",
-            address = "کرمانشاه — بلوار شهید بهشتی، مجتمع فرهنگ و هنر",
-            phone = "+989183596901",
-            capacity = "۴۵۰ نفر",
-            styles = "موسیقی سنتی، کلاسیک، محلی و ارکسترال",
-            upcomingPrograms = "شب‌های موسیقی کرمانشاه و اجراهای منتخب برگریزان",
-            description = "تالار اصلی میزبانی کنسرت‌های تشکل‌ها، گروه‌های دانشجویی و شب‌های موسیقی استان با تجهیزات صدابرداری استاندارد.",
-            active = true
-        ),
-        Venue(
-            id = "venue_hall_azad",
-            venueType = "HALL",
-            genreKey = "classic",
-            name = "تالار علامه امینی دانشگاه آزاد اسلامی",
-            activityType = "تالار اجراهای دانشگاهی و جشنواره‌ها",
-            address = "کرمانشاه — دانشگاه آزاد اسلامی واحد کرمانشاه",
-            phone = "+989183596901",
-            capacity = "۳۲۰ نفر",
-            styles = "کلاسیک، پاپ، تلفیقی و برنامه‌های دانشجویی",
-            upcomingPrograms = "نشست‌های تخصصی و اجرای کانون هنری دانشگاه آزاد",
-            description = "محل برگزاری اجراهای دانشجویی، مسابقات منطقه‌ای و همایش‌های مشترک مراکز همکار.",
-            active = true
-        ),
         Venue(
             id = "venue_club_traditional",
             venueType = "CLUB",
@@ -994,6 +974,120 @@ object SeedData {
             sortOrder = 2L
         )
     )
+
+    val defaultClubPublicPrograms: List<ClubPublicProgram> = emptyList()
+
+    val defaultMusicClinicProblems: List<MusicClinicProblemAxis> = listOf(
+        MusicClinicProblemAxis(
+            id = "clinic_prob_1",
+            title = "ترس از اجرا و استرس هنگام اجرا",
+            description = "ارزیابی ریشه‌های اضطراب صحنه، لرزش دست یا صدا و ارائه تکنیک‌های تدریجی برای حضور مطمئن در اجراهای حضوری و گروهی.",
+            subgroups = listOf("اضطراب پیش از اجرا", "حفظ تمرکز مقابل جمع", "کنترل تنفس و تنش بدنی"),
+            active = true,
+            sortOrder = 1L
+        ),
+        MusicClinicProblemAxis(
+            id = "clinic_prob_2",
+            title = "ناتوانی در حفظ ریتم و زمان‌بندی",
+            description = "بررسی خطاهای تمپو، گم‌کردن ضرب و ناهماهنگی در گروه‌نوازی و طراحی تمرین‌های ریتمیک هدفمند با مترونوم و هم‌نوازی.",
+            subgroups = listOf("ثبات سرعت (تمپو)", "تفکیک وزن‌های ریتمیک", "هم‌زمانی با گروه"),
+            active = true,
+            sortOrder = 2L
+        ),
+        MusicClinicProblemAxis(
+            id = "clinic_prob_3",
+            title = "فراموشی نت‌ها و توالی قطعات",
+            description = "شناسایی علت گسست حافظه موسیقایی در میانه قطعه و تقویت حافظه تحلیلی، حرکتی و شنیداری برای اجرای پیوسته.",
+            subgroups = listOf("تحلیل فرم قطعه", "نقاط بازیابی هنگام اجرا", "حفظ ملودی و آکوردها"),
+            active = true,
+            sortOrder = 3L
+        ),
+        MusicClinicProblemAxis(
+            id = "clinic_prob_4",
+            title = "ترس از شروع نوازندگی",
+            description = "کمک به غلبه بر تردید، کمال‌گرایی بازدارنده یا وقفه‌های طولانی و ایجاد برنامه گام‌به‌گام برای بازگشت یا شروع نوازندگی.",
+            subgroups = listOf("رفع کمال‌گرایی", "شروع ایمن پس از وقفه", "انتخاب رپرتوار هم‌سطح"),
+            active = true,
+            sortOrder = 4L
+        ),
+        MusicClinicProblemAxis(
+            id = "clinic_prob_5",
+            title = "نیاز به مشاوره برای شروع آموزش موسیقی",
+            description = "ارزیابی علاقه، سن، ظرفیت زمانی و توان شنیداری برای انتخاب ساز مناسب، مسیر استاندارد آموزش و برنامه یادگیری اصولی.",
+            subgroups = listOf("انتخاب ساز متناسب", "مسیر یادگیری اصولی", "ارزیابی پیش‌نیازهای پایه"),
+            active = true,
+            sortOrder = 5L
+        ),
+        MusicClinicProblemAxis(
+            id = "clinic_prob_6",
+            title = "فالش‌خوانی یا اجرای خارج از کوک",
+            description = "بررسی دقیق شنیدار، جای‌گیری انگشتان یا کنترل حنجره و اصلاح انحراف‌های زیر و بمی در آواز و سازهای بدون پرده یا مضرابی.",
+            subgroups = listOf("تربیت شنیداری و سلفژ", "تطبیق گام و کوک", "اصلاح اینتونیشن در آواز و ساز"),
+            active = true,
+            sortOrder = 6L
+        ),
+        MusicClinicProblemAxis(
+            id = "clinic_prob_7",
+            title = "ناتوانی در اجرای صحیح قطعات",
+            description = "عیب‌یابی موانع فنی، انگشت‌گذاری، آرشه‌کشی، مضراب یا پاساژهای دشوار که مانع تمیز و روان نواختن قطعات می‌شوند.",
+            subgroups = listOf("اصلاح پوزیشن دست و بدن", "رفع گره‌های تکنیکی پاساژ", "تفکیک داینامیک و بیان"),
+            active = true,
+            sortOrder = 7L
+        ),
+        MusicClinicProblemAxis(
+            id = "clinic_prob_8",
+            title = "تمرین نادرست و نیاز به اصلاح شیوه تمرین",
+            description = "بازبینی روتین تمرین روزانه، حذف تکرارهای خطازا و جایگزینی آن با تقسیم‌بندی هوشمند قطعه و زمان‌بندی مؤثر.",
+            subgroups = listOf("ساختاردهی تمرین روزانه", "تمرین آهسته و هدفمند", "پرهیز از خستگی و آسیب عضلانی"),
+            active = true,
+            sortOrder = 8L
+        ),
+        MusicClinicProblemAxis(
+            id = "clinic_prob_9",
+            title = "ناآشنایی با تمرین‌های ذهنی و روش‌های آموزش ذهنی",
+            description = "آشنایی با تصویرسازی شنیداری، پارتیتورخوانی ذهنی و تمرین بدون ساز برای تثبیت ملودی، ریتم و آگاهی از جزئیات قطعه.",
+            subgroups = listOf("تصویرسازی موسیقایی", "شنیدار درونی پارتیتور", "تمرین ذهنی پیش از لمس ساز"),
+            active = true,
+            sortOrder = 9L
+        ),
+        MusicClinicProblemAxis(
+            id = "clinic_prob_10",
+            title = "نیاز به آمادگی ذهنی برای نوازندگی و اجرا",
+            description = "تنظیم تمرکز، مدیریت فشار انتظار و ساخت آمادگی ذهنی پیش از آزمون، رسیتال یا حضور در گروه و صحنه‌های رسمی.",
+            subgroups = listOf("روتین تمرکز پیش از صحنه", "مدیریت خطای لحظه‌ای", "تاب‌آوری ذهنی در اجرا"),
+            active = true,
+            sortOrder = 10L
+        )
+    )
+
+    val defaultHouseSubscriptionConfigs: List<HouseSubscriptionConfig> by lazy {
+        defaultHouses.map { h ->
+            HouseSubscriptionConfig(
+                houseId = h.id,
+                monthlyFeeText = "",
+                cardNumber = "",
+                subscriptionEnabled = true,
+                durationDays = 30
+            )
+        }
+    }
+
+    val defaultClubSubscriptionConfigs: List<ClubSubscriptionConfig> by lazy {
+        defaultVenues.filter { it.venueType == "CLUB" }.map { c ->
+            ClubSubscriptionConfig(
+                clubId = c.id,
+                monthlyFeeText = "",
+                cardNumber = "",
+                accountHolderName = "",
+                contactMethod = "",
+                capacityCount = 0,
+                active = true,
+                durationDays = 30
+            )
+        }
+    }
+
+    val defaultManagedHallBanners: List<ManagedHallBanner> = emptyList()
 
     val allInitialCategories: List<CategoryNode>
         get() = mainMenuCategories + homeInstrumentCategories + communityGroups + arcMusicSubsections

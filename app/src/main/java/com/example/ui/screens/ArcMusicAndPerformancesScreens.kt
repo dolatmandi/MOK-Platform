@@ -56,6 +56,8 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.model.CategoryNode
+import com.example.data.model.ClubExecutiveRequest
+import com.example.data.model.ClubSubscriptionConfig
 import com.example.data.model.CmsPage
 import com.example.data.model.ContactSettings
 import com.example.data.model.CountdownScope
@@ -64,8 +66,10 @@ import com.example.data.model.ExternalLink
 import com.example.data.model.InstrumentHouse
 import com.example.data.model.InternalBanner
 import com.example.data.model.MusicEvent
+import com.example.data.model.PortalAuthSession
 import com.example.data.model.ProductItem
 import com.example.data.model.SeedData
+import com.example.data.model.SpaceSubscriptionMember
 import com.example.data.model.Venue
 import com.example.ui.components.BetmoAccentBadge
 import com.example.ui.components.BetmoContactFooter
@@ -78,6 +82,7 @@ import com.example.ui.components.InternalBannerStrip
 import com.example.ui.components.LuxuryGoldButton
 import com.example.ui.components.MusicalRhythmDivider
 import com.example.ui.components.RequestSubmissionDialog
+import com.example.ui.components.SlimEventCountdownBar
 import com.example.ui.components.StaggeredLuxuryReveal
 import com.example.ui.components.venueAccentForType
 import com.example.ui.theme.CinzelFontFamily
@@ -722,7 +727,10 @@ fun PerformancesScreen(
     houses: List<InstrumentHouse> = emptyList(),
     onOpenHouse: (String) -> Unit = {},
     eventTimers: List<EventCountdownTimer> = emptyList(),
-    onOpenInAppUrl: (String, String) -> Unit = { _, _ -> }
+    onOpenInAppUrl: (String, String) -> Unit = { _, _ -> },
+    events: List<MusicEvent> = emptyList(),
+    clubConfigs: List<ClubSubscriptionConfig> = emptyList(),
+    onOpenEventDetails: (String) -> Unit = {}
 ) {
     val venueTypes = SeedData.venueTypes
     val genres = SeedData.performanceGenres
@@ -731,13 +739,22 @@ fun PerformancesScreen(
     var audienceMode by remember { mutableStateOf("PRODUCE") } // "WATCH" or "PRODUCE"
 
     val activeType = venueTypes[selectedTypeIndex.coerceIn(0, venueTypes.lastIndex)]
+    val activeTypeCode = activeType.first
     val activeGenre = genres[selectedGenreIndex]
-    val stageAccent = venueAccentForType(activeType.first)
-    val filteredVenues = venues.filter {
-        it.venueType == activeType.first &&
-            (activeGenre.first == "intro" || it.genreKey == activeGenre.first)
+    val stageAccent = venueAccentForType(activeTypeCode)
+
+    val filteredVenues = when (activeTypeCode) {
+        "CLUB" -> venues.filter { venue ->
+            venue.venueType == "CLUB" &&
+                (clubConfigs.firstOrNull { it.clubId == venue.id }?.active ?: true)
+        }
+        "SOCIETY" -> venues.filter {
+            it.venueType == "SOCIETY" &&
+                (activeGenre.first == "intro" || it.genreKey == activeGenre.first)
+        }
+        else -> emptyList()
     }
-    val matchingHouses = if (activeType.first == "HOUSE") {
+    val matchingHouses = if (activeTypeCode == "HOUSE") {
         houses.filter { it.active }
     } else {
         emptyList()
@@ -769,25 +786,27 @@ fun PerformancesScreen(
             }
         }
 
-        ScrollableTabRow(
-            selectedTabIndex = selectedGenreIndex,
-            containerColor = WarmWhite,
-            contentColor = DarkBrown,
-            edgePadding = 12.dp
-        ) {
-            genres.forEachIndexed { idx, (genreKey, genreLabel) ->
-                Tab(
-                    selected = selectedGenreIndex == idx,
-                    onClick = { selectedGenreIndex = idx },
-                    text = {
-                        Text(
-                            text = genreLabel,
-                            color = if (selectedGenreIndex == idx) stageAccent else DarkBrown.copy(alpha = 0.7f),
-                            fontWeight = if (selectedGenreIndex == idx) FontWeight.Bold else FontWeight.Normal
-                        )
-                    },
-                    modifier = Modifier.testTag("venue_genre_tab_$genreKey")
-                )
+        if (activeTypeCode == "SOCIETY") {
+            ScrollableTabRow(
+                selectedTabIndex = selectedGenreIndex,
+                containerColor = WarmWhite,
+                contentColor = DarkBrown,
+                edgePadding = 12.dp
+            ) {
+                genres.forEachIndexed { idx, (genreKey, genreLabel) ->
+                    Tab(
+                        selected = selectedGenreIndex == idx,
+                        onClick = { selectedGenreIndex = idx },
+                        text = {
+                            Text(
+                                text = genreLabel,
+                                color = if (selectedGenreIndex == idx) stageAccent else DarkBrown.copy(alpha = 0.7f),
+                                fontWeight = if (selectedGenreIndex == idx) FontWeight.Bold else FontWeight.Normal
+                            )
+                        },
+                        modifier = Modifier.testTag("venue_genre_tab_$genreKey")
+                    )
+                }
             }
         }
 
@@ -798,198 +817,366 @@ fun PerformancesScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (internalBanners.isNotEmpty()) {
-                item {
-                    InternalBannerStrip(
-                        banners = internalBanners,
-                        placement = "PERFORMANCES",
-                        onOpenBannerRoute = onOpenBannerRoute
-                    )
-                }
-            }
-
-            item {
-                BetmoSectionHeroCard(
-                    accentColor = stageAccent,
-                    backgroundImageRes = R.drawable.img_venue_hall_stage
-                ) {
-                    BetmoAccentBadge(text = "${activeType.second} • ${activeGenre.second}", accentColor = stageAccent)
-                    Text(
-                        text = "بخش اجرا: ۱. تالارها، ۲. کلوب‌ها، ۳. باشگاه‌ها و ۴. خانه‌ها",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = GoldLight,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "فضاهای فیزیکی اجرا شامل تالارهای رسمی (نظیر تالار بزرگ فرهنگ و هنر کرمانشاه، تالار علامه امینی و تالار انتظار)، کلوب‌ها، باشگاه‌ها و خانه‌ها هستند؛ این بخش مستقل از ساختار «گروه‌نوازی» بوده و در کنار برگریزان قرار دارد.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = WarmWhite.copy(alpha = 0.90f)
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        Button(
-                            onClick = onOpenSarayeNavazandegan,
-                            colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = LuxuryBlack),
-                            modifier = Modifier.weight(1f).height(44.dp).testTag("perf_open_saraye_btn")
-                        ) { Text("سرای نوازندگان", maxLines = 1, fontWeight = FontWeight.Bold) }
-                        OutlinedButton(
-                            onClick = onOpenGenreClubs,
-                            border = BorderStroke(1.dp, GoldLight),
-                            modifier = Modifier.weight(1f).height(44.dp).testTag("perf_open_clubs_btn")
-                        ) { Text("کلوب‌ها و باشگاه‌ها", color = GoldLight, maxLines = 1, fontWeight = FontWeight.SemiBold) }
-                    }
-                    LuxuryGoldButton(
-                        onClick = onOpenBargRizan,
-                        darkStyle = false,
-                        modifier = Modifier.fillMaxWidth().testTag("perf_open_barg_rizan_btn")
-                    ) {
-                        Text("ورود به برگریزان ماهانه و آرشیو برگزیدگان", fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-
-            if (eventTimers.any { it.active && it.matchesScope(CountdownScope.HALLS.key) }) {
-                item {
-                    EventCountdownBanner(
-                        timers = eventTimers,
-                        scopeKey = CountdownScope.HALLS.key,
-                        onOpenTicketUrl = onOpenInAppUrl
-                    )
-                }
-            }
-
-            item {
-                DualAudienceModeCard(
-                    sectionTitle = "تفکیک مخاطبان فضاهای اجرا",
-                    selectedMode = audienceMode,
-                    onSelectMode = { audienceMode = it },
-                    watchSummary = "حالت مشاهده و تماشا: مرور تالارها، کلوب‌ها، باشگاه‌ها، خانه‌ها و تقویم اجراها بدون نیاز به عضویت اجرایی.",
-                    produceSummary = "حالت ورود و مشارکت تولید: هماهنگی اجرا، رزرو صحنه و همکاری گروه‌های موسیقی در ۴ بستر اجرایی.",
-                    testTagPrefix = "performances"
-                )
-            }
-
-            item {
-                BetmoLuxuryGlassCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("performances_independence_card"),
-                    shape = RoundedCornerShape(16.dp),
-                    borderStroke = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.6f))
-                ) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = "استقلال تالارها و بسترهای اجرا",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "تالارهای رسمی (نظیر تالار بزرگ فرهنگ و هنر، تالار علامه امینی و سایر تالارهای معرفی‌شده)، کلوب‌ها، باشگاه‌ها و خانه‌های موسیقی هویت مستقل خود را حفظ می‌کنند و با گروه‌نوازی ادغام نمی‌شوند.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = DarkBrown.copy(alpha = 0.85f)
-                        )
-                    }
-                }
-            }
-
-            if (activeType.first == "HOUSE" && matchingHouses.isNotEmpty()) {
-                itemsIndexed(matchingHouses, key = { _, h -> "house_${h.id}" }) { idx, house ->
-                    StaggeredLuxuryReveal(index = idx) {
+            when (activeTypeCode) {
+                "HALL" -> {
+                    item {
                         BetmoLuxuryGlassCard(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("perf_house_card_${house.id}"),
+                                .testTag("performances_halls_intro_card"),
                             shape = RoundedCornerShape(18.dp),
-                            borderStroke = BorderStroke(1.dp, stageAccent.copy(alpha = 0.45f)),
-                            onClick = { onOpenHouse(house.id) }
+                            borderStroke = BorderStroke(1.dp, stageAccent.copy(alpha = 0.45f))
                         ) {
-                            Row(
-                                modifier = Modifier.padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            Column(
+                                modifier = Modifier.padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(56.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(stageAccent),
-                                    contentAlignment = Alignment.Center
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(Icons.Default.Home, contentDescription = house.name, tint = GoldLight)
-                                }
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text(house.name, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
-                                    if (house.instrumentName.isNotBlank()) {
-                                        Text(house.instrumentName, style = MaterialTheme.typography.labelSmall, color = stageAccent, fontWeight = FontWeight.SemiBold)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(stageAccent),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Default.Stadium, contentDescription = null, tint = GoldLight)
                                     }
-                                    if (house.description.isNotBlank()) {
-                                        Text(house.description, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        text = "تالارها و مکان‌های برگزاری اجرا",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = DarkBrown,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Text(
+                                    text = "بستر معرفی تالارهای رسمی، مکان‌های برگزاری کنسرت و برنامه‌های صحنه‌ای استان کرمانشاه. اطلاعات هر تالار، جزئیات اجرا و پیوند تهیه بلیت پس از برنامه‌ریزی و تأیید مدیریت در این بخش منتشر خواهد شد.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = DarkBrown.copy(alpha = 0.86f)
+                                )
+                            }
+                        }
+                    }
+
+                    if (eventTimers.any { it.active }) {
+                        item {
+                            SlimEventCountdownBar(
+                                timers = eventTimers,
+                                events = events,
+                                scopeKey = CountdownScope.ALL.key,
+                                onOpenEventDetails = onOpenEventDetails
+                            )
+                        }
+                    }
+                }
+
+                "CLUB" -> {
+                    if (filteredVenues.isEmpty()) {
+                        item {
+                            BetmoEmptyStateCard(
+                                title = "کلوب فعالی ثبت نشده است",
+                                subtitle = "کلوب‌های تخصصی موسیقی پس از فعال‌سازی توسط مدیریت در این بخش نمایش داده می‌شوند.",
+                                isEditor = isEditor,
+                                onOpenAdmin = onOpenAdmin,
+                                onContactSupport = onOpenContact
+                            )
+                        }
+                    } else {
+                        itemsIndexed(filteredVenues, key = { _, v -> "club_${v.id}" }) { idx, venue ->
+                            StaggeredLuxuryReveal(index = idx) {
+                                BetmoLuxuryGlassCard(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("venue_card_${venue.id}"),
+                                    shape = RoundedCornerShape(18.dp),
+                                    borderStroke = BorderStroke(1.dp, stageAccent.copy(alpha = 0.42f)),
+                                    onClick = { onOpenVenue(venue.id) }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(56.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(stageAccent),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(Icons.Default.GraphicEq, contentDescription = venue.name, tint = GoldLight)
+                                        }
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            Text(
+                                                text = venue.name,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = DarkBrown,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            if (venue.styles.isNotBlank()) {
+                                                Text(
+                                                    text = venue.styles,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = stageAccent,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            }
+                                            Text(
+                                                text = "عضویت اشتراکی، گفت‌وگوی تخصصی و ثبت درخواست اجرا",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = DarkBrown.copy(alpha = 0.78f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = DeepGold)
                                     }
                                 }
-                                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = DeepGold)
+                            }
+                        }
+                    }
+
+                    if (eventTimers.any { it.active }) {
+                        item {
+                            SlimEventCountdownBar(
+                                timers = eventTimers,
+                                events = events,
+                                scopeKey = CountdownScope.ALL.key,
+                                onOpenEventDetails = onOpenEventDetails
+                            )
+                        }
+                    }
+                }
+
+                "HOUSE" -> {
+                    if (matchingHouses.isEmpty()) {
+                        item {
+                            BetmoEmptyStateCard(
+                                title = "خانه‌ای ثبت نشده است",
+                                subtitle = "خانه‌های تخصصی سازها پس از فعال‌سازی توسط مدیریت در این بخش نمایش داده می‌شوند.",
+                                isEditor = isEditor,
+                                onOpenAdmin = onOpenAdmin,
+                                onContactSupport = onOpenContact
+                            )
+                        }
+                    } else {
+                        itemsIndexed(matchingHouses, key = { _, h -> "house_${h.id}" }) { idx, house ->
+                            StaggeredLuxuryReveal(index = idx) {
+                                BetmoLuxuryGlassCard(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("perf_house_card_${house.id}"),
+                                    shape = RoundedCornerShape(18.dp),
+                                    borderStroke = BorderStroke(1.dp, stageAccent.copy(alpha = 0.45f)),
+                                    onClick = { onOpenHouse(house.id) }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(56.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(stageAccent),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(Icons.Default.Home, contentDescription = house.name, tint = GoldLight)
+                                        }
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            Text(
+                                                text = house.name,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = DarkBrown,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            if (house.instrumentName.isNotBlank()) {
+                                                Text(
+                                                    text = house.instrumentName,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = stageAccent,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            }
+                                            Text(
+                                                text = "فضای تخصصی ارتباط و تعامل نوازندگان ${house.instrumentName}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = DeepGold)
+                                    }
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            if (filteredVenues.isEmpty() && matchingHouses.isEmpty()) {
-                item {
-                    BetmoEmptyStateCard(
-                        title = "مکانی در ${activeType.second} (${activeGenre.second}) ثبت نشده است",
-                        subtitle = "مشخصات تالارها، کلوب‌ها، باشگاه‌ها و خانه‌های موسیقی پس از تایید مدیر در پنل مدیریت نمایش داده می‌شوند.",
-                        isEditor = isEditor,
-                        onOpenAdmin = onOpenAdmin,
-                        onContactSupport = onOpenContact
-                    )
-                }
-            } else if (filteredVenues.isNotEmpty()) {
-                itemsIndexed(filteredVenues) { idx, venue ->
-                    StaggeredLuxuryReveal(index = idx) {
+                else -> {
+                    // Tab "SOCIETY" (باشگاه‌ها) preserved intact
+                    if (internalBanners.isNotEmpty()) {
+                        item {
+                            InternalBannerStrip(
+                                banners = internalBanners,
+                                placement = "PERFORMANCES",
+                                onOpenBannerRoute = onOpenBannerRoute
+                            )
+                        }
+                    }
+
+                    item {
+                        BetmoSectionHeroCard(
+                            accentColor = stageAccent,
+                            backgroundImageRes = R.drawable.img_venue_hall_stage
+                        ) {
+                            BetmoAccentBadge(text = "${activeType.second} • ${activeGenre.second}", accentColor = stageAccent)
+                            Text(
+                                text = "بخش اجرا: ۱. تالارها، ۲. کلوب‌ها، ۳. باشگاه‌ها و ۴. خانه‌ها",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = GoldLight,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "فضاهای فیزیکی اجرا شامل تالارهای رسمی، کلوب‌ها، باشگاه‌ها و خانه‌ها هستند؛ این بخش مستقل از ساختار «گروه‌نوازی» بوده و در کنار برگریزان قرار دارد.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = WarmWhite.copy(alpha = 0.90f)
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                Button(
+                                    onClick = onOpenSarayeNavazandegan,
+                                    colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = LuxuryBlack),
+                                    modifier = Modifier.weight(1f).height(44.dp).testTag("perf_open_saraye_btn")
+                                ) { Text("سرای نوازندگان", maxLines = 1, fontWeight = FontWeight.Bold) }
+                                OutlinedButton(
+                                    onClick = onOpenGenreClubs,
+                                    border = BorderStroke(1.dp, GoldLight),
+                                    modifier = Modifier.weight(1f).height(44.dp).testTag("perf_open_clubs_btn")
+                                ) { Text("کلوب‌ها و باشگاه‌ها", color = GoldLight, maxLines = 1, fontWeight = FontWeight.SemiBold) }
+                            }
+                            LuxuryGoldButton(
+                                onClick = onOpenBargRizan,
+                                darkStyle = false,
+                                modifier = Modifier.fillMaxWidth().testTag("perf_open_barg_rizan_btn")
+                            ) {
+                                Text("ورود به برگریزان ماهانه و آرشیو برگزیدگان", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+
+                    if (eventTimers.any { it.active && it.matchesScope(CountdownScope.HALLS.key) }) {
+                        item {
+                            EventCountdownBanner(
+                                timers = eventTimers,
+                                scopeKey = CountdownScope.HALLS.key,
+                                onOpenTicketUrl = onOpenInAppUrl
+                            )
+                        }
+                    }
+
+                    item {
+                        DualAudienceModeCard(
+                            sectionTitle = "تفکیک مخاطبان فضاهای اجرا",
+                            selectedMode = audienceMode,
+                            onSelectMode = { audienceMode = it },
+                            watchSummary = "حالت مشاهده و تماشا: مرور تالارها، کلوب‌ها، باشگاه‌ها، خانه‌ها و تقویم اجراها بدون نیاز به عضویت اجرایی.",
+                            produceSummary = "حالت ورود و مشارکت تولید: هماهنگی اجرا، رزرو صحنه و همکاری گروه‌های موسیقی در ۴ بستر اجرایی.",
+                            testTagPrefix = "performances"
+                        )
+                    }
+
+                    item {
                         BetmoLuxuryGlassCard(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("venue_card_${venue.id}"),
-                            shape = RoundedCornerShape(18.dp),
-                            borderStroke = BorderStroke(1.dp, stageAccent.copy(alpha = 0.35f)),
-                            onClick = { onOpenVenue(venue.id) }
+                                .testTag("performances_independence_card"),
+                            shape = RoundedCornerShape(16.dp),
+                            borderStroke = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.6f))
                         ) {
-                            Row(
-                                modifier = Modifier.padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Box(
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = "استقلال تالارها و بسترهای اجرا",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = DarkBrown,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "تالارهای رسمی، کلوب‌ها، باشگاه‌ها و خانه‌های موسیقی هویت مستقل خود را حفظ می‌کنند و با گروه‌نوازی ادغام نمی‌شوند.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = DarkBrown.copy(alpha = 0.85f)
+                                )
+                            }
+                        }
+                    }
+
+                    if (filteredVenues.isEmpty()) {
+                        item {
+                            BetmoEmptyStateCard(
+                                title = "مکانی در ${activeType.second} (${activeGenre.second}) ثبت نشده است",
+                                subtitle = "مشخصات باشگاه‌های موسیقی پس از تایید مدیر در پنل مدیریت نمایش داده می‌شوند.",
+                                isEditor = isEditor,
+                                onOpenAdmin = onOpenAdmin,
+                                onContactSupport = onOpenContact
+                            )
+                        }
+                    } else {
+                        itemsIndexed(filteredVenues) { idx, venue ->
+                            StaggeredLuxuryReveal(index = idx) {
+                                BetmoLuxuryGlassCard(
                                     modifier = Modifier
-                                        .size(64.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(stageAccent),
-                                    contentAlignment = Alignment.Center
+                                        .fillMaxWidth()
+                                        .testTag("venue_card_${venue.id}"),
+                                    shape = RoundedCornerShape(18.dp),
+                                    borderStroke = BorderStroke(1.dp, stageAccent.copy(alpha = 0.35f)),
+                                    onClick = { onOpenVenue(venue.id) }
                                 ) {
-                                    if (venue.imageUrl.isNotBlank()) {
-                                        AsyncImage(
-                                            model = venue.imageUrl,
-                                            contentDescription = venue.name,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    } else {
-                                        Image(
-                                            painter = painterResource(id = R.drawable.img_venue_hall_stage),
-                                            contentDescription = venue.name,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                        Icon(Icons.Default.Stadium, contentDescription = null, tint = GoldLight)
-                                    }
-                                }
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text(venue.name, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
-                                    if (venue.address.isNotBlank()) {
-                                        Text(venue.address, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                    if (venue.styles.isNotBlank()) {
-                                        Text(venue.styles, style = MaterialTheme.typography.labelSmall, color = stageAccent, fontWeight = FontWeight.SemiBold)
+                                    Row(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(64.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(stageAccent),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (venue.imageUrl.isNotBlank()) {
+                                                AsyncImage(
+                                                    model = venue.imageUrl,
+                                                    contentDescription = venue.name,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                            } else {
+                                                Image(
+                                                    painter = painterResource(id = R.drawable.img_venue_hall_stage),
+                                                    contentDescription = venue.name,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                                Icon(Icons.Default.Stadium, contentDescription = null, tint = GoldLight)
+                                            }
+                                        }
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text(venue.name, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                                            if (venue.address.isNotBlank()) {
+                                                Text(venue.address, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                            if (venue.styles.isNotBlank()) {
+                                                Text(venue.styles, style = MaterialTheme.typography.labelSmall, color = stageAccent, fontWeight = FontWeight.SemiBold)
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -1015,13 +1202,39 @@ fun VenueDetailScreen(
     events: List<MusicEvent> = emptyList(),
     onOpenProduct: (String) -> Unit = {},
     onOpenEvent: (String) -> Unit = {},
-    onOpenOrgTracks: () -> Unit = {}
+    onOpenOrgTracks: () -> Unit = {},
+    portalSession: PortalAuthSession = PortalAuthSession(),
+    clubConfig: ClubSubscriptionConfig? = null,
+    clubMembership: SpaceSubscriptionMember? = null,
+    clubExecutiveRequests: List<ClubExecutiveRequest> = emptyList(),
+    onRequireAuth: () -> Unit = {},
+    onOpenClubChat: (Venue) -> Unit = {},
+    onSubmitClubSubscription: (String, String) -> Unit = { _, _ -> },
+    onSubmitClubExecutiveRequest: (String, String, String, String, Boolean, String) -> Unit = { _, _, _, _, _, _ -> }
 ) {
     val context = LocalContext.current
     if (venue == null) {
         Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
             Text("اطلاعات مکان اجرا یافت نشد.", style = MaterialTheme.typography.titleMedium)
         }
+        return
+    }
+    if (venue.venueType.equals("CLUB", ignoreCase = true)) {
+        ClubSubscriptionDetailScreen(
+            venue = venue,
+            events = events,
+            portalSession = portalSession,
+            clubConfig = clubConfig,
+            currentMembership = clubMembership,
+            userRequests = clubExecutiveRequests,
+            contactSettings = contactSettings,
+            onRequireAuth = onRequireAuth,
+            onOpenClubChat = onOpenClubChat,
+            onSubmitSubscriptionRequest = onSubmitClubSubscription,
+            onSubmitExecutiveRequest = onSubmitClubExecutiveRequest,
+            onOpenEvent = onOpenEvent,
+            onOpenContact = onOpenContact
+        )
         return
     }
     val stageAccent = venueAccentForType(venue.venueType)

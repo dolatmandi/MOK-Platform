@@ -101,7 +101,8 @@ object BandCatalog {
 
     val fusionSubcategories: List<Pair<String, String>> = listOf(
         "ensemble_vocal_instrument" to "همنوازی ساز و آواز",
-        "group_performance" to "گروه‌نوازی"
+        "group_performance" to "گروه‌نوازی",
+        "chorus_anthem" to "سرود"
     )
 
     val primaryCategories: List<Pair<String, String>> = listOf(

@@ -750,7 +750,14 @@ object AdminAuthClient {
         val ounBaMan: OunBaManConfig? = null,
         val registrationForm: RegistrationFormConfig? = null,
         val homeEventsDisplayConfig: HomeEventsDisplayConfig? = null,
-        val eventCategories: List<EventCategory>? = null
+        val eventCategories: List<EventCategory>? = null,
+        val clubPublicPrograms: List<com.example.data.model.ClubPublicProgram>? = null,
+        val clinicProblems: List<com.example.data.model.MusicClinicProblemAxis>? = null,
+        val houseSubscriptionConfigs: List<com.example.data.model.HouseSubscriptionConfig>? = null,
+        val clubSubscriptionConfigs: List<com.example.data.model.ClubSubscriptionConfig>? = null,
+        val spaceMemberships: List<com.example.data.model.SpaceSubscriptionMember>? = null,
+        val clubExecutiveRequests: List<com.example.data.model.ClubExecutiveRequest>? = null,
+        val managedHallBanners: List<com.example.data.model.ManagedHallBanner>? = null
     )
 
     suspend fun fetchServerTime(overrideBaseUrl: String? = null): Result<Long> =
@@ -777,7 +784,28 @@ object AdminAuthClient {
                     registrationForm = SupabaseMappers.mapRegistrationFormConfig(obj.optJSONObject("registration_form_config")),
                     homeEventsDisplayConfig = SupabaseMappers.mapHomeEventsDisplayConfig(obj.optJSONObject("mok_events_display_config")),
                     eventCategories = SupabaseMappers.mapEventCategoriesFromConfig(obj.optJSONObject("mok_event_categories"))
-                        .takeIf { it.isNotEmpty() }
+                        .takeIf { it.isNotEmpty() },
+                    clubPublicPrograms = obj.optJSONObject("mok_club_public_programs")?.let {
+                        SupabaseMappers.mapClubPublicPrograms(it)
+                    },
+                    clinicProblems = obj.optJSONObject("mok_clinic_problems")?.let {
+                        SupabaseMappers.mapMusicClinicProblems(it)
+                    }?.takeIf { it.isNotEmpty() },
+                    houseSubscriptionConfigs = obj.optJSONObject("mok_house_subscriptions")?.let {
+                        SupabaseMappers.mapHouseSubscriptionConfigs(it)
+                    },
+                    clubSubscriptionConfigs = obj.optJSONObject("mok_club_subscriptions")?.let {
+                        SupabaseMappers.mapClubSubscriptionConfigs(it)
+                    },
+                    spaceMemberships = obj.optJSONObject("mok_space_memberships")?.let {
+                        SupabaseMappers.mapSpaceMemberships(it)
+                    },
+                    clubExecutiveRequests = obj.optJSONObject("mok_club_executive_requests")?.let {
+                        SupabaseMappers.mapClubExecutiveRequests(it)
+                    },
+                    managedHallBanners = obj.optJSONObject("mok_managed_halls")?.let {
+                        SupabaseMappers.mapManagedHallBanners(it)
+                    }
                 )
             }
         }

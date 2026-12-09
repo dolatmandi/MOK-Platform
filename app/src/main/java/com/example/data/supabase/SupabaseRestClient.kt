@@ -13,6 +13,7 @@ import com.example.data.model.ChairRegistration
 import com.example.data.model.ChatMessage
 import com.example.data.model.ChatReport
 import com.example.data.model.ChatRoom
+import com.example.data.model.ClubPublicProgram
 import com.example.data.model.CmsPage
 import com.example.data.model.ContactSettings
 import com.example.data.model.ElevatorFloor
@@ -26,6 +27,7 @@ import com.example.data.model.HomeEventsDisplayConfig
 import com.example.data.model.InstrumentHouse
 import com.example.data.model.InternalBanner
 import com.example.data.model.MediaItem
+import com.example.data.model.MusicClinicProblemAxis
 import com.example.data.model.MusicEvent
 import com.example.data.model.NewsComment
 import com.example.data.model.NewsPost
@@ -95,7 +97,14 @@ data class SupabaseCatalogSnapshot(
     val eventCountdownTimers: List<EventCountdownTimer> = emptyList(),
     val freeThinkingChairs: List<FreeThinkingChair> = emptyList(),
     val eventCategories: List<EventCategory> = emptyList(),
-    val homeEventsDisplayConfig: HomeEventsDisplayConfig? = null
+    val homeEventsDisplayConfig: HomeEventsDisplayConfig? = null,
+    val clubPublicPrograms: List<ClubPublicProgram> = emptyList(),
+    val clinicProblems: List<MusicClinicProblemAxis> = emptyList(),
+    val houseSubscriptionConfigs: List<com.example.data.model.HouseSubscriptionConfig> = emptyList(),
+    val clubSubscriptionConfigs: List<com.example.data.model.ClubSubscriptionConfig> = emptyList(),
+    val spaceMemberships: List<com.example.data.model.SpaceSubscriptionMember> = emptyList(),
+    val clubExecutiveRequests: List<com.example.data.model.ClubExecutiveRequest> = emptyList(),
+    val managedHallBanners: List<com.example.data.model.ManagedHallBanner> = emptyList()
 )
 
 object SupabaseRestClient {
@@ -388,7 +397,7 @@ object SupabaseRestClient {
             runCatching {
                 val configArr = fetchTable(
                     "btmo_system_state",
-                    "?select=key,value&key=in.(oun_ba_man_config,registration_form_config,mok_notable_members,mok_suggestions_public,mok_events_display_config,mok_event_categories)",
+                    "?select=key,value&key=in.(oun_ba_man_config,registration_form_config,mok_notable_members,mok_suggestions_public,mok_events_display_config,mok_event_categories,mok_club_public_programs,mok_clinic_problems,mok_house_subscriptions,mok_club_subscriptions,mok_space_memberships,mok_club_executive_requests,mok_managed_halls)",
                     jwt,
                     overrideBaseUrl,
                     overridePublishableKey
@@ -399,6 +408,13 @@ object SupabaseRestClient {
                 var configEventCategories: List<EventCategory> = emptyList()
                 var stateNotableMembers: List<NotableMember> = emptyList()
                 var statePublicSuggestions: List<SuggestionItem> = emptyList()
+                var stateClubPublicPrograms: List<ClubPublicProgram> = emptyList()
+                var stateClinicProblems: List<MusicClinicProblemAxis> = emptyList()
+                var stateHouseSubscriptions: List<com.example.data.model.HouseSubscriptionConfig> = emptyList()
+                var stateClubSubscriptions: List<com.example.data.model.ClubSubscriptionConfig> = emptyList()
+                var stateSpaceMemberships: List<com.example.data.model.SpaceSubscriptionMember> = emptyList()
+                var stateClubExecutiveRequests: List<com.example.data.model.ClubExecutiveRequest> = emptyList()
+                var stateManagedHallBanners: List<com.example.data.model.ManagedHallBanner> = emptyList()
                 for (i in 0 until configArr.length()) {
                     val item = configArr.optJSONObject(i) ?: continue
                     val k = item.optString("key")
@@ -409,6 +425,13 @@ object SupabaseRestClient {
                     if (k == "mok_event_categories") configEventCategories = SupabaseMappers.mapEventCategoriesFromConfig(v)
                     if (k == "mok_notable_members") stateNotableMembers = SupabaseMappers.mapNotableMembers(v)
                     if (k == "mok_suggestions_public") statePublicSuggestions = SupabaseMappers.mapSuggestions(v)
+                    if (k == "mok_club_public_programs") stateClubPublicPrograms = SupabaseMappers.mapClubPublicPrograms(v)
+                    if (k == "mok_clinic_problems") stateClinicProblems = SupabaseMappers.mapMusicClinicProblems(v)
+                    if (k == "mok_house_subscriptions") stateHouseSubscriptions = SupabaseMappers.mapHouseSubscriptionConfigs(v)
+                    if (k == "mok_club_subscriptions") stateClubSubscriptions = SupabaseMappers.mapClubSubscriptionConfigs(v)
+                    if (k == "mok_space_memberships") stateSpaceMemberships = SupabaseMappers.mapSpaceMemberships(v)
+                    if (k == "mok_club_executive_requests") stateClubExecutiveRequests = SupabaseMappers.mapClubExecutiveRequests(v)
+                    if (k == "mok_managed_halls") stateManagedHallBanners = SupabaseMappers.mapManagedHallBanners(v)
                 }
 
                 val tableNotableMembers = SupabaseMappers.mapNotableMembersTable(
@@ -508,7 +531,14 @@ object SupabaseRestClient {
                         fetchTable("free_thinking_chairs", "?select=*&order=sort_order.asc", jwt, overrideBaseUrl, overridePublishableKey).getOrElse { JSONArray() }
                     ),
                     eventCategories = if (tableEventCategories.isNotEmpty()) tableEventCategories else configEventCategories,
-                    homeEventsDisplayConfig = homeDisplayCfg
+                    homeEventsDisplayConfig = homeDisplayCfg,
+                    clubPublicPrograms = stateClubPublicPrograms,
+                    clinicProblems = stateClinicProblems,
+                    houseSubscriptionConfigs = stateHouseSubscriptions,
+                    clubSubscriptionConfigs = stateClubSubscriptions,
+                    spaceMemberships = stateSpaceMemberships,
+                    clubExecutiveRequests = stateClubExecutiveRequests,
+                    managedHallBanners = stateManagedHallBanners
                 )
             }
         }

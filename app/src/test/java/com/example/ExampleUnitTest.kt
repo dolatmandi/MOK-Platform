@@ -115,15 +115,15 @@ class ExampleUnitTest {
       )
       val fusion = pillar.categories.first { it.id == "fusion" }
       assertEquals(
-        listOf("همنوازی ساز و آواز", "گروه‌نوازی"),
+        listOf("همنوازی ساز و آواز", "گروه‌نوازی", "سرود"),
         fusion.subCategories.map { it.title }
       )
-      // 4 primary * 3 ages + 9 classic * 3 ages + 2 fusion * 3 ages = 15 * 3 = 45 paths per pillar
-      assertEquals(45, BandCatalog.allPathsForPillar(pillar.id).size)
+      // 4 primary * 3 ages + 9 classic * 3 ages + 3 fusion * 3 ages = 16 * 3 = 48 paths per pillar
+      assertEquals(48, BandCatalog.allPathsForPillar(pillar.id).size)
     }
 
-    assertEquals(180, BandCatalog.allPaths.size)
-    assertEquals(180, BandCatalog.allPaths.map { it.pathId }.toSet().size)
+    assertEquals(192, BandCatalog.allPaths.size)
+    assertEquals(192, BandCatalog.allPaths.map { it.pathId }.toSet().size)
     assertEquals(
       "گروه‌نوازی / Water / کلاسیک / ارکستر سمفونی / نوجوان",
       BandCatalog.findByPathId("band_water_classic_symphony_orchestra_teen")?.rtlBreadcrumb
@@ -131,6 +131,10 @@ class ExampleUnitTest {
     assertEquals(
       "گروه‌نوازی / Core / تلفیقی / گروه‌نوازی / بزرگسال",
       BandCatalog.findByPathId("band_core_fusion_group_performance_adult")?.rtlBreadcrumb
+    )
+    assertEquals(
+      "گروه‌نوازی / Water / تلفیقی / سرود / نوجوان",
+      BandCatalog.findByPathId("band_water_fusion_chorus_anthem_teen")?.rtlBreadcrumb
     )
   }
 

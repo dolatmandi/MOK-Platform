@@ -54,11 +54,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.model.BargRizanMonthlyEntry
+import com.example.data.model.ClubPublicProgram
 import com.example.data.model.ContactSettings
-import com.example.data.model.CountdownScope
-import com.example.data.model.EventCountdownTimer
 import com.example.data.model.GenreClub
 import com.example.data.model.InstrumentHouse
 import com.example.data.model.InternalBanner
@@ -70,13 +70,14 @@ import com.example.ui.components.BetmoBottomAuthCard
 import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoSectionHeroCard
-import com.example.ui.components.EventCountdownBanner
 import com.example.ui.components.InternalBannerStrip
 import com.example.ui.components.LuxuryGoldButton
 import com.example.ui.components.MusicalRhythmDivider
 import com.example.ui.components.StaggeredLuxuryReveal
 import com.example.ui.components.clubAccentForGenre
 import com.example.ui.components.instrumentDrawableForKey
+import com.example.util.PosterMediaValidator
+import com.example.util.UrlUtils
 import com.example.ui.theme.ContemporaryTeal
 import com.example.ui.theme.CreamBg
 import com.example.ui.theme.DarkBrown
@@ -434,13 +435,16 @@ fun ClubsScreen(
     onOpenAuth: (Boolean) -> Unit = {},
     onOpenProfile: () -> Unit = {},
     onOpenQuickAccess: (() -> Unit)? = null,
-    eventTimers: List<EventCountdownTimer> = emptyList(),
-    onOpenInAppUrl: (String, String) -> Unit = { _, _ -> }
+    eventTimers: List<com.example.data.model.EventCountdownTimer> = emptyList(),
+    onOpenInAppUrl: (String, String) -> Unit = { _, _ -> },
+    clubPublicPrograms: List<ClubPublicProgram> = emptyList()
 ) {
     val canEnterClubChat = portalSession.isAngelsApproved
     var selectedTabIndex by remember { mutableIntStateOf(0) }
-    val clubTabs = listOf("۱. عمومی", "۲. تخصصی", "۳. برگ‌ریزان")
-    var audienceMode by remember { mutableStateOf("PRODUCE") }
+    val clubTabs = listOf("۱. عمومی", "۲. تخصصی", "۳. برگزان")
+    val activePublicPrograms = remember(clubPublicPrograms) {
+        clubPublicPrograms.filter { it.active }.sortedBy { it.sortOrder }
+    }
     val clubMedia = remember(mediaItems) {
         mediaItems.filter { it.approved && it.active }
     }
@@ -513,7 +517,6 @@ fun ClubsScreen(
                         selected = selectedTabIndex == idx,
                         onClick = {
                             selectedTabIndex = idx
-                            audienceMode = if (idx == 0) "WATCH" else "PRODUCE"
                         },
                         text = {
                             Text(
@@ -540,62 +543,81 @@ fun ClubsScreen(
             }
         }
 
-        if (eventTimers.any { it.active && it.matchesScope(CountdownScope.CLUBS.key) }) {
-            item {
-                EventCountdownBanner(
-                    timers = eventTimers,
-                    scopeKey = CountdownScope.CLUBS.key,
-                    onOpenTicketUrl = onOpenInAppUrl
-                )
-            }
-        }
-
         when (selectedTabIndex) {
             0 -> {
-                // Tab 0: عمومی (دسترسی عمومی کلوب‌ها + معرفی برگ‌ریزان)
-                item {
-                    DualAudienceModeCard(
-                        sectionTitle = "باشگاه عمومی — دسترسی تماشا و آشنایی با کلوب‌ها",
-                        selectedMode = audienceMode,
-                        onSelectMode = { audienceMode = it },
-                        watchSummary = "مشاهده و شنیدن تولیدات کلوب‌ها و آثار برگزیده برگ‌ریزان برای عموم علاقه‌مندان بدون محدودیت.",
-                        produceSummary = "عضویت در کلوب‌های تخصصی و شرکت در اتاق گفتگو ویژه اعضای تأییدشده انجلسها.",
-                        testTagPrefix = "clubs"
-                    )
-                }
-                item { HouseVsClubDistinctionCard() }
-                itemsIndexed(clubs.filter { it.active }.sortedBy { it.sortOrder }, key = { _, c -> "pub_${c.id}" }) { idx, club ->
-                    val joined = club.id in joinedClubIds
-                    val clubAccent = clubAccentForGenre(club.id)
-                    StaggeredLuxuryReveal(index = idx) {
+                // Tab 0: عمومی — بدون محتوای شلوغ پیش‌فرض و قابل مدیریت از پنل مدیریت
+                if (activePublicPrograms.isEmpty()) {
+                    item {
                         BetmoLuxuryGlassCard(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("club_card_${club.id}"),
+                                .testTag("clubs_public_empty_state"),
                             shape = RoundedCornerShape(18.dp),
-                            borderStroke = BorderStroke(1.2.dp, clubAccent.copy(alpha = 0.35f))
+                            borderStroke = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.45f))
                         ) {
-                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                            Column(
+                                modifier = Modifier.padding(20.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "بخش عمومی باشگاه‌ها",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = DarkBrown,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "در حال حاضر برنامه عمومی برای نمایش منتشر نشده است؛ برنامه‌ها و محتوای عمومی باشگاه‌ها پس از ثبت از پنل مدیریت در این بخش نمایش داده می‌شوند.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = DarkBrown.copy(alpha = 0.85f)
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    itemsIndexed(activePublicPrograms, key = { _, p -> "pub_prog_${p.id}" }) { idx, prog ->
+                        StaggeredLuxuryReveal(index = idx) {
+                            BetmoLuxuryGlassCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("club_public_program_card_${prog.id}"),
+                                shape = RoundedCornerShape(18.dp),
+                                borderStroke = BorderStroke(1.2.dp, ContemporaryTeal.copy(alpha = 0.4f))
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text(club.name, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
-                                    Text("سبک: ${club.genreName}", style = MaterialTheme.typography.labelSmall, color = clubAccent, fontWeight = FontWeight.Bold)
-                                }
-                                Text(club.description, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
-                                Button(
-                                    onClick = onOpenPublicBargRizan,
-                                    colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
-                                    modifier = Modifier.fillMaxWidth().height(46.dp)
-                                ) {
-                                    Icon(Icons.Default.VideoLibrary, contentDescription = null)
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("شنیدن آثار این باشگاه در برگ‌ریزان", fontWeight = FontWeight.Bold)
-                                }
-                                if (joined) {
-                                    Text("شما عضو این کلوب هستید.", style = MaterialTheme.typography.labelSmall, color = TraditionalJade, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = prog.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = DarkBrown,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    val metaText = listOf(prog.dateTimeText, prog.location)
+                                        .filter { it.isNotBlank() }
+                                        .joinToString(" • ")
+                                    if (metaText.isNotBlank()) {
+                                        Text(
+                                            text = metaText,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = ContemporaryTeal,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                    if (prog.description.isNotBlank()) {
+                                        Text(
+                                            text = prog.description,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = DarkBrown
+                                        )
+                                    }
+                                    if (prog.details.isNotBlank()) {
+                                        Text(
+                                            text = prog.details,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = DeepGold
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -804,7 +826,7 @@ fun ClubsScreen(
             }
 
             else -> {
-                // Tab 2: برگ‌ریزان (آثار منتخب ما + تولیدات موسیقی کرمانشاه + اجراها)
+                // Tab 2: برگزان (آثار منتخب ما + تولیدات موسیقی کرمانشاه + اجراها)
                 item {
                     BetmoLuxuryGlassCard(
                         modifier = Modifier
@@ -814,7 +836,7 @@ fun ClubsScreen(
                         borderStroke = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.55f))
                     ) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            BetmoAccentBadge(text = "برگ‌ریزان و تولیدات باشگاه‌ها", accentColor = ContemporaryTeal)
+                            BetmoAccentBadge(text = "برگزان و تولیدات باشگاه‌ها", accentColor = ContemporaryTeal)
                             Text(
                                 text = "آثار منتخب ما",
                                 style = MaterialTheme.typography.titleLarge,
@@ -830,7 +852,7 @@ fun ClubsScreen(
                             )
                             if (clubBargEntries.isEmpty()) {
                                 Text(
-                                    text = "آثار برگزیده باشگاه‌ها در صفحه کامل برگ‌ریزان دسترس‌پذیر است.",
+                                    text = "آثار برگزیده باشگاه‌ها در صفحه کامل برگزان دسترس‌پذیر است.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = DeepGold
                                 )
@@ -859,7 +881,7 @@ fun ClubsScreen(
                             ) {
                                 Icon(Icons.Default.VideoLibrary, contentDescription = null, tint = GoldLight)
                                 Spacer(Modifier.width(6.dp))
-                                Text("ورود به صفحه کامل برگ‌ریزان", fontWeight = FontWeight.Bold)
+                                Text("ورود به صفحه کامل برگزان", fontWeight = FontWeight.Bold)
                             }
                             OutlinedButton(
                                 onClick = onOpenPerformances,

@@ -61,6 +61,7 @@ import com.example.data.model.AppNotification
 import com.example.data.model.BargRizanMonthlyEntry
 import com.example.data.model.CmsPage
 import com.example.data.model.InternalBanner
+import com.example.data.model.MusicClinicProblemAxis
 import com.example.data.model.NotableMember
 import com.example.data.model.NotableMemberSector
 import com.example.data.model.OunBaManConfig
@@ -181,13 +182,23 @@ fun LazyListScope.adminExpansionCmsSection(
     onSaveSubPageContent: (CmsPage) -> Unit,
     internalBanners: List<InternalBanner> = emptyList(),
     onSaveInternalBanner: (InternalBanner) -> Unit = {},
-    onDeleteInternalBanner: (String) -> Unit = {}
+    onDeleteInternalBanner: (String) -> Unit = {},
+    clinicProblems: List<MusicClinicProblemAxis> = emptyList(),
+    onSaveClinicProblem: (MusicClinicProblemAxis) -> Unit = {},
+    onDeleteClinicProblem: (String) -> Unit = {}
 ) {
     item {
         InternalBannersAdminCard(
             banners = internalBanners,
             onSaveBanner = onSaveInternalBanner,
             onDeleteBanner = onDeleteInternalBanner
+        )
+    }
+    item {
+        MusicClinicProblemsAdminCard(
+            problems = clinicProblems,
+            onSaveProblem = onSaveClinicProblem,
+            onDeleteProblem = onDeleteClinicProblem
         )
     }
     item {
@@ -198,6 +209,166 @@ fun LazyListScope.adminExpansionCmsSection(
     }
     item {
         SubPageQuickPublisherCard(onPublish = onSaveSubPageContent)
+    }
+}
+
+@Composable
+private fun MusicClinicProblemsAdminCard(
+    problems: List<MusicClinicProblemAxis>,
+    onSaveProblem: (MusicClinicProblemAxis) -> Unit,
+    onDeleteProblem: (String) -> Unit
+) {
+    var editingId by remember { mutableStateOf("") }
+    var title by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var subgroupsText by remember { mutableStateOf("") }
+    var sortOrderText by remember { mutableStateOf("11") }
+    var active by remember { mutableStateOf(true) }
+
+    BetmoLuxuryGlassCard(
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.testTag("admin_clinic_problems_card")
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "مدیریت محورها و مشکلات کلینیک موسیقی (${problems.size})",
+                style = MaterialTheme.typography.titleMedium,
+                color = DarkBrown,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "کاربر می‌تواند هر مورد را در کلینیک موسیقی به صورت چندانتخابی تیک بزند و زیرمجموعه‌ها را مشاهده کند.",
+                style = MaterialTheme.typography.labelSmall,
+                color = DeepGold
+            )
+
+            problems.sortedBy { it.sortOrder }.forEach { axis ->
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = WarmWhite,
+                    border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "${axis.sortOrder}. ${axis.title} (${if (axis.active) "فعال" else "غیرفعال"})",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = DarkBrown,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "${axis.subgroups.size} زیرمجموعه",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = DeepGold
+                            )
+                        }
+                        IconButton(onClick = {
+                            editingId = axis.id
+                            title = axis.title
+                            description = axis.description
+                            subgroupsText = axis.subgroups.joinToString("\n")
+                            sortOrderText = axis.sortOrder.toString()
+                            active = axis.active
+                        }) {
+                            Icon(Icons.Default.Edit, contentDescription = "ویرایش محور کلینیک", tint = DarkBrown)
+                        }
+                        IconButton(onClick = { onDeleteProblem(axis.id) }) {
+                            Icon(Icons.Default.Delete, contentDescription = "حذف محور کلینیک", tint = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = GoldAccent.copy(alpha = 0.35f))
+            Text(
+                text = if (editingId.isBlank()) "افزودن محور مشکل جدید" else "ویرایش محور انتخاب‌شده",
+                style = MaterialTheme.typography.labelLarge,
+                color = DeepGold,
+                fontWeight = FontWeight.Bold
+            )
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                label = { Text("عنوان مشکل / محور") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("admin_clinic_problem_title_input")
+            )
+            OutlinedTextField(
+                value = description,
+                onValueChange = { description = it },
+                label = { Text("توضیح راهنما برای کاربر") },
+                minLines = 2,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = subgroupsText,
+                onValueChange = { subgroupsText = it },
+                label = { Text("زیرمجموعه‌ها (هر خط یک مورد یا با ویرگول جدا شود)") },
+                minLines = 3,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = sortOrderText,
+                onValueChange = { sortOrderText = it },
+                label = { Text("ترتیب نمایش") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = active, onCheckedChange = { active = it })
+                Text("فعال در فرم کلینیک موسیقی", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                if (editingId.isNotBlank()) {
+                    OutlinedButton(
+                        onClick = {
+                            editingId = ""
+                            title = ""
+                            description = ""
+                            subgroupsText = ""
+                            sortOrderText = (problems.size + 1).toString()
+                            active = true
+                        },
+                        border = BorderStroke(1.dp, DeepGold),
+                        modifier = Modifier.weight(1f).height(48.dp)
+                    ) { Text("انصراف", color = DarkBrown) }
+                }
+                Button(
+                    onClick = {
+                        if (title.isNotBlank()) {
+                            val parsedSubgroups = subgroupsText
+                                .split('\n', ',', '،')
+                                .map { it.trim() }
+                                .filter { it.isNotEmpty() }
+                            onSaveProblem(
+                                MusicClinicProblemAxis(
+                                    id = editingId,
+                                    title = title.trim(),
+                                    description = description.trim(),
+                                    subgroups = parsedSubgroups,
+                                    active = active,
+                                    sortOrder = sortOrderText.toLongOrNull() ?: (problems.size + 1).toLong()
+                                )
+                            )
+                            editingId = ""
+                            title = ""
+                            description = ""
+                            subgroupsText = ""
+                            sortOrderText = (problems.size + 2).toString()
+                            active = true
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
+                    modifier = Modifier.weight(1f).height(48.dp).testTag("admin_clinic_problem_save_btn")
+                ) {
+                    Text(if (editingId.isBlank()) "افزودن محور" else "ذخیره محور", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
     }
 }
 

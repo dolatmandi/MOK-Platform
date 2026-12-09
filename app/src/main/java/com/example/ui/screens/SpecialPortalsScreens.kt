@@ -249,7 +249,7 @@ fun AtlasPortalScreen(
                     )
                 }
                 Text(
-                    text = "مسیر اتصال هنرجویانی که نزد اساتید یا آموزشگاه‌های خارج از بتمو آموزش می‌بینند به فضاهای اجرا، کلوب‌ها، سرای نوازندگان، اعضای شاخص و رویدادهای کرمانشاه.",
+                    text = "اطلس‌ها بستری برای معرفی و مشارکت خوانندگان، موزیسین‌ها و هنرمندانی هستند که خارج از مجموعه موک آموزش دیده‌اند و می‌توانند با تکیه بر مهارت‌ها و تجربیات هنری خود، در فعالیت‌ها و برنامه‌های موسیقی موک حضور داشته باشند.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = WarmWhite.copy(alpha = 0.92f)
                 )
@@ -266,13 +266,13 @@ fun AtlasPortalScreen(
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = "استقلال بخش اطلس‌ها و وضعیت ساختار تکمیلی",
+                        text = "معرفی و استقلال بخش اطلس‌ها",
                         style = MaterialTheme.typography.titleSmall,
                         color = DarkBrown,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "بخش اطلس‌ها در زیرمجموعه «پای‌کارها» کاملاً مستقل از «گروه‌نوازی» و «باشگاه‌ها» نگهداری می‌شود. جزییات زیرمجموعه‌ها و دسته‌بندی‌های تکمیلی اطلس در انتظار تأیید نهایی مدیریت است.",
+                        text = "اطلس‌ها بستری مستقل برای خوانندگان، موزیسین‌ها و هنرمندانی است که خارج از مجموعه موک آموزش دیده‌اند تا با تکیه بر مهارت‌ها و تجربیات هنری خود در برنامه‌ها، فضاهای اجرا، کلوب‌ها و رویدادهای موسیقی موک حضور و مشارکت داشته باشند.",
                         style = MaterialTheme.typography.bodySmall,
                         color = DarkBrown.copy(alpha = 0.85f)
                     )
@@ -471,14 +471,14 @@ fun ColorfulAssociationsPortalScreen(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.Palette, contentDescription = null, tint = GoldLight)
                     Text(
-                        text = "پورتال Colorful Angels",
+                        text = "پورتال Golden Angels",
                         style = MaterialTheme.typography.titleLarge,
                         color = GoldLight,
                         fontWeight = FontWeight.Bold
                     )
                 }
                 Text(
-                    text = "اتصال تشکل‌های موسیقی استان در پنج مسیر رنگی هماهنگ (طلایی، قرمز، آبی، سبز و تیره) برای هم‌افزایی و اجرای مشترک.",
+                    text = "این شاخه ویژه افرادی است که به‌صورت حرفه‌ای در حوزه موسیقی فعالیت ندارند، اما می‌توانند در تیم موک و جامعه موسیقی کرمانشاه نقش مؤثری داشته باشند و از طریق توانمندی‌ها، تخصص‌ها و فعالیت‌های خود در پیشبرد اهداف موک مشارکت کنند.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = WarmWhite.copy(alpha = 0.92f)
                 )
@@ -487,7 +487,7 @@ fun ColorfulAssociationsPortalScreen(
 
         item {
             PortalFamiliarityGateCard(
-                question = "آیا با Colorful Angels آشنایی دارید؟",
+                question = "آیا با Golden Angels آشنایی دارید؟",
                 familiar = familiar,
                 onSelectFamiliar = { familiar = it },
                 yesButtonTag = "colorful_gate_yes",
@@ -615,7 +615,7 @@ fun ColorfulAssociationsPortalScreen(
                             .fillMaxWidth()
                             .testTag("colorful_submit_btn")
                     ) {
-                        Text("ثبت درخواست پیوند در Colorful Angels", fontWeight = FontWeight.Bold)
+                        Text("ثبت درخواست همکاری در Golden Angels", fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -663,7 +663,7 @@ fun GoldenAngelsPortalScreen(
                     )
                 }
                 Text(
-                    text = "Golden Angels هسته پیشرو و فعالان تأییدشده BTMO هستند که دسترسی کامل به گفتگوی کلوب‌ها، مرکز مهارت‌آموزی، دیپلم موسیقی و هدایت پروژه‌های اجرایی دارند.",
+                    text = "این شاخه ویژه افرادی است که به‌صورت حرفه‌ای در حوزه موسیقی فعالیت ندارند، اما می‌توانند در تیم موک و جامعه موسیقی کرمانشاه نقش مؤثری داشته باشند و از طریق توانمندی‌ها، تخصص‌ها و فعالیت‌های خود در پیشبرد اهداف موک مشارکت کنند.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = WarmWhite.copy(alpha = 0.92f)
                 )
@@ -687,9 +687,9 @@ fun GoldenAngelsPortalScreen(
         if (familiar == false) {
             item {
                 PortalVideoAndBtmoIntroCard(
-                    videoTitle = "معرفی Golden Angels و دسته‌بندی رنگی",
-                    introSummary = "پس از ثبت درخواست، پرونده هنری متقاضی بررسی شده و ضمن تأیید دسته‌بندی، شاخه رنگی او (طلایی، قرمز، آبی، سبز یا تیره) توسط مدیریت تعیین می‌گردد.",
-                    videoNote = "ویدئوی معرفی فعالیت‌های Golden Angels و مسیر ارزیابی",
+                    videoTitle = "معرفی Golden Angels",
+                    introSummary = "این شاخه ویژه افرادی است که به‌صورت حرفه‌ای در حوزه موسیقی فعالیت ندارند، اما می‌توانند در تیم موک و جامعه موسیقی کرمانشاه نقش مؤثری داشته باشند و از طریق توانمندی‌ها، تخصص‌ها و فعالیت‌های خود در پیشبرد اهداف موک مشارکت کنند.",
+                    videoNote = "ویدئوی معرفی فعالیت‌های Golden Angels و نحوه مشارکت در تیم موک",
                     onOpenAboutBtmo = onOpenAboutBtmo,
                     testTagPrefix = "golden_portal"
                 )

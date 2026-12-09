@@ -93,7 +93,7 @@ fun PaykarhaHubScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "دسترسی یکپارچه به سه شاخه مستقل همکاری و مشارکت در جامعه موسیقی کرمانشاه: پورتال سفیران، Colorful Angels و اطلس‌ها.",
+                    text = "دسترسی یکپارچه به شاخه‌های مستقل همکاری و مشارکت در جامعه موسیقی کرمانشاه",
                     style = MaterialTheme.typography.bodyMedium,
                     color = WarmWhite.copy(alpha = 0.92f)
                 )
@@ -115,12 +115,12 @@ fun PaykarhaHubScreen(
 
         item {
             PaykarhaPathCard(
-                title = "۲. Colorful Angels",
-                subtitle = "شبکه مستقل اعضای تأییدشده و شاخه‌های رنگی (طلایی، قرمز، آبی، سبز، تیره)",
+                title = "۲. Golden Angels",
+                subtitle = "این شاخه ویژه افرادی است که به‌صورت حرفه‌ای در حوزه موسیقی فعالیت ندارند، اما می‌توانند در تیم موک و جامعه موسیقی کرمانشاه نقش مؤثری داشته باشند و از طریق توانمندی‌ها، تخصص‌ها و فعالیت‌های خود در پیشبرد اهداف موک مشارکت کنند.",
                 badge = "مسیر مستقل",
                 accentColor = StageBurgundy,
                 icon = Icons.Default.Palette,
-                buttonLabel = "ورود به Colorful Angels",
+                buttonLabel = "ورود به Golden Angels",
                 tag = "paykarha_colorful_card",
                 onClick = onOpenColorfulAngels
             )
@@ -129,7 +129,7 @@ fun PaykarhaHubScreen(
         item {
             PaykarhaPathCard(
                 title = "۳. اطلس‌ها (بخش مستقل)",
-                subtitle = "بخش مستقل اطلس موسیقی و هنرمندان (مستقل از گروه‌نوازی و باشگاه‌ها؛ جزییات تکمیلی در انتظار تأیید مدیریت)",
+                subtitle = "اطلس‌ها بستری برای معرفی و مشارکت خوانندگان، موزیسین‌ها و هنرمندانی هستند که خارج از مجموعه موک آموزش دیده‌اند و می‌توانند با تکیه بر مهارت‌ها و تجربیات هنری خود، در فعالیت‌ها و برنامه‌های موسیقی موک حضور داشته باشند.",
                 badge = "مستقل",
                 accentColor = ContemporaryTeal,
                 icon = Icons.Default.Explore,

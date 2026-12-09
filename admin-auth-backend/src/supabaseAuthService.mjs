@@ -517,7 +517,7 @@ function camelToSnakeCms(collection, item) {
         contact_phone: String(item.contactPhone ?? item.contact_phone ?? "").slice(0, 40),
         ticket_url: String(item.ticketUrl ?? item.ticket_url ?? "").slice(0, 800),
         registration_url: String(item.registrationUrl ?? item.registration_url ?? "").slice(0, 800),
-        category_scope: ["ALL", "MUSIC_NIGHTS", "HALLS", "CLUBS", "BAND"].includes(
+        category_scope: ["ALL", "MUSIC_NIGHTS", "HALLS", "CLUBS", "BAND", "CAMPAIGNS"].includes(
           String(item.categoryScope ?? item.category_scope ?? "ALL").toUpperCase()
         )
           ? String(item.categoryScope ?? item.category_scope ?? "ALL").toUpperCase()
@@ -1962,7 +1962,7 @@ export class SupabaseBtmoAuthService {
   async getPortalConfig() {
     const rows = await this.db.selectAll(
       "btmo_system_state",
-      { key: "in.(oun_ba_man_config,registration_form_config,mok_events_display_config,mok_event_categories,mok_notable_members,mok_suggestions_public)" }
+      { key: "in.(oun_ba_man_config,registration_form_config,mok_events_display_config,mok_event_categories,mok_notable_members,mok_suggestions_public,mok_club_public_programs,mok_clinic_problems,mok_house_subscriptions,mok_club_subscriptions,mok_space_memberships,mok_club_executive_requests,mok_managed_halls)" }
     );
     const out = {};
     for (const r of rows) out[r.key] = r.value;
@@ -1976,7 +1976,7 @@ export class SupabaseBtmoAuthService {
       isOwnerOnlyKey ? { requiredRoles: ["Owner"] } : { requiredPermission: "PAGES" }
     );
     if (!auth.ok) return auth;
-    if (!["oun_ba_man_config", "registration_form_config", "mok_events_display_config", "mok_event_categories", "mok_notable_members", "mok_suggestions_public"].includes(key)) {
+    if (!["oun_ba_man_config", "registration_form_config", "mok_events_display_config", "mok_event_categories", "mok_notable_members", "mok_suggestions_public", "mok_club_public_programs", "mok_clinic_problems", "mok_house_subscriptions", "mok_club_subscriptions", "mok_space_memberships", "mok_club_executive_requests", "mok_managed_halls"].includes(key)) {
       return { ok: false, status: 400, code: "INVALID_CONFIG_KEY", message: "کلید تنظیمات معتبر نیست." };
     }
     const saved = await this.db.upsertOne("btmo_system_state", { key, value: value || {} }, "key");

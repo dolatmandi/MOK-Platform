@@ -2,7 +2,10 @@ import crypto from "node:crypto";
 import {
   ADMIN_ROLES,
   ANGELS_STATUSES,
+  MEMBERSHIP_STATUSES,
+  REQUEST_STATUSES,
   USER_ROLES,
+  generateSixDigitCode,
   hashPassword,
   isSafeHttpUrl,
   isSafePosterImageUrl,
@@ -1406,6 +1409,7 @@ export class SupabaseBtmoAuthService {
     }
     const id = `req_${crypto.randomBytes(6).toString("hex")}`;
     const orgClean = organizationId && String(organizationId).trim() ? String(organizationId).trim().slice(0, 128) : null;
+    const nowIso = new Date(this.nowFn()).toISOString();
     const saved = await this.db.insertOne("user_requests", {
       id,
       user_id: auth.user.id,
@@ -1418,12 +1422,25 @@ export class SupabaseBtmoAuthService {
       participant_role: String(participantRole || "").trim().slice(0, 40),
       instrument: String(instrument || "").trim().slice(0, 120),
       status: "NEW",
+      one_time_code: "",
+      reviewed_by: "",
+      status_history: [
+        {
+          fromStatus: "",
+          toStatus: "NEW",
+          adminId: auth.user.id,
+          adminRole: auth.user.role || "USER",
+          timestamp: nowIso,
+          codeGenerated: false,
+          note: "ثبت اولیه درخواست",
+        },
+      ],
     });
     if (requestType === "ANGELS") {
       await this.db.updateWhere(
         "btmo_users",
         { id: `eq.${auth.user.id}` },
-        { angels_status: "PENDING", updated_at: new Date(this.nowFn()).toISOString() }
+        { angels_status: "PENDING", updated_at: nowIso }
       );
     }
     return { ok: true, status: 201, data: saved };
@@ -1489,6 +1506,63 @@ export class SupabaseBtmoAuthService {
     if (!auth.ok) return auth;
     const requests = await this.db.selectAll("user_requests", { order: "created_at.desc" });
     return { ok: true, status: 200, data: { requests } };
+  }
+
+  async updateUserRequestStatus({ token, requestId, status, reviewNotes = "", assignedTo = "" }) {
+    const auth = await this.requireActiveAdmin(token, { requiredPermission: "REQUESTS" });
+    if (!auth.ok) return auth;
+    const normalizedStatus = String(status || "").trim().toUpperCase();
+    if (!REQUEST_STATUSES.includes(normalizedStatus)) {
+      return { ok: false, status: 400, code: "INVALID_STATUS", message: "وضعیت درخواست معتبر نیست." };
+    }
+    const existing = await this.db.selectOne("user_requests", { id: `eq.${String(requestId || "").trim()}` });
+    if (!existing) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "درخواست مورد نظر یافت نشد." };
+    }
+    const prevStatus = existing.status || "NEW";
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const cleanNotes = String(reviewNotes || "").trim().slice(0, 1500);
+    const cleanAssigned = String(assignedTo || "").trim().slice(0, 120);
+    const codeGenerated = normalizedStatus === "APPROVED";
+    const history = Array.isArray(existing.status_history) ? [...existing.status_history] : [];
+    history.push({
+      fromStatus: prevStatus,
+      toStatus: normalizedStatus,
+      adminId: auth.admin.username,
+      adminRole: auth.admin.role,
+      timestamp: nowIso,
+      codeGenerated,
+      note: cleanNotes,
+    });
+    const patch = {
+      status: normalizedStatus,
+      reviewed_by: auth.admin.username,
+      reviewed_at: nowIso,
+      status_history: history,
+      updated_at: nowIso,
+    };
+    if (cleanNotes) patch.review_notes = cleanNotes;
+    if (cleanAssigned) patch.assigned_to = cleanAssigned;
+    if (codeGenerated) {
+      patch.one_time_code = generateSixDigitCode();
+      patch.code_generated_at = nowIso;
+      patch.code_used_at = null;
+    } else if (["REJECTED", "SUSPENDED", "NEW"].includes(normalizedStatus)) {
+      patch.one_time_code = "";
+      patch.code_generated_at = null;
+      patch.code_used_at = null;
+    }
+    const updatedRows = await this.db.updateWhere("user_requests", { id: `eq.${existing.id}` }, patch);
+    const updated = updatedRows[0] || { ...existing, ...patch };
+    await this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "REQUEST_STATUS_CHANGE",
+      targetType: "user_requests",
+      targetId: existing.id,
+      summary: `تغییر وضعیت درخواست ${existing.phone || existing.id} از ${prevStatus} به ${normalizedStatus}${codeGenerated ? " (کد یک‌بارمصرف ۶ رقمی صادر شد)" : ""}`,
+    });
+    return { ok: true, status: 200, data: updated };
   }
 
   async acceptChatRules({ token }) {
@@ -1904,7 +1978,22 @@ export class SupabaseBtmoAuthService {
       ? { order: "created_at.desc" }
       : { user_id: `eq.${auth.user.id}`, order: "created_at.desc" };
     const rows = await this.db.selectAll("user_organization_memberships", filters);
-    return { ok: true, status: 200, data: { memberships: rows } };
+    let userMap = new Map();
+    if (auth.audience === "admin" && rows.length > 0) {
+      const users = await this.db.selectAll("btmo_users", {}, "id,full_name,phone");
+      userMap = new Map((users || []).map((u) => [u.id, u]));
+    } else if (auth.audience === "user" && auth.user) {
+      userMap.set(auth.user.id, auth.user);
+    }
+    const enriched = rows.map((row) => {
+      const u = userMap.get(row.user_id);
+      return {
+        ...row,
+        user_name: row.user_name || u?.full_name || "",
+        user_phone: row.user_phone || u?.phone || "",
+      };
+    });
+    return { ok: true, status: 200, data: { memberships: enriched } };
   }
 
   async requestOrgMembership({ token, organizationId, trackKey = "PUBLIC", subUnit = "" }) {
@@ -1920,6 +2009,7 @@ export class SupabaseBtmoAuthService {
     const validTrack = ["PUBLIC", "SPECIALIZED", "ATLAS", "ANGELS"].includes(trackKey) ? trackKey : "PUBLIC";
     const cleanSubUnit = String(subUnit || "").trim().slice(0, 160);
     const id = `mem_${crypto.randomBytes(6).toString("hex")}`;
+    const nowIso = new Date(this.nowFn()).toISOString();
     const saved = await this.db.upsertOne(
       "user_organization_memberships",
       {
@@ -1929,28 +2019,152 @@ export class SupabaseBtmoAuthService {
         track_key: validTrack,
         sub_unit: cleanSubUnit,
         status: "PENDING",
-        updated_at: new Date(this.nowFn()).toISOString(),
+        one_time_code: "",
+        reviewed_by: "",
+        review_notes: "",
+        status_history: [
+          {
+            fromStatus: "",
+            toStatus: "PENDING",
+            adminId: auth.user.id,
+            adminRole: auth.user.role || "USER",
+            timestamp: nowIso,
+            codeGenerated: false,
+            note: "ثبت درخواست عضویت",
+          },
+        ],
+        updated_at: nowIso,
       },
       "user_id,organization_id,track_key,sub_unit"
     );
-    return { ok: true, status: 201, data: saved };
+    return {
+      ok: true,
+      status: 201,
+      data: {
+        ...saved,
+        user_name: auth.user.full_name || "",
+        user_phone: auth.user.phone || "",
+      },
+    };
   }
 
-  async updateOrgMembershipStatus({ token, membershipId, status }) {
+  async updateOrgMembershipStatus({ token, membershipId, status, reviewNotes = "" }) {
     const auth = await this.requireActiveAdmin(token, { requiredPermission: "REQUESTS" });
     if (!auth.ok) return auth;
-    if (!["PENDING", "APPROVED", "REJECTED"].includes(status)) {
+    const normalizedStatus = String(status || "").trim().toUpperCase();
+    if (!MEMBERSHIP_STATUSES.includes(normalizedStatus)) {
       return { ok: false, status: 400, code: "INVALID_STATUS", message: "وضعیت عضویت معتبر نیست." };
     }
-    const updated = await this.db.updateWhere(
+    const existing = await this.db.selectOne("user_organization_memberships", { id: `eq.${String(membershipId || "").trim()}` });
+    if (!existing) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "درخواست عضویت یافت نشد." };
+    }
+    const prevStatus = existing.status || "PENDING";
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const cleanNotes = String(reviewNotes || "").trim().slice(0, 1500);
+    const codeGenerated = normalizedStatus === "APPROVED";
+    const history = Array.isArray(existing.status_history) ? [...existing.status_history] : [];
+    history.push({
+      fromStatus: prevStatus,
+      toStatus: normalizedStatus,
+      adminId: auth.admin.username,
+      adminRole: auth.admin.role,
+      timestamp: nowIso,
+      codeGenerated,
+      note: cleanNotes,
+    });
+    const patch = {
+      status: normalizedStatus,
+      reviewed_by: auth.admin.username,
+      reviewed_at: nowIso,
+      status_history: history,
+      updated_at: nowIso,
+    };
+    if (cleanNotes) patch.review_notes = cleanNotes;
+    if (codeGenerated) {
+      patch.one_time_code = generateSixDigitCode();
+      patch.code_generated_at = nowIso;
+      patch.code_used_at = null;
+    } else {
+      patch.one_time_code = "";
+      patch.code_generated_at = null;
+      patch.code_used_at = null;
+    }
+    const updatedRows = await this.db.updateWhere(
       "user_organization_memberships",
-      { id: `eq.${membershipId}` },
-      { status, updated_at: new Date(this.nowFn()).toISOString() }
+      { id: `eq.${existing.id}` },
+      patch
     );
+    const updated = updatedRows[0];
     if (!updated) {
       return { ok: false, status: 404, code: "NOT_FOUND", message: "درخواست عضویت یافت نشد." };
     }
-    return { ok: true, status: 200, data: updated };
+    const ownerUser = await this.db.selectOne("btmo_users", { id: `eq.${updated.user_id}` });
+    await this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "MEMBERSHIP_STATUS_CHANGE",
+      targetType: "user_organization_memberships",
+      targetId: membershipId,
+      summary: `تغییر وضعیت عضویت ${ownerUser?.phone || updated.user_id} از ${prevStatus} به ${normalizedStatus}${codeGenerated ? " (کد یک‌بارمصرف ۶ رقمی صادر شد)" : ""}`,
+    });
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        ...updated,
+        user_name: ownerUser?.full_name || "",
+        user_phone: ownerUser?.phone || "",
+      },
+    };
+  }
+
+  async verifyMembershipOneTimeCode({ token, code, membershipId = "", requestId = "" }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const cleanCode = String(code || "").trim();
+    if (!/^\d{6}$/.test(cleanCode)) {
+      return { ok: false, status: 400, code: "INVALID_CODE_FORMAT", message: "کد یک‌بارمصرف باید ۶ رقم باشد." };
+    }
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const isAdmin = auth.audience === "admin";
+    if (membershipId) {
+      const target = await this.db.selectOne("user_organization_memberships", { id: `eq.${String(membershipId).trim()}` });
+      if (!target) return { ok: false, status: 404, code: "NOT_FOUND", message: "درخواست عضویت یافت نشد." };
+      if (!isAdmin && target.user_id !== auth.user.id) {
+        return { ok: false, status: 403, code: "FORBIDDEN", message: "دسترسی غیرمجاز." };
+      }
+      if (target.status !== "APPROVED" || !target.one_time_code || target.one_time_code !== cleanCode) {
+        return { ok: false, status: 400, code: "INVALID_CODE", message: "کد واردشده معتبر یا فعال نیست." };
+      }
+      if (target.code_used_at) {
+        return { ok: false, status: 409, code: "CODE_ALREADY_USED", message: "این کد یک‌بارمصرف قبلاً استفاده شده است." };
+      }
+      const updatedRows = await this.db.updateWhere("user_organization_memberships", { id: `eq.${target.id}` }, {
+        code_used_at: nowIso,
+        updated_at: nowIso,
+      });
+      return { ok: true, status: 200, data: updatedRows[0] || { ...target, code_used_at: nowIso, updated_at: nowIso } };
+    }
+    if (requestId) {
+      const target = await this.db.selectOne("user_requests", { id: `eq.${String(requestId).trim()}` });
+      if (!target) return { ok: false, status: 404, code: "NOT_FOUND", message: "درخواست یافت نشد." };
+      if (!isAdmin && target.user_id !== auth.user.id) {
+        return { ok: false, status: 403, code: "FORBIDDEN", message: "دسترسی غیرمجاز." };
+      }
+      if (target.status !== "APPROVED" || !target.one_time_code || target.one_time_code !== cleanCode) {
+        return { ok: false, status: 400, code: "INVALID_CODE", message: "کد واردشده معتبر یا فعال نیست." };
+      }
+      if (target.code_used_at) {
+        return { ok: false, status: 409, code: "CODE_ALREADY_USED", message: "این کد یک‌بارمصرف قبلاً استفاده شده است." };
+      }
+      const updatedRows = await this.db.updateWhere("user_requests", { id: `eq.${target.id}` }, {
+        code_used_at: nowIso,
+        updated_at: nowIso,
+      });
+      return { ok: true, status: 200, data: updatedRows[0] || { ...target, code_used_at: nowIso, updated_at: nowIso } };
+    }
+    return { ok: false, status: 400, code: "TARGET_REQUIRED", message: "شناسه عضویت یا درخواست الزامی است." };
   }
 
   // --- SERVER TIME & PORTAL CONFIG ---

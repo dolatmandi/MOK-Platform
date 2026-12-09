@@ -13,12 +13,16 @@ import com.example.data.model.EventLifecycleStatus
 import com.example.data.model.MusicEvent
 import com.example.data.model.NewsCategory
 import com.example.data.model.NewsSeedData
+import com.example.data.model.OrganizationMembershipStatus
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.SeedData
 import com.example.data.model.TimerDisplayPlacement
 import com.example.data.model.UserPosition
+import com.example.data.model.UserRequestStatus
 import com.example.data.model.UserRole
 import com.example.data.model.distinctByNormalizedId
+import com.example.data.supabase.SupabaseMappers
+import com.example.ui.components.instrumentDrawableForKey
 import com.example.ui.theme.BandAgeAdult
 import com.example.ui.theme.BandAgeChild
 import com.example.ui.theme.BandAgeTeen
@@ -641,6 +645,39 @@ class ExampleUnitTest {
       com.example.data.model.AccessCheckResult.Allowed,
       com.example.data.model.MokAccessPolicy.canAccessSpaceChatRoom(adminSession, violinRoom, emptyList(), nowMs)
     )
+  }
+
+  @Test
+  fun instrumentDrawableForKey_matchesAllNineMusicHousesAndHomeFlutists() {
+    assertEquals(R.drawable.img_inst_flute, instrumentDrawableForKey("inst_flutists"))
+    val expectedDrawables = mapOf(
+      "house_violin" to R.drawable.img_inst_violin,
+      "house_piano" to R.drawable.img_inst_piano,
+      "house_guitar" to R.drawable.img_inst_guitar,
+      "house_flute" to R.drawable.img_inst_flute,
+      "house_vocals" to R.drawable.img_inst_vocals,
+      "house_santoor" to R.drawable.img_inst_santoor,
+      "house_tar_setar" to R.drawable.img_inst_tar_setar,
+      "house_daf" to R.drawable.img_inst_daf,
+      "house_percussion" to R.drawable.img_inst_daf
+    )
+    assertEquals(9, SeedData.defaultHouses.size)
+    SeedData.defaultHouses.forEach { house ->
+      val key = "${house.id} ${house.instrumentName} ${house.name}"
+      val actual = instrumentDrawableForKey(key)
+      assertEquals("House drawable mismatch for ${house.id}", expectedDrawables[house.id], actual)
+      assertTrue(actual != R.drawable.img_hero_music_world)
+    }
+  }
+
+  @Test
+  fun membershipStatusModels_supportSuspendedLabelAndStatusLists() {
+    assertTrue(UserRequestStatus.SUSPENDED in UserRequestStatus.allowedStatuses)
+    assertTrue(OrganizationMembershipStatus.SUSPENDED in OrganizationMembershipStatus.allowedStatuses)
+    assertEquals("معلق", UserRequestStatus.labelFa(UserRequestStatus.SUSPENDED))
+    assertEquals("معلق", OrganizationMembershipStatus.labelFa(OrganizationMembershipStatus.SUSPENDED))
+    assertEquals("تأییدشده", OrganizationMembershipStatus.labelFa(OrganizationMembershipStatus.APPROVED))
+    assertEquals("ردشده", OrganizationMembershipStatus.labelFa(OrganizationMembershipStatus.REJECTED))
   }
 }
 

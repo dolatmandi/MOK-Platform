@@ -19,6 +19,7 @@ import com.example.data.model.MediaItem
 import com.example.data.model.MokAccessPolicy
 import com.example.data.model.MusicEvent
 import com.example.data.model.PortalAuthSession
+import com.example.data.model.RequestStatusHistoryEntry
 import com.example.data.model.SeedData
 import com.example.data.model.Store
 import com.example.data.model.StudentOnboardingData
@@ -55,6 +56,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.net.URLEncoder
 
@@ -95,6 +97,11 @@ class BetmoRepository(
             AdminAuthClient.fetchFullPortalConfig().onSuccess { bundle ->
                 bundle.eventCategories?.takeIf { it.isNotEmpty() }?.let { cats ->
                     localEventCategories.value = cats.distinctByNormalizedId { it.id }
+                }
+            }
+            if (session.authenticated && session.isAdminSession && !session.mustChangePassword && session.token.isNotBlank()) {
+                AdminAuthClient.listRequests(session.token).onSuccess { list ->
+                    if (list.isNotEmpty()) localRequests.value = list.distinctByNormalizedId { it.id }
                 }
             }
         }
@@ -427,11 +434,25 @@ class BetmoRepository(
                 else -> firestore.collection("requests").whereEqualTo("userId", session.userId)
             }
         }
-        return observeCatalogQuery("requests", query, UserRequest::class.java, localRequests)
-            .map { list ->
-                if (session.isAdminSession) list
-                else list.filter { it.userId == session.userId || it.ambassadorId == session.userId }
+        return combine(
+            observeCatalogQuery("requests", query, UserRequest::class.java, localRequests),
+            localRequests
+        ) { observed, local ->
+            val byId = LinkedHashMap<String, UserRequest>()
+            observed.forEach { r -> if (r.id.isNotBlank()) byId[r.id] = r }
+            local.forEach { l ->
+                if (l.id.isNotBlank()) {
+                    val existingRemote = byId[l.id]
+                    val useLocal = existingRemote == null ||
+                        l.statusHistory.size > existingRemote.statusHistory.size ||
+                        (l.updatedAt?.seconds ?: 0L) >= (existingRemote.updatedAt?.seconds ?: 0L)
+                    if (useLocal) byId[l.id] = l
+                }
             }
+            val merged = byId.values.toList()
+            if (session.isAdminSession) merged
+            else merged.filter { it.userId == session.userId || it.ambassadorId == session.userId }
+        }
     }
 
     fun observeAllUsers(isOwner: Boolean): Flow<List<AppUser>> = community.observeManagedUsers(isOwner)
@@ -724,7 +745,9 @@ class BetmoRepository(
                 if (req.instrument.isNotBlank()) map["instrument"] = req.instrument
                 if (req.ambassadorId.isNotBlank()) map["ambassadorId"] = req.ambassadorId
                 if (req.ambassadorName.isNotBlank()) map["ambassadorName"] = req.ambassadorName
-                firestore.collection("requests").document(id).set(map).await()
+                withTimeoutOrNull(1200L) {
+                    firestore.collection("requests").document(id).set(map).await()
+                }
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -792,51 +815,151 @@ class BetmoRepository(
         status: String,
         reviewNotes: String = "",
         assignedTo: String = ""
-    ): Result<Unit> {
+    ): Result<Unit> = updateRequestStatusDetailed(session, requestId, status, reviewNotes, assignedTo).map { Unit }
+
+    suspend fun updateRequestStatusDetailed(
+        session: PortalAuthSession,
+        requestId: String,
+        status: String,
+        reviewNotes: String = "",
+        assignedTo: String = ""
+    ): Result<UserRequest> {
         val path = "requests/$requestId"
         return try {
             requireAdminSession(session, "REQUESTS")
             require(requestId.isNotBlank())
             val normalizedStatus = status.trim().uppercase()
-            require(normalizedStatus in UserRequestStatus.allowedStatuses)
-            val cleanNotes = reviewNotes.trim().take(1000)
+            require(normalizedStatus in UserRequestStatus.allowedStatuses) { "وضعیت درخواست معتبر نیست." }
+            val cleanNotes = reviewNotes.trim().take(1500)
             val cleanAssignee = assignedTo.trim().take(120)
             val existing = localRequests.value.firstOrNull { it.id == requestId }
-            if (existing != null) {
-                localRequests.upsertLocal(
-                    requestId,
-                    { it.id },
-                    existing.copy(
-                        status = normalizedStatus,
-                        reviewNotes = if (cleanNotes.isNotBlank()) cleanNotes else existing.reviewNotes,
-                        assignedTo = if (cleanAssignee.isNotBlank()) cleanAssignee else existing.assignedTo,
-                        updatedAt = Timestamp.now()
-                    )
-                )
-            }
-            if (shouldUseDirectSupabase(session)) {
-                val patch = JSONObject().put("status", normalizedStatus).apply {
-                    if (cleanNotes.isNotBlank()) put("review_notes", cleanNotes)
-                    if (cleanAssignee.isNotBlank()) put("assigned_to", cleanAssignee)
-                }
-                SupabaseRestClient.patchRows(
-                    table = "user_requests",
-                    filterQuery = "?id=eq.${URLEncoder.encode(requestId, "UTF-8")}",
-                    patch = patch,
-                    jwt = session.supabaseJwt
+            val updated: UserRequest = if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+                val remote = AdminAuthClient.updateRequestStatus(
+                    token = session.token,
+                    requestId = requestId,
+                    status = normalizedStatus,
+                    reviewNotes = cleanNotes,
+                    assignedTo = cleanAssignee
                 ).getOrThrow()
-            }
-            runCatching {
-                val firestore = db ?: return@runCatching
-                val updates = mutableMapOf<String, Any>(
-                    "status" to normalizedStatus,
-                    "updatedAt" to FieldValue.serverTimestamp()
+                remote.copy(
+                    createdAt = existing?.createdAt ?: remote.createdAt ?: Timestamp.now(),
+                    updatedAt = Timestamp.now()
                 )
-                if (cleanNotes.isNotBlank()) updates["reviewNotes"] = cleanNotes
-                if (cleanAssignee.isNotBlank()) updates["assignedTo"] = cleanAssignee
-                firestore.collection("requests").document(requestId).update(updates).await()
+            } else {
+                val nowIso = java.time.Instant.now().toString()
+                val adminActor = session.username.ifBlank { session.displayName.ifBlank { session.userId } }
+                val codeGenerated = normalizedStatus == UserRequestStatus.APPROVED
+                val generatedCode = if (codeGenerated) {
+                    (100000 + java.security.SecureRandom().nextInt(900000)).toString()
+                } else ""
+                val clearCode = normalizedStatus in setOf(
+                    UserRequestStatus.REJECTED,
+                    UserRequestStatus.SUSPENDED,
+                    UserRequestStatus.NEW
+                )
+                val nextCode = when {
+                    codeGenerated -> generatedCode
+                    clearCode -> ""
+                    else -> existing?.oneTimeCode.orEmpty()
+                }
+                val historyEntry = RequestStatusHistoryEntry(
+                    fromStatus = existing?.status.orEmpty(),
+                    toStatus = normalizedStatus,
+                    adminId = adminActor,
+                    adminRole = session.role.backendValue,
+                    timestamp = nowIso,
+                    codeGenerated = codeGenerated,
+                    note = cleanNotes
+                )
+                val nextHistory = (existing?.statusHistory ?: emptyList()) + historyEntry
+                if (shouldUseDirectSupabase(session)) {
+                    val historyArr = org.json.JSONArray().apply {
+                        nextHistory.forEach { h ->
+                            put(JSONObject().apply {
+                                put("fromStatus", h.fromStatus)
+                                put("toStatus", h.toStatus)
+                                put("adminId", h.adminId)
+                                put("adminRole", h.adminRole)
+                                put("timestamp", h.timestamp)
+                                put("codeGenerated", h.codeGenerated)
+                                put("note", h.note)
+                            })
+                        }
+                    }
+                    val patch = JSONObject().put("status", normalizedStatus).apply {
+                        if (cleanNotes.isNotBlank()) put("review_notes", cleanNotes)
+                        if (cleanAssignee.isNotBlank()) put("assigned_to", cleanAssignee)
+                        if (codeGenerated) {
+                            put("one_time_code", nextCode)
+                            put("code_generated_at", nowIso)
+                            put("code_used_at", JSONObject.NULL)
+                        } else if (clearCode) {
+                            put("one_time_code", "")
+                            put("code_generated_at", JSONObject.NULL)
+                            put("code_used_at", JSONObject.NULL)
+                        }
+                        put("reviewed_by", adminActor)
+                        put("reviewed_at", nowIso)
+                        put("status_history", historyArr)
+                    }
+                    SupabaseRestClient.patchRows(
+                        table = "user_requests",
+                        filterQuery = "?id=eq.${URLEncoder.encode(requestId, "UTF-8")}",
+                        patch = patch,
+                        jwt = session.supabaseJwt
+                    ).getOrThrow()
+                }
+                val localUpdated = (existing ?: UserRequest(id = requestId)).copy(
+                    status = normalizedStatus,
+                    reviewNotes = if (cleanNotes.isNotBlank()) cleanNotes else existing?.reviewNotes.orEmpty(),
+                    assignedTo = if (cleanAssignee.isNotBlank()) cleanAssignee else existing?.assignedTo.orEmpty(),
+                    oneTimeCode = nextCode,
+                    codeGeneratedAt = if (codeGenerated) nowIso else if (clearCode) "" else existing?.codeGeneratedAt.orEmpty(),
+                    codeUsedAt = if (codeGenerated || clearCode) "" else existing?.codeUsedAt.orEmpty(),
+                    reviewedByAdminId = adminActor,
+                    reviewedAt = nowIso,
+                    statusHistory = nextHistory,
+                    updatedAt = Timestamp.now()
+                )
+                localRequests.upsertLocal(requestId, { it.id }, localUpdated)
+                runCatching {
+                    val firestore = db ?: return@runCatching
+                    val updates = mutableMapOf<String, Any>(
+                        "status" to normalizedStatus,
+                        "reviewedByAdminId" to adminActor,
+                        "reviewedAt" to nowIso,
+                        "statusHistory" to nextHistory.map { h ->
+                            mapOf(
+                                "fromStatus" to h.fromStatus,
+                                "toStatus" to h.toStatus,
+                                "adminId" to h.adminId,
+                                "adminRole" to h.adminRole,
+                                "timestamp" to h.timestamp,
+                                "codeGenerated" to h.codeGenerated,
+                                "note" to h.note
+                            )
+                        },
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                    if (cleanNotes.isNotBlank()) updates["reviewNotes"] = cleanNotes
+                    if (cleanAssignee.isNotBlank()) updates["assignedTo"] = cleanAssignee
+                    if (codeGenerated || clearCode) updates["oneTimeCode"] = nextCode
+                    withTimeoutOrNull(300L) {
+                        firestore.collection("requests").document(requestId).update(updates).await()
+                    }
+                }
+                localUpdated
             }
-            Result.success(Unit)
+            localRequests.upsertLocal(requestId, { it.id }, updated)
+            community.recordLocalAudit(
+                session = session,
+                actionType = "REQUEST_STATUS_CHANGE",
+                targetType = "user_requests",
+                targetId = requestId,
+                summary = "تغییر وضعیت درخواست ${updated.phone.ifBlank { requestId }} به ${UserRequestStatus.labelFa(normalizedStatus)}" +
+                    if (updated.oneTimeCode.isNotBlank() && normalizedStatus == UserRequestStatus.APPROVED) " (کد ۶ رقمی صادر شد)" else ""
+            )
+            Result.success(updated)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

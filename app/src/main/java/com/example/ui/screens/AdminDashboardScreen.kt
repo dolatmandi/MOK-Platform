@@ -194,6 +194,7 @@ fun AdminDashboardScreen(
     val clubExecutiveRequests by viewModel.clubExecutiveRequests.collectAsStateWithLifecycle()
     val managedHallBanners by viewModel.managedHallBanners.collectAsStateWithLifecycle()
     val spaceSubsState = rememberAdminSpaceSubscriptionsState()
+    var pendingRejectTarget by remember { mutableStateOf<PendingRejectTarget?>(null) }
 
     val context = LocalContext.current
     val isOwner = portalSession.role == UserRole.OWNER
@@ -390,7 +391,7 @@ fun AdminDashboardScreen(
         }
 
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().testTag("admin_dashboard_list"),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -820,27 +821,14 @@ fun AdminDashboardScreen(
                         item { Text("درخواست عضویتی در تشکل‌ها ثبت نشده است.", style = MaterialTheme.typography.bodySmall) }
                     } else {
                         items(scopedOrgMemberships, key = { "orgmem_${it.id}" }) { mem ->
-                            val orgName = organizations.firstOrNull { it.id == mem.organizationId }?.name ?: mem.organizationId
-                            BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
-                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("$orgName • ${mem.trackKey}", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
-                                    Text(
-                                        text = "شناسه کاربر: ${mem.userId}${if (mem.subUnit.isNotBlank()) " • زیرمجموعه: ${mem.subUnit}" else ""} • وضعیت: ${mem.status}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = DeepGold
-                                    )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        listOf("PENDING", "APPROVED", "REJECTED").forEach { st ->
-                                            FilterChip(
-                                                selected = mem.status == st,
-                                                onClick = { viewModel.updateOrgMembershipStatus(mem.id, st) },
-                                                label = { Text(st, style = MaterialTheme.typography.labelSmall) },
-                                                modifier = Modifier.testTag("admin_org_mem_${mem.id}_$st")
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                            AdminOrgMembershipRequestCard(
+                                membership = mem,
+                                organizations = organizations,
+                                managedUsers = managedUsers,
+                                onApprove = { viewModel.updateOrgMembershipStatus(mem.id, "APPROVED") },
+                                onRequestRejectConfirmation = { target -> pendingRejectTarget = target },
+                                onSuspend = { viewModel.updateOrgMembershipStatus(mem.id, "SUSPENDED") }
+                            )
                         }
                     }
                     item {
@@ -882,49 +870,13 @@ fun AdminDashboardScreen(
                             items = filteredRequests,
                             key = { idx, req -> "admin_req_${req.id.trim().ifBlank { idx.toString() }}" }
                         ) { _, req ->
-                            BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
-                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("${req.userName} (${req.phone})", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
-                                    Text(
-                                        "${req.requestType} • ${req.targetTitle} • وضعیت: ${UserRequestStatus.labelFa(req.status)} • ${JalaliCalendar.formatTimestamp(req.createdAt)}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = DeepGold
-                                    )
-                                    if (req.participantRole.isNotBlank() || req.instrument.isNotBlank()) {
-                                        Text("نقش: ${req.participantRole} • ساز: ${req.instrument}", style = MaterialTheme.typography.labelSmall, color = DarkBrown)
-                                    }
-                                    Text(req.description, style = MaterialTheme.typography.bodyMedium)
-                                    if (req.reviewNotes.isNotBlank() || req.assignedTo.isNotBlank()) {
-                                        Text(
-                                            buildString {
-                                                if (req.assignedTo.isNotBlank()) append("مسئول بررسی: ${req.assignedTo}  ")
-                                                if (req.reviewNotes.isNotBlank()) append("یادداشت بررسی: ${req.reviewNotes}")
-                                            },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = DeepGold
-                                        )
-                                    }
-                                    UserRequestStatus.adminActionStatuses.chunked(3).forEach { stRow ->
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                            stRow.forEach { st ->
-                                                FilterChip(
-                                                    selected = req.status.equals(st, ignoreCase = true),
-                                                    onClick = { viewModel.updateRequestStatus(req.id, st) },
-                                                    label = { Text(UserRequestStatus.labelFa(st), style = MaterialTheme.typography.labelSmall) },
-                                                    modifier = Modifier.testTag("admin_req_${req.id}_status_$st")
-                                                )
-                                            }
-                                        }
-                                    }
-                                    OutlinedButton(
-                                        onClick = { reviewingRequest = req },
-                                        border = BorderStroke(1.dp, GoldAccent),
-                                        modifier = Modifier.fillMaxWidth().height(44.dp).testTag("admin_req_review_btn_${req.id}")
-                                    ) {
-                                        Text("ثبت یادداشت / ارجاع بررسی", color = DarkBrown, fontWeight = FontWeight.SemiBold)
-                                    }
-                                }
-                            }
+                            AdminGeneralMembershipRequestCard(
+                                request = req,
+                                onApprove = { viewModel.updateRequestStatus(req.id, UserRequestStatus.APPROVED) },
+                                onRequestRejectConfirmation = { target -> pendingRejectTarget = target },
+                                onSuspend = { viewModel.updateRequestStatus(req.id, UserRequestStatus.SUSPENDED) },
+                                onOpenReviewDialog = { reviewingRequest = req }
+                            )
                         }
                     }
                 }
@@ -1157,6 +1109,22 @@ fun AdminDashboardScreen(
             },
             dismissButton = {
                 androidx.compose.material3.TextButton(onClick = { reviewingRequest = null }) { Text("بستن") }
+            }
+        )
+    }
+
+    pendingRejectTarget?.let { rejectTarget ->
+        ConfirmRejectRequestDialog(
+            target = rejectTarget,
+            onDismiss = { pendingRejectTarget = null },
+            onConfirmReject = {
+                when (rejectTarget) {
+                    is PendingRejectTarget.OrgMembership ->
+                        viewModel.updateOrgMembershipStatus(rejectTarget.membership.id, "REJECTED")
+                    is PendingRejectTarget.GeneralRequest ->
+                        viewModel.updateRequestStatus(rejectTarget.request.id, UserRequestStatus.REJECTED)
+                }
+                pendingRejectTarget = null
             }
         )
     }

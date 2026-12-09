@@ -428,19 +428,55 @@ object AdminAuthClient {
             if (instrument.isNotBlank()) put("instrument", instrument.trim())
         }
         requestJson("POST", "$baseUrl/api/portal/requests", body, token = token).map { obj ->
-            UserRequest(
-                id = obj.optString("id"),
-                userId = obj.optString("userId"),
-                userName = obj.optString("userName", userName),
-                phone = obj.optString("phone", phone),
-                requestType = obj.optString("requestType", requestType),
-                targetTitle = obj.optString("targetTitle", targetTitle),
-                description = obj.optString("description", description),
-                organizationId = obj.optString("organizationId", organizationId),
-                participantRole = obj.optString("participantRole", participantRole),
-                instrument = obj.optString("instrument", instrument),
-                status = obj.optString("status", "NEW")
-            )
+            SupabaseMappers.mapUserRequest(obj).let { mapped ->
+                mapped.copy(
+                    userName = mapped.userName.ifBlank { userName },
+                    phone = mapped.phone.ifBlank { phone },
+                    requestType = mapped.requestType.ifBlank { requestType },
+                    targetTitle = mapped.targetTitle.ifBlank { targetTitle },
+                    description = mapped.description.ifBlank { description },
+                    organizationId = mapped.organizationId.ifBlank { organizationId },
+                    participantRole = mapped.participantRole.ifBlank { participantRole },
+                    instrument = mapped.instrument.ifBlank { instrument }
+                )
+            }
+        }
+    }
+
+    suspend fun listRequests(
+        token: String,
+        overrideBaseUrl: String? = null
+    ): Result<List<UserRequest>> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJson("GET", "$baseUrl/api/portal/requests", payload = null, token = token).map { json ->
+            val arr = json.optJSONArray("requests") ?: JSONArray()
+            SupabaseMappers.mapUserRequests(arr)
+        }
+    }
+
+    suspend fun updateRequestStatus(
+        token: String,
+        requestId: String,
+        status: String,
+        reviewNotes: String = "",
+        assignedTo: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<UserRequest> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            put("status", status.trim().uppercase())
+            if (reviewNotes.isNotBlank()) put("reviewNotes", reviewNotes.trim())
+            if (assignedTo.isNotBlank()) put("assignedTo", assignedTo.trim())
+        }
+        requestJson(
+            "PATCH",
+            "$baseUrl/api/admin/requests/${URLEncoder.encode(requestId.trim(), "UTF-8")}",
+            body,
+            token = token
+        ).map { obj ->
+            SupabaseMappers.mapUserRequest(obj)
         }
     }
 
@@ -620,21 +656,7 @@ object AdminAuthClient {
             ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
         requestJson("GET", "$baseUrl/api/portal/memberships", payload = null, token = token).map { json ->
             val arr = json.optJSONArray("memberships") ?: JSONArray()
-            buildList {
-                for (i in 0 until arr.length()) {
-                    val obj = arr.optJSONObject(i) ?: continue
-                    add(
-                        OrganizationMembershipItem(
-                            id = obj.optString("id"),
-                            userId = obj.optString("userId", obj.optString("user_id", "")),
-                            organizationId = obj.optString("organizationId", obj.optString("organization_id", "")),
-                            trackKey = obj.optString("trackKey", obj.optString("track_key", "PUBLIC")),
-                            subUnit = obj.optString("subUnit", obj.optString("sub_unit", "")),
-                            status = obj.optString("status", "PENDING")
-                        )
-                    )
-                }
-            }
+            SupabaseMappers.mapMemberships(arr)
         }
     }
 
@@ -653,14 +675,13 @@ object AdminAuthClient {
             if (subUnit.isNotBlank()) put("subUnit", subUnit.trim())
         }
         requestJson("POST", "$baseUrl/api/portal/memberships", body, token = token).map { obj ->
-            OrganizationMembershipItem(
-                id = obj.optString("id"),
-                userId = obj.optString("userId", obj.optString("user_id", "")),
-                organizationId = obj.optString("organizationId", obj.optString("organization_id", organizationId)),
-                trackKey = obj.optString("trackKey", obj.optString("track_key", trackKey)),
-                subUnit = obj.optString("subUnit", obj.optString("sub_unit", subUnit)),
-                status = obj.optString("status", "PENDING")
-            )
+            SupabaseMappers.mapMembership(obj).let { mapped ->
+                mapped.copy(
+                    organizationId = mapped.organizationId.ifBlank { organizationId },
+                    trackKey = mapped.trackKey.ifBlank { trackKey },
+                    subUnit = mapped.subUnit.ifBlank { subUnit }
+                )
+            }
         }
     }
 
@@ -668,17 +689,40 @@ object AdminAuthClient {
         token: String,
         membershipId: String,
         status: String,
+        reviewNotes: String = "",
         overrideBaseUrl: String? = null
-    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+    ): Result<OrganizationMembershipItem> = withContext(Dispatchers.IO) {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
             ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
-        val body = JSONObject().put("status", status)
+        val body = JSONObject().apply {
+            put("status", status.trim().uppercase())
+            if (reviewNotes.isNotBlank()) put("reviewNotes", reviewNotes.trim())
+        }
         requestJson(
             "PATCH",
             "$baseUrl/api/admin/memberships/${URLEncoder.encode(membershipId.trim(), "UTF-8")}",
             body,
             token = token
-        )
+        ).map { obj ->
+            SupabaseMappers.mapMembership(obj)
+        }
+    }
+
+    suspend fun verifyMembershipOneTimeCode(
+        token: String,
+        code: String,
+        membershipId: String = "",
+        requestId: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            put("code", code.trim())
+            if (membershipId.isNotBlank()) put("membershipId", membershipId.trim())
+            if (requestId.isNotBlank()) put("requestId", requestId.trim())
+        }
+        requestJson("POST", "$baseUrl/api/portal/memberships/verify-code", body, token = token)
     }
 
     suspend fun upsertCmsItem(

@@ -41,8 +41,10 @@ import com.example.data.model.NotableMember
 import com.example.data.model.NotableMemberSector
 import com.example.data.model.OrganizationItem
 import com.example.data.model.OrganizationMembershipItem
+import com.example.data.model.OrganizationMembershipStatus
 import com.example.data.model.OunBaManConfig
 import com.example.data.model.PortalAuthSession
+import com.example.data.model.RequestStatusHistoryEntry
 import com.example.data.model.PositionConfig
 import com.example.data.model.ProductItem
 import com.example.data.model.RegistrationFormConfig
@@ -780,9 +782,18 @@ class BtmoCommunityRepository(
             localOrgMemberships.value = emptyList()
             return
         }
+        val userById = localUsers.value.associateBy { it.userId.ifBlank { it.id } }
+        fun enrichPhone(list: List<OrganizationMembershipItem>): List<OrganizationMembershipItem> =
+            list.map { item ->
+                val user = userById[item.userId]
+                item.copy(
+                    userName = item.userName.ifBlank { user?.name.orEmpty() },
+                    userPhone = item.userPhone.ifBlank { user?.phone.orEmpty() }
+                )
+            }
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.listMemberships(session.token).onSuccess { list ->
-                localOrgMemberships.value = list
+                localOrgMemberships.value = enrichPhone(list)
                 return
             }
         }
@@ -791,7 +802,7 @@ class BtmoCommunityRepository(
                 jwt = session.supabaseJwt,
                 userId = if (session.isAdminSession) null else session.userId
             ).onSuccess { list ->
-                localOrgMemberships.value = list
+                localOrgMemberships.value = enrichPhone(list)
             }
         }
     }
@@ -850,24 +861,107 @@ class BtmoCommunityRepository(
     suspend fun updateOrgMembershipStatus(
         session: PortalAuthSession,
         membershipId: String,
-        status: String
-    ): Result<Unit> = runCatching {
+        status: String,
+        reviewNotes: String = ""
+    ): Result<Unit> = updateOrgMembershipStatusDetailed(session, membershipId, status, reviewNotes).map { Unit }
+
+    suspend fun updateOrgMembershipStatusDetailed(
+        session: PortalAuthSession,
+        membershipId: String,
+        status: String,
+        reviewNotes: String = ""
+    ): Result<OrganizationMembershipItem> = runCatching {
         requireAdminSession(session, "REQUESTS")
-        require(status in listOf("PENDING", "APPROVED", "REJECTED")) { "وضعیت عضویت نامعتبر است." }
-        if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
-            AdminAuthClient.updateMembershipStatus(session.token, membershipId, status).getOrThrow()
-        } else if (shouldUseDirectSupabase(session)) {
-            SupabaseRestClient.patchRows(
-                table = "user_organization_memberships",
-                filterQuery = "?id=eq.${URLEncoder.encode(membershipId, "UTF-8")}",
-                patch = JSONObject().put("status", status),
-                jwt = session.supabaseJwt
-            ).getOrThrow()
-        }
+        val normalizedStatus = status.trim().uppercase()
+        require(normalizedStatus in OrganizationMembershipStatus.allowedStatuses) { "وضعیت عضویت نامعتبر است." }
+        val cleanNotes = reviewNotes.trim().take(1500)
         val existing = localOrgMemberships.value.firstOrNull { it.id == membershipId }
-        if (existing != null) {
-            localOrgMemberships.upsertLocal(membershipId, { it.id }, existing.copy(status = status, updatedAt = Timestamp.now()))
+        val knownUser = existing?.let { mem -> localUsers.value.firstOrNull { it.userId == mem.userId || it.id == mem.userId } }
+        val updated = if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            val remote = AdminAuthClient.updateMembershipStatus(
+                token = session.token,
+                membershipId = membershipId,
+                status = normalizedStatus,
+                reviewNotes = cleanNotes
+            ).getOrThrow()
+            remote.copy(
+                userName = remote.userName.ifBlank { existing?.userName ?: knownUser?.name.orEmpty() },
+                userPhone = remote.userPhone.ifBlank { existing?.userPhone ?: knownUser?.phone.orEmpty() },
+                createdAt = existing?.createdAt ?: remote.createdAt ?: Timestamp.now(),
+                updatedAt = Timestamp.now()
+            )
+        } else {
+            val nowIso = java.time.Instant.now().toString()
+            val adminActor = session.username.ifBlank { session.displayName.ifBlank { session.userId } }
+            val codeGenerated = normalizedStatus == OrganizationMembershipStatus.APPROVED
+            val generatedCode = if (codeGenerated) {
+                (100000 + java.security.SecureRandom().nextInt(900000)).toString()
+            } else ""
+            val historyEntry = RequestStatusHistoryEntry(
+                fromStatus = existing?.status.orEmpty(),
+                toStatus = normalizedStatus,
+                adminId = adminActor,
+                adminRole = session.role.backendValue,
+                timestamp = nowIso,
+                codeGenerated = codeGenerated,
+                note = cleanNotes
+            )
+            val nextHistory = (existing?.statusHistory ?: emptyList()) + historyEntry
+            if (shouldUseDirectSupabase(session)) {
+                val historyArr = org.json.JSONArray().apply {
+                    nextHistory.forEach { h ->
+                        put(JSONObject().apply {
+                            put("fromStatus", h.fromStatus)
+                            put("toStatus", h.toStatus)
+                            put("adminId", h.adminId)
+                            put("adminRole", h.adminRole)
+                            put("timestamp", h.timestamp)
+                            put("codeGenerated", h.codeGenerated)
+                            put("note", h.note)
+                        })
+                    }
+                }
+                val patch = JSONObject().apply {
+                    put("status", normalizedStatus)
+                    put("one_time_code", generatedCode)
+                    put("code_generated_at", if (codeGenerated) nowIso else JSONObject.NULL)
+                    put("code_used_at", JSONObject.NULL)
+                    put("reviewed_by", adminActor)
+                    put("reviewed_at", nowIso)
+                    if (cleanNotes.isNotBlank()) put("review_notes", cleanNotes)
+                    put("status_history", historyArr)
+                }
+                SupabaseRestClient.patchRows(
+                    table = "user_organization_memberships",
+                    filterQuery = "?id=eq.${URLEncoder.encode(membershipId, "UTF-8")}",
+                    patch = patch,
+                    jwt = session.supabaseJwt
+                ).getOrThrow()
+            }
+            (existing ?: OrganizationMembershipItem(id = membershipId)).copy(
+                userName = existing?.userName?.ifBlank { knownUser?.name.orEmpty() } ?: knownUser?.name.orEmpty(),
+                userPhone = existing?.userPhone?.ifBlank { knownUser?.phone.orEmpty() } ?: knownUser?.phone.orEmpty(),
+                status = normalizedStatus,
+                oneTimeCode = generatedCode,
+                codeGeneratedAt = if (codeGenerated) nowIso else "",
+                codeUsedAt = "",
+                reviewedByAdminId = adminActor,
+                reviewedAt = nowIso,
+                reviewNotes = cleanNotes.ifBlank { existing?.reviewNotes.orEmpty() },
+                statusHistory = nextHistory,
+                updatedAt = Timestamp.now()
+            )
         }
+        localOrgMemberships.upsertLocal(membershipId, { it.id }, updated)
+        recordLocalAudit(
+            session = session,
+            actionType = "MEMBERSHIP_STATUS_CHANGE",
+            targetType = "user_organization_memberships",
+            targetId = membershipId,
+            summary = "تغییر وضعیت عضویت ${updated.userPhone.ifBlank { updated.userId }} به ${OrganizationMembershipStatus.labelFa(normalizedStatus)}" +
+                if (updated.oneTimeCode.isNotBlank()) " (کد ۶ رقمی صادر شد)" else ""
+        )
+        updated
     }
 
     fun hasAcceptedChatRulesLocal(userId: String): Boolean = userId in localRuleAcceptedUserIds.value

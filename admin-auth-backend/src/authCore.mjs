@@ -16,6 +16,15 @@ export const ADMIN_PERMISSION_KEYS = [
   "VENUES", "CAMPAIGNS", "REQUESTS", "TIMERS", "CHAIRS", "USERS",
 ];
 export const ANGELS_STATUSES = ["NONE", "PENDING", "APPROVED", "REJECTED"];
+export const MEMBERSHIP_STATUSES = ["PENDING", "APPROVED", "REJECTED", "SUSPENDED"];
+export const REQUEST_STATUSES = [
+  "NEW", "REVIEWED", "REVIEWING", "NEEDS_INFO",
+  "APPROVED", "REJECTED", "SUSPENDED", "RESOLVED", "CLOSED",
+];
+
+export function generateSixDigitCode() {
+  return String(crypto.randomInt(100000, 1000000));
+}
 
 export function isSafeHttpUrl(raw) {
   const s = String(raw || "").trim();
@@ -905,6 +914,7 @@ export class BetmoAuthService {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
     const actorId = auth.audience === "user" ? auth.user.userId : auth.admin.username;
+    const nowIso = new Date(this.nowFn()).toISOString();
     const item = {
       id: `req_${crypto.randomBytes(6).toString("hex")}`,
       userId: actorId,
@@ -919,11 +929,30 @@ export class BetmoAuthService {
       ambassadorId: String(ambassadorId || "").trim().slice(0, 128),
       ambassadorName: String(ambassadorName || "").trim().slice(0, 120),
       status: "NEW",
-      createdAt: new Date(this.nowFn()).toISOString(),
+      assignedTo: "",
+      reviewNotes: "",
+      oneTimeCode: "",
+      codeGeneratedAt: "",
+      codeUsedAt: "",
+      reviewedByAdminId: "",
+      reviewedAt: "",
+      statusHistory: [
+        {
+          fromStatus: "",
+          toStatus: "NEW",
+          adminId: actorId,
+          adminRole: auth.audience === "user" ? (auth.user.role || "USER") : auth.admin.role,
+          timestamp: nowIso,
+          codeGenerated: false,
+          note: "ثبت اولیه درخواست",
+        },
+      ],
+      createdAt: nowIso,
+      updatedAt: nowIso,
     };
     if (requestType === "ANGELS" && auth.audience === "user") {
       auth.user.angelsStatus = "PENDING";
-      auth.user.updatedAt = new Date(this.nowFn()).toISOString();
+      auth.user.updatedAt = nowIso;
     }
     this.state.requests.push(item);
     this._persist();
@@ -1000,6 +1029,65 @@ export class BetmoAuthService {
     const auth = this.requireActiveAdmin(token, { requiredPermission: "REQUESTS" });
     if (!auth.ok) return auth;
     return { ok: true, status: 200, data: { requests: this.state.requests } };
+  }
+
+  updateUserRequestStatus({ token, requestId, status, reviewNotes = "", assignedTo = "" }) {
+    const auth = this.requireActiveAdmin(token, { requiredPermission: "REQUESTS" });
+    if (!auth.ok) return auth;
+    const normalizedStatus = String(status || "").trim().toUpperCase();
+    if (!REQUEST_STATUSES.includes(normalizedStatus)) {
+      return { ok: false, status: 400, code: "INVALID_STATUS", message: "وضعیت درخواست معتبر نیست." };
+    }
+    const target = this.state.requests.find((r) => r.id === requestId);
+    if (!target) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "درخواست مورد نظر یافت نشد." };
+    }
+    const prevStatus = target.status || "NEW";
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const cleanNotes = String(reviewNotes || "").trim().slice(0, 1500);
+    const cleanAssigned = String(assignedTo || "").trim().slice(0, 120);
+    const codeGenerated = normalizedStatus === "APPROVED";
+    if (codeGenerated) {
+      target.oneTimeCode = generateSixDigitCode();
+      target.codeGeneratedAt = nowIso;
+      target.codeUsedAt = "";
+    } else if (["REJECTED", "SUSPENDED", "NEW"].includes(normalizedStatus)) {
+      target.oneTimeCode = "";
+      target.codeGeneratedAt = "";
+      target.codeUsedAt = "";
+    }
+    target.status = normalizedStatus;
+    if (cleanNotes) target.reviewNotes = cleanNotes;
+    if (cleanAssigned) target.assignedTo = cleanAssigned;
+    target.reviewedByAdminId = auth.admin.username;
+    target.reviewedAt = nowIso;
+    target.updatedAt = nowIso;
+    target.statusHistory = Array.isArray(target.statusHistory) ? target.statusHistory : [];
+    target.statusHistory.push({
+      fromStatus: prevStatus,
+      toStatus: normalizedStatus,
+      adminId: auth.admin.username,
+      adminRole: auth.admin.role,
+      timestamp: nowIso,
+      codeGenerated,
+      note: cleanNotes,
+    });
+    this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "REQUEST_STATUS_CHANGE",
+      targetType: "user_requests",
+      targetId: requestId,
+      summary: `تغییر وضعیت درخواست ${target.phone || requestId} از ${prevStatus} به ${normalizedStatus}${codeGenerated ? " (کد یک‌بارمصرف ۶ رقمی صادر شد)" : ""}`,
+      metadata: {
+        fromStatus: prevStatus,
+        toStatus: normalizedStatus,
+        phone: target.phone || "",
+        codeGenerated,
+      },
+    });
+    this._persist();
+    return { ok: true, status: 200, data: target };
   }
 
   acceptChatRules({ token }) {
@@ -1460,12 +1548,29 @@ export class BetmoAuthService {
     return { ok: true, status: 200, data: target };
   }
 
+  _enrichMembership(item) {
+    const u = this.state.users[item.userId];
+    return {
+      ...item,
+      userName: item.userName || u?.fullName || "",
+      userPhone: item.userPhone || u?.phone || "",
+      oneTimeCode: item.oneTimeCode || "",
+      codeGeneratedAt: item.codeGeneratedAt || "",
+      codeUsedAt: item.codeUsedAt || "",
+      reviewedByAdminId: item.reviewedByAdminId || "",
+      reviewedAt: item.reviewedAt || "",
+      reviewNotes: item.reviewNotes || "",
+      statusHistory: Array.isArray(item.statusHistory) ? item.statusHistory : [],
+    };
+  }
+
   listUserMemberships({ token }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
-    const items = auth.audience === "admin"
+    const rawItems = auth.audience === "admin"
       ? this.state.orgMemberships
       : this.state.orgMemberships.filter((m) => m.userId === auth.user.userId);
+    const items = rawItems.map((m) => this._enrichMembership(m));
     return { ok: true, status: 200, data: { memberships: items } };
   }
 
@@ -1485,36 +1590,146 @@ export class BetmoAuthService {
       (m) => m.userId === auth.user.userId && m.organizationId === cleanOrg && m.trackKey === validTrack && m.subUnit === cleanSubUnit
     );
     if (existing) {
-      return { ok: true, status: 200, data: existing };
+      return { ok: true, status: 200, data: this._enrichMembership(existing) };
     }
+    const nowIso = new Date(this.nowFn()).toISOString();
     const item = {
       id: `mem_${crypto.randomBytes(6).toString("hex")}`,
       userId: auth.user.userId,
+      userName: auth.user.fullName || "",
+      userPhone: auth.user.phone || "",
       organizationId: cleanOrg,
       trackKey: validTrack,
       subUnit: cleanSubUnit,
       status: "PENDING",
-      createdAt: new Date(this.nowFn()).toISOString(),
+      oneTimeCode: "",
+      codeGeneratedAt: "",
+      codeUsedAt: "",
+      reviewedByAdminId: "",
+      reviewedAt: "",
+      reviewNotes: "",
+      statusHistory: [
+        {
+          fromStatus: "",
+          toStatus: "PENDING",
+          adminId: auth.user.userId,
+          adminRole: auth.user.role || "USER",
+          timestamp: nowIso,
+          codeGenerated: false,
+          note: "ثبت درخواست عضویت",
+        },
+      ],
+      createdAt: nowIso,
+      updatedAt: nowIso,
     };
     this.state.orgMemberships.push(item);
     this._persist();
-    return { ok: true, status: 201, data: item };
+    return { ok: true, status: 201, data: this._enrichMembership(item) };
   }
 
-  updateOrgMembershipStatus({ token, membershipId, status }) {
+  updateOrgMembershipStatus({ token, membershipId, status, reviewNotes = "" }) {
     const auth = this.requireActiveAdmin(token, { requiredPermission: "REQUESTS" });
     if (!auth.ok) return auth;
-    if (!["PENDING", "APPROVED", "REJECTED"].includes(status)) {
+    const normalizedStatus = String(status || "").trim().toUpperCase();
+    if (!MEMBERSHIP_STATUSES.includes(normalizedStatus)) {
       return { ok: false, status: 400, code: "INVALID_STATUS", message: "وضعیت عضویت معتبر نیست." };
     }
     const target = this.state.orgMemberships.find((m) => m.id === membershipId);
     if (!target) {
       return { ok: false, status: 404, code: "NOT_FOUND", message: "درخواست عضویت یافت نشد." };
     }
-    target.status = status;
-    target.updatedAt = new Date(this.nowFn()).toISOString();
+    const prevStatus = target.status || "PENDING";
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const cleanNotes = String(reviewNotes || "").trim().slice(0, 1500);
+    const codeGenerated = normalizedStatus === "APPROVED";
+    if (codeGenerated) {
+      target.oneTimeCode = generateSixDigitCode();
+      target.codeGeneratedAt = nowIso;
+      target.codeUsedAt = "";
+    } else {
+      target.oneTimeCode = "";
+      target.codeGeneratedAt = "";
+      target.codeUsedAt = "";
+    }
+    target.status = normalizedStatus;
+    if (cleanNotes) target.reviewNotes = cleanNotes;
+    target.reviewedByAdminId = auth.admin.username;
+    target.reviewedAt = nowIso;
+    target.updatedAt = nowIso;
+    target.statusHistory = Array.isArray(target.statusHistory) ? target.statusHistory : [];
+    target.statusHistory.push({
+      fromStatus: prevStatus,
+      toStatus: normalizedStatus,
+      adminId: auth.admin.username,
+      adminRole: auth.admin.role,
+      timestamp: nowIso,
+      codeGenerated,
+      note: cleanNotes,
+    });
+    const enriched = this._enrichMembership(target);
+    this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "MEMBERSHIP_STATUS_CHANGE",
+      targetType: "user_organization_memberships",
+      targetId: membershipId,
+      summary: `تغییر وضعیت عضویت ${enriched.userPhone || target.userId} از ${prevStatus} به ${normalizedStatus}${codeGenerated ? " (کد یک‌بارمصرف ۶ رقمی صادر شد)" : ""}`,
+      metadata: {
+        fromStatus: prevStatus,
+        toStatus: normalizedStatus,
+        userId: target.userId,
+        userPhone: enriched.userPhone,
+        codeGenerated,
+      },
+    });
     this._persist();
-    return { ok: true, status: 200, data: target };
+    return { ok: true, status: 200, data: enriched };
+  }
+
+  verifyMembershipOneTimeCode({ token, code, membershipId = "", requestId = "" }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const cleanCode = String(code || "").trim();
+    if (!/^\d{6}$/.test(cleanCode)) {
+      return { ok: false, status: 400, code: "INVALID_CODE_FORMAT", message: "کد یک‌بارمصرف باید ۶ رقم باشد." };
+    }
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const isAdmin = auth.audience === "admin";
+    if (membershipId) {
+      const target = this.state.orgMemberships.find((m) => m.id === membershipId);
+      if (!target) return { ok: false, status: 404, code: "NOT_FOUND", message: "درخواست عضویت یافت نشد." };
+      if (!isAdmin && target.userId !== auth.user.userId) {
+        return { ok: false, status: 403, code: "FORBIDDEN", message: "دسترسی غیرمجاز." };
+      }
+      if (target.status !== "APPROVED" || !target.oneTimeCode || target.oneTimeCode !== cleanCode) {
+        return { ok: false, status: 400, code: "INVALID_CODE", message: "کد واردشده معتبر یا فعال نیست." };
+      }
+      if (target.codeUsedAt) {
+        return { ok: false, status: 409, code: "CODE_ALREADY_USED", message: "این کد یک‌بارمصرف قبلاً استفاده شده است." };
+      }
+      target.codeUsedAt = nowIso;
+      target.updatedAt = nowIso;
+      this._persist();
+      return { ok: true, status: 200, data: this._enrichMembership(target) };
+    }
+    if (requestId) {
+      const target = this.state.requests.find((r) => r.id === requestId);
+      if (!target) return { ok: false, status: 404, code: "NOT_FOUND", message: "درخواست یافت نشد." };
+      if (!isAdmin && target.userId !== auth.user.userId) {
+        return { ok: false, status: 403, code: "FORBIDDEN", message: "دسترسی غیرمجاز." };
+      }
+      if (target.status !== "APPROVED" || !target.oneTimeCode || target.oneTimeCode !== cleanCode) {
+        return { ok: false, status: 400, code: "INVALID_CODE", message: "کد واردشده معتبر یا فعال نیست." };
+      }
+      if (target.codeUsedAt) {
+        return { ok: false, status: 409, code: "CODE_ALREADY_USED", message: "این کد یک‌بارمصرف قبلاً استفاده شده است." };
+      }
+      target.codeUsedAt = nowIso;
+      target.updatedAt = nowIso;
+      this._persist();
+      return { ok: true, status: 200, data: target };
+    }
+    return { ok: false, status: 400, code: "TARGET_REQUIRED", message: "شناسه عضویت یا درخواست الزامی است." };
   }
 
   getServerTime() {

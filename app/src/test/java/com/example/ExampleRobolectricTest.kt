@@ -62,6 +62,7 @@ import com.example.data.model.NotableMember
 import com.example.data.model.NotableMemberSector
 import com.example.data.model.OrganizationItem
 import com.example.data.model.OrganizationMembershipItem
+import com.example.data.model.OrganizationMembershipStatus
 import com.example.data.model.OunBaManConfig
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.ProductItem
@@ -76,8 +77,11 @@ import com.example.data.model.SupportTicket
 import com.example.data.model.SupportTicketMessage
 import com.example.data.model.UserPosition
 import com.example.data.model.UserRequest
+import com.example.data.model.UserRequestStatus
 import com.example.data.model.UserRole
 import com.example.data.model.Workshop
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
 import com.example.data.repository.BetmoRepository
 import com.example.data.supabase.SupabaseConfig
 import com.example.data.supabase.SupabaseMappers
@@ -5288,5 +5292,246 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithTag("barg_rizan_list").performScrollToNode(hasTestTag("barg_rizan_empty_notice"))
     composeRule.onNodeWithTag("barg_rizan_empty_notice").assertIsDisplayed()
     assertEquals(0, composeRule.onAllNodesWithTag("barg_like_sample").fetchSemanticsNodes().size)
+  }
+
+  @Test
+  fun performancesMusicHouses_renderHomeInstrumentIconsAndKeepNavigationIntact() {
+    var openedHouseId = ""
+    composeRule.setContent {
+      BetmoTheme(reduceMotion = true) {
+        PerformancesScreen(
+          venues = SeedData.defaultVenues,
+          contactSettings = SeedData.defaultContactSettings,
+          isEditor = false,
+          onOpenVenue = {},
+          onOpenContact = {},
+          onOpenAdmin = {},
+          houses = SeedData.defaultHouses,
+          onOpenHouse = { openedHouseId = it },
+          eventTimers = emptyList(),
+          events = emptyList(),
+          clubConfigs = SeedData.defaultClubSubscriptionConfigs,
+          onOpenEventDetails = {}
+        )
+      }
+    }
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithTag("venue_type_tab_HOUSE").performClick()
+    composeRule.waitForIdle()
+
+    SeedData.defaultHouses.forEach { house ->
+      composeRule.onNodeWithTag("performances_list")
+        .performScrollToNode(hasTestTag("perf_house_card_${house.id}"))
+      composeRule.onNodeWithTag("perf_house_card_${house.id}").assertIsDisplayed()
+      composeRule.onNodeWithTag("perf_house_icon_${house.id}", useUnmergedTree = true).assertIsDisplayed()
+      composeRule.onNodeWithText(house.name).assertIsDisplayed()
+    }
+
+    composeRule.onNodeWithTag("performances_list")
+      .performScrollToNode(hasTestTag("perf_house_card_house_flute"))
+    composeRule.onNodeWithTag("perf_house_card_house_flute").performClick()
+    assertEquals("house_flute", openedHouseId)
+  }
+
+  @Test
+  fun adminMembershipRequests_threeFixedPhoneButtons_approveSixDigitCode_suspend_rejectConfirmation_noDelete() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    if (FirebaseApp.getApps(context).isEmpty()) {
+      FirebaseApp.initializeApp(
+        context,
+        FirebaseOptions.Builder()
+          .setProjectId("test-btmo-project")
+          .setApplicationId("1:123456:android:abcdef")
+          .setApiKey("test-api-key")
+          .build()
+      )
+    }
+
+    val ownerSession = PortalAuthSession(
+      authenticated = true,
+      audience = AuthAudience.ADMIN,
+      userId = "owner_mok",
+      displayName = "مدیر کل MOK",
+      username = "owner_mok",
+      role = UserRole.OWNER,
+      permissions = listOf("ALL")
+    )
+    val userSession = PortalAuthSession(
+      authenticated = true,
+      audience = AuthAudience.USER,
+      userId = "u_mok_mem_1",
+      displayName = "مهسا کریمی",
+      phone = "09123456789",
+      role = UserRole.USER
+    )
+    val repo = BetmoRepository(context)
+    runBlocking {
+      repo.submitRequest(
+        session = userSession,
+        userName = "مهسا کریمی",
+        phone = "09123456789",
+        requestType = "MEMBERSHIP_REQUEST",
+        targetTitle = "درخواست عضویت در خانه پیانو",
+        description = "نوازنده پیانو کلاسیک",
+        organizationId = "org_artists"
+      ).getOrThrow()
+      repo.community.requestOrgMembership(
+        session = userSession,
+        organizationId = "org_artists",
+        trackKey = "MUSICIAN",
+        subUnit = "پیانو"
+      ).getOrThrow()
+    }
+
+    val vm = BetmoViewModel(repo, ownerSession)
+    composeRule.setContent {
+      BetmoTheme(reduceMotion = true) {
+        val liveRequests by vm.requests.collectAsStateWithLifecycle()
+        AdminDashboardScreen(
+          portalSession = ownerSession,
+          adminSession = AdminSecuritySession(backendConfigured = true, authenticated = true, username = "owner_mok"),
+          backendAdmins = emptyList(),
+          categories = SeedData.allInitialCategories,
+          pages = emptyList(),
+          mediaItems = emptyList(),
+          events = emptyList(),
+          workshops = emptyList(),
+          artists = emptyList(),
+          venues = emptyList(),
+          stores = emptyList(),
+          campaigns = emptyList(),
+          externalLinks = emptyList(),
+          requests = liveRequests,
+          contactSettings = ContactSettings(),
+          onSignOutAdmin = {},
+          viewModel = vm
+        )
+      }
+    }
+    composeRule.waitForIdle()
+
+    val submittedReq = runBlocking { vm.requests.first { it.isNotEmpty() }.first() }
+    val submittedMem = runBlocking { vm.orgMemberships.first { it.isNotEmpty() }.first() }
+
+    // Switch to REQUESTS tab
+    composeRule.onNodeWithText("درخواست‌ها (1)").performScrollTo().performClick()
+    composeRule.waitForIdle()
+
+    // Both org membership & general request expose 3 fixed buttons (Approve, Reject, Suspend)
+    composeRule.onNodeWithTag("admin_org_mem_${submittedMem.id}_APPROVED").assertIsDisplayed()
+    composeRule.onNodeWithTag("admin_org_mem_${submittedMem.id}_REJECTED").assertIsDisplayed()
+    composeRule.onNodeWithTag("admin_org_mem_${submittedMem.id}_SUSPENDED").assertIsDisplayed()
+
+    // No delete button exists on visible screen
+    assertEquals(0, composeRule.onAllNodesWithText("حذف", substring = false).fetchSemanticsNodes().size)
+
+    // Scroll LazyColumn to general request card and verify 3 fixed buttons
+    composeRule.onNodeWithTag("admin_dashboard_list")
+      .performScrollToNode(hasTestTag("admin_req_card_${submittedReq.id}"))
+    composeRule.onNodeWithTag("admin_req_${submittedReq.id}_APPROVED").assertIsDisplayed()
+    composeRule.onNodeWithTag("admin_req_${submittedReq.id}_REJECTED").assertIsDisplayed()
+    composeRule.onNodeWithTag("admin_req_${submittedReq.id}_SUSPENDED").assertIsDisplayed()
+
+    // 1. Click Blue Suspend button on general request -> status changes to معلق WITHOUT generating code
+    composeRule.onNodeWithTag("admin_req_${submittedReq.id}_SUSPENDED").performClick()
+    composeRule.waitUntil(5_000) {
+      vm.requests.value.firstOrNull { it.id == submittedReq.id }?.status == UserRequestStatus.SUSPENDED
+    }
+    composeRule.waitForIdle()
+    val afterSuspendReq = vm.requests.value.first { it.id == submittedReq.id }
+    assertEquals(UserRequestStatus.SUSPENDED, afterSuspendReq.status)
+    assertEquals("", afterSuspendReq.oneTimeCode)
+    assertEquals("owner_mok", afterSuspendReq.reviewedByAdminId)
+    composeRule.onNodeWithText("وضعیت فعلی: معلق", substring = false).assertIsDisplayed()
+    composeRule.onAllNodesWithTag("admin_req_${submittedReq.id}_code").assertCountEquals(0)
+
+    // 2. Suspended request can be Approved -> generates 6-digit code & updates UI immediately
+    composeRule.onNodeWithTag("admin_req_${submittedReq.id}_APPROVED").performClick()
+    composeRule.waitUntil(5_000) {
+      vm.requests.value.firstOrNull { it.id == submittedReq.id }?.status == UserRequestStatus.APPROVED
+    }
+    composeRule.waitForIdle()
+    val afterApproveReq = vm.requests.value.first { it.id == submittedReq.id }
+    assertEquals(UserRequestStatus.APPROVED, afterApproveReq.status)
+    assertTrue(afterApproveReq.oneTimeCode.matches(Regex("^\\d{6}$")))
+    assertEquals(2, afterApproveReq.statusHistory.size)
+    composeRule.onNodeWithTag("admin_dashboard_list")
+      .performScrollToNode(hasTestTag("admin_req_${submittedReq.id}_code"))
+    composeRule.onNodeWithTag("admin_req_${submittedReq.id}_code").assertIsDisplayed()
+    composeRule.onNodeWithText("کد ۶ رقمی یک‌بارمصرف: ${afterApproveReq.oneTimeCode}", substring = true).assertIsDisplayed()
+
+    // 3. Reject triggers final admin confirmation dialog; cancel keeps APPROVED
+    composeRule.onNodeWithTag("admin_dashboard_list")
+      .performScrollToNode(hasTestTag("admin_req_${submittedReq.id}_REJECTED"))
+    composeRule.onNodeWithTag("admin_req_${submittedReq.id}_REJECTED").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithText("تأیید نهایی رد درخواست").assertIsDisplayed()
+    composeRule.onNodeWithTag("admin_cancel_reject_btn").performClick()
+    composeRule.waitForIdle()
+    assertEquals(UserRequestStatus.APPROVED, vm.requests.value.first { it.id == submittedReq.id }.status)
+
+    // 4. Confirm reject transitions to REJECTED, clears code, retains item in list & records audit log
+    composeRule.onNodeWithTag("admin_req_${submittedReq.id}_REJECTED").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("admin_confirm_reject_btn").performClick()
+    composeRule.waitUntil(5_000) {
+      vm.requests.value.firstOrNull { it.id == submittedReq.id }?.status == UserRequestStatus.REJECTED
+    }
+    composeRule.waitForIdle()
+    val afterRejectReq = vm.requests.value.first { it.id == submittedReq.id }
+    assertEquals(UserRequestStatus.REJECTED, afterRejectReq.status)
+    assertEquals("", afterRejectReq.oneTimeCode)
+    assertEquals(3, afterRejectReq.statusHistory.size)
+    composeRule.onNodeWithTag("admin_req_card_${submittedReq.id}").assertIsDisplayed()
+    composeRule.onAllNodesWithTag("admin_req_${submittedReq.id}_code").assertCountEquals(0)
+
+    // 5. Org membership Approve -> generates 6-digit code & retains audit history
+    composeRule.onNodeWithTag("admin_dashboard_list")
+      .performScrollToNode(hasTestTag("admin_org_mem_${submittedMem.id}_APPROVED"))
+    composeRule.onNodeWithTag("admin_org_mem_${submittedMem.id}_APPROVED").performClick()
+    composeRule.waitUntil(5_000) {
+      vm.orgMemberships.value.firstOrNull { it.id == submittedMem.id }?.status == OrganizationMembershipStatus.APPROVED
+    }
+    composeRule.waitForIdle()
+    val afterApproveMem = vm.orgMemberships.value.first { it.id == submittedMem.id }
+    assertEquals(OrganizationMembershipStatus.APPROVED, afterApproveMem.status)
+    assertTrue(afterApproveMem.oneTimeCode.matches(Regex("^\\d{6}$")))
+    assertEquals("owner_mok", afterApproveMem.reviewedByAdminId)
+    composeRule.onNodeWithTag("admin_org_mem_${submittedMem.id}_code").assertIsDisplayed()
+
+    // 6. SupabaseMappers preserves one_time_code, reviewed_by, user_phone, and status_history
+    val historyJson = JSONArray().put(
+      JSONObject().apply {
+        put("fromStatus", "PENDING")
+        put("toStatus", "SUSPENDED")
+        put("adminId", "admin_1")
+        put("adminRole", "ADMIN")
+        put("timestamp", "2026-12-09T10:00:00Z")
+        put("codeGenerated", false)
+        put("note", "بررسی مدارک")
+      }
+    )
+    val mappedMem = SupabaseMappers.mapMemberships(
+      JSONArray().put(
+        JSONObject().apply {
+          put("id", "mem_101")
+          put("user_id", "u_101")
+          put("user_name", "بهرام مرادی")
+          put("user_phone", "09123334455")
+          put("organization_id", "org_artists")
+          put("track_key", "MUSICIAN")
+          put("sub_unit", "ویولن")
+          put("status", "APPROVED")
+          put("one_time_code", "482910")
+          put("reviewed_by", "owner")
+          put("status_history", historyJson)
+        }
+      )
+    ).first()
+    assertEquals("09123334455", mappedMem.userPhone)
+    assertEquals("482910", mappedMem.oneTimeCode)
+    assertEquals("owner", mappedMem.reviewedByAdminId)
+    assertEquals(1, mappedMem.statusHistory.size)
   }
 }

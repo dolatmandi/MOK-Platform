@@ -317,9 +317,13 @@ fun ProfileScreen(
                         orgMemberships.forEach { membership ->
                             val orgTitle = organizations.firstOrNull { it.id == membership.organizationId }?.name
                                 ?: membership.organizationId
+                            val statusFa = com.example.data.model.OrganizationMembershipStatus.labelFa(membership.status)
+                            val codeSuffix = if (membership.status.equals("APPROVED", ignoreCase = true) && membership.oneTimeCode.isNotBlank()) {
+                                " • کد تأیید: ${membership.oneTimeCode}"
+                            } else ""
                             ProfileInfoRow(
                                 label = orgTitle,
-                                value = if (membership.subUnit.isNotBlank()) "${membership.subUnit} (${membership.status})" else membership.status
+                                value = if (membership.subUnit.isNotBlank()) "${membership.subUnit} ($statusFa)$codeSuffix" else "$statusFa$codeSuffix"
                             )
                         }
                         if (selectedHouseName == null && joinedClubNames.isEmpty() && orgMemberships.isEmpty()) {
@@ -381,6 +385,14 @@ fun ProfileScreen(
                                                 text = UserRequestStatus.labelFa(req.status),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = DeepGold,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        if (req.status.equals("APPROVED", ignoreCase = true) && req.oneTimeCode.isNotBlank()) {
+                                            Text(
+                                                text = "کد ۶ رقمی یک‌بارمصرف: ${req.oneTimeCode}",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = TraditionalJade,
                                                 fontWeight = FontWeight.Bold
                                             )
                                         }

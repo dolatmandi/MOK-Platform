@@ -362,6 +362,33 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         );
       }
 
+      if (req.method === "PATCH" && url.pathname.startsWith("/api/admin/requests/")) {
+        const requestId = decodeURIComponent(url.pathname.replace("/api/admin/requests/", ""));
+        const body = await readJsonBody(req);
+        const result = await authService.updateUserRequestStatus({
+          token: extractBearer(req),
+          requestId,
+          status: body.status,
+          reviewNotes: body.reviewNotes,
+          assignedTo: body.assignedTo,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (
+        req.method === "DELETE" &&
+        (url.pathname.startsWith("/api/admin/requests") || url.pathname.startsWith("/api/portal/requests"))
+      ) {
+        return sendJson(res, 403, {
+          error: "REQUEST_DELETION_FORBIDDEN",
+          message: "هیچ درخواستی قابل حذف نیست.",
+        });
+      }
+
       if (req.method === "POST" && (url.pathname === "/api/portal/chairs/registrations" || url.pathname === "/api/portal/chairs/register")) {
         const body = await readJsonBody(req);
         const result = await authService.submitChairRegistration({
@@ -438,12 +465,38 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           token: extractBearer(req),
           membershipId,
           status: body.status,
+          reviewNotes: body.reviewNotes,
         });
         return sendJson(
           res,
           result.status,
           result.ok ? result.data : { error: result.code, message: result.message }
         );
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/portal/memberships/verify-code") {
+        const body = await readJsonBody(req);
+        const result = await authService.verifyMembershipOneTimeCode({
+          token: extractBearer(req),
+          code: body.code,
+          membershipId: body.membershipId,
+          requestId: body.requestId,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (
+        req.method === "DELETE" &&
+        (url.pathname.startsWith("/api/admin/memberships") || url.pathname.startsWith("/api/portal/memberships"))
+      ) {
+        return sendJson(res, 403, {
+          error: "REQUEST_DELETION_FORBIDDEN",
+          message: "هیچ درخواست عضویتی قابل حذف نیست.",
+        });
       }
 
       // --- CHAT RULES, ROOMS, MESSAGES, REPORTS, GROUP PRODUCTIONS ---

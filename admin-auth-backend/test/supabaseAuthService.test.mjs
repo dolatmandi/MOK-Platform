@@ -402,6 +402,93 @@ test("SupabaseBtmoAuthService persists users, isolated credentials, admin bootst
     });
     assert.equal(displayCfgSave.status, 200);
 
+    // Task A: Org membership & general request suspend -> approve (6-digit code) -> reject -> verify code + DELETE 403
+    const memSubmitResp = await fetch(`${apiBase}/api/portal/memberships`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${stuJson.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ organizationId: "org_civic", trackKey: "MUSICIAN", subUnit: "کمانچه" }),
+    });
+    assert.equal(memSubmitResp.status, 201);
+    const memSubmitJson = await memSubmitResp.json();
+    const memId = memSubmitJson.id;
+
+    const memSuspendResp = await fetch(`${apiBase}/api/admin/memberships/${memId}`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${rotated.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "SUSPENDED", reviewNotes: "نیاز به تکمیل مدارک" }),
+    });
+    assert.equal(memSuspendResp.status, 200);
+    const memSuspendJson = await memSuspendResp.json();
+    assert.equal(memSuspendJson.status, "SUSPENDED");
+    assert.equal(memSuspendJson.one_time_code, "");
+
+    const memApproveResp = await fetch(`${apiBase}/api/admin/memberships/${memId}`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${rotated.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "APPROVED", reviewNotes: "تأیید نهایی عضویت" }),
+    });
+    assert.equal(memApproveResp.status, 200);
+    const memApproveJson = await memApproveResp.json();
+    assert.equal(memApproveJson.status, "APPROVED");
+    assert.match(memApproveJson.one_time_code, /^\d{6}$/);
+    assert.equal(memApproveJson.reviewed_by, "admin");
+
+    const taskAMemListResp = await fetch(`${apiBase}/api/portal/memberships`, {
+      headers: { Authorization: `Bearer ${rotated.token}` },
+    });
+    assert.equal(taskAMemListResp.status, 200);
+    const taskAMemListJson = await taskAMemListResp.json();
+    const taskAMem = taskAMemListJson.memberships.find((m) => m.id === memId);
+    assert.ok(taskAMem);
+    assert.equal(taskAMem.one_time_code, memApproveJson.one_time_code);
+    assert.ok(taskAMem.user_phone);
+
+    const codeVerifyResp = await fetch(`${apiBase}/api/portal/memberships/verify-code`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${stuJson.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ membershipId: memId, code: memApproveJson.one_time_code }),
+    });
+    assert.equal(codeVerifyResp.status, 200);
+
+    const reqSubmitResp = await fetch(`${apiBase}/api/portal/requests`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${stuJson.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        userName: "دانش‌آموز تست",
+        phone: stuJson.phone,
+        requestType: "MEMBERSHIP_REQUEST",
+        targetTitle: "درخواست خانه موسیقی",
+        description: "عضویت در بخش نوازندگان",
+      }),
+    });
+    assert.equal(reqSubmitResp.status, 201);
+    const reqSubmitJson = await reqSubmitResp.json();
+
+    const reqApproveResp = await fetch(`${apiBase}/api/admin/requests/${reqSubmitJson.id}`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${rotated.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "APPROVED", reviewNotes: "تأیید و صدور کد" }),
+    });
+    assert.equal(reqApproveResp.status, 200);
+    const reqApproveJson = await reqApproveResp.json();
+    assert.match(reqApproveJson.one_time_code, /^\d{6}$/);
+
+    const reqRejectResp = await fetch(`${apiBase}/api/admin/requests/${reqSubmitJson.id}`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${rotated.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "REJECTED", reviewNotes: "رد با تأیید مدیر" }),
+    });
+    assert.equal(reqRejectResp.status, 200);
+    const reqRejectJson = await reqRejectResp.json();
+    assert.equal(reqRejectJson.status, "REJECTED");
+    assert.equal(reqRejectJson.one_time_code, "");
+
+    const delBlocked = await fetch(`${apiBase}/api/admin/requests/${reqSubmitJson.id}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${rotated.token}` },
+    });
+    assert.equal(delBlocked.status, 403);
+
     assert.ok(seenHeaders.every((h) => h.apikey === "sb_secret_test_only_never_in_apk" && h.auth === null));
   } finally {
     httpServer.close();

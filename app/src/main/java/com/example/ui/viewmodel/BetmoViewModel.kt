@@ -968,8 +968,27 @@ class BetmoViewModel(
         status: String,
         reviewNotes: String = "",
         assignedTo: String = ""
-    ) = runMutation("وضعیت درخواست به‌روزرسانی شد.") {
-        repository.updateRequestStatus(_portalSession.value, requestId, status, reviewNotes, assignedTo)
+    ) {
+        viewModelScope.launch {
+            repository.updateRequestStatusDetailed(_portalSession.value, requestId, status, reviewNotes, assignedTo).fold(
+                onSuccess = { updated ->
+                    val normalized = updated.status.trim().uppercase()
+                    val msg = when {
+                        normalized == com.example.data.model.UserRequestStatus.APPROVED && updated.oneTimeCode.isNotBlank() ->
+                            "درخواست تأیید شد • کد یک‌بارمصرف: ${updated.oneTimeCode}"
+                        normalized == com.example.data.model.UserRequestStatus.SUSPENDED ->
+                            "درخواست به حالت معلق درآمد (بدون تولید کد)."
+                        normalized == com.example.data.model.UserRequestStatus.REJECTED ->
+                            "درخواست رد شد و در سوابق ثبت گردید."
+                        else -> "وضعیت درخواست به‌روزرسانی شد."
+                    }
+                    _toastMessage.tryEmit(msg)
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "به‌روزرسانی وضعیت درخواست ناموفق بود.")
+                }
+            )
+        }
     }
 
     // --- BTMO ORGANIZATIONS, ELEVATOR FLOORS, POSITIONS, SOCIAL LINKS ---
@@ -994,10 +1013,32 @@ class BetmoViewModel(
         }
     }
 
-    fun updateOrgMembershipStatus(membershipId: String, status: String) =
-        runMutation("وضعیت عضویت تشکل به‌روزرسانی شد.") {
-            repository.community.updateOrgMembershipStatus(_portalSession.value, membershipId, status)
+    fun updateOrgMembershipStatus(
+        membershipId: String,
+        status: String,
+        reviewNotes: String = ""
+    ) {
+        viewModelScope.launch {
+            repository.community.updateOrgMembershipStatusDetailed(_portalSession.value, membershipId, status, reviewNotes).fold(
+                onSuccess = { updated ->
+                    val normalized = updated.status.trim().uppercase()
+                    val msg = when {
+                        normalized == com.example.data.model.OrganizationMembershipStatus.APPROVED && updated.oneTimeCode.isNotBlank() ->
+                            "درخواست عضویت تأیید شد • کد یک‌بارمصرف: ${updated.oneTimeCode}"
+                        normalized == com.example.data.model.OrganizationMembershipStatus.SUSPENDED ->
+                            "درخواست عضویت معلق شد (بدون تولید کد)."
+                        normalized == com.example.data.model.OrganizationMembershipStatus.REJECTED ->
+                            "درخواست عضویت رد شد و در سوابق ثبت گردید."
+                        else -> "وضعیت عضویت تشکل به‌روزرسانی شد."
+                    }
+                    _toastMessage.tryEmit(msg)
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "به‌روزرسانی وضعیت عضویت ناموفق بود.")
+                }
+            )
         }
+    }
 
     fun saveFloor(floor: ElevatorFloor) =
         runMutation("طبقه آسانسور ذخیره شد.") { repository.community.saveFloor(_portalSession.value, floor) }

@@ -301,16 +301,54 @@ data class OrganizationItem(
 
 @Keep
 @IgnoreExtraProperties
+data class RequestStatusHistoryEntry(
+    val fromStatus: String = "",
+    val toStatus: String = "",
+    val adminId: String = "",
+    val adminRole: String = "",
+    val timestamp: String = "",
+    val codeGenerated: Boolean = false,
+    val note: String = ""
+)
+
+@Keep
+@IgnoreExtraProperties
 data class OrganizationMembershipItem(
     @DocumentId val id: String = "",
     val userId: String = "",
+    val userName: String = "",
+    val userPhone: String = "",
     val organizationId: String = "",
     val trackKey: String = "PUBLIC",
     val subUnit: String = "",
     val status: String = "PENDING",
+    val oneTimeCode: String = "",
+    val codeGeneratedAt: String = "",
+    val codeUsedAt: String = "",
+    val reviewedByAdminId: String = "",
+    val reviewedAt: String = "",
+    val reviewNotes: String = "",
+    val statusHistory: List<RequestStatusHistoryEntry> = emptyList(),
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
+
+object OrganizationMembershipStatus {
+    const val PENDING = "PENDING"
+    const val APPROVED = "APPROVED"
+    const val REJECTED = "REJECTED"
+    const val SUSPENDED = "SUSPENDED"
+
+    val allowedStatuses: Set<String> = setOf(PENDING, APPROVED, REJECTED, SUSPENDED)
+
+    fun labelFa(raw: String): String = when (raw.trim().uppercase()) {
+        PENDING -> "در انتظار بررسی"
+        APPROVED -> "تأییدشده"
+        REJECTED -> "ردشده"
+        SUSPENDED -> "معلق"
+        else -> raw
+    }
+}
 
 @Keep
 @IgnoreExtraProperties
@@ -850,6 +888,12 @@ data class UserRequest(
     val status: String = "NEW",
     val assignedTo: String = "",
     val reviewNotes: String = "",
+    val oneTimeCode: String = "",
+    val codeGeneratedAt: String = "",
+    val codeUsedAt: String = "",
+    val reviewedByAdminId: String = "",
+    val reviewedAt: String = "",
+    val statusHistory: List<RequestStatusHistoryEntry> = emptyList(),
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -861,15 +905,16 @@ object UserRequestStatus {
     const val NEEDS_INFO = "NEEDS_INFO"
     const val APPROVED = "APPROVED"
     const val REJECTED = "REJECTED"
+    const val SUSPENDED = "SUSPENDED"
     const val RESOLVED = "RESOLVED"
     const val CLOSED = "CLOSED"
 
     val allowedStatuses: Set<String> = setOf(
-        NEW, REVIEWED, REVIEWING, NEEDS_INFO, APPROVED, REJECTED, RESOLVED, CLOSED
+        NEW, REVIEWED, REVIEWING, NEEDS_INFO, APPROVED, REJECTED, SUSPENDED, RESOLVED, CLOSED
     )
 
     val adminActionStatuses: List<String> = listOf(
-        NEW, REVIEWING, NEEDS_INFO, APPROVED, REJECTED, CLOSED
+        NEW, REVIEWING, NEEDS_INFO, APPROVED, SUSPENDED, REJECTED, CLOSED
     )
 
     val filterStatuses: List<Pair<String, String>> = listOf(
@@ -878,6 +923,7 @@ object UserRequestStatus {
         REVIEWING to "در حال بررسی",
         NEEDS_INFO to "نیاز به تکمیل",
         APPROVED to "تأییدشده",
+        SUSPENDED to "معلق",
         REJECTED to "ردشده",
         CLOSED to "مختومه"
     )
@@ -889,6 +935,7 @@ object UserRequestStatus {
         NEEDS_INFO -> "نیاز به تکمیل"
         APPROVED -> "تأییدشده"
         REJECTED -> "ردشده"
+        SUSPENDED -> "معلق"
         RESOLVED -> "تکمیل‌شده"
         CLOSED -> "مختومه"
         else -> raw

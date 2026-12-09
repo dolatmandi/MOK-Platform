@@ -86,6 +86,7 @@ import com.example.ui.components.MusicalRhythmDivider
 import com.example.ui.components.RequestSubmissionDialog
 import com.example.ui.components.SlimEventCountdownBar
 import com.example.ui.components.StaggeredLuxuryReveal
+import com.example.ui.components.instrumentDrawableForKey
 import com.example.ui.components.venueAccentForType
 import com.example.ui.theme.CinzelFontFamily
 import com.example.ui.theme.ClassicalNavy
@@ -991,14 +992,21 @@ fun PerformancesScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
-                                        Box(
+                                        val houseIconRes = instrumentDrawableForKey("${house.id} ${house.instrumentName} ${house.name}")
+                                        Surface(
                                             modifier = Modifier
-                                                .size(56.dp)
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .background(stageAccent),
-                                            contentAlignment = Alignment.Center
+                                                .size(60.dp)
+                                                .testTag("perf_house_icon_${house.id}"),
+                                            shape = RoundedCornerShape(14.dp),
+                                            border = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.72f)),
+                                            color = LuxuryBlack
                                         ) {
-                                            Icon(Icons.Default.Home, contentDescription = house.name, tint = GoldLight)
+                                            Image(
+                                                painter = painterResource(id = houseIconRes),
+                                                contentDescription = house.name,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
                                         }
                                         Column(
                                             modifier = Modifier.weight(1f),

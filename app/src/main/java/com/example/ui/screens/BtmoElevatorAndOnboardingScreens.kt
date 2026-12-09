@@ -851,13 +851,17 @@ fun OrganizationDetailScreen(
                 )
                 if (orgMemberships.isNotEmpty()) {
                     orgMemberships.forEach { m ->
+                        val statusFa = com.example.data.model.OrganizationMembershipStatus.labelFa(m.status)
+                        val codePart = if (m.status.equals("APPROVED", ignoreCase = true) && m.oneTimeCode.isNotBlank()) {
+                            " • کد تأیید: ${m.oneTimeCode}"
+                        } else ""
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             color = TraditionalJade.copy(alpha = 0.35f),
                             border = BorderStroke(1.dp, GoldLight)
                         ) {
                             Text(
-                                text = "عضویت شما: ${m.trackKey}${if (m.subUnit.isNotBlank()) " (${m.subUnit})" else ""} • ${m.status}",
+                                text = "عضویت شما: ${m.trackKey}${if (m.subUnit.isNotBlank()) " (${m.subUnit})" else ""} • $statusFa$codePart",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = GoldLight,
                                 fontWeight = FontWeight.Bold,

@@ -44,6 +44,7 @@ import com.example.data.model.OunBaManConfig
 import com.example.data.model.PositionConfig
 import com.example.data.model.ProductItem
 import com.example.data.model.RegistrationFormConfig
+import com.example.data.model.RequestStatusHistoryEntry
 import com.example.data.model.RegistrationFormField
 import com.example.data.model.SocialLinkItem
 import com.example.data.model.Store
@@ -486,24 +487,57 @@ object SupabaseMappers {
         )
     }
 
+    fun mapStatusHistory(o: JSONObject): List<RequestStatusHistoryEntry> {
+        val raw = o.opt("status_history") ?: o.opt("statusHistory")
+        val arr = when (raw) {
+            is JSONArray -> raw
+            is String -> if (raw.trim().startsWith("[")) runCatching { JSONArray(raw) }.getOrNull() else null
+            else -> null
+        } ?: return emptyList()
+        return buildList {
+            for (i in 0 until arr.length()) {
+                val entry = arr.optJSONObject(i) ?: continue
+                add(
+                    RequestStatusHistoryEntry(
+                        fromStatus = entry.str("fromStatus", "from_status"),
+                        toStatus = entry.str("toStatus", "to_status"),
+                        adminId = entry.str("adminId", "admin_id"),
+                        adminRole = entry.str("adminRole", "admin_role"),
+                        timestamp = entry.str("timestamp", "created_at"),
+                        codeGenerated = entry.bool("codeGenerated", "code_generated", default = false),
+                        note = entry.str("note")
+                    )
+                )
+            }
+        }
+    }
+
+    fun mapUserRequest(o: JSONObject): UserRequest = UserRequest(
+        id = o.str("id"),
+        userId = o.str("user_id", "userId"),
+        userName = o.str("user_name", "userName"),
+        phone = o.str("phone"),
+        requestType = o.str("request_type", "requestType", default = "CONTACT"),
+        targetTitle = o.str("target_title", "targetTitle"),
+        description = o.str("description"),
+        organizationId = o.str("organization_id", "organizationId"),
+        participantRole = o.str("participant_role", "participantRole"),
+        instrument = o.str("instrument"),
+        ambassadorId = o.str("ambassador_id", "ambassadorId"),
+        ambassadorName = o.str("ambassador_name", "ambassadorName"),
+        status = o.str("status", default = "NEW"),
+        assignedTo = o.str("assigned_to", "assignedTo"),
+        reviewNotes = o.str("review_notes", "reviewNotes"),
+        oneTimeCode = o.str("one_time_code", "oneTimeCode"),
+        codeGeneratedAt = o.str("code_generated_at", "codeGeneratedAt"),
+        codeUsedAt = o.str("code_used_at", "codeUsedAt"),
+        reviewedByAdminId = o.str("reviewed_by", "reviewedByAdminId", "reviewed_by_admin_id"),
+        reviewedAt = o.str("reviewed_at", "reviewedAt"),
+        statusHistory = mapStatusHistory(o)
+    )
+
     fun mapUserRequests(arr: JSONArray): List<UserRequest> = mapArray(arr) { o ->
-        UserRequest(
-            id = o.str("id"),
-            userId = o.str("user_id", "userId"),
-            userName = o.str("user_name", "userName"),
-            phone = o.str("phone"),
-            requestType = o.str("request_type", "requestType", default = "CONTACT"),
-            targetTitle = o.str("target_title", "targetTitle"),
-            description = o.str("description"),
-            organizationId = o.str("organization_id", "organizationId"),
-            participantRole = o.str("participant_role", "participantRole"),
-            instrument = o.str("instrument"),
-            ambassadorId = o.str("ambassador_id", "ambassadorId"),
-            ambassadorName = o.str("ambassador_name", "ambassadorName"),
-            status = o.str("status", default = "NEW"),
-            assignedTo = o.str("assigned_to", "assignedTo"),
-            reviewNotes = o.str("review_notes", "reviewNotes")
-        )
+        mapUserRequest(o)
     }
 
     fun mapChatRooms(arr: JSONArray): List<ChatRoom> = mapArray(arr) { o ->
@@ -658,15 +692,26 @@ object SupabaseMappers {
         )
     }
 
+    fun mapMembership(o: JSONObject): OrganizationMembershipItem = OrganizationMembershipItem(
+        id = o.str("id"),
+        userId = o.str("user_id", "userId"),
+        userName = o.str("user_name", "userName"),
+        userPhone = o.str("user_phone", "userPhone", "phone"),
+        organizationId = o.str("organization_id", "organizationId"),
+        trackKey = o.str("track_key", "trackKey", default = "PUBLIC"),
+        subUnit = o.str("sub_unit", "subUnit"),
+        status = o.str("status", default = "PENDING"),
+        oneTimeCode = o.str("one_time_code", "oneTimeCode"),
+        codeGeneratedAt = o.str("code_generated_at", "codeGeneratedAt"),
+        codeUsedAt = o.str("code_used_at", "codeUsedAt"),
+        reviewedByAdminId = o.str("reviewed_by", "reviewedByAdminId", "reviewed_by_admin_id"),
+        reviewedAt = o.str("reviewed_at", "reviewedAt"),
+        reviewNotes = o.str("review_notes", "reviewNotes"),
+        statusHistory = mapStatusHistory(o)
+    )
+
     fun mapMemberships(arr: JSONArray): List<OrganizationMembershipItem> = mapArray(arr) { o ->
-        OrganizationMembershipItem(
-            id = o.str("id"),
-            userId = o.str("user_id", "userId"),
-            organizationId = o.str("organization_id", "organizationId"),
-            trackKey = o.str("track_key", "trackKey", default = "PUBLIC"),
-            subUnit = o.str("sub_unit", "subUnit"),
-            status = o.str("status", default = "PENDING")
-        )
+        mapMembership(o)
     }
 
     fun mapNewsPosts(arr: JSONArray): List<NewsPost> = mapArray(arr) { o ->

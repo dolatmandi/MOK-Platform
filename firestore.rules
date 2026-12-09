@@ -353,7 +353,13 @@ service cloud.firestore {
              (!('instrument' in data) || validStr(data.instrument, 0, 120)) &&
              (!('ambassadorId' in data) || validStr(data.ambassadorId, 0, 128)) &&
              (!('ambassadorName' in data) || validStr(data.ambassadorName, 0, 120)) &&
-             (data.status in ['NEW', 'REVIEWED', 'REVIEWING', 'NEEDS_INFO', 'APPROVED', 'REJECTED', 'RESOLVED', 'CLOSED']) &&
+             (!('assignedTo' in data) || validStr(data.assignedTo, 0, 120)) &&
+             (!('reviewNotes' in data) || validStr(data.reviewNotes, 0, 2000)) &&
+             (!('oneTimeCode' in data) || validStr(data.oneTimeCode, 0, 16)) &&
+             (!('reviewedByAdminId' in data) || validStr(data.reviewedByAdminId, 0, 128)) &&
+             (!('reviewedAt' in data) || validStr(data.reviewedAt, 0, 80)) &&
+             (!('statusHistory' in data) || data.statusHistory is list) &&
+             (data.status in ['NEW', 'REVIEWED', 'REVIEWING', 'NEEDS_INFO', 'APPROVED', 'REJECTED', 'SUSPENDED', 'RESOLVED', 'CLOSED']) &&
              validTimestamps(data);
     }
 
@@ -739,8 +745,12 @@ service cloud.firestore {
                        isValidRequest(incoming()) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
-      allow delete: if isOwner() && isValidId(requestId);
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'status', 'reviewNotes', 'assignedTo',
+                         'oneTimeCode', 'codeGeneratedAt', 'codeUsedAt',
+                         'reviewedByAdminId', 'reviewedAt', 'statusHistory', 'updatedAt'
+                       ]);
+      allow delete: if false;
     }
 
     match /chat_rooms/{roomId} {

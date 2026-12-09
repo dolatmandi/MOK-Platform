@@ -251,14 +251,16 @@ fun MusicalRhythmDivider(
 
 @DrawableRes
 fun instrumentDrawableForKey(key: String): Int = when {
-    key.contains("violin", ignoreCase = true) -> R.drawable.img_inst_violin
-    key.contains("piano", ignoreCase = true) -> R.drawable.img_inst_piano
-    key.contains("guitar", ignoreCase = true) -> R.drawable.img_inst_guitar
-    key.contains("flute", ignoreCase = true) -> R.drawable.img_inst_flute
-    key.contains("vocal", ignoreCase = true) || key.contains("singer", ignoreCase = true) -> R.drawable.img_inst_vocals
-    key.contains("santoor", ignoreCase = true) -> R.drawable.img_inst_santoor
-    key.contains("tar", ignoreCase = true) -> R.drawable.img_inst_tar_setar
-    key.contains("daf", ignoreCase = true) || key.contains("percussion", ignoreCase = true) -> R.drawable.img_inst_daf
+    key.contains("violin", ignoreCase = true) || key.contains("ویولن") -> R.drawable.img_inst_violin
+    key.contains("piano", ignoreCase = true) || key.contains("پیانو") -> R.drawable.img_inst_piano
+    key.contains("guitar", ignoreCase = true) || key.contains("گیتار") -> R.drawable.img_inst_guitar
+    key.contains("flute", ignoreCase = true) || key.contains("flutist", ignoreCase = true) || key.contains("فلوت") -> R.drawable.img_inst_flute
+    key.contains("vocal", ignoreCase = true) || key.contains("singer", ignoreCase = true) ||
+        key.contains("آواز") || key.contains("خوانند") -> R.drawable.img_inst_vocals
+    key.contains("santoor", ignoreCase = true) || key.contains("سنتور") -> R.drawable.img_inst_santoor
+    key.contains("tar", ignoreCase = true) || key.contains("تار") -> R.drawable.img_inst_tar_setar
+    key.contains("daf", ignoreCase = true) || key.contains("percussion", ignoreCase = true) ||
+        key.contains("دف") || key.contains("کوبه") -> R.drawable.img_inst_daf
     else -> R.drawable.img_hero_music_world
 }
 

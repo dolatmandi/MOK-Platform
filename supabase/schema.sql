@@ -300,11 +300,32 @@ CREATE TABLE IF NOT EXISTS public.user_organization_memberships (
   organization_id text NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
   track_key text NOT NULL DEFAULT 'PUBLIC' CHECK (track_key IN ('PUBLIC', 'SPECIALIZED', 'ATLAS', 'ANGELS')),
   sub_unit text NOT NULL DEFAULT '',
-  status text NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED')),
+  status text NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED')),
+  one_time_code text NOT NULL DEFAULT '',
+  code_generated_at timestamptz,
+  code_used_at timestamptz,
+  reviewed_by text NOT NULL DEFAULT '',
+  reviewed_at timestamptz,
+  review_notes text NOT NULL DEFAULT '',
+  status_history jsonb NOT NULL DEFAULT '[]'::jsonb,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (user_id, organization_id, track_key, sub_unit)
 );
+
+ALTER TABLE public.user_organization_memberships
+  ADD COLUMN IF NOT EXISTS one_time_code text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS code_generated_at timestamptz,
+  ADD COLUMN IF NOT EXISTS code_used_at timestamptz,
+  ADD COLUMN IF NOT EXISTS reviewed_by text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS reviewed_at timestamptz,
+  ADD COLUMN IF NOT EXISTS review_notes text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS status_history jsonb NOT NULL DEFAULT '[]'::jsonb;
+
+ALTER TABLE public.user_organization_memberships
+  DROP CONSTRAINT IF EXISTS user_organization_memberships_status_check;
+ALTER TABLE public.user_organization_memberships
+  ADD CONSTRAINT user_organization_memberships_status_check CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED'));
 
 -- Anti-escalation trigger: regular users cannot self-approve organization memberships
 CREATE OR REPLACE FUNCTION public.btmo_prevent_membership_self_approval()
@@ -587,23 +608,35 @@ CREATE TABLE IF NOT EXISTS public.user_requests (
   instrument text NOT NULL DEFAULT '',
   ambassador_id text REFERENCES public.btmo_users(id) ON DELETE SET NULL,
   ambassador_name text NOT NULL DEFAULT '',
-  status text NOT NULL DEFAULT 'NEW' CHECK (status IN ('NEW', 'REVIEWED', 'REVIEWING', 'NEEDS_INFO', 'APPROVED', 'REJECTED', 'RESOLVED', 'CLOSED')),
+  status text NOT NULL DEFAULT 'NEW' CHECK (status IN ('NEW', 'REVIEWED', 'REVIEWING', 'NEEDS_INFO', 'APPROVED', 'REJECTED', 'SUSPENDED', 'RESOLVED', 'CLOSED')),
   assigned_to text NOT NULL DEFAULT '',
   review_notes text NOT NULL DEFAULT '',
+  one_time_code text NOT NULL DEFAULT '',
+  code_generated_at timestamptz,
+  code_used_at timestamptz,
+  reviewed_by text NOT NULL DEFAULT '',
+  reviewed_at timestamptz,
+  status_history jsonb NOT NULL DEFAULT '[]'::jsonb,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
 ALTER TABLE public.user_requests
   ADD COLUMN IF NOT EXISTS assigned_to text NOT NULL DEFAULT '',
-  ADD COLUMN IF NOT EXISTS review_notes text NOT NULL DEFAULT '';
+  ADD COLUMN IF NOT EXISTS review_notes text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS one_time_code text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS code_generated_at timestamptz,
+  ADD COLUMN IF NOT EXISTS code_used_at timestamptz,
+  ADD COLUMN IF NOT EXISTS reviewed_by text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS reviewed_at timestamptz,
+  ADD COLUMN IF NOT EXISTS status_history jsonb NOT NULL DEFAULT '[]'::jsonb;
 
 ALTER TABLE public.user_requests
   DROP CONSTRAINT IF EXISTS user_requests_status_check;
 ALTER TABLE public.user_requests
   ADD CONSTRAINT user_requests_status_check CHECK (status IN (
     'NEW', 'REVIEWED', 'REVIEWING', 'NEEDS_INFO',
-    'APPROVED', 'REJECTED', 'RESOLVED', 'CLOSED'
+    'APPROVED', 'REJECTED', 'SUSPENDED', 'RESOLVED', 'CLOSED'
   ));
 
 ALTER TABLE public.user_requests
@@ -816,9 +849,10 @@ CREATE POLICY org_memberships_update_editor ON public.user_organization_membersh
   WITH CHECK (public.btmo_is_editor());
 
 DROP POLICY IF EXISTS org_memberships_delete_own_or_editor ON public.user_organization_memberships;
-CREATE POLICY org_memberships_delete_own_or_editor ON public.user_organization_memberships
+DROP POLICY IF EXISTS org_memberships_no_delete ON public.user_organization_memberships;
+CREATE POLICY org_memberships_no_delete ON public.user_organization_memberships
   FOR DELETE TO authenticated
-  USING (user_id = public.btmo_actor_id() OR public.btmo_is_editor());
+  USING (false);
 
 DROP POLICY IF EXISTS user_requests_select_scoped ON public.user_requests;
 CREATE POLICY user_requests_select_scoped ON public.user_requests
@@ -842,6 +876,11 @@ CREATE POLICY user_requests_update_editor ON public.user_requests
   FOR UPDATE TO authenticated
   USING (public.btmo_is_editor())
   WITH CHECK (public.btmo_is_editor());
+
+DROP POLICY IF EXISTS user_requests_no_delete ON public.user_requests;
+CREATE POLICY user_requests_no_delete ON public.user_requests
+  FOR DELETE TO authenticated
+  USING (false);
 
 -- Room membership & moderated-report access helper (prevents arbitrary DM snooping)
 CREATE OR REPLACE FUNCTION public.btmo_can_access_room(p_room_id text)

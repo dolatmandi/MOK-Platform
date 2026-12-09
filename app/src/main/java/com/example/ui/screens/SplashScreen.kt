@@ -33,11 +33,12 @@ import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Healing
-import androidx.compose.material.icons.filled.HowToReg
+import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Stadium
 import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.ButtonDefaults
@@ -99,6 +100,15 @@ private data class SplashQuickTileSpec(
     val iconTint: Color = WarmWhite
 )
 
+private data class SplashMainEntrySpec(
+    val routeKey: String,
+    val testTagKey: String,
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val badgeColor: Color
+)
+
 @Composable
 fun SplashScreen(
     onEnterApp: () -> Unit = {},
@@ -121,7 +131,7 @@ fun SplashScreen(
     }
 
     // RTL ordering: Row 1 = گروه‌نوازی, فروشگاه‌ها, تشکل‌ها, پای‌کارها
-    //               Row 2 = برنامه‌ها, آموزش موسیقی, ARC MUSIC, CLINIC MUSIC
+    //               Row 2 = برنامه‌ها, CLINIC MUSIC, ARC MUSIC, انتقادات، پیشنهادات و پشتیبانی
     val quickRow1 = remember {
         listOf(
             SplashQuickTileSpec("BAND", "گروه‌نوازی", Icons.Default.LibraryMusic, MokNavySlate, GoldLight),
@@ -133,9 +143,17 @@ fun SplashScreen(
     val quickRow2 = remember {
         listOf(
             SplashQuickTileSpec("PROGRAMS", "برنامه‌ها", Icons.Default.Event, FestivalAmber, WarmWhite),
-            SplashQuickTileSpec("MUSIC_EDUCATION", "آموزش موسیقی", Icons.Default.School, ClassicalNavy, GoldLight),
+            SplashQuickTileSpec("CLINIC_MUSIC", "CLINIC MUSIC", Icons.Default.Healing, ContemporaryTeal, WarmWhite),
             SplashQuickTileSpec("ARC_MUSIC", "ARC MUSIC", Icons.Default.GraphicEq, GoldAccent, MokMidnight),
-            SplashQuickTileSpec("CLINIC_MUSIC", "CLINIC MUSIC", Icons.Default.Healing, ContemporaryTeal, WarmWhite)
+            SplashQuickTileSpec("FEEDBACK_SUPPORT", "انتقادات، پیشنهادات و پشتیبانی", Icons.Default.SupportAgent, ClassicalNavy, GoldLight)
+        )
+    }
+    val featuredEntries = remember {
+        listOf(
+            SplashMainEntrySpec("ABOUT_BTMO", "btmo", "BTMO", "آشنایی با بتمو", Icons.Default.Hub, ClassicalNavy),
+            SplashMainEntrySpec("PERFORMANCES_CLUBS", "club", "کلوب", "ارتباط هنرمندان", Icons.Default.Groups, ContemporaryTeal),
+            SplashMainEntrySpec("PERFORMANCES_HOUSES", "saraye", "سرای نوازنده‌ها", "خانه‌های تخصصی سازها", Icons.Default.MusicNote, TraditionalJade),
+            SplashMainEntrySpec("PERFORMANCES_HALLS", "hall", "تالار", "مکان‌های اجرای موسیقی", Icons.Default.Stadium, StageBurgundy)
         )
     }
 
@@ -348,33 +366,28 @@ fun SplashScreen(
                             .widthIn(max = 540.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        LuxuryGoldButton(
-                            onClick = onRegisterClick,
-                            darkStyle = false,
-                            height = 54.dp,
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .goldShimmerSweep(durationMillis = 3600)
-                                .testTag("splash_register_button")
+                                .testTag("splash_featured_entries_grid"),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.HowToReg,
-                                    contentDescription = null,
-                                    tint = LuxuryBlack
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "ثبت‌نام و عضویت",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = LuxuryBlack
-                                )
+                            featuredEntries.chunked(2).forEach { pair ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    pair.forEach { entry ->
+                                        SplashMainEntryCard(
+                                            entry = entry,
+                                            onClick = { onNavigateQuickTarget(entry.routeKey) },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
                             }
                         }
+
                         OutlinedButton(
                             onClick = onGuestEnterClick,
                             border = BorderStroke(1.5.dp, GoldLight),
@@ -458,7 +471,7 @@ private fun SplashQuickRow(
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = tile.label,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 13.sp),
                         color = WarmWhite,
                         fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center,
@@ -466,6 +479,67 @@ private fun SplashQuickRow(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SplashMainEntryCard(
+    entry: SplashMainEntrySpec,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = MokDeepNavy.copy(alpha = 0.92f),
+        border = BorderStroke(1.2.dp, MetallicGoldBrush),
+        shadowElevation = 5.dp,
+        modifier = modifier
+            .heightIn(min = 68.dp)
+            .testTag("splash_entry_${entry.testTagKey}")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(entry.badgeColor),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = entry.icon,
+                    contentDescription = entry.title,
+                    tint = GoldLight,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = entry.title,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = GoldLight,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = entry.subtitle,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    color = WarmWhite.copy(alpha = 0.88f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }

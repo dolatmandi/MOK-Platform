@@ -389,7 +389,7 @@ fun StudentSchoolSectorScreen(
                                     onClick = onOpenBargRizan,
                                     border = BorderStroke(1.dp, StageBurgundy),
                                     modifier = Modifier.weight(1f).height(48.dp)
-                                ) { Text("برگریزان", color = StageBurgundy, maxLines = 1) }
+                                ) { Text("برگ‌ریزان", color = StageBurgundy, maxLines = 1) }
                             }
                         }
                     }

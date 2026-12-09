@@ -371,7 +371,7 @@ fun AtlasPortalScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                text = "سایر اعضای شاخص و برگزیدگان تشکل‌ها (${additionalHonorMembers.size})",
+                                text = "سایر اعضای شاخص و منتخب تشکل‌ها (${additionalHonorMembers.size})",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = DarkBrown,
                                 fontWeight = FontWeight.Bold

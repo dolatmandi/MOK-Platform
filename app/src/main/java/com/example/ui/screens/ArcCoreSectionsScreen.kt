@@ -204,12 +204,12 @@ fun ArcCoreSectionDetailScreen(
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "بخش Branding رکن «کشف استعداد» در ARC MUSIC است و استعدادهای برگزیده را به برنامه ارک موسیقی، اطلس هنرمندان و ویترین آثار برگریزان متصل می‌کند.",
+                                        text = "بخش Branding رکن «کشف استعداد» در ARC MUSIC است و استعدادهای منتخب را به برنامه ارک موسیقی، اطلس هنرمندان و ویترین آثار برگ‌ریزان متصل می‌کند.",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = DarkBrown
                                     )
                                     Text(
-                                        text = "• ارزیابی اولیه و پذیرش در مراحل چهارگانه ارک موسیقی\n• مستندسازی آثار و پروفایل رسمی زیر چتر برند BTMO\n• معرفی چهره‌های شاخص در اطلس موسیقی و برگریزان",
+                                        text = "• ارزیابی اولیه و پذیرش در مراحل چهارگانه ارک موسیقی\n• مستندسازی آثار و پروفایل رسمی زیر چتر برند BTMO\n• معرفی چهره‌های شاخص در اطلس موسیقی و برگ‌ریزان",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = DeepGold,
                                         fontWeight = FontWeight.Medium

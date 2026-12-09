@@ -89,6 +89,7 @@ import com.example.data.model.MokAccessPolicy
 import com.example.data.model.OrganizationItem
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.SeedData
+import com.example.data.model.SpaceSubscriptionMember
 import com.example.ui.components.BetmoAccentBadge
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoSectionHeroCard
@@ -148,7 +149,9 @@ fun BtmoChatHubScreen(
     onUploadFile: (roomId: String, fileName: String, sizeBytes: Long, mimeType: String, openStream: () -> InputStream?) -> Unit = { _, _, _, _, _ -> },
     onCancelUpload: () -> Unit = {},
     onClearUpload: () -> Unit = {},
-    onMarkRoomRead: (roomId: String) -> Unit = {}
+    onMarkRoomRead: (roomId: String) -> Unit = {},
+    spaceMemberships: List<SpaceSubscriptionMember> = emptyList(),
+    onOpenSpaceDetail: (roomType: String, scopeKey: String) -> Unit = { _, _ -> }
 ) {
     if (!portalSession.authenticated) {
         Box(
@@ -404,12 +407,14 @@ fun BtmoChatHubScreen(
                     }
                 }
 
-                val activeRoomAccess = remember(portalSession, activeRoom) {
-                    activeRoom?.let { MokAccessPolicy.canAccessClubChat(portalSession, it.roomType) }
-                        ?: AccessCheckResult.Allowed
+                val activeRoomAccess = remember(portalSession, activeRoom, spaceMemberships) {
+                    activeRoom?.let {
+                        MokAccessPolicy.canAccessSpaceChatRoom(portalSession, it, spaceMemberships)
+                    } ?: AccessCheckResult.Allowed
                 }
 
                 if (activeRoomAccess is AccessCheckResult.Denied) {
+                    val lockedRoom = activeRoom
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -432,10 +437,13 @@ fun BtmoChatHubScreen(
                             ) {
                                 Icon(Icons.Default.Lock, contentDescription = null, tint = StageBurgundy, modifier = Modifier.size(36.dp))
                                 Text(
-                                    text = if (activeRoomAccess.isAtlasUser) {
-                                        "محدودیت دسترسی اطلس هنرمندان"
-                                    } else {
-                                        "اتاق گفتگوی کلوب‌ها ویژه انجلسها"
+                                    text = when {
+                                        lockedRoom?.roomType.equals("HOUSE", true) ->
+                                            "گفت‌وگوی اختصاصی اعضای خانه تخصصی"
+                                        activeRoomAccess.isAtlasUser ->
+                                            "محدودیت دسترسی اطلس هنرمندان"
+                                        else ->
+                                            "اتاق گفت‌وگوی اختصاصی اعضای کلوب"
                                     },
                                     style = MaterialTheme.typography.titleMedium,
                                     color = DarkBrown,
@@ -446,6 +454,17 @@ fun BtmoChatHubScreen(
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = DarkBrown
                                 )
+                                if (lockedRoom != null && (lockedRoom.roomType.equals("HOUSE", true) || lockedRoom.roomType.equals("CLUB", true))) {
+                                    LuxuryGoldButton(
+                                        onClick = { onOpenSpaceDetail(lockedRoom.roomType, lockedRoom.scopeKey) },
+                                        darkStyle = true,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("space_chat_go_subscribe_btn")
+                                    ) {
+                                        Text("مشاهده صفحه عضویت و اشتراک", fontWeight = FontWeight.Bold)
+                                    }
+                                }
                             }
                         }
                     }

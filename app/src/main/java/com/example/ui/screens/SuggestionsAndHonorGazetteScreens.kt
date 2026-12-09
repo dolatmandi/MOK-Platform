@@ -103,7 +103,8 @@ fun ProposalsPortalScreen(
     contactSettings: ContactSettings,
     onSubmitSuggestion: (title: String, category: String, description: String) -> Unit,
     onRequireAuth: () -> Unit,
-    onOpenContact: () -> Unit
+    onOpenContact: () -> Unit,
+    onOpenSupportTickets: (() -> Unit)? = null
 ) {
     var title by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf(SuggestionCategory.PLATFORM_UX.key) }
@@ -128,24 +129,38 @@ fun ProposalsPortalScreen(
     ) {
         item {
             BetmoSectionHeroCard(accentColor = ContemporaryTeal) {
-                BetmoAccentBadge(text = "مشارکت فعال اعضا", accentColor = GoldAccent)
+                BetmoAccentBadge(text = "پاسخگویی و مشارکت فعال اعضا", accentColor = GoldAccent)
                 Text(
-                    text = "پورتال پیشنهادات و هم‌فکری MOK",
+                    text = "انتقادات، پیشنهادات و پشتیبانی MOK",
                     style = MaterialTheme.typography.headlineSmall,
                     color = WarmWhite,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.testTag("proposals_portal_title")
                 )
                 Text(
-                    text = "صدای شما در شکل‌گیری آینده جامعه موسیقی کرمانشاه",
+                    text = "صدای شما در شکل‌گیری و ارتقای جامعه موسیقی کرمانشاه",
                     style = MaterialTheme.typography.titleSmall,
                     color = GoldLight,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "ایده‌ها، پیشنهادهای بهبود برنامه، طرح رویدادهای تازه و نیازهای هنری خود را مستقیماً برای کارگروه توسعه MOK ثبت کنید و وضعیت بررسی هر پیشنهاد را دنبال نمایید.",
+                    text = "انتقادات، پیشنهادهای بهبود برنامه، مشکلات فنی یا نیازهای هنری خود را ثبت کنید تا مستقیماً توسط پشتیبانی و کارگروه MOK پیگیری شود.",
                     style = MaterialTheme.typography.bodySmall,
                     color = WarmWhite.copy(alpha = 0.90f)
                 )
+                if (onOpenSupportTickets != null) {
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedButton(
+                        onClick = onOpenSupportTickets,
+                        border = BorderStroke(1.dp, GoldLight),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .testTag("proposals_open_tickets_btn")
+                    ) {
+                        Text("پیگیری تیکت‌های پشتیبانی", color = GoldLight, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
 
@@ -497,7 +512,7 @@ fun NotableMembersGazetteScreen(
                         textAlign = TextAlign.Center
                     )
                     Text(
-                        text = "ویژه‌نامه معرفی چهره‌های ممتاز، برگزیدگان و فعالان برجسته در بخش‌های Golden Angels، کلوب‌ها، تالارها و اطلس هنرمندان",
+                        text = "ویژه‌نامه معرفی چهره‌های ممتاز، هنرمندان منتخب و فعالان برجسته در بخش‌های Golden Angels، کلوب‌ها، تالارها و اطلس هنرمندان",
                         style = MaterialTheme.typography.bodySmall,
                         color = DeepGold,
                         textAlign = TextAlign.Center

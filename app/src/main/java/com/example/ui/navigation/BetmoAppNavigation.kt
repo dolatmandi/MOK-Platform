@@ -273,6 +273,7 @@ private object BetmoRoutes {
     const val MUSIC_SERVICES = "music_services"
     const val ARC_MUSIC = "arc_music"
     const val PERFORMANCES = "performances"
+    const val PERFORMANCES_PATTERN = "performances?tab={tab}"
     const val PROGRAMS = "programs"
     const val PROGRAMS_PATTERN = "programs?tab={tab}"
     const val BARG_RIZAN = "barg_rizan"
@@ -344,6 +345,8 @@ private object BetmoRoutes {
     fun product(productId: String) = "product/${Uri.encode(productId)}"
     fun house(houseId: String) = "house/${Uri.encode(houseId)}"
     fun event(eventId: String) = "event/${Uri.encode(eventId)}"
+    fun performances(tab: String = "HALL") =
+        if (tab.isBlank() || tab.equals("HALL", true)) PERFORMANCES else "performances?tab=${Uri.encode(tab)}"
     fun programs(tab: Int = 0) = if (tab <= 0) PROGRAMS else "programs?tab=$tab"
     fun workshop(workshopId: String) = "workshop/${Uri.encode(workshopId)}"
 }
@@ -644,7 +647,11 @@ private fun BetmoMainPortal(
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val rawCurrentRoute = backStackEntry?.destination?.route ?: BetmoRoutes.HOME
-    val currentRoute = if (rawCurrentRoute == BetmoRoutes.PROGRAMS_PATTERN) BetmoRoutes.PROGRAMS else rawCurrentRoute
+    val currentRoute = when (rawCurrentRoute) {
+        BetmoRoutes.PROGRAMS_PATTERN -> BetmoRoutes.PROGRAMS
+        BetmoRoutes.PERFORMANCES_PATTERN -> BetmoRoutes.PERFORMANCES
+        else -> rawCurrentRoute
+    }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     var highlightHomeTab by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(currentRoute) {
@@ -735,8 +742,10 @@ private fun BetmoMainPortal(
         when (rawKey.trim().uppercase()) {
             "LANDING" -> navController.navigate(BetmoRoutes.LANDING) { launchSingleTop = true }
             "HOME" -> navController.navigate(BetmoRoutes.HOME) { launchSingleTop = true }
-            "PERFORMANCES" -> navController.navigate(BetmoRoutes.PERFORMANCES) { launchSingleTop = true }
-            "SARAYE_NAVAZANDEGAN" -> navigateWithSpecializedCheck(BetmoRoutes.SARAYE_NAVAZANDEGAN)
+            "PERFORMANCES", "PERFORMANCES_HALLS" -> navController.navigate(BetmoRoutes.performances("HALL")) { launchSingleTop = true }
+            "PERFORMANCES_CLUBS" -> navController.navigate(BetmoRoutes.performances("CLUB")) { launchSingleTop = true }
+            "PERFORMANCES_HOUSES" -> navController.navigate(BetmoRoutes.performances("HOUSE")) { launchSingleTop = true }
+            "SARAYE_NAVAZANDEGAN" -> navController.navigate(BetmoRoutes.SARAYE_NAVAZANDEGAN) { launchSingleTop = true }
             "CLUBS" -> navController.navigate(BetmoRoutes.CLUBS) { launchSingleTop = true }
             "COMMUNITY" -> navController.navigate(BetmoRoutes.COMMUNITY) { launchSingleTop = true }
             "ORG_TRACKS" -> navController.navigate(BetmoRoutes.ORG_TRACKS) { launchSingleTop = true }
@@ -755,7 +764,7 @@ private fun BetmoMainPortal(
             "STORES" -> navController.navigate(BetmoRoutes.STORES) { launchSingleTop = true }
             "MUSIC_SERVICES" -> navController.navigate(BetmoRoutes.MUSIC_SERVICES) { launchSingleTop = true }
             "ARC_MUSIC" -> navController.navigate(BetmoRoutes.ARC_MUSIC) { launchSingleTop = true }
-            "CHAT_HUB" -> navigateWithSpecializedCheck(BetmoRoutes.chatHub())
+            "CHAT_HUB" -> navController.navigate(BetmoRoutes.chatHub()) { launchSingleTop = true }
             "AMBASSADOR_PORTAL" -> navController.navigate(BetmoRoutes.AMBASSADOR_PORTAL) { launchSingleTop = true }
             "ATLAS_PORTAL" -> navController.navigate(BetmoRoutes.ATLAS_PORTAL) { launchSingleTop = true }
             "COLORFUL_PORTALS" -> navController.navigate(BetmoRoutes.COLORFUL_PORTALS) { launchSingleTop = true }
@@ -766,7 +775,7 @@ private fun BetmoMainPortal(
             "NOTIFICATIONS" -> navController.navigate(BetmoRoutes.NOTIFICATIONS) { launchSingleTop = true }
             "NEWS" -> navController.navigate(BetmoRoutes.NEWS) { launchSingleTop = true }
             "BAND" -> navController.navigate(BetmoRoutes.BAND) { launchSingleTop = true }
-            "SUGGESTIONS" -> navController.navigate(BetmoRoutes.SUGGESTIONS) { launchSingleTop = true }
+            "SUGGESTIONS", "FEEDBACK_SUPPORT" -> navController.navigate(BetmoRoutes.SUGGESTIONS) { launchSingleTop = true }
             "NOTABLE_MEMBERS" -> navController.navigate(BetmoRoutes.NOTABLE_MEMBERS) { launchSingleTop = true }
             "CONTACT" -> navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
             "PROFILE" -> navController.navigate(BetmoRoutes.PROFILE) { launchSingleTop = true }
@@ -1006,24 +1015,6 @@ private fun BetmoMainPortal(
                     )
 
                     NavigationDrawerItem(
-                        label = { Text("آموزش موسیقی") },
-                        selected = currentRoute == BetmoRoutes.MUSIC_EDUCATION,
-                        onClick = {
-                            scope.launch { drawerState.close() }
-                            navController.navigate(BetmoRoutes.MUSIC_EDUCATION) { launchSingleTop = true }
-                        },
-                        icon = { Icon(Icons.Default.School, contentDescription = null) },
-                        colors = NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
-                            selectedIconColor = DarkBrown,
-                            selectedTextColor = DarkBrown
-                        ),
-                        modifier = Modifier
-                            .padding(horizontal = 12.dp, vertical = 2.dp)
-                            .testTag("drawer_item_music_education")
-                    )
-
-                    NavigationDrawerItem(
                         label = { Text("CLINIC MUSIC (کلینیک موزیک)") },
                         selected = currentRoute == BetmoRoutes.CLINIC_MUSIC,
                         onClick = {
@@ -1039,6 +1030,24 @@ private fun BetmoMainPortal(
                         modifier = Modifier
                             .padding(horizontal = 12.dp, vertical = 2.dp)
                             .testTag("drawer_item_clinic_music")
+                    )
+
+                    NavigationDrawerItem(
+                        label = { Text("انتقادات، پیشنهادات و پشتیبانی") },
+                        selected = currentRoute == BetmoRoutes.SUGGESTIONS,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            navController.navigate(BetmoRoutes.SUGGESTIONS) { launchSingleTop = true }
+                        },
+                        icon = { Icon(Icons.Default.Lightbulb, contentDescription = null) },
+                        colors = NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
+                            selectedIconColor = DarkBrown,
+                            selectedTextColor = DarkBrown
+                        ),
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                            .testTag("drawer_item_feedback_support")
                     )
 
                     NavigationDrawerItem(
@@ -1147,7 +1156,7 @@ private fun BetmoMainPortal(
                         selected = currentRoute == BetmoRoutes.SARAYE_NAVAZANDEGAN,
                         onClick = {
                             scope.launch { drawerState.close() }
-                            navigateWithSpecializedCheck(BetmoRoutes.SARAYE_NAVAZANDEGAN)
+                            navController.navigate(BetmoRoutes.SARAYE_NAVAZANDEGAN) { launchSingleTop = true }
                         },
                         icon = { Icon(Icons.Default.MusicNote, contentDescription = null) },
                         colors = NavigationDrawerItemDefaults.colors(
@@ -1201,7 +1210,7 @@ private fun BetmoMainPortal(
                         selected = currentRoute == BetmoRoutes.CHAT_HUB,
                         onClick = {
                             scope.launch { drawerState.close() }
-                            navigateWithSpecializedCheck(BetmoRoutes.chatHub())
+                            navController.navigate(BetmoRoutes.chatHub()) { launchSingleTop = true }
                         },
                         icon = { Icon(Icons.Default.Forum, contentDescription = null) },
                         colors = NavigationDrawerItemDefaults.colors(
@@ -1526,7 +1535,7 @@ private fun BetmoMainPortal(
                     Triple(BetmoRoutes.COMMUNITY, "تشکل‌ها", Icons.Default.Groups),
                     Triple(BetmoRoutes.PERFORMANCES, "اجراها", Icons.Default.Stadium),
                     Triple(BetmoRoutes.PROGRAMS, "برنامه‌ها", Icons.Default.Event),
-                    Triple(BetmoRoutes.BARG_RIZAN, "برگزیدگان", Icons.Default.EmojiEvents),
+                    Triple(BetmoRoutes.BARG_RIZAN, "برگ‌ریزان", Icons.Default.EmojiEvents),
                     Triple(BetmoRoutes.NEWS, "اخبار", Icons.Default.Newspaper),
                     Triple(BetmoRoutes.PROFILE, "پروفایل کاربری", Icons.Default.Person)
                 )
@@ -2010,16 +2019,16 @@ private fun BetmoMainPortal(
                                          navController.navigate(BetmoRoutes.POSITIONS) { launchSingleTop = true }
                                      },
                                      onOpenHouses = {
-                                         navigateWithSpecializedCheck(BetmoRoutes.SARAYE_NAVAZANDEGAN)
+                                         navController.navigate(BetmoRoutes.performances("HOUSE")) { launchSingleTop = true }
                                      },
                                      onOpenClubs = {
-                                         navController.navigate(BetmoRoutes.CLUBS) { launchSingleTop = true }
+                                         navController.navigate(BetmoRoutes.performances("CLUB")) { launchSingleTop = true }
                                      },
                                      onOpenAmbassadorPortal = {
                                          navController.navigate(BetmoRoutes.AMBASSADOR_PORTAL) { launchSingleTop = true }
                                      },
                                      onOpenChatHub = {
-                                         navigateWithSpecializedCheck(BetmoRoutes.chatHub())
+                                         navController.navigate(BetmoRoutes.chatHub()) { launchSingleTop = true }
                                      },
                                      onOpenContact = {
                                          navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
@@ -2033,6 +2042,18 @@ private fun BetmoMainPortal(
                                      },
                                      onOpenOunBaMan = {
                                          navController.navigate(BetmoRoutes.BAND) { launchSingleTop = true }
+                                     },
+                                     mediaItems = mediaItems,
+                                     isEditor = isEditor,
+                                     onOpenVideo = { mediaId ->
+                                         navController.navigate(BetmoRoutes.video(mediaId)) { launchSingleTop = true }
+                                     },
+                                     onOpenAdmin = openAdminPanelOrAuth,
+                                     onOpenGoldenAngelsPortal = {
+                                         navController.navigate(BetmoRoutes.GOLDEN_ANGELS_PORTAL) { launchSingleTop = true }
+                                     },
+                                     onOpenColorfulPortal = {
+                                         navController.navigate(BetmoRoutes.COLORFUL_PORTALS) { launchSingleTop = true }
                                      }
                                  )
                              }
@@ -2283,7 +2304,7 @@ private fun BetmoMainPortal(
                                         navController.navigate(BetmoRoutes.CLUBS) { launchSingleTop = true }
                                     },
                                     onOpenSaraye = {
-                                        navigateWithSpecializedCheck(BetmoRoutes.SARAYE_NAVAZANDEGAN)
+                                        navController.navigate(BetmoRoutes.SARAYE_NAVAZANDEGAN) { launchSingleTop = true }
                                     },
                                     onOpenPrograms = {
                                         navController.navigate(BetmoRoutes.PROGRAMS) { launchSingleTop = true }
@@ -2472,13 +2493,13 @@ private fun BetmoMainPortal(
                                         navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
                                     },
                                     onOpenHouses = {
-                                        navigateWithSpecializedCheck(BetmoRoutes.SARAYE_NAVAZANDEGAN)
+                                        navController.navigate(BetmoRoutes.SARAYE_NAVAZANDEGAN) { launchSingleTop = true }
                                     },
                                     onOpenClubs = {
                                         navigateWithSpecializedCheck(BetmoRoutes.CLUBS)
                                     },
                                     onOpenChatHub = {
-                                        navigateWithSpecializedCheck(BetmoRoutes.chatHub())
+                                        navController.navigate(BetmoRoutes.chatHub()) { launchSingleTop = true }
                                     },
                                     onOpenAngelsSkillCenter = {
                                         navController.navigate(BetmoRoutes.ANGELS_SKILL_CENTER) { launchSingleTop = true }
@@ -2526,7 +2547,7 @@ private fun BetmoMainPortal(
                                         val roomId = chatRooms.firstOrNull {
                                             it.scopeKey == house.id || it.roomType == "HOUSE"
                                         }?.id.orEmpty()
-                                        navigateWithSpecializedCheck(BetmoRoutes.chatHub(roomId))
+                                        navController.navigate(BetmoRoutes.chatHub(roomId)) { launchSingleTop = true }
                                     },
                                     onOpenPublicBargRizan = {
                                         navController.navigate(BetmoRoutes.BARG_RIZAN) { launchSingleTop = true }
@@ -2660,7 +2681,16 @@ private fun BetmoMainPortal(
                                     },
                                     onCancelUpload = { viewModel.cancelChatUpload() },
                                     onClearUpload = { viewModel.clearChatUploadState() },
-                                    onMarkRoomRead = { rId -> viewModel.markChatMessagesRead(rId) }
+                                    onMarkRoomRead = { rId -> viewModel.markChatMessagesRead(rId) },
+                                    spaceMemberships = spaceMemberships,
+                                    onOpenSpaceDetail = { rType, sKey ->
+                                        if (rType.equals("HOUSE", true)) {
+                                            navController.navigate(BetmoRoutes.house(sKey)) { launchSingleTop = true }
+                                        } else if (rType.equals("CLUB", true)) {
+                                            val cleanClubId = if (sKey.startsWith("venue_")) sKey else "venue_$sKey"
+                                            navController.navigate(BetmoRoutes.venue(cleanClubId)) { launchSingleTop = true }
+                                        }
+                                    }
                                 )
                             }
 
@@ -2807,7 +2837,7 @@ private fun BetmoMainPortal(
                                         navController.navigate(BetmoRoutes.POSITIONS) { launchSingleTop = true }
                                     },
                                     onOpenHouses = {
-                                        navigateWithSpecializedCheck(BetmoRoutes.SARAYE_NAVAZANDEGAN)
+                                        navController.navigate(BetmoRoutes.SARAYE_NAVAZANDEGAN) { launchSingleTop = true }
                                     },
                                     onOpenClubs = {
                                         navController.navigate(BetmoRoutes.CLUBS) { launchSingleTop = true }
@@ -2907,13 +2937,28 @@ private fun BetmoMainPortal(
                                         navController.navigate(BetmoRoutes.PAYKARHA) { launchSingleTop = true }
                                     },
                                     onOpenMusicEducation = {
-                                        navController.navigate(BetmoRoutes.MUSIC_EDUCATION) { launchSingleTop = true }
+                                        navController.navigate(BetmoRoutes.SUGGESTIONS) { launchSingleTop = true }
                                     },
                                     onOpenClinicMusic = {
                                         navController.navigate(BetmoRoutes.CLINIC_MUSIC) { launchSingleTop = true }
                                     },
                                     onOpenContact = {
                                         navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                    },
+                                    onOpenFeedbackSupport = {
+                                        navController.navigate(BetmoRoutes.SUGGESTIONS) { launchSingleTop = true }
+                                    },
+                                    onOpenAboutBtmo = {
+                                        navController.navigate(BetmoRoutes.ABOUT_BTMO) { launchSingleTop = true }
+                                    },
+                                    onOpenSaraye = {
+                                        navController.navigate(BetmoRoutes.performances("HOUSE")) { launchSingleTop = true }
+                                    },
+                                    onOpenPerformancesHalls = {
+                                        navController.navigate(BetmoRoutes.performances("HALL")) { launchSingleTop = true }
+                                    },
+                                    onOpenPerformancesClubs = {
+                                        navController.navigate(BetmoRoutes.performances("CLUB")) { launchSingleTop = true }
                                     }
                                 )
                             }
@@ -3118,7 +3163,7 @@ private fun BetmoMainPortal(
                                         navController.navigate(BetmoRoutes.CLUBS) { launchSingleTop = true }
                                     },
                                     onOpenSaraye = {
-                                        navigateWithSpecializedCheck(BetmoRoutes.SARAYE_NAVAZANDEGAN)
+                                        navController.navigate(BetmoRoutes.SARAYE_NAVAZANDEGAN) { launchSingleTop = true }
                                     },
                                     onOpenPerformances = {
                                         navController.navigate(BetmoRoutes.PERFORMANCES) { launchSingleTop = true }
@@ -3271,7 +3316,7 @@ private fun BetmoMainPortal(
                                         navController.navigate(BetmoRoutes.CLUBS) { launchSingleTop = true }
                                     },
                                     onOpenHouses = {
-                                        navigateWithSpecializedCheck(BetmoRoutes.SARAYE_NAVAZANDEGAN)
+                                        navController.navigate(BetmoRoutes.SARAYE_NAVAZANDEGAN) { launchSingleTop = true }
                                     },
                                     events = events,
                                     onOpenMusicEducation = {
@@ -3366,7 +3411,16 @@ private fun BetmoMainPortal(
                                 )
                             }
 
-                            composable(BetmoRoutes.PERFORMANCES) {
+                            composable(
+                                route = BetmoRoutes.PERFORMANCES_PATTERN,
+                                arguments = listOf(
+                                    navArgument("tab") {
+                                        type = NavType.StringType
+                                        defaultValue = "HALL"
+                                    }
+                                )
+                            ) { entry ->
+                                val initialTypeTab = Uri.decode(entry.arguments?.getString("tab") ?: "HALL")
                                 PerformancesScreen(
                                     venues = venues,
                                     contactSettings = contactSettings,
@@ -3375,7 +3429,7 @@ private fun BetmoMainPortal(
                                     onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
                                     onOpenAdmin = { navController.navigate(BetmoRoutes.ADMIN) },
                                     onOpenSarayeNavazandegan = {
-                                        navigateWithSpecializedCheck(BetmoRoutes.SARAYE_NAVAZANDEGAN)
+                                        navController.navigate(BetmoRoutes.SARAYE_NAVAZANDEGAN) { launchSingleTop = true }
                                     },
                                     onOpenGenreClubs = {
                                         navController.navigate(BetmoRoutes.CLUBS) { launchSingleTop = true }
@@ -3395,7 +3449,8 @@ private fun BetmoMainPortal(
                                     clubConfigs = clubSubscriptionConfigs,
                                     onOpenEventDetails = { eid ->
                                         navController.navigate(BetmoRoutes.event(eid)) { launchSingleTop = true }
-                                    }
+                                    },
+                                    initialTypeTab = initialTypeTab
                                 )
                             }
 
@@ -3471,6 +3526,25 @@ private fun BetmoMainPortal(
                                                 description = desc
                                             )
                                         }
+                                    },
+                                    clubChatPreviewMessages = run {
+                                        val normalizedScope = venueId.removePrefix("venue_")
+                                        val clubRoomId = chatRooms.firstOrNull {
+                                            it.scopeKey == normalizedScope || it.scopeKey == venueId || it.id == "room_$normalizedScope"
+                                        }?.id.orEmpty()
+                                        if (clubRoomId.isBlank()) emptyList()
+                                        else chatMessages.filter { it.roomId == clubRoomId }
+                                    },
+                                    clubMediaPreview = mediaItems.filter { m ->
+                                        m.approved && m.active && (
+                                            venue?.genreKey.isNullOrBlank() ||
+                                                m.genreTag.contains(venue?.name.orEmpty(), ignoreCase = true) ||
+                                                m.sourceSection.contains("کلوب", ignoreCase = true) ||
+                                                m.featured
+                                            )
+                                    },
+                                    onOpenVideo = { mediaId ->
+                                        navController.navigate(BetmoRoutes.video(mediaId)) { launchSingleTop = true }
                                     }
                                 )
                             }
@@ -3554,7 +3628,7 @@ private fun BetmoMainPortal(
                                         navController.navigate(BetmoRoutes.CLUBS) { launchSingleTop = true }
                                     },
                                     onOpenHouses = {
-                                        navigateWithSpecializedCheck(BetmoRoutes.SARAYE_NAVAZANDEGAN)
+                                        navController.navigate(BetmoRoutes.SARAYE_NAVAZANDEGAN) { launchSingleTop = true }
                                     },
                                     onOpenPerformances = {
                                         navController.navigate(BetmoRoutes.PERFORMANCES) { launchSingleTop = true }
@@ -3715,7 +3789,7 @@ private fun BetmoMainPortal(
                                             viewModel.submitBargRizanChallenger(
                                                 performerName = performer,
                                                 title = title,
-                                                intro = note.ifBlank { "اثر ارسالی کاربر برای رقابت ماهانه برگریزان" },
+                                                intro = note.ifBlank { "اثر ارسالی کاربر برای برگ‌ریزان" },
                                                 organizationTitle = orgTitle,
                                                 genreOrInstrument = genre,
                                                 videoUrl = videoUrl,
@@ -4099,6 +4173,9 @@ private fun BetmoMainPortal(
                                     },
                                     onOpenContact = {
                                         navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                    },
+                                    onOpenSupportTickets = {
+                                        navController.navigate(BetmoRoutes.SUPPORT_TICKETS) { launchSingleTop = true }
                                     }
                                 )
                             }
@@ -4437,6 +4514,7 @@ private fun resolveActualRoute(route: String, args: Bundle?): String = when (rou
     BetmoRoutes.EVENT_DETAIL -> BetmoRoutes.event(Uri.decode(args?.getString("eventId").orEmpty()))
     BetmoRoutes.WORKSHOP_DETAIL -> BetmoRoutes.workshop(Uri.decode(args?.getString("workshopId").orEmpty()))
     BetmoRoutes.BAND_DETAIL -> BetmoRoutes.bandDetail(Uri.decode(args?.getString("pathId").orEmpty()))
+    BetmoRoutes.PERFORMANCES_PATTERN -> BetmoRoutes.performances(Uri.decode(args?.getString("tab") ?: "HALL"))
     BetmoRoutes.PROGRAMS_PATTERN -> BetmoRoutes.programs(args?.getInt("tab") ?: 0)
     else -> route
 }
@@ -4474,9 +4552,9 @@ private fun resolveScreenTitle(
         BetmoRoutes.ARC_MUSIC -> "ARC MUSIC"
         BetmoRoutes.PERFORMANCES -> "اجراها و فضاها"
         BetmoRoutes.PROGRAMS -> "برنامه‌ها و کارگاه‌ها"
-        BetmoRoutes.BARG_RIZAN -> "برگریزان"
+        BetmoRoutes.BARG_RIZAN -> "برگ‌ریزان"
         BetmoRoutes.NEWS -> "اخبار MOK"
-        BetmoRoutes.SUGGESTIONS -> "پورتال پیشنهادات"
+        BetmoRoutes.SUGGESTIONS -> "انتقادات، پیشنهادات و پشتیبانی"
         BetmoRoutes.NOTABLE_MEMBERS -> "اعضای شاخص MOK"
         BetmoRoutes.BAND, BetmoRoutes.OUN_BA_MAN -> "گروه‌نوازی و پویش اون با من"
         BetmoRoutes.PROFILE -> "پروفایل کاربری"

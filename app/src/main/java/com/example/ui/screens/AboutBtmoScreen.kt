@@ -25,7 +25,11 @@ import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Stars
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -44,8 +48,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
+import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.model.ContactSettings
+import com.example.data.model.MediaItem
 import com.example.data.model.SeedData
 import com.example.ui.components.BetmoAccentBadge
 import com.example.ui.components.BetmoContactFooter
@@ -55,15 +61,19 @@ import com.example.ui.components.LuxuryGoldButton
 import com.example.ui.components.MetallicGoldBrush
 import com.example.ui.components.MusicalRhythmDivider
 import com.example.ui.theme.ClassicalNavy
+import com.example.ui.theme.ContemporaryTeal
 import com.example.ui.theme.CreamBg
 import com.example.ui.theme.DarkBrown
 import com.example.ui.theme.DeepGold
+import com.example.ui.theme.FestivalAmber
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.ParchmentCream
+import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.util.JalaliCalendar
 
 /**
  * Dedicated screen introducing BTMO/MOK's role, partner centers (Azad Uni, Student Music Assoc,
@@ -80,8 +90,21 @@ fun AboutBtmoScreen(
     onOpenChatHub: () -> Unit = {},
     onOpenContact: () -> Unit,
     onOpenBtmoSubPage: (String) -> Unit = {},
-    onOpenOunBaMan: () -> Unit = {}
+    onOpenOunBaMan: () -> Unit = {},
+    mediaItems: List<MediaItem> = emptyList(),
+    isEditor: Boolean = false,
+    onOpenVideo: (String) -> Unit = {},
+    onOpenAdmin: () -> Unit = {},
+    onOpenGoldenAngelsPortal: () -> Unit = {},
+    onOpenColorfulPortal: () -> Unit = {}
 ) {
+    val introVideos = mediaItems
+        .filter {
+            it.active && it.approved &&
+                (it.categoryId.equals("about_btmo_intro", ignoreCase = true) ||
+                    it.sourceSection.equals("BTMO_INTRO", ignoreCase = true))
+        }
+        .sortedBy { it.sortOrder }
     val journeySteps = listOf(
         "۱. ورود به فضای تشکل‌های جامعه موسیقی کرمانشاه بدون اجبار به ثبت‌نام اولیه",
         "۲. آشنایی با فعالیت‌ها، اجراها، محصولات، رویدادها و مجموعه‌های فعال استان",
@@ -190,6 +213,268 @@ fun AboutBtmoScreen(
                         Icon(Icons.Default.Groups, contentDescription = null, tint = GoldAccent)
                         Spacer(Modifier.width(8.dp))
                         Text("انتخاب تشکل مناسب (۴ بخش اصلی)", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        // BTMO Introduction Video Section (managed by Admin)
+        item {
+            BetmoLuxuryGlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("about_btmo_video_card"),
+                borderStroke = BorderStroke(1.3.dp, GoldAccent.copy(alpha = 0.65f))
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Default.VideoLibrary, contentDescription = null, tint = DeepGold)
+                        Text(
+                            text = "ویدئوی معرفی BTMO",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = DarkBrown,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Text(
+                        text = "آشنایی تصویری با مفهوم، اهداف، ساختار و فعالیت‌های BTMO در سامانه MOK",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DeepGold
+                    )
+                    if (introVideos.isEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = ParchmentCream,
+                            border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.45f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.PlayCircle,
+                                    contentDescription = null,
+                                    tint = DeepGold,
+                                    modifier = Modifier.size(36.dp)
+                                )
+                                Text(
+                                    text = "فضای اختصاصی نمایش ویدئوی معرفی BTMO آماده است؛ پس از ثبت ویدئو توسط مدیریت MOK، در اینجا پخش می‌شود.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = DarkBrown,
+                                    textAlign = TextAlign.Center
+                                )
+                                if (isEditor) {
+                                    OutlinedButton(
+                                        onClick = onOpenAdmin,
+                                        border = BorderStroke(1.dp, ClassicalNavy),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(44.dp)
+                                            .testTag("about_btmo_admin_video_btn")
+                                    ) {
+                                        Text("بارگذاری ویدئوی معرفی در پنل مدیریت", color = ClassicalNavy, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        introVideos.forEach { video ->
+                            Surface(
+                                onClick = { onOpenVideo(video.id) },
+                                shape = RoundedCornerShape(16.dp),
+                                color = LuxuryBlack,
+                                border = BorderStroke(1.2.dp, MetallicGoldBrush),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("about_btmo_video_${video.id}")
+                            ) {
+                                Column {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(176.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (video.thumbnailUrl.isNotBlank()) {
+                                            AsyncImage(
+                                                model = video.thumbnailUrl,
+                                                contentDescription = video.title,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        } else {
+                                            Image(
+                                                painter = painterResource(id = R.drawable.img_btmo_lobby),
+                                                contentDescription = video.title,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        }
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = LuxuryBlack.copy(alpha = 0.78f),
+                                            border = BorderStroke(1.5.dp, GoldLight)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.PlayCircle,
+                                                contentDescription = "پخش ویدئوی معرفی BTMO",
+                                                tint = GoldLight,
+                                                modifier = Modifier.padding(6.dp).size(40.dp)
+                                            )
+                                        }
+                                    }
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = video.title,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = GoldLight,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        if (video.description.isNotBlank()) {
+                                            Text(
+                                                text = video.description,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = WarmWhite.copy(alpha = 0.88f)
+                                            )
+                                        }
+                                        if (video.duration.isNotBlank()) {
+                                            Text(
+                                                text = "مدت: ${JalaliCalendar.toPersianDigits(video.duration)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = GoldAccent
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Golden Angels Introduction Card
+        item {
+            BetmoLuxuryGlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("about_golden_angels_card"),
+                borderStroke = BorderStroke(1.3.dp, GoldAccent.copy(alpha = 0.65f))
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Default.Stars, contentDescription = null, tint = DeepGold)
+                        Text(
+                            text = "معرفی Golden Angels (گلدن انجلز)",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = DarkBrown,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Text(
+                        text = "Golden Angels جایگاه اعضای فعال، متخصص و تأییدشده BTMO است. اعضای این جایگاه پس از ارزیابی و تأیید پرونده هنری، به کلوب‌های تخصصی، فضای گفت‌وگوی هنرمندان، مرکز مهارت‌آموزی موسیقی، مسترکلاس‌ها و برنامه‌های ویژه اجرا دسترسی کامل دارند.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = DarkBrown,
+                        textAlign = TextAlign.Justify
+                    )
+                    OutlinedButton(
+                        onClick = onOpenGoldenAngelsPortal,
+                        border = BorderStroke(1.2.dp, DeepGold),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                            .testTag("about_open_golden_angels_btn")
+                    ) {
+                        Text("ورود به پرتال Golden Angels", color = DarkBrown, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        // Colorful (رنگ‌ها) Introduction Card
+        item {
+            BetmoLuxuryGlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("about_colorful_card"),
+                borderStroke = BorderStroke(1.3.dp, ContemporaryTeal.copy(alpha = 0.55f))
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Default.Palette, contentDescription = null, tint = ContemporaryTeal)
+                        Text(
+                            text = "معرفی Colorful (رنگ‌ها در BTMO)",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = DarkBrown,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Text(
+                        text = "ساختار Colorful یا دسته‌بندی رنگ‌ها در BTMO مسیرها و گرایش‌های گوناگون فعالیت هنرمندان و پویش‌های تخصصی را مشخص می‌کند تا هر عضو متناسب با رنگ و حوزه فعالیت خود به برنامه‌ها، کارگاه‌ها و هم‌افزایی‌های هدفمند متصل شود.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = DarkBrown,
+                        textAlign = TextAlign.Justify
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(
+                            "قرمز (RED)" to StageBurgundy,
+                            "آبی (BLUE)" to ClassicalNavy,
+                            "سبز (GREEN)" to TraditionalJade,
+                            "تیره (DARK)" to LuxuryBlack,
+                            "طلایی (GOLD)" to FestivalAmber
+                        ).forEach { (label, color) ->
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = color.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, color.copy(alpha = 0.55f)),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = label.substringBefore(" "),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = color,
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(vertical = 6.dp, horizontal = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = onOpenColorfulPortal,
+                        border = BorderStroke(1.2.dp, ContemporaryTeal),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                            .testTag("about_open_colorful_btn")
+                    ) {
+                        Text("مشاهده ساختار Colorful و پرتال‌ها", color = ContemporaryTeal, fontWeight = FontWeight.Bold)
                     }
                 }
             }

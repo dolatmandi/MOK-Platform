@@ -176,73 +176,6 @@ fun CommunityScreen(
             BetmoLuxuryGlassCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("community_production_audience_card"),
-                shape = RoundedCornerShape(18.dp),
-                borderStroke = BorderStroke(1.dp, DeepGold.copy(alpha = 0.45f))
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = "ساختار فعالیت تشکل‌های موسیقی",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "بخش اول — تولید و فعالیت موسیقایی: ۱. گروه‌نوازی  •  ۲. کلوب  •  ۳. سرا",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TraditionalJade,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = onOpenBand,
-                            border = BorderStroke(1.dp, TraditionalJade),
-                            modifier = Modifier.weight(1f).height(44.dp).testTag("community_prod_group_btn")
-                        ) {
-                            Text("گروه‌نوازی", color = DarkBrown, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        OutlinedButton(
-                            onClick = onOpenClubs,
-                            border = BorderStroke(1.dp, TraditionalJade),
-                            modifier = Modifier.weight(1f).height(44.dp).testTag("community_prod_club_btn")
-                        ) {
-                            Text("کلوب", color = DarkBrown, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        OutlinedButton(
-                            onClick = onOpenSaraye,
-                            border = BorderStroke(1.dp, TraditionalJade),
-                            modifier = Modifier.weight(1f).height(44.dp).testTag("community_prod_sara_btn")
-                        ) {
-                            Text("سرا", color = DarkBrown, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    Text(
-                        text = "بخش دوم — مصرف و مخاطبان موسیقی: ۴. باشگاه",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = ClassicalNavy,
-                        fontWeight = FontWeight.Bold
-                    )
-                    OutlinedButton(
-                        onClick = onOpenPerformances,
-                        border = BorderStroke(1.dp, ClassicalNavy),
-                        modifier = Modifier.fillMaxWidth().height(44.dp).testTag("community_audience_bashgah_btn")
-                    ) {
-                        Text("ورود به باشگاه مخاطبان و فضاهای اجرا", color = ClassicalNavy, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
-        }
-
-        item {
-            BetmoLuxuryGlassCard(
-                modifier = Modifier
-                    .fillMaxWidth()
                     .testTag("community_four_sectors_card"),
                 shape = RoundedCornerShape(18.dp),
                 borderStroke = BorderStroke(1.dp, TraditionalJade.copy(alpha = 0.45f))
@@ -440,7 +373,7 @@ fun CommunityGroupDetailScreen(
                     item {
                         MusicalRhythmDivider(accentColor = StageBurgundy)
                         Text(
-                            text = if (activeSub.first == "barg_rizan") "آثار و ویدئوهای برگریزان" else "ویدئوهای مرتبط",
+                            text = if (activeSub.first == "barg_rizan") "آثار و ویدئوهای برگ‌ریزان" else "ویدئوهای مرتبط",
                             style = MaterialTheme.typography.titleMedium,
                             color = DarkBrown,
                             fontWeight = FontWeight.Bold

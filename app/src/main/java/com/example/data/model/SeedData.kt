@@ -55,7 +55,7 @@ object SeedData {
             shortTitle = "انجمن شهروندی",
             categoryType = "انجمن",
             description = "شبکه آزاد شهروندان، مخاطبان و فعالان مستقل موسیقی کرمانشاه برای مشارکت در رویدادها، پویش‌های اجتماعی و برنامه‌های فرهنگی.",
-            services = "معرفی برنامه‌های شهری، عضویت شهروندی، دسترسی به برگریزان و ثبت‌نام تماشاگران.",
+            services = "معرفی برنامه‌های شهری، عضویت شهروندی، دسترسی به برگ‌ریزان و ثبت‌نام تماشاگران.",
             activities = "شب‌های موسیقی کرمانشاه، پویش‌های رنگی و هم‌افزایی فرهنگی.",
             contactInfo = "پشتیبانی تشکل‌های موسیقی کرمانشاه",
             membershipLink = "",
@@ -126,7 +126,7 @@ object SeedData {
             categoryType = "تشکل تخصصی",
             description = "تشکل تخصصی نوازندگان، خوانندگان و موزیسین‌های استان کرمانشاه متصل به گروه‌نوازی، کلوب‌ها و سراهای نوازندگان.",
             services = "عضویت در گروه‌نوازی، دسترسی به کلوب‌های ۶ سبک و پیوند با ۹ سرای تخصصی ساز.",
-            activities = "هم‌نوازی گروهی، پروژه مشترک، حضور در شب‌های موسیقی کرمانشاه و برگریزان.",
+            activities = "هم‌نوازی گروهی، پروژه مشترک، حضور در شب‌های موسیقی کرمانشاه و برگ‌ریزان.",
             contactInfo = "از طریق دبیرخانه تشکل نوازندگان یا پشتیبانی MOK",
             membershipLink = "",
             sectorKey = "MUSICIANS",
@@ -147,9 +147,9 @@ object SeedData {
             positionKey = "PUBLIC",
             title = "جامعه عمومی",
             subtitle = "فضای یکپارچه برای دانش‌آموزان، والدین، دانشجویان، شهروندان و علاقه‌مندان",
-            intro = "دسته‌بندی جامعه عمومی یک فضای واحد و یکپارچه برای تمامی شهروندان، دانش‌آموزان، والدین، دانشجویان، اعضای تشکل‌های آزاد و علاقه‌مندان موسیقی کرمانشاه است؛ با امکان مشاهده فضاها، رویدادها، کارگاه‌های آزاد، برگریزان، مراکز تخصصی و آشنایی با BTMO و ثبت‌نام تماشاگران.",
+            intro = "دسته‌بندی جامعه عمومی یک فضای واحد و یکپارچه برای تمامی شهروندان، دانش‌آموزان، والدین، دانشجویان، اعضای تشکل‌های آزاد و علاقه‌مندان موسیقی کرمانشاه است؛ با امکان مشاهده فضاها، رویدادها، کارگاه‌های آزاد، برگ‌ریزان، مراکز تخصصی و آشنایی با BTMO و ثبت‌نام تماشاگران.",
             conditions = "بدون نیاز به سابقه تخصصی؛ دسترسی به مشاهده فضاها و ثبت‌نام به‌عنوان تماشاگر (ثبت‌نام کارگاه‌ها، پویش‌ها و اجراهای اختصاصی محدود به دسته‌بندی‌های واجد شرایط است).",
-            services = "مشاهده تالارها، کلوب‌ها، باشگاه‌ها، برگریزان، رویدادها و شب‌های موسیقی کرمانشاه، ثبت‌نام تماشاگر، مشاهده فعالیت‌های انجمن و آشنایی با BTMO.",
+            services = "مشاهده تالارها، کلوب‌ها، باشگاه‌ها، برگ‌ریزان، رویدادها و شب‌های موسیقی کرمانشاه، ثبت‌نام تماشاگر، مشاهده فعالیت‌های انجمن و آشنایی با BTMO.",
             sortOrder = 1,
             active = true
         ),
@@ -180,7 +180,7 @@ object SeedData {
             positionKey = "ANGELS",
             title = "انجلسها (Angels)",
             subtitle = "اعضای فعال و تأییدشده BTMO با دسترسی کامل و دسته‌بندی رنگی",
-            intro = "انجلسها دسته‌بندی اعضای فعال و تأییدشده BTMO با دسترسی کامل به تالارها، کلوب‌ها، گفتگوی کلوب‌ها، سرای نوازندگان، برگریزان، کارگاه‌ها و برنامه‌های انحصاری، پویش‌ها، طرح‌ها و مرکز مهارت‌آموزی موسیقی است.",
+            intro = "انجلسها دسته‌بندی اعضای فعال و تأییدشده BTMO با دسترسی کامل به تالارها، کلوب‌ها، گفتگوی کلوب‌ها، سرای نوازندگان، برگ‌ریزان، کارگاه‌ها و برنامه‌های انحصاری، پویش‌ها، طرح‌ها و مرکز مهارت‌آموزی موسیقی است.",
             conditions = "عضویت در انجلسها نیازمند ثبت درخواست تخصصی (ساز و سابقه موسیقی و تشکل وابسته)، بررسی و تأیید وضعیت کاربری و تعیین دسته رنگی انجلس (طلایی، قرمز، آبی، سبز یا تیره) توسط مدیریت است.",
             services = "دسترسی کامل به چت کلوب‌ها، مرکز مهارت‌آموزی و مدارک مهارتی، طرح‌های انحصاری، برنامه‌های ویژه انجلسها و آشنایی با BTMO.",
             sortOrder = 4,
@@ -194,7 +194,7 @@ object SeedData {
         ElevatorFloor(id = "floor_3", floorNumber = 3, title = "کلوب‌ها و باشگاه‌های موسیقی", sectionName = "کلوب‌ها", intro = "کلوب سنتی، پاپ، راک، کلاسیک، تلفیقی و محلی و باشگاه‌های تخصصی", services = "آشنایی با کلوب‌ها و باشگاه‌ها (گفتگوی کلوب مخصوص انجلسها)", audience = "اعضای کلوب‌ها و انجلسها", routeKey = "CLUBS", sortOrder = 3, active = true),
         ElevatorFloor(id = "floor_4", floorNumber = 4, title = "تشکل‌های جامعه موسیقی", sectionName = "تشکل‌ها", intro = "انجمن‌های دانش‌آموزی، دانشجویی، شهروندی، آموزشگاه‌ها و دانشگاه‌ها", services = "معرفی تشکل‌های مستقل و ثبت درخواست عضویت", audience = "اعضا و متقاضیان عضویت", routeKey = "COMMUNITY", sortOrder = 4, active = true),
         ElevatorFloor(id = "floor_5", floorNumber = 5, title = "۴ دسته‌بندی و پورتال‌های ویژه", sectionName = "دسته‌بندی‌ها", intro = "جامعه عمومی، جامعه اختصاصی، اطلس هنرمندان و انجلسها", services = "تعیین دسته‌بندی، پورتال سفیران، اطلس و Golden Angels", audience = "تمامی کاربران", routeKey = "POSITIONS", sortOrder = 5, active = true),
-        ElevatorFloor(id = "floor_6", floorNumber = 6, title = "برگریزان — اجراهای برتر ماه", sectionName = "برگریزان", intro = "نمایش برگزیدگان ماهانه، آرشیو ماه‌های گذشته و واکنش‌های مخاطبان", services = "مشاهده آثار برگزیده ماهانه و شرکت در رقابت ماهانه", audience = "عموم مخاطبان", routeKey = "BARG_RIZAN", sortOrder = 6, active = true),
+        ElevatorFloor(id = "floor_6", floorNumber = 6, title = "برگ‌ریزان — اجراهای ما در پلتفرم MOK", sectionName = "برگ‌ریزان", intro = "آرشیو ویدئوهای منتخب برگ‌ریزان در پلتفرم MOK", services = "مشاهده ویدئوهای منتخب آرشیو برگ‌ریزان", audience = "عموم مخاطبان", routeKey = "BARG_RIZAN", sortOrder = 6, active = true),
         ElevatorFloor(id = "floor_7", floorNumber = 7, title = "برنامه‌ها: رویدادها، کارگاه‌ها، طرح‌ها و پویش‌ها", sectionName = "برنامه‌ها", intro = "شب‌های موسیقی کرمانشاه، کارگاه‌های رایگان و غیررایگان، ارک موسیقی و پویش‌ها", services = "ثبت‌نام شرکت‌کنندگان، تماشاگران، کارگاه‌ها و طرح‌ها", audience = "شرکت‌کنندگان و تماشاگران", routeKey = "PROGRAMS", sortOrder = 7, active = true),
         ElevatorFloor(id = "floor_8", floorNumber = 8, title = "گروه‌نوازی و پویش اون با من", sectionName = "گروه‌نوازی", intro = "ساختار چهارلایه گروه‌نوازی (Water، Crust، Mantle، Core) و پویش محوری «اون با من»", services = "انتخاب مسیر گروه‌نوازی و مشارکت در پویش‌های موسیقی", audience = "تمامی علاقه‌مندان و نوازندگان", routeKey = "BAND", sortOrder = 8, active = true),
         ElevatorFloor(id = "floor_9", floorNumber = 9, title = "فروشگاه‌ها و خدمات ساز", sectionName = "فروشگاه‌ها", intro = "معرفی مراکز تأمین ساز، تعمیرات و خدمات موسیقی", services = "آدرس، معرفی محصولات و ارتباط با فروشگاه‌ها", audience = "هنرجویان و نوازندگان", routeKey = "STORES", sortOrder = 9, active = true),
@@ -203,12 +203,12 @@ object SeedData {
 
     val defaultHouses: List<InstrumentHouse> = listOf(
         InstrumentHouse("house_violin", "خانه ویولن", "ویولن", "فضای تخصصی نوازندگان ویولن ایرانی و کلاسیک برای هم‌اندیشی و پروژه‌های مشترک.", "نوازندگان می‌توانند یک خانه ساز اصلی را برای فعالیت تخصصی و گفتگو انتخاب کنند.", "هماهنگ‌کننده خانه ویولن", "", 1, true),
-        InstrumentHouse("house_piano", "خانه پیانو", "پیانو", "تجمع تخصصی پیانیست‌ها، آکومپانیمنت و تنظیم آثار گروهی.", "ویژه نوازندگان پیانو — گفتگو، تمرین مشترک و معرفی آثار به برگریزان.", "هماهنگ‌کننده خانه پیانو", "", 2, true),
+        InstrumentHouse("house_piano", "خانه پیانو", "پیانو", "تجمع تخصصی پیانیست‌ها، آکومپانیمنت و تنظیم آثار گروهی.", "ویژه نوازندگان پیانو — گفتگو، تمرین مشترک و معرفی آثار به برگ‌ریزان.", "هماهنگ‌کننده خانه پیانو", "", 2, true),
         InstrumentHouse("house_guitar", "خانه گیتار", "گیتار", "فضای تخصصی گیتاریست‌های کلاسیک، فلامنکو، پاپ و الکتریک.", "اشتراک تکنیک، پارتیتور و تشکیل آنسامبل‌های گیتار.", "هماهنگ‌کننده خانه گیتار", "", 3, true),
         InstrumentHouse("house_flute", "خانه فلوت", "فلوت", "محفل نوازندگان فلوت و سازهای بادی چوبی جهت اجراهای مجلسی و ارکسترال.", "هماهنگی پارت‌های بادی برای پروژه‌های گروهی تشکل‌ها.", "هماهنگ‌کننده خانه فلوت", "", 4, true),
         InstrumentHouse("house_vocals", "خانه آواز و خوانندگان", "آواز", "فضای تخصصی خوانندگان موسیقی سنتی، پاپ، کلاسیک و کردی/محلی کرمانشاه.", "همکاری خوانندگان با خانه‌های ساز در تولید قطعات مشترک.", "هماهنگ‌کننده خانه آواز", "", 5, true),
         InstrumentHouse("house_santoor", "خانه سنتور", "سنتور", "محفل تخصصی سنتورنوازان موسیقی اصیل ایرانی و گروه‌نوازی سنتی.", "تبادل تجربه مضراب‌گذاری، کوک و اجرای گروهی.", "هماهنگ‌کننده خانه سنتور", "", 6, true),
-        InstrumentHouse("house_tar_setar", "خانه تار و سه‌تار", "تار و سه‌تار", "فضای تخصصی نوازندگان تار و سه‌تار در ردیف‌نوازی و موسیقی معاصر.", "برگزاری هم‌نوازی‌ها و ارسال آثار تأییدشده به برگریزان.", "هماهنگ‌کننده خانه تار و سه‌تار", "", 7, true),
+        InstrumentHouse("house_tar_setar", "خانه تار و سه‌تار", "تار و سه‌تار", "فضای تخصصی نوازندگان تار و سه‌تار در ردیف‌نوازی و موسیقی معاصر.", "برگزاری هم‌نوازی‌ها و ارسال آثار تأییدشده به برگ‌ریزان.", "هماهنگ‌کننده خانه تار و سه‌تار", "", 7, true),
         InstrumentHouse("house_daf", "خانه دف", "دف", "کانون دف‌نوازان کرمانشاه برای گروه‌نوازی آیینی، مقامی و سنتی.", "تنظیم ریتم‌های گروهی و حضور در شب‌های موسیقی کرمانشاه.", "هماهنگ‌کننده خانه دف", "", 8, true),
         InstrumentHouse("house_percussion", "خانه سازهای کوبه‌ای", "سازهای کوبه‌ای", "فضای تخصصی نوازندگان تنبک، کاخن، درامز و پرکاشن.", "هماهنگی ریتم‌سکشن پروژه‌های موسیقی استان.", "هماهنگ‌کننده خانه کوبه‌ای", "", 9, true)
     )
@@ -350,7 +350,7 @@ object SeedData {
             timeText = "۱۷:۰۰",
             location = "استودیو همکار کرمانشاه",
             conditions = "ویژه اعضای جامعه اختصاصی، اطلس هنرمندان و انجلسهای تأییدشده",
-            description = "آموزش عملی ضبط، میکس پایه و آماده‌سازی فایل نهایی برای انتشار در برگریزان.",
+            description = "آموزش عملی ضبط، میکس پایه و آماده‌سازی فایل نهایی برای انتشار در برگ‌ریزان.",
             active = true
         ),
         Workshop(
@@ -430,7 +430,7 @@ object SeedData {
             address = "کرمانشاه — دبیرخانه تشکل‌های سنتی",
             capacity = "گروه‌های تأییدشده تشکل‌ها",
             styles = "تولید اثر گروهی، هم‌نوازی‌های استانی",
-            upcomingPrograms = "معرفی گروه‌های جدید به تالار فرهنگ و برگریزان",
+            upcomingPrograms = "معرفی گروه‌های جدید به تالار فرهنگ و برگ‌ریزان",
             description = "باشگاه موسیقی سنتی مسئول ساماندهی گروه‌های هم‌نواز، پشتیبانی تمرینی و پیوند با سایر تشکل‌هاست.",
             active = true
         ),
@@ -456,33 +456,14 @@ object SeedData {
             address = "کرمانشاه — پلاتوی تخصصی گروه‌نوازی",
             capacity = "گروه‌های ۳ تا ۶ نفره",
             styles = "راک، فیوژن، پرکاشن و امپلیفایر",
-            upcomingPrograms = "رقابت ماهانه گروه‌های منتخب در برگریزان",
+            upcomingPrograms = "رقابت ماهانه گروه‌های منتخب در برگ‌ریزان",
             description = "باشگاه موسیقی راک خدمات رزرو پلاتو، هماهنگی صدابرداری و اتصال گروه‌های موسیقی راک به اجراهای رسمی را فراهم می‌کند.",
             active = true
         )
     )
 
-    val defaultMediaItems: List<MediaItem> = listOf(
-        MediaItem(
-            id = "media_kermanshah_showcase_1",
-            title = "گزیده هم‌نوازی شب‌های موسیقی کرمانشاه",
-            description = "اجرای منتخب گروه‌های مشترک خانه‌های ساز و کلوب محلی.",
-            mediaType = "APARAT",
-            sourceUrl = "https://www.aparat.com",
-            embedUrl = "",
-            thumbnailUrl = "",
-            duration = "۰۴:۳۰",
-            categoryId = "menu_barg_rizan",
-            sourceSection = "رویدادها",
-            instrumentTag = "دف و تار",
-            genreTag = "موسیقی محلی",
-            viewCount = 148L,
-            approved = true,
-            featured = true,
-            active = true,
-            sortOrder = 1L
-        )
-    )
+    // Strictly empty until Admin adds real archive videos in Admin Panel -> برگ‌ریزان
+    val defaultMediaItems: List<MediaItem> = emptyList()
 
     // Strictly empty until Admin explicitly adds real platform links in Admin Panel
     val defaultSocialLinks: List<SocialLinkItem> = emptyList()
@@ -493,7 +474,7 @@ object SeedData {
         CategoryNode("menu_music_services", "", "MAIN_MENU", "مراکز خدمات موسیقی", "music-services", "سفارش نقاشی روی ساز، خدمات خانه‌کاری برای نوازندگان، اکسسوری‌های دارای طرح موسیقی و خدمات همکار", "", 3, true),
         CategoryNode("menu_houses", "", "MAIN_MENU", "سراهای نوازندگان", "houses", "خانه‌های تخصصی ۹ ساز برای هم‌نوازی، تمرین و تولید اثر", "", 4, true),
         CategoryNode("menu_clubs", "", "MAIN_MENU", "کلوب‌ها", "clubs", "کلوب‌های سنتی، پاپ، راک، کلاسیک، تلفیقی و محلی", "", 5, true),
-        CategoryNode("menu_performances", "", "MAIN_MENU", "اجراها و فضاها", "performances", "بخش اجرا شامل تالارها، کلوب‌ها، باشگاه‌ها و خانه‌ها + برگریزان", "", 6, true),
+        CategoryNode("menu_performances", "", "MAIN_MENU", "اجراها و فضاها", "performances", "بخش اجرا شامل تالارها، کلوب‌ها، باشگاه‌ها و خانه‌ها + برگ‌ریزان", "", 6, true),
         CategoryNode("menu_programs", "", "MAIN_MENU", "برنامه‌ها", "programs", "شب‌های موسیقی کرمانشاه، کارگاه‌ها، پویش اون با من، ARC MUSIC و کلینیک موزیک", "", 7, true)
     )
 
@@ -527,7 +508,7 @@ object SeedData {
         "angels" to "انجلز (Angels)",
         "society" to "جامعه",
         "hall" to "گروه‌نوازی",
-        "barg_rizan" to "برگریزان",
+        "barg_rizan" to "برگ‌ریزان",
         "association" to "باشگاه",
         "club" to "کلوب"
     )
@@ -571,7 +552,7 @@ object SeedData {
 
     val adminPermissionOptions: List<Pair<String, String>> = listOf(
         "PAGES" to "تشکل‌ها، صفحات و طبقات",
-        "MEDIA" to "برگریزان و آپارات",
+        "MEDIA" to "برگ‌ریزان و آپارات",
         "EVENTS" to "رویدادها، کارگاه‌ها و ARC MUSIC",
         "EVENTS_VIEW" to "مشاهده رویدادها و جزئیات",
         "EVENTS_CREATE" to "ایجاد رویداد جدید",
@@ -694,7 +675,7 @@ object SeedData {
         Triple("کشف استعداد", "مسیر اولیه برای شناسایی گرایش موسیقایی، شنیدار و توانایی‌های پایه بدون نیاز به پیش‌زمینه تخصصی.", "مناسب تازه‌واردان و دانش‌آموزان"),
         Triple("شکوفایی استعداد", "هدایت علاقه‌مندانی که تجربه مقدماتی دارند به سمت انتخاب ساز، گروه و تجربه اجرایی.", "مناسب هنرجویان فعال"),
         Triple("پرورش استعداد", "برنامه‌ریزی تمرینی، کارگاه‌های تخصصی و حضور در خانه‌های ساز، کلوب‌ها و باشگاه‌ها.", "مناسب اعضای مستعد تشکل‌ها"),
-        Triple("ساخت استعداد", "تولید اثر گروهی، ضبط حرفه‌ای، آماده‌سازی صحنه و معرفی به برگریزان و رویدادها.", "مناسب گروه‌ها و آثار آماده اجرا")
+        Triple("ساخت استعداد", "تولید اثر گروهی، ضبط حرفه‌ای، آماده‌سازی صحنه و معرفی به برگ‌ریزان و رویدادها.", "مناسب گروه‌ها و آثار آماده اجرا")
     )
 
     val btmoWorldSubPages: List<Triple<String, String, String>> = listOf(
@@ -768,9 +749,9 @@ object SeedData {
         ),
         InternalBanner(
             id = "banner_barg_rizan_month",
-            title = "برگزیدگان",
-            subtitle = "اجرای برتر را ببینید، واکنش بفرستید و در رقابت انتخاب برترین گروه شرکت کنید.",
-            ctaLabel = "ورود به برگریزان",
+            title = "برگ‌ریزان",
+            subtitle = "ویدئوهای منتخب اجراهای ما در پلتفرم MOK",
+            ctaLabel = "ورود به برگ‌ریزان",
             placement = "HOME",
             targetRouteKey = "BARG_RIZAN",
             accentColorHex = 0xFF1F4E5F,
@@ -785,91 +766,10 @@ object SeedData {
         "dey_1404" to "دی ۱۴۰۴"
     )
 
-    val defaultBargRizanEntries: List<BargRizanMonthlyEntry> = listOf(
-        BargRizanMonthlyEntry(
-            id = "br_esfand_1",
-            monthKey = "esfand_1404",
-            monthTitle = "اسفند ۱۴۰۴",
-            isCurrentMonth = true,
-            performerOrGroupName = "گروه هم‌نوازان زاگرس (خانه دف و تار)",
-            title = "اجرای برگزیده «آوای بیستون» — منتخب اسفند ۱۴۰۴",
-            intro = "قطعه تلفیقی و مقامی اجراشده توسط اعضای کلوب محلی و کانون هنری دانشگاه آزاد در شب‌های موسیقی کرمانشاه.",
-            fullStory = "این اثر حاصل ۸ هفته تمرین مشترک در پلاتوی تشکل‌های کرمانشاه است که با ترکیب تار، دف و سازهای کوبه‌ای توانست بالاترین امتیاز هیئت داوران و استقبال مخاطبان برگریزان را کسب کند.",
-            organizationTitle = "کانون هنری دانشگاه آزاد اسلامی",
-            genreOrInstrument = "موسیقی محلی و سنتی • دف و تار",
-            mediaId = "media_kermanshah_showcase_1",
-            videoUrl = "https://www.aparat.com",
-            likesCount = 84,
-            commentsCount = 1,
-            emojiCounts = mapOf("👏" to 32, "🔥" to 24, "❤️" to 41, "🎉" to 19),
-            status = "APPROVED"
-        ),
-        BargRizanMonthlyEntry(
-            id = "br_esfand_2",
-            monthKey = "esfand_1404",
-            monthTitle = "اسفند ۱۴۰۴",
-            isCurrentMonth = true,
-            performerOrGroupName = "کوارتت زهی سرای ویولن",
-            title = "اجرای مجلسی «سایه‌های پاییزی» — رقیب برتر ماه",
-            intro = "هم‌نوازی چهارنفره اعضای خانه ویولن و کلوب کلاسیک با تنظیم اختصاصی برای شب‌های موسیقی.",
-            fullStory = "گروه دانشجویی سرای نوازندگان با اجرای دقیق رپرتوار مجلسی، در میان آثار منتخب اسفند ۱۴۰۴ جای گرفت و آماده همکاری در رویداد بهاره است.",
-            organizationTitle = "انجمن موسیقی دانشجویی",
-            genreOrInstrument = "موسیقی کلاسیک • ویولن و ویولنسل",
-            mediaId = "media_kermanshah_showcase_1",
-            videoUrl = "https://www.aparat.com",
-            likesCount = 61,
-            commentsCount = 0,
-            emojiCounts = mapOf("👏" to 21, "🔥" to 15, "❤️" to 29, "🎉" to 12),
-            status = "APPROVED"
-        ),
-        BargRizanMonthlyEntry(
-            id = "br_bahman_1",
-            monthKey = "bahman_1404",
-            monthTitle = "بهمن ۱۴۰۴",
-            isCurrentMonth = false,
-            performerOrGroupName = "بند پاپ-راک کرماشان",
-            title = "برگزیده بهمن ۱۴۰۴: «گذر از سکوت»",
-            intro = "اجرای زنده اعضای باشگاه موسیقی راک و پاپ در تالار علامه امینی.",
-            fullStory = "برگزیده دور دوم برگریزان ماهانه که پس از کسب تأییدیه مدیریت و نظرسنجی اعضا، در آرشیو دائمی برگریزان ثبت شد.",
-            organizationTitle = "تشکل‌های مستقل و کلوب راک",
-            genreOrInstrument = "راک و پاپ • گیتار الکتریک و درامز",
-            mediaId = "media_kermanshah_showcase_1",
-            videoUrl = "https://www.aparat.com",
-            likesCount = 112,
-            commentsCount = 0,
-            emojiCounts = mapOf("👏" to 48, "🔥" to 53, "❤️" to 64, "🎉" to 27),
-            status = "APPROVED"
-        ),
-        BargRizanMonthlyEntry(
-            id = "br_dey_1",
-            monthKey = "dey_1404",
-            monthTitle = "دی ۱۴۰۴",
-            isCurrentMonth = false,
-            performerOrGroupName = "آنسامبل دانش‌آموزی طاق‌بستان",
-            title = "برگزیده دی ۱۴۰۴: هم‌نوازی سنتور و آواز دانش‌آموزی",
-            intro = "اجرای منتخب دانش‌آموزان جایگاه اختصاصی در افتتاحیه فصلی برگریزان.",
-            fullStory = "نخستین گروه دانش‌آموزی برگزیده برگریزان که از مسیر کشف و پرورش استعداد ارک موسیقی به صحنه اصلی راه یافت.",
-            organizationTitle = "انجمن موسیقی دانش‌آموزی",
-            genreOrInstrument = "موسیقی سنتی • سنتور و آواز",
-            mediaId = "media_kermanshah_showcase_1",
-            videoUrl = "https://www.aparat.com",
-            likesCount = 95,
-            commentsCount = 0,
-            emojiCounts = mapOf("👏" to 40, "🔥" to 31, "❤️" to 52, "🎉" to 25),
-            status = "APPROVED"
-        )
-    )
+    // Intentionally empty so no fake showcase groups appear until real videos are uploaded by admin
+    val defaultBargRizanEntries: List<BargRizanMonthlyEntry> = emptyList()
 
-    val defaultBargRizanComments: List<BargRizanComment> = listOf(
-        BargRizanComment(
-            id = "brc_init_1",
-            entryId = "br_esfand_1",
-            userId = "system",
-            userName = "هیئت هنری MOK",
-            body = "تنظیم بسیار پخته و هم‌نوازی دقیق ریتم و ملودی؛ تبریک به اعضای گروه زاگرس.",
-            createdAtText = "اسفند ۱۴۰۴"
-        )
-    )
+    val defaultBargRizanComments: List<BargRizanComment> = emptyList()
 
     val arcCoreSections: List<Triple<String, String, String>> = listOf(
         Triple("arc_learning", "Learning — BTMO و آموزش", "مسیر شکوفایی، پرورش و ساخت استعداد متصل به آموزش و منابع BTMO"),

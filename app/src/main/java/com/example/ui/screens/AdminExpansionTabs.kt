@@ -148,14 +148,14 @@ fun LazyListScope.adminProductsSection(
         ) {
             Icon(Icons.Default.Add, contentDescription = null, tint = GoldLight)
             Spacer(Modifier.width(6.dp))
-            Text("افزودن محصول / خدمت / دوره (منبع واحد و ویترین برگریزان)", fontWeight = FontWeight.Bold)
+            Text("افزودن محصول / خدمت / دوره (منبع واحد و ویترین برگ‌ریزان)", fontWeight = FontWeight.Bold)
         }
     }
     if (products.isEmpty()) {
         item { Text("هنوز محصولی در کاتالوگ یکپارچه ثبت نشده است.", style = MaterialTheme.typography.bodyMedium) }
     } else {
         items(products, key = { it.id }) { prod ->
-            val showcaseBadge = if (prod.featuredInBargRizan) " • ویترین برگریزان (${prod.showcaseCategory})" else ""
+            val showcaseBadge = if (prod.featuredInBargRizan) " • ویترین برگ‌ریزان (${prod.showcaseCategory})" else ""
             BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
                 Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -397,7 +397,7 @@ private fun InternalBannersAdminCard(
     val routeTargets = listOf(
         "PROGRAMS" to "برنامه‌ها",
         "PERFORMANCES" to "اجراها",
-        "BARG_RIZAN" to "برگریزان",
+        "BARG_RIZAN" to "برگ‌ریزان",
         "POSITIONS" to "جایگاه‌ها",
         "OUN_BA_MAN" to "پویش اون با من",
         "ATLAS_PORTAL" to "اطلس",
@@ -575,13 +575,13 @@ fun LazyListScope.adminBargRizanMonthlySection(
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "مدیریت برگزیدگان ماهانه و رقبای برگریزان",
+                    text = "مدیریت بخش برگ‌ریزان",
                     style = MaterialTheme.typography.titleMedium,
                     color = DarkBrown,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "آثار ارسالی کاربران در انتظار بررسی (${challengers.size}) • برگزیدگان فعال ماهانه (${approved.size})",
+                    text = "موارد در انتظار بررسی (${challengers.size}) • موارد فعال (${approved.size})",
                     style = MaterialTheme.typography.labelSmall,
                     color = DeepGold
                 )
@@ -599,13 +599,13 @@ fun LazyListScope.adminBargRizanMonthlySection(
                 borderStroke = BorderStroke(1.2.dp, TraditionalJade.copy(alpha = 0.55f))
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("رقیب در انتظار: ${ch.title}", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                    Text("مورد در انتظار: ${ch.title}", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
                     Text("${ch.performerOrGroupName} • ${ch.genreOrInstrument} • ${ch.monthTitle}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                     if (ch.challengerNote.isNotBlank()) {
                         Text(ch.challengerNote, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
                     }
                     if (approved.isNotEmpty()) {
-                        Text("جایگزینی به جای کدام برگزیده؟", style = MaterialTheme.typography.labelSmall, color = DarkBrown)
+                        Text("جایگزینی به جای کدام مورد؟", style = MaterialTheme.typography.labelSmall, color = DarkBrown)
                         approved.take(4).forEach { target ->
                             FilterChip(
                                 selected = selectedReplaceId == target.id,
@@ -619,7 +619,7 @@ fun LazyListScope.adminBargRizanMonthlySection(
                         colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade, contentColor = WarmWhite),
                         modifier = Modifier.fillMaxWidth().height(46.dp).testTag("admin_approve_challenger_${ch.id}")
                     ) {
-                        Text("تأیید رقیب و جایگزینی در ویترین برگریزان", fontWeight = FontWeight.Bold)
+                        Text("تأیید و انتشار در بخش برگ‌ریزان", fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -931,7 +931,7 @@ private fun NotificationComposerCard(
             OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان اعلان") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("متن اطلاعیه") }, minLines = 2, modifier = Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("HOME" to "خانه", "PROGRAMS" to "برنامه‌ها", "BARG_RIZAN" to "برگریزان", "OUN_BA_MAN" to "اون با من").forEach { (r, l) ->
+                listOf("HOME" to "خانه", "PROGRAMS" to "برنامه‌ها", "BARG_RIZAN" to "برگ‌ریزان", "OUN_BA_MAN" to "اون با من").forEach { (r, l) ->
                     FilterChip(selected = routeKey == r, onClick = { routeKey = r }, label = { Text(l, style = MaterialTheme.typography.labelSmall) })
                 }
             }
@@ -1010,7 +1010,7 @@ fun ProductEditDialog(
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = featuredInBargRizan, onCheckedChange = { featuredInBargRizan = it })
-                    Text("نمایش در ویترین ۴گانه برگریزان")
+                    Text("نمایش در ویترین ۴گانه برگ‌ریزان")
                 }
                 if (featuredInBargRizan) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -23,6 +23,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
@@ -40,6 +42,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -96,6 +99,7 @@ import com.example.ui.theme.DeepGold
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.LuxuryBlack
+import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
 import com.example.ui.viewmodel.BetmoViewModel
 import com.example.util.CampaignPdfExporter
@@ -229,9 +233,9 @@ fun AdminDashboardScreen(
         }
         if (hasPerm("TIMERS")) add("TIMERS" to "تایمر رویدادها")
         if (hasPerm("CHAIRS")) add("CHAIRS" to "کرسی‌های آزاداندیشی")
-        if (hasPerm("MEDIA")) add("MEDIA" to "برگریزان و رسانه")
+        if (hasPerm("MEDIA")) add("MEDIA" to "برگ‌ریزان و ویدئوها")
         if (hasPerm("MEDIA") || hasPerm("PAGES")) add("NEWS" to "اخبار و اطلاعیه‌ها")
-        if (hasPerm("VENUES") || hasPerm("MEDIA")) add("PRODUCTS" to "محصولات و برگریزان")
+        if (hasPerm("VENUES") || hasPerm("MEDIA")) add("PRODUCTS" to "محصولات و برگ‌ریزان")
         if (hasPerm("EVENTS") || hasPerm("EVENTS_VIEW") || hasPerm("EVENTS_CREATE") || hasPerm("EVENTS_EDIT") || hasPerm("EVENTS_PUBLISH") || hasPerm("EVENTS_POSTERS") || hasPerm("EVENTS_DELETE")) {
             add("EVENTS" to "رویدادها و شمارش معکوس")
         }
@@ -511,22 +515,123 @@ fun AdminDashboardScreen(
                     }
                 }
                 "MEDIA" -> {
-                    adminBargRizanMonthlySection(
-                        entries = bargRizanEntries,
-                        onApproveAndReplaceWinner = { chId, repId ->
-                            viewModel.approveAndReplaceBargRizanWinner(chId, repId)
+                    item {
+                        BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "مدیریت ویدئوهای آرشیو برگ‌ریزان و معرفی BTMO",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = DarkBrown,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "ویدئوهای ثبت‌شده در این بخش بلافاصله در «آرشیو برگ‌ریزان» یا «فضای ویدئوی معرفی BTMO» با ترتیب دلخواه منتشر می‌شوند.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = DeepGold
+                                )
+                            }
                         }
-                    )
-                    item { AdminAddButton("افزودن اثر / رسانه (ویدئو، صوت، تصویر)") { editingMedia = null; showMediaDialog = true } }
+                    }
+                    item {
+                        AdminAddButton("افزودن ویدئوی جدید (برگ‌ریزان / معرفی BTMO)") {
+                            editingMedia = null
+                            showMediaDialog = true
+                        }
+                    }
+                    val sortedMedia = mediaItems
+                        .distinctByNormalizedId { it.id }
+                        .sortedBy { it.sortOrder }
                     itemsIndexed(
-                        items = mediaItems.distinctByNormalizedId { it.id },
+                        items = sortedMedia,
                         key = { idx, media -> "admin_media_${media.id.trim().ifBlank { idx.toString() }}" }
-                    ) { _, media ->
-                        AdminItemRow(
-                            title = "${media.title} (${if (media.approved) "تأییدشده" else "در انتظار تأیید"})",
-                            subtitle = "${if (media.featured) "منتخب • " else ""}${media.mediaType} • ${media.sourceSection} | ${media.sourceUrl}",
-                            onEdit = { editingMedia = media; showMediaDialog = true },
-                            onDelete = { viewModel.deleteMedia(media.id) }
+                    ) { idx, media ->
+                        val isIntro = media.categoryId.equals("about_btmo_intro", ignoreCase = true) ||
+                            media.sourceSection.equals("BTMO_INTRO", ignoreCase = true)
+                        val isVisible = media.active && media.approved
+                        BetmoLuxuryGlassCard(
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.testTag("admin_media_row_${media.id}")
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = media.title,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = DarkBrown,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = "${if (isIntro) "معرفی BTMO" else "آرشیو برگ‌ریزان"} • ${if (isVisible) "فعال و منتشرشده" else "غیرفعال/مخفی"}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (isVisible) TraditionalJade else DeepGold
+                                        )
+                                        if (media.description.isNotBlank()) {
+                                            Text(
+                                                text = media.description,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2
+                                            )
+                                        }
+                                    }
+                                    Switch(
+                                        checked = isVisible,
+                                        onCheckedChange = { checked ->
+                                            viewModel.saveMedia(media.copy(active = checked, approved = checked))
+                                        },
+                                        modifier = Modifier.testTag("admin_media_toggle_${media.id}")
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    IconButton(
+                                        enabled = idx > 0,
+                                        onClick = {
+                                            val reordered = sortedMedia.toMutableList()
+                                            val moved = reordered.removeAt(idx)
+                                            reordered.add(idx - 1, moved)
+                                            viewModel.reorderMedia(reordered.map { it.id })
+                                        }
+                                    ) {
+                                        Icon(Icons.Default.ArrowUpward, contentDescription = "بالا بردن ترتیب", tint = DarkBrown)
+                                    }
+                                    IconButton(
+                                        enabled = idx < sortedMedia.lastIndex,
+                                        onClick = {
+                                            val reordered = sortedMedia.toMutableList()
+                                            val moved = reordered.removeAt(idx)
+                                            reordered.add(idx + 1, moved)
+                                            viewModel.reorderMedia(reordered.map { it.id })
+                                        }
+                                    ) {
+                                        Icon(Icons.Default.ArrowDownward, contentDescription = "پایین بردن ترتیب", tint = DarkBrown)
+                                    }
+                                    IconButton(onClick = { editingMedia = media; showMediaDialog = true }) {
+                                        Icon(Icons.Default.Edit, contentDescription = "ویرایش", tint = DarkBrown)
+                                    }
+                                    IconButton(onClick = { viewModel.deleteMedia(media.id) }) {
+                                        Icon(Icons.Default.Delete, contentDescription = "حذف", tint = MaterialTheme.colorScheme.error)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (bargRizanEntries.isNotEmpty()) {
+                        adminBargRizanMonthlySection(
+                            entries = bargRizanEntries,
+                            onApproveAndReplaceWinner = { chId, repId ->
+                                viewModel.approveAndReplaceBargRizanWinner(chId, repId)
+                            }
                         )
                     }
                 }
@@ -926,7 +1031,16 @@ fun AdminDashboardScreen(
     }
     if (showPageDialog) PageEditDialog(editingPage, categories, { showPageDialog = false }) { viewModel.savePage(it) }
     if (showCategoryDialog) CategoryEditDialog(editingCategory, { showCategoryDialog = false }) { viewModel.saveCategory(it) }
-    if (showMediaDialog) MediaEditDialog(editingMedia, { showMediaDialog = false }) { viewModel.saveMedia(it) }
+    if (showMediaDialog) {
+        MediaEditDialog(
+            initial = editingMedia,
+            onDismiss = { showMediaDialog = false },
+            onUploadAssetBytes = { mediaId, kind, fname, bytes, mime, fallback, cb ->
+                viewModel.uploadMediaAssetBytes(mediaId, kind, fname, bytes, mime, fallback, cb)
+            },
+            onSave = { viewModel.saveMedia(it) }
+        )
+    }
     if (showProductDialog) ProductEditDialog(editingProduct, { showProductDialog = false }) { viewModel.saveProduct(it) }
     if (showEventDialog) {
         val existingLinkedTimer = editingEvent?.let { target ->

@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.model.CategoryNode
+import com.example.data.model.ChatMessage
 import com.example.data.model.ClubExecutiveRequest
 import com.example.data.model.ClubSubscriptionConfig
 import com.example.data.model.CmsPage
@@ -65,6 +66,7 @@ import com.example.data.model.EventCountdownTimer
 import com.example.data.model.ExternalLink
 import com.example.data.model.InstrumentHouse
 import com.example.data.model.InternalBanner
+import com.example.data.model.MediaItem
 import com.example.data.model.MusicEvent
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.ProductItem
@@ -730,11 +732,15 @@ fun PerformancesScreen(
     onOpenInAppUrl: (String, String) -> Unit = { _, _ -> },
     events: List<MusicEvent> = emptyList(),
     clubConfigs: List<ClubSubscriptionConfig> = emptyList(),
-    onOpenEventDetails: (String) -> Unit = {}
+    onOpenEventDetails: (String) -> Unit = {},
+    initialTypeTab: String = "HALL"
 ) {
     val venueTypes = SeedData.venueTypes
     val genres = SeedData.performanceGenres
-    var selectedTypeIndex by remember { mutableIntStateOf(0) }
+    val resolvedInitialIndex = remember(initialTypeTab, venueTypes) {
+        venueTypes.indexOfFirst { it.first.equals(initialTypeTab, ignoreCase = true) }.coerceAtLeast(0)
+    }
+    var selectedTypeIndex by remember(initialTypeTab) { mutableIntStateOf(resolvedInitialIndex) }
     var selectedGenreIndex by remember { mutableIntStateOf(0) }
     var audienceMode by remember { mutableStateOf("PRODUCE") } // "WATCH" or "PRODUCE"
 
@@ -852,9 +858,14 @@ fun PerformancesScreen(
                                     )
                                 }
                                 Text(
-                                    text = "بستر معرفی تالارهای رسمی، مکان‌های برگزاری کنسرت و برنامه‌های صحنه‌ای استان کرمانشاه. اطلاعات هر تالار، جزئیات اجرا و پیوند تهیه بلیت پس از برنامه‌ریزی و تأیید مدیریت در این بخش منتشر خواهد شد.",
+                                    text = "بستر معرفی تالارهای رسمی، مکان‌های برگزاری کنسرت و برنامه‌های صحنه‌ای استان کرمانشاه.",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = DarkBrown.copy(alpha = 0.86f)
+                                    color = DarkBrown.copy(alpha = 0.88f)
+                                )
+                                Text(
+                                    text = "اطلاعات هر تالار، جزئیات برنامه‌ها، تاریخ و ساعت اجراها و لینک تهیه بلیت پس از برنامه‌ریزی و تأیید مدیریت در این بخش منتشر خواهد شد.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = DarkBrown.copy(alpha = 0.78f)
                                 )
                             }
                         }
@@ -1047,7 +1058,7 @@ fun PerformancesScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "فضاهای فیزیکی اجرا شامل تالارهای رسمی، کلوب‌ها، باشگاه‌ها و خانه‌ها هستند؛ این بخش مستقل از ساختار «گروه‌نوازی» بوده و در کنار برگریزان قرار دارد.",
+                                text = "فضاهای فیزیکی اجرا شامل تالارهای رسمی، کلوب‌ها، باشگاه‌ها و خانه‌ها هستند؛ این بخش مستقل از ساختار «گروه‌نوازی» بوده و در کنار برگ‌ریزان قرار دارد.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = WarmWhite.copy(alpha = 0.90f)
                             )
@@ -1068,7 +1079,7 @@ fun PerformancesScreen(
                                 darkStyle = false,
                                 modifier = Modifier.fillMaxWidth().testTag("perf_open_barg_rizan_btn")
                             ) {
-                                Text("ورود به برگریزان ماهانه و آرشیو برگزیدگان", fontWeight = FontWeight.Bold)
+                                Text("ورود به برگ‌ریزان و آرشیو اجراها", fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -1210,7 +1221,10 @@ fun VenueDetailScreen(
     onRequireAuth: () -> Unit = {},
     onOpenClubChat: (Venue) -> Unit = {},
     onSubmitClubSubscription: (String, String) -> Unit = { _, _ -> },
-    onSubmitClubExecutiveRequest: (String, String, String, String, Boolean, String) -> Unit = { _, _, _, _, _, _ -> }
+    onSubmitClubExecutiveRequest: (String, String, String, String, Boolean, String) -> Unit = { _, _, _, _, _, _ -> },
+    clubChatPreviewMessages: List<ChatMessage> = emptyList(),
+    clubMediaPreview: List<MediaItem> = emptyList(),
+    onOpenVideo: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     if (venue == null) {
@@ -1233,7 +1247,10 @@ fun VenueDetailScreen(
             onSubmitSubscriptionRequest = onSubmitClubSubscription,
             onSubmitExecutiveRequest = onSubmitClubExecutiveRequest,
             onOpenEvent = onOpenEvent,
-            onOpenContact = onOpenContact
+            onOpenContact = onOpenContact,
+            chatPreviewMessages = clubChatPreviewMessages,
+            clubMediaPreview = clubMediaPreview,
+            onOpenVideo = onOpenVideo
         )
         return
     }

@@ -110,7 +110,7 @@ enum class MainSection(val id: String, val titleFa: String) {
     ARC_MUSIC("arc_music", "ARC MUSIC"),
     PERFORMANCES("performances", "اجراها و خانه‌ها"),
     PROGRAMS("programs", "برنامه‌ها"),
-    BARG_RIZAN("barg_rizan", "برگریزان"),
+    BARG_RIZAN("barg_rizan", "برگ‌ریزان"),
     CAMPAIGNS("campaigns", "پویش‌ها")
 }
 
@@ -1247,6 +1247,66 @@ object MokAccessPolicy {
         }
     }
 
+    fun canAccessSpaceChatRoom(
+        session: PortalAuthSession,
+        room: ChatRoom,
+        spaceMemberships: List<SpaceSubscriptionMember>,
+        nowMs: Long = com.example.util.ServerClock.nowMs()
+    ): AccessCheckResult {
+        if (!session.authenticated) {
+            return AccessCheckResult.Denied("برای ورود به فضای گفتگو، ابتدا با حساب کاربری خود وارد شوید.")
+        }
+        if (session.isAdminSession && !session.isRevoked) {
+            return AccessCheckResult.Allowed
+        }
+        val type = room.roomType.trim().uppercase()
+        return when (type) {
+            "HOUSE" -> {
+                val scopeKey = room.scopeKey.trim()
+                val hasActive = spaceMemberships.any { mem ->
+                    mem.targetType.equals("HOUSE", ignoreCase = true) &&
+                        (mem.targetId.equals(scopeKey, ignoreCase = true) ||
+                            "room_${mem.targetId}".equals(room.id, ignoreCase = true)) &&
+                        (mem.userId == session.userId ||
+                            (session.phone.isNotBlank() && mem.phone == session.phone)) &&
+                        mem.isSubscriptionActive(nowMs)
+                }
+                if (hasActive) AccessCheckResult.Allowed
+                else AccessCheckResult.Denied(
+                    "ورود به فضای گفت‌وگوی «${room.title}» نیازمند پرداخت و تأیید اشتراک ماهانه این خانه تخصصی است."
+                )
+            }
+            "CLUB" -> {
+                val rawScope = room.scopeKey.trim().removePrefix("venue_")
+                val hasActiveClubSub = spaceMemberships.any { mem ->
+                    val memScope = mem.targetId.trim().removePrefix("venue_")
+                    mem.targetType.equals("CLUB", ignoreCase = true) &&
+                        (memScope.equals(rawScope, ignoreCase = true) ||
+                            mem.targetId.equals(room.scopeKey, ignoreCase = true)) &&
+                        (mem.userId == session.userId ||
+                            (session.phone.isNotBlank() && mem.phone == session.phone)) &&
+                        mem.isSubscriptionActive(nowMs)
+                }
+                val isSubscriptionClub = rawScope in setOf(
+                    "club_traditional",
+                    "club_pop",
+                    "club_rock",
+                    "club_classic"
+                )
+                if (hasActiveClubSub) {
+                    AccessCheckResult.Allowed
+                } else if (isSubscriptionClub) {
+                    AccessCheckResult.Denied(
+                        "دسترسی به گفت‌وگوی اختصاصی «${room.title}» پس از پرداخت و تأیید اشتراک ماهانه این کلوب فعال می‌شود."
+                    )
+                } else {
+                    canAccessClubChat(session, "CLUB")
+                }
+            }
+            else -> AccessCheckResult.Allowed
+        }
+    }
+
     fun canJoinEventAsSpectator(session: PortalAuthSession): AccessCheckResult =
         if (session.authenticated) AccessCheckResult.Allowed
         else AccessCheckResult.Denied("برای ثبت‌نام تماشاگر، لطفاً ابتدا وارد حساب کاربری خود شوید.")
@@ -1334,7 +1394,8 @@ data class NotableMember(
 )
 
 enum class SuggestionCategory(val key: String, val titleFa: String) {
-    PLATFORM_UX("PLATFORM_UX", "بهبود برنامه و امکانات"),
+    CRITICISM("CRITICISM", "انتقاد، شکایت و پیگیری"),
+    PLATFORM_UX("PLATFORM_UX", "پیشنهاد بهبود برنامه و امکانات"),
     NEW_ORG_OR_EVENT("NEW_ORG_OR_EVENT", "تشکل، رویداد یا جشنواره جدید"),
     EDUCATION_WORKSHOP("EDUCATION_WORKSHOP", "آموزش و کارگاه تخصصی"),
     COMMUNITY_CLUBS("COMMUNITY_CLUBS", "کلوب‌ها و هم‌افزایی اعضا"),

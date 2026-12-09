@@ -50,9 +50,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.model.ChatMessage
 import com.example.data.model.ClubExecutiveRequest
 import com.example.data.model.ClubSubscriptionConfig
 import com.example.data.model.ContactSettings
+import com.example.data.model.MediaItem
 import com.example.data.model.MusicEvent
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.SpaceSubscriptionMember
@@ -94,7 +96,10 @@ fun ClubSubscriptionDetailScreen(
         description: String
     ) -> Unit = { _, _, _, _, _, _ -> },
     onOpenEvent: (String) -> Unit = {},
-    onOpenContact: () -> Unit = {}
+    onOpenContact: () -> Unit = {},
+    chatPreviewMessages: List<ChatMessage> = emptyList(),
+    clubMediaPreview: List<MediaItem> = emptyList(),
+    onOpenVideo: (String) -> Unit = {}
 ) {
     var showPaymentDialog by remember { mutableStateOf(false) }
     var requestDialogKind by remember { mutableStateOf<String?>(null) } // "EXECUTION" or "MUSIC_IDEA"
@@ -321,6 +326,61 @@ fun ClubSubscriptionDetailScreen(
                             ) {
                                 Icon(Icons.Default.PlayCircleOutline, contentDescription = null, tint = DeepGold)
                                 Text(line, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                            }
+                        }
+
+                        val visiblePreviewMsgs = chatPreviewMessages.filter { it.text.isNotBlank() }.takeLast(2)
+                        if (visiblePreviewMsgs.isNotEmpty()) {
+                            HorizontalDivider(color = DeepGold.copy(alpha = 0.2f))
+                            Text(
+                                text = "بریده گفت‌وگوی اخیر اعضا (نمای محدود):",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = DeepGold,
+                                fontWeight = FontWeight.Bold
+                            )
+                            visiblePreviewMsgs.forEach { previewMsg ->
+                                Surface(
+                                    color = WarmWhite,
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(0.8.dp, DeepGold.copy(alpha = 0.3f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = previewMsg.senderName.ifBlank { "عضو کلوب" },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = DeepGold,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = previewMsg.text.take(120),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = DarkBrown
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        val visibleVideos = clubMediaPreview.take(2)
+                        if (visibleVideos.isNotEmpty()) {
+                            HorizontalDivider(color = DeepGold.copy(alpha = 0.2f))
+                            Text(
+                                text = "نمونه آثار و ویدئوهای معرفی ${venue.name}:",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = DeepGold,
+                                fontWeight = FontWeight.Bold
+                            )
+                            visibleVideos.forEach { media ->
+                                OutlinedButton(
+                                    onClick = { onOpenVideo(media.id) },
+                                    border = BorderStroke(1.dp, DeepGold.copy(alpha = 0.5f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.Default.PlayCircleOutline, contentDescription = null, tint = DeepGold)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(media.title, color = DarkBrown)
+                                }
                             }
                         }
 

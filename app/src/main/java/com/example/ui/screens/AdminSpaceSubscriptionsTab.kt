@@ -63,6 +63,9 @@ import com.example.util.JalaliCalendar
 @Stable
 class AdminSpaceSubscriptionsState {
     var activeSubTab by mutableStateOf("HOUSES_CFG")
+    var membershipFilter by mutableStateOf("ALL") // ALL, HOUSE, CLUB, PENDING, ACTIVE, EXPIRED
+    var execRequestKindFilter by mutableStateOf("ALL") // ALL, EXECUTION, MUSIC_IDEA
+    var execRequestClubFilter by mutableStateOf("ALL") // ALL or clubId
     var editingHouseConfig by mutableStateOf<Pair<InstrumentHouse, HouseSubscriptionConfig>?>(null)
     var editingClubConfig by mutableStateOf<Pair<Venue, ClubSubscriptionConfig>?>(null)
     var reviewingMembership by mutableStateOf<SpaceSubscriptionMember?>(null)
@@ -193,11 +196,46 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                     Text("فعال‌سازی یا اعطای مستقیم اشتراک برای کاربر")
                 }
             }
-            if (memberships.isEmpty()) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        "ALL" to "همه (${memberships.size})",
+                        "HOUSE" to "خانه‌ها",
+                        "CLUB" to "کلوب‌ها",
+                        "PENDING" to "در انتظار تأیید",
+                        "ACTIVE" to "فعال",
+                        "EXPIRED" to "منقضی"
+                    ).forEach { (key, label) ->
+                        FilterChip(
+                            selected = state.membershipFilter == key,
+                            onClick = { state.membershipFilter = key },
+                            label = { Text(label) },
+                            modifier = Modifier.testTag("admin_mem_filter_$key")
+                        )
+                    }
+                }
+            }
+            val filteredMemberships = memberships.filter { mem ->
+                val eff = mem.effectiveStatus()
+                when (state.membershipFilter) {
+                    "HOUSE" -> mem.targetType.equals("HOUSE", true)
+                    "CLUB" -> mem.targetType.equals("CLUB", true)
+                    "PENDING" -> eff == "PENDING_APPROVAL" || eff == "PENDING_PAYMENT"
+                    "ACTIVE" -> eff == "ACTIVE"
+                    "EXPIRED" -> eff == "EXPIRED"
+                    else -> true
+                }
+            }
+            if (filteredMemberships.isEmpty()) {
                 item {
                     BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
                         Text(
-                            text = "هنوز درخواست یا عضویت اشتراکی ثبت نشده است.",
+                            text = if (memberships.isEmpty()) "هنوز درخواست یا عضویت اشتراکی ثبت نشده است." else "موردی مطابق فیلتر انتخاب‌شده یافت نشد.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = DarkBrown,
                             modifier = Modifier.padding(16.dp)
@@ -205,7 +243,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                     }
                 }
             } else {
-                items(memberships, key = { "admin_mem_${it.id}" }) { mem ->
+                items(filteredMemberships, key = { "admin_mem_${it.id}" }) { mem ->
                     BetmoLuxuryGlassCard(
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.testTag("admin_space_mem_${mem.id}")
@@ -250,11 +288,68 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
         }
 
         "EXEC_REQUESTS" -> {
-            if (execRequests.isEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(
+                            "ALL" to "همه (${execRequests.size})",
+                            "EXECUTION" to "درخواست‌های اجرایی (${execRequests.count { !it.requestKind.equals("MUSIC_IDEA", true) }})",
+                            "MUSIC_IDEA" to "پیشنهادهای موسیقایی (${execRequests.count { it.requestKind.equals("MUSIC_IDEA", true) }})"
+                        ).forEach { (key, label) ->
+                            FilterChip(
+                                selected = state.execRequestKindFilter == key,
+                                onClick = { state.execRequestKindFilter = key },
+                                label = { Text(label) },
+                                modifier = Modifier.testTag("admin_exec_kind_$key")
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FilterChip(
+                            selected = state.execRequestClubFilter == "ALL",
+                            onClick = { state.execRequestClubFilter = "ALL" },
+                            label = { Text("همه کلوب‌ها") },
+                            modifier = Modifier.testTag("admin_exec_club_ALL")
+                        )
+                        clubs.forEach { club ->
+                            FilterChip(
+                                selected = state.execRequestClubFilter == club.id,
+                                onClick = { state.execRequestClubFilter = club.id },
+                                label = { Text(club.name) },
+                                modifier = Modifier.testTag("admin_exec_club_${club.id}")
+                            )
+                        }
+                    }
+                }
+            }
+            val filteredRequests = execRequests.filter { req ->
+                val kindOk = when (state.execRequestKindFilter) {
+                    "EXECUTION" -> !req.requestKind.equals("MUSIC_IDEA", true)
+                    "MUSIC_IDEA" -> req.requestKind.equals("MUSIC_IDEA", true)
+                    else -> true
+                }
+                val clubOk = state.execRequestClubFilter == "ALL" || req.clubId == state.execRequestClubFilter
+                kindOk && clubOk
+            }
+            if (filteredRequests.isEmpty()) {
                 item {
                     BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
                         Text(
-                            text = "هنوز درخواست اجرا یا ایده موسیقایی از سوی اعضای کلوب‌ها ثبت نشده است.",
+                            text = if (execRequests.isEmpty()) {
+                                "هنوز درخواست اجرا یا پیشنهاد موسیقایی از سوی اعضای کلوب‌ها ثبت نشده است."
+                            } else {
+                                "درخواست یا پیشنهادی با فیلترهای انتخاب‌شده یافت نشد."
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = DarkBrown,
                             modifier = Modifier.padding(16.dp)
@@ -262,18 +357,26 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                     }
                 }
             } else {
-                items(execRequests, key = { "admin_creq_${it.id}" }) { req ->
-                    BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
+                items(filteredRequests, key = { "admin_creq_${it.id}" }) { req ->
+                    val isIdea = req.requestKind.equals("MUSIC_IDEA", true)
+                    BetmoLuxuryGlassCard(
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.testTag("admin_exec_req_card_${req.id}")
+                    ) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(req.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                                Text(req.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                                 Text(req.statusTitleFa(), style = MaterialTheme.typography.labelMedium, color = DeepGold, fontWeight = FontWeight.Bold)
                             }
-                            Text("${req.clubTitle} • ${req.userName} (${req.phone.ifBlank { "—" }})", style = MaterialTheme.typography.labelSmall, color = DarkBrown.copy(alpha = 0.78f))
+                            Text(
+                                text = "${if (isIdea) "پیشنهاد موسیقایی" else "درخواست اجرایی"} • ${req.clubTitle} • ${req.userName} (${req.phone.ifBlank { "—" }})",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = DarkBrown.copy(alpha = 0.78f)
+                            )
                             if (req.description.isNotBlank()) {
                                 Text(req.description, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
                             }

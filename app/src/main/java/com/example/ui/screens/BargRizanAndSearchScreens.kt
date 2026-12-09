@@ -140,26 +140,22 @@ fun BargRizanScreen(
     onOpenAuth: (Boolean) -> Unit = {},
     onOpenProfile: () -> Unit = {}
 ) {
-    var showChallengerDialog by remember { mutableStateOf(false) }
+    @Suppress("UNUSED_VARIABLE", "UNUSED_PARAMETER")
+    val unusedCompat = Unit
 
-    val approvedEntries = remember(monthlyEntries, isEditor) {
-        monthlyEntries.filter { it.status == "APPROVED" || isEditor }
+    val approvedMedia = remember(mediaItems) {
+        mediaItems.filter {
+            it.approved &&
+                it.active &&
+                !it.categoryId.equals("about_btmo_intro", ignoreCase = true) &&
+                !it.sourceSection.equals("BTMO_INTRO", ignoreCase = true)
+        }.sortedBy { it.sortOrder }
     }
-    val approvedMedia = remember(mediaItems, isEditor) {
-        mediaItems.filter { it.approved || isEditor }
-    }
-
-    val chipColors = FilterChipDefaults.filterChipColors(
-        containerColor = WarmWhite.copy(alpha = 0.94f),
-        labelColor = MokDeepNavy,
-        selectedContainerColor = MokDeepNavy,
-        selectedLabelColor = GoldLight
-    )
 
     LoopingVideoBackground(
         videoResId = R.raw.bg_autumn_forest_mok,
         fallbackImageRes = R.drawable.bg_autumn_forest_mok_poster,
-        contentDescription = "پس‌زمینه جنگل پاییزی برگریزان MOK",
+        contentDescription = "پس‌زمینه جنگل پاییزی برگ‌ریزان MOK",
         testTagName = "barg_rizan_forest_video_bg",
         videoAlpha = 0.92f,
         scrimBrush = Brush.verticalGradient(
@@ -180,322 +176,84 @@ fun BargRizanScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Hero Monthly Showcase Header + Challenger CTA
                 item {
                     BetmoSectionHeroCard(
                         accentColor = StageBurgundy,
-                        backgroundImageRes = R.drawable.bg_autumn_forest_mok_poster
+                        backgroundImageRes = R.drawable.bg_autumn_forest_mok_poster,
+                        modifier = Modifier.testTag("barg_rizan_hero_card")
                     ) {
-                        BetmoAccentBadge(text = "رقابت و ویترین ماهانه MOK", accentColor = StageBurgundy)
                         Text(
-                            text = "برگریزان — برگزیدگان ماه",
-                            style = MaterialTheme.typography.headlineSmall,
+                            text = "برگ‌ریزان",
+                            style = MaterialTheme.typography.headlineMedium,
                             color = GoldLight,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.testTag("barg_rizan_title")
                         )
                         Text(
-                            text = "معرفی برترین گروه‌ها و اجراهای ماه در پلتفرم MOK؛ ویدئوهای برگزیده را ببینید، با لایک، ایموجی و نظر حمایت کنید یا گروه خود را به‌عنوان رقیب ماه آینده ثبت نمایید.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = WarmWhite.copy(alpha = 0.94f)
+                            text = "اجراهای ما در پلتفرم MOK",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = WarmWhite.copy(alpha = 0.94f),
+                            modifier = Modifier.testTag("barg_rizan_subtitle")
                         )
-                        LuxuryGoldButton(
-                            onClick = { showChallengerDialog = true },
-                            darkStyle = false,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("barg_submit_challenger_btn")
+                    }
+                }
+
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MokMidnight.copy(alpha = 0.84f),
+                        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.6f))
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                         ) {
-                            Icon(Icons.Default.EmojiEvents, contentDescription = null, tint = LuxuryBlack)
-                            Spacer(Modifier.width(8.dp))
-                            Text("ثبت گروه / اجرای رقیب برای ماه آینده", fontWeight = FontWeight.Bold)
+                            Icon(Icons.Default.VideoLibrary, contentDescription = null, tint = GoldLight)
+                            Text(
+                                text = "ویدئوهای منتخب آرشیو برگ‌ریزان",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = GoldLight,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.testTag("barg_rizan_archive_header")
+                            )
                         }
                     }
                 }
 
-                // Winner / Performer Showcase Banners
-                if (approvedEntries.isEmpty()) {
+                if (approvedMedia.isEmpty()) {
                     item {
-                        BetmoEmptyStateCard(
-                            title = "هنوز برگزیده‌ای برای این ماه ثبت نشده است",
-                            subtitle = "برگزیدگان ماه پس از تأیید مدیریت در این بخش منتشر می‌شوند.",
-                            isEditor = isEditor,
-                            onOpenAdmin = onOpenAdmin,
-                            onContactSupport = onOpenContact
-                        )
-                    }
-                } else {
-                    itemsIndexed(approvedEntries, key = { _, e -> e.id }) { idx, entry ->
-                        val entryComments = remember(comments, entry.id) {
-                            comments.filter { it.entryId == entry.id }
-                        }
-                        val isLiked = entry.id in likedEntryIds
-                        val myEmojis = userReactions[entry.id] ?: emptySet()
-                        var expandedStory by remember(entry.id) { mutableStateOf(false) }
-                        var commentDraft by remember(entry.id) { mutableStateOf("") }
-
-                        StaggeredLuxuryReveal(index = idx) {
-                            BetmoLuxuryGlassCard(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("barg_entry_${entry.id}"),
-                                shape = RoundedCornerShape(22.dp),
-                                containerColor = WarmWhite.copy(alpha = 0.96f),
-                                borderStroke = BorderStroke(1.5.dp, MetallicGoldBrush),
-                                enableShimmer = idx == 0
+                        BetmoLuxuryGlassCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("barg_rizan_empty_notice"),
+                            shape = RoundedCornerShape(16.dp),
+                            containerColor = WarmWhite.copy(alpha = 0.92f),
+                            borderStroke = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.45f))
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                                    // Top Winner Banner Header
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .background(
-                                                Brush.horizontalGradient(
-                                                    listOf(StageBurgundy, LuxuryBlack)
-                                                )
-                                            )
-                                            .padding(16.dp)
+                                Text(
+                                    text = "هنوز ویدئویی در آرشیو برگ‌ریزان منتشر نشده است.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = DarkBrown,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                if (isEditor) {
+                                    LuxuryGoldButton(
+                                        onClick = onOpenAdmin,
+                                        darkStyle = true,
+                                        modifier = Modifier.fillMaxWidth().testTag("barg_rizan_admin_upload_btn")
                                     ) {
-                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            if (entry.status != "APPROVED") {
-                                                Surface(shape = RoundedCornerShape(8.dp), color = GoldAccent) {
-                                                    Text(
-                                                        text = "در انتظار تأیید مدیر",
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = LuxuryBlack,
-                                                        fontWeight = FontWeight.Bold,
-                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                                    )
-                                                }
-                                            }
-                                            Text(
-                                                text = entry.performerOrGroupName,
-                                                style = MaterialTheme.typography.titleLarge,
-                                                color = GoldLight,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            Text(
-                                                text = entry.title,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                color = WarmWhite
-                                            )
-                                            val meta = listOf(entry.organizationTitle, entry.genreOrInstrument)
-                                                .filter { it.isNotBlank() }
-                                                .joinToString(" • ")
-                                            if (meta.isNotBlank()) {
-                                                Text(
-                                                    text = meta,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = GoldAccent
-                                                )
-                                            }
-                                        }
-                                    }
-
-                                    // Story, Video CTA, Like, Emoji Reactions & Comments
-                                    Column(
-                                        modifier = Modifier.padding(16.dp),
-                                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        if (entry.intro.isNotBlank()) {
-                                            Text(
-                                                text = entry.intro,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = DarkBrown,
-                                                fontWeight = FontWeight.Medium
-                                            )
-                                        }
-                                        if (entry.fullStory.isNotBlank()) {
-                                            if (expandedStory) {
-                                                Surface(
-                                                    shape = RoundedCornerShape(12.dp),
-                                                    color = ParchmentCream,
-                                                    modifier = Modifier.fillMaxWidth()
-                                                ) {
-                                                    Text(
-                                                        text = entry.fullStory,
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = DarkBrown,
-                                                        modifier = Modifier.padding(12.dp)
-                                                    )
-                                                }
-                                            }
-                                            TextButton(
-                                                onClick = { expandedStory = !expandedStory },
-                                                modifier = Modifier.align(Alignment.Start)
-                                            ) {
-                                                Text(
-                                                    text = if (expandedStory) "بستن معرفی کامل" else "مطالعه معرفی و داستان اثر",
-                                                    color = DeepGold,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            }
-                                        }
-
-                                        if (entry.mediaId.isNotBlank()) {
-                                            LuxuryGoldButton(
-                                                onClick = { onOpenVideo(entry.mediaId) },
-                                                darkStyle = true,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .testTag("barg_watch_btn_${entry.id}")
-                                            ) {
-                                                Icon(Icons.Default.PlayCircle, contentDescription = null, tint = GoldLight)
-                                                Spacer(Modifier.width(8.dp))
-                                                Text("تماشای ویدئوی اجرای برگزیده", fontWeight = FontWeight.Bold)
-                                            }
-                                        }
-
-                                        // Like & Emoji Reaction Bar
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Surface(
-                                                shape = RoundedCornerShape(12.dp),
-                                                color = if (isLiked) StageBurgundy else ParchmentCream,
-                                                border = BorderStroke(1.dp, if (isLiked) StageBurgundy else DeepGold.copy(alpha = 0.4f)),
-                                                onClick = { onToggleLike(entry.id) },
-                                                modifier = Modifier.testTag("barg_like_${entry.id}")
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                                ) {
-                                                    Icon(
-                                                        imageVector = if (isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                                        contentDescription = "پسندیدن",
-                                                        tint = if (isLiked) WarmWhite else StageBurgundy,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                    Text(
-                                                        text = JalaliCalendar.toPersianDigits(entry.likesCount.toString()),
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        color = if (isLiked) WarmWhite else DarkBrown,
-                                                        fontWeight = FontWeight.Bold
-                                                    )
-                                                }
-                                            }
-
-                                            LazyRow(
-                                                modifier = Modifier.weight(1f),
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                items(BargRizanEmoji.entries) { emoji ->
-                                                    val reacted = emoji.symbol in myEmojis
-                                                    val count = entry.emojiCounts[emoji.symbol] ?: 0
-                                                    Surface(
-                                                        shape = RoundedCornerShape(12.dp),
-                                                        color = if (reacted) GoldAccent.copy(alpha = 0.28f) else WarmWhite,
-                                                        border = BorderStroke(1.dp, if (reacted) DeepGold else DeepGold.copy(alpha = 0.28f)),
-                                                        onClick = { onToggleEmoji(entry.id, emoji) },
-                                                        modifier = Modifier.testTag("barg_emoji_${entry.id}_${emoji.name}")
-                                                    ) {
-                                                        Text(
-                                                            text = "${emoji.symbol} ${JalaliCalendar.toPersianDigits(count.toString())}",
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = DarkBrown,
-                                                            fontWeight = FontWeight.Bold,
-                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-
-                                        // Comments List & Quick Composer
-                                        Surface(
-                                            shape = RoundedCornerShape(14.dp),
-                                            color = ParchmentCream.copy(alpha = 0.72f),
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Column(
-                                                modifier = Modifier.padding(12.dp),
-                                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                                            ) {
-                                                Text(
-                                                    text = "نظرات مخاطبان (${JalaliCalendar.toPersianDigits(entryComments.size.toString())})",
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                    color = DarkBrown,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                                entryComments.forEach { c ->
-                                                    Surface(
-                                                        shape = RoundedCornerShape(10.dp),
-                                                        color = WarmWhite,
-                                                        modifier = Modifier.fillMaxWidth()
-                                                    ) {
-                                                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                            Text(
-                                                                text = "${c.userName} • ${c.createdAtText}",
-                                                                style = MaterialTheme.typography.labelSmall,
-                                                                color = DeepGold,
-                                                                fontWeight = FontWeight.Bold
-                                                            )
-                                                            Text(c.body, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
-                                                        }
-                                                    }
-                                                }
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                                ) {
-                                                    OutlinedTextField(
-                                                        value = commentDraft,
-                                                        onValueChange = { commentDraft = it },
-                                                        placeholder = { Text("نظر شما درباره این اجرا...") },
-                                                        singleLine = true,
-                                                        modifier = Modifier
-                                                            .weight(1f)
-                                                            .testTag("barg_comment_input_${entry.id}")
-                                                    )
-                                                    IconButton(
-                                                        onClick = {
-                                                            if (commentDraft.trim().isNotEmpty()) {
-                                                                onAddComment(entry.id, commentDraft.trim())
-                                                                commentDraft = ""
-                                                            }
-                                                        },
-                                                        modifier = Modifier
-                                                            .size(48.dp)
-                                                            .testTag("barg_comment_send_${entry.id}")
-                                                    ) {
-                                                        Icon(Icons.Default.Send, contentDescription = "ارسال نظر", tint = StageBurgundy)
-                                                    }
-                                                }
-                                            }
-                                        }
+                                        Text("افزودن ویدئو از پنل مدیریت", fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
                         }
                     }
-                }
-
-                // Compact Supporting Archive Grid for extra approved MediaItems
-                if (approvedMedia.isNotEmpty()) {
-                    item {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MokMidnight.copy(alpha = 0.82f),
-                            border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.6f))
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                            ) {
-                                Icon(Icons.Default.VideoLibrary, contentDescription = null, tint = GoldLight)
-                                Text(
-                                    "ویدئوهای منتخب آرشیو برگریزان",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = GoldLight,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                    }
+                } else {
                     val rows = approvedMedia.chunked(columns)
                     items(rows.size) { rowIdx ->
                         val rowItems = rows[rowIdx]
@@ -533,105 +291,6 @@ fun BargRizanScreen(
                 }
             }
         }
-    }
-
-    if (showChallengerDialog) {
-        var performerName by remember { mutableStateOf(currentUserName) }
-        var workTitle by remember { mutableStateOf("") }
-        var orgTitle by remember { mutableStateOf("") }
-        var genreOrInst by remember { mutableStateOf("") }
-        var videoUrl by remember { mutableStateOf("") }
-        var note by remember { mutableStateOf("") }
-        var validationError by remember { mutableStateOf<String?>(null) }
-
-        AlertDialog(
-            onDismissRequest = { showChallengerDialog = false },
-            containerColor = WarmWhite,
-            modifier = Modifier.testTag("barg_challenger_dialog"),
-            title = {
-                Text("ثبت نامزد / رقیب برگریزان ماه آینده", color = DarkBrown, fontWeight = FontWeight.Bold)
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "پس از بررسی و تأیید مدیر سیستم، اجرای شما در فهرست ماه آینده برگریزان قرار می‌گیرد.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = DeepGold
-                    )
-                    OutlinedTextField(
-                        value = performerName,
-                        onValueChange = { performerName = it; validationError = null },
-                        label = { Text("نام گروه یا نوازنده / خواننده") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().testTag("barg_challenger_name")
-                    )
-                    OutlinedTextField(
-                        value = workTitle,
-                        onValueChange = { workTitle = it; validationError = null },
-                        label = { Text("عنوان قطعه یا اجرا") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().testTag("barg_challenger_title")
-                    )
-                    OutlinedTextField(
-                        value = orgTitle,
-                        onValueChange = { orgTitle = it },
-                        label = { Text("تشکل یا کلوب معرف (اختیاری)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = genreOrInst,
-                        onValueChange = { genreOrInst = it },
-                        label = { Text("ساز و سبک موسیقی") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = videoUrl,
-                        onValueChange = { videoUrl = it },
-                        label = { Text("لینک ویدئوی اجرا (آپارات / نمونه کار)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = note,
-                        onValueChange = { note = it },
-                        label = { Text("توضیحات تکمیلی") },
-                        minLines = 2,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (validationError != null) {
-                        Text(validationError!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        when {
-                            performerName.trim().isEmpty() -> validationError = "نام گروه یا هنرمند را وارد کنید."
-                            workTitle.trim().isEmpty() -> validationError = "عنوان اجرا را وارد کنید."
-                            else -> {
-                                onSubmitChallenger(
-                                    performerName.trim(),
-                                    workTitle.trim(),
-                                    orgTitle.trim(),
-                                    genreOrInst.trim(),
-                                    videoUrl.trim(),
-                                    note.trim()
-                                )
-                                showChallengerDialog = false
-                            }
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
-                    modifier = Modifier.testTag("barg_challenger_submit_btn")
-                ) { Text("ارسال برای بررسی") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showChallengerDialog = false }) { Text("انصراف", color = DeepGold) }
-            }
-        )
     }
 }
 
@@ -912,7 +571,7 @@ fun GlobalSearchScreen(
         item {
             BetmoSectionHeroCard(accentColor = ClassicalNavy) {
                 Text("جستجوی یکپارچه در جهان موسیقی MOK", style = MaterialTheme.typography.titleMedium, color = GoldLight, fontWeight = FontWeight.Bold)
-                Text("جستجو میان هنرمندان، خانه‌ها، کلوب‌ها، برنامه‌ها، تالارها و آثار برگریزان", style = MaterialTheme.typography.bodySmall, color = WarmWhite.copy(alpha = 0.85f))
+                Text("جستجو میان هنرمندان، خانه‌ها، کلوب‌ها، برنامه‌ها، تالارها و آثار برگ‌ریزان", style = MaterialTheme.typography.bodySmall, color = WarmWhite.copy(alpha = 0.85f))
             }
         }
         item {
@@ -957,7 +616,7 @@ fun GlobalSearchScreen(
                 SearchResultItem("هنرمند • ${a.instrument}", a.name) { onOpenArtist(a.id) }
             }
             items(matchedMedia) { m ->
-                SearchResultItem("برگریزان / ویدئو", m.title) { onOpenVideo(m.id) }
+                SearchResultItem("برگ‌ریزان / ویدئو", m.title) { onOpenVideo(m.id) }
             }
             items(matchedEvents) { e ->
                 SearchResultItem("شب موسیقی / رویداد", e.title) { onOpenPrograms() }

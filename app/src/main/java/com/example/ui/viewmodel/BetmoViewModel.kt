@@ -440,10 +440,10 @@ class BetmoViewModel(
 
     val bargRizanEntries: StateFlow<List<BargRizanMonthlyEntry>> = isEditorFlow.flatMapLatest { editor ->
         repository.community.observeBargRizanEntries(editor)
-    }.safeState(SeedData.defaultBargRizanEntries, "برگریزان ماهانه")
+    }.safeState(SeedData.defaultBargRizanEntries, "برگ‌ریزان")
 
     val bargRizanComments: StateFlow<List<BargRizanComment>> = repository.community.observeBargRizanComments()
-        .safeState(SeedData.defaultBargRizanComments, "دیدگاه‌های برگریزان")
+        .safeState(SeedData.defaultBargRizanComments, "دیدگاه‌های برگ‌ریزان")
 
     val contactSettings: StateFlow<ContactSettings> = repository.observeContactSettings()
         .safeState(SeedData.defaultContactSettings, "تنظیمات تماس")
@@ -1300,10 +1300,47 @@ class BetmoViewModel(
         runMutation("صفحه حذف شد.") { repository.deleteDocument(_portalSession.value, "pages", id) }
 
     fun saveMedia(media: MediaItem) =
-        runMutation("رسانه در برگریزان ذخیره شد.") { repository.saveMedia(_portalSession.value, media) }
+        runMutation("ویدئو در آرشیو برگ‌ریزان ذخیره شد.") { repository.saveMedia(_portalSession.value, media) }
+
+    fun reorderMedia(orderedIds: List<String>) =
+        runMutation("ترتیب نمایش ویدئوهای برگ‌ریزان ذخیره شد.") {
+            repository.reorderMedia(_portalSession.value, orderedIds)
+        }
+
+    fun uploadMediaAssetBytes(
+        mediaId: String,
+        assetKind: String,
+        fileName: String,
+        bytes: ByteArray,
+        mimeType: String,
+        localFallbackUrl: String,
+        onUploaded: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            repository.uploadMediaAssetBytes(
+                session = _portalSession.value,
+                mediaId = mediaId,
+                assetKind = assetKind,
+                fileName = fileName,
+                bytes = bytes,
+                mimeType = mimeType,
+                localFallbackUrl = localFallbackUrl
+            ).fold(
+                onSuccess = { url ->
+                    onUploaded(url)
+                    _toastMessage.tryEmit(
+                        if (assetKind.equals("VIDEO", true)) "فایل ویدئو با موفقیت ثبت شد." else "تصویر کاور با موفقیت ثبت شد."
+                    )
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "بارگذاری فایل ناموفق بود.")
+                }
+            )
+        }
+    }
 
     fun deleteMedia(id: String) =
-        runMutation("رسانه حذف شد.") { repository.deleteDocument(_portalSession.value, "media", id) }
+        runMutation("ویدئو از آرشیو برگ‌ریزان حذف شد.") { repository.deleteDocument(_portalSession.value, "media", id) }
 
     fun saveExternalLink(link: ExternalLink) =
         runMutation("لینک ذخیره شد.") { repository.saveExternalLink(_portalSession.value, link) }
@@ -1750,7 +1787,7 @@ class BetmoViewModel(
     fun addBargRizanComment(entryId: String, body: String) {
         viewModelScope.launch {
             repository.community.addBargRizanComment(_portalSession.value, entryId, body).fold(
-                onSuccess = { _toastMessage.tryEmit("دیدگاه شما در برگریزان ثبت شد.") },
+                onSuccess = { _toastMessage.tryEmit("دیدگاه شما در برگ‌ریزان ثبت شد.") },
                 onFailure = { _toastMessage.tryEmit(it.localizedMessage ?: "ثبت دیدگاه ناموفق بود.") }
             )
         }
@@ -1769,14 +1806,14 @@ class BetmoViewModel(
             repository.community.submitBargRizanChallenger(
                 _portalSession.value, performerName, title, intro, organizationTitle, genreOrInstrument, videoUrl, challengerNote
             ).fold(
-                onSuccess = { _toastMessage.tryEmit("اثر شما برای رقابت ماهانه برگریزان ثبت شد و پس از بررسی نمایش داده می‌شود.") },
-                onFailure = { _toastMessage.tryEmit(it.localizedMessage ?: "خطا در ارسال اثر برگریزان") }
+                onSuccess = { _toastMessage.tryEmit("اثر شما برای برگ‌ریزان ثبت شد و پس از بررسی نمایش داده می‌شود.") },
+                onFailure = { _toastMessage.tryEmit(it.localizedMessage ?: "خطا در ارسال اثر برگ‌ریزان") }
             )
         }
     }
 
     fun approveAndReplaceBargRizanWinner(challengerId: String, replaceEntryId: String? = null) =
-        runMutation("برگزیده ماه برگریزان تأیید و جایگزین شد.") {
+        runMutation("اثر برگ‌ریزان تأیید و جایگزین شد.") {
             repository.community.approveAndReplaceBargRizanWinner(_portalSession.value, challengerId, replaceEntryId)
         }
 

@@ -37,6 +37,7 @@ import com.example.util.JalaliCalendar
 import com.example.util.PosterMediaValidator
 import com.example.util.ServerClock
 import com.example.util.UrlUtils
+import com.google.firebase.FirebaseApp
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
@@ -58,13 +59,9 @@ import org.json.JSONObject
 import java.net.URLEncoder
 
 class BetmoRepository(
-    private val db: FirebaseFirestore
+    private val db: FirebaseFirestore?
 ) {
-    constructor(context: Context) : this(
-        FirebaseFirestore.getInstance(
-            context.applicationContext.getString(R.string.firestore_database_id)
-        )
-    )
+    constructor(context: Context) : this(resolveFirestoreOrNull(context))
 
     val community: BtmoCommunityRepository = BtmoCommunityRepository(db)
 
@@ -248,10 +245,13 @@ class BetmoRepository(
 
     private fun <T> observeCatalogQuery(
         path: String,
-        query: Query,
+        query: Query?,
         clazz: Class<T>,
         localFallback: MutableStateFlow<List<T>>? = null
     ): Flow<List<T>> {
+        if (query == null) {
+            return localFallback ?: flowOf(emptyList())
+        }
         val remoteFlow = flow {
             emitAll(
                 query.snapshots()
@@ -281,8 +281,10 @@ class BetmoRepository(
     }
 
     fun observeCategories(isEditor: Boolean): Flow<List<CategoryNode>> {
-        val query = if (isEditor) db.collection("categories")
-        else db.collection("categories").whereEqualTo("active", true)
+        val query = db?.let { firestore ->
+            if (isEditor) firestore.collection("categories")
+            else firestore.collection("categories").whereEqualTo("active", true)
+        }
         return observeCatalogQuery("categories", query, CategoryNode::class.java, localCategories)
             .map { list ->
                 list.distinctByNormalizedId { item -> item.id }.map { cat ->
@@ -294,15 +296,19 @@ class BetmoRepository(
     }
 
     fun observePages(isEditor: Boolean): Flow<List<CmsPage>> {
-        val query = if (isEditor) db.collection("pages")
-        else db.collection("pages").whereEqualTo("status", "PUBLISHED")
+        val query = db?.let { firestore ->
+            if (isEditor) firestore.collection("pages")
+            else firestore.collection("pages").whereEqualTo("status", "PUBLISHED")
+        }
         return observeCatalogQuery("pages", query, CmsPage::class.java, localPages)
             .map { it.distinctByNormalizedId { item -> item.id } }
     }
 
     fun observeMedia(isEditor: Boolean): Flow<List<MediaItem>> {
-        val query = if (isEditor) db.collection("media")
-        else db.collection("media").whereEqualTo("active", true).whereEqualTo("approved", true)
+        val query = db?.let { firestore ->
+            if (isEditor) firestore.collection("media")
+            else firestore.collection("media").whereEqualTo("active", true).whereEqualTo("approved", true)
+        }
         return observeCatalogQuery("media", query, MediaItem::class.java, localMedia)
             .map { list ->
                 (if (isEditor) list else list.filter { it.active && it.approved })
@@ -311,14 +317,16 @@ class BetmoRepository(
     }
 
     fun observeExternalLinks(isEditor: Boolean): Flow<List<ExternalLink>> {
-        val query = if (isEditor) db.collection("external_links")
-        else db.collection("external_links").whereEqualTo("active", true)
+        val query = db?.let { firestore ->
+            if (isEditor) firestore.collection("external_links")
+            else firestore.collection("external_links").whereEqualTo("active", true)
+        }
         return observeCatalogQuery("external_links", query, ExternalLink::class.java, localExternalLinks)
             .map { it.distinctByNormalizedId { item -> item.id } }
     }
 
     fun observeEvents(isEditor: Boolean): Flow<List<MusicEvent>> {
-        val query = db.collection("events")
+        val query = db?.collection("events")
         return observeCatalogQuery("events", query, MusicEvent::class.java, localEvents)
             .map { list ->
                 val nowMs = ServerClock.nowMs()
@@ -337,28 +345,34 @@ class BetmoRepository(
     }
 
     fun observeWorkshops(isEditor: Boolean): Flow<List<Workshop>> {
-        val query = if (isEditor) db.collection("workshops")
-        else db.collection("workshops").whereEqualTo("active", true)
+        val query = db?.let { firestore ->
+            if (isEditor) firestore.collection("workshops")
+            else firestore.collection("workshops").whereEqualTo("active", true)
+        }
         return observeCatalogQuery("workshops", query, Workshop::class.java, localWorkshops)
             .map { it.distinctByNormalizedId { item -> item.id } }
     }
 
     fun observeArtists(isEditor: Boolean): Flow<List<Artist>> {
-        val query = if (isEditor) db.collection("artists")
-        else db.collection("artists").whereEqualTo("active", true)
+        val query = db?.let { firestore ->
+            if (isEditor) firestore.collection("artists")
+            else firestore.collection("artists").whereEqualTo("active", true)
+        }
         return observeCatalogQuery("artists", query, Artist::class.java, localArtists)
             .map { it.distinctByNormalizedId { item -> item.id } }
     }
 
     fun observeVenues(isEditor: Boolean): Flow<List<Venue>> {
-        val query = if (isEditor) db.collection("venues")
-        else db.collection("venues").whereEqualTo("active", true)
+        val query = db?.let { firestore ->
+            if (isEditor) firestore.collection("venues")
+            else firestore.collection("venues").whereEqualTo("active", true)
+        }
         return observeCatalogQuery("venues", query, Venue::class.java, localVenues)
             .map { it.distinctByNormalizedId { item -> item.id } }
     }
 
     fun observeCampaigns(isEditor: Boolean): Flow<List<Campaign>> {
-        val query = db.collection("campaigns")
+        val query = db?.collection("campaigns")
         return observeCatalogQuery("campaigns", query, Campaign::class.java, localCampaigns)
             .map { list ->
                 list.distinctByNormalizedId { it.id }.map { c ->
@@ -371,14 +385,17 @@ class BetmoRepository(
     }
 
     fun observeStores(isEditor: Boolean): Flow<List<Store>> {
-        val query = if (isEditor) db.collection("stores")
-        else db.collection("stores").whereEqualTo("active", true)
+        val query = db?.let { firestore ->
+            if (isEditor) firestore.collection("stores")
+            else firestore.collection("stores").whereEqualTo("active", true)
+        }
         return observeCatalogQuery("stores", query, Store::class.java, localStores)
             .map { it.distinctByNormalizedId { item -> item.id } }
     }
 
     fun observeContactSettings(): Flow<ContactSettings> {
-        val docRef = db.collection("contact_settings").document("default")
+        val firestore = db ?: return localContactSettings
+        val docRef = firestore.collection("contact_settings").document("default")
         val remote = flow {
             emitAll(
                 docRef.snapshots()
@@ -403,10 +420,12 @@ class BetmoRepository(
 
     fun observeRequests(session: PortalAuthSession): Flow<List<UserRequest>> {
         if (!session.authenticated) return flowOf(emptyList())
-        val query = when {
-            session.isAdminSession -> db.collection("requests")
-            session.role == UserRole.AMBASSADOR -> db.collection("requests").whereEqualTo("ambassadorId", session.userId)
-            else -> db.collection("requests").whereEqualTo("userId", session.userId)
+        val query = db?.let { firestore ->
+            when {
+                session.isAdminSession -> firestore.collection("requests")
+                session.role == UserRole.AMBASSADOR -> firestore.collection("requests").whereEqualTo("ambassadorId", session.userId)
+                else -> firestore.collection("requests").whereEqualTo("userId", session.userId)
+            }
         }
         return observeCatalogQuery("requests", query, UserRequest::class.java, localRequests)
             .map { list ->
@@ -442,7 +461,8 @@ class BetmoRepository(
         return try {
             requireAdminSession(session)
             check(session.role == UserRole.OWNER) { "فقط مالک می‌تواند ساختار اولیه را همگام‌سازی کند." }
-            val contactRef = db.collection("contact_settings").document("default")
+            val firestore = db ?: return Result.success(Unit)
+            val contactRef = firestore.collection("contact_settings").document("default")
             val contactSnap = contactRef.get().await()
             if (!contactSnap.exists()) {
                 val c = SeedData.defaultContactSettings
@@ -461,11 +481,11 @@ class BetmoRepository(
                 ).await()
             }
 
-            val existingCats = db.collection("categories").limit(1).get().await()
+            val existingCats = firestore.collection("categories").limit(1).get().await()
             if (existingCats.isEmpty) {
-                val batch = db.batch()
+                val batch = firestore.batch()
                 SeedData.allInitialCategories.forEach { cat ->
-                    val ref = db.collection("categories").document(cat.id)
+                    val ref = firestore.collection("categories").document(cat.id)
                     batch.set(
                         ref,
                         mapOf(
@@ -537,7 +557,7 @@ class BetmoRepository(
                 ).getOrThrow()
             }
             runCatching {
-                db.collection("contact_settings").document("default").set(
+                db?.collection("contact_settings")?.document("default")?.set(
                     mapOf(
                         "academyName" to clean.academyName,
                         "teacherName" to clean.teacherName,
@@ -549,7 +569,7 @@ class BetmoRepository(
                         "socialLinks" to clean.socialLinks,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                ).await()
+                )?.await()
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -687,6 +707,7 @@ class BetmoRepository(
                 ).getOrThrow()
             }
             runCatching {
+                val firestore = db ?: return@runCatching
                 val map = mutableMapOf<String, Any>(
                     "userId" to req.userId,
                     "userName" to req.userName,
@@ -703,7 +724,7 @@ class BetmoRepository(
                 if (req.instrument.isNotBlank()) map["instrument"] = req.instrument
                 if (req.ambassadorId.isNotBlank()) map["ambassadorId"] = req.ambassadorId
                 if (req.ambassadorName.isNotBlank()) map["ambassadorName"] = req.ambassadorName
-                db.collection("requests").document(id).set(map).await()
+                firestore.collection("requests").document(id).set(map).await()
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -806,13 +827,14 @@ class BetmoRepository(
                 ).getOrThrow()
             }
             runCatching {
+                val firestore = db ?: return@runCatching
                 val updates = mutableMapOf<String, Any>(
                     "status" to normalizedStatus,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
                 if (cleanNotes.isNotBlank()) updates["reviewNotes"] = cleanNotes
                 if (cleanAssignee.isNotBlank()) updates["assignedTo"] = cleanAssignee
-                db.collection("requests").document(requestId).update(updates).await()
+                firestore.collection("requests").document(requestId).update(updates).await()
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -854,8 +876,9 @@ class BetmoRepository(
                 ).getOrThrow()
             }
             runCatching {
-                val docRef = if (docId.isBlank()) db.collection(collection).document()
-                else db.collection(collection).document(docId)
+                val firestore = db ?: return@runCatching
+                val docRef = if (docId.isBlank()) firestore.collection(collection).document()
+                else firestore.collection(collection).document(docId)
                 val baseMap = fields.toMutableMap()
                 baseMap["updatedAt"] = FieldValue.serverTimestamp()
                 if (createOnly) {
@@ -918,7 +941,7 @@ class BetmoRepository(
                 "campaigns" -> localCampaigns.value = localCampaigns.value.filterNot { it.id == id }
                 "stores" -> localStores.value = localStores.value.filterNot { it.id == id }
             }
-            runCatching { db.collection(collection).document(id).delete().await() }
+            runCatching { db?.collection(collection)?.document(id)?.delete()?.await() }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -1008,6 +1031,62 @@ class BetmoRepository(
                 "sortOrder" to clean.sortOrder.coerceIn(0L, 10000L)
             )
         )
+    }
+
+    suspend fun reorderMedia(
+        session: PortalAuthSession,
+        orderedIds: List<String>
+    ): Result<Unit> {
+        val err = runCatching { requireAdminSession(session, "MEDIA") }.exceptionOrNull()
+        if (err != null) return Result.failure(err)
+        val byId = localMedia.value.associateBy { it.id }
+        orderedIds.forEachIndexed { idx, id ->
+            val media = byId[id] ?: return@forEachIndexed
+            val updated = media.copy(sortOrder = (idx + 1).toLong())
+            localMedia.upsertLocal(id, { it.id }, updated)
+            runCatching {
+                upsertBackendOrFirestore(
+                    session = session,
+                    collection = "media",
+                    docId = id,
+                    permission = "MEDIA",
+                    createOnly = false,
+                    fields = mapOf("sortOrder" to updated.sortOrder)
+                )
+            }
+        }
+        return Result.success(Unit)
+    }
+
+    suspend fun uploadMediaAssetBytes(
+        session: PortalAuthSession,
+        mediaId: String,
+        assetKind: String,
+        fileName: String,
+        bytes: ByteArray,
+        mimeType: String,
+        localFallbackUrl: String
+    ): Result<String> {
+        val err = runCatching { requireAdminSession(session, "MEDIA") }.exceptionOrNull()
+        if (err != null) return Result.failure(err)
+        val folder = if (assetKind.equals("VIDEO", ignoreCase = true)) "media_videos" else "media_covers"
+        val resolvedUrl = if (SupabaseConfig.isSupabaseConfigured() && SupabaseConfig.isValidJwt(session.supabaseJwt)) {
+            val safeName = fileName.replace(Regex("[^A-Za-z0-9._\\-]"), "_").ifBlank { "asset.bin" }
+            val objectPath = "$folder/${mediaId.ifBlank { "media" }}_${System.currentTimeMillis()}_$safeName"
+            SupabaseRestClient.uploadDocumentOrImage(
+                objectPath = objectPath,
+                bytes = bytes,
+                mimeType = mimeType,
+                jwt = session.supabaseJwt
+            ).getOrElse { localFallbackUrl }
+        } else {
+            localFallbackUrl
+        }
+        return if (resolvedUrl.isBlank()) {
+            Result.failure(IllegalArgumentException("نشانی فایل رسانه معتبر نیست."))
+        } else {
+            Result.success(resolvedUrl)
+        }
     }
 
     suspend fun saveExternalLink(session: PortalAuthSession, link: ExternalLink): Result<Unit> {
@@ -1754,6 +1833,14 @@ class BetmoRepository(
     }
 
     companion object {
+        private fun resolveFirestoreOrNull(context: Context): FirebaseFirestore? {
+            val appCtx = context.applicationContext
+            if (FirebaseApp.getApps(appCtx).isEmpty()) return null
+            return runCatching {
+                FirebaseFirestore.getInstance(appCtx.getString(R.string.firestore_database_id))
+            }.getOrNull()
+        }
+
         val allowedSqlRequestTypes: Set<String> = setOf(
             "CONTACT", "MEMBERSHIP", "TALENT_PLAN", "ARC_MUSIC",
             "ATLAS", "ANGELS", "SKILL_CENTER",

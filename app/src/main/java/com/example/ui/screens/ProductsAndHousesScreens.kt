@@ -410,17 +410,17 @@ fun HouseDetailScreen(
     val canAccessChat = isActiveMember || portalSession.isAdminSession
 
     val instrumentLabel = house.instrumentName.ifBlank { house.name }
-    val feeDisplay = subscriptionConfig?.monthlyFeeText?.trim()?.ifBlank { "در انتظار اعلام توسط مدیریت" }
-        ?: "در انتظار اعلام توسط مدیریت"
-    val cardDisplay = subscriptionConfig?.cardNumber?.trim()?.ifBlank { "شماره کارت توسط مدیریت تنظیم می‌شود" }
-        ?: "شماره کارت توسط مدیریت تنظیم می‌شود"
+    val feeDisplay = subscriptionConfig?.monthlyFeeText?.trim()?.ifBlank { "در انتظار اعلام توسط مدیریت MOK" }
+        ?: "در انتظار اعلام توسط مدیریت MOK"
+    val cardDisplay = subscriptionConfig?.cardNumber?.trim()?.ifBlank { "شماره کارت توسط مدیریت MOK تعیین می‌شود." }
+        ?: "شماره کارت توسط مدیریت MOK تعیین می‌شود."
     val durationDays = (subscriptionConfig?.durationDays ?: 30).coerceIn(1, 365)
 
     val houseBullets = listOf(
-        "چت گروهی تخصصی نوازندگان ${house.instrumentName.ifBlank { "این ساز" }}",
-        "اشتراک‌گذاری نت و فایل تا سقف ۵۰ مگابایت",
-        "همفکری، هماهنگی همنوازی و پاسخ به پرسش‌های تخصصی",
-        "دسترسی به محتوا و اطلاعیه‌های مخصوص اعضا"
+        "فضای گفت‌وگوی تخصصی نوازندگان $instrumentLabel",
+        "ارتباط با هنرمندان و متخصصان این رشته",
+        "تبادل تجربه، دانش و دیدگاه‌های موسیقایی",
+        "فضای چت و تعامل اعضای خانه (اشتراک‌گذاری نت و فایل تا سقف ۵۰ مگابایت)"
     )
 
     LazyColumn(

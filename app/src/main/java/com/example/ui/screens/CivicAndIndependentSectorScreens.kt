@@ -147,7 +147,7 @@ fun CivicSectorScreen(
                     )
                     Text(
                         text = civicOrg?.description?.ifBlank {
-                            "اتصال شهروندان و علاقه‌مندان موسیقی به اجراها، تالارها، فروشگاه‌ها، پویش‌ها و برگریزان."
+                            "اتصال شهروندان و علاقه‌مندان موسیقی به اجراها، تالارها، فروشگاه‌ها، پویش‌ها و برگ‌ریزان."
                         } ?: "اتصال شهروندان و علاقه‌مندان موسیقی به زیست فرهنگی شهر.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = WarmWhite.copy(alpha = 0.92f)
@@ -164,7 +164,7 @@ fun CivicSectorScreen(
                     details = SectorIntroDetails(
                         suitableFor = "عموم شهروندان کرمانشاه، علاقه‌مندان کنسرت، مخاطبان فرهنگ و فعالان شهری",
                         whoCanJoin = "همه علاقه‌مندان در عضویت عمومی و فعالان واجد شرایط در عضویت تخصصی",
-                        activities = "هماهنگی اجراها، معرفی تالارها، فروشگاه‌ها، برنامه‌ها، پویش‌های اجتماعی و برگریزان",
+                        activities = "هماهنگی اجراها، معرفی تالارها، فروشگاه‌ها، برنامه‌ها، پویش‌های اجتماعی و برگ‌ریزان",
                         memberBenefits = "اطلاع‌رسانی منظم کنسرت‌ها، مشارکت در پویش‌ها و حضور در کلوب‌ها",
                         difference = "نقطه اتصال مستقیم زندگی فرهنگی شهر با تمامی تالارها و رویدادهای عمومی",
                         howToJoin = "از بخش زیر عضویت عمومی یا تخصصی (یا هر دو هم‌زمان) را ثبت کنید"
@@ -260,7 +260,7 @@ fun CivicSectorScreen(
                                 Text("پویش‌ها", maxLines = 1)
                             }
                             OutlinedButton(onClick = onOpenBargRizan, modifier = Modifier.weight(1f).height(48.dp)) {
-                                Text("برگریزان", maxLines = 1)
+                                Text("برگ‌ریزان", maxLines = 1)
                             }
                         }
                         OutlinedButton(

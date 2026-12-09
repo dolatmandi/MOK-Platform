@@ -798,7 +798,7 @@ fun PublicSpecializedRedirectDialog(
                     border = BorderStroke(1.dp, DeepGold),
                     modifier = Modifier.fillMaxWidth().height(48.dp).testTag("redirect_barg_rizan_btn")
                 ) {
-                    Text("برگریزان", color = DarkBrown, fontWeight = FontWeight.SemiBold)
+                    Text("برگ‌ریزان", color = DarkBrown, fontWeight = FontWeight.SemiBold)
                 }
                 OutlinedButton(
                     onClick = { onDismiss(); onGoContact() },

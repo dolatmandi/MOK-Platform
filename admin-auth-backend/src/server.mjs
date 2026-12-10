@@ -50,12 +50,12 @@ function readJsonBody(req) {
   });
 }
 
-function sendJson(res, status, body) {
+function sendJson(res, status, body, nowMs = Date.now()) {
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
-    "X-Server-Epoch-Ms": String(Date.now()),
+    "X-Server-Epoch-Ms": String(nowMs),
   });
   res.end(JSON.stringify(body));
 }
@@ -66,6 +66,7 @@ function extractBearer(req) {
 }
 
 export function createBetmoHttpServer(authService = defaultService, storageMode = defaultMode) {
+  const nowMs = () => (typeof authService?.nowFn === "function" ? authService.nowFn() : Date.now());
   return http.createServer(async (req, res) => {
     const url = new URL(req.url || "/", "http://localhost");
     const clientIp =
@@ -74,14 +75,14 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
       "unknown";
 
     if (req.method === "GET" && url.pathname === "/health") {
-      return sendJson(res, 200, { ok: true, platform: "BTMO", storageMode, serverNowMs: Date.now() });
+      return sendJson(res, 200, { ok: true, platform: "BTMO", storageMode, serverNowMs: nowMs() }, nowMs());
     }
 
     if (req.method === "GET" && url.pathname === "/api/time") {
       const result = typeof authService.getServerTime === "function"
         ? await authService.getServerTime()
-        : { ok: true, status: 200, data: { serverNowMs: Date.now(), iso: new Date().toISOString() } };
-      return sendJson(res, result.status, result.data);
+        : { ok: true, status: 200, data: { serverNowMs: nowMs(), iso: new Date(nowMs()).toISOString() } };
+      return sendJson(res, result.status, result.data, result.data?.serverNowMs ?? nowMs());
     }
 
     try {

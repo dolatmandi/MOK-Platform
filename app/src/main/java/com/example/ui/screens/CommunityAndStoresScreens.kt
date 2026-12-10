@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material.icons.Icons
@@ -40,6 +42,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
@@ -53,9 +56,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -81,6 +87,7 @@ import com.example.ui.components.LuxuryGoldButton
 import com.example.ui.components.MusicalRhythmDivider
 import com.example.ui.components.RequestSubmissionDialog
 import com.example.ui.components.StaggeredLuxuryReveal
+import com.example.ui.components.instrumentDrawableForKey
 import com.example.ui.theme.ClassicalNavy
 import com.example.ui.theme.CreamBg
 import com.example.ui.theme.DarkBrown
@@ -90,6 +97,7 @@ import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldHairline
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.LuxuryBlack
+import com.example.ui.theme.MokMidnight
 import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TraditionalJade
@@ -171,6 +179,7 @@ fun CommunityScreen(
                 )
             }
         }
+
 
         item {
             BetmoLuxuryGlassCard(
@@ -373,7 +382,7 @@ fun CommunityGroupDetailScreen(
                     item {
                         MusicalRhythmDivider(accentColor = StageBurgundy)
                         Text(
-                            text = if (activeSub.first == "barg_rizan") "آثار و ویدئوهای برگ‌ریزان" else "ویدئوهای مرتبط",
+                            text = if (activeSub.first == "barg_rizan") "آثار و ویدئوهای برگ\u200Cریزان" else "ویدئوهای مرتبط",
                             style = MaterialTheme.typography.titleMedium,
                             color = DarkBrown,
                             fontWeight = FontWeight.Bold
@@ -603,16 +612,53 @@ fun StoresScreen(
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(44.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(TraditionalJade.copy(alpha = 0.14f)),
-                                        contentAlignment = Alignment.Center
+                                    val servicePhotoRes = when (tag) {
+                                        "music_service_card_paint" -> R.drawable.img_inst_guitar
+                                        "music_service_card_khanekari" -> R.drawable.img_workshop_studio_1796895864516
+                                        else -> R.drawable.img_inst_tar_setar
+                                    }
+                                    Surface(
+                                        modifier = Modifier.size(60.dp),
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = MokMidnight,
+                                        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.65f))
                                     ) {
-                                        Icon(iconVec, contentDescription = null, tint = TraditionalJade)
+                                        Box(modifier = Modifier.fillMaxSize()) {
+                                            Image(
+                                                painter = painterResource(id = servicePhotoRes),
+                                                contentDescription = title,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .background(
+                                                        Brush.verticalGradient(
+                                                            listOf(Color.Transparent, MokMidnight.copy(alpha = 0.72f))
+                                                        )
+                                                    )
+                                            )
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = MokMidnight.copy(alpha = 0.88f),
+                                                modifier = Modifier
+                                                    .align(Alignment.BottomStart)
+                                                    .padding(4.dp)
+                                                    .size(22.dp)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        imageVector = iconVec,
+                                                        contentDescription = null,
+                                                        tint = GoldLight,
+                                                        modifier = Modifier.size(13.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(title, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
@@ -688,23 +734,50 @@ fun StoresScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(60.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(FestivalAmber.copy(alpha = 0.14f)),
-                                contentAlignment = Alignment.Center
+                            Surface(
+                                modifier = Modifier.size(62.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                color = MokMidnight,
+                                border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.55f))
                             ) {
-                                val img = store.logoUrl.ifBlank { store.imageUrl }
-                                if (img.isNotBlank()) {
-                                    AsyncImage(
-                                        model = img,
-                                        contentDescription = store.name,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                } else {
-                                    Icon(Icons.Default.Storefront, contentDescription = null, tint = FestivalAmber, modifier = Modifier.size(28.dp))
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    val img = store.logoUrl.ifBlank { store.imageUrl }
+                                    if (img.isNotBlank()) {
+                                        AsyncImage(
+                                            model = img,
+                                            contentDescription = store.name,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    } else {
+                                        Image(
+                                            painter = painterResource(
+                                                id = instrumentDrawableForKey(store.name + " " + store.products)
+                                                    .let { if (it == R.drawable.img_hero_music_world) R.drawable.img_inst_santoor else it }
+                                            ),
+                                            contentDescription = store.name,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(
+                                                    Brush.verticalGradient(
+                                                        listOf(Color.Transparent, MokMidnight.copy(alpha = 0.65f))
+                                                    )
+                                                )
+                                        )
+                                        Icon(
+                                            Icons.Default.Storefront,
+                                            contentDescription = null,
+                                            tint = GoldLight,
+                                            modifier = Modifier
+                                                .align(Alignment.BottomStart)
+                                                .padding(4.dp)
+                                                .size(16.dp)
+                                        )
+                                    }
                                 }
                             }
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

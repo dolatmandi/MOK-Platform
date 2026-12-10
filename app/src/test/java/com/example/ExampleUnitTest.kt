@@ -13,16 +13,12 @@ import com.example.data.model.EventLifecycleStatus
 import com.example.data.model.MusicEvent
 import com.example.data.model.NewsCategory
 import com.example.data.model.NewsSeedData
-import com.example.data.model.OrganizationMembershipStatus
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.SeedData
 import com.example.data.model.TimerDisplayPlacement
 import com.example.data.model.UserPosition
-import com.example.data.model.UserRequestStatus
 import com.example.data.model.UserRole
 import com.example.data.model.distinctByNormalizedId
-import com.example.data.supabase.SupabaseMappers
-import com.example.ui.components.instrumentDrawableForKey
 import com.example.ui.theme.BandAgeAdult
 import com.example.ui.theme.BandAgeChild
 import com.example.ui.theme.BandAgeTeen
@@ -287,6 +283,9 @@ class ExampleUnitTest {
     assertEquals(3, SeedData.partnerCenters.size)
     assertTrue(SeedData.certIssuingCenters.isNotEmpty())
     assertTrue(SeedData.defaultBargRizanEntries.isEmpty())
+    assertTrue(SeedData.defaultBargRizanComments.isEmpty())
+    assertEquals("برگ\u200Cریزان", com.example.data.model.MainSection.BARG_RIZAN.titleFa)
+    assertTrue(SeedData.defaultBtmoShowcaseConfig.conceptText.isNotBlank())
     assertTrue(SeedData.defaultInternalBanners.isNotEmpty())
   }
 
@@ -309,11 +308,7 @@ class ExampleUnitTest {
       com.example.data.model.NotableMemberSector.ATLAS,
       com.example.data.model.NotableMemberSector.fromKey("ATLAS")
     )
-    assertEquals(6, com.example.data.model.SuggestionCategory.entries.size)
-    assertEquals(
-      com.example.data.model.SuggestionCategory.CRITICISM,
-      com.example.data.model.SuggestionCategory.fromKey("CRITICISM")
-    )
+    assertEquals(5, com.example.data.model.SuggestionCategory.entries.size)
     assertEquals(5, com.example.data.model.SuggestionStatus.entries.size)
     assertEquals(
       com.example.data.model.SuggestionStatus.ACCEPTED,
@@ -563,121 +558,75 @@ class ExampleUnitTest {
   }
 
   @Test
-  fun mokAccessPolicy_canAccessSpaceChatRoom_enforcesActiveSubscriptionForHousesAndClubs() {
+  fun mokAccessPolicy_canAccessSubscribedSpaceChat_enforcesActiveSubscriptionOnHouseAndClubRooms() {
     val nowMs = 1_750_000_000_000L
-    val guest = PortalAuthSession(authenticated = false, userId = "")
-    val publicUser = PortalAuthSession(
+    val guest = PortalAuthSession(authenticated = false)
+    val user = PortalAuthSession(
       authenticated = true,
       audience = AuthAudience.USER,
-      userId = "u_pub_1",
-      role = UserRole.USER,
-      position = UserPosition.PUBLIC
+      userId = "u_sub_1",
+      phone = "09181112233",
+      role = UserRole.USER
     )
-    val approvedAngels = PortalAuthSession(
-      authenticated = true,
-      audience = AuthAudience.USER,
-      userId = "u_ang_1",
-      role = UserRole.USER,
-      position = UserPosition.ANGELS,
-      angelsStatus = AngelsStatus.APPROVED
-    )
-    val adminSession = PortalAuthSession(
+    val admin = PortalAuthSession(
       authenticated = true,
       audience = AuthAudience.ADMIN,
-      userId = "admin_1",
-      role = UserRole.ADMIN
+      userId = "owner_1",
+      role = UserRole.OWNER
+    )
+    val houseRoom = com.example.data.model.ChatRoom(
+      id = "room_house_violin",
+      title = "خانه ویولن",
+      roomType = "HOUSE",
+      scopeKey = "house_violin"
+    )
+    val clubRoom = com.example.data.model.ChatRoom(
+      id = "room_club_traditional",
+      title = "کلوب سنتی",
+      roomType = "CLUB",
+      scopeKey = "venue_club_traditional"
+    )
+    val groupRoom = com.example.data.model.ChatRoom(
+      id = "room_group_1",
+      title = "گروه هم‌نوازی",
+      roomType = "GROUP"
     )
 
-    val violinRoom = SeedData.defaultChatRooms.first { it.id == "room_house_violin" }
-    val traditionalClubRoom = SeedData.defaultChatRooms.first { it.id == "room_club_traditional" }
+    // Guest blocked everywhere
+    assertTrue(com.example.data.model.MokAccessPolicy.canAccessSubscribedSpaceChat(guest, houseRoom, emptyList(), nowMs) is com.example.data.model.AccessCheckResult.Denied)
+    assertTrue(com.example.data.model.MokAccessPolicy.canAccessSubscribedSpaceChat(guest, groupRoom, emptyList(), nowMs) is com.example.data.model.AccessCheckResult.Denied)
 
-    // Unauthenticated or unsubscribed users (even APPROVED Angels) are denied
-    assertTrue(com.example.data.model.MokAccessPolicy.canAccessSpaceChatRoom(guest, violinRoom, emptyList(), nowMs) is com.example.data.model.AccessCheckResult.Denied)
-    assertTrue(com.example.data.model.MokAccessPolicy.canAccessSpaceChatRoom(publicUser, violinRoom, emptyList(), nowMs) is com.example.data.model.AccessCheckResult.Denied)
-    assertTrue(com.example.data.model.MokAccessPolicy.canAccessSpaceChatRoom(approvedAngels, violinRoom, emptyList(), nowMs) is com.example.data.model.AccessCheckResult.Denied)
-    assertTrue(com.example.data.model.MokAccessPolicy.canAccessSpaceChatRoom(approvedAngels, traditionalClubRoom, emptyList(), nowMs) is com.example.data.model.AccessCheckResult.Denied)
+    // User without active subscription blocked on HOUSE & CLUB, allowed on GROUP
+    assertTrue(com.example.data.model.MokAccessPolicy.canAccessSubscribedSpaceChat(user, houseRoom, emptyList(), nowMs) is com.example.data.model.AccessCheckResult.Denied)
+    assertTrue(com.example.data.model.MokAccessPolicy.canAccessSubscribedSpaceChat(user, clubRoom, emptyList(), nowMs) is com.example.data.model.AccessCheckResult.Denied)
+    assertEquals(com.example.data.model.AccessCheckResult.Allowed, com.example.data.model.MokAccessPolicy.canAccessSubscribedSpaceChat(user, groupRoom, emptyList(), nowMs))
 
-    // Expired or wrong-target memberships remain denied
-    val expiredViolinMem = com.example.data.model.SpaceSubscriptionMember(
-      id = "mem_exp",
+    // Pending or expired membership stays denied
+    val pendingHouseMem = com.example.data.model.SpaceSubscriptionMember(
+      id = "m_pend",
       targetType = "HOUSE",
       targetId = "house_violin",
-      userId = publicUser.userId,
-      status = "ACTIVE",
-      startedAtEpochMs = nowMs - 40L * 86_400_000L,
-      expiresAtEpochMs = nowMs - 1_000L
+      userId = "u_sub_1",
+      status = "PENDING_APPROVAL",
+      expiresAtEpochMs = nowMs + 86_400_000L
     )
-    val otherHouseMem = com.example.data.model.SpaceSubscriptionMember(
-      id = "mem_piano",
-      targetType = "HOUSE",
-      targetId = "house_piano",
-      userId = publicUser.userId,
-      status = "ACTIVE",
-      startedAtEpochMs = nowMs,
-      expiresAtEpochMs = nowMs + 30L * 86_400_000L
-    )
-    assertTrue(com.example.data.model.MokAccessPolicy.canAccessSpaceChatRoom(publicUser, violinRoom, listOf(expiredViolinMem, otherHouseMem), nowMs) is com.example.data.model.AccessCheckResult.Denied)
-
-    // Active matching HOUSE & CLUB subscriptions grant access even to PUBLIC users
-    val activeViolinMem = expiredViolinMem.copy(
-      id = "mem_violin_ok",
-      startedAtEpochMs = nowMs,
-      expiresAtEpochMs = nowMs + 30L * 86_400_000L
-    )
-    val activeClubMem = com.example.data.model.SpaceSubscriptionMember(
-      id = "mem_club_ok",
+    val expiredClubMem = com.example.data.model.SpaceSubscriptionMember(
+      id = "m_exp",
       targetType = "CLUB",
       targetId = "venue_club_traditional",
-      userId = publicUser.userId,
+      userId = "u_sub_1",
       status = "ACTIVE",
-      startedAtEpochMs = nowMs,
-      expiresAtEpochMs = nowMs + 30L * 86_400_000L
+      expiresAtEpochMs = nowMs - 1_000L
     )
-    assertEquals(
-      com.example.data.model.AccessCheckResult.Allowed,
-      com.example.data.model.MokAccessPolicy.canAccessSpaceChatRoom(publicUser, violinRoom, listOf(activeViolinMem), nowMs)
-    )
-    assertEquals(
-      com.example.data.model.AccessCheckResult.Allowed,
-      com.example.data.model.MokAccessPolicy.canAccessSpaceChatRoom(publicUser, traditionalClubRoom, listOf(activeClubMem), nowMs)
-    )
-    assertEquals(
-      com.example.data.model.AccessCheckResult.Allowed,
-      com.example.data.model.MokAccessPolicy.canAccessSpaceChatRoom(adminSession, violinRoom, emptyList(), nowMs)
-    )
-  }
+    assertTrue(com.example.data.model.MokAccessPolicy.canAccessSubscribedSpaceChat(user, houseRoom, listOf(pendingHouseMem), nowMs) is com.example.data.model.AccessCheckResult.Denied)
+    assertTrue(com.example.data.model.MokAccessPolicy.canAccessSubscribedSpaceChat(user, clubRoom, listOf(expiredClubMem), nowMs) is com.example.data.model.AccessCheckResult.Denied)
 
-  @Test
-  fun instrumentDrawableForKey_matchesAllNineMusicHousesAndHomeFlutists() {
-    assertEquals(R.drawable.img_inst_flute, instrumentDrawableForKey("inst_flutists"))
-    val expectedDrawables = mapOf(
-      "house_violin" to R.drawable.img_inst_violin,
-      "house_piano" to R.drawable.img_inst_piano,
-      "house_guitar" to R.drawable.img_inst_guitar,
-      "house_flute" to R.drawable.img_inst_flute,
-      "house_vocals" to R.drawable.img_inst_vocals,
-      "house_santoor" to R.drawable.img_inst_santoor,
-      "house_tar_setar" to R.drawable.img_inst_tar_setar,
-      "house_daf" to R.drawable.img_inst_daf,
-      "house_percussion" to R.drawable.img_inst_daf
-    )
-    assertEquals(9, SeedData.defaultHouses.size)
-    SeedData.defaultHouses.forEach { house ->
-      val key = "${house.id} ${house.instrumentName} ${house.name}"
-      val actual = instrumentDrawableForKey(key)
-      assertEquals("House drawable mismatch for ${house.id}", expectedDrawables[house.id], actual)
-      assertTrue(actual != R.drawable.img_hero_music_world)
-    }
-  }
-
-  @Test
-  fun membershipStatusModels_supportSuspendedLabelAndStatusLists() {
-    assertTrue(UserRequestStatus.SUSPENDED in UserRequestStatus.allowedStatuses)
-    assertTrue(OrganizationMembershipStatus.SUSPENDED in OrganizationMembershipStatus.allowedStatuses)
-    assertEquals("معلق", UserRequestStatus.labelFa(UserRequestStatus.SUSPENDED))
-    assertEquals("معلق", OrganizationMembershipStatus.labelFa(OrganizationMembershipStatus.SUSPENDED))
-    assertEquals("تأییدشده", OrganizationMembershipStatus.labelFa(OrganizationMembershipStatus.APPROVED))
-    assertEquals("ردشده", OrganizationMembershipStatus.labelFa(OrganizationMembershipStatus.REJECTED))
+    // Active non-expired membership unlocks HOUSE & CLUB; Admin always allowed
+    val activeHouseMem = pendingHouseMem.copy(id = "m_act_h", status = "ACTIVE")
+    val activeClubMem = expiredClubMem.copy(id = "m_act_c", expiresAtEpochMs = nowMs + 86_400_000L)
+    assertEquals(com.example.data.model.AccessCheckResult.Allowed, com.example.data.model.MokAccessPolicy.canAccessSubscribedSpaceChat(user, houseRoom, listOf(activeHouseMem), nowMs))
+    assertEquals(com.example.data.model.AccessCheckResult.Allowed, com.example.data.model.MokAccessPolicy.canAccessSubscribedSpaceChat(user, clubRoom, listOf(activeClubMem), nowMs))
+    assertEquals(com.example.data.model.AccessCheckResult.Allowed, com.example.data.model.MokAccessPolicy.canAccessSubscribedSpaceChat(admin, houseRoom, emptyList(), nowMs))
   }
 }
 

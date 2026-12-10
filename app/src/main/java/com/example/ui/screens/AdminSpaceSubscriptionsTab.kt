@@ -651,6 +651,8 @@ fun AdminSpaceSubscriptionsDialogs(
     state.editingHouseConfig?.let { (house, initial) ->
         var fee by remember(house.id) { mutableStateOf(initial.monthlyFeeText) }
         var card by remember(house.id) { mutableStateOf(initial.cardNumber) }
+        var accountHolder by remember(house.id) { mutableStateOf(initial.accountHolderName) }
+        var contactMethod by remember(house.id) { mutableStateOf(initial.contactMethod) }
         var days by remember(house.id) { mutableStateOf(initial.durationDays.toString()) }
         var enabled by remember(house.id) { mutableStateOf(initial.subscriptionEnabled) }
 
@@ -676,6 +678,20 @@ fun AdminSpaceSubscriptionsDialogs(
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
+                        value = accountHolder,
+                        onValueChange = { accountHolder = it },
+                        label = { Text("نام صاحب حساب (اختیاری)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = contactMethod,
+                        onValueChange = { contactMethod = it },
+                        label = { Text("راه ارتباطی / پیگیری (اختیاری)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
                         value = days,
                         onValueChange = { days = it.filter { ch -> ch.isDigit() } },
                         label = { Text("مدت اشتراک (روز)") },
@@ -695,6 +711,8 @@ fun AdminSpaceSubscriptionsDialogs(
                             houseId = house.id,
                             monthlyFeeText = fee.trim(),
                             cardNumber = card.trim(),
+                            accountHolderName = accountHolder.trim(),
+                            contactMethod = contactMethod.trim(),
                             durationDays = days.toIntOrNull()?.coerceIn(1, 365) ?: 30,
                             subscriptionEnabled = enabled
                         )

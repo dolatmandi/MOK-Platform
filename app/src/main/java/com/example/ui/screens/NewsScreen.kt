@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,10 +63,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -89,6 +93,7 @@ import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldHairline
 import com.example.ui.theme.GoldLight
+import com.example.ui.theme.MokMidnight
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.WarmWhite
 import com.example.util.UrlUtils
@@ -346,6 +351,37 @@ fun NewsScreen(
                                             .height(190.dp)
                                             .clip(RoundedCornerShape(14.dp))
                                     )
+                                } else {
+                                    val fallbackCoverRes = when (categoryObj) {
+                                        NewsCategory.EVENTS, NewsCategory.PERFORMANCES -> R.drawable.img_venue_hall_stage
+                                        NewsCategory.EDUCATION -> R.drawable.img_workshop_studio_1796895864516
+                                        else -> R.drawable.img_rehearsal_ensemble_1796895866399
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(112.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                    ) {
+                                        Image(
+                                            painter = painterResource(id = fallbackCoverRes),
+                                            contentDescription = post.title,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(
+                                                    Brush.verticalGradient(
+                                                        listOf(
+                                                            Color.Transparent,
+                                                            MokMidnight.copy(alpha = 0.68f)
+                                                        )
+                                                    )
+                                                )
+                                        )
+                                    }
                                 }
 
                                 Text(

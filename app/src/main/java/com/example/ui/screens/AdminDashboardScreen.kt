@@ -23,8 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
@@ -42,7 +40,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -99,7 +96,6 @@ import com.example.ui.theme.DeepGold
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.LuxuryBlack
-import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
 import com.example.ui.viewmodel.BetmoViewModel
 import com.example.util.CampaignPdfExporter
@@ -192,11 +188,10 @@ fun AdminDashboardScreen(
     val clubSubscriptionConfigs by viewModel.clubSubscriptionConfigs.collectAsStateWithLifecycle()
     val spaceMemberships by viewModel.spaceMemberships.collectAsStateWithLifecycle()
     val clubExecutiveRequests by viewModel.clubExecutiveRequests.collectAsStateWithLifecycle()
-    val spacePieceProposals by viewModel.spacePieceProposals.collectAsStateWithLifecycle()
-    val spaceArchiveComments by viewModel.spaceArchiveComments.collectAsStateWithLifecycle()
     val managedHallBanners by viewModel.managedHallBanners.collectAsStateWithLifecycle()
+    val btmoShowcaseConfig by viewModel.btmoShowcaseConfig.collectAsStateWithLifecycle()
+    val bargRizanVideos by viewModel.bargRizanVideos.collectAsStateWithLifecycle()
     val spaceSubsState = rememberAdminSpaceSubscriptionsState()
-    var pendingRejectTarget by remember { mutableStateOf<PendingRejectTarget?>(null) }
 
     val context = LocalContext.current
     val isOwner = portalSession.role == UserRole.OWNER
@@ -236,9 +231,9 @@ fun AdminDashboardScreen(
         }
         if (hasPerm("TIMERS")) add("TIMERS" to "تایمر رویدادها")
         if (hasPerm("CHAIRS")) add("CHAIRS" to "کرسی‌های آزاداندیشی")
-        if (hasPerm("MEDIA")) add("MEDIA" to "برگ‌ریزان و ویدئوها")
+        if (hasPerm("MEDIA")) add("MEDIA" to "برگ\u200Cریزان و رسانه")
         if (hasPerm("MEDIA") || hasPerm("PAGES")) add("NEWS" to "اخبار و اطلاعیه‌ها")
-        if (hasPerm("VENUES") || hasPerm("MEDIA")) add("PRODUCTS" to "محصولات و برگ‌ریزان")
+        if (hasPerm("VENUES") || hasPerm("MEDIA")) add("PRODUCTS" to "محصولات و برگ\u200Cریزان")
         if (hasPerm("EVENTS") || hasPerm("EVENTS_VIEW") || hasPerm("EVENTS_CREATE") || hasPerm("EVENTS_EDIT") || hasPerm("EVENTS_PUBLISH") || hasPerm("EVENTS_POSTERS") || hasPerm("EVENTS_DELETE")) {
             add("EVENTS" to "رویدادها و شمارش معکوس")
         }
@@ -393,7 +388,7 @@ fun AdminDashboardScreen(
         }
 
         LazyColumn(
-            modifier = Modifier.fillMaxSize().testTag("admin_dashboard_list"),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -415,12 +410,7 @@ fun AdminDashboardScreen(
                     memberships = spaceMemberships,
                     execRequests = clubExecutiveRequests,
                     hallBanners = managedHallBanners,
-                    onDeleteHallBanner = { viewModel.deleteManagedHallBanner(it) },
-                    pieceProposals = spacePieceProposals,
-                    archiveComments = spaceArchiveComments,
-                    onDeleteSpaceMembership = { viewModel.deleteSpaceMembership(it) },
-                    onDeletePieceProposal = { viewModel.deleteSpacePieceProposal(it) },
-                    onDeleteArchiveComment = { viewModel.deleteSpaceArchiveComment(it) }
+                    onDeleteHallBanner = { viewModel.deleteManagedHallBanner(it) }
                 )
                 "PRODUCTS" -> adminProductsSection(
                     products = products,
@@ -464,7 +454,12 @@ fun AdminDashboardScreen(
                     onEditPosition = { editingPos = it },
                     onAddSocial = { editingSocial = null; showSocialDialog = true },
                     onEditSocial = { editingSocial = it; showSocialDialog = true },
-                    onDeleteSocial = { viewModel.deleteSocialLink(it) }
+                    onDeleteSocial = { viewModel.deleteSocialLink(it) },
+                    showcaseConfig = btmoShowcaseConfig,
+                    onSaveShowcase = { viewModel.saveBtmoShowcaseConfig(it) },
+                    onUploadMediaFile = { folder, fname, bytes, mime, onUploaded ->
+                        viewModel.uploadSpaceMediaFile(folder, fname, bytes, mime, onUploaded)
+                    }
                 )
                 "HOUSES_USERS" -> adminHousesClubsAndUsersSection(
                     houses = houses,
@@ -523,123 +518,25 @@ fun AdminDashboardScreen(
                     }
                 }
                 "MEDIA" -> {
-                    item {
-                        BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
-                                    text = "مدیریت ویدئوهای آرشیو برگ‌ریزان و معرفی BTMO",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = DarkBrown,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "ویدئوهای ثبت‌شده در این بخش بلافاصله در «آرشیو برگ‌ریزان» یا «فضای ویدئوی معرفی BTMO» با ترتیب دلخواه منتشر می‌شوند.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = DeepGold
-                                )
-                            }
+                    adminBargRizanArchiveVideosSection(
+                        videos = bargRizanVideos,
+                        onSaveVideo = { viewModel.saveBargRizanArchiveVideo(it) },
+                        onDeleteVideo = { viewModel.deleteBargRizanArchiveVideo(it) },
+                        onReorderVideos = { viewModel.reorderBargRizanArchiveVideos(it) },
+                        onUploadMediaFile = { folder, fname, bytes, mime, onUploaded ->
+                            viewModel.uploadSpaceMediaFile(folder, fname, bytes, mime, onUploaded)
                         }
-                    }
-                    item {
-                        AdminAddButton("افزودن ویدئوی جدید (برگ‌ریزان / معرفی BTMO)") {
-                            editingMedia = null
-                            showMediaDialog = true
-                        }
-                    }
-                    val sortedMedia = mediaItems
-                        .distinctByNormalizedId { it.id }
-                        .sortedBy { it.sortOrder }
+                    )
+                    item { AdminAddButton("افزودن اثر / رسانه (ویدئو، صوت، تصویر)") { editingMedia = null; showMediaDialog = true } }
                     itemsIndexed(
-                        items = sortedMedia,
+                        items = mediaItems.distinctByNormalizedId { it.id },
                         key = { idx, media -> "admin_media_${media.id.trim().ifBlank { idx.toString() }}" }
-                    ) { idx, media ->
-                        val isIntro = media.categoryId.equals("about_btmo_intro", ignoreCase = true) ||
-                            media.sourceSection.equals("BTMO_INTRO", ignoreCase = true)
-                        val isVisible = media.active && media.approved
-                        BetmoLuxuryGlassCard(
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.testTag("admin_media_row_${media.id}")
-                        ) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = media.title,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = DarkBrown,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            text = "${if (isIntro) "معرفی BTMO" else "آرشیو برگ‌ریزان"} • ${if (isVisible) "فعال و منتشرشده" else "غیرفعال/مخفی"}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (isVisible) TraditionalJade else DeepGold
-                                        )
-                                        if (media.description.isNotBlank()) {
-                                            Text(
-                                                text = media.description,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 2
-                                            )
-                                        }
-                                    }
-                                    Switch(
-                                        checked = isVisible,
-                                        onCheckedChange = { checked ->
-                                            viewModel.saveMedia(media.copy(active = checked, approved = checked))
-                                        },
-                                        modifier = Modifier.testTag("admin_media_toggle_${media.id}")
-                                    )
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.End,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    IconButton(
-                                        enabled = idx > 0,
-                                        onClick = {
-                                            val reordered = sortedMedia.toMutableList()
-                                            val moved = reordered.removeAt(idx)
-                                            reordered.add(idx - 1, moved)
-                                            viewModel.reorderMedia(reordered.map { it.id })
-                                        }
-                                    ) {
-                                        Icon(Icons.Default.ArrowUpward, contentDescription = "بالا بردن ترتیب", tint = DarkBrown)
-                                    }
-                                    IconButton(
-                                        enabled = idx < sortedMedia.lastIndex,
-                                        onClick = {
-                                            val reordered = sortedMedia.toMutableList()
-                                            val moved = reordered.removeAt(idx)
-                                            reordered.add(idx + 1, moved)
-                                            viewModel.reorderMedia(reordered.map { it.id })
-                                        }
-                                    ) {
-                                        Icon(Icons.Default.ArrowDownward, contentDescription = "پایین بردن ترتیب", tint = DarkBrown)
-                                    }
-                                    IconButton(onClick = { editingMedia = media; showMediaDialog = true }) {
-                                        Icon(Icons.Default.Edit, contentDescription = "ویرایش", tint = DarkBrown)
-                                    }
-                                    IconButton(onClick = { viewModel.deleteMedia(media.id) }) {
-                                        Icon(Icons.Default.Delete, contentDescription = "حذف", tint = MaterialTheme.colorScheme.error)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if (bargRizanEntries.isNotEmpty()) {
-                        adminBargRizanMonthlySection(
-                            entries = bargRizanEntries,
-                            onApproveAndReplaceWinner = { chId, repId ->
-                                viewModel.approveAndReplaceBargRizanWinner(chId, repId)
-                            }
+                    ) { _, media ->
+                        AdminItemRow(
+                            title = "${media.title} (${if (media.approved) "تأییدشده" else "در انتظار تأیید"})",
+                            subtitle = "${if (media.featured) "منتخب • " else ""}${media.mediaType} • ${media.sourceSection} | ${media.sourceUrl}",
+                            onEdit = { editingMedia = media; showMediaDialog = true },
+                            onDelete = { viewModel.deleteMedia(media.id) }
                         )
                     }
                 }
@@ -828,14 +725,27 @@ fun AdminDashboardScreen(
                         item { Text("درخواست عضویتی در تشکل‌ها ثبت نشده است.", style = MaterialTheme.typography.bodySmall) }
                     } else {
                         items(scopedOrgMemberships, key = { "orgmem_${it.id}" }) { mem ->
-                            AdminOrgMembershipRequestCard(
-                                membership = mem,
-                                organizations = organizations,
-                                managedUsers = managedUsers,
-                                onApprove = { viewModel.updateOrgMembershipStatus(mem.id, "APPROVED") },
-                                onRequestRejectConfirmation = { target -> pendingRejectTarget = target },
-                                onSuspend = { viewModel.updateOrgMembershipStatus(mem.id, "SUSPENDED") }
-                            )
+                            val orgName = organizations.firstOrNull { it.id == mem.organizationId }?.name ?: mem.organizationId
+                            BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
+                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("$orgName • ${mem.trackKey}", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = "شناسه کاربر: ${mem.userId}${if (mem.subUnit.isNotBlank()) " • زیرمجموعه: ${mem.subUnit}" else ""} • وضعیت: ${mem.status}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = DeepGold
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        listOf("PENDING", "APPROVED", "REJECTED").forEach { st ->
+                                            FilterChip(
+                                                selected = mem.status == st,
+                                                onClick = { viewModel.updateOrgMembershipStatus(mem.id, st) },
+                                                label = { Text(st, style = MaterialTheme.typography.labelSmall) },
+                                                modifier = Modifier.testTag("admin_org_mem_${mem.id}_$st")
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                     item {
@@ -877,13 +787,49 @@ fun AdminDashboardScreen(
                             items = filteredRequests,
                             key = { idx, req -> "admin_req_${req.id.trim().ifBlank { idx.toString() }}" }
                         ) { _, req ->
-                            AdminGeneralMembershipRequestCard(
-                                request = req,
-                                onApprove = { viewModel.updateRequestStatus(req.id, UserRequestStatus.APPROVED) },
-                                onRequestRejectConfirmation = { target -> pendingRejectTarget = target },
-                                onSuspend = { viewModel.updateRequestStatus(req.id, UserRequestStatus.SUSPENDED) },
-                                onOpenReviewDialog = { reviewingRequest = req }
-                            )
+                            BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
+                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("${req.userName} (${req.phone})", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        "${req.requestType} • ${req.targetTitle} • وضعیت: ${UserRequestStatus.labelFa(req.status)} • ${JalaliCalendar.formatTimestamp(req.createdAt)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = DeepGold
+                                    )
+                                    if (req.participantRole.isNotBlank() || req.instrument.isNotBlank()) {
+                                        Text("نقش: ${req.participantRole} • ساز: ${req.instrument}", style = MaterialTheme.typography.labelSmall, color = DarkBrown)
+                                    }
+                                    Text(req.description, style = MaterialTheme.typography.bodyMedium)
+                                    if (req.reviewNotes.isNotBlank() || req.assignedTo.isNotBlank()) {
+                                        Text(
+                                            buildString {
+                                                if (req.assignedTo.isNotBlank()) append("مسئول بررسی: ${req.assignedTo}  ")
+                                                if (req.reviewNotes.isNotBlank()) append("یادداشت بررسی: ${req.reviewNotes}")
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = DeepGold
+                                        )
+                                    }
+                                    UserRequestStatus.adminActionStatuses.chunked(3).forEach { stRow ->
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                            stRow.forEach { st ->
+                                                FilterChip(
+                                                    selected = req.status.equals(st, ignoreCase = true),
+                                                    onClick = { viewModel.updateRequestStatus(req.id, st) },
+                                                    label = { Text(UserRequestStatus.labelFa(st), style = MaterialTheme.typography.labelSmall) },
+                                                    modifier = Modifier.testTag("admin_req_${req.id}_status_$st")
+                                                )
+                                            }
+                                        }
+                                    }
+                                    OutlinedButton(
+                                        onClick = { reviewingRequest = req },
+                                        border = BorderStroke(1.dp, GoldAccent),
+                                        modifier = Modifier.fillMaxWidth().height(44.dp).testTag("admin_req_review_btn_${req.id}")
+                                    ) {
+                                        Text("ثبت یادداشت / ارجاع بررسی", color = DarkBrown, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -990,16 +936,7 @@ fun AdminDashboardScreen(
     }
     if (showPageDialog) PageEditDialog(editingPage, categories, { showPageDialog = false }) { viewModel.savePage(it) }
     if (showCategoryDialog) CategoryEditDialog(editingCategory, { showCategoryDialog = false }) { viewModel.saveCategory(it) }
-    if (showMediaDialog) {
-        MediaEditDialog(
-            initial = editingMedia,
-            onDismiss = { showMediaDialog = false },
-            onUploadAssetBytes = { mediaId, kind, fname, bytes, mime, fallback, cb ->
-                viewModel.uploadMediaAssetBytes(mediaId, kind, fname, bytes, mime, fallback, cb)
-            },
-            onSave = { viewModel.saveMedia(it) }
-        )
-    }
+    if (showMediaDialog) MediaEditDialog(editingMedia, { showMediaDialog = false }) { viewModel.saveMedia(it) }
     if (showProductDialog) ProductEditDialog(editingProduct, { showProductDialog = false }) { viewModel.saveProduct(it) }
     if (showEventDialog) {
         val existingLinkedTimer = editingEvent?.let { target ->
@@ -1120,22 +1057,6 @@ fun AdminDashboardScreen(
         )
     }
 
-    pendingRejectTarget?.let { rejectTarget ->
-        ConfirmRejectRequestDialog(
-            target = rejectTarget,
-            onDismiss = { pendingRejectTarget = null },
-            onConfirmReject = {
-                when (rejectTarget) {
-                    is PendingRejectTarget.OrgMembership ->
-                        viewModel.updateOrgMembershipStatus(rejectTarget.membership.id, "REJECTED")
-                    is PendingRejectTarget.GeneralRequest ->
-                        viewModel.updateRequestStatus(rejectTarget.request.id, UserRequestStatus.REJECTED)
-                }
-                pendingRejectTarget = null
-            }
-        )
-    }
-
     AdminSpaceSubscriptionsDialogs(
         state = spaceSubsState,
         houses = houses,
@@ -1152,29 +1073,7 @@ fun AdminDashboardScreen(
         onUpdateExecRequestStatus = { reqId, st, note ->
             viewModel.updateClubExecutiveRequestStatus(reqId, st, note)
         },
-        onSaveHallBanner = { viewModel.saveManagedHallBanner(it) },
-        onUpdateExecRequestWorkflow = { reqId, st, note, trainNote, hall, sched, equip ->
-            viewModel.updateClubExecutiveRequestWorkflow(
-                requestId = reqId,
-                status = st,
-                adminNote = note,
-                trainingSupportNote = trainNote,
-                hallAssignment = hall,
-                scheduledDateTimeText = sched,
-                equipmentNeeds = equip
-            )
-        },
-        onPublishExecRequestVideo = { reqId, cId, cTitle, vTitle, vUrl, performers, desc ->
-            viewModel.publishClubPerformanceVideo(
-                requestId = reqId,
-                clubId = cId,
-                clubTitle = cTitle,
-                videoTitle = vTitle,
-                videoUrl = vUrl,
-                performersSummary = performers,
-                description = desc
-            )
-        }
+        onSaveHallBanner = { viewModel.saveManagedHallBanner(it) }
     )
 }
 

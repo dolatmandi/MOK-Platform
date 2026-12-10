@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -20,29 +21,30 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import com.example.auth.AdminAuthClient
 import com.example.data.model.AdminSecuritySession
 import com.example.data.model.AngelsColorGroup
 import com.example.data.model.AngelsStatus
 import com.example.data.model.AppNotification
-import com.example.data.model.Artist
 import com.example.data.model.AuthAudience
+import com.example.data.model.AccessCheckResult
 import com.example.data.model.BandAgeGroup
 import com.example.data.model.BandPillarId
 import com.example.data.model.BandSelectionPath
+import com.example.data.model.BargRizanArchiveVideo
 import com.example.data.model.BargRizanComment
 import com.example.data.model.BargRizanEmoji
 import com.example.data.model.BargRizanMonthlyEntry
+import com.example.data.model.BtmoShowcaseConfig
 import com.example.data.model.Campaign
 import com.example.data.model.CampaignRequirement
 import com.example.data.model.CampaignRequirementsCodec
 import com.example.data.model.ChairRegistration
 import com.example.data.model.ChatRoom
 import com.example.data.model.ClubExecutiveRequest
-import com.example.data.model.ClubPerformanceWorkflow
 import com.example.data.model.ClubPublicProgram
 import com.example.data.model.ClubSubscriptionConfig
 import com.example.data.model.CmsPage
@@ -66,15 +68,11 @@ import com.example.data.model.NotableMember
 import com.example.data.model.NotableMemberSector
 import com.example.data.model.OrganizationItem
 import com.example.data.model.OrganizationMembershipItem
-import com.example.data.model.OrganizationMembershipStatus
 import com.example.data.model.OunBaManConfig
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.ProductItem
 import com.example.data.model.SeedData
 import com.example.data.model.SocialLinkItem
-import com.example.data.model.MokSpaceMappings
-import com.example.data.model.SpaceArchiveComment
-import com.example.data.model.SpacePieceProposal
 import com.example.data.model.SpaceSubscriptionMember
 import com.example.data.model.StudentOnboardingData
 import com.example.data.model.SuggestionCategory
@@ -84,12 +82,8 @@ import com.example.data.model.SupportTicket
 import com.example.data.model.SupportTicketMessage
 import com.example.data.model.UserPosition
 import com.example.data.model.UserRequest
-import com.example.data.model.UserRequestStatus
 import com.example.data.model.UserRole
-import com.example.data.model.Venue
 import com.example.data.model.Workshop
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.runtime.getValue
 import com.example.data.repository.BetmoRepository
 import com.example.data.supabase.SupabaseConfig
 import com.example.data.supabase.SupabaseMappers
@@ -108,13 +102,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.platform.testTag
 import com.example.ui.screens.AboutBtmoScreen
 import com.example.ui.screens.AdminDashboardScreen
 import com.example.ui.screens.AdminEventsSubView
-import com.example.ui.screens.AdminSpaceSubscriptionsDialogs
-import com.example.ui.screens.adminSpaceSubscriptionsSection
-import com.example.ui.screens.rememberAdminSpaceSubscriptionsState
 import com.example.ui.screens.AmbassadorPortalScreen
 import com.example.ui.screens.AngelsSkillCenterScreen
 import com.example.ui.screens.ArcCoreSectionDetailScreen
@@ -128,7 +118,6 @@ import com.example.ui.screens.BtmoSubPageDetailScreen
 import com.example.ui.screens.CampaignDetailScreen
 import com.example.ui.screens.CampaignsScreen
 import com.example.ui.screens.CivicSectorScreen
-import com.example.ui.screens.ClubSubscriptionDetailScreen
 import com.example.ui.screens.ClubsScreen
 import com.example.ui.screens.ColorfulAssociationsPortalScreen
 import com.example.ui.screens.CommunityOnboardingScreen
@@ -188,7 +177,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -239,7 +227,8 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithTag("landing_go_home_btn").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("landing_contact_support_btn").performScrollTo().assertIsDisplayed()
 
-    assertEquals(0, composeRule.onAllNodesWithText("برگ‌ریزان", substring = true).fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithText("برگریزان", substring = true).fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithText("برگ\u200Cریزان", substring = true).fetchSemanticsNodes().size)
     assertEquals(0, composeRule.onAllNodesWithText("BETMO", substring = true).fetchSemanticsNodes().size)
   }
 
@@ -348,27 +337,26 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun sarayeAndClubsScreens_showSimplifiedNineHousesAndSupportNavigation() {
-    var openedHouse = ""
+  fun sarayeAndClubsScreens_showDistinctionCardAndSupportSelection() {
+    var selectedHouse = ""
     composeRule.setContent {
       BetmoTheme {
         SarayeNavazandeganScreen(
           houses = SeedData.defaultHouses,
           selectedHouseId = "",
           contactSettings = SeedData.defaultContactSettings,
-          onOpenContact = {},
-          onOpenHouseDetail = { openedHouse = it }
+          onSelectPrimaryHouse = { selectedHouse = it },
+          onOpenInternalSpace = {},
+          onOpenPublicBargRizan = {},
+          onOpenContact = {}
         )
       }
     }
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("saraye_houses_header_card").assertIsDisplayed()
-    composeRule.onAllNodesWithTag("house_vs_club_distinction_card").assertCountEquals(0)
-    composeRule.onAllNodesWithTag("select_primary_house_house_violin").assertCountEquals(0)
-    composeRule.onAllNodesWithTag("saraye_dual_audience_card").assertCountEquals(0)
-    composeRule.onNodeWithTag("saraye_list").performScrollToNode(hasTestTag("house_card_house_violin"))
-    composeRule.onNodeWithTag("house_card_house_violin").assertIsDisplayed().performClick()
-    assertEquals("house_violin", openedHouse)
+    composeRule.onNodeWithTag("house_vs_club_distinction_card").assertIsDisplayed()
+    composeRule.onNodeWithTag("saraye_list").performScrollToNode(hasTestTag("select_primary_house_house_violin"))
+    composeRule.onNodeWithTag("select_primary_house_house_violin").performClick()
+    assertEquals("house_violin", selectedHouse)
   }
 
   @Test
@@ -441,23 +429,20 @@ class ExampleRobolectricTest {
       MediaItem(id = "m_approved", title = "اجرای تأییدشده ویولن", approved = true, active = true),
       MediaItem(id = "m_pending", title = "اجرای در انتظار تأیید", approved = false, active = true)
     )
-    val monthKey = SeedData.defaultBargRizanMonths.first().first
-    val entries = listOf(
-      BargRizanMonthlyEntry(
-        id = "e_approved",
-        monthKey = monthKey,
-        monthTitle = "برگزیده اول",
-        performerOrGroupName = "گروه تأییدشده دالاهو",
-        title = "قطعه برگزیده",
-        status = "APPROVED"
+    val archiveVideos = listOf(
+      BargRizanArchiveVideo(
+        id = "brv_pub",
+        title = "اجرای منتشرشده دف و تار",
+        description = "ویدئوی منتخب آرشیو",
+        videoUrl = "https://www.aparat.com/v/mok1",
+        published = true
       ),
-      BargRizanMonthlyEntry(
-        id = "e_pending",
-        monthKey = monthKey,
-        monthTitle = "نامزد جدید",
-        performerOrGroupName = "گروه در انتظار بررسی",
-        title = "قطعه در انتظار",
-        status = "PENDING_CHALLENGER"
+      BargRizanArchiveVideo(
+        id = "brv_hidden",
+        title = "ویدئوی پیش‌نویس مخفی",
+        description = "نباید برای مهمان دیده شود",
+        videoUrl = "https://www.aparat.com/v/mok2",
+        published = false
       )
     )
     composeRule.setContent {
@@ -470,18 +455,25 @@ class ExampleRobolectricTest {
           onOpenVideo = {},
           onOpenContact = {},
           onOpenAdmin = {},
-          monthlyEntries = entries
+          archiveVideos = archiveVideos
         )
       }
     }
     composeRule.waitForIdle()
 
-    assertEquals(0, composeRule.onAllNodesWithText("گروه تأییدشده دالاهو").fetchSemanticsNodes().size)
-    assertEquals(0, composeRule.onAllNodesWithText("گروه در انتظار بررسی").fetchSemanticsNodes().size)
+    composeRule.onNodeWithTag("barg_rizan_hero_title").assertIsDisplayed()
+    composeRule.onNodeWithText("برگ\u200Cریزان").assertIsDisplayed()
+    composeRule.onNodeWithText("اجراهای ما در پلتفرم MOK").assertIsDisplayed()
+
+    composeRule.onNodeWithTag("barg_rizan_list").performScrollToNode(hasTestTag("barg_archive_video_brv_pub"))
+    composeRule.onNodeWithText("اجرای منتشرشده دف و تار").assertIsDisplayed()
+    assertEquals(0, composeRule.onAllNodesWithTag("barg_archive_video_brv_hidden").fetchSemanticsNodes().size)
 
     composeRule.onNodeWithTag("barg_rizan_list").performScrollToNode(hasText("اجرای تأییدشده ویولن"))
     composeRule.onNodeWithText("اجرای تأییدشده ویولن").assertIsDisplayed()
     assertEquals(0, composeRule.onAllNodesWithText("اجرای در انتظار تأیید").fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithText("رقیب", substring = true).fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithTag("barg_submit_challenger_btn").fetchSemanticsNodes().size)
   }
 
   @Test
@@ -1250,43 +1242,46 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun bargRizanScreen_displaysCleanArchiveWithZeroMockEntriesOrSocialControls() {
-    assertTrue(SeedData.defaultBargRizanEntries.isEmpty())
-    assertTrue(SeedData.defaultMediaItems.isEmpty())
-
-    var openedVideoId = ""
-    val customMedia = listOf(
-      MediaItem(id = "v2", title = "تکنوازی سه‌تار پاییزی", description = "اجرای زنده سالن انتظار", sortOrder = 2, approved = true, active = true),
-      MediaItem(id = "v1", title = "کوارتت زهی کرمانشاه", description = "قطعه بهار در زاگرس", sortOrder = 1, approved = true, active = true),
-      MediaItem(id = "v_btmo", title = "ویدئو معرفی بتمو", categoryId = "about_btmo_intro", sourceSection = "BTMO_INTRO", sortOrder = 0, approved = true, active = true)
+  fun bargRizanScreen_rendersCleanArchiveGalleryAndHonestEmptyStateWithoutCompetitionUi() {
+    var openedVideoUrl = ""
+    val showEmpty = mutableStateOf(true)
+    val archiveVideos = listOf(
+      BargRizanArchiveVideo(
+        id = "br_arc_1",
+        title = "هم‌نوازی تنبور زاگرس",
+        description = "ضبط صحنه‌ای کرمانشاه",
+        videoUrl = "https://www.aparat.com/v/zagros",
+        published = true,
+        sortOrder = 1L
+      )
     )
 
     composeRule.setContent {
       BetmoTheme {
         BargRizanScreen(
-          mediaItems = customMedia,
+          mediaItems = emptyList(),
           categories = SeedData.allInitialCategories,
           contactSettings = SeedData.defaultContactSettings,
           isEditor = false,
-          onOpenVideo = { openedVideoId = it },
+          onOpenVideo = {},
           onOpenContact = {},
-          onOpenAdmin = {}
+          onOpenAdmin = {},
+          archiveVideos = if (showEmpty.value) emptyList() else archiveVideos,
+          onOpenInAppUrl = { _, url -> openedVideoUrl = url }
         )
       }
     }
     composeRule.waitForIdle()
 
-    composeRule.onNodeWithText("برگ‌ریزان").assertIsDisplayed()
-    composeRule.onNodeWithText("اجراهای ما در پلتفرم MOK").assertIsDisplayed()
-    composeRule.onNodeWithText("ویدئوهای منتخب آرشیو برگ‌ریزان").assertIsDisplayed()
-    composeRule.onNodeWithTag("barg_rizan_list").performScrollToNode(hasTestTag("video_card_v1"))
-    composeRule.onNodeWithText("کوارتت زهی کرمانشاه").assertIsDisplayed()
-    composeRule.onNodeWithText("تکنوازی سه‌تار پاییزی").assertIsDisplayed()
-    assertEquals(0, composeRule.onAllNodesWithTag("video_card_v_btmo").fetchSemanticsNodes().size)
+    composeRule.onNodeWithText("هنوز ویدئویی در آرشیو برگ\u200Cریزان منتشر نشده است.").performScrollTo().assertIsDisplayed()
     assertEquals(0, composeRule.onAllNodesWithTag("barg_submit_challenger_btn").fetchSemanticsNodes().size)
     assertEquals(0, composeRule.onAllNodesWithText("برگزیدگان", substring = true).fetchSemanticsNodes().size)
-    composeRule.onNodeWithTag("video_card_v1").performClick()
-    assertEquals("v1", openedVideoId)
+
+    showEmpty.value = false
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("barg_rizan_list").performScrollToNode(hasTestTag("barg_archive_video_br_arc_1"))
+    composeRule.onNodeWithTag("barg_archive_video_br_arc_1").assertIsDisplayed().performClick()
+    assertEquals("https://www.aparat.com/v/zagros", openedVideoUrl)
   }
 
   @Test
@@ -1367,17 +1362,6 @@ class ExampleRobolectricTest {
       role = UserRole.USER,
       chatRulesAccepted = true
     )
-    val nowMs = System.currentTimeMillis()
-    val activeViolinMembership = SpaceSubscriptionMember(
-      id = "mem_chat_violin",
-      targetType = "HOUSE",
-      targetId = "house_violin",
-      targetTitle = "خانه ویولن",
-      userId = "u_chat",
-      status = "ACTIVE",
-      startedAtEpochMs = nowMs,
-      expiresAtEpochMs = nowMs + 30L * 86_400_000L
-    )
     composeRule.setContent {
       BetmoTheme {
         BtmoChatHubScreen(
@@ -1393,8 +1377,7 @@ class ExampleRobolectricTest {
           onPostMessage = { _, _, _, _ -> },
           onReportViolation = { _, _, _, _, _ -> },
           onBlockUser = { _, _ -> },
-          onSubmitGroupProduction = { _, _, _, _, _, _, _, _, _ -> },
-          spaceMemberships = listOf(activeViolinMembership)
+          onSubmitGroupProduction = { _, _, _, _, _, _, _, _, _ -> }
         )
       }
     }
@@ -1634,8 +1617,10 @@ class ExampleRobolectricTest {
     composeRule.waitForIdle()
 
     composeRule.onNodeWithTag("barg_rizan_forest_video_bg").assertIsDisplayed()
-    composeRule.onNodeWithText("برگ‌ریزان").assertIsDisplayed()
+    composeRule.onNodeWithTag("barg_rizan_hero_title").assertIsDisplayed()
+    composeRule.onNodeWithText("برگ\u200Cریزان").assertIsDisplayed()
     composeRule.onNodeWithText("اجراهای ما در پلتفرم MOK").assertIsDisplayed()
+    composeRule.onNodeWithText("ویدئوهای منتخب آرشیو برگ\u200Cریزان").performScrollTo().assertIsDisplayed()
     assertEquals(0, composeRule.onAllNodesWithTag("barg_submit_challenger_btn").fetchSemanticsNodes().size)
     composeRule.onNodeWithTag("barg_rizan_list").performScrollToNode(hasText("تکنوازی سنتور پاییز"))
     composeRule.onNodeWithText("تکنوازی سنتور پاییز").assertIsDisplayed()
@@ -1722,9 +1707,6 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithText("MOK").performScrollTo().assertIsDisplayed()
     assertEquals(0, composeRule.onAllNodesWithTag("splash_register_button").fetchSemanticsNodes().size)
     composeRule.onNodeWithTag("splash_enter_button").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithTag("splash_entry_club").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithTag("splash_entry_saraye").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithTag("splash_entry_hall").performScrollTo().assertIsDisplayed()
 
     screenStep.intValue = 1
     composeRule.waitForIdle()
@@ -2087,9 +2069,8 @@ class ExampleRobolectricTest {
     assertEquals(0, composeRule.onAllNodesWithTag("home_main_grid_section").fetchSemanticsNodes().size)
 
     composeRule.onNodeWithTag("home_hero_banner").assertIsDisplayed()
-    composeRule.onNodeWithText("به تشکل‌های موسیقی کرمانشاه خوش آمدید؛ اینجا موسیقی فقط شنیده نمی‌شود، بلکه زندگی می‌شود.", substring = true).assertIsDisplayed()
-    assertEquals(0, composeRule.onAllNodesWithText("فراخوان شب‌های موسیقی کرمانشاه").fetchSemanticsNodes().size)
-    assertEquals(0, composeRule.onAllNodesWithText("برگزیدگان").fetchSemanticsNodes().size)
+    composeRule.onNodeWithText("به تشکل‌های موسیقی کرمانشاه خوش آمدید").assertIsDisplayed()
+    composeRule.onNodeWithText("«اینجا موسیقی فقط شنیده نمی‌شود؛ زندگی می‌شود.»").assertIsDisplayed()
 
     composeRule.onNodeWithTag("home_list").performScrollToNode(hasTestTag("home_portals_section"))
     composeRule.onNodeWithTag("home_portals_section").assertIsDisplayed()
@@ -2332,7 +2313,10 @@ class ExampleRobolectricTest {
     }
     composeRule.waitForIdle()
 
-    composeRule.onNodeWithTag("suggestion_category_${SuggestionCategory.NEW_ORG_OR_EVENT.key}").performClick()
+    composeRule.onNodeWithTag("proposals_portal_list").performScrollToNode(hasTestTag("suggestion_form_card"))
+    composeRule.onNodeWithTag("suggestion_category_${SuggestionCategory.NEW_ORG_OR_EVENT.key}")
+      .performScrollTo()
+      .performClick()
     composeRule.onNodeWithTag("suggestion_title_input").performScrollTo().performTextInput("شب موسیقی فولکلور")
     composeRule.onNodeWithTag("suggestion_desc_input").performScrollTo().performTextInput("دعوت از گروه‌های بومی استان کرمانشاه")
     composeRule.onNodeWithTag("suggestion_submit_btn").performScrollTo().performClick()
@@ -2772,13 +2756,11 @@ class ExampleRobolectricTest {
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("venue_type_tab_SOCIETY").assertIsDisplayed().performClick()
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("performances_dual_audience_card").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithTag("performances_mode_watch").performScrollTo().performClick()
-    composeRule.waitForIdle()
-    composeRule.onNodeWithText("حالت مشاهده و تماشا:", substring = true).assertIsDisplayed()
-    composeRule.onNodeWithTag("performances_mode_produce").performScrollTo().performClick()
-    composeRule.waitForIdle()
-    composeRule.onNodeWithText("حالت ورود و مشارکت تولید:", substring = true).assertIsDisplayed()
+    composeRule.onNodeWithTag("society_section_header").assertIsDisplayed()
+    composeRule.onNodeWithTag("venue_card_venue_society_traditional").assertIsDisplayed()
+    composeRule.onNodeWithTag("venue_card_venue_society_pop").assertIsDisplayed()
+    composeRule.onNodeWithTag("venue_card_venue_society_rock").assertIsDisplayed()
+    composeRule.onAllNodesWithTag("performances_dual_audience_card").assertCountEquals(0)
 
     step.intValue = 1
     composeRule.waitForIdle()
@@ -2948,8 +2930,10 @@ class ExampleRobolectricTest {
     var openedClubs = false
     var openedBand = false
     var openedPaykarha = false
-    var openedFeedbackSupport = false
     var openedClinicMusic = false
+    var openedSuggestions = false
+    var openedAboutBtmo = false
+    var openedPerfTab = ""
     composeRule.setContent {
       BetmoTheme(reduceMotion = true) {
         QuickAccessHubScreen(
@@ -2958,10 +2942,11 @@ class ExampleRobolectricTest {
           onOpenBand = { openedBand = true },
           onOpenMainSection = { openedSections.add(it) },
           onOpenPaykarha = { openedPaykarha = true },
-          onOpenMusicEducation = {},
           onOpenClinicMusic = { openedClinicMusic = true },
           onOpenContact = {},
-          onOpenFeedbackSupport = { openedFeedbackSupport = true }
+          onOpenSuggestions = { openedSuggestions = true },
+          onOpenAboutBtmo = { openedAboutBtmo = true },
+          onOpenPerformancesTab = { openedPerfTab = it }
         )
       }
     }
@@ -2975,6 +2960,7 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithTag("quick_access_screen").performScrollToNode(hasTestTag("home_main_grid_section"))
     composeRule.onNodeWithTag("home_grid_row_1").assertIsDisplayed()
     composeRule.onNodeWithTag("home_grid_row_2").assertIsDisplayed()
+    composeRule.onNodeWithTag("home_grid_extra_row").performScrollTo().assertIsDisplayed()
 
     composeRule.onNodeWithTag("home_grid_band").performScrollTo().performClick()
     assertTrue(openedBand)
@@ -2987,8 +2973,17 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithTag("home_grid_clinic_music").performScrollTo().performClick()
     assertTrue(openedClinicMusic)
     composeRule.onNodeWithTag("home_grid_arc_music").performScrollTo().performClick()
-    composeRule.onNodeWithTag("home_grid_feedback_support").performScrollTo().performClick()
-    assertTrue(openedFeedbackSupport)
+    composeRule.onNodeWithTag("home_grid_suggestions").performScrollTo().performClick()
+    assertTrue(openedSuggestions)
+
+    composeRule.onNodeWithTag("home_grid_about_btmo").performScrollTo().performClick()
+    assertTrue(openedAboutBtmo)
+    composeRule.onNodeWithTag("home_grid_club_space").performScrollTo().performClick()
+    assertEquals("CLUB", openedPerfTab)
+    composeRule.onNodeWithTag("home_grid_saraye_space").performScrollTo().performClick()
+    assertEquals("HOUSE", openedPerfTab)
+    composeRule.onNodeWithTag("home_grid_hall_space").performScrollTo().performClick()
+    assertEquals("HALL", openedPerfTab)
 
     assertEquals(listOf("stores", "community", "programs", "arc-music"), openedSections)
   }
@@ -3033,11 +3028,7 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun communityScreen_displaysProductionAndAudienceSeparation() {
-    var openedBand = false
-    var openedClubs = false
-    var openedSaraye = false
-    var openedPerformances = false
+  fun communityScreen_omitsLegacyProductionAudienceCardAndPreservesOrgs() {
     composeRule.setContent {
       BetmoTheme(reduceMotion = true) {
         CommunityScreen(
@@ -3046,22 +3037,17 @@ class ExampleRobolectricTest {
           onOpenGroup = {},
           onOpenContact = {},
           organizations = SeedData.defaultOrganizations,
-          onOpenOrganization = {},
-          onOpenBand = { openedBand = true },
-          onOpenClubs = { openedClubs = true },
-          onOpenSaraye = { openedSaraye = true },
-          onOpenPerformances = { openedPerformances = true }
+          onOpenOrganization = {}
         )
       }
     }
     composeRule.waitForIdle()
 
-    // Duplicate and removed structure card should not be present; 4 main sectors preserved
+    // Duplicate lower section and production/audience separation card removed; multi-org membership note preserved
     assertEquals(0, composeRule.onAllNodesWithText("صفحات اختصاصی تشکل‌های مستقل").fetchSemanticsNodes().size)
     assertEquals(0, composeRule.onAllNodesWithText("شاخه‌های ارتباطی و زیرمجموعه‌های تشکل‌ها").fetchSemanticsNodes().size)
     assertEquals(0, composeRule.onAllNodesWithTag("community_production_audience_card").fetchSemanticsNodes().size)
     composeRule.onNodeWithText("در بیش از یک تشکل", substring = true).assertIsDisplayed()
-    composeRule.onNodeWithTag("community_four_sectors_card").performScrollTo().assertIsDisplayed()
   }
 
   @Test
@@ -3215,11 +3201,8 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithText("گروه‌نوازی").assertIsDisplayed()
     composeRule.onNodeWithText("پای‌کارها").assertIsDisplayed()
     composeRule.onNodeWithText("انتقادات، پیشنهادات و پشتیبانی").assertIsDisplayed()
-    composeRule.onNodeWithTag("quick_entry_btmo").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithTag("quick_entry_club").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithTag("quick_entry_saraye").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithTag("quick_entry_hall").performScrollTo().assertIsDisplayed()
-    assertEquals(0, composeRule.onAllNodesWithText("آموزش موسیقی").fetchSemanticsNodes().size)
+    composeRule.onNodeWithTag("home_grid_about_btmo").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("home_grid_saraye_space").performScrollTo().assertIsDisplayed()
     assertEquals(0, composeRule.onAllNodesWithText("آرک موسیقی", substring = true).fetchSemanticsNodes().size)
     assertEquals(0, composeRule.onAllNodesWithText("آن با من", substring = true).fetchSemanticsNodes().size)
     assertEquals(0, composeRule.onAllNodesWithText("بستر یکپارچه", substring = true).fetchSemanticsNodes().size)
@@ -3623,8 +3606,9 @@ class ExampleRobolectricTest {
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("venue_type_tab_SOCIETY").performClick()
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("performances_list").performScrollToNode(hasTestTag("performances_independence_card"))
-    composeRule.onNodeWithTag("performances_independence_card").assertIsDisplayed()
+    composeRule.onNodeWithTag("society_section_header").assertIsDisplayed()
+    composeRule.onNodeWithTag("venue_card_venue_society_traditional").assertIsDisplayed()
+    composeRule.onAllNodesWithTag("performances_independence_card").assertCountEquals(0)
   }
 
   @Test
@@ -3870,7 +3854,7 @@ class ExampleRobolectricTest {
     stage.intValue = 1
     composeRule.waitForIdle()
     composeRule.onNodeWithText("AUDIO").performScrollTo().performClick()
-    composeRule.onNodeWithTag("media_edit_title_input").performScrollTo().performTextInput("فایل صوتی کلوب سنتی")
+    composeRule.onNodeWithText("عنوان اثر / ویدئو / صوت").performScrollTo().performTextInput("فایل صوتی کلوب سنتی")
     composeRule.onNodeWithText("ذخیره").performClick()
     assertEquals("AUDIO", savedMediaType)
   }
@@ -3955,8 +3939,9 @@ class ExampleRobolectricTest {
     }
     composeRule.waitForIdle()
 
-    // 0: Splash new 4 entries & guest button (register box removed)
+    // 0: Splash omits register button and preserves guest entry
     assertEquals(0, composeRule.onAllNodesWithTag("splash_register_button").fetchSemanticsNodes().size)
+    assertFalse(splashRegisterClicked)
     composeRule.onNodeWithTag("splash_enter_button").performScrollTo().performClick()
     assertTrue(splashGuestClicked)
 
@@ -4028,7 +4013,7 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithTag("bottom_tab_news").assertIsDisplayed()
     composeRule.onNodeWithTag("bottom_tab_profile").assertIsDisplayed()
     composeRule.onNode(
-      hasText("برگ‌ریزان") and hasAnyAncestor(hasTestTag("bottom_nav_bar")),
+      hasText("برگ\u200Cریزان") and hasAnyAncestor(hasTestTag("bottom_nav_bar")),
       useUnmergedTree = true
     ).assertIsDisplayed()
     composeRule.onNode(
@@ -4082,28 +4067,23 @@ class ExampleRobolectricTest {
       "PROGRAMS",
       "CLINIC_MUSIC",
       "ARC_MUSIC",
-      "FEEDBACK_SUPPORT"
+      "SUGGESTIONS",
+      "ABOUT_BTMO",
+      "PERFORMANCES_CLUB",
+      "PERFORMANCES_HOUSE",
+      "PERFORMANCES_HALL"
     ).forEach { key ->
       composeRule.onNodeWithTag("splash_quick_$key").performScrollTo().assertIsDisplayed()
     }
     assertEquals(0, composeRule.onAllNodesWithTag("splash_register_button").fetchSemanticsNodes().size)
-    composeRule.onNodeWithTag("splash_entry_btmo").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithTag("splash_entry_club").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithTag("splash_entry_saraye").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithTag("splash_entry_hall").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("splash_enter_button").performScrollTo().assertIsDisplayed()
     assertEquals(0, composeRule.onAllNodesWithText("بستر یکپارچه", substring = true).fetchSemanticsNodes().size)
 
     composeRule.onNodeWithTag("splash_clubs_card").performScrollTo().performClick()
     composeRule.onNodeWithTag("splash_quick_ARC_MUSIC").performScrollTo().performClick()
-    composeRule.onNodeWithTag("splash_entry_btmo").performScrollTo().performClick()
-    composeRule.onNodeWithTag("splash_entry_club").performScrollTo().performClick()
-    composeRule.onNodeWithTag("splash_entry_saraye").performScrollTo().performClick()
-    composeRule.onNodeWithTag("splash_entry_hall").performScrollTo().performClick()
-    assertEquals(
-      listOf("CLUBS", "ARC_MUSIC", "ABOUT_BTMO", "PERFORMANCES_CLUBS", "PERFORMANCES_HOUSES", "PERFORMANCES_HALLS"),
-      navigatedTargets
-    )
+    composeRule.onNodeWithTag("splash_quick_ABOUT_BTMO").performScrollTo().performClick()
+    composeRule.onNodeWithTag("splash_quick_PERFORMANCES_HOUSE").performScrollTo().performClick()
+    assertEquals(listOf("CLUBS", "ARC_MUSIC", "ABOUT_BTMO", "PERFORMANCES_HOUSE"), navigatedTargets)
   }
 
   @Test
@@ -4759,14 +4739,17 @@ class ExampleRobolectricTest {
     composeRule.onAllNodesWithTag("slim_event_countdown_bar").assertCountEquals(0)
     composeRule.onAllNodesWithTag("performances_dual_audience_card").assertCountEquals(0)
 
-    // 4) SOCIETY tab: preserved intact with genre bar, DualAudienceModeCard, and independence card
+    // 4) SOCIETY tab: simplified decluttered layout with 3 primary clubs only and zero legacy cards/genre tabs
     composeRule.onNodeWithTag("venue_type_tab_SOCIETY").performClick()
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("venue_genre_tab_intro").assertIsDisplayed()
-    composeRule.onNodeWithTag("performances_list").performScrollToNode(hasTestTag("performances_dual_audience_card"))
-    composeRule.onNodeWithTag("performances_dual_audience_card").assertIsDisplayed()
-    composeRule.onNodeWithTag("performances_list").performScrollToNode(hasTestTag("performances_independence_card"))
-    composeRule.onNodeWithTag("performances_independence_card").assertIsDisplayed()
+    composeRule.onNodeWithTag("society_section_header").assertIsDisplayed()
+    composeRule.onNodeWithTag("venue_card_venue_society_traditional").assertIsDisplayed()
+    composeRule.onNodeWithTag("venue_card_venue_society_pop").assertIsDisplayed()
+    composeRule.onNodeWithTag("venue_card_venue_society_rock").assertIsDisplayed()
+    composeRule.onAllNodesWithTag("venue_genre_tab_intro").assertCountEquals(0)
+    composeRule.onAllNodesWithTag("performances_dual_audience_card").assertCountEquals(0)
+    composeRule.onAllNodesWithTag("performances_independence_card").assertCountEquals(0)
+    composeRule.onNodeWithTag("society_festival_notice_bar").assertIsDisplayed()
   }
 
   @Test
@@ -4826,7 +4809,8 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithText("6037-9979-0000-1234").assertIsDisplayed()
     composeRule.onAllNodesWithTag("house_enter_chat_btn").assertCountEquals(0)
     composeRule.onAllNodesWithText("انتخاب به‌عنوان خانه تخصصی اصلی من").assertCountEquals(0)
-    composeRule.onAllNodesWithText("نمایش در برگ‌ریزان").assertCountEquals(0)
+    composeRule.onAllNodesWithText("نمایش در برگریزان").assertCountEquals(0)
+    composeRule.onAllNodesWithText("نمایش در برگ\u200Cریزان").assertCountEquals(0)
 
     // Submit payment -> PENDING_APPROVAL (still NOT active!)
     composeRule.onNodeWithTag("house_subscribe_btn").performScrollTo().performClick()
@@ -5025,30 +5009,108 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun btmoChatHub_enforcesSpaceSubscriptionGateAndRepositoryBlocksUnsubscribedMessages() = kotlinx.coroutines.test.runTest {
-    val userSession = PortalAuthSession(
+  fun aboutBtmoScreen_rendersAngelsColorfulCardsAndVideoFallbackNotice() {
+    composeRule.setContent {
+      BetmoTheme(reduceMotion = true) {
+        AboutBtmoScreen(
+          contactSettings = SeedData.defaultContactSettings,
+          onOpenOrgTracks = {},
+          onOpenContact = {},
+          showcaseConfig = BtmoShowcaseConfig(
+            conceptText = "متن آزمایشی مفهوم BTMO",
+            goldenAngelsText = "توضیح Golden Angels تست",
+            colorfulText = "توضیح Colorful تست",
+            goalsAndStructureText = "اهداف و ساختار آزمایشی BTMO",
+            introVideoTitle = "ویدئوی رسمی تست",
+            introVideoUrl = ""
+          )
+        )
+      }
+    }
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithText("متن آزمایشی مفهوم BTMO").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("about_btmo_list").performScrollToNode(hasTestTag("about_btmo_angels_colorful_card"))
+    composeRule.onNodeWithText("توضیح Golden Angels تست").assertIsDisplayed()
+    composeRule.onNodeWithText("توضیح Colorful تست").assertIsDisplayed()
+    composeRule.onNodeWithTag("about_btmo_list").performScrollToNode(hasTestTag("about_btmo_video_card"))
+    composeRule.onNodeWithText("در انتظار انتشار ویدئو توسط مدیریت").assertIsDisplayed()
+  }
+
+  @Test
+  fun proposalsPortalScreen_displaysSupportHeaderAndTicketCta() {
+    var ticketsOpened = false
+    composeRule.setContent {
+      BetmoTheme(reduceMotion = true) {
+        ProposalsPortalScreen(
+          portalSession = PortalAuthSession(),
+          suggestions = emptyList(),
+          contactSettings = SeedData.defaultContactSettings,
+          onSubmitSuggestion = { _, _, _ -> },
+          onRequireAuth = {},
+          onOpenContact = {},
+          onOpenSupportTickets = { ticketsOpened = true }
+        )
+      }
+    }
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithText("انتقادات، پیشنهادات و پشتیبانی MOK").assertIsDisplayed()
+    composeRule.onNodeWithTag("suggestions_support_tickets_btn").performScrollTo().performClick()
+    assertTrue(ticketsOpened)
+  }
+
+  @Test
+  fun houseDetailScreen_displaysCleanFourBulletsAndBlankAdminPlaceholders() {
+    val house = SeedData.defaultHouses.first { it.id == "house_violin" }
+    composeRule.setContent {
+      BetmoTheme(reduceMotion = true) {
+        HouseDetailScreen(
+          house = house,
+          contactSettings = SeedData.defaultContactSettings,
+          portalSession = PortalAuthSession(),
+          subscriptionConfig = HouseSubscriptionConfig(houseId = house.id),
+          currentMembership = null
+        )
+      }
+    }
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithText("فضای گفت‌وگوی تخصصی نوازندگان ویولن").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithText("فضای چت و تعامل اعضای خانه").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("house_detail_house_violin").performScrollToNode(hasTestTag("house_subscription_card"))
+    composeRule.onNodeWithText("…… تومان").assertIsDisplayed()
+    composeRule.onNodeWithText("شماره کارت توسط مدیریت تنظیم می‌شود").assertIsDisplayed()
+  }
+
+  @Test
+  fun btmoChatHubScreen_locksHouseRoomWithoutSubscriptionAndUnlocksWhenAllowed() {
+    val houseRoom = ChatRoom(
+      id = "room_house_violin",
+      title = "خانه ویولن",
+      roomType = "HOUSE",
+      scopeKey = "house_violin"
+    )
+    val acceptedUser = PortalAuthSession(
       authenticated = true,
       audience = AuthAudience.USER,
-      userId = "u_gate_test",
-      displayName = "سارا کریمی",
+      userId = "u_house_test",
+      displayName = "نوازنده ویولن",
       role = UserRole.USER,
-      position = UserPosition.ANGELS,
-      angelsStatus = AngelsStatus.APPROVED,
       chatRulesAccepted = true
     )
-    val membershipsState = mutableStateOf<List<SpaceSubscriptionMember>>(emptyList())
-    var openedSpaceTarget = ""
+    val allowChat = mutableStateOf(false)
+    var subscribeRoom: ChatRoom? = null
 
     composeRule.setContent {
       BetmoTheme(reduceMotion = true) {
         BtmoChatHubScreen(
-          portalSession = userSession,
-          chatRooms = SeedData.defaultChatRooms,
+          portalSession = acceptedUser,
+          chatRooms = listOf(houseRoom),
           chatMessages = emptyList(),
           blockedUsers = emptyList(),
           organizations = SeedData.defaultOrganizations,
           groupProductions = emptyList(),
-          initialRoomId = "room_house_violin",
           onOpenAuth = {},
           onAcceptChatRules = {},
           onCreateRoom = { _, _, _ -> },
@@ -5056,297 +5118,29 @@ class ExampleRobolectricTest {
           onReportViolation = { _, _, _, _, _ -> },
           onBlockUser = { _, _ -> },
           onSubmitGroupProduction = { _, _, _, _, _, _, _, _, _ -> },
-          spaceMemberships = membershipsState.value,
-          onOpenSpaceDetail = { roomType, scopeKey -> openedSpaceTarget = "$roomType:$scopeKey" }
+          onCheckSubscribedChatAccess = { _ ->
+            if (allowChat.value) AccessCheckResult.Allowed
+            else AccessCheckResult.Denied("ورود به گفتگوی خانه ویولن نیازمند اشتراک ماهانه فعال است.")
+          },
+          onOpenSubscriptionSpace = { subscribeRoom = it }
         )
       }
     }
     composeRule.waitForIdle()
 
-    // Without active membership, House chat is locked and links to subscription screen
-    composeRule.onNodeWithTag("club_chat_angels_lock_card").assertIsDisplayed()
-    composeRule.onNodeWithTag("space_chat_go_subscribe_btn").assertIsDisplayed().performClick()
-    assertEquals("HOUSE:house_violin", openedSpaceTarget)
-    composeRule.onAllNodesWithTag("chat_composer_actions_row").assertCountEquals(0)
+    composeRule.onNodeWithTag("club_chat_angels_lock_card").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("chat_subscribe_space_btn").performScrollTo().performClick()
+    assertEquals("room_house_violin", subscribeRoom?.id)
+    assertEquals(0, composeRule.onAllNodesWithTag("chat_message_input").fetchSemanticsNodes().size)
 
-    // Activate membership -> House chat composer unlocks
-    val nowMs = System.currentTimeMillis()
-    membershipsState.value = listOf(
-      SpaceSubscriptionMember(
-        id = "mem_gate_1",
-        targetType = "HOUSE",
-        targetId = "house_violin",
-        userId = userSession.userId,
-        status = "ACTIVE",
-        startedAtEpochMs = nowMs,
-        expiresAtEpochMs = nowMs + 30L * 86_400_000L
-      )
-    )
+    allowChat.value = true
     composeRule.waitForIdle()
-    composeRule.onAllNodesWithTag("club_chat_angels_lock_card").assertCountEquals(0)
-    composeRule.onNodeWithTag("chat_composer_actions_row").assertIsDisplayed()
-
-    // Repository enforcement: postChatMessage fails until SpaceSubscriptionMember is ACTIVE
-    val context = ApplicationProvider.getApplicationContext<Context>()
-    val repo = BetmoRepository(context).community
-    val adminSession = PortalAuthSession(
-      authenticated = true,
-      audience = AuthAudience.ADMIN,
-      userId = "admin_gate",
-      role = UserRole.OWNER,
-      permissions = listOf("PAGES", "VENUES", "ARTISTS")
-    )
-    val unsubscribedPost = repo.postChatMessage(
-      session = userSession,
-      roomId = "room_house_violin",
-      messageType = "TEXT",
-      text = "پیام بدون اشتراک"
-    )
-    assertTrue(unsubscribedPost.isFailure)
-
-    val pendingMem = repo.submitSpaceSubscriptionRequest(
-      session = userSession,
-      targetType = "HOUSE",
-      targetId = "house_violin",
-      targetTitle = "خانه ویولن",
-      paymentReference = "PAY-CHAT-1"
-    ).getOrThrow()
-    repo.updateSpaceMembershipStatus(adminSession, pendingMem.id, "ACTIVE", 30, "تأیید اشتراک خانه")
-
-    val subscribedPost = repo.postChatMessage(
-      session = userSession,
-      roomId = "room_house_violin",
-      messageType = "TEXT",
-      text = "سلام به اعضای خانه ویولن"
-    )
-    assertTrue(subscribedPost.isSuccess)
+    assertEquals(0, composeRule.onAllNodesWithTag("club_chat_angels_lock_card").fetchSemanticsNodes().size)
+    composeRule.onNodeWithTag("chat_message_input").assertIsDisplayed()
   }
 
   @Test
-  fun adminSpaceSubscriptionsTab_filtersMembershipsAndExecRequestsByKindAndClub() {
-    val execReq = ClubExecutiveRequest(
-      id = "creq_exec_1",
-      clubId = "venue_club_traditional",
-      clubTitle = "کلوب موسیقی سنتی",
-      requestKind = "EXECUTION",
-      userId = "u1",
-      userName = "سهراب",
-      title = "شب ساز و آواز کرمانشاه",
-      status = "NEW"
-    )
-    val ideaReq = ClubExecutiveRequest(
-      id = "creq_idea_1",
-      clubId = "venue_club_pop",
-      clubTitle = "کلوب پاپ",
-      requestKind = "MUSIC_IDEA",
-      userId = "u2",
-      userName = "نیلوفر",
-      title = "پیشنهاد قطعه پاپ کردی",
-      status = "NEW"
-    )
-    val houseMem = SpaceSubscriptionMember(
-      id = "m_house_1",
-      targetType = "HOUSE",
-      targetId = "house_violin",
-      targetTitle = "خانه ویولن",
-      userId = "u1",
-      userName = "سهراب",
-      status = "PENDING_APPROVAL"
-    )
-    val clubMem = SpaceSubscriptionMember(
-      id = "m_club_1",
-      targetType = "CLUB",
-      targetId = "venue_club_pop",
-      targetTitle = "کلوب پاپ",
-      userId = "u2",
-      userName = "نیلوفر",
-      status = "ACTIVE",
-      startedAtEpochMs = System.currentTimeMillis(),
-      expiresAtEpochMs = System.currentTimeMillis() + 30L * 86_400_000L
-    )
-
-    composeRule.setContent {
-      BetmoTheme(reduceMotion = true) {
-        val tabState = rememberAdminSpaceSubscriptionsState()
-        LazyColumn(modifier = androidx.compose.ui.Modifier.testTag("admin_space_test_list")) {
-          adminSpaceSubscriptionsSection(
-            state = tabState,
-            houses = SeedData.defaultHouses,
-            venues = SeedData.defaultVenues,
-            houseConfigs = emptyList(),
-            clubConfigs = emptyList(),
-            memberships = listOf(houseMem, clubMem),
-            execRequests = listOf(execReq, ideaReq),
-            hallBanners = emptyList(),
-            onDeleteHallBanner = {}
-          )
-        }
-      }
-    }
-    composeRule.waitForIdle()
-
-    // Switch to EXEC_REQUESTS tab and verify kind + club filters
-    composeRule.onNodeWithTag("admin_space_subtab_EXEC_REQUESTS").performScrollTo().performClick()
-    composeRule.waitForIdle()
-    composeRule.onNodeWithTag("admin_exec_req_card_creq_exec_1").assertIsDisplayed()
-    composeRule.onNodeWithTag("admin_exec_req_card_creq_idea_1").assertIsDisplayed()
-
-    composeRule.onNodeWithTag("admin_exec_kind_MUSIC_IDEA").performScrollTo().performClick()
-    composeRule.waitForIdle()
-    composeRule.onAllNodesWithTag("admin_exec_req_card_creq_exec_1").assertCountEquals(0)
-    composeRule.onNodeWithTag("admin_exec_req_card_creq_idea_1").assertIsDisplayed()
-
-    composeRule.onNodeWithTag("admin_exec_kind_ALL").performScrollTo().performClick()
-    composeRule.onNodeWithTag("admin_exec_club_venue_club_traditional").performScrollTo().performClick()
-    composeRule.waitForIdle()
-    composeRule.onNodeWithTag("admin_exec_req_card_creq_exec_1").assertIsDisplayed()
-    composeRule.onAllNodesWithTag("admin_exec_req_card_creq_idea_1").assertCountEquals(0)
-
-    // Switch to MEMBERSHIPS tab and verify HOUSE / CLUB filters
-    composeRule.onNodeWithTag("admin_space_subtab_MEMBERSHIPS").performScrollTo().performClick()
-    composeRule.waitForIdle()
-    composeRule.onNodeWithTag("admin_mem_filter_HOUSE").performScrollTo().performClick()
-    composeRule.waitForIdle()
-    composeRule.onNodeWithTag("admin_space_mem_m_house_1").assertIsDisplayed()
-    composeRule.onAllNodesWithTag("admin_space_mem_m_club_1").assertCountEquals(0)
-  }
-
-  @Test
-  fun executiveDirectives_aboutBtmoVideoAndHomeCountdownBarAndEmptyBargRizan() {
-    val activeTimer = EventCountdownTimer(
-      id = "t_home_slim",
-      title = "جشنواره موسیقی زاگرس",
-      eventId = "ev_1",
-      targetEpochMs = System.currentTimeMillis() + 3_600_000L,
-      active = true,
-      categoryScope = CountdownScope.ALL.key
-    )
-    val btmoVideo = MediaItem(
-      id = "vid_btmo_intro_1",
-      title = "معرفی جامع پلتفرم بتمو",
-      description = "آشنایی تصویری با ساختار BTMO و تیم‌ها",
-      categoryId = "about_btmo_intro",
-      sourceSection = "BTMO_INTRO",
-      sourceUrl = "https://example.com/intro.mp4",
-      approved = true,
-      active = true
-    )
-    var openedVideo = ""
-    val step = mutableIntStateOf(0)
-
-    composeRule.setContent {
-      BetmoTheme(reduceMotion = true) {
-        when (step.intValue) {
-          0 -> HomeScreen(
-            categories = SeedData.allInitialCategories,
-            artists = emptyList(),
-            featuredMedia = emptyList(),
-            contactSettings = SeedData.defaultContactSettings,
-            isEditor = false,
-            onOpenMainSection = {},
-            onOpenInstrumentCategory = {},
-            onOpenMediaItem = {},
-            onOpenSearch = {},
-            onOpenContact = {},
-            onOpenAdmin = {},
-            internalBanners = SeedData.defaultInternalBanners,
-            eventTimers = listOf(activeTimer)
-          )
-          1 -> AboutBtmoScreen(
-            contactSettings = SeedData.defaultContactSettings,
-            onOpenOrgTracks = {},
-            onOpenPositions = {},
-            onOpenHouses = {},
-            onOpenClubs = {},
-            onOpenAmbassadorPortal = {},
-            onOpenChatHub = {},
-            onOpenContact = {},
-            mediaItems = listOf(btmoVideo),
-            onOpenVideo = { openedVideo = it }
-          )
-          else -> BargRizanScreen(
-            mediaItems = emptyList(),
-            categories = SeedData.allInitialCategories,
-            contactSettings = SeedData.defaultContactSettings,
-            isEditor = false,
-            onOpenVideo = {},
-            onOpenContact = {},
-            onOpenAdmin = {}
-          )
-        }
-      }
-    }
-    composeRule.waitForIdle()
-
-    // 0: HomeScreen slim countdown bar & absence of promo banners
-    composeRule.onNodeWithTag("home_festival_countdown_bar").assertIsDisplayed()
-    composeRule.onNodeWithTag("home_festival_countdown_clock", useUnmergedTree = true).assertIsDisplayed()
-    assertEquals(0, composeRule.onAllNodesWithText("فراخوان شب‌های موسیقی کرمانشاه").fetchSemanticsNodes().size)
-    assertEquals(0, composeRule.onAllNodesWithText("برگزیدگان").fetchSemanticsNodes().size)
-
-    // 1: AboutBtmoScreen displays Golden Angels, Colorful, and BTMO Intro Video slot
-    step.intValue = 1
-    composeRule.waitForIdle()
-    composeRule.onNodeWithTag("about_btmo_list").performScrollToNode(hasTestTag("about_btmo_video_card"))
-    composeRule.onNodeWithTag("about_btmo_video_card").assertIsDisplayed()
-    composeRule.onNodeWithText("معرفی جامع پلتفرم بتمو").assertIsDisplayed()
-    composeRule.onNodeWithTag("about_btmo_video_vid_btmo_intro_1").performClick()
-    assertEquals("vid_btmo_intro_1", openedVideo)
-    composeRule.onNodeWithTag("about_btmo_list").performScrollToNode(hasTestTag("about_golden_angels_card"))
-    composeRule.onNodeWithTag("about_golden_angels_card").assertIsDisplayed()
-    composeRule.onNodeWithTag("about_btmo_list").performScrollToNode(hasTestTag("about_colorful_card"))
-    composeRule.onNodeWithTag("about_colorful_card").assertIsDisplayed()
-
-    // 2: BargRizanScreen empty archive shows clean notice without placeholder skeletons
-    step.intValue = 2
-    composeRule.waitForIdle()
-    composeRule.onNodeWithTag("barg_rizan_list").performScrollToNode(hasTestTag("barg_rizan_empty_notice"))
-    composeRule.onNodeWithTag("barg_rizan_empty_notice").assertIsDisplayed()
-    assertEquals(0, composeRule.onAllNodesWithTag("barg_like_sample").fetchSemanticsNodes().size)
-  }
-
-  @Test
-  fun performancesMusicHouses_renderHomeInstrumentIconsAndKeepNavigationIntact() {
-    var openedHouseId = ""
-    composeRule.setContent {
-      BetmoTheme(reduceMotion = true) {
-        PerformancesScreen(
-          venues = SeedData.defaultVenues,
-          contactSettings = SeedData.defaultContactSettings,
-          isEditor = false,
-          onOpenVenue = {},
-          onOpenContact = {},
-          onOpenAdmin = {},
-          houses = SeedData.defaultHouses,
-          onOpenHouse = { openedHouseId = it },
-          eventTimers = emptyList(),
-          events = emptyList(),
-          clubConfigs = SeedData.defaultClubSubscriptionConfigs,
-          onOpenEventDetails = {}
-        )
-      }
-    }
-    composeRule.waitForIdle()
-
-    composeRule.onNodeWithTag("venue_type_tab_HOUSE").performClick()
-    composeRule.waitForIdle()
-
-    SeedData.defaultHouses.forEach { house ->
-      composeRule.onNodeWithTag("performances_list")
-        .performScrollToNode(hasTestTag("perf_house_card_${house.id}"))
-      composeRule.onNodeWithTag("perf_house_card_${house.id}").assertIsDisplayed()
-      composeRule.onNodeWithTag("perf_house_icon_${house.id}", useUnmergedTree = true).assertIsDisplayed()
-      composeRule.onNodeWithText(house.name).assertIsDisplayed()
-    }
-
-    composeRule.onNodeWithTag("performances_list")
-      .performScrollToNode(hasTestTag("perf_house_card_house_flute"))
-    composeRule.onNodeWithTag("perf_house_card_house_flute").performClick()
-    assertEquals("house_flute", openedHouseId)
-  }
-
-  @Test
-  fun adminMembershipRequests_threeFixedPhoneButtons_approveSixDigitCode_suspend_rejectConfirmation_noDelete() {
+  fun adminDashboard_exposesBtmoShowcaseAndBargRizanArchiveCmsCards() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     if (FirebaseApp.getApps(context).isEmpty()) {
       FirebaseApp.initializeApp(
@@ -5358,50 +5152,22 @@ class ExampleRobolectricTest {
           .build()
       )
     }
-
     val ownerSession = PortalAuthSession(
       authenticated = true,
       audience = AuthAudience.ADMIN,
-      userId = "owner_mok",
+      userId = "owner_1",
       displayName = "مدیر کل MOK",
-      username = "owner_mok",
+      username = "admin",
       role = UserRole.OWNER,
       permissions = listOf("ALL")
     )
-    val userSession = PortalAuthSession(
-      authenticated = true,
-      audience = AuthAudience.USER,
-      userId = "u_mok_mem_1",
-      displayName = "مهسا کریمی",
-      phone = "09123456789",
-      role = UserRole.USER
-    )
-    val repo = BetmoRepository(context)
-    runBlocking {
-      repo.submitRequest(
-        session = userSession,
-        userName = "مهسا کریمی",
-        phone = "09123456789",
-        requestType = "MEMBERSHIP_REQUEST",
-        targetTitle = "درخواست عضویت در خانه پیانو",
-        description = "نوازنده پیانو کلاسیک",
-        organizationId = "org_artists"
-      ).getOrThrow()
-      repo.community.requestOrgMembership(
-        session = userSession,
-        organizationId = "org_artists",
-        trackKey = "MUSICIAN",
-        subUnit = "پیانو"
-      ).getOrThrow()
-    }
+    val vm = BetmoViewModel(BetmoRepository(context), ownerSession)
 
-    val vm = BetmoViewModel(repo, ownerSession)
     composeRule.setContent {
       BetmoTheme(reduceMotion = true) {
-        val liveRequests by vm.requests.collectAsStateWithLifecycle()
         AdminDashboardScreen(
           portalSession = ownerSession,
-          adminSession = AdminSecuritySession(backendConfigured = true, authenticated = true, username = "owner_mok"),
+          adminSession = AdminSecuritySession(backendConfigured = true, authenticated = true, username = "admin"),
           backendAdmins = emptyList(),
           categories = SeedData.allInitialCategories,
           pages = emptyList(),
@@ -5413,7 +5179,7 @@ class ExampleRobolectricTest {
           stores = emptyList(),
           campaigns = emptyList(),
           externalLinks = emptyList(),
-          requests = liveRequests,
+          requests = emptyList(),
           contactSettings = ContactSettings(),
           onSignOutAdmin = {},
           viewModel = vm
@@ -5422,584 +5188,387 @@ class ExampleRobolectricTest {
     }
     composeRule.waitForIdle()
 
-    val submittedReq = runBlocking { vm.requests.first { it.isNotEmpty() }.first() }
-    val submittedMem = runBlocking { vm.orgMemberships.first { it.isNotEmpty() }.first() }
-
-    // Switch to REQUESTS tab
-    composeRule.onNodeWithText("درخواست‌ها (1)").performScrollTo().performClick()
+    composeRule.onNodeWithText("تشکل‌ها، طبقات و لینک‌ها").performScrollTo().performClick()
     composeRule.waitForIdle()
+    composeRule.onNodeWithTag("admin_btmo_showcase_card").assertExists()
 
-    // Both org membership & general request expose 3 fixed buttons (Approve, Reject, Suspend)
-    composeRule.onNodeWithTag("admin_org_mem_${submittedMem.id}_APPROVED").assertIsDisplayed()
-    composeRule.onNodeWithTag("admin_org_mem_${submittedMem.id}_REJECTED").assertIsDisplayed()
-    composeRule.onNodeWithTag("admin_org_mem_${submittedMem.id}_SUSPENDED").assertIsDisplayed()
-
-    // No delete button exists on visible screen
-    assertEquals(0, composeRule.onAllNodesWithText("حذف", substring = false).fetchSemanticsNodes().size)
-
-    // Scroll LazyColumn to general request card and verify 3 fixed buttons
-    composeRule.onNodeWithTag("admin_dashboard_list")
-      .performScrollToNode(hasTestTag("admin_req_card_${submittedReq.id}"))
-    composeRule.onNodeWithTag("admin_req_${submittedReq.id}_APPROVED").assertIsDisplayed()
-    composeRule.onNodeWithTag("admin_req_${submittedReq.id}_REJECTED").assertIsDisplayed()
-    composeRule.onNodeWithTag("admin_req_${submittedReq.id}_SUSPENDED").assertIsDisplayed()
-
-    // 1. Click Blue Suspend button on general request -> status changes to معلق WITHOUT generating code
-    composeRule.onNodeWithTag("admin_req_${submittedReq.id}_SUSPENDED").performClick()
-    composeRule.waitUntil(5_000) {
-      vm.requests.value.firstOrNull { it.id == submittedReq.id }?.status == UserRequestStatus.SUSPENDED
-    }
+    composeRule.onNodeWithText("برگ\u200Cریزان و رسانه").performScrollTo().performClick()
     composeRule.waitForIdle()
-    val afterSuspendReq = vm.requests.value.first { it.id == submittedReq.id }
-    assertEquals(UserRequestStatus.SUSPENDED, afterSuspendReq.status)
-    assertEquals("", afterSuspendReq.oneTimeCode)
-    assertEquals("owner_mok", afterSuspendReq.reviewedByAdminId)
-    composeRule.onNodeWithText("وضعیت فعلی: معلق", substring = false).assertIsDisplayed()
-    composeRule.onAllNodesWithTag("admin_req_${submittedReq.id}_code").assertCountEquals(0)
-
-    // 2. Suspended request can be Approved -> generates 6-digit code & updates UI immediately
-    composeRule.onNodeWithTag("admin_req_${submittedReq.id}_APPROVED").performClick()
-    composeRule.waitUntil(5_000) {
-      vm.requests.value.firstOrNull { it.id == submittedReq.id }?.status == UserRequestStatus.APPROVED
-    }
-    composeRule.waitForIdle()
-    val afterApproveReq = vm.requests.value.first { it.id == submittedReq.id }
-    assertEquals(UserRequestStatus.APPROVED, afterApproveReq.status)
-    assertTrue(afterApproveReq.oneTimeCode.matches(Regex("^\\d{6}$")))
-    assertEquals(2, afterApproveReq.statusHistory.size)
-    composeRule.onNodeWithTag("admin_dashboard_list")
-      .performScrollToNode(hasTestTag("admin_req_${submittedReq.id}_code"))
-    composeRule.onNodeWithTag("admin_req_${submittedReq.id}_code").assertIsDisplayed()
-    composeRule.onNodeWithText("کد ۶ رقمی یک‌بارمصرف: ${afterApproveReq.oneTimeCode}", substring = true).assertIsDisplayed()
-
-    // 3. Reject triggers final admin confirmation dialog; cancel keeps APPROVED
-    composeRule.onNodeWithTag("admin_dashboard_list")
-      .performScrollToNode(hasTestTag("admin_req_${submittedReq.id}_REJECTED"))
-    composeRule.onNodeWithTag("admin_req_${submittedReq.id}_REJECTED").performClick()
-    composeRule.waitForIdle()
-    composeRule.onNodeWithText("تأیید نهایی رد درخواست").assertIsDisplayed()
-    composeRule.onNodeWithTag("admin_cancel_reject_btn").performClick()
-    composeRule.waitForIdle()
-    assertEquals(UserRequestStatus.APPROVED, vm.requests.value.first { it.id == submittedReq.id }.status)
-
-    // 4. Confirm reject transitions to REJECTED, clears code, retains item in list & records audit log
-    composeRule.onNodeWithTag("admin_req_${submittedReq.id}_REJECTED").performClick()
-    composeRule.waitForIdle()
-    composeRule.onNodeWithTag("admin_confirm_reject_btn").performClick()
-    composeRule.waitUntil(5_000) {
-      vm.requests.value.firstOrNull { it.id == submittedReq.id }?.status == UserRequestStatus.REJECTED
-    }
-    composeRule.waitForIdle()
-    val afterRejectReq = vm.requests.value.first { it.id == submittedReq.id }
-    assertEquals(UserRequestStatus.REJECTED, afterRejectReq.status)
-    assertEquals("", afterRejectReq.oneTimeCode)
-    assertEquals(3, afterRejectReq.statusHistory.size)
-    composeRule.onNodeWithTag("admin_req_card_${submittedReq.id}").assertIsDisplayed()
-    composeRule.onAllNodesWithTag("admin_req_${submittedReq.id}_code").assertCountEquals(0)
-
-    // 5. Org membership Approve -> generates 6-digit code & retains audit history
-    composeRule.onNodeWithTag("admin_dashboard_list")
-      .performScrollToNode(hasTestTag("admin_org_mem_${submittedMem.id}_APPROVED"))
-    composeRule.onNodeWithTag("admin_org_mem_${submittedMem.id}_APPROVED").performClick()
-    composeRule.waitUntil(5_000) {
-      vm.orgMemberships.value.firstOrNull { it.id == submittedMem.id }?.status == OrganizationMembershipStatus.APPROVED
-    }
-    composeRule.waitForIdle()
-    val afterApproveMem = vm.orgMemberships.value.first { it.id == submittedMem.id }
-    assertEquals(OrganizationMembershipStatus.APPROVED, afterApproveMem.status)
-    assertTrue(afterApproveMem.oneTimeCode.matches(Regex("^\\d{6}$")))
-    assertEquals("owner_mok", afterApproveMem.reviewedByAdminId)
-    composeRule.onNodeWithTag("admin_org_mem_${submittedMem.id}_code").assertIsDisplayed()
-
-    // 6. SupabaseMappers preserves one_time_code, reviewed_by, user_phone, and status_history
-    val historyJson = JSONArray().put(
-      JSONObject().apply {
-        put("fromStatus", "PENDING")
-        put("toStatus", "SUSPENDED")
-        put("adminId", "admin_1")
-        put("adminRole", "ADMIN")
-        put("timestamp", "2026-12-09T10:00:00Z")
-        put("codeGenerated", false)
-        put("note", "بررسی مدارک")
-      }
-    )
-    val mappedMem = SupabaseMappers.mapMemberships(
-      JSONArray().put(
-        JSONObject().apply {
-          put("id", "mem_101")
-          put("user_id", "u_101")
-          put("user_name", "بهرام مرادی")
-          put("user_phone", "09123334455")
-          put("organization_id", "org_artists")
-          put("track_key", "MUSICIAN")
-          put("sub_unit", "ویولن")
-          put("status", "APPROVED")
-          put("one_time_code", "482910")
-          put("reviewed_by", "owner")
-          put("status_history", historyJson)
-        }
-      )
-    ).first()
-    assertEquals("09123334455", mappedMem.userPhone)
-    assertEquals("482910", mappedMem.oneTimeCode)
-    assertEquals("owner", mappedMem.reviewedByAdminId)
-    assertEquals(1, mappedMem.statusHistory.size)
+    composeRule.onNodeWithTag("admin_barg_rizan_archive_card").assertExists()
   }
 
   @Test
-  fun homeInstrumentIcons_unifyOneToOneWithHousesAndFixDrawableMapping() {
-    // Every home instrument icon resolves 1-to-1 to a canonical InstrumentHouse
-    assertEquals("house_flute", MokSpaceMappings.resolveHouseId("inst_flutists"))
-    assertEquals("house_piano", MokSpaceMappings.resolveHouseId("inst_pianists"))
-    assertEquals("house_guitar", MokSpaceMappings.resolveHouseId("inst_guitarists"))
-    assertEquals("house_violin", MokSpaceMappings.resolveHouseId("inst_violinists"))
-    assertEquals("house_tar_setar", MokSpaceMappings.resolveHouseId("inst_tar_setar"))
-    assertEquals("house_santoor", MokSpaceMappings.resolveHouseId("inst_santoor"))
-    assertEquals("house_daf", MokSpaceMappings.resolveHouseId("inst_daf"))
-    assertEquals("house_percussion", MokSpaceMappings.resolveHouseId("inst_percussion"))
-    assertEquals("house_vocals", MokSpaceMappings.resolveHouseId("inst_singers"))
-
-    val defaultHouseIds = SeedData.defaultHouses.map { it.id }.toSet()
-    SeedData.homeInstrumentCategories.forEach { cat ->
-      assertTrue("Unmapped home icon ${cat.id}", MokSpaceMappings.resolveHouseId(cat.id) in defaultHouseIds)
-    }
-
-    // Clubs and Houses remain structurally separate
-    assertEquals("venue_club_traditional", MokSpaceMappings.resolveClubVenueId("club_traditional"))
-    assertFalse(MokSpaceMappings.matchesSameClub("venue_club_pop", "venue_club_rock"))
-    assertTrue(MokSpaceMappings.matchesSameClub("club_pop", "venue_club_pop"))
-
-    // Distinct instrument & club drawables (Flute / Piano / Rock are no longer Violin fallback)
-    assertNotEquals(
-      com.example.ui.components.instrumentDrawableForKey("flute"),
-      com.example.ui.components.instrumentDrawableForKey("violin")
+  fun supabaseMappers_roundTripBtmoShowcaseAndBargRizanArchiveVideos() {
+    val cfg = BtmoShowcaseConfig(
+      conceptText = "مفهوم BTMO",
+      goldenAngelsText = "توضیح Golden Angels",
+      colorfulText = "توضیح Colorful",
+      goalsAndStructureText = "اهداف و ساختار",
+      introVideoTitle = "معرفی رسمی",
+      introVideoUrl = "https://mok.ir/intro.mp4",
+      introVideoCoverUrl = "https://mok.ir/cover.jpg",
+      updatedAtText = "1405-01-10"
     )
-    assertNotEquals(
-      com.example.ui.components.instrumentDrawableForKey("piano"),
-      com.example.ui.components.instrumentDrawableForKey("violin")
+    val decodedCfg = com.example.data.supabase.SupabaseMappers.mapBtmoShowcaseConfig(
+      com.example.data.supabase.SupabaseMappers.encodeBtmoShowcaseConfig(cfg)
     )
-    assertNotEquals(
-      com.example.ui.components.clubHeroDrawableForKey("venue_club_traditional"),
-      com.example.ui.components.clubHeroDrawableForKey("venue_club_rock")
-    )
+    assertEquals(cfg, decodedCfg)
 
-    // HomeScreen reflects single-source-of-truth InstrumentHouses and routes directly to unified House ID
-    var navigatedHouseId = ""
-    val modifiedHouses = SeedData.defaultHouses.map { h ->
-      if (h.id == "house_flute") h.copy(name = "خانه تخصصی فلوت MOK")
-      else h
-    }
+    val videos = listOf(
+      BargRizanArchiveVideo(
+        id = "brv_1",
+        title = "اجرای دف‌نوازان",
+        description = "آرشیو برگ\u200Cریزان",
+        videoUrl = "https://mok.ir/v1.mp4",
+        coverUrl = "https://mok.ir/c1.jpg",
+        published = true,
+        sortOrder = 1L,
+        createdAtText = "1405-01-11"
+      ),
+      BargRizanArchiveVideo(
+        id = "brv_2",
+        title = "پیش‌نویس منتشرنشده",
+        published = false,
+        sortOrder = 2L
+      )
+    )
+    val decodedVideos = com.example.data.supabase.SupabaseMappers.mapBargRizanArchiveVideos(
+      com.example.data.supabase.SupabaseMappers.encodeBargRizanArchiveVideos(videos)
+    )
+    assertEquals(2, decodedVideos.size)
+    assertEquals("اجرای دف‌نوازان", decodedVideos[0].title)
+    assertTrue(decodedVideos[0].published)
+    assertFalse(decodedVideos[1].published)
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w412dp-h915dp-420dpi")
+  fun splashScreen_bottomFourCardsMatchUpperEightCardsInDimensionsAndSpacing() {
+    val navigated = mutableListOf<String>()
     composeRule.setContent {
       BetmoTheme(reduceMotion = true) {
-        HomeScreen(
-          categories = SeedData.allInitialCategories,
-          artists = emptyList(),
-          featuredMedia = SeedData.defaultMediaItems,
-          contactSettings = ContactSettings(),
-          isEditor = false,
+        SplashScreen(
+          onNavigateQuickTarget = { navigated.add(it) }
+        )
+      }
+    }
+    composeRule.waitForIdle()
+
+    val row1Tags = listOf("BAND", "STORES", "COMMUNITY", "PAYKARHA").map { "splash_quick_$it" }
+    val row2Tags = listOf("PROGRAMS", "CLINIC_MUSIC", "ARC_MUSIC", "SUGGESTIONS").map { "splash_quick_$it" }
+    val row3Tags = listOf("ABOUT_BTMO", "PERFORMANCES_CLUB", "PERFORMANCES_HOUSE", "PERFORMANCES_HALL").map { "splash_quick_$it" }
+
+    val row1Bounds = row1Tags.map { composeRule.onNodeWithTag(it).performScrollTo().getBoundsInRoot() }
+    val row2Bounds = row2Tags.map { composeRule.onNodeWithTag(it).performScrollTo().getBoundsInRoot() }
+    val row3Bounds = row3Tags.map { composeRule.onNodeWithTag(it).performScrollTo().getBoundsInRoot() }
+
+    val referenceWidth = row1Bounds.first().width.value
+    val referenceHeight = row1Bounds.first().height.value
+
+    // Every card in Row 1, Row 2, and Row 3 matches exact width & height (within 1dp rounding)
+    (row1Bounds + row2Bounds + row3Bounds).forEach { b ->
+      assertTrue("Width mismatch: ${b.width.value} vs $referenceWidth", kotlin.math.abs(b.width.value - referenceWidth) <= 1.5f)
+      assertTrue("Height mismatch: ${b.height.value} vs $referenceHeight", kotlin.math.abs(b.height.value - referenceHeight) <= 1.5f)
+    }
+
+    // All 4 cards within each row sit on the same horizontal row baseline
+    assertTrue(row3Bounds.all { kotlin.math.abs(it.top.value - row3Bounds.first().top.value) <= 1.5f })
+
+    // Vertical spacing between Row 2 and Row 3 matches spacing between Row 1 and Row 2
+    val gap12 = row2Bounds.first().top.value - row1Bounds.first().bottom.value
+    val gap23 = row3Bounds.first().top.value - row2Bounds.first().bottom.value
+    assertTrue("Row spacing mismatch: gap12=$gap12 vs gap23=$gap23", kotlin.math.abs(gap12 - gap23) <= 1.5f)
+
+    // Clicking the bottom 4 cards still triggers exact routes
+    row3Tags.forEach { tag -> composeRule.onNodeWithTag(tag).performScrollTo().performClick() }
+    assertEquals(listOf("ABOUT_BTMO", "PERFORMANCES_CLUB", "PERFORMANCES_HOUSE", "PERFORMANCES_HALL"), navigated)
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w412dp-h915dp-420dpi")
+  fun quickAccessHubScreen_bottomFourCardsMatchUpperEightCardsInDimensionsAndSpacing() {
+    var openedBtmo = false
+    val openedPerfTabs = mutableListOf<String>()
+    composeRule.setContent {
+      BetmoTheme(reduceMotion = true) {
+        QuickAccessHubScreen(
+          contactSettings = SeedData.defaultContactSettings,
+          onOpenClubs = {},
+          onOpenBand = {},
           onOpenMainSection = {},
-          onOpenInstrumentCategory = { navigatedHouseId = it },
-          onOpenMediaItem = {},
-          onOpenSearch = {},
+          onOpenPaykarha = {},
+          onOpenClinicMusic = {},
+          onOpenContact = {},
+          onOpenAboutBtmo = { openedBtmo = true },
+          onOpenPerformancesTab = { openedPerfTabs.add(it) }
+        )
+      }
+    }
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithTag("quick_access_screen").performScrollToNode(hasTestTag("home_main_grid_section"))
+    val row1Tags = listOf("home_grid_band", "home_grid_stores", "home_grid_community", "home_grid_paykarha")
+    val row2Tags = listOf("home_grid_programs", "home_grid_clinic_music", "home_grid_arc_music", "home_grid_suggestions")
+    val row3Tags = listOf("home_grid_about_btmo", "home_grid_club_space", "home_grid_saraye_space", "home_grid_hall_space")
+
+    val row1Bounds = row1Tags.map { composeRule.onNodeWithTag(it).performScrollTo().getBoundsInRoot() }
+    val row2Bounds = row2Tags.map { composeRule.onNodeWithTag(it).performScrollTo().getBoundsInRoot() }
+    val row3Bounds = row3Tags.map { composeRule.onNodeWithTag(it).performScrollTo().getBoundsInRoot() }
+
+    val refWidth = row1Bounds.first().width.value
+    val refHeight = row1Bounds.first().height.value
+
+    (row1Bounds + row2Bounds + row3Bounds).forEach { b ->
+      assertTrue("Width mismatch: ${b.width.value} vs $refWidth", kotlin.math.abs(b.width.value - refWidth) <= 1.5f)
+      assertTrue("Height mismatch: ${b.height.value} vs $refHeight", kotlin.math.abs(b.height.value - refHeight) <= 1.5f)
+    }
+
+    assertTrue(row3Bounds.all { kotlin.math.abs(it.top.value - row3Bounds.first().top.value) <= 1.5f })
+    val gap12 = row2Bounds.first().top.value - row1Bounds.first().bottom.value
+    val gap23 = row3Bounds.first().top.value - row2Bounds.first().bottom.value
+    assertTrue("Row spacing mismatch: gap12=$gap12 vs gap23=$gap23", kotlin.math.abs(gap12 - gap23) <= 1.5f)
+
+    row3Tags.forEach { composeRule.onNodeWithTag(it).performScrollTo().performClick() }
+    assertTrue(openedBtmo)
+    assertEquals(listOf("CLUB", "HOUSE", "HALL"), openedPerfTabs)
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w412dp-h915dp-420dpi")
+  fun performancesHouseTab_rendersTwoColumnFullBleedPhotoCardsWithBadgeAndRoutes() {
+    val openedHouses = mutableListOf<String>()
+    composeRule.setContent {
+      BetmoTheme(reduceMotion = true) {
+        PerformancesScreen(
+          venues = SeedData.defaultVenues,
+          contactSettings = SeedData.defaultContactSettings,
+          isEditor = false,
+          onOpenVenue = {},
           onOpenContact = {},
           onOpenAdmin = {},
-          houses = modifiedHouses
-        )
-      }
-    }
-    composeRule.waitForIdle()
-    composeRule.onNodeWithTag("home_list")
-      .performScrollToNode(hasTestTag("instrument_card_inst_flutists"))
-    composeRule.onNodeWithTag("instrument_card_inst_flutists").performClick()
-    assertEquals("house_flute", navigatedHouseId)
-  }
-
-  @Test
-  fun houseDetailScreen_supportsArtistProfilesProposalsAndRequests() {
-    val fluteHouse = SeedData.defaultHouses.first { it.id == "house_flute" }
-    val memberSession = PortalAuthSession(
-      authenticated = true,
-      audience = AuthAudience.USER,
-      userId = "u_flute_1",
-      displayName = "سارا ناصری",
-      role = UserRole.USER
-    )
-    val nowMs = System.currentTimeMillis()
-    val activeMember = SpaceSubscriptionMember(
-      id = "m_flute_1",
-      targetType = "HOUSE",
-      targetId = "house_flute",
-      targetTitle = fluteHouse.name,
-      userId = "u_flute_1",
-      userName = "سارا ناصری",
-      notes = "نوازنده فلوت کلاسیک",
-      status = "ACTIVE",
-      startedAtEpochMs = nowMs,
-      expiresAtEpochMs = nowMs + 30L * 86_400_000L
-    )
-    val fluteArtists = listOf(
-      Artist(
-        id = "art_flute_1",
-        categoryId = "inst_flutists",
-        name = "مریم کریمی",
-        instrument = "فلوت",
-        biography = "مدرس و نوازنده فلوت ارکسترال",
-        resume = "اجرای رسمی تالار وحدت",
-        active = true
-      )
-    )
-    val proposals = mutableStateListOf<SpacePieceProposal>()
-
-    composeRule.setContent {
-      BetmoTheme(reduceMotion = true) {
-        HouseDetailScreen(
-          house = fluteHouse,
-          contactSettings = ContactSettings(),
-          portalSession = memberSession,
-          subscriptionConfig = HouseSubscriptionConfig(houseId = fluteHouse.id, monthlyFeeText = "۲۵۰,۰۰۰ تومان"),
-          currentMembership = activeMember,
-          artists = fluteArtists,
           houses = SeedData.defaultHouses,
-          clubs = SeedData.defaultClubs,
-          activeMembers = listOf(activeMember),
-          pieceProposals = proposals,
-          onSubmitPieceProposal = { title, style, needed, _, desc ->
-            proposals += SpacePieceProposal(
-              id = "prop_h_1",
-              spaceType = "HOUSE",
-              spaceId = fluteHouse.id,
-              spaceTitle = fluteHouse.name,
-              proposerUserId = "u_flute_1",
-              proposerName = "سارا ناصری",
-              proposerInstrument = "فلوت",
-              pieceTitle = title,
-              composerOrStyle = style,
-              neededInstruments = needed,
-              description = desc
-            )
-          }
+          onOpenHouse = { openedHouses.add(it) }
         )
       }
     }
     composeRule.waitForIdle()
-    val houseListTag = "house_detail_${fluteHouse.id}"
-    composeRule.onNodeWithTag(houseListTag).assertIsDisplayed()
-    composeRule.onAllNodesWithText("خانه فلوت", substring = true)[0].assertIsDisplayed()
 
-    // Submit piece proposal directly from unified House detail page
-    composeRule.onNodeWithTag(houseListTag)
-      .performScrollToNode(hasTestTag("house_${fluteHouse.id}_propose_piece_btn"))
-    composeRule.onNodeWithTag("house_${fluteHouse.id}_propose_piece_btn").performClick()
-    composeRule.waitForIdle()
-    composeRule.onNodeWithTag("proposal_title_input").performTextInput("سونات فلوت و پیانو")
-    composeRule.onNodeWithTag("proposal_instruments_input").performTextInput("پیانو، ویلنسل")
-    composeRule.onNodeWithTag("proposal_desc_input").performTextInput("هم‌نوازی مجلسی در خانه فلوت")
-    composeRule.onNodeWithTag("proposal_submit_btn").performClick()
+    composeRule.onNodeWithTag("venue_type_tab_HOUSE").assertIsDisplayed().performClick()
     composeRule.waitForIdle()
 
-    assertEquals(1, proposals.size)
-    assertEquals("سونات فلوت و پیانو", proposals.first().pieceTitle)
-    composeRule.onNodeWithTag(houseListTag)
-      .performScrollToNode(hasTestTag("house_${fluteHouse.id}_proposal_card_prop_h_1"))
-    composeRule.onNodeWithTag("house_${fluteHouse.id}_proposal_card_prop_h_1").assertIsDisplayed()
+    val card1Bounds = composeRule.onNodeWithTag("perf_house_card_house_violin").assertIsDisplayed().getBoundsInRoot()
+    val card2Bounds = composeRule.onNodeWithTag("perf_house_card_house_piano").assertIsDisplayed().getBoundsInRoot()
+    val card3Bounds = composeRule.onNodeWithTag("perf_house_card_house_guitar").assertIsDisplayed().getBoundsInRoot()
+
+    // 2-column mobile grid: card1 and card2 side-by-side on Row 1, card3 on Row 2 below
+    assertTrue("Row 1 cards not aligned: ${card1Bounds.top} vs ${card2Bounds.top}", kotlin.math.abs(card1Bounds.top.value - card2Bounds.top.value) <= 1.5f)
+    assertTrue("Row 1 card widths differ: ${card1Bounds.width} vs ${card2Bounds.width}", kotlin.math.abs(card1Bounds.width.value - card2Bounds.width.value) <= 1.5f)
+    assertTrue("Row 1 cards should not overlap horizontally", card1Bounds.left.value >= card2Bounds.right.value || card2Bounds.left.value >= card1Bounds.right.value)
+    assertTrue("Card height should be full-bleed photographic (>= 190dp), was ${card1Bounds.height.value}", card1Bounds.height.value >= 190f)
+    assertTrue("Card 3 must sit in Row 2 below Card 1", card3Bounds.top.value > card1Bounds.bottom.value)
+
+    // Badge "شاخه تخصصی" & branch titles visible over image
+    assertTrue(composeRule.onAllNodesWithText("شاخه تخصصی").fetchSemanticsNodes().isNotEmpty())
+    composeRule.onNodeWithText("خانه ویولن").assertIsDisplayed()
+    composeRule.onNodeWithText("خانه پیانو").assertIsDisplayed()
+
+    // Click navigation preserved across rows
+    composeRule.onNodeWithTag("perf_house_card_house_violin").performClick()
+    composeRule.onNodeWithTag("performances_list").performScrollToNode(hasTestTag("perf_house_card_house_percussion"))
+    val card9Bounds = composeRule.onNodeWithTag("perf_house_card_house_percussion").assertIsDisplayed().getBoundsInRoot()
+    assertTrue("9th odd card keeps half-column width: ${card9Bounds.width} vs ${card1Bounds.width}", kotlin.math.abs(card9Bounds.width.value - card1Bounds.width.value) <= 1.5f)
+    composeRule.onNodeWithTag("perf_house_card_house_percussion").performClick()
+
+    assertEquals(listOf("house_violin", "house_percussion"), openedHouses)
   }
 
   @Test
-  fun clubWorkflowArchiveAndComments_endToEndRepositoryAndViewModel() {
-    val repo = BetmoRepository(null as com.google.firebase.firestore.FirebaseFirestore?)
-    val artistSession = PortalAuthSession(
-      authenticated = true,
-      audience = AuthAudience.USER,
-      userId = "u_club_artist_1",
-      displayName = "کامران مرادی",
-      role = UserRole.USER
-    )
-    val partnerSession = PortalAuthSession(
-      authenticated = true,
-      audience = AuthAudience.USER,
-      userId = "u_club_artist_2",
-      displayName = "نگین سلطانی",
-      role = UserRole.USER
-    )
-    val adminSession = PortalAuthSession(
-      authenticated = true,
-      audience = AuthAudience.ADMIN,
-      userId = "owner_mok",
-      displayName = "مدیر کل",
-      role = UserRole.OWNER,
-      permissions = listOf("ALL")
-    )
-
-    val (proposal, req, updatedReq) = runBlocking {
-      // Grant active membership in کلوب سنتی
-      repo.community.createOrActivateSpaceMembershipForUser(
-        session = adminSession,
-        targetType = "CLUB",
-        targetId = "venue_club_traditional",
-        targetTitle = "کلوب سنتی",
-        userId = artistSession.userId,
-        userName = artistSession.displayName,
-        phone = "09120001122",
-        durationDays = 30
-      ).getOrThrow()
-
-      // 1. Propose musical piece -> second artist joins -> forms ensemble
-      val p = repo.community.submitSpacePieceProposal(
-        session = artistSession,
-        spaceType = "CLUB",
-        spaceId = "venue_club_traditional",
-        spaceTitle = "کلوب سنتی",
-        pieceTitle = "تصنیف بهار دلکش",
-        composerOrStyle = "دستگاه اصفهان",
-        neededInstruments = listOf("تنبک", "کمانچه"),
-        description = "اجرای آکوستیک و ضبط تصویری"
-      ).getOrThrow()
-      assertEquals("OPEN", p.status)
-
-      val formed = repo.community.togglePieceProposalInterest(partnerSession, p.id).getOrThrow()
-      assertEquals("GROUP_FORMED", formed.status)
-      assertEquals(2, formed.interestedUserIds.size)
-
-      // 2. Submit Group Performance Request linked to proposal
-      val r = repo.community.submitClubExecutiveRequest(
-        session = artistSession,
-        clubId = "venue_club_traditional",
-        clubTitle = "کلوب سنتی",
-        requestKind = "EXECUTION",
-        title = "اجرای تصنیف بهار دلکش",
-        preferredVenueCity = "کرمانشاه",
-        equipmentNeeds = "میکروفون استریو",
-        needsFilming = true,
-        description = "همراهی سه‌تار و تنبک",
-        spaceType = "CLUB",
-        ensembleName = "گروه رازا",
-        groupMembersSummary = "کامران مرادی، نگین سلطانی",
-        neededInstruments = "تنبک، کمانچه",
-        linkedProposalId = p.id
-      ).getOrThrow()
-      assertEquals("NEW", r.status)
-      assertEquals(1, ClubPerformanceWorkflow.stageIndex(r.status))
-
-      // 3. Admin advances through 9 stages + schedules hall
-      repo.community.updateClubExecutiveRequestWorkflow(
-        session = adminSession,
-        requestId = r.id,
-        status = "SCHEDULED",
-        adminNote = "تایید کامل تجهیز و تالار",
-        trainingSupportNote = "۲ جلسه تمرین تحت نظر مربی ردیف",
-        hallAssignment = "تالار فرهنگ کرمانشاه",
-        scheduledDateTimeText = "۱۴۰۵/۰۲/۱۸ - ساعت ۱۹:۰۰",
-        equipmentNeeds = "۲ میکروفون خازنی + نورصحنه"
-      ).getOrThrow()
-      val up = repo.community.observeClubExecutiveRequests(adminSession).first().first { it.id == r.id }
-      Triple(p, r, up)
-    }
-    assertEquals(6, ClubPerformanceWorkflow.stageIndex(updatedReq.status))
-    assertEquals("تالار فرهنگ کرمانشاه", updatedReq.hallAssignment)
-
-    val vm = BetmoViewModel(repo, adminSession)
-    composeRule.setContent {
-      vm.mediaItems.collectAsStateWithLifecycle()
-      vm.clubExecutiveRequests.collectAsStateWithLifecycle()
-    }
-    composeRule.waitForIdle()
-    vm.publishClubPerformanceVideo(
-      requestId = req.id,
-      clubId = "venue_club_traditional",
-      clubTitle = "کلوب سنتی",
-      videoTitle = "فیلم اجرای تصنیف بهار دلکش",
-      videoUrl = "https://example.org/videos/bahar.mp4",
-      performersSummary = "گروه رازا (کامران مرادی، نگین سلطانی)",
-      description = "اجرای ضبط‌شده در کلوب سنتی"
-    )
-
-    // Published video appears strictly in کلوب سنتی archive, NOT in کلوب راک
-    composeRule.waitUntil(10_000) {
-      vm.mediaItems.value.any { it.title == "فیلم اجرای تصنیف بهار دلکش" } &&
-        vm.clubExecutiveRequests.value.firstOrNull { it.id == req.id }?.status == "FILMED_PUBLISHED"
-    }
-    val allMedia = vm.mediaItems.value
-    val traditionalArchive = allMedia.filter {
-      MokSpaceMappings.matchesSameClub(it.categoryId, "venue_club_traditional") &&
-        it.title == "فیلم اجرای تصنیف بهار دلکش"
-    }
-    val rockArchive = allMedia.filter {
-      MokSpaceMappings.matchesSameClub(it.categoryId, "venue_club_rock") &&
-        it.title == "فیلم اجرای تصنیف بهار دلکش"
-    }
-    assertEquals(1, traditionalArchive.size)
-    assertEquals(0, rockArchive.size)
-
-    runBlocking {
-      val publishedReq = repo.community.observeClubExecutiveRequests(adminSession).first().first { it.id == req.id }
-      assertEquals("FILMED_PUBLISHED", publishedReq.status)
-      assertEquals(8, ClubPerformanceWorkflow.stageIndex(publishedReq.status))
-
-      // 4. Real comments, replies, likes, and moderation on published archive video
-      val mediaId = traditionalArchive.first().id
-      val parentComment = repo.community.addSpaceArchiveComment(
-        session = partnerSession,
-        spaceType = "CLUB",
-        spaceId = "venue_club_traditional",
-        mediaId = mediaId,
-        body = "اجرای بسیار هماهنگ و دلنشین بود."
-      ).getOrThrow()
-      val replyComment = repo.community.addSpaceArchiveComment(
-        session = artistSession,
-        spaceType = "CLUB",
-        spaceId = "venue_club_traditional",
-        mediaId = mediaId,
-        body = "ممنون از همراهی شما در اجرا!",
-        parentCommentId = parentComment.id
-      ).getOrThrow()
-      assertEquals(parentComment.id, replyComment.parentCommentId)
-
-      val liked = repo.community.toggleSpaceArchiveCommentLike(artistSession, parentComment.id).getOrThrow()
-      assertTrue(artistSession.userId in liked.likedByUserIds)
-
-      repo.community.deleteSpaceArchiveComment(adminSession, parentComment.id).getOrThrow()
-      val remainingComments = repo.community.observeSpaceArchiveComments(true).first()
-      assertTrue(remainingComments.none { it.id == parentComment.id || it.id == replyComment.id })
-    }
-  }
-
-  @Test
-  fun clubTenPartWorkspaceAndAdminPanel_uiFlowsWork() {
-    val clubVenue = Venue(
-      id = "venue_club_pop",
-      name = "کلوب پاپ",
-      genreKey = "pop",
-      venueType = "CLUB",
-      description = "کلوب تخصصی موسیقی پاپ",
-      active = true
-    )
-    val nowMs = System.currentTimeMillis()
-    val activeMember = SpaceSubscriptionMember(
-      id = "cmem_pop_1",
-      targetType = "CLUB",
-      targetId = clubVenue.id,
-      targetTitle = clubVenue.name,
-      userId = "u_pop_1",
-      userName = "امیرحسین پناهی",
-      notes = "گیتار آکوستیک",
-      status = "ACTIVE",
-      startedAtEpochMs = nowMs,
-      expiresAtEpochMs = nowMs + 30L * 86_400_000L
-    )
-    val archiveMedia = MediaItem(
-      id = "vid_pop_1",
-      title = "اجرای زنده پاپ آکوستیک",
-      categoryId = clubVenue.id,
-      mediaType = "VIDEO",
-      sourceUrl = "https://example.org/pop.mp4",
-      description = "اجرای رسمی اعضای کلوب پاپ",
-      featured = false,
-      active = true
-    )
-    val execReq = ClubExecutiveRequest(
-      id = "req_pop_1",
-      clubId = clubVenue.id,
-      clubTitle = clubVenue.name,
-      requestKind = "EXECUTION",
-      userId = "u_pop_1",
-      userName = "امیرحسین پناهی",
-      title = "اجرای قطعه پاییز",
-      status = "SCHEDULED",
-      ensembleName = "گروه شباهنگ",
-      trainingSupportNote = "هماهنگی تمرین هفتگی",
-      hallAssignment = "تالار مرکزی",
-      scheduledDateTimeText = "۱۴۰۵/۰۳/۰۵"
-    )
-    val comments = mutableStateListOf(
-      SpaceArchiveComment(
-        id = "acom_1",
-        spaceType = "CLUB",
-        spaceId = clubVenue.id,
-        mediaId = archiveMedia.id,
-        userId = "u_pop_2",
-        userName = "سحر کیانی",
-        body = "صدابرداری بسیار تمیز بود."
-      )
-    )
-    val popArtists = listOf(
-      Artist(
-        id = "art_pop_1",
-        categoryId = clubVenue.id,
-        name = "آرمین فرهادی",
-        instrument = "گیتار",
-        biography = "ترانه‌سرا و نوازنده پاپ",
-        active = true
-      )
-    )
+  @Config(sdk = [36], qualifiers = "w412dp-h915dp-420dpi")
+  fun performancesSocietyTab_showsOnlyThreeClubsWithUniformIconsAndSlimFestivalBar() {
+    val openedVenues = mutableListOf<String>()
+    val openedEvents = mutableListOf<String>()
+    val activeFestivalTimer = SeedData.defaultEventCountdownTimers.first { it.id == "timer_kermanshah_nights" }
+      .copy(targetEpochMs = System.currentTimeMillis() + 5L * 86_400_000L, active = true)
 
     composeRule.setContent {
       BetmoTheme(reduceMotion = true) {
-        val adminState = rememberAdminSpaceSubscriptionsState()
-        val workflowsSaved = mutableStateOf(false)
-        Column {
-          ClubSubscriptionDetailScreen(
-            venue = clubVenue,
-            events = emptyList(),
-            portalSession = PortalAuthSession(
-              authenticated = true,
-              audience = AuthAudience.USER,
-              userId = "u_pop_1",
-              displayName = "امیرحسین پناهی",
-              role = UserRole.USER
-            ),
-            clubConfig = ClubSubscriptionConfig(clubId = clubVenue.id, monthlyFeeText = "۳۵۰,۰۰۰ تومان", capacityCount = 35, active = true),
-            currentMembership = activeMember,
-            userRequests = listOf(execReq),
-            contactSettings = ContactSettings(),
-            clubMediaPreview = listOf(archiveMedia),
-            artists = popArtists,
-            houses = SeedData.defaultHouses,
+        PerformancesScreen(
+          venues = SeedData.defaultVenues,
+          contactSettings = SeedData.defaultContactSettings,
+          isEditor = false,
+          onOpenVenue = { openedVenues.add(it) },
+          onOpenContact = {},
+          onOpenAdmin = {},
+          eventTimers = listOf(activeFestivalTimer),
+          events = SeedData.defaultEvents,
+          onOpenEventDetails = { openedEvents.add(it) },
+          initialTabCode = "SOCIETY"
+        )
+      }
+    }
+    composeRule.waitForIdle()
+
+    // Strictly only "باشگاه‌ها" + 3 club options + slim festival bar
+    composeRule.onNodeWithTag("society_section_header").assertIsDisplayed()
+    composeRule.onNodeWithText("باشگاه موسیقی سنتی").assertIsDisplayed()
+    composeRule.onNodeWithText("باشگاه موسیقی پاپ").assertIsDisplayed()
+    composeRule.onNodeWithText("باشگاه موسیقی راک").assertIsDisplayed()
+
+    // All legacy clutter removed
+    composeRule.onAllNodesWithTag("venue_genre_tab_intro").assertCountEquals(0)
+    composeRule.onAllNodesWithTag("performances_dual_audience_card").assertCountEquals(0)
+    composeRule.onAllNodesWithTag("performances_independence_card").assertCountEquals(0)
+    composeRule.onAllNodesWithTag("perf_open_saraye_btn").assertCountEquals(0)
+    composeRule.onAllNodesWithTag("perf_open_clubs_btn").assertCountEquals(0)
+    composeRule.onAllNodesWithTag("perf_open_barg_rizan_btn").assertCountEquals(0)
+    composeRule.onAllNodesWithText("نشانی:", substring = true).assertCountEquals(0)
+    composeRule.onAllNodesWithText("تماس با مرکز").assertCountEquals(0)
+
+    // Uniform icon frame sizing & vertical stacking without overlap
+    val iconTrad = composeRule.onNodeWithTag("society_club_icon_venue_society_traditional", useUnmergedTree = true).assertIsDisplayed().getBoundsInRoot()
+    val iconPop = composeRule.onNodeWithTag("society_club_icon_venue_society_pop", useUnmergedTree = true).assertIsDisplayed().getBoundsInRoot()
+    val iconRock = composeRule.onNodeWithTag("society_club_icon_venue_society_rock", useUnmergedTree = true).assertIsDisplayed().getBoundsInRoot()
+
+    assertTrue(kotlin.math.abs(iconTrad.width.value - iconPop.width.value) <= 1f)
+    assertTrue(kotlin.math.abs(iconPop.width.value - iconRock.width.value) <= 1f)
+    assertTrue(kotlin.math.abs(iconTrad.height.value - iconPop.height.value) <= 1f)
+    assertTrue(kotlin.math.abs(iconPop.height.value - iconRock.height.value) <= 1f)
+    assertTrue(iconPop.top.value > iconTrad.bottom.value)
+    assertTrue(iconRock.top.value > iconPop.bottom.value)
+
+    // Slim festival bar sits below 3rd club and shows live countdown when valid future festival timer exists
+    val cardRock = composeRule.onNodeWithTag("venue_card_venue_society_rock").getBoundsInRoot()
+    val barBounds = composeRule.onNodeWithTag("society_festival_notice_bar").assertIsDisplayed().getBoundsInRoot()
+    assertTrue(barBounds.top.value > cardRock.bottom.value)
+    assertTrue(barBounds.height.value <= 80f)
+    composeRule.onNodeWithText("جشنواره فراخوان موسیقی کرمانشاه").assertIsDisplayed()
+    composeRule.onNodeWithTag("society_festival_countdown_clock", useUnmergedTree = true).assertIsDisplayed()
+
+    // Click routing on all 3 clubs + festival bar preserved
+    composeRule.onNodeWithTag("venue_card_venue_society_traditional").performClick()
+    composeRule.onNodeWithTag("venue_card_venue_society_pop").performClick()
+    composeRule.onNodeWithTag("venue_card_venue_society_rock").performClick()
+    composeRule.onNodeWithTag("society_festival_notice_bar").performClick()
+
+    assertEquals(
+      listOf("venue_society_traditional", "venue_society_pop", "venue_society_rock"),
+      openedVenues
+    )
+    assertEquals(listOf("event_kermanshah_nights"), openedEvents)
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w412dp-h915dp-420dpi")
+  fun performancesSocietyTab_festivalBarShowsDateWithoutFakeCountdownWhenEpochMissingAndHidesWhenAbsent() {
+    val showFestivalWithoutEpoch = mutableStateOf(true)
+    val eventWithDateNoEpoch = SeedData.defaultEvents.first { it.id == "event_kermanshah_nights" }
+      .copy(startEpochMs = 0L, endEpochMs = 0L, dateText = "پنجشنبه ۲۲ خرداد", status = "PUBLISHED")
+
+    composeRule.setContent {
+      BetmoTheme(reduceMotion = true) {
+        PerformancesScreen(
+          venues = SeedData.defaultVenues,
+          contactSettings = SeedData.defaultContactSettings,
+          isEditor = false,
+          onOpenVenue = {},
+          onOpenContact = {},
+          onOpenAdmin = {},
+          eventTimers = emptyList(),
+          events = if (showFestivalWithoutEpoch.value) listOf(eventWithDateNoEpoch) else emptyList(),
+          internalBanners = emptyList(),
+          initialTabCode = "SOCIETY"
+        )
+      }
+    }
+    composeRule.waitForIdle()
+
+    // Case A: valid festival date exists, timestamp missing -> shows bar + date, NO fake countdown clock
+    composeRule.onNodeWithTag("society_festival_notice_bar").assertIsDisplayed()
+    composeRule.onNodeWithText("جشنواره فراخوان موسیقی کرمانشاه").assertIsDisplayed()
+    composeRule.onNodeWithText("پنجشنبه ۲۲ خرداد").assertIsDisplayed()
+    composeRule.onAllNodesWithTag("society_festival_countdown_clock", useUnmergedTree = true).assertCountEquals(0)
+
+    // Case B: no active festival data -> hides slim bar completely
+    showFestivalWithoutEpoch.value = false
+    composeRule.waitForIdle()
+    composeRule.onAllNodesWithTag("society_festival_notice_bar").assertCountEquals(0)
+    composeRule.onNodeWithText("باشگاه موسیقی سنتی").assertIsDisplayed()
+    composeRule.onNodeWithText("باشگاه موسیقی پاپ").assertIsDisplayed()
+    composeRule.onNodeWithText("باشگاه موسیقی راک").assertIsDisplayed()
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w412dp-h915dp-420dpi")
+  fun visualPhotographyUpgrades_clubsBandStoresAndWorkshopsRenderCleanly() {
+    val tabState = mutableIntStateOf(0)
+    composeRule.setContent {
+      BetmoTheme(reduceMotion = true) {
+        when (tabState.intValue) {
+          0 -> ClubsScreen(
             clubs = SeedData.defaultClubs,
-            activeMembers = listOf(activeMember),
-            archiveComments = comments,
-            onToggleArchiveCommentLike = { cid ->
-              val idx = comments.indexOfFirst { it.id == cid }
-              if (idx >= 0) {
-                val c = comments[idx]
-                comments[idx] = c.copy(likedByUserIds = c.likedByUserIds + "u_pop_1")
-              }
-            }
+            joinedClubIds = emptySet(),
+            portalSession = PortalAuthSession(),
+            contactSettings = SeedData.defaultContactSettings,
+            onToggleJoinClub = {},
+            onOpenInternalSpace = {},
+            onOpenPublicBargRizan = {},
+            onOpenContact = {}
           )
-          AdminSpaceSubscriptionsDialogs(
-            state = adminState,
-            houses = SeedData.defaultHouses,
-            venues = SeedData.defaultVenues,
-            managedUsers = emptyList(),
-            onSaveHouseConfig = {},
-            onSaveClubConfig = {},
-            onUpdateMembershipStatus = { _, _, _, _ -> },
-            onGrantMembership = { _, _, _, _, _, _, _, _ -> },
-            onUpdateExecRequestStatus = { _, _, _ -> },
-            onSaveHallBanner = {},
-            onUpdateExecRequestWorkflow = { _, _, _, _, _, _, _ -> workflowsSaved.value = true }
+          1 -> BandExplorerScreen(
+            selectedPath = null,
+            contactSettings = SeedData.defaultContactSettings,
+            onSelectPath = {},
+            onOpenPathDetail = {},
+            onOpenContact = {}
+          )
+          2 -> StoresScreen(
+            stores = emptyList(),
+            contactSettings = SeedData.defaultContactSettings,
+            isEditor = false,
+            servicesOnlyMode = true,
+            onOpenStore = {},
+            onOpenContact = {},
+            onOpenAdmin = {}
+          )
+          else -> ProgramsScreen(
+            events = SeedData.defaultEvents,
+            workshops = SeedData.defaultWorkshops,
+            campaigns = listOf(com.example.data.model.Campaign(id = "camp_oun_ba_man", title = "پویش اون با من")),
+            pages = emptyList(),
+            contactSettings = SeedData.defaultContactSettings,
+            currentUserName = "کاربر ماک",
+            isEditor = false,
+            onOpenCampaign = {},
+            onOpenInAppUrl = { _, _ -> },
+            onSubmitRequest = { _, _, _, _, _ -> },
+            onOpenContact = {},
+            onOpenAdmin = {},
+            initialTabIndex = 1
           )
         }
       }
     }
     composeRule.waitForIdle()
-
-    val clubListTag = "club_subscription_detail_${clubVenue.id}"
-    // Artist search & profile cross-linking present
-    composeRule.onNodeWithTag(clubListTag).performScrollToNode(hasTestTag("club_${clubVenue.id}_artist_search_input"))
-    composeRule.onNodeWithTag("club_${clubVenue.id}_artist_search_input").assertIsDisplayed()
-
-    // 9-stage workflow tracker card visible
-    composeRule.onNodeWithTag(clubListTag).performScrollToNode(hasTestTag("club_exec_req_${execReq.id}"))
-    composeRule.onNodeWithTag("club_exec_req_${execReq.id}").assertExists()
-    composeRule.onAllNodesWithText("تالار اجرا: تالار مرکزی", substring = true)[0].assertExists()
-
-    // Video archive & Like interaction
-    composeRule.onNodeWithTag(clubListTag).performScrollToNode(hasTestTag("club_archive_videos_section"))
-    composeRule.onNodeWithTag(clubListTag).performScrollToNode(hasTestTag("club_archive_video_card_${archiveMedia.id}"))
-    composeRule.onNodeWithTag("club_archive_video_card_${archiveMedia.id}").assertIsDisplayed()
-    composeRule.onNodeWithTag(clubListTag).performScrollToNode(hasTestTag("archive_comment_like_acom_1"))
-    composeRule.onNodeWithTag("archive_comment_like_acom_1").assertIsDisplayed().performClick()
+    composeRule.onNodeWithTag("clubs_tab_1").performClick()
     composeRule.waitForIdle()
-    assertTrue("u_pop_1" in comments.first().likedByUserIds)
+    composeRule.onNodeWithTag("clubs_list").performScrollToNode(hasTestTag("club_card_club_traditional"))
+    composeRule.onNodeWithTag("club_card_club_traditional").assertIsDisplayed()
+
+    tabState.intValue = 1
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("band_header_banner").assertIsDisplayed()
+
+    tabState.intValue = 2
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("music_services_featured_cards").assertIsDisplayed()
+
+    tabState.intValue = 3
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("workshop_card_ws_ensemble_kermanshah").assertIsDisplayed()
   }
 }
+
+
+
+
+

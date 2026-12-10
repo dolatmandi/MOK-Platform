@@ -428,7 +428,7 @@ fun PositionDetailScreen(
                             onClick = onOpenBargRizan,
                             border = BorderStroke(1.dp, DeepGold),
                             modifier = Modifier.fillMaxWidth().height(48.dp)
-                        ) { Text("تماشای برگ‌ریزان", color = DarkBrown) }
+                        ) { Text("تماشای برگ\u200Cریزان", color = DarkBrown) }
                     }
                 }
             }

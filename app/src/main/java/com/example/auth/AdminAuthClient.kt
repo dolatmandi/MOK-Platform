@@ -428,55 +428,19 @@ object AdminAuthClient {
             if (instrument.isNotBlank()) put("instrument", instrument.trim())
         }
         requestJson("POST", "$baseUrl/api/portal/requests", body, token = token).map { obj ->
-            SupabaseMappers.mapUserRequest(obj).let { mapped ->
-                mapped.copy(
-                    userName = mapped.userName.ifBlank { userName },
-                    phone = mapped.phone.ifBlank { phone },
-                    requestType = mapped.requestType.ifBlank { requestType },
-                    targetTitle = mapped.targetTitle.ifBlank { targetTitle },
-                    description = mapped.description.ifBlank { description },
-                    organizationId = mapped.organizationId.ifBlank { organizationId },
-                    participantRole = mapped.participantRole.ifBlank { participantRole },
-                    instrument = mapped.instrument.ifBlank { instrument }
-                )
-            }
-        }
-    }
-
-    suspend fun listRequests(
-        token: String,
-        overrideBaseUrl: String? = null
-    ): Result<List<UserRequest>> = withContext(Dispatchers.IO) {
-        val baseUrl = baseUrlOrNull(overrideBaseUrl)
-            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
-        requestJson("GET", "$baseUrl/api/portal/requests", payload = null, token = token).map { json ->
-            val arr = json.optJSONArray("requests") ?: JSONArray()
-            SupabaseMappers.mapUserRequests(arr)
-        }
-    }
-
-    suspend fun updateRequestStatus(
-        token: String,
-        requestId: String,
-        status: String,
-        reviewNotes: String = "",
-        assignedTo: String = "",
-        overrideBaseUrl: String? = null
-    ): Result<UserRequest> = withContext(Dispatchers.IO) {
-        val baseUrl = baseUrlOrNull(overrideBaseUrl)
-            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
-        val body = JSONObject().apply {
-            put("status", status.trim().uppercase())
-            if (reviewNotes.isNotBlank()) put("reviewNotes", reviewNotes.trim())
-            if (assignedTo.isNotBlank()) put("assignedTo", assignedTo.trim())
-        }
-        requestJson(
-            "PATCH",
-            "$baseUrl/api/admin/requests/${URLEncoder.encode(requestId.trim(), "UTF-8")}",
-            body,
-            token = token
-        ).map { obj ->
-            SupabaseMappers.mapUserRequest(obj)
+            UserRequest(
+                id = obj.optString("id"),
+                userId = obj.optString("userId"),
+                userName = obj.optString("userName", userName),
+                phone = obj.optString("phone", phone),
+                requestType = obj.optString("requestType", requestType),
+                targetTitle = obj.optString("targetTitle", targetTitle),
+                description = obj.optString("description", description),
+                organizationId = obj.optString("organizationId", organizationId),
+                participantRole = obj.optString("participantRole", participantRole),
+                instrument = obj.optString("instrument", instrument),
+                status = obj.optString("status", "NEW")
+            )
         }
     }
 
@@ -656,7 +620,21 @@ object AdminAuthClient {
             ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
         requestJson("GET", "$baseUrl/api/portal/memberships", payload = null, token = token).map { json ->
             val arr = json.optJSONArray("memberships") ?: JSONArray()
-            SupabaseMappers.mapMemberships(arr)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    add(
+                        OrganizationMembershipItem(
+                            id = obj.optString("id"),
+                            userId = obj.optString("userId", obj.optString("user_id", "")),
+                            organizationId = obj.optString("organizationId", obj.optString("organization_id", "")),
+                            trackKey = obj.optString("trackKey", obj.optString("track_key", "PUBLIC")),
+                            subUnit = obj.optString("subUnit", obj.optString("sub_unit", "")),
+                            status = obj.optString("status", "PENDING")
+                        )
+                    )
+                }
+            }
         }
     }
 
@@ -675,13 +653,14 @@ object AdminAuthClient {
             if (subUnit.isNotBlank()) put("subUnit", subUnit.trim())
         }
         requestJson("POST", "$baseUrl/api/portal/memberships", body, token = token).map { obj ->
-            SupabaseMappers.mapMembership(obj).let { mapped ->
-                mapped.copy(
-                    organizationId = mapped.organizationId.ifBlank { organizationId },
-                    trackKey = mapped.trackKey.ifBlank { trackKey },
-                    subUnit = mapped.subUnit.ifBlank { subUnit }
-                )
-            }
+            OrganizationMembershipItem(
+                id = obj.optString("id"),
+                userId = obj.optString("userId", obj.optString("user_id", "")),
+                organizationId = obj.optString("organizationId", obj.optString("organization_id", organizationId)),
+                trackKey = obj.optString("trackKey", obj.optString("track_key", trackKey)),
+                subUnit = obj.optString("subUnit", obj.optString("sub_unit", subUnit)),
+                status = obj.optString("status", "PENDING")
+            )
         }
     }
 
@@ -689,40 +668,17 @@ object AdminAuthClient {
         token: String,
         membershipId: String,
         status: String,
-        reviewNotes: String = "",
         overrideBaseUrl: String? = null
-    ): Result<OrganizationMembershipItem> = withContext(Dispatchers.IO) {
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
             ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
-        val body = JSONObject().apply {
-            put("status", status.trim().uppercase())
-            if (reviewNotes.isNotBlank()) put("reviewNotes", reviewNotes.trim())
-        }
+        val body = JSONObject().put("status", status)
         requestJson(
             "PATCH",
             "$baseUrl/api/admin/memberships/${URLEncoder.encode(membershipId.trim(), "UTF-8")}",
             body,
             token = token
-        ).map { obj ->
-            SupabaseMappers.mapMembership(obj)
-        }
-    }
-
-    suspend fun verifyMembershipOneTimeCode(
-        token: String,
-        code: String,
-        membershipId: String = "",
-        requestId: String = "",
-        overrideBaseUrl: String? = null
-    ): Result<JSONObject> = withContext(Dispatchers.IO) {
-        val baseUrl = baseUrlOrNull(overrideBaseUrl)
-            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
-        val body = JSONObject().apply {
-            put("code", code.trim())
-            if (membershipId.isNotBlank()) put("membershipId", membershipId.trim())
-            if (requestId.isNotBlank()) put("requestId", requestId.trim())
-        }
-        requestJson("POST", "$baseUrl/api/portal/memberships/verify-code", body, token = token)
+        )
     }
 
     suspend fun upsertCmsItem(
@@ -802,8 +758,8 @@ object AdminAuthClient {
         val spaceMemberships: List<com.example.data.model.SpaceSubscriptionMember>? = null,
         val clubExecutiveRequests: List<com.example.data.model.ClubExecutiveRequest>? = null,
         val managedHallBanners: List<com.example.data.model.ManagedHallBanner>? = null,
-        val spacePieceProposals: List<com.example.data.model.SpacePieceProposal>? = null,
-        val spaceArchiveComments: List<com.example.data.model.SpaceArchiveComment>? = null
+        val btmoShowcaseConfig: com.example.data.model.BtmoShowcaseConfig? = null,
+        val bargRizanArchiveVideos: List<com.example.data.model.BargRizanArchiveVideo>? = null
     )
 
     suspend fun fetchServerTime(overrideBaseUrl: String? = null): Result<Long> =
@@ -852,11 +808,9 @@ object AdminAuthClient {
                     managedHallBanners = obj.optJSONObject("mok_managed_halls")?.let {
                         SupabaseMappers.mapManagedHallBanners(it)
                     },
-                    spacePieceProposals = obj.optJSONObject("mok_piece_proposals")?.let {
-                        SupabaseMappers.mapSpacePieceProposals(it)
-                    },
-                    spaceArchiveComments = obj.optJSONObject("mok_space_archive_comments")?.let {
-                        SupabaseMappers.mapSpaceArchiveComments(it)
+                    btmoShowcaseConfig = SupabaseMappers.mapBtmoShowcaseConfig(obj.optJSONObject("mok_btmo_showcase")),
+                    bargRizanArchiveVideos = obj.optJSONObject("mok_barg_rizan_videos")?.let {
+                        SupabaseMappers.mapBargRizanArchiveVideos(it)
                     }
                 )
             }

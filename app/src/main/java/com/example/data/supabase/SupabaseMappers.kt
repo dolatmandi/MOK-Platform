@@ -1166,6 +1166,8 @@ object SupabaseMappers {
                 houseId = o.str("houseId", "house_id"),
                 monthlyFeeText = o.str("monthlyFeeText", "monthly_fee_text"),
                 cardNumber = o.str("cardNumber", "card_number"),
+                accountHolderName = o.str("accountHolderName", "account_holder_name"),
+                contactMethod = o.str("contactMethod", "contact_method"),
                 subscriptionEnabled = o.bool("subscriptionEnabled", "subscription_enabled", default = true),
                 durationDays = o.optInt("durationDays", o.optInt("duration_days", 30)).coerceIn(1, 365)
             )
@@ -1180,6 +1182,8 @@ object SupabaseMappers {
                     put("houseId", item.houseId)
                     put("monthlyFeeText", item.monthlyFeeText)
                     put("cardNumber", item.cardNumber)
+                    put("accountHolderName", item.accountHolderName)
+                    put("contactMethod", item.contactMethod)
                     put("subscriptionEnabled", item.subscriptionEnabled)
                     put("durationDays", item.durationDays)
                 }
@@ -1470,6 +1474,68 @@ object SupabaseMappers {
                     put("address", item.address)
                     put("active", item.active)
                     put("sortOrder", item.sortOrder)
+                }
+            )
+        }
+        return JSONObject().put("items", arr)
+    }
+
+    fun mapBtmoShowcaseConfig(obj: JSONObject?): com.example.data.model.BtmoShowcaseConfig? {
+        if (obj == null || obj.length() == 0) return null
+        return com.example.data.model.BtmoShowcaseConfig(
+            conceptText = obj.str("conceptText", "concept_text"),
+            goldenAngelsText = obj.str("goldenAngelsText", "golden_angels_text"),
+            colorfulText = obj.str("colorfulText", "colorful_text"),
+            goalsAndStructureText = obj.str("goalsAndStructureText", "goals_and_structure_text"),
+            introVideoTitle = obj.str("introVideoTitle", "intro_video_title"),
+            introVideoUrl = obj.str("introVideoUrl", "intro_video_url"),
+            introVideoCoverUrl = obj.str("introVideoCoverUrl", "intro_video_cover_url"),
+            updatedAtText = obj.str("updatedAtText", "updated_at_text")
+        )
+    }
+
+    fun encodeBtmoShowcaseConfig(cfg: com.example.data.model.BtmoShowcaseConfig): JSONObject =
+        JSONObject().apply {
+            put("conceptText", cfg.conceptText)
+            put("goldenAngelsText", cfg.goldenAngelsText)
+            put("colorfulText", cfg.colorfulText)
+            put("goalsAndStructureText", cfg.goalsAndStructureText)
+            put("introVideoTitle", cfg.introVideoTitle)
+            put("introVideoUrl", cfg.introVideoUrl)
+            put("introVideoCoverUrl", cfg.introVideoCoverUrl)
+            put("updatedAtText", cfg.updatedAtText)
+        }
+
+    fun mapBargRizanArchiveVideos(obj: JSONObject?): List<com.example.data.model.BargRizanArchiveVideo> {
+        if (obj == null || obj.length() == 0) return emptyList()
+        val arr = obj.optJSONArray("items") ?: return emptyList()
+        return mapArray(arr) { o ->
+            com.example.data.model.BargRizanArchiveVideo(
+                id = o.str("id"),
+                title = o.str("title"),
+                description = o.str("description"),
+                videoUrl = o.str("videoUrl", "video_url"),
+                coverUrl = o.str("coverUrl", "cover_url"),
+                published = o.bool("published", default = true),
+                sortOrder = o.num("sortOrder", "sort_order"),
+                createdAtText = o.str("createdAtText", "created_at_text")
+            )
+        }.filter { it.id.isNotBlank() && it.title.isNotBlank() }.distinctByNormalizedId { it.id }
+    }
+
+    fun encodeBargRizanArchiveVideos(items: List<com.example.data.model.BargRizanArchiveVideo>): JSONObject {
+        val arr = JSONArray()
+        items.forEach { item ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", item.id)
+                    put("title", item.title)
+                    put("description", item.description)
+                    put("videoUrl", item.videoUrl)
+                    put("coverUrl", item.coverUrl)
+                    put("published", item.published)
+                    put("sortOrder", item.sortOrder)
+                    put("createdAtText", item.createdAtText)
                 }
             )
         }

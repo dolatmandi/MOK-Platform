@@ -89,7 +89,6 @@ import com.example.data.model.MokAccessPolicy
 import com.example.data.model.OrganizationItem
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.SeedData
-import com.example.data.model.SpaceSubscriptionMember
 import com.example.ui.components.BetmoAccentBadge
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoSectionHeroCard
@@ -150,8 +149,8 @@ fun BtmoChatHubScreen(
     onCancelUpload: () -> Unit = {},
     onClearUpload: () -> Unit = {},
     onMarkRoomRead: (roomId: String) -> Unit = {},
-    spaceMemberships: List<SpaceSubscriptionMember> = emptyList(),
-    onOpenSpaceDetail: (roomType: String, scopeKey: String) -> Unit = { _, _ -> }
+    onCheckSubscribedChatAccess: ((ChatRoom) -> AccessCheckResult)? = null,
+    onOpenSubscriptionSpace: (ChatRoom) -> Unit = {}
 ) {
     if (!portalSession.authenticated) {
         Box(
@@ -407,19 +406,21 @@ fun BtmoChatHubScreen(
                     }
                 }
 
-                val activeRoomAccess = remember(portalSession, activeRoom, spaceMemberships) {
-                    activeRoom?.let {
-                        MokAccessPolicy.canAccessSpaceChatRoom(portalSession, it, spaceMemberships)
-                    } ?: AccessCheckResult.Allowed
-                }
+                val activeRoomAccess = activeRoom?.let { room ->
+                    if (room.roomType.uppercase() in setOf("HOUSE", "CLUB") && onCheckSubscribedChatAccess != null) {
+                        onCheckSubscribedChatAccess(room)
+                    } else {
+                        MokAccessPolicy.canAccessClubChat(portalSession, room.roomType)
+                    }
+                } ?: AccessCheckResult.Allowed
 
                 if (activeRoomAccess is AccessCheckResult.Denied) {
-                    val lockedRoom = activeRoom
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
                             .background(CreamBg)
+                            .verticalScroll(rememberScrollState())
                             .padding(20.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -437,13 +438,10 @@ fun BtmoChatHubScreen(
                             ) {
                                 Icon(Icons.Default.Lock, contentDescription = null, tint = StageBurgundy, modifier = Modifier.size(36.dp))
                                 Text(
-                                    text = when {
-                                        lockedRoom?.roomType.equals("HOUSE", true) ->
-                                            "گفت‌وگوی اختصاصی اعضای خانه تخصصی"
-                                        activeRoomAccess.isAtlasUser ->
-                                            "محدودیت دسترسی اطلس هنرمندان"
-                                        else ->
-                                            "اتاق گفت‌وگوی اختصاصی اعضای کلوب"
+                                    text = if (activeRoomAccess.isAtlasUser) {
+                                        "محدودیت دسترسی اطلس هنرمندان"
+                                    } else {
+                                        "اشتراک فعال ${activeRoom?.title.orEmpty()} مورد نیاز است"
                                     },
                                     style = MaterialTheme.typography.titleMedium,
                                     color = DarkBrown,
@@ -454,15 +452,15 @@ fun BtmoChatHubScreen(
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = DarkBrown
                                 )
-                                if (lockedRoom != null && (lockedRoom.roomType.equals("HOUSE", true) || lockedRoom.roomType.equals("CLUB", true))) {
+                                if (!activeRoomAccess.isAtlasUser && activeRoom != null && activeRoom.roomType.uppercase() in setOf("HOUSE", "CLUB")) {
                                     LuxuryGoldButton(
-                                        onClick = { onOpenSpaceDetail(lockedRoom.roomType, lockedRoom.scopeKey) },
+                                        onClick = { onOpenSubscriptionSpace(activeRoom) },
                                         darkStyle = true,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .testTag("space_chat_go_subscribe_btn")
+                                            .testTag("chat_subscribe_space_btn")
                                     ) {
-                                        Text("مشاهده صفحه عضویت و اشتراک", fontWeight = FontWeight.Bold)
+                                        Text("مشاهده شرایط و تهیه اشتراک ماهانه", fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }

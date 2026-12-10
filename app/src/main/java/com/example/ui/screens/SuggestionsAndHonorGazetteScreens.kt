@@ -29,11 +29,13 @@ import androidx.compose.material.icons.filled.AddBusiness
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Stars
+import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -104,7 +106,7 @@ fun ProposalsPortalScreen(
     onSubmitSuggestion: (title: String, category: String, description: String) -> Unit,
     onRequireAuth: () -> Unit,
     onOpenContact: () -> Unit,
-    onOpenSupportTickets: (() -> Unit)? = null
+    onOpenSupportTickets: () -> Unit = onOpenContact
 ) {
     var title by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf(SuggestionCategory.PLATFORM_UX.key) }
@@ -129,36 +131,79 @@ fun ProposalsPortalScreen(
     ) {
         item {
             BetmoSectionHeroCard(accentColor = ContemporaryTeal) {
-                BetmoAccentBadge(text = "پاسخگویی و مشارکت فعال اعضا", accentColor = GoldAccent)
+                BetmoAccentBadge(text = "ارتباط و مشارکت اعضا", accentColor = GoldAccent)
                 Text(
                     text = "انتقادات، پیشنهادات و پشتیبانی MOK",
                     style = MaterialTheme.typography.headlineSmall,
                     color = WarmWhite,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.testTag("proposals_portal_title")
+                    fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "صدای شما در شکل‌گیری و ارتقای جامعه موسیقی کرمانشاه",
+                    text = "صدای شما در شکل‌گیری و ارتقای خدمات جامعه موسیقی کرمانشاه",
                     style = MaterialTheme.typography.titleSmall,
                     color = GoldLight,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "انتقادات، پیشنهادهای بهبود برنامه، مشکلات فنی یا نیازهای هنری خود را ثبت کنید تا مستقیماً توسط پشتیبانی و کارگروه MOK پیگیری شود.",
+                    text = "انتقادات، پیشنهادهای بهبود برنامه و نیازهای پشتیبانی خود را ثبت کنید، از تیکت پشتیبانی استفاده نمایید یا مستقیماً با کارشناسان MOK در ارتباط باشید.",
                     style = MaterialTheme.typography.bodySmall,
                     color = WarmWhite.copy(alpha = 0.90f)
                 )
-                if (onOpenSupportTickets != null) {
-                    Spacer(Modifier.height(6.dp))
-                    OutlinedButton(
-                        onClick = onOpenSupportTickets,
-                        border = BorderStroke(1.dp, GoldLight),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(44.dp)
-                            .testTag("proposals_open_tickets_btn")
+            }
+        }
+
+        item {
+            BetmoLuxuryGlassCard(
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.testTag("suggestions_support_actions_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("پیگیری تیکت‌های پشتیبانی", color = GoldLight, fontWeight = FontWeight.Bold)
+                        Icon(Icons.Default.SupportAgent, contentDescription = null, tint = DeepGold)
+                        Text(
+                            text = "دسترسی سریع پشتیبانی و پیگیری",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = DarkBrown,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = onOpenSupportTickets,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = ClassicalNavy,
+                                contentColor = WarmWhite
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("suggestions_support_tickets_btn")
+                        ) {
+                            Icon(Icons.Default.ConfirmationNumber, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("ثبت تیکت پشتیبانی", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        OutlinedButton(
+                            onClick = onOpenContact,
+                            border = BorderStroke(1.2.dp, DeepGold),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("suggestions_direct_contact_btn")
+                        ) {
+                            Text("تماس مستقیم با ما", color = DarkBrown, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }
@@ -512,7 +557,7 @@ fun NotableMembersGazetteScreen(
                         textAlign = TextAlign.Center
                     )
                     Text(
-                        text = "ویژه‌نامه معرفی چهره‌های ممتاز، هنرمندان منتخب و فعالان برجسته در بخش‌های Golden Angels، کلوب‌ها، تالارها و اطلس هنرمندان",
+                        text = "ویژه‌نامه معرفی چهره‌های ممتاز، برگزیدگان و فعالان برجسته در بخش‌های Golden Angels، کلوب‌ها، تالارها و اطلس هنرمندان",
                         style = MaterialTheme.typography.bodySmall,
                         color = DeepGold,
                         textAlign = TextAlign.Center

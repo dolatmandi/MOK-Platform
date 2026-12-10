@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,12 +47,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.data.model.BandAgeGroup
 import com.example.data.model.BandCatalog
 import com.example.data.model.BandCategoryNode
@@ -462,41 +468,63 @@ fun BandPathDetailScreen(
                     shadowElevation = 4.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(Icons.Default.LibraryMusic, contentDescription = null, tint = palette.onPrimary)
-                            Text(
-                                text = "مسیر تخصصی گروه‌نوازی • ${path.pillarTitle}",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = palette.onPrimary.copy(alpha = 0.9f),
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Text(
-                            text = path.rtlBreadcrumb,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = palette.onPrimary,
-                            fontWeight = FontWeight.ExtraBold,
-                            modifier = Modifier.testTag("band_detail_breadcrumb")
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Image(
+                            painter = painterResource(id = R.drawable.img_rehearsal_ensemble_1796895866399),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .matchParentSize()
+                                .alpha(0.24f)
                         )
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = ageColor,
-                            border = BorderStroke(1.dp, BandInkDark.copy(alpha = 0.3f))
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            palette.primary.copy(alpha = 0.80f),
+                                            palette.primary.copy(alpha = 0.94f)
+                                        )
+                                    )
+                                )
+                        )
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Default.LibraryMusic, contentDescription = null, tint = palette.onPrimary)
+                                Text(
+                                    text = "مسیر تخصصی گروه‌نوازی • ${path.pillarTitle}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = palette.onPrimary.copy(alpha = 0.9f),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                             Text(
-                                text = "رده سنی انتخابی: ${path.ageGroup.titleFa}",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = BandInkDark,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                text = path.rtlBreadcrumb,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = palette.onPrimary,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.testTag("band_detail_breadcrumb")
                             )
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = ageColor,
+                                border = BorderStroke(1.dp, BandInkDark.copy(alpha = 0.3f))
+                            ) {
+                                Text(
+                                    text = "رده سنی انتخابی: ${path.ageGroup.titleFa}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = BandInkDark,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
                         }
                     }
                 }

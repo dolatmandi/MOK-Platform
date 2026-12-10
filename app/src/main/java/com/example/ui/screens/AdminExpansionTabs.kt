@@ -23,10 +23,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.VideoFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -58,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.data.model.AdminDashboardStats
 import com.example.data.model.AppNotification
+import com.example.data.model.BargRizanArchiveVideo
 import com.example.data.model.BargRizanMonthlyEntry
 import com.example.data.model.CmsPage
 import com.example.data.model.InternalBanner
@@ -148,14 +152,14 @@ fun LazyListScope.adminProductsSection(
         ) {
             Icon(Icons.Default.Add, contentDescription = null, tint = GoldLight)
             Spacer(Modifier.width(6.dp))
-            Text("افزودن محصول / خدمت / دوره (منبع واحد و ویترین برگ‌ریزان)", fontWeight = FontWeight.Bold)
+            Text("افزودن محصول / خدمت / دوره (منبع واحد و ویترین برگ\u200Cریزان)", fontWeight = FontWeight.Bold)
         }
     }
     if (products.isEmpty()) {
         item { Text("هنوز محصولی در کاتالوگ یکپارچه ثبت نشده است.", style = MaterialTheme.typography.bodyMedium) }
     } else {
         items(products, key = { it.id }) { prod ->
-            val showcaseBadge = if (prod.featuredInBargRizan) " • ویترین برگ‌ریزان (${prod.showcaseCategory})" else ""
+            val showcaseBadge = if (prod.featuredInBargRizan) " • ویترین برگ\u200Cریزان (${prod.showcaseCategory})" else ""
             BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
                 Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -397,7 +401,7 @@ private fun InternalBannersAdminCard(
     val routeTargets = listOf(
         "PROGRAMS" to "برنامه‌ها",
         "PERFORMANCES" to "اجراها",
-        "BARG_RIZAN" to "برگ‌ریزان",
+        "BARG_RIZAN" to "برگ\u200Cریزان",
         "POSITIONS" to "جایگاه‌ها",
         "OUN_BA_MAN" to "پویش اون با من",
         "ATLAS_PORTAL" to "اطلس",
@@ -575,13 +579,13 @@ fun LazyListScope.adminBargRizanMonthlySection(
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "مدیریت بخش برگ‌ریزان",
+                    text = "مدیریت برگزیدگان ماهانه و رقبای برگ\u200Cریزان",
                     style = MaterialTheme.typography.titleMedium,
                     color = DarkBrown,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "موارد در انتظار بررسی (${challengers.size}) • موارد فعال (${approved.size})",
+                    text = "آثار ارسالی کاربران در انتظار بررسی (${challengers.size}) • برگزیدگان فعال ماهانه (${approved.size})",
                     style = MaterialTheme.typography.labelSmall,
                     color = DeepGold
                 )
@@ -599,13 +603,13 @@ fun LazyListScope.adminBargRizanMonthlySection(
                 borderStroke = BorderStroke(1.2.dp, TraditionalJade.copy(alpha = 0.55f))
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("مورد در انتظار: ${ch.title}", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                    Text("رقیب در انتظار: ${ch.title}", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
                     Text("${ch.performerOrGroupName} • ${ch.genreOrInstrument} • ${ch.monthTitle}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                     if (ch.challengerNote.isNotBlank()) {
                         Text(ch.challengerNote, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
                     }
                     if (approved.isNotEmpty()) {
-                        Text("جایگزینی به جای کدام مورد؟", style = MaterialTheme.typography.labelSmall, color = DarkBrown)
+                        Text("جایگزینی به جای کدام برگزیده؟", style = MaterialTheme.typography.labelSmall, color = DarkBrown)
                         approved.take(4).forEach { target ->
                             FilterChip(
                                 selected = selectedReplaceId == target.id,
@@ -619,7 +623,7 @@ fun LazyListScope.adminBargRizanMonthlySection(
                         colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade, contentColor = WarmWhite),
                         modifier = Modifier.fillMaxWidth().height(46.dp).testTag("admin_approve_challenger_${ch.id}")
                     ) {
-                        Text("تأیید و انتشار در بخش برگ‌ریزان", fontWeight = FontWeight.Bold)
+                        Text("تأیید رقیب و جایگزینی در ویترین برگ\u200Cریزان", fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -637,6 +641,306 @@ fun LazyListScope.adminBargRizanMonthlySection(
 
     item {
         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = GoldAccent.copy(alpha = 0.4f))
+    }
+}
+
+fun LazyListScope.adminBargRizanArchiveVideosSection(
+    videos: List<BargRizanArchiveVideo>,
+    onSaveVideo: (BargRizanArchiveVideo) -> Unit,
+    onDeleteVideo: (String) -> Unit,
+    onReorderVideos: (List<String>) -> Unit,
+    onUploadMediaFile: (
+        folder: String,
+        fileName: String,
+        bytes: ByteArray,
+        mimeType: String,
+        onUploaded: (String) -> Unit
+    ) -> Unit = { _, _, _, _, _ -> }
+) {
+    val sortedVideos = videos.sortedBy { it.sortOrder }
+
+    item {
+        BargRizanArchiveVideoFormCard(
+            sortedCount = sortedVideos.size,
+            videos = sortedVideos,
+            onSaveVideo = onSaveVideo,
+            onDeleteVideo = onDeleteVideo,
+            onReorderVideos = onReorderVideos,
+            onUploadMediaFile = onUploadMediaFile
+        )
+    }
+
+    item {
+        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = GoldAccent.copy(alpha = 0.4f))
+    }
+}
+
+@Composable
+private fun BargRizanArchiveVideoFormCard(
+    sortedCount: Int,
+    videos: List<BargRizanArchiveVideo>,
+    onSaveVideo: (BargRizanArchiveVideo) -> Unit,
+    onDeleteVideo: (String) -> Unit,
+    onReorderVideos: (List<String>) -> Unit,
+    onUploadMediaFile: (
+        folder: String,
+        fileName: String,
+        bytes: ByteArray,
+        mimeType: String,
+        onUploaded: (String) -> Unit
+    ) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var editingId by remember { mutableStateOf("") }
+    var title by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var videoUrl by remember { mutableStateOf("") }
+    var coverUrl by remember { mutableStateOf("") }
+    var published by remember { mutableStateOf(true) }
+    var feedback by remember { mutableStateOf("") }
+
+    fun readUriBytes(uri: Uri, defaultExt: String, defaultMime: String): Triple<String, ByteArray, String>? {
+        val mime = context.contentResolver.getType(uri) ?: defaultMime
+        val name = runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        }.getOrNull().orEmpty().ifBlank { "barg_${System.currentTimeMillis()}.$defaultExt" }
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+        return Triple(name, bytes, mime)
+    }
+
+    val coverPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val loaded = withContext(Dispatchers.IO) { readUriBytes(uri, "jpg", "image/jpeg") }
+                if (loaded != null) {
+                    val (fname, bytes, mime) = loaded
+                    if (bytes.size > 10 * 1024 * 1024) {
+                        feedback = "حجم تصویر کاور نباید بیشتر از ۱۰ مگابایت باشد."
+                    } else {
+                        onUploadMediaFile("barg-rizan", fname, bytes, mime) { url ->
+                            coverUrl = url
+                            feedback = "تصویر کاور ویدئو بارگذاری شد."
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val videoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val loaded = withContext(Dispatchers.IO) { readUriBytes(uri, "mp4", "video/mp4") }
+                if (loaded != null) {
+                    val (fname, bytes, mime) = loaded
+                    if (bytes.size > 50 * 1024 * 1024) {
+                        feedback = "حجم فایل ویدئو نباید بیشتر از ۵۰ مگابایت باشد."
+                    } else {
+                        onUploadMediaFile("barg-rizan", fname, bytes, mime) { url ->
+                            videoUrl = url
+                            feedback = "فایل ویدئوی برگ\u200Cریزان بارگذاری شد."
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    BetmoLuxuryGlassCard(
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.testTag("admin_barg_rizan_archive_card")
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "مدیریت ویدئوهای آرشیو برگ\u200Cریزان ($sortedCount)",
+                style = MaterialTheme.typography.titleMedium,
+                color = DarkBrown,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "افزودن، ویرایش، حذف، تنظیم ترتیب نمایش و انتشار/عدم انتشار ویدئوهای «اجراهای ما در پلتفرم MOK»",
+                style = MaterialTheme.typography.labelSmall,
+                color = DeepGold
+            )
+
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                label = { Text("عنوان ویدئو / اجرا") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("admin_barg_video_title_input")
+            )
+            OutlinedTextField(
+                value = description,
+                onValueChange = { description = it },
+                label = { Text("توضیحات اجرا") },
+                minLines = 2,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = videoUrl,
+                onValueChange = { videoUrl = it },
+                label = { Text("نشانی ویدئو (MP4 / آپارات)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = { videoPicker.launch("video/*") },
+                    border = BorderStroke(1.dp, DeepGold),
+                    modifier = Modifier.weight(1f).height(46.dp)
+                ) {
+                    Icon(Icons.Default.VideoFile, contentDescription = null, tint = DarkBrown)
+                    Spacer(Modifier.width(4.dp))
+                    Text("آپلود ویدئو", color = DarkBrown)
+                }
+                OutlinedButton(
+                    onClick = {
+                        coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    },
+                    border = BorderStroke(1.dp, DeepGold),
+                    modifier = Modifier.weight(1f).height(46.dp)
+                ) {
+                    Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = DarkBrown)
+                    Spacer(Modifier.width(4.dp))
+                    Text("آپلود کاور", color = DarkBrown)
+                }
+            }
+            OutlinedTextField(
+                value = coverUrl,
+                onValueChange = { coverUrl = it },
+                label = { Text("نشانی تصویر کاور") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = published, onCheckedChange = { published = it })
+                Text("منتشرشده در بخش برگ\u200Cریزان")
+            }
+            if (feedback.isNotBlank()) {
+                Text(feedback, style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                if (editingId.isNotBlank()) {
+                    OutlinedButton(
+                        onClick = {
+                            editingId = ""
+                            title = ""
+                            description = ""
+                            videoUrl = ""
+                            coverUrl = ""
+                            published = true
+                        },
+                        border = BorderStroke(1.dp, DeepGold),
+                        modifier = Modifier.weight(1f).height(48.dp)
+                    ) { Text("انصراف", color = DarkBrown) }
+                }
+                Button(
+                    onClick = {
+                        if (title.isNotBlank()) {
+                            val existing = videos.firstOrNull { it.id == editingId }
+                            onSaveVideo(
+                                BargRizanArchiveVideo(
+                                    id = editingId,
+                                    title = title.trim(),
+                                    description = description.trim(),
+                                    videoUrl = videoUrl.trim(),
+                                    coverUrl = coverUrl.trim(),
+                                    published = published,
+                                    sortOrder = existing?.sortOrder ?: (videos.size + 1L),
+                                    createdAtText = existing?.createdAtText.orEmpty()
+                                )
+                            )
+                            editingId = ""
+                            title = ""
+                            description = ""
+                            videoUrl = ""
+                            coverUrl = ""
+                            published = true
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
+                    modifier = Modifier.weight(1f).height(48.dp).testTag("admin_barg_video_save_btn")
+                ) {
+                    Text(if (editingId.isBlank()) "افزودن ویدئوی برگ\u200Cریزان" else "ذخیره تغییرات ویدئو", fontWeight = FontWeight.Bold)
+                }
+            }
+
+            if (videos.isNotEmpty()) {
+                HorizontalDivider(color = GoldAccent.copy(alpha = 0.35f))
+                videos.forEachIndexed { idx, video ->
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = WarmWhite,
+                        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "${video.title} (${if (video.published) "منتشرشده" else "عدم انتشار"})",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = DarkBrown,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (video.videoUrl.isNotBlank()) {
+                                    Text(video.videoUrl, style = MaterialTheme.typography.labelSmall, color = DeepGold, maxLines = 1)
+                                }
+                            }
+                            if (idx > 0) {
+                                IconButton(onClick = {
+                                    val ids = videos.map { it.id }.toMutableList()
+                                    val tmp = ids[idx - 1]
+                                    ids[idx - 1] = ids[idx]
+                                    ids[idx] = tmp
+                                    onReorderVideos(ids)
+                                }) { Icon(Icons.Default.ArrowUpward, contentDescription = "انتقال به بالا", tint = DarkBrown) }
+                            }
+                            if (idx < videos.lastIndex) {
+                                IconButton(onClick = {
+                                    val ids = videos.map { it.id }.toMutableList()
+                                    val tmp = ids[idx + 1]
+                                    ids[idx + 1] = ids[idx]
+                                    ids[idx] = tmp
+                                    onReorderVideos(ids)
+                                }) { Icon(Icons.Default.ArrowDownward, contentDescription = "انتقال به پایین", tint = DarkBrown) }
+                            }
+                            IconButton(onClick = {
+                                onSaveVideo(video.copy(published = !video.published))
+                            }) {
+                                Text(
+                                    if (video.published) "مخفی" else "انتشار",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TraditionalJade,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            IconButton(onClick = {
+                                editingId = video.id
+                                title = video.title
+                                description = video.description
+                                videoUrl = video.videoUrl
+                                coverUrl = video.coverUrl
+                                published = video.published
+                            }) { Icon(Icons.Default.Edit, contentDescription = "ویرایش", tint = DarkBrown) }
+                            IconButton(onClick = { onDeleteVideo(video.id) }) {
+                                Icon(Icons.Default.Delete, contentDescription = "حذف", tint = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -931,7 +1235,7 @@ private fun NotificationComposerCard(
             OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان اعلان") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("متن اطلاعیه") }, minLines = 2, modifier = Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("HOME" to "خانه", "PROGRAMS" to "برنامه‌ها", "BARG_RIZAN" to "برگ‌ریزان", "OUN_BA_MAN" to "اون با من").forEach { (r, l) ->
+                listOf("HOME" to "خانه", "PROGRAMS" to "برنامه‌ها", "BARG_RIZAN" to "برگ\u200Cریزان", "OUN_BA_MAN" to "اون با من").forEach { (r, l) ->
                     FilterChip(selected = routeKey == r, onClick = { routeKey = r }, label = { Text(l, style = MaterialTheme.typography.labelSmall) })
                 }
             }
@@ -1010,7 +1314,7 @@ fun ProductEditDialog(
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = featuredInBargRizan, onCheckedChange = { featuredInBargRizan = it })
-                    Text("نمایش در ویترین ۴گانه برگ‌ریزان")
+                    Text("نمایش در ویترین ۴گانه برگ\u200Cریزان")
                 }
                 if (featuredInBargRizan) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

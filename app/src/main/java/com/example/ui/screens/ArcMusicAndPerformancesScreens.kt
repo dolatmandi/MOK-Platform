@@ -3,6 +3,8 @@ package com.example.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,18 +14,26 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.ElectricBolt
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Stadium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -31,14 +41,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,27 +58,29 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.model.CategoryNode
-import com.example.data.model.ChatMessage
 import com.example.data.model.ClubExecutiveRequest
 import com.example.data.model.ClubSubscriptionConfig
 import com.example.data.model.CmsPage
 import com.example.data.model.ContactSettings
 import com.example.data.model.CountdownScope
 import com.example.data.model.EventCountdownTimer
+import com.example.data.model.EventLifecycleStatus
 import com.example.data.model.ExternalLink
 import com.example.data.model.InstrumentHouse
 import com.example.data.model.InternalBanner
-import com.example.data.model.MediaItem
 import com.example.data.model.MusicEvent
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.ProductItem
@@ -79,13 +93,15 @@ import com.example.ui.components.BetmoEmptyStateCard
 import com.example.ui.components.BetmoLinkActionCard
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoSectionHeroCard
-import com.example.ui.components.EventCountdownBanner
 import com.example.ui.components.InternalBannerStrip
 import com.example.ui.components.LuxuryGoldButton
+import com.example.ui.components.MetallicGoldBrush
 import com.example.ui.components.MusicalRhythmDivider
 import com.example.ui.components.RequestSubmissionDialog
 import com.example.ui.components.SlimEventCountdownBar
 import com.example.ui.components.StaggeredLuxuryReveal
+import com.example.ui.components.clubDrawableForGenre
+import com.example.ui.components.formatCompactClock
 import com.example.ui.components.instrumentDrawableForKey
 import com.example.ui.components.venueAccentForType
 import com.example.ui.theme.CinzelFontFamily
@@ -96,9 +112,13 @@ import com.example.ui.theme.DeepGold
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.LuxuryBlack
+import com.example.ui.theme.MokDeepNavy
+import com.example.ui.theme.MokMidnight
 import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.WarmWhite
+import com.example.util.ServerClock
 import com.example.util.UrlUtils
+import kotlinx.coroutines.delay
 
 @Composable
 fun ArkMusicProgramContent(
@@ -734,37 +754,43 @@ fun PerformancesScreen(
     events: List<MusicEvent> = emptyList(),
     clubConfigs: List<ClubSubscriptionConfig> = emptyList(),
     onOpenEventDetails: (String) -> Unit = {},
-    initialTypeTab: String = "HALL"
+    initialTabCode: String = "HALL"
 ) {
     val venueTypes = SeedData.venueTypes
-    val genres = SeedData.performanceGenres
-    val resolvedInitialIndex = remember(initialTypeTab, venueTypes) {
-        venueTypes.indexOfFirst { it.first.equals(initialTypeTab, ignoreCase = true) }.coerceAtLeast(0)
+    val initialTabIndex = remember(initialTabCode, venueTypes) {
+        venueTypes.indexOfFirst { it.first.equals(initialTabCode, ignoreCase = true) }
+            .let { if (it >= 0) it else 0 }
     }
-    var selectedTypeIndex by remember(initialTypeTab) { mutableIntStateOf(resolvedInitialIndex) }
-    var selectedGenreIndex by remember { mutableIntStateOf(0) }
-    var audienceMode by remember { mutableStateOf("PRODUCE") } // "WATCH" or "PRODUCE"
+    var selectedTypeIndex by remember(initialTabCode) { mutableIntStateOf(initialTabIndex) }
 
     val activeType = venueTypes[selectedTypeIndex.coerceIn(0, venueTypes.lastIndex)]
     val activeTypeCode = activeType.first
-    val activeGenre = genres[selectedGenreIndex]
     val stageAccent = venueAccentForType(activeTypeCode)
+    val societyGenreOrder = remember { mapOf("traditional" to 0, "pop" to 1, "rock" to 2) }
 
     val filteredVenues = when (activeTypeCode) {
         "CLUB" -> venues.filter { venue ->
             venue.venueType == "CLUB" &&
                 (clubConfigs.firstOrNull { it.clubId == venue.id }?.active ?: true)
         }
-        "SOCIETY" -> venues.filter {
-            it.venueType == "SOCIETY" &&
-                (activeGenre.first == "intro" || it.genreKey == activeGenre.first)
-        }
+        "SOCIETY" -> venues
+            .filter { venue ->
+                venue.venueType == "SOCIETY" &&
+                    venue.active &&
+                    venue.genreKey.lowercase() in societyGenreOrder
+            }
+            .sortedBy { societyGenreOrder[it.genreKey.lowercase()] ?: 99 }
         else -> emptyList()
     }
     val matchingHouses = if (activeTypeCode == "HOUSE") {
         houses.filter { it.active }
     } else {
         emptyList()
+    }
+
+    val listState = rememberLazyListState()
+    LaunchedEffect(activeTypeCode) {
+        listState.scrollToItem(0)
     }
 
     Column(
@@ -793,31 +819,8 @@ fun PerformancesScreen(
             }
         }
 
-        if (activeTypeCode == "SOCIETY") {
-            ScrollableTabRow(
-                selectedTabIndex = selectedGenreIndex,
-                containerColor = WarmWhite,
-                contentColor = DarkBrown,
-                edgePadding = 12.dp
-            ) {
-                genres.forEachIndexed { idx, (genreKey, genreLabel) ->
-                    Tab(
-                        selected = selectedGenreIndex == idx,
-                        onClick = { selectedGenreIndex = idx },
-                        text = {
-                            Text(
-                                text = genreLabel,
-                                color = if (selectedGenreIndex == idx) stageAccent else DarkBrown.copy(alpha = 0.7f),
-                                fontWeight = if (selectedGenreIndex == idx) FontWeight.Bold else FontWeight.Normal
-                            )
-                        },
-                        modifier = Modifier.testTag("venue_genre_tab_$genreKey")
-                    )
-                }
-            }
-        }
-
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("performances_list"),
@@ -859,14 +862,9 @@ fun PerformancesScreen(
                                     )
                                 }
                                 Text(
-                                    text = "بستر معرفی تالارهای رسمی، مکان‌های برگزاری کنسرت و برنامه‌های صحنه‌ای استان کرمانشاه.",
+                                    text = "در این بخش، تالارها، سالن‌های اجرا، آمفی‌تئاترها و مکان‌های برگزاری جشنواره‌ها و رویدادهای موسیقی معرفی و اطلاع‌رسانی خواهند شد.\n\nهمچنین اطلاعات مربوط به برنامه‌های آینده، جشنواره‌ها، اجراهای هنری و مکان برگزاری آن‌ها از طریق این بخش در اختیار مخاطبان قرار می‌گیرد.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = DarkBrown.copy(alpha = 0.88f)
-                                )
-                                Text(
-                                    text = "اطلاعات هر تالار، جزئیات برنامه‌ها، تاریخ و ساعت اجراها و لینک تهیه بلیت پس از برنامه‌ریزی و تأیید مدیریت در این بخش منتشر خواهد شد.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = DarkBrown.copy(alpha = 0.78f)
                                 )
                             }
                         }
@@ -880,6 +878,81 @@ fun PerformancesScreen(
                                 scopeKey = CountdownScope.ALL.key,
                                 onOpenEventDetails = onOpenEventDetails
                             )
+                        }
+                    }
+
+                    val activeHalls = venues.filter { it.venueType == "HALL" && it.active }
+                    if (activeHalls.isNotEmpty()) {
+                        itemsIndexed(activeHalls, key = { _, v -> "hall_${v.id}" }) { idx, hall ->
+                            StaggeredLuxuryReveal(index = idx) {
+                                BetmoLuxuryGlassCard(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("venue_card_${hall.id}"),
+                                    shape = RoundedCornerShape(18.dp),
+                                    borderStroke = BorderStroke(1.dp, stageAccent.copy(alpha = 0.42f)),
+                                    onClick = { onOpenVenue(hall.id) }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Surface(
+                                            modifier = Modifier.size(60.dp),
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = MokMidnight,
+                                            border = BorderStroke(1.dp, GoldLight.copy(alpha = 0.55f))
+                                        ) {
+                                            Box(modifier = Modifier.fillMaxSize()) {
+                                                if (hall.imageUrl.isNotBlank()) {
+                                                    AsyncImage(
+                                                        model = hall.imageUrl,
+                                                        contentDescription = hall.name,
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier.fillMaxSize()
+                                                    )
+                                                } else {
+                                                    Image(
+                                                        painter = painterResource(id = R.drawable.img_venue_hall_stage),
+                                                        contentDescription = hall.name,
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier.fillMaxSize()
+                                                    )
+                                                }
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .background(
+                                                            Brush.verticalGradient(
+                                                                listOf(Color.Transparent, MokMidnight.copy(alpha = 0.65f))
+                                                            )
+                                                        )
+                                                )
+                                                Icon(
+                                                    imageVector = Icons.Default.Stadium,
+                                                    contentDescription = null,
+                                                    tint = GoldLight,
+                                                    modifier = Modifier
+                                                        .align(Alignment.BottomStart)
+                                                        .padding(4.dp)
+                                                        .size(16.dp)
+                                                )
+                                            }
+                                        }
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            Text(hall.name, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                                            if (hall.address.isNotBlank()) {
+                                                Text(hall.address, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                        }
+                                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = DeepGold)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -911,28 +984,47 @@ fun PerformancesScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
-                                        val clubDrawableRes = com.example.ui.components.clubHeroDrawableForKey(venue.genreKey.ifBlank { venue.id })
                                         Surface(
-                                            modifier = Modifier
-                                                .size(60.dp)
-                                                .testTag("perf_club_icon_${venue.id}"),
+                                            modifier = Modifier.size(60.dp),
                                             shape = RoundedCornerShape(14.dp),
-                                            border = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.72f)),
-                                            color = LuxuryBlack
+                                            color = MokMidnight,
+                                            border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.65f))
                                         ) {
-                                            if (venue.imageUrl.isNotBlank()) {
-                                                AsyncImage(
-                                                    model = venue.imageUrl,
-                                                    contentDescription = venue.name,
-                                                    contentScale = ContentScale.Crop,
-                                                    modifier = Modifier.fillMaxSize()
+                                            Box(modifier = Modifier.fillMaxSize()) {
+                                                if (venue.imageUrl.isNotBlank()) {
+                                                    AsyncImage(
+                                                        model = venue.imageUrl,
+                                                        contentDescription = venue.name,
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier.fillMaxSize()
+                                                    )
+                                                } else {
+                                                    Image(
+                                                        painter = painterResource(
+                                                            id = clubDrawableForGenre(venue.genreKey.ifBlank { venue.id })
+                                                        ),
+                                                        contentDescription = venue.name,
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier.fillMaxSize()
+                                                    )
+                                                }
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .background(
+                                                            Brush.verticalGradient(
+                                                                listOf(Color.Transparent, MokMidnight.copy(alpha = 0.65f))
+                                                            )
+                                                        )
                                                 )
-                                            } else {
-                                                Image(
-                                                    painter = painterResource(id = clubDrawableRes),
-                                                    contentDescription = venue.name,
-                                                    contentScale = ContentScale.Crop,
-                                                    modifier = Modifier.fillMaxSize()
+                                                Icon(
+                                                    imageVector = Icons.Default.GraphicEq,
+                                                    contentDescription = null,
+                                                    tint = GoldLight,
+                                                    modifier = Modifier
+                                                        .align(Alignment.BottomStart)
+                                                        .padding(4.dp)
+                                                        .size(16.dp)
                                                 )
                                             }
                                         }
@@ -993,63 +1085,25 @@ fun PerformancesScreen(
                             )
                         }
                     } else {
-                        itemsIndexed(matchingHouses, key = { _, h -> "house_${h.id}" }) { idx, house ->
-                            StaggeredLuxuryReveal(index = idx) {
-                                BetmoLuxuryGlassCard(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("perf_house_card_${house.id}"),
-                                    shape = RoundedCornerShape(18.dp),
-                                    borderStroke = BorderStroke(1.dp, stageAccent.copy(alpha = 0.45f)),
-                                    onClick = { onOpenHouse(house.id) }
+                        val houseRows = matchingHouses.chunked(2)
+                        itemsIndexed(
+                            items = houseRows,
+                            key = { rowIdx, row -> "house_row_${row.firstOrNull()?.id ?: rowIdx}" }
+                        ) { rowIdx, pair ->
+                            StaggeredLuxuryReveal(index = rowIdx) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(14.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        val houseIconRes = instrumentDrawableForKey("${house.id} ${house.instrumentName} ${house.name}")
-                                        Surface(
-                                            modifier = Modifier
-                                                .size(60.dp)
-                                                .testTag("perf_house_icon_${house.id}"),
-                                            shape = RoundedCornerShape(14.dp),
-                                            border = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.72f)),
-                                            color = LuxuryBlack
-                                        ) {
-                                            Image(
-                                                painter = painterResource(id = houseIconRes),
-                                                contentDescription = house.name,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize()
-                                            )
-                                        }
-                                        Column(
-                                            modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                                        ) {
-                                            Text(
-                                                text = house.name,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = DarkBrown,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            if (house.instrumentName.isNotBlank()) {
-                                                Text(
-                                                    text = house.instrumentName,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = stageAccent,
-                                                    fontWeight = FontWeight.SemiBold
-                                                )
-                                            }
-                                            Text(
-                                                text = "فضای تخصصی ارتباط و تعامل نوازندگان ${house.instrumentName}",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = DeepGold)
+                                    pair.forEach { house ->
+                                        PerfSarayeHousePhotoCard(
+                                            house = house,
+                                            onClick = { onOpenHouse(house.id) },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    if (pair.size == 1) {
+                                        Spacer(modifier = Modifier.weight(1f))
                                     }
                                 }
                             }
@@ -1058,170 +1112,443 @@ fun PerformancesScreen(
                 }
 
                 else -> {
-                    // Tab "SOCIETY" (باشگاه‌ها) preserved intact
-                    if (internalBanners.isNotEmpty()) {
-                        item {
-                            InternalBannerStrip(
-                                banners = internalBanners,
-                                placement = "PERFORMANCES",
-                                onOpenBannerRoute = onOpenBannerRoute
-                            )
-                        }
-                    }
-
+                    // Tab "SOCIETY" (باشگاه‌ها): ultra-clean, decluttered layout with 3 primary clubs + optional slim festival notice bar
                     item {
-                        BetmoSectionHeroCard(
-                            accentColor = stageAccent,
-                            backgroundImageRes = R.drawable.img_venue_hall_stage
-                        ) {
-                            BetmoAccentBadge(text = "${activeType.second} • ${activeGenre.second}", accentColor = stageAccent)
-                            Text(
-                                text = "بخش اجرا: ۱. تالارها، ۲. کلوب‌ها، ۳. باشگاه‌ها و ۴. خانه‌ها",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = GoldLight,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "فضاهای فیزیکی اجرا شامل تالارهای رسمی، کلوب‌ها، باشگاه‌ها و خانه‌ها هستند؛ این بخش مستقل از ساختار «گروه‌نوازی» بوده و در کنار برگ‌ریزان قرار دارد.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = WarmWhite.copy(alpha = 0.90f)
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                Button(
-                                    onClick = onOpenSarayeNavazandegan,
-                                    colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = LuxuryBlack),
-                                    modifier = Modifier.weight(1f).height(44.dp).testTag("perf_open_saraye_btn")
-                                ) { Text("سرای نوازندگان", maxLines = 1, fontWeight = FontWeight.Bold) }
-                                OutlinedButton(
-                                    onClick = onOpenGenreClubs,
-                                    border = BorderStroke(1.dp, GoldLight),
-                                    modifier = Modifier.weight(1f).height(44.dp).testTag("perf_open_clubs_btn")
-                                ) { Text("کلوب‌ها و باشگاه‌ها", color = GoldLight, maxLines = 1, fontWeight = FontWeight.SemiBold) }
-                            }
-                            LuxuryGoldButton(
-                                onClick = onOpenBargRizan,
-                                darkStyle = false,
-                                modifier = Modifier.fillMaxWidth().testTag("perf_open_barg_rizan_btn")
-                            ) {
-                                Text("ورود به برگ‌ریزان و آرشیو اجراها", fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-
-                    if (eventTimers.any { it.active && it.matchesScope(CountdownScope.HALLS.key) }) {
-                        item {
-                            EventCountdownBanner(
-                                timers = eventTimers,
-                                scopeKey = CountdownScope.HALLS.key,
-                                onOpenTicketUrl = onOpenInAppUrl
-                            )
-                        }
-                    }
-
-                    item {
-                        DualAudienceModeCard(
-                            sectionTitle = "تفکیک مخاطبان فضاهای اجرا",
-                            selectedMode = audienceMode,
-                            onSelectMode = { audienceMode = it },
-                            watchSummary = "حالت مشاهده و تماشا: مرور تالارها، کلوب‌ها، باشگاه‌ها، خانه‌ها و تقویم اجراها بدون نیاز به عضویت اجرایی.",
-                            produceSummary = "حالت ورود و مشارکت تولید: هماهنگی اجرا، رزرو صحنه و همکاری گروه‌های موسیقی در ۴ بستر اجرایی.",
-                            testTagPrefix = "performances"
-                        )
-                    }
-
-                    item {
-                        BetmoLuxuryGlassCard(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("performances_independence_card"),
-                            shape = RoundedCornerShape(16.dp),
-                            borderStroke = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.6f))
+                                .widthIn(max = 640.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    text = "استقلال تالارها و بسترهای اجرا",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = DarkBrown,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "تالارهای رسمی، کلوب‌ها، باشگاه‌ها و خانه‌های موسیقی هویت مستقل خود را حفظ می‌کنند و با گروه‌نوازی ادغام نمی‌شوند.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = DarkBrown.copy(alpha = 0.85f)
-                                )
-                            }
+                            Text(
+                                text = "باشگاه‌ها",
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = MokDeepNavy,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.testTag("society_section_header")
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .width(56.dp)
+                                    .height(2.5.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(MetallicGoldBrush)
+                            )
                         }
                     }
 
                     if (filteredVenues.isEmpty()) {
                         item {
                             BetmoEmptyStateCard(
-                                title = "مکانی در ${activeType.second} (${activeGenre.second}) ثبت نشده است",
-                                subtitle = "مشخصات باشگاه‌های موسیقی پس از تایید مدیر در پنل مدیریت نمایش داده می‌شوند.",
+                                title = "باشگاهی فعال نیست",
+                                subtitle = "باشگاه‌های موسیقی سنتی، پاپ و راک پس از تایید مدیر نمایش داده می‌شوند.",
                                 isEditor = isEditor,
                                 onOpenAdmin = onOpenAdmin,
                                 onContactSupport = onOpenContact
                             )
                         }
                     } else {
-                        itemsIndexed(filteredVenues) { idx, venue ->
+                        itemsIndexed(filteredVenues, key = { _, v -> "society_${v.id}" }) { idx, venue ->
                             StaggeredLuxuryReveal(index = idx) {
-                                BetmoLuxuryGlassCard(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("venue_card_${venue.id}"),
-                                    shape = RoundedCornerShape(18.dp),
-                                    borderStroke = BorderStroke(1.dp, stageAccent.copy(alpha = 0.35f)),
+                                SocietyClubSimpleCard(
+                                    venue = venue,
                                     onClick = { onOpenVenue(venue.id) }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(14.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(64.dp)
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .background(stageAccent),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            if (venue.imageUrl.isNotBlank()) {
-                                                AsyncImage(
-                                                    model = venue.imageUrl,
-                                                    contentDescription = venue.name,
-                                                    contentScale = ContentScale.Crop,
-                                                    modifier = Modifier.fillMaxSize()
-                                                )
-                                            } else {
-                                                Image(
-                                                    painter = painterResource(id = R.drawable.img_venue_hall_stage),
-                                                    contentDescription = venue.name,
-                                                    contentScale = ContentScale.Crop,
-                                                    modifier = Modifier.fillMaxSize()
-                                                )
-                                                Icon(Icons.Default.Stadium, contentDescription = null, tint = GoldLight)
-                                            }
-                                        }
-                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                            Text(venue.name, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
-                                            if (venue.address.isNotBlank()) {
-                                                Text(venue.address, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            }
-                                            if (venue.styles.isNotBlank()) {
-                                                Text(venue.styles, style = MaterialTheme.typography.labelSmall, color = stageAccent, fontWeight = FontWeight.SemiBold)
-                                            }
-                                        }
-                                    }
-                                }
+                                )
                             }
                         }
+                    }
+
+                    item {
+                        SocietyFestivalNoticeBar(
+                            events = events,
+                            eventTimers = eventTimers,
+                            internalBanners = internalBanners,
+                            onOpenEventDetails = onOpenEventDetails,
+                            onOpenBannerRoute = onOpenBannerRoute
+                        )
                     }
                 }
             }
 
-            item {
-                BetmoContactFooter(contactSettings = contactSettings, onOpenContactPage = onOpenContact)
+            if (activeTypeCode != "SOCIETY") {
+                item {
+                    BetmoContactFooter(contactSettings = contactSettings, onOpenContactPage = onOpenContact)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SocietyClubSimpleCard(
+    venue: Venue,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val genreIcon = when (venue.genreKey.lowercase()) {
+        "pop" -> Icons.Default.Mic
+        "rock" -> Icons.Default.ElectricBolt
+        else -> Icons.Default.MusicNote
+    }
+    BetmoLuxuryGlassCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .widthIn(max = 640.dp)
+            .heightIn(min = 84.dp)
+            .testTag("venue_card_${venue.id}"),
+        shape = RoundedCornerShape(18.dp),
+        containerColor = WarmWhite,
+        borderStroke = BorderStroke(1.2.dp, MetallicGoldBrush),
+        shadowElevation = 3.dp,
+        onClick = onClick
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(64.dp)
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(MokMidnight)
+                    .border(1.2.dp, GoldAccent, RoundedCornerShape(15.dp))
+                    .testTag("society_club_icon_${venue.id}")
+            ) {
+                if (venue.imageUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = venue.imageUrl,
+                        contentDescription = venue.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Image(
+                        painter = painterResource(
+                            id = clubDrawableForGenre(venue.genreKey.ifBlank { venue.id })
+                        ),
+                        contentDescription = venue.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    MokMidnight.copy(alpha = 0.68f)
+                                )
+                            )
+                        )
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = MokMidnight.copy(alpha = 0.88f),
+                    border = BorderStroke(0.8.dp, GoldLight.copy(alpha = 0.75f)),
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(4.dp)
+                        .size(22.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = genreIcon,
+                            contentDescription = null,
+                            tint = GoldLight,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                }
+            }
+            Text(
+                text = venue.name,
+                style = MaterialTheme.typography.titleMedium,
+                color = MokDeepNavy,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                contentDescription = null,
+                tint = DeepGold,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+private data class SocietyFestivalNotice(
+    val title: String,
+    val dateText: String,
+    val targetEpochMs: Long,
+    val showCountdown: Boolean,
+    val eventId: String,
+    val routeKey: String
+)
+
+private fun isFestivalRelevantText(text: String): Boolean =
+    text.contains("فراخوان") || text.contains("شب‌های موسیقی") || text.contains("جشنواره")
+
+private fun isValidFestivalDateText(dateText: String): Boolean {
+    val clean = dateText.trim()
+    return clean.isNotBlank() &&
+        !clean.contains("نامشخص") &&
+        !clean.contains("تعیین نشده") &&
+        clean != "-" &&
+        clean != "—"
+}
+
+@Composable
+private fun SocietyFestivalNoticeBar(
+    events: List<MusicEvent>,
+    eventTimers: List<EventCountdownTimer>,
+    internalBanners: List<InternalBanner>,
+    onOpenEventDetails: (String) -> Unit,
+    onOpenBannerRoute: (String) -> Unit,
+    overrideNowMs: Long? = null,
+    modifier: Modifier = Modifier
+) {
+    var liveNowMs by remember(overrideNowMs) {
+        mutableLongStateOf(overrideNowMs ?: ServerClock.nowMs())
+    }
+    LaunchedEffect(overrideNowMs) {
+        if (overrideNowMs != null) {
+            liveNowMs = overrideNowMs
+        } else {
+            while (true) {
+                liveNowMs = ServerClock.nowMs()
+                delay(1_000L)
+            }
+        }
+    }
+
+    val notice = remember(events, eventTimers, internalBanners, liveNowMs) {
+        val matchingEvent = events.firstOrNull { ev ->
+            val status = ev.effectiveLifecycleStatus(liveNowMs)
+            ev.isVisibleToPublic(liveNowMs) &&
+                status != EventLifecycleStatus.CANCELLED &&
+                status != EventLifecycleStatus.ENDED &&
+                (ev.id == "event_kermanshah_nights" || isFestivalRelevantText(ev.title))
+        }
+        val matchingTimer = eventTimers.firstOrNull { timer ->
+            timer.active &&
+                (
+                    (matchingEvent != null && timer.eventId == matchingEvent.id) ||
+                        timer.id == "timer_kermanshah_nights" ||
+                        isFestivalRelevantText(timer.resolvedTitle())
+                    )
+        }?.takeIf { !it.remainingAt(liveNowMs).isExpired }
+        val matchingBanner = internalBanners.firstOrNull { banner ->
+            banner.active && (
+                banner.id == "banner_kermanshah_nights" ||
+                    isFestivalRelevantText(banner.title) ||
+                    isFestivalRelevantText(banner.subtitle)
+                )
+        }
+
+        if (matchingEvent == null && matchingTimer == null && matchingBanner == null) {
+            null
+        } else {
+            val rawDate = listOf(
+                matchingTimer?.eventDateText.orEmpty(),
+                matchingEvent?.resolvedDateText().orEmpty()
+            ).firstOrNull { isValidFestivalDateText(it) }.orEmpty()
+            val candidateEpochMs = when {
+                matchingTimer != null && matchingTimer.targetEpochMs > 0L -> matchingTimer.targetEpochMs
+                matchingEvent != null && matchingEvent.startEpochMs > 0L -> matchingEvent.startEpochMs
+                else -> 0L
+            }
+            val showCountdown = candidateEpochMs > liveNowMs
+            SocietyFestivalNotice(
+                title = "جشنواره فراخوان موسیقی کرمانشاه",
+                dateText = rawDate,
+                targetEpochMs = candidateEpochMs,
+                showCountdown = showCountdown,
+                eventId = matchingTimer?.eventId?.ifBlank { matchingEvent?.id.orEmpty() }
+                    ?: matchingEvent?.id.orEmpty(),
+                routeKey = matchingBanner?.targetRouteKey.orEmpty()
+            )
+        }
+    } ?: return
+
+    val clickAction: (() -> Unit)? = when {
+        notice.eventId.isNotBlank() -> ({ onOpenEventDetails(notice.eventId) })
+        notice.routeKey.isNotBlank() -> ({ onOpenBannerRoute(notice.routeKey) })
+        else -> null
+    }
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .widthIn(max = 640.dp)
+            .padding(top = 4.dp)
+            .then(if (clickAction != null) Modifier.clickable(onClick = clickAction) else Modifier)
+            .testTag("society_festival_notice_bar"),
+        shape = RoundedCornerShape(12.dp),
+        color = MokMidnight.copy(alpha = 0.94f),
+        border = BorderStroke(0.9.dp, GoldAccent.copy(alpha = 0.55f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 42.dp)
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Campaign,
+                contentDescription = "اطلاعیه جشنواره",
+                tint = GoldAccent,
+                modifier = Modifier.size(16.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = notice.title,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = WarmWhite,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (notice.dateText.isNotBlank()) {
+                    Text(
+                        text = notice.dateText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = GoldLight.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (notice.showCountdown) {
+                val dummyTimer = remember(notice.targetEpochMs) {
+                    EventCountdownTimer(targetEpochMs = notice.targetEpochMs, active = true)
+                }
+                val remaining = dummyTimer.remainingAt(liveNowMs)
+                if (!remaining.isExpired) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = GoldAccent.copy(alpha = 0.16f),
+                            border = BorderStroke(0.8.dp, GoldAccent.copy(alpha = 0.72f))
+                        ) {
+                            Text(
+                                text = formatCompactClock(remaining),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = GoldLight,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .padding(horizontal = 7.dp, vertical = 3.dp)
+                                    .testTag("society_festival_countdown_clock")
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PerfSarayeHousePhotoCard(
+    house: InstrumentHouse,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val photoRes = instrumentDrawableForKey(house.id.removePrefix("house_"))
+    val summaryText = house.description.ifBlank {
+        "فضای تخصصی ارتباط و تعامل نوازندگان ${house.instrumentName}"
+    }
+    BetmoLuxuryGlassCard(
+        modifier = modifier
+            .height(198.dp)
+            .testTag("perf_house_card_${house.id}"),
+        shape = RoundedCornerShape(20.dp),
+        containerColor = LuxuryBlack,
+        borderStroke = BorderStroke(1.3.dp, MetallicGoldBrush),
+        shadowElevation = 7.dp,
+        enableShimmer = true,
+        onClick = onClick
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (house.imageUrl.isNotBlank()) {
+                AsyncImage(
+                    model = house.imageUrl,
+                    contentDescription = house.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Image(
+                    painter = painterResource(id = photoRes),
+                    contentDescription = house.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                LuxuryBlack.copy(alpha = 0.42f),
+                                LuxuryBlack.copy(alpha = 0.93f)
+                            )
+                        )
+                    )
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = LuxuryBlack.copy(alpha = 0.76f),
+                        border = BorderStroke(1.dp, GoldLight.copy(alpha = 0.65f))
+                    ) {
+                        Text(
+                            text = "شاخه تخصصی",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = GoldLight,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = house.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = GoldLight,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = summaryText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = WarmWhite.copy(alpha = 0.90f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }
@@ -1245,26 +1572,7 @@ fun VenueDetailScreen(
     onRequireAuth: () -> Unit = {},
     onOpenClubChat: (Venue) -> Unit = {},
     onSubmitClubSubscription: (String, String) -> Unit = { _, _ -> },
-    onSubmitClubExecutiveRequest: (String, String, String, String, Boolean, String) -> Unit = { _, _, _, _, _, _ -> },
-    clubChatPreviewMessages: List<ChatMessage> = emptyList(),
-    clubMediaPreview: List<MediaItem> = emptyList(),
-    onOpenVideo: (String) -> Unit = {},
-    artists: List<com.example.data.model.Artist> = emptyList(),
-    houses: List<InstrumentHouse> = emptyList(),
-    clubs: List<com.example.data.model.GenreClub> = emptyList(),
-    activeSpaceMembers: List<SpaceSubscriptionMember> = emptyList(),
-    clubPieceProposals: List<com.example.data.model.SpacePieceProposal> = emptyList(),
-    clubArchiveComments: List<com.example.data.model.SpaceArchiveComment> = emptyList(),
-    onSubmitClubPieceProposal: (String, String, List<String>, String, String) -> Unit = { _, _, _, _, _ -> },
-    onToggleClubProposalInterest: (String) -> Unit = {},
-    onFormClubProposalGroup: (com.example.data.model.SpacePieceProposal) -> Unit = {},
-    onSubmitGroupClubExecutiveRequest: ((String, String, String, String, String, String, String, Boolean, String, String) -> Unit)? = null,
-    onAddClubArchiveComment: (String, String, String) -> Unit = { _, _, _ -> },
-    onToggleClubArchiveCommentLike: (String) -> Unit = {},
-    onDeleteClubArchiveComment: (String) -> Unit = {},
-    onOpenArtistPage: (String) -> Unit = {},
-    onOpenLinkedHouse: (String) -> Unit = {},
-    onOpenLinkedClub: (String) -> Unit = {}
+    onSubmitClubExecutiveRequest: (String, String, String, String, Boolean, String) -> Unit = { _, _, _, _, _, _ -> }
 ) {
     val context = LocalContext.current
     if (venue == null) {
@@ -1287,27 +1595,7 @@ fun VenueDetailScreen(
             onSubmitSubscriptionRequest = onSubmitClubSubscription,
             onSubmitExecutiveRequest = onSubmitClubExecutiveRequest,
             onOpenEvent = onOpenEvent,
-            onOpenContact = onOpenContact,
-            chatPreviewMessages = clubChatPreviewMessages,
-            clubMediaPreview = clubMediaPreview,
-            onOpenVideo = onOpenVideo,
-            artists = artists,
-            houses = houses,
-            clubs = clubs,
-            activeMembers = activeSpaceMembers,
-            pieceProposals = clubPieceProposals,
-            archiveComments = clubArchiveComments,
-            onSubmitPieceProposal = onSubmitClubPieceProposal,
-            onToggleProposalInterest = onToggleClubProposalInterest,
-            onFormProposalGroup = onFormClubProposalGroup,
-            onSubmitGroupExecutiveRequest = onSubmitGroupClubExecutiveRequest,
-            onAddArchiveComment = onAddClubArchiveComment,
-            onToggleArchiveCommentLike = onToggleClubArchiveCommentLike,
-            onDeleteArchiveComment = onDeleteClubArchiveComment,
-            onOpenArtistPage = onOpenArtistPage,
-            onOpenLinkedHouse = onOpenLinkedHouse,
-            onOpenLinkedClub = onOpenLinkedClub,
-            onOpenInAppUrl = onOpenInAppUrl
+            onOpenContact = onOpenContact
         )
         return
     }
@@ -1328,9 +1616,14 @@ fun VenueDetailScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
+            val detailBackdropRes = if (venue.venueType.equals("SOCIETY", ignoreCase = true)) {
+                clubDrawableForGenre(venue.genreKey.ifBlank { venue.id })
+            } else {
+                R.drawable.img_venue_hall_stage
+            }
             BetmoSectionHeroCard(
                 accentColor = stageAccent,
-                backgroundImageRes = R.drawable.img_venue_hall_stage
+                backgroundImageRes = detailBackdropRes
             ) {
                 if (venue.imageUrl.isNotBlank()) {
                     AsyncImage(

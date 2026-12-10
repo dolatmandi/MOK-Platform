@@ -1,10 +1,5 @@
 package com.example.ui.screens
 
-import android.content.Context
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,7 +11,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -27,8 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.model.CategoryNode
 import com.example.data.model.CmsPage
@@ -37,7 +29,6 @@ import com.example.data.model.MusicEvent
 import com.example.data.model.Workshop
 import com.example.ui.theme.NavyBlue
 import com.example.util.UrlUtils
-import java.io.File
 
 @Composable
 fun CategoryEditDialog(
@@ -167,60 +158,23 @@ fun PageEditDialog(
     )
 }
 
-private fun savePickedMediaBytesLocally(
-    context: Context,
-    mediaId: String,
-    kind: String,
-    uri: Uri,
-    defaultMime: String,
-    defaultExt: String
-): Triple<ByteArray, String, String>? = runCatching {
-    val mime = context.contentResolver.getType(uri) ?: defaultMime
-    val ext = when {
-        mime.contains("png", true) -> "png"
-        mime.contains("webp", true) -> "webp"
-        mime.contains("mp4", true) -> "mp4"
-        mime.contains("webm", true) -> "webm"
-        else -> defaultExt
-    }
-    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@runCatching null
-    if (bytes.isEmpty() || bytes.size > 25 * 1024 * 1024) return@runCatching null
-    val dir = File(context.filesDir, "media_assets").apply { mkdirs() }
-    val outFile = File(dir, "${mediaId}_${kind}_${System.currentTimeMillis()}.$ext")
-    outFile.writeBytes(bytes)
-    Triple(bytes, mime, outFile.toURI().toString())
-}.getOrNull()
-
 @Composable
 fun MediaEditDialog(
     initial: MediaItem?,
     onDismiss: () -> Unit,
-    onUploadAssetBytes: ((
-        mediaId: String,
-        assetKind: String,
-        fileName: String,
-        bytes: ByteArray,
-        mimeType: String,
-        localFallbackUrl: String,
-        onUploaded: (String) -> Unit
-    ) -> Unit)? = null,
     onSave: (MediaItem) -> Unit
 ) {
-    val context = LocalContext.current
-    val resolvedId = remember(initial?.id) {
-        initial?.id?.takeIf { it.isNotBlank() } ?: "vid_${System.currentTimeMillis()}"
-    }
     var title by remember { mutableStateOf(initial?.title ?: "") }
     var description by remember { mutableStateOf(initial?.description ?: "") }
     var sourceUrl by remember { mutableStateOf(initial?.sourceUrl ?: "") }
     var thumbnailUrl by remember { mutableStateOf(initial?.thumbnailUrl ?: "") }
     var duration by remember { mutableStateOf(initial?.duration ?: "") }
-    var categoryId by remember { mutableStateOf(initial?.categoryId?.ifBlank { "menu_barg_rizan" } ?: "menu_barg_rizan") }
-    var sourceSection by remember { mutableStateOf(initial?.sourceSection?.ifBlank { "ویدئو" } ?: "ویدئو") }
+    var categoryId by remember { mutableStateOf(initial?.categoryId ?: "") }
+    var sourceSection by remember { mutableStateOf(initial?.sourceSection ?: "ویدئو") }
     var mediaType by remember {
         mutableStateOf(
             initial?.mediaType?.takeIf { it.isNotBlank() }
-                ?: if (sourceSection == "تصویر") "IMAGE" else "VIDEO"
+                ?: if (sourceSection == "تصویر") "IMAGE" else "APARAT"
         )
     }
     var instrumentTag by remember { mutableStateOf(initial?.instrumentTag ?: "") }
@@ -229,102 +183,17 @@ fun MediaEditDialog(
     var approved by remember { mutableStateOf(initial?.approved ?: true) }
     var featured by remember { mutableStateOf(initial?.featured ?: false) }
     var active by remember { mutableStateOf(initial?.active ?: true) }
-    var uploadStatusText by remember { mutableStateOf<String?>(null) }
-    val mediaTypes = listOf("VIDEO", "APARAT", "AUDIO", "IMAGE", "BANNER")
-
-    val coverPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) {
-            val saved = savePickedMediaBytesLocally(context, resolvedId, "cover", uri, "image/jpeg", "jpg")
-            if (saved == null) {
-                uploadStatusText = "خطا در خواندن تصویر کاور (حداکثر ۲۵ مگابایت)."
-            } else {
-                val (bytes, mime, fallbackUrl) = saved
-                thumbnailUrl = fallbackUrl
-                if (onUploadAssetBytes != null) {
-                    uploadStatusText = "در حال بارگذاری تصویر کاور..."
-                    onUploadAssetBytes(resolvedId, "cover", "cover_${resolvedId}.jpg", bytes, mime, fallbackUrl) { url ->
-                        thumbnailUrl = url
-                        uploadStatusText = "تصویر کاور ثبت شد."
-                    }
-                } else {
-                    uploadStatusText = "تصویر کاور انتخاب شد."
-                }
-            }
-        }
-    }
-
-    val videoFilePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri ->
-        if (uri != null) {
-            val saved = savePickedMediaBytesLocally(context, resolvedId, "video", uri, "video/mp4", "mp4")
-            if (saved == null) {
-                uploadStatusText = "خطا در خواندن فایل ویدئو (حداکثر ۲۵ مگابایت)."
-            } else {
-                val (bytes, mime, fallbackUrl) = saved
-                sourceUrl = fallbackUrl
-                mediaType = "VIDEO"
-                if (onUploadAssetBytes != null) {
-                    uploadStatusText = "در حال بارگذاری فایل ویدئو..."
-                    onUploadAssetBytes(resolvedId, "video", "video_${resolvedId}.mp4", bytes, mime, fallbackUrl) { url ->
-                        sourceUrl = url
-                        uploadStatusText = "فایل ویدئو با موفقیت ثبت شد."
-                    }
-                } else {
-                    uploadStatusText = "فایل ویدئو انتخاب شد."
-                }
-            }
-        }
-    }
-
-    val isBtmoIntro = categoryId.equals("about_btmo_intro", ignoreCase = true) ||
-        sourceSection.equals("BTMO_INTRO", ignoreCase = true)
+    val mediaTypes = listOf("APARAT", "VIDEO", "AUDIO", "IMAGE", "BANNER")
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "افزودن ویدئو / رسانه" else "ویرایش ویدئو / رسانه", color = NavyBlue) },
+        title = { Text(if (initial == null) "افزودن اثر / رسانه" else "ویرایش اثر / رسانه", color = NavyBlue) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("مقصد نمایش:", style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    FilterChip(
-                        selected = !isBtmoIntro,
-                        onClick = {
-                            categoryId = "menu_barg_rizan"
-                            if (sourceSection.equals("BTMO_INTRO", true)) sourceSection = "ویدئو"
-                        },
-                        label = { Text("آرشیو برگ‌ریزان", style = MaterialTheme.typography.labelSmall) },
-                        modifier = Modifier.testTag("media_target_barg_rizan_chip")
-                    )
-                    FilterChip(
-                        selected = isBtmoIntro,
-                        onClick = {
-                            categoryId = "about_btmo_intro"
-                            sourceSection = "BTMO_INTRO"
-                        },
-                        label = { Text("ویدئوی معرفی BTMO", style = MaterialTheme.typography.labelSmall) },
-                        modifier = Modifier.testTag("media_target_btmo_intro_chip")
-                    )
-                }
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text("عنوان ویدئو / اثر") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("media_edit_title_input")
-                )
-                OutlinedTextField(
-                    value = description,
-                    onValueChange = { description = it },
-                    label = { Text("توضیحات کوتاه") },
-                    minLines = 2,
-                    modifier = Modifier.fillMaxWidth().testTag("media_edit_desc_input")
-                )
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان اثر / ویدئو / صوت") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Text("نوع رسانه:", style = MaterialTheme.typography.labelMedium)
                 mediaTypes.chunked(3).forEach { rowTypes ->
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
@@ -337,42 +206,18 @@ fun MediaEditDialog(
                         }
                     }
                 }
-                OutlinedTextField(
-                    value = sourceUrl,
-                    onValueChange = { sourceUrl = it },
-                    label = { Text("لینک ویدئو / آپارات یا فایل") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("media_edit_source_input")
-                )
-                OutlinedButton(
-                    onClick = { videoFilePicker.launch("video/*") },
-                    modifier = Modifier.fillMaxWidth().testTag("media_pick_video_btn")
-                ) {
-                    Text("انتخاب فایل ویدئو از دستگاه")
-                }
-                OutlinedTextField(
-                    value = thumbnailUrl,
-                    onValueChange = { thumbnailUrl = it },
-                    label = { Text("لینک تصویر کاور") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("media_edit_cover_input")
-                )
-                OutlinedButton(
-                    onClick = { coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                    modifier = Modifier.fillMaxWidth().testTag("media_pick_cover_btn")
-                ) {
-                    Text("انتخاب تصویر کاور از گالری")
-                }
-                if (uploadStatusText != null) {
-                    Text(uploadStatusText!!, style = MaterialTheme.typography.bodySmall, color = NavyBlue)
-                }
+                OutlinedTextField(value = sourceUrl, onValueChange = { sourceUrl = it }, label = { Text("لینک آپارات یا رسانه (https://...)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = thumbnailUrl, onValueChange = { thumbnailUrl = it }, label = { Text("لینک تصویر کاور") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = duration, onValueChange = { duration = it }, label = { Text("مدت زمان") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = sourceSection, onValueChange = { sourceSection = it }, label = { Text("بخش مبدأ (ویدئو / صوت / تصویر / اجراها / رویدادها / کلوب)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = instrumentTag, onValueChange = { instrumentTag = it }, label = { Text("برچسب ساز") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = genreTag, onValueChange = { genreTag = it }, label = { Text("برچسب سبک") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = sortOrderText, onValueChange = { sortOrderText = it }, label = { Text("ترتیب نمایش") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("media_edit_order_input"))
+                OutlinedTextField(value = categoryId, onValueChange = { categoryId = it }, label = { Text("شناسه دسته‌بندی مرتبط") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = sortOrderText, onValueChange = { sortOrderText = it }, label = { Text("ترتیب نمایش") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = approved, onCheckedChange = { approved = it })
-                    Text("تأییدشده برای انتشار عمومی در برگ‌ریزان / BTMO")
+                    Text("تأییدشده برای انتشار عمومی در برگ\u200Cریزان")
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = featured, onCheckedChange = { featured = it })
@@ -380,42 +225,39 @@ fun MediaEditDialog(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = active, onCheckedChange = { active = it })
-                    Text("فعال و قابل نمایش")
+                    Text("فعال")
                 }
             }
         },
         confirmButton = {
-            Button(
-                onClick = {
-                    if (title.isNotBlank()) {
-                        onSave(
-                            MediaItem(
-                                id = initial?.id?.ifBlank { resolvedId } ?: resolvedId,
-                                title = title.trim(),
-                                description = description.trim(),
-                                mediaType = mediaType.ifBlank {
-                                    if (sourceSection == "تصویر") "IMAGE" else "VIDEO"
-                                },
-                                sourceUrl = sourceUrl.trim(),
-                                embedUrl = if (mediaType == "APARAT") UrlUtils.toAparatEmbedUrl(sourceUrl) else sourceUrl.trim(),
-                                thumbnailUrl = thumbnailUrl.trim(),
-                                duration = duration.trim(),
-                                categoryId = categoryId.trim(),
-                                sourceSection = sourceSection.trim(),
-                                instrumentTag = instrumentTag.trim(),
-                                genreTag = genreTag.trim(),
-                                viewCount = initial?.viewCount ?: 0L,
-                                approved = approved,
-                                featured = featured,
-                                active = active,
-                                sortOrder = sortOrderText.toLongOrNull() ?: 1L
-                            )
+            Button(onClick = {
+                if (title.isNotBlank()) {
+                    onSave(
+                        MediaItem(
+                            id = initial?.id ?: "",
+                            title = title,
+                            description = description,
+                            mediaType = mediaType.ifBlank {
+                                if (sourceSection == "تصویر") "IMAGE" else "APARAT"
+                            },
+                            sourceUrl = sourceUrl,
+                            embedUrl = if (mediaType == "APARAT") UrlUtils.toAparatEmbedUrl(sourceUrl) else sourceUrl.trim(),
+                            thumbnailUrl = thumbnailUrl,
+                            duration = duration,
+                            categoryId = categoryId,
+                            sourceSection = sourceSection,
+                            instrumentTag = instrumentTag,
+                            genreTag = genreTag,
+                            viewCount = initial?.viewCount ?: 0L,
+                            approved = approved,
+                            featured = featured,
+                            active = active,
+                            sortOrder = sortOrderText.toLongOrNull() ?: 0L
                         )
-                        onDismiss()
-                    }
-                },
-                modifier = Modifier.testTag("media_edit_save_btn")
-            ) { Text("ذخیره") }
+                    )
+                    onDismiss()
+                }
+            }) { Text("ذخیره") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
     )

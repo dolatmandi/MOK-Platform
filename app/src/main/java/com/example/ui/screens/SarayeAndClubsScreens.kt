@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Forum
@@ -76,6 +75,7 @@ import com.example.ui.components.LuxuryGoldButton
 import com.example.ui.components.MusicalRhythmDivider
 import com.example.ui.components.StaggeredLuxuryReveal
 import com.example.ui.components.clubAccentForGenre
+import com.example.ui.components.clubDrawableForGenre
 import com.example.ui.components.instrumentDrawableForKey
 import com.example.util.PosterMediaValidator
 import com.example.util.UrlUtils
@@ -90,116 +90,322 @@ import com.example.ui.theme.ParchmentCream
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
 
+/**
+ * Shared explanation card clarifying the difference between:
+ * - خانه ساز (سرای نوازندگان): by Instrument, max 1 primary selection
+ * - کلوب‌ها و باشگاه‌های موسیقی: by musical specialization (Angels-only Club Chat)
+ */
+@Composable
+fun HouseVsClubDistinctionCard(modifier: Modifier = Modifier) {
+    BetmoLuxuryGlassCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("house_vs_club_distinction_card"),
+        shape = RoundedCornerShape(18.dp),
+        containerColor = ParchmentCream,
+        borderStroke = BorderStroke(1.2.dp, GoldAccent)
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BetmoAccentBadge(text = "سرای نوازندگان", accentColor = TraditionalJade)
+                Text("در برابر", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                BetmoAccentBadge(text = "کلوب‌ها و باشگاه‌ها", accentColor = ContemporaryTeal)
+            }
+            Text(
+                text = "تفاوت «سرای نوازندگان (خانه ساز)» و «کلوب‌ها و باشگاه‌های موسیقی»",
+                style = MaterialTheme.typography.titleSmall,
+                color = DarkBrown,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "• خانه ساز (بر اساس ساز): هر نوازنده حداکثر یک خانه ساز اصلی را برای فعالیت تخصصی انتخاب می‌کند (دارای فضای داخلی گفتگو/تولید اثر و ویترین عمومی برگ\u200Cریزان).",
+                style = MaterialTheme.typography.bodySmall,
+                color = DarkBrown
+            )
+            Text(
+                text = "• کلوب‌ها و باشگاه‌ها (سنتی، پاپ، راک، کلاسیک، تلفیقی و محلی): مشاهده فضا و برنامه‌های کلوب برای اعضا آزاد است، اما ورود به اتاق گفتگوی کلوب منحصراً ویژه اعضای تأییدشده جایگاه «انجلسها» است.",
+                style = MaterialTheme.typography.bodySmall,
+                color = DarkBrown
+            )
+        }
+    }
+}
+
 @Composable
 fun SarayeNavazandeganScreen(
     houses: List<InstrumentHouse>,
-    selectedHouseId: String = "",
+    selectedHouseId: String,
     contactSettings: ContactSettings,
-    onSelectPrimaryHouse: (String) -> Unit = {},
-    onOpenInternalSpace: (InstrumentHouse) -> Unit = {},
-    onOpenPublicBargRizan: () -> Unit = {},
+    onSelectPrimaryHouse: (String) -> Unit,
+    onOpenInternalSpace: (InstrumentHouse) -> Unit,
+    onOpenPublicBargRizan: () -> Unit,
     onOpenContact: () -> Unit,
     onOpenHouseDetail: (String) -> Unit = {}
 ) {
-    val activeHouses = remember(houses) {
-        houses.filter { it.active }.sortedBy { it.sortOrder }
-    }
+    var audienceMode by remember { mutableStateOf("PRODUCE") } // "WATCH" or "PRODUCE"
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(WarmWhite, CreamBg)))
             .testTag("saraye_list"),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            BetmoLuxuryGlassCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("saraye_houses_header_card"),
-                shape = RoundedCornerShape(18.dp),
-                borderStroke = BorderStroke(1.dp, TraditionalJade.copy(alpha = 0.45f))
+            BetmoSectionHeroCard(
+                accentColor = TraditionalJade,
+                backgroundImageRes = R.drawable.img_inst_tar_setar
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    BetmoAccentBadge(text = "خانه‌های تخصصی موسیقی", accentColor = TraditionalJade)
-                    Text(
-                        text = "انتخاب و ورود به خانه‌های تخصصی",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "فضای گفت‌وگو و تعامل تخصصی نوازندگان و علاقه‌مندان در ۹ رشته تخصصی موسیقی.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = DarkBrown.copy(alpha = 0.85f)
-                    )
-                }
+                BetmoAccentBadge(text = "۹ خانه تخصصی ساز", accentColor = TraditionalJade)
+                Text(
+                    text = "سرای نوازندگان (خانه‌های تخصصی ساز)",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = GoldLight,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "شاخه‌های تخصصی ۹ ساز برای گردهمایی، گفتگو، تولید آثار گروهی و معرفی آثار برگزیده به برگ\u200Cریزان. هر نوازنده یک خانه ساز اصلی انتخاب می‌کند.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = WarmWhite.copy(alpha = 0.90f)
+                )
             }
         }
 
-        itemsIndexed(activeHouses, key = { _, h -> h.id }) { idx, house ->
+        item {
+            DualAudienceModeCard(
+                sectionTitle = "تفکیک مخاطبان سرای نوازندگان",
+                selectedMode = audienceMode,
+                onSelectMode = { audienceMode = it },
+                watchSummary = "حالت مشاهده و تماشا: آشنایی با ۹ خانه ساز و تماشای آثار عمومی هنرمندان در برگ\u200Cریزان (مناسب عموم علاقه‌مندان).",
+                produceSummary = "حالت ورود و مشارکت در تولید: انتخاب خانه ساز اصلی، هم‌نوازی گروهی و ورود به فضای داخلی تولید اثر.",
+                testTagPrefix = "saraye"
+            )
+        }
+
+        item { HouseVsClubDistinctionCard() }
+
+        itemsIndexed(houses.filter { it.active }.sortedBy { it.sortOrder }, key = { _, h -> h.id }) { idx, house ->
+            val isPrimary = selectedHouseId == house.id
             val instrumentDrawable = instrumentDrawableForKey(house.id)
             StaggeredLuxuryReveal(index = idx) {
                 BetmoLuxuryGlassCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("house_card_${house.id}"),
-                    shape = RoundedCornerShape(18.dp),
-                    borderStroke = BorderStroke(1.dp, DeepGold.copy(alpha = 0.42f)),
-                    onClick = { onOpenHouseDetail(house.id) }
+                    shape = RoundedCornerShape(20.dp),
+                    borderStroke = BorderStroke(
+                        if (isPrimary) 2.2.dp else 1.2.dp,
+                        if (isPrimary) GoldAccent else DeepGold.copy(alpha = 0.35f)
+                    )
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        if (house.imageUrl.isNotBlank()) {
-                            AsyncImage(
-                                model = house.imageUrl,
-                                contentDescription = house.name,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(64.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                            )
-                        } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                        // Photographic Instrument Atelier Banner
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(132.dp)
+                        ) {
                             Image(
                                 painter = painterResource(id = instrumentDrawable),
                                 contentDescription = house.name,
                                 contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            Box(
                                 modifier = Modifier
-                                    .size(64.dp)
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(
+                                                Color.Transparent,
+                                                LuxuryBlack.copy(alpha = 0.45f),
+                                                LuxuryBlack.copy(alpha = 0.90f)
+                                            )
+                                        )
+                                    )
                             )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .align(Alignment.TopStart)
+                                    .padding(12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                BetmoAccentBadge(
+                                    text = "ساز تخصصی: ${house.instrumentName}",
+                                    accentColor = TraditionalJade
+                                )
+                                if (isPrimary) {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = GoldAccent
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = LuxuryBlack, modifier = Modifier.size(14.dp))
+                                            Text("خانه اصلی من", style = MaterialTheme.typography.labelSmall, color = LuxuryBlack, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = GoldAccent.copy(alpha = 0.22f),
+                                    border = BorderStroke(1.dp, GoldLight)
+                                ) {
+                                    Icon(
+                                        Icons.Default.MusicNote,
+                                        contentDescription = null,
+                                        tint = GoldLight,
+                                        modifier = Modifier.padding(6.dp).size(18.dp)
+                                    )
+                                }
+                                Text(
+                                    text = house.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = WarmWhite,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
+
                         Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text(
-                                text = house.name,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "فضای تخصصی ارتباط و تعامل نوازندگان ${house.instrumentName.ifBlank { house.name }}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = DarkBrown.copy(alpha = 0.78f),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Text(house.description, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+
+                            // Dual-Space Callout (Internal vs Public Showcase)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = ParchmentCream,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        text = "فضای داخلی: هم‌نوازی و گفتگو",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = DarkBrown,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = TraditionalJade.copy(alpha = 0.12f),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        text = "ویترین عمومی: برگ\u200Cریزان",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TraditionalJade,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+
+                            if (house.internalSpaceNote.isNotBlank()) {
+                                Text(
+                                    text = house.internalSpaceNote,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+
+                            MusicalRhythmDivider(accentColor = DeepGold)
+
+                            if (audienceMode == "WATCH") {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    OutlinedButton(
+                                        onClick = { onOpenHouseDetail(house.id) },
+                                        border = BorderStroke(1.dp, TraditionalJade),
+                                        modifier = Modifier.weight(1f).height(46.dp)
+                                    ) {
+                                        Text("آشنایی و تماشای خانه ساز", color = TraditionalJade, maxLines = 1)
+                                    }
+                                    Button(
+                                        onClick = onOpenPublicBargRizan,
+                                        colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
+                                        modifier = Modifier.weight(1f).height(46.dp)
+                                    ) {
+                                        Icon(Icons.Default.VideoLibrary, contentDescription = null)
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("تماشا در برگ\u200Cریزان", maxLines = 1)
+                                    }
+                                }
+                            } else {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    Button(
+                                        onClick = { onSelectPrimaryHouse(house.id) },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = if (isPrimary) DeepGold else DarkBrown,
+                                            contentColor = WarmWhite
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(46.dp)
+                                            .testTag("select_primary_house_${house.id}")
+                                    ) {
+                                        Text(
+                                            text = if (isPrimary) "انتخاب‌شده (اصلی)" else "انتخاب به عنوان خانه اصلی",
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    OutlinedButton(
+                                        onClick = { onOpenInternalSpace(house) },
+                                        border = BorderStroke(1.dp, DeepGold),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(46.dp)
+                                            .testTag("enter_house_internal_${house.id}")
+                                    ) {
+                                        Icon(Icons.Default.Forum, contentDescription = null, tint = DeepGold)
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("فضای داخلی", color = DarkBrown, maxLines = 1)
+                                    }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    OutlinedButton(
+                                        onClick = { onOpenHouseDetail(house.id) },
+                                        border = BorderStroke(1.dp, TraditionalJade),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(44.dp)
+                                    ) {
+                                        Text("صفحه خانه ساز", color = TraditionalJade, maxLines = 1)
+                                    }
+                                    OutlinedButton(
+                                        onClick = onOpenPublicBargRizan,
+                                        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.6f)),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(44.dp)
+                                    ) {
+                                        Icon(Icons.Default.VideoLibrary, contentDescription = null, tint = DeepGold)
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("برگ\u200Cریزان", color = DarkBrown, maxLines = 1)
+                                    }
+                                }
+                            }
                         }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = "ورود به ${house.name}",
-                            tint = DeepGold
-                        )
                     }
                 }
             }
@@ -232,8 +438,7 @@ fun ClubsScreen(
     onOpenQuickAccess: (() -> Unit)? = null,
     eventTimers: List<com.example.data.model.EventCountdownTimer> = emptyList(),
     onOpenInAppUrl: (String, String) -> Unit = { _, _ -> },
-    clubPublicPrograms: List<ClubPublicProgram> = emptyList(),
-    onOpenClubWorkspace: ((GenreClub) -> Unit)? = null
+    clubPublicPrograms: List<ClubPublicProgram> = emptyList()
 ) {
     val canEnterClubChat = portalSession.isAngelsApproved
     var selectedTabIndex by remember { mutableIntStateOf(0) }
@@ -469,11 +674,38 @@ fun ClubsScreen(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .background(Brush.horizontalGradient(listOf(clubAccent, LuxuryBlack)))
-                                        .padding(horizontal = 16.dp, vertical = 12.dp)
                                 ) {
+                                    if (club.imageUrl.isNotBlank() && PosterMediaValidator.isSafePosterUrl(club.imageUrl)) {
+                                        AsyncImage(
+                                            model = club.imageUrl,
+                                            contentDescription = club.name,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.matchParentSize()
+                                        )
+                                    } else {
+                                        Image(
+                                            painter = painterResource(id = clubDrawableForGenre(club.id)),
+                                            contentDescription = club.name,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.matchParentSize()
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .matchParentSize()
+                                            .background(
+                                                Brush.horizontalGradient(
+                                                    listOf(
+                                                        clubAccent.copy(alpha = 0.84f),
+                                                        LuxuryBlack.copy(alpha = 0.88f)
+                                                    )
+                                                )
+                                            )
+                                    )
                                     Row(
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 14.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
@@ -514,19 +746,6 @@ fun ClubsScreen(
                                 ) {
                                     Text(club.description, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
                                     MusicalRhythmDivider(accentColor = clubAccent)
-                                    if (onOpenClubWorkspace != null) {
-                                        Button(
-                                            onClick = { onOpenClubWorkspace(club) },
-                                            colors = ButtonDefaults.buttonColors(containerColor = clubAccent, contentColor = WarmWhite),
-                                            shape = RoundedCornerShape(12.dp),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(46.dp)
-                                                .testTag("club_open_workspace_${club.id}")
-                                        ) {
-                                            Text("ورود به صفحه تخصصی، اعضا، قطعات و آرشیو کلوب", fontWeight = FontWeight.Bold)
-                                        }
-                                    }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                         LuxuryGoldButton(
                                             onClick = { onToggleJoinClub(club.id) },

@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,6 +23,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.VideoFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -27,6 +34,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,15 +42,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AngelsColorGroup
 import com.example.data.model.AngelsStatus
 import com.example.data.model.AppUser
+import com.example.data.model.BtmoShowcaseConfig
 import com.example.data.model.ChatReport
 import com.example.data.model.ClubPublicProgram
 import com.example.data.model.ElevatorFloor
@@ -59,7 +70,11 @@ import com.example.ui.theme.DeepGold
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.NavyBlue
+import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 fun LazyListScope.adminOrganizationsFloorsPositionsSocialSection(
     organizations: List<OrganizationItem>,
@@ -74,9 +89,26 @@ fun LazyListScope.adminOrganizationsFloorsPositionsSocialSection(
     onEditPosition: (PositionConfig) -> Unit,
     onAddSocial: () -> Unit,
     onEditSocial: (SocialLinkItem) -> Unit,
-    onDeleteSocial: (String) -> Unit
+    onDeleteSocial: (String) -> Unit,
+    showcaseConfig: BtmoShowcaseConfig = BtmoShowcaseConfig(),
+    onSaveShowcase: (BtmoShowcaseConfig) -> Unit = {},
+    onUploadMediaFile: (
+        folder: String,
+        fileName: String,
+        bytes: ByteArray,
+        mimeType: String,
+        onUploaded: (String) -> Unit
+    ) -> Unit = { _, _, _, _, _ -> }
 ) {
     item {
+        BtmoShowcaseAdminCard(
+            current = showcaseConfig,
+            onSave = onSaveShowcase,
+            onUploadMediaFile = onUploadMediaFile
+        )
+    }
+    item {
+        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = GoldAccent.copy(alpha = 0.4f))
         Button(
             onClick = onAddOrg,
             colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite),
@@ -161,6 +193,190 @@ fun LazyListScope.adminOrganizationsFloorsPositionsSocialSection(
                 }
                 IconButton(onClick = { onEditSocial(link) }) { Icon(Icons.Default.Edit, contentDescription = "ویرایش") }
                 IconButton(onClick = { onDeleteSocial(link.id) }) { Icon(Icons.Default.Delete, contentDescription = "حذف", tint = MaterialTheme.colorScheme.error) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BtmoShowcaseAdminCard(
+    current: BtmoShowcaseConfig,
+    onSave: (BtmoShowcaseConfig) -> Unit,
+    onUploadMediaFile: (
+        folder: String,
+        fileName: String,
+        bytes: ByteArray,
+        mimeType: String,
+        onUploaded: (String) -> Unit
+    ) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var conceptText by remember(current) { mutableStateOf(current.conceptText) }
+    var goldenAngelsText by remember(current) { mutableStateOf(current.goldenAngelsText) }
+    var colorfulText by remember(current) { mutableStateOf(current.colorfulText) }
+    var goalsAndStructureText by remember(current) { mutableStateOf(current.goalsAndStructureText) }
+    var introVideoTitle by remember(current) { mutableStateOf(current.introVideoTitle) }
+    var introVideoUrl by remember(current) { mutableStateOf(current.introVideoUrl) }
+    var introVideoCoverUrl by remember(current) { mutableStateOf(current.introVideoCoverUrl) }
+    var uploadFeedback by remember { mutableStateOf("") }
+
+    fun readUriBytes(uri: Uri, defaultExt: String, defaultMime: String): Triple<String, ByteArray, String>? {
+        val mime = context.contentResolver.getType(uri) ?: defaultMime
+        val name = runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        }.getOrNull().orEmpty().ifBlank { "btmo_${System.currentTimeMillis()}.$defaultExt" }
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+        return Triple(name, bytes, mime)
+    }
+
+    val coverPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val loaded = withContext(Dispatchers.IO) { readUriBytes(uri, "jpg", "image/jpeg") }
+                if (loaded != null) {
+                    val (fname, bytes, mime) = loaded
+                    if (bytes.size > 10 * 1024 * 1024) {
+                        uploadFeedback = "حجم تصویر کاور نباید بیشتر از ۱۰ مگابایت باشد."
+                    } else {
+                        onUploadMediaFile("btmo", fname, bytes, mime) { url ->
+                            introVideoCoverUrl = url
+                            uploadFeedback = "کاور ویدئوی معرفی BTMO بارگذاری شد."
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val videoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val loaded = withContext(Dispatchers.IO) { readUriBytes(uri, "mp4", "video/mp4") }
+                if (loaded != null) {
+                    val (fname, bytes, mime) = loaded
+                    if (bytes.size > 50 * 1024 * 1024) {
+                        uploadFeedback = "حجم ویدئو نباید بیشتر از ۵۰ مگابایت باشد."
+                    } else {
+                        onUploadMediaFile("btmo", fname, bytes, mime) { url ->
+                            introVideoUrl = url
+                            uploadFeedback = "ویدئوی معرفی BTMO بارگذاری شد."
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    BetmoLuxuryGlassCard(
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.testTag("admin_btmo_showcase_card")
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "مدیریت محتوای صفحه آشنایی با BTMO",
+                style = MaterialTheme.typography.titleMedium,
+                color = DarkBrown,
+                fontWeight = FontWeight.Bold
+            )
+            OutlinedTextField(
+                value = conceptText,
+                onValueChange = { conceptText = it },
+                label = { Text("مفهوم BTMO و حفظ استقلال تشکل‌ها") },
+                minLines = 2,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = goldenAngelsText,
+                onValueChange = { goldenAngelsText = it },
+                label = { Text("معرفی Golden Angels") },
+                minLines = 2,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = colorfulText,
+                onValueChange = { colorfulText = it },
+                label = { Text("معرفی Colorful") },
+                minLines = 2,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = goalsAndStructureText,
+                onValueChange = { goalsAndStructureText = it },
+                label = { Text("اهداف و ساختار تکمیلی BTMO") },
+                minLines = 2,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = introVideoTitle,
+                onValueChange = { introVideoTitle = it },
+                label = { Text("عنوان ویدئوی معرفی BTMO") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = introVideoUrl,
+                onValueChange = { introVideoUrl = it },
+                label = { Text("نشانی ویدئوی معرفی (MP4 / آپارات)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = { videoPicker.launch("video/*") },
+                    border = BorderStroke(1.dp, DeepGold),
+                    modifier = Modifier.weight(1f).height(46.dp)
+                ) {
+                    Icon(Icons.Default.VideoFile, contentDescription = null, tint = DarkBrown)
+                    Spacer(Modifier.width(4.dp))
+                    Text("آپلود ویدئو", color = DarkBrown)
+                }
+                OutlinedButton(
+                    onClick = {
+                        coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    },
+                    border = BorderStroke(1.dp, DeepGold),
+                    modifier = Modifier.weight(1f).height(46.dp)
+                ) {
+                    Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = DarkBrown)
+                    Spacer(Modifier.width(4.dp))
+                    Text("آپلود کاور", color = DarkBrown)
+                }
+            }
+            OutlinedTextField(
+                value = introVideoCoverUrl,
+                onValueChange = { introVideoCoverUrl = it },
+                label = { Text("نشانی تصویر کاور ویدئو") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (uploadFeedback.isNotBlank()) {
+                Text(uploadFeedback, style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
+            }
+            Button(
+                onClick = {
+                    onSave(
+                        current.copy(
+                            conceptText = conceptText.trim(),
+                            goldenAngelsText = goldenAngelsText.trim(),
+                            colorfulText = colorfulText.trim(),
+                            goalsAndStructureText = goalsAndStructureText.trim(),
+                            introVideoTitle = introVideoTitle.trim(),
+                            introVideoUrl = introVideoUrl.trim(),
+                            introVideoCoverUrl = introVideoCoverUrl.trim()
+                        )
+                    )
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
+                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("admin_btmo_showcase_save_btn")
+            ) {
+                Text("ذخیره محتوای BTMO", fontWeight = FontWeight.Bold)
             }
         }
     }

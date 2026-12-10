@@ -313,7 +313,7 @@ fun BetmoSectionHeroCard(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .matchParentSize()
-                        .alpha(0.32f)
+                        .alpha(0.38f)
                 )
             }
             Box(
@@ -322,9 +322,9 @@ fun BetmoSectionHeroCard(
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                accentColor.copy(alpha = 0.88f),
-                                LuxuryBlack.copy(alpha = 0.90f),
-                                LuxuryBlack.copy(alpha = 0.97f)
+                                accentColor.copy(alpha = 0.80f),
+                                LuxuryBlack.copy(alpha = 0.88f),
+                                LuxuryBlack.copy(alpha = 0.96f)
                             )
                         )
                     )

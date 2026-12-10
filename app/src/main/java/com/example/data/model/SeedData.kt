@@ -194,7 +194,7 @@ object SeedData {
         ElevatorFloor(id = "floor_3", floorNumber = 3, title = "کلوب‌ها و باشگاه‌های موسیقی", sectionName = "کلوب‌ها", intro = "کلوب سنتی، پاپ، راک، کلاسیک، تلفیقی و محلی و باشگاه‌های تخصصی", services = "آشنایی با کلوب‌ها و باشگاه‌ها (گفتگوی کلوب مخصوص انجلسها)", audience = "اعضای کلوب‌ها و انجلسها", routeKey = "CLUBS", sortOrder = 3, active = true),
         ElevatorFloor(id = "floor_4", floorNumber = 4, title = "تشکل‌های جامعه موسیقی", sectionName = "تشکل‌ها", intro = "انجمن‌های دانش‌آموزی، دانشجویی، شهروندی، آموزشگاه‌ها و دانشگاه‌ها", services = "معرفی تشکل‌های مستقل و ثبت درخواست عضویت", audience = "اعضا و متقاضیان عضویت", routeKey = "COMMUNITY", sortOrder = 4, active = true),
         ElevatorFloor(id = "floor_5", floorNumber = 5, title = "۴ دسته‌بندی و پورتال‌های ویژه", sectionName = "دسته‌بندی‌ها", intro = "جامعه عمومی، جامعه اختصاصی، اطلس هنرمندان و انجلسها", services = "تعیین دسته‌بندی، پورتال سفیران، اطلس و Golden Angels", audience = "تمامی کاربران", routeKey = "POSITIONS", sortOrder = 5, active = true),
-        ElevatorFloor(id = "floor_6", floorNumber = 6, title = "برگ‌ریزان — اجراهای ما در پلتفرم MOK", sectionName = "برگ‌ریزان", intro = "آرشیو ویدئوهای منتخب برگ‌ریزان در پلتفرم MOK", services = "مشاهده ویدئوهای منتخب آرشیو برگ‌ریزان", audience = "عموم مخاطبان", routeKey = "BARG_RIZAN", sortOrder = 6, active = true),
+        ElevatorFloor(id = "floor_6", floorNumber = 6, title = "برگ‌ریزان — اجراهای برتر ماه", sectionName = "برگ‌ریزان", intro = "نمایش برگزیدگان ماهانه، آرشیو ماه‌های گذشته و واکنش‌های مخاطبان", services = "مشاهده آثار برگزیده ماهانه و شرکت در رقابت ماهانه", audience = "عموم مخاطبان", routeKey = "BARG_RIZAN", sortOrder = 6, active = true),
         ElevatorFloor(id = "floor_7", floorNumber = 7, title = "برنامه‌ها: رویدادها، کارگاه‌ها، طرح‌ها و پویش‌ها", sectionName = "برنامه‌ها", intro = "شب‌های موسیقی کرمانشاه، کارگاه‌های رایگان و غیررایگان، ارک موسیقی و پویش‌ها", services = "ثبت‌نام شرکت‌کنندگان، تماشاگران، کارگاه‌ها و طرح‌ها", audience = "شرکت‌کنندگان و تماشاگران", routeKey = "PROGRAMS", sortOrder = 7, active = true),
         ElevatorFloor(id = "floor_8", floorNumber = 8, title = "گروه‌نوازی و پویش اون با من", sectionName = "گروه‌نوازی", intro = "ساختار چهارلایه گروه‌نوازی (Water، Crust، Mantle، Core) و پویش محوری «اون با من»", services = "انتخاب مسیر گروه‌نوازی و مشارکت در پویش‌های موسیقی", audience = "تمامی علاقه‌مندان و نوازندگان", routeKey = "BAND", sortOrder = 8, active = true),
         ElevatorFloor(id = "floor_9", floorNumber = 9, title = "فروشگاه‌ها و خدمات ساز", sectionName = "فروشگاه‌ها", intro = "معرفی مراکز تأمین ساز، تعمیرات و خدمات موسیقی", services = "آدرس، معرفی محصولات و ارتباط با فروشگاه‌ها", audience = "هنرجویان و نوازندگان", routeKey = "STORES", sortOrder = 9, active = true),
@@ -462,8 +462,27 @@ object SeedData {
         )
     )
 
-    // Strictly empty until Admin adds real archive videos in Admin Panel -> برگ‌ریزان
-    val defaultMediaItems: List<MediaItem> = emptyList()
+    val defaultMediaItems: List<MediaItem> = listOf(
+        MediaItem(
+            id = "media_kermanshah_showcase_1",
+            title = "گزیده هم‌نوازی شب‌های موسیقی کرمانشاه",
+            description = "اجرای منتخب گروه‌های مشترک خانه‌های ساز و کلوب محلی.",
+            mediaType = "APARAT",
+            sourceUrl = "https://www.aparat.com",
+            embedUrl = "",
+            thumbnailUrl = "",
+            duration = "۰۴:۳۰",
+            categoryId = "menu_barg_rizan",
+            sourceSection = "رویدادها",
+            instrumentTag = "دف و تار",
+            genreTag = "موسیقی محلی",
+            viewCount = 148L,
+            approved = true,
+            featured = true,
+            active = true,
+            sortOrder = 1L
+        )
+    )
 
     // Strictly empty until Admin explicitly adds real platform links in Admin Panel
     val defaultSocialLinks: List<SocialLinkItem> = emptyList()
@@ -741,22 +760,11 @@ object SeedData {
             title = "فراخوان شب‌های موسیقی کرمانشاه",
             subtitle = "ثبت‌نام گروه‌های اجرایی (اعضای تخصصی/اطلس/انجلس) و تماشاگران عمومی هم‌اکنون فعال است.",
             ctaLabel = "مشاهده و ثبت‌نام",
-            placement = "ALL",
+            placement = "PROGRAMS",
             targetRouteKey = "PROGRAMS",
             accentColorHex = 0xFF8C1D24,
             active = true,
             sortOrder = 1L
-        ),
-        InternalBanner(
-            id = "banner_barg_rizan_month",
-            title = "برگ‌ریزان",
-            subtitle = "ویدئوهای منتخب اجراهای ما در پلتفرم MOK",
-            ctaLabel = "ورود به برگ‌ریزان",
-            placement = "HOME",
-            targetRouteKey = "BARG_RIZAN",
-            accentColorHex = 0xFF1F4E5F,
-            active = true,
-            sortOrder = 2L
         )
     )
 
@@ -766,10 +774,22 @@ object SeedData {
         "dey_1404" to "دی ۱۴۰۴"
     )
 
-    // Intentionally empty so no fake showcase groups appear until real videos are uploaded by admin
     val defaultBargRizanEntries: List<BargRizanMonthlyEntry> = emptyList()
 
     val defaultBargRizanComments: List<BargRizanComment> = emptyList()
+
+    val defaultBtmoShowcaseConfig = BtmoShowcaseConfig(
+        conceptText = "BTMO هسته مفهومی، هویتی و استانداردسازی آموزشی و اجرایی در پلتفرم MOK است که مسیر پیوند میان هنرجو، تشکل، کلوب، باشگاه و صحنه رسمی اجرا را با زبان مشترک و نظارت حرفه‌ای هموار می‌کند.",
+        goldenAngelsText = "Golden Angels جایگاه اعضای شاخص، پیشرو و تأییدشده BTMO است که علاوه بر بهره‌مندی از دسته‌بندی رنگی، مهارت‌آموزی و پروژه‌های کلان صحنه‌ای، نقش الگوسازی، راهبری گروه‌ها و پشتیبانی از استعدادهای نوظهور را بر عهده دارند.",
+        colorfulText = "بخش Colorful ساختار رنگ‌بندی تخصصی و پویش‌های موضوعی BTMO (طلایی، قرمز، آبی، سبز و تیره) است که برای ساماندهی شاخه‌های فعالیت، سطح‌دهی مشارکت، پویش‌های اجتماعی و هدایت هدفمند اعضا در پروژه‌ها طراحی شده است.",
+        goalsAndStructureText = "اهداف اصلی BTMO شامل کشف، شکوفایی، پرورش و ساخت استعداد، استانداردسازی مسیر اجرای صحنه‌ای، شفافیت ارزیابی مهارتی و ایجاد ارتباط پایدار میان تشکل‌های مستقل موسیقی کرمانشاه و مراکز همکار علمی و هنری است.",
+        introVideoTitle = "ویدئوی معرفی رسمی BTMO",
+        introVideoUrl = "",
+        introVideoCoverUrl = "",
+        updatedAtText = ""
+    )
+
+    val defaultBargRizanVideos: List<BargRizanArchiveVideo> = emptyList()
 
     val arcCoreSections: List<Triple<String, String, String>> = listOf(
         Triple("arc_learning", "Learning — BTMO و آموزش", "مسیر شکوفایی، پرورش و ساخت استعداد متصل به آموزش و منابع BTMO"),

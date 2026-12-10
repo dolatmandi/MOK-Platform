@@ -105,8 +105,8 @@ data class SupabaseCatalogSnapshot(
     val spaceMemberships: List<com.example.data.model.SpaceSubscriptionMember> = emptyList(),
     val clubExecutiveRequests: List<com.example.data.model.ClubExecutiveRequest> = emptyList(),
     val managedHallBanners: List<com.example.data.model.ManagedHallBanner> = emptyList(),
-    val spacePieceProposals: List<com.example.data.model.SpacePieceProposal> = emptyList(),
-    val spaceArchiveComments: List<com.example.data.model.SpaceArchiveComment> = emptyList()
+    val btmoShowcaseConfig: com.example.data.model.BtmoShowcaseConfig? = null,
+    val bargRizanArchiveVideos: List<com.example.data.model.BargRizanArchiveVideo> = emptyList()
 )
 
 object SupabaseRestClient {
@@ -399,7 +399,7 @@ object SupabaseRestClient {
             runCatching {
                 val configArr = fetchTable(
                     "btmo_system_state",
-                    "?select=key,value&key=in.(oun_ba_man_config,registration_form_config,mok_notable_members,mok_suggestions_public,mok_events_display_config,mok_event_categories,mok_club_public_programs,mok_clinic_problems,mok_house_subscriptions,mok_club_subscriptions,mok_space_memberships,mok_club_executive_requests,mok_managed_halls,mok_piece_proposals,mok_space_archive_comments)",
+                    "?select=key,value&key=in.(oun_ba_man_config,registration_form_config,mok_notable_members,mok_suggestions_public,mok_events_display_config,mok_event_categories,mok_club_public_programs,mok_clinic_problems,mok_house_subscriptions,mok_club_subscriptions,mok_space_memberships,mok_club_executive_requests,mok_managed_halls,mok_btmo_showcase,mok_barg_rizan_videos)",
                     jwt,
                     overrideBaseUrl,
                     overridePublishableKey
@@ -407,6 +407,7 @@ object SupabaseRestClient {
                 var ounCfg: OunBaManConfig? = null
                 var regCfg: RegistrationFormConfig? = null
                 var homeDisplayCfg: HomeEventsDisplayConfig? = null
+                var btmoShowcaseCfg: com.example.data.model.BtmoShowcaseConfig? = null
                 var configEventCategories: List<EventCategory> = emptyList()
                 var stateNotableMembers: List<NotableMember> = emptyList()
                 var statePublicSuggestions: List<SuggestionItem> = emptyList()
@@ -417,8 +418,7 @@ object SupabaseRestClient {
                 var stateSpaceMemberships: List<com.example.data.model.SpaceSubscriptionMember> = emptyList()
                 var stateClubExecutiveRequests: List<com.example.data.model.ClubExecutiveRequest> = emptyList()
                 var stateManagedHallBanners: List<com.example.data.model.ManagedHallBanner> = emptyList()
-                var stateSpacePieceProposals: List<com.example.data.model.SpacePieceProposal> = emptyList()
-                var stateSpaceArchiveComments: List<com.example.data.model.SpaceArchiveComment> = emptyList()
+                var stateBargRizanVideos: List<com.example.data.model.BargRizanArchiveVideo> = emptyList()
                 for (i in 0 until configArr.length()) {
                     val item = configArr.optJSONObject(i) ?: continue
                     val k = item.optString("key")
@@ -436,8 +436,8 @@ object SupabaseRestClient {
                     if (k == "mok_space_memberships") stateSpaceMemberships = SupabaseMappers.mapSpaceMemberships(v)
                     if (k == "mok_club_executive_requests") stateClubExecutiveRequests = SupabaseMappers.mapClubExecutiveRequests(v)
                     if (k == "mok_managed_halls") stateManagedHallBanners = SupabaseMappers.mapManagedHallBanners(v)
-                    if (k == "mok_piece_proposals") stateSpacePieceProposals = SupabaseMappers.mapSpacePieceProposals(v)
-                    if (k == "mok_space_archive_comments") stateSpaceArchiveComments = SupabaseMappers.mapSpaceArchiveComments(v)
+                    if (k == "mok_btmo_showcase") btmoShowcaseCfg = SupabaseMappers.mapBtmoShowcaseConfig(v)
+                    if (k == "mok_barg_rizan_videos") stateBargRizanVideos = SupabaseMappers.mapBargRizanArchiveVideos(v)
                 }
 
                 val tableNotableMembers = SupabaseMappers.mapNotableMembersTable(
@@ -545,8 +545,8 @@ object SupabaseRestClient {
                     spaceMemberships = stateSpaceMemberships,
                     clubExecutiveRequests = stateClubExecutiveRequests,
                     managedHallBanners = stateManagedHallBanners,
-                    spacePieceProposals = stateSpacePieceProposals,
-                    spaceArchiveComments = stateSpaceArchiveComments
+                    btmoShowcaseConfig = btmoShowcaseCfg,
+                    bargRizanArchiveVideos = stateBargRizanVideos
                 )
             }
         }
@@ -771,6 +771,73 @@ object SupabaseRestClient {
                 setRequestProperty("apikey", apiKey)
                 setRequestProperty("Authorization", "Bearer ${jwt.trim()}")
                 setRequestProperty("Content-Type", mimeType)
+                setRequestProperty("x-upsert", "true")
+            }
+            connection.outputStream.use { os ->
+                os.write(bytes)
+                os.flush()
+            }
+            val code = connection.responseCode
+            if (code in 200..299) {
+                Result.success("$baseUrl/storage/v1/object/public/btmo-media/$cleanPath")
+            } else {
+                val err = connection.errorStream?.let {
+                    BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { br -> br.readText() }
+                }.orEmpty()
+                Result.failure(IllegalStateException("خطا در بارگذاری فایل (کد $code): ${err.take(180)}"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    /**
+     * Admin media uploader supporting both images (<= 10MB) and videos (<= 50MB)
+     * for BTMO showcase and Barg-Rizan archive video CMS.
+     */
+    suspend fun uploadAdminMediaFile(
+        objectPath: String,
+        bytes: ByteArray,
+        mimeType: String,
+        jwt: String,
+        overrideBaseUrl: String? = null,
+        overridePublishableKey: String? = null
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val cleanMime = mimeType.trim().lowercase()
+        val isVideo = cleanMime.startsWith("video/")
+        val isImage = cleanMime.startsWith("image/")
+        if (!isVideo && !isImage) {
+            return@withContext Result.failure(IllegalArgumentException("فقط فایل تصویری یا ویدئویی پشتیبانی می‌شود."))
+        }
+        val maxBytes = if (isVideo) 52_428_800L else 10_485_760L
+        if (bytes.isEmpty() || bytes.size.toLong() > maxBytes) {
+            return@withContext Result.failure(
+                IllegalArgumentException(if (isVideo) "حجم ویدئو نباید بیش از ۵۰ مگابایت باشد." else "حجم تصویر نباید بیش از ۱۰ مگابایت باشد.")
+            )
+        }
+        val baseUrl = SupabaseConfig.baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی Supabase تنظیم نشده است."))
+        val apiKey = SupabaseConfig.publishableKeyOrNull(overridePublishableKey)
+            ?: return@withContext Result.failure(IllegalStateException("کلید عمومی Supabase تنظیم نشده است."))
+        if (!SupabaseConfig.isValidJwt(jwt)) {
+            return@withContext Result.failure(IllegalStateException("برای بارگذاری مستقیم فایل در فضای ابری، نشست Supabase لازم است؛ می‌توانید نشانی مستقیم (URL) را نیز ثبت کنید."))
+        }
+
+        val cleanPath = objectPath.trim().trimStart('/').replace("..", "")
+        val endpoint = "$baseUrl/storage/v1/object/btmo-media/$cleanPath"
+        var connection: HttpURLConnection? = null
+        try {
+            connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                connectTimeout = 20_000
+                readTimeout = 45_000
+                setFixedLengthStreamingMode(bytes.size)
+                setRequestProperty("apikey", apiKey)
+                setRequestProperty("Authorization", "Bearer ${jwt.trim()}")
+                setRequestProperty("Content-Type", mimeType.ifBlank { "application/octet-stream" })
                 setRequestProperty("x-upsert", "true")
             }
             connection.outputStream.use { os ->

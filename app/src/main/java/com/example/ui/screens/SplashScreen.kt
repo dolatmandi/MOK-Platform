@@ -97,16 +97,8 @@ private data class SplashQuickTileSpec(
     val label: String,
     val icon: ImageVector,
     val badgeColor: Color,
-    val iconTint: Color = WarmWhite
-)
-
-private data class SplashMainEntrySpec(
-    val routeKey: String,
-    val testTagKey: String,
-    val title: String,
-    val subtitle: String,
-    val icon: ImageVector,
-    val badgeColor: Color
+    val iconTint: Color = WarmWhite,
+    val subtitle: String = ""
 )
 
 @Composable
@@ -145,15 +137,15 @@ fun SplashScreen(
             SplashQuickTileSpec("PROGRAMS", "برنامه‌ها", Icons.Default.Event, FestivalAmber, WarmWhite),
             SplashQuickTileSpec("CLINIC_MUSIC", "CLINIC MUSIC", Icons.Default.Healing, ContemporaryTeal, WarmWhite),
             SplashQuickTileSpec("ARC_MUSIC", "ARC MUSIC", Icons.Default.GraphicEq, GoldAccent, MokMidnight),
-            SplashQuickTileSpec("FEEDBACK_SUPPORT", "انتقادات، پیشنهادات و پشتیبانی", Icons.Default.SupportAgent, ClassicalNavy, GoldLight)
+            SplashQuickTileSpec("SUGGESTIONS", "انتقادات، پیشنهادات و پشتیبانی", Icons.Default.SupportAgent, ClassicalNavy, GoldLight)
         )
     }
-    val featuredEntries = remember {
+    val extraPerformanceTiles = remember {
         listOf(
-            SplashMainEntrySpec("ABOUT_BTMO", "btmo", "BTMO", "آشنایی با بتمو", Icons.Default.Hub, ClassicalNavy),
-            SplashMainEntrySpec("PERFORMANCES_CLUBS", "club", "کلوب", "ارتباط هنرمندان", Icons.Default.Groups, ContemporaryTeal),
-            SplashMainEntrySpec("PERFORMANCES_HOUSES", "saraye", "سرای نوازنده‌ها", "خانه‌های تخصصی سازها", Icons.Default.MusicNote, TraditionalJade),
-            SplashMainEntrySpec("PERFORMANCES_HALLS", "hall", "تالار", "مکان‌های اجرای موسیقی", Icons.Default.Stadium, StageBurgundy)
+            SplashQuickTileSpec("ABOUT_BTMO", "BTMO", Icons.Default.Hub, MokNavySlate, GoldLight, "آشنایی با بتمو"),
+            SplashQuickTileSpec("PERFORMANCES_CLUB", "کلوب", Icons.Default.Groups, ClassicalNavy, GoldLight, "ارتباط هنرمندان"),
+            SplashQuickTileSpec("PERFORMANCES_HOUSE", "سرای نوازنده‌ها", Icons.Default.MusicNote, TraditionalJade, WarmWhite, "خانه‌های تخصصی سازها"),
+            SplashQuickTileSpec("PERFORMANCES_HALL", "تالار", Icons.Default.Stadium, DeepGold, WarmWhite, "مکان‌های اجرای موسیقی")
         )
     }
 
@@ -354,6 +346,13 @@ fun SplashScreen(
                         ) {
                             SplashQuickRow(tiles = quickRow1, onTileClick = onNavigateQuickTarget)
                             SplashQuickRow(tiles = quickRow2, onTileClick = onNavigateQuickTarget)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("splash_extra_tiles_grid")
+                            ) {
+                                SplashQuickRow(tiles = extraPerformanceTiles, onTileClick = onNavigateQuickTarget)
+                            }
                         }
                     }
 
@@ -366,28 +365,6 @@ fun SplashScreen(
                             .widthIn(max = 540.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("splash_featured_entries_grid"),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            featuredEntries.chunked(2).forEach { pair ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    pair.forEach { entry ->
-                                        SplashMainEntryCard(
-                                            entry = entry,
-                                            onClick = { onNavigateQuickTarget(entry.routeKey) },
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
                         OutlinedButton(
                             onClick = onGuestEnterClick,
                             border = BorderStroke(1.5.dp, GoldLight),
@@ -463,7 +440,11 @@ private fun SplashQuickRow(
                     ) {
                         Icon(
                             imageVector = tile.icon,
-                            contentDescription = tile.label,
+                            contentDescription = if (tile.subtitle.isNotBlank()) {
+                                "${tile.label} - ${tile.subtitle}"
+                            } else {
+                                tile.label
+                            },
                             tint = tile.iconTint,
                             modifier = Modifier.size(20.dp)
                         )
@@ -471,7 +452,7 @@ private fun SplashQuickRow(
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = tile.label,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 13.sp),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                         color = WarmWhite,
                         fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center,
@@ -479,67 +460,6 @@ private fun SplashQuickRow(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SplashMainEntryCard(
-    entry: SplashMainEntrySpec,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = MokDeepNavy.copy(alpha = 0.92f),
-        border = BorderStroke(1.2.dp, MetallicGoldBrush),
-        shadowElevation = 5.dp,
-        modifier = modifier
-            .heightIn(min = 68.dp)
-            .testTag("splash_entry_${entry.testTagKey}")
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(entry.badgeColor),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = entry.icon,
-                    contentDescription = entry.title,
-                    tint = GoldLight,
-                    modifier = Modifier.size(19.dp)
-                )
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = entry.title,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = GoldLight,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = entry.subtitle,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    color = WarmWhite.copy(alpha = 0.88f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
         }
     }

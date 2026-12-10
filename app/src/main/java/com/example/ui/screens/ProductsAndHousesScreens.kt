@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -45,42 +47,32 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
-import com.example.data.model.Artist
-import com.example.data.model.ChatMessage
-import com.example.data.model.ClubExecutiveRequest
 import com.example.data.model.ContactSettings
 import com.example.data.model.GenreClub
 import com.example.data.model.HouseSubscriptionConfig
 import com.example.data.model.InstrumentHouse
-import com.example.data.model.MediaItem
-import com.example.data.model.MokSpaceMappings
 import com.example.data.model.MusicEvent
 import com.example.data.model.OrganizationItem
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.ProductItem
-import com.example.data.model.SpacePieceProposal
 import com.example.data.model.SpaceSubscriptionMember
 import com.example.data.model.Store
 import com.example.data.model.Venue
-import com.example.ui.components.ArtistDirectoryAndProfileSection
 import com.example.ui.components.BetmoAccentBadge
 import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoSectionHeroCard
-import com.example.ui.components.ClubNineStageRequestCard
 import com.example.ui.components.LuxuryGoldButton
-import com.example.ui.components.SpaceDiscussionPreviewCard
-import com.example.ui.components.SpacePieceProposalsSection
-import com.example.ui.components.SubmitPieceProposalDialog
-import com.example.ui.components.buildUnifiedSpaceProfiles
 import com.example.ui.components.instrumentDrawableForKey
 import com.example.ui.theme.CreamBg
 import com.example.ui.theme.DarkBrown
@@ -89,7 +81,7 @@ import com.example.ui.theme.FestivalAmber
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.LuxuryBlack
-import com.example.ui.theme.ParchmentCream
+import com.example.ui.theme.MokMidnight
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
 import com.example.util.JalaliCalendar
@@ -124,18 +116,40 @@ fun ProductPreviewCard(
                 )
             } else {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = GoldLight.copy(alpha = 0.25f),
-                    modifier = Modifier
-                        .height(64.dp)
-                        .width(64.dp)
+                    shape = RoundedCornerShape(14.dp),
+                    color = MokMidnight,
+                    border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.6f)),
+                    modifier = Modifier.size(68.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.ShoppingBag,
-                        contentDescription = null,
-                        tint = DeepGold,
-                        modifier = Modifier.padding(16.dp)
-                    )
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Image(
+                            painter = painterResource(
+                                id = instrumentDrawableForKey("${product.title} ${product.description}")
+                                    .let { if (it == R.drawable.img_hero_music_world) R.drawable.img_workshop_studio_1796895864516 else it }
+                            ),
+                            contentDescription = product.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(Color.Transparent, MokMidnight.copy(alpha = 0.65f))
+                                    )
+                                )
+                        )
+                        Icon(
+                            imageVector = Icons.Default.ShoppingBag,
+                            contentDescription = null,
+                            tint = GoldLight,
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(5.dp)
+                                .size(15.dp)
+                        )
+                    }
                 }
             }
             Column(
@@ -399,32 +413,7 @@ fun HouseDetailScreen(
     onRequireAuth: () -> Unit = {},
     onSubmitSubscriptionRequest: (paymentReference: String, notes: String) -> Unit = { _, _ -> },
     onOpenInternalChat: (InstrumentHouse) -> Unit = {},
-    onOpenContact: () -> Unit = {},
-    artists: List<Artist> = emptyList(),
-    houses: List<InstrumentHouse> = emptyList(),
-    clubs: List<GenreClub> = emptyList(),
-    activeMembers: List<SpaceSubscriptionMember> = emptyList(),
-    chatMessages: List<ChatMessage> = emptyList(),
-    pieceProposals: List<SpacePieceProposal> = emptyList(),
-    houseRequests: List<ClubExecutiveRequest> = emptyList(),
-    mediaItems: List<MediaItem> = emptyList(),
-    onSubmitPieceProposal: (title: String, style: String, needed: List<String>, sheetUrl: String, desc: String) -> Unit = { _, _, _, _, _ -> },
-    onToggleProposalInterest: (String) -> Unit = {},
-    onFormProposalGroup: (SpacePieceProposal) -> Unit = {},
-    onSubmitHousePerformanceRequest: (
-        title: String,
-        ensembleName: String,
-        groupMembers: String,
-        neededInstruments: String,
-        equipmentNeeds: String,
-        description: String,
-        linkedProposalId: String
-    ) -> Unit = { _, _, _, _, _, _, _ -> },
-    onOpenArtistPage: (String) -> Unit = {},
-    onOpenClubSpace: (String) -> Unit = {},
-    onOpenOtherHouse: (String) -> Unit = {},
-    onOpenVideo: (String) -> Unit = {},
-    onOpenInAppUrl: (String, String) -> Unit = { _, _ -> }
+    onOpenContact: () -> Unit = {}
 ) {
     if (house == null) {
         Column(
@@ -441,9 +430,6 @@ fun HouseDetailScreen(
     }
 
     var showPaymentDialog by remember { mutableStateOf(false) }
-    var showProposalDialog by remember { mutableStateOf(false) }
-    var showHousePerfDialog by remember { mutableStateOf(false) }
-    var prefillProposal by remember { mutableStateOf<SpacePieceProposal?>(null) }
 
     val effectiveStatus = currentMembership?.effectiveStatus() ?: "NONE"
     val isActiveMember = currentMembership?.isSubscriptionActive() == true
@@ -452,44 +438,21 @@ fun HouseDetailScreen(
     val canAccessChat = isActiveMember || portalSession.isAdminSession
 
     val instrumentLabel = house.instrumentName.ifBlank { house.name }
-    val heroDrawableRes = instrumentDrawableForKey(house.id.ifBlank { instrumentLabel })
-    val feeDisplay = subscriptionConfig?.monthlyFeeText?.trim()?.ifBlank { "در انتظار اعلام توسط مدیریت MOK" }
-        ?: "در انتظار اعلام توسط مدیریت MOK"
-    val cardDisplay = subscriptionConfig?.cardNumber?.trim()?.ifBlank { "شماره کارت توسط مدیریت MOK تعیین می‌شود." }
-        ?: "شماره کارت توسط مدیریت MOK تعیین می‌شود."
+    val artworkRes = instrumentDrawableForKey(house.id.removePrefix("house_"))
+    val feeDisplay = subscriptionConfig?.monthlyFeeText?.trim()?.ifBlank { "…… تومان" }
+        ?: "…… تومان"
+    val cardDisplay = subscriptionConfig?.cardNumber?.trim()?.ifBlank { "شماره کارت توسط مدیریت تنظیم می‌شود" }
+        ?: "شماره کارت توسط مدیریت تنظیم می‌شود"
+    val accountHolderDisplay = subscriptionConfig?.accountHolderName?.trim().orEmpty()
+    val contactMethodDisplay = subscriptionConfig?.contactMethod?.trim().orEmpty()
     val durationDays = (subscriptionConfig?.durationDays ?: 30).coerceIn(1, 365)
 
     val houseBullets = listOf(
-        "فضای گفت‌وگوی تخصصی نوازندگان $instrumentLabel",
+        "فضای گفت‌وگوی تخصصی نوازندگان ${house.instrumentName.ifBlank { "این ساز" }}",
         "ارتباط با هنرمندان و متخصصان این رشته",
-        "تبادل تجربه، دانش، نت‌ها و فایل‌های تمرین",
-        "ثبت فراخوان هم‌نوازی و ارسال درخواست اجرای گروهی به MOK"
+        "تبادل تجربه، دانش و دیدگاه‌های موسیقایی",
+        "فضای چت و تعامل اعضای خانه"
     )
-
-    val houseProfiles = buildUnifiedSpaceProfiles(
-        artists = artists,
-        activeMembers = activeMembers,
-        houses = houses.ifEmpty { listOf(house) },
-        clubs = clubs,
-        mediaItems = mediaItems,
-        filterHouseId = house.id
-    )
-
-    val houseProposals = pieceProposals.filter {
-        it.spaceType.equals("HOUSE", true) && MokSpaceMappings.matchesSameHouse(it.spaceId, house.id)
-    }
-
-    val housePerfRequests = houseRequests.filter {
-        MokSpaceMappings.matchesSameHouse(it.clubId, house.id)
-    }
-
-    val houseMedia = mediaItems.filter { m ->
-        m.approved && m.active && (
-            MokSpaceMappings.matchesSameHouse(m.categoryId, house.id) ||
-                m.instrumentTag.contains(instrumentLabel, ignoreCase = true) ||
-                m.description.contains(instrumentLabel, ignoreCase = true)
-            )
-    }
 
     LazyColumn(
         modifier = Modifier
@@ -504,7 +467,7 @@ fun HouseDetailScreen(
             BetmoSectionHeroCard(
                 modifier = Modifier.widthIn(max = 760.dp),
                 accentColor = DeepGold,
-                backgroundImageRes = heroDrawableRes
+                backgroundImageRes = artworkRes
             ) {
                 if (house.imageUrl.isNotBlank()) {
                     AsyncImage(
@@ -516,19 +479,8 @@ fun HouseDetailScreen(
                             .height(140.dp)
                             .clip(RoundedCornerShape(14.dp))
                     )
-                    Spacer(Modifier.height(6.dp))
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    BetmoAccentBadge(text = "خانه تخصصی ساز", accentColor = DeepGold)
-                    BetmoAccentBadge(
-                        text = JalaliCalendar.toPersianDigits("${houseProfiles.size} هنرمند و عضو"),
-                        accentColor = TraditionalJade
-                    )
-                }
+                BetmoAccentBadge(text = "خانه تخصصی ساز", accentColor = DeepGold)
                 Text(
                     text = house.name,
                     style = MaterialTheme.typography.headlineSmall,
@@ -536,9 +488,7 @@ fun HouseDetailScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = house.description.ifBlank {
-                        "فضای تخصصی ارتباط و تعامل نوازندگان و علاقه‌مندان $instrumentLabel"
-                    },
+                    text = "فضای تخصصی ارتباط و تعامل نوازندگان و علاقه‌مندان $instrumentLabel",
                     style = MaterialTheme.typography.bodyMedium,
                     color = GoldLight
                 )
@@ -613,13 +563,25 @@ fun HouseDetailScreen(
                     HorizontalDivider(color = DeepGold.copy(alpha = 0.25f))
 
                     SubscriptionInfoRow(
-                        label = "مبلغ اشتراک ماهانه ($durationDays روز):",
+                        label = "هزینه اشتراک ماهانه ($durationDays روز):",
                         value = feeDisplay
                     )
                     SubscriptionInfoRow(
-                        label = "شماره کارت جهت واریز:",
+                        label = "شماره کارت جهت پرداخت:",
                         value = cardDisplay
                     )
+                    if (accountHolderDisplay.isNotBlank()) {
+                        SubscriptionInfoRow(
+                            label = "نام صاحب حساب:",
+                            value = accountHolderDisplay
+                        )
+                    }
+                    if (contactMethodDisplay.isNotBlank()) {
+                        SubscriptionInfoRow(
+                            label = "راه ارتباطی / پیگیری:",
+                            value = contactMethodDisplay
+                        )
+                    }
 
                     if (isActiveMember && currentMembership != null) {
                         val expiryText = if (currentMembership.expiresAtEpochMs > 0L) {
@@ -685,7 +647,7 @@ fun HouseDetailScreen(
                         }
                     } else {
                         Text(
-                            text = "برای ورود به فضای گفت‌وگوی تخصصی، اشتراک‌گذاری نت و هماهنگی همنوازی، پس از واریز حق اشتراک ماهانه و ثبت شماره پیگیری، عضویت شما توسط مدیریت فعال می‌شود.",
+                            text = "پس از پرداخت و تأیید عضویت، امکان ورود به فضای گفت‌وگوی تخصصی خانه فراهم می‌شود.",
                             style = MaterialTheme.typography.bodySmall,
                             color = DarkBrown.copy(alpha = 0.85f)
                         )
@@ -743,152 +705,6 @@ fun HouseDetailScreen(
         }
 
         item {
-            Box(modifier = Modifier.widthIn(max = 760.dp)) {
-                ArtistDirectoryAndProfileSection(
-                    title = "اعضای فعال و هنرمندان ${house.name}",
-                    profiles = houseProfiles,
-                    emptyMessage = "هنوز هنرمند یا عضو تأییدشده‌ای برای ${house.name} ثبت نشده است.",
-                    accentColor = DeepGold,
-                    testTagPrefix = "house_${house.id}",
-                    onOpenFullArtistPage = onOpenArtistPage,
-                    onOpenLinkedHouse = { hid -> if (hid != house.id) onOpenOtherHouse(hid) },
-                    onOpenLinkedClub = onOpenClubSpace
-                )
-            }
-        }
-
-        item {
-            Box(modifier = Modifier.widthIn(max = 760.dp)) {
-                SpaceDiscussionPreviewCard(
-                    title = "فضای گفت‌وگو و تبادل نت ${house.name}",
-                    subtitle = "ارسال پیام، پاسخ به اعضا و اشتراک فایل‌ها و نت‌های تمرین در اتاق تخصصی این ساز.",
-                    recentMessages = chatMessages,
-                    canEnterChat = canAccessChat,
-                    lockedReason = "گفتگوی اختصاصی خانه پس از تأیید اشتراک ماهانه شما فعال می‌شود.",
-                    buttonLabel = "ورود به فضای گفتگو و اشتراک فایل/نت",
-                    accentColor = DeepGold,
-                    testTagPrefix = "house_${house.id}",
-                    onOpenChat = { onOpenInternalChat(house) }
-                )
-            }
-        }
-
-        item {
-            Box(modifier = Modifier.widthIn(max = 760.dp)) {
-                SpacePieceProposalsSection(
-                    sectionTitle = "پیشنهاد قطعات و نیاز به هم‌نواز",
-                    sectionSubtitle = "اعضای ${house.name} می‌توانند قطعه پیشنهاد دهند، سازهای هم‌نواز موردنیاز را مشخص کنند و گروه تشکیل دهند.",
-                    proposals = houseProposals,
-                    currentUserId = portalSession.userId,
-                    canInteract = canAccessChat,
-                    accentColor = DeepGold,
-                    testTagPrefix = "house_${house.id}",
-                    onOpenProposalDialog = {
-                        if (!portalSession.authenticated) onRequireAuth() else showProposalDialog = true
-                    },
-                    onToggleInterest = { propId ->
-                        if (!portalSession.authenticated) onRequireAuth() else onToggleProposalInterest(propId)
-                    },
-                    onFormGroup = { prop ->
-                        if (!portalSession.authenticated) onRequireAuth() else onFormProposalGroup(prop)
-                    },
-                    onSubmitGroupPerformance = { prop ->
-                        if (!portalSession.authenticated) onRequireAuth()
-                        else {
-                            prefillProposal = prop
-                            showHousePerfDialog = true
-                        }
-                    },
-                    onOpenSheetUrl = onOpenInAppUrl
-                )
-            }
-        }
-
-        item {
-            BetmoLuxuryGlassCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 760.dp)
-                    .testTag("house_performance_requests_card"),
-                borderStroke = BorderStroke(1.dp, TraditionalJade.copy(alpha = 0.35f))
-            ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "درخواست اجرای گروهی به MOK",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "پس از هماهنگی با سایر نوازندگان یا ثبت فراخوان هم‌نوازی، می‌توانید درخواست اجرای رسمی خود را به پنل مدیریت MOK ارسال کنید.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = DarkBrown.copy(alpha = 0.85f)
-                    )
-                    Button(
-                        onClick = {
-                            if (!portalSession.authenticated) onRequireAuth()
-                            else {
-                                prefillProposal = null
-                                showHousePerfDialog = true
-                            }
-                        },
-                        enabled = canAccessChat,
-                        colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade, contentColor = WarmWhite),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag("house_submit_perf_btn")
-                    ) {
-                        Text("ثبت درخواست اجرای گروهی به MOK", fontWeight = FontWeight.Bold)
-                    }
-                    if (!canAccessChat) {
-                        Text(
-                            text = "ثبت درخواست اجرای رسمی ویژه اعضای دارای اشتراک فعال خانه است.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = FestivalAmber
-                        )
-                    }
-                    housePerfRequests.forEach { req ->
-                        ClubNineStageRequestCard(
-                            request = req,
-                            accentColor = TraditionalJade,
-                            onOpenPublishedVideo = onOpenVideo
-                        )
-                    }
-                }
-            }
-        }
-
-        if (houseMedia.isNotEmpty()) {
-            item {
-                BetmoLuxuryGlassCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 760.dp)
-                        .testTag("house_archive_media_card"),
-                    borderStroke = BorderStroke(1.dp, DeepGold.copy(alpha = 0.3f))
-                ) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = "اجراهای مرتبط با ${house.name}",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Bold
-                        )
-                        houseMedia.take(5).forEach { m ->
-                            OutlinedButton(
-                                onClick = { onOpenVideo(m.id) },
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp)
-                            ) {
-                                Text(m.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
             BetmoContactFooter(
                 contactSettings = contactSettings,
                 onOpenContactPage = onOpenContact,
@@ -913,133 +729,6 @@ fun HouseDetailScreen(
             }
         )
     }
-
-    if (showProposalDialog) {
-        SubmitPieceProposalDialog(
-            spaceTitle = house.name,
-            isHouseMode = true,
-            onDismiss = { showProposalDialog = false },
-            onSubmit = { pieceTitle, style, needed, sheetUrl, desc ->
-                onSubmitPieceProposal(pieceTitle, style, needed, sheetUrl, desc)
-                showProposalDialog = false
-            }
-        )
-    }
-
-    if (showHousePerfDialog) {
-        HousePerformanceRequestDialog(
-            houseTitle = house.name,
-            prefill = prefillProposal,
-            onDismiss = {
-                showHousePerfDialog = false
-                prefillProposal = null
-            },
-            onSubmit = { title, ensemble, members, needed, equip, desc ->
-                onSubmitHousePerformanceRequest(
-                    title,
-                    ensemble,
-                    members,
-                    needed,
-                    equip,
-                    desc,
-                    prefillProposal?.id.orEmpty()
-                )
-                showHousePerfDialog = false
-                prefillProposal = null
-            }
-        )
-    }
-}
-
-@Composable
-private fun HousePerformanceRequestDialog(
-    houseTitle: String,
-    prefill: SpacePieceProposal?,
-    onDismiss: () -> Unit,
-    onSubmit: (
-        title: String,
-        ensembleName: String,
-        groupMembers: String,
-        neededInstruments: String,
-        equipmentNeeds: String,
-        description: String
-    ) -> Unit
-) {
-    var title by remember(prefill) { mutableStateOf(prefill?.pieceTitle.orEmpty()) }
-    var ensembleName by remember(prefill) { mutableStateOf(prefill?.composerOrStyle.orEmpty()) }
-    var groupMembers by remember(prefill) {
-        mutableStateOf(prefill?.interestedMembersSummary?.joinToString("، ").orEmpty())
-    }
-    var neededInstruments by remember(prefill) {
-        mutableStateOf(prefill?.neededInstruments?.joinToString("، ").orEmpty())
-    }
-    var equipmentNeeds by remember { mutableStateOf("") }
-    var description by remember(prefill) { mutableStateOf(prefill?.description.orEmpty()) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = CreamBg,
-        title = { Text("درخواست اجرای گروهی ($houseTitle)", fontWeight = FontWeight.Bold, color = DarkBrown) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text("عنوان قطعه / برنامه اجرا *") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = ensembleName,
-                    onValueChange = { ensembleName = it },
-                    label = { Text("نام گروه یا آنسامبل (اختیاری)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = groupMembers,
-                    onValueChange = { groupMembers = it },
-                    label = { Text("اعضای گروه و سازها") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = neededInstruments,
-                    onValueChange = { neededInstruments = it },
-                    label = { Text("سازهای مکمل موردنیاز (در صورت نیاز)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = equipmentNeeds,
-                    onValueChange = { equipmentNeeds = it },
-                    label = { Text("تجهیزات / میکروفون و پلاتو موردنیاز") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = description,
-                    onValueChange = { description = it },
-                    label = { Text("توضیحات اجرا و آمادگی تمرین *") },
-                    minLines = 2,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    onSubmit(title, ensembleName, groupMembers, neededInstruments, equipmentNeeds, description)
-                },
-                enabled = title.trim().length >= 3 && description.trim().length >= 5
-            ) {
-                Text("ارسال به تیم MOK")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("انصراف") }
-        }
-    )
 }
 
 @Composable

@@ -46,7 +46,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stadium
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.SupportAgent
-import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Button
@@ -57,12 +56,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -90,13 +86,10 @@ import com.example.data.model.CountdownScope
 import com.example.data.model.EventCountdownTimer
 import com.example.data.model.ExternalLink
 import com.example.data.model.HomeEventsDisplayConfig
-import com.example.data.model.InstrumentHouse
 import com.example.data.model.InternalBanner
 import com.example.data.model.MediaItem
-import com.example.data.model.MokSpaceMappings
 import com.example.data.model.MusicEvent
 import com.example.data.model.SeedData
-import com.example.data.model.SpaceSubscriptionMember
 import com.example.ui.components.AcousticWaveBannerOverlay
 import com.example.ui.components.BetmoAccentBadge
 import com.example.ui.components.BetmoBottomAuthCard
@@ -105,8 +98,7 @@ import com.example.ui.components.BetmoEmptyStateCard
 import com.example.ui.components.BetmoLinkActionCard
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoSectionHeroCard
-import com.example.ui.components.EventCountdownBanner
-import com.example.ui.components.resolveVisibleCountdownTimers
+import com.example.ui.components.SlimEventCountdownBar
 import com.example.ui.components.FloatingMusicalAtmosphere
 import com.example.ui.components.InternalBannerStrip
 import com.example.ui.components.LuxuryGoldButton
@@ -129,13 +121,11 @@ import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.MokDeepNavy
 import com.example.ui.theme.MokMidnight
 import com.example.ui.theme.StageBurgundy
-import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
 import com.example.util.JalaliCalendar
 import com.example.util.ServerClock
 import com.example.util.UrlUtils
-import kotlinx.coroutines.delay
 
 @Composable
 fun HomeScreen(
@@ -182,48 +172,10 @@ fun HomeScreen(
     onOpenInAppUrl: (String, String) -> Unit = { _, _ -> },
     events: List<MusicEvent> = emptyList(),
     homeEventsDisplayConfig: HomeEventsDisplayConfig? = null,
-    onOpenEventDetail: (String) -> Unit = {},
-    houses: List<InstrumentHouse> = emptyList(),
-    activeSpaceMembers: List<SpaceSubscriptionMember> = emptyList()
+    onOpenEventDetail: (String) -> Unit = {}
 ) {
-    val instrumentCats = remember(categories, houses, isEditor) {
-        val baseCats = categories.filter { it.sectionType == "HOME_INSTRUMENT" && it.active }
-            .ifEmpty { SeedData.homeInstrumentCategories }
-        if (houses.isEmpty()) {
-            baseCats
-        } else {
-            val houseById = houses.associateBy { it.id }
-            val mappedBase = baseCats.mapNotNull { cat ->
-                val resolvedHouseId = MokSpaceMappings.resolveHouseId(cat.id)
-                val matchingHouse = houseById[resolvedHouseId]
-                when {
-                    matchingHouse == null -> cat
-                    !matchingHouse.active && !isEditor -> null
-                    else -> cat.copy(
-                        title = cat.title.ifBlank { matchingHouse.name },
-                        description = matchingHouse.description.ifBlank { cat.description },
-                        imageUrl = matchingHouse.imageUrl.ifBlank { cat.imageUrl }
-                    )
-                }
-            }
-            val coveredHouseIds = mappedBase.map { MokSpaceMappings.resolveHouseId(it.id) }.toSet()
-            val extraHouses = houses.filter { (isEditor || it.active) && it.id !in coveredHouseIds }
-                .mapIndexed { idx, h ->
-                    CategoryNode(
-                        id = h.id,
-                        parentId = "menu_home",
-                        sectionType = "HOME_INSTRUMENT",
-                        title = h.name,
-                        slug = h.id,
-                        description = h.description,
-                        imageUrl = h.imageUrl,
-                        sortOrder = 100L + idx,
-                        active = h.active
-                    )
-                }
-            mappedBase + extraHouses
-        }
-    }
+    val instrumentCats = categories.filter { it.sectionType == "HOME_INSTRUMENT" && it.active }
+        .ifEmpty { SeedData.homeInstrumentCategories }
 
     val reduceMotion = LocalReduceMotion.current
     val listState = rememberLazyListState()
@@ -233,6 +185,15 @@ fun HomeScreen(
             else if (listState.firstVisibleItemIndex == 0) {
                 listState.firstVisibleItemScrollOffset * 0.25f
             } else 120f
+        }
+    }
+
+    val filteredHomeBanners = remember(internalBanners) {
+        internalBanners.filterNot { banner ->
+            banner.id == "banner_kermanshah_nights" ||
+                banner.id == "banner_barg_rizan_month" ||
+                banner.title.contains("فراخوان شب‌های موسیقی") ||
+                banner.title.contains("برگزیدگان")
         }
     }
 
@@ -251,33 +212,58 @@ fun HomeScreen(
                 .fillMaxSize()
                 .testTag("home_list"),
             contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            // Compact Welcome Banner (~1/3 size of previous hero banner)
+            // Compact Concert Hall + Piano Welcome Banner
             item {
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 860.dp)
+                        .heightIn(min = 96.dp)
                         .testTag("home_hero_banner"),
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(20.dp),
                     color = MokMidnight,
-                    border = BorderStroke(1.3.dp, MetallicGoldBrush),
-                    shadowElevation = 5.dp
+                    border = BorderStroke(1.5.dp, MetallicGoldBrush),
+                    shadowElevation = 6.dp
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(MokMidnight, MokDeepNavy, MokMidnight)
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Image(
+                            painter = painterResource(id = R.drawable.img_hero_music_world),
+                            contentDescription = "سالن کنسرت و پیانو تشکل‌های موسیقی کرمانشاه",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .matchParentSize()
+                                .graphicsLayer { translationY = -parallaxOffset * 0.25f }
+                                .alpha(0.45f)
+                        )
+
+                        StageSpotlightBackdrop(
+                            modifier = Modifier.matchParentSize(),
+                            primarySpotlight = GoldLight,
+                            secondarySpotlight = StageBurgundy
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            MokMidnight.copy(alpha = 0.42f),
+                                            MokDeepNavy.copy(alpha = 0.68f),
+                                            MokMidnight.copy(alpha = 0.92f)
+                                        )
+                                    )
                                 )
-                            )
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
-                    ) {
+                        )
+
                         Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -285,143 +271,90 @@ fun HomeScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = GoldAccent
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = GoldAccent,
+                                    shadowElevation = 2.dp
                                 ) {
                                     Text(
                                         text = "موسیقی کرمانشاه",
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.labelMedium,
                                         color = MokMidnight,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
                                     )
                                 }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MokDeepNavy.copy(alpha = 0.94f),
+                                    border = BorderStroke(1.dp, MetallicGoldBrush)
                                 ) {
-                                    Image(
-                                        painter = painterResource(id = R.drawable.mok_logo),
-                                        contentDescription = "نشان رسمی MOK",
-                                        contentScale = ContentScale.Fit,
-                                        modifier = Modifier
-                                            .size(18.dp)
-                                            .clip(RoundedCornerShape(4.dp))
-                                    )
-                                    Text(
-                                        text = "MOK",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = GoldLight,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Image(
+                                            painter = painterResource(id = R.drawable.mok_logo),
+                                            contentDescription = "نشان رسمی MOK",
+                                            contentScale = ContentScale.Fit,
+                                            modifier = Modifier
+                                                .size(18.dp)
+                                                .clip(RoundedCornerShape(4.dp))
+                                        )
+                                        Text(
+                                            text = "MOK",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = GoldLight,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 }
                             }
+
                             Text(
-                                text = "به تشکل‌های موسیقی کرمانشاه خوش آمدید؛ اینجا موسیقی فقط شنیده نمی‌شود، بلکه زندگی می‌شود.",
-                                style = MaterialTheme.typography.bodyMedium,
+                                text = "به تشکل‌های موسیقی کرمانشاه خوش آمدید",
+                                style = MaterialTheme.typography.titleMedium,
                                 color = WarmWhite,
-                                fontWeight = FontWeight.SemiBold,
-                                textAlign = TextAlign.Start,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
                                 modifier = Modifier.testTag("home_hero_title")
+                            )
+                            Text(
+                                text = "«اینجا موسیقی فقط شنیده نمی‌شود؛ زندگی می‌شود.»",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = GoldLight,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.testTag("home_hero_quote")
                             )
                         }
                     }
                 }
             }
 
-            // Slim Stopwatch Festival Countdown Strip (links directly to festival details / events)
-            val visibleHomeTimers = resolveVisibleCountdownTimers(
-                timers = eventTimers,
-                events = events,
-                scopeKey = CountdownScope.ALL.key,
-                nowMs = ServerClock.nowMs(),
-                homeConfig = homeEventsDisplayConfig,
-                isHomePlacement = true
-            )
-            val primaryFestivalTimer = visibleHomeTimers.firstOrNull()
-            if (primaryFestivalTimer != null) {
+            val festivalHomeTimers = eventTimers.filter { timer ->
+                timer.active && (
+                    timer.eventId == "event_kermanshah_nights" ||
+                        timer.categoryScope.equals(CountdownScope.MUSIC_NIGHTS.key, ignoreCase = true) ||
+                        timer.displayTitle.contains("شب‌های موسیقی") ||
+                        timer.title.contains("شب‌های موسیقی")
+                    )
+            }
+            if (homeEventsDisplayConfig?.showHomeWidget != false && festivalHomeTimers.isNotEmpty()) {
                 item {
-                    var nowMs by remember(primaryFestivalTimer.id) { mutableLongStateOf(ServerClock.nowMs()) }
-                    if (!reduceMotion) {
-                        LaunchedEffect(primaryFestivalTimer.id, primaryFestivalTimer.targetEpochMs) {
-                            while (true) {
-                                nowMs = ServerClock.nowMs()
-                                delay(1000L)
-                            }
-                        }
-                    }
-                    val linkedEvent = events.firstOrNull { it.id == primaryFestivalTimer.eventId }
-                    val isCancelled = linkedEvent?.status?.equals(
-                        com.example.data.model.EventLifecycleStatus.CANCELLED.key,
-                        ignoreCase = true
-                    ) == true
-                    val remaining = primaryFestivalTimer.remainingAt(nowMs)
-                    val clockText = when {
-                        isCancelled -> "لغو شد"
-                        remaining.isExpired -> "در حال برگزاری"
-                        else -> {
-                            val d = remaining.days.toString().padStart(2, '0')
-                            val h = remaining.hours.toString().padStart(2, '0')
-                            val m = remaining.minutes.toString().padStart(2, '0')
-                            val s = remaining.seconds.toString().padStart(2, '0')
-                            JalaliCalendar.toPersianDigits("$d : $h : $m : $s")
-                        }
-                    }
-                    Surface(
-                        onClick = {
-                            if (primaryFestivalTimer.eventId.isNotBlank() && linkedEvent != null) {
-                                onOpenEventDetail(primaryFestivalTimer.eventId)
-                            } else {
-                                onOpenProgramsTab(0)
-                            }
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        color = MokDeepNavy,
-                        border = BorderStroke(1.dp, GoldAccent),
-                        shadowElevation = 3.dp,
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 50.dp)
-                            .testTag("home_festival_countdown_bar")
+                            .testTag("home_events_announcements_section")
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Timer,
-                                contentDescription = "شمارش معکوس جشنواره",
-                                tint = GoldLight,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = primaryFestivalTimer.resolvedTitle().ifBlank { "جشنواره شب‌های موسیقی کرمانشاه" },
-                                style = MaterialTheme.typography.labelLarge,
-                                color = WarmWhite,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = MokMidnight,
-                                border = BorderStroke(1.dp, GoldLight.copy(alpha = 0.55f)),
-                                modifier = Modifier.testTag("home_festival_countdown_clock")
-                            ) {
-                                Text(
-                                    text = clockText,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = GoldLight,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    maxLines = 1,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                )
+                        SlimEventCountdownBar(
+                            timers = festivalHomeTimers,
+                            events = events,
+                            scopeKey = CountdownScope.ALL.key,
+                            onOpenEventDetails = { eventId ->
+                                onOpenEventDetail(eventId.ifBlank { "event_kermanshah_nights" })
                             }
-                        }
+                        )
                     }
                 }
             }
@@ -571,17 +504,6 @@ fun HomeScreen(
                 }
             }
 
-            // Internal Announcement Banners (Home): exclude Farakhan & Barg-Rizan/Bargozidegan promo banners from Home ONLY
-            val filteredHomeBanners = internalBanners.filter { banner ->
-                val title = banner.title.trim()
-                banner.id != "banner_kermanshah_nights" &&
-                    banner.id != "banner_barg_rizan_month" &&
-                    !banner.targetRouteKey.equals("BARG_RIZAN", ignoreCase = true) &&
-                    !title.contains("فراخوان شب‌های موسیقی") &&
-                    !title.contains("برگزیدگان") &&
-                    !title.contains("برگ‌ریزان") &&
-                    !title.contains("برگریزان")
-            }
             if (filteredHomeBanners.isNotEmpty()) {
                 item {
                     InternalBannerStrip(
@@ -789,59 +711,7 @@ fun HomeScreen(
                 }
             }
 
-            // Instrument / Musician House Categories (1-to-1 synced with سرای نوازندگان)
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    MusicalRhythmDivider(accentColor = DeepGold)
-                    Text(
-                        text = "سازها و خانه‌های تخصصی موسیقی",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "ورود مستقیم به سرای نوازندگان و خانه تخصصی هر ساز (${JalaliCalendar.toPersianDigits(instrumentCats.size.toString())} خانه)",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = DeepGold,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-            }
-
-            val instrumentRows = instrumentCats.chunked(2)
-            items(instrumentRows.size) { rowIdx ->
-                val pair = instrumentRows[rowIdx]
-                StaggeredLuxuryReveal(index = rowIdx) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        pair.forEach { cat ->
-                            val resolvedHouseId = MokSpaceMappings.resolveHouseId(cat.id)
-                            val matchingHouse = houses.firstOrNull { MokSpaceMappings.matchesSameHouse(it.id, resolvedHouseId) }
-                            val artistMatches = artists.count {
-                                it.active && (
-                                    it.categoryId == cat.id ||
-                                        MokSpaceMappings.matchesSameHouse(it.categoryId, resolvedHouseId) ||
-                                        (matchingHouse != null && it.instrument.contains(matchingHouse.instrumentName, ignoreCase = true))
-                                    )
-                            }
-                            val memberMatches = activeSpaceMembers.count {
-                                it.targetType.equals("HOUSE", true) &&
-                                    MokSpaceMappings.matchesSameHouse(it.targetId, resolvedHouseId)
-                            }
-                            val count = artistMatches + memberMatches
-                            InstrumentCategoryCard(
-                                category = cat,
-                                artistCount = count,
-                                onClick = { onOpenInstrumentCategory(resolvedHouseId) },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
-                    }
-                }
-            }
+            // Instrument cards moved to اجراها ← خانه‌ها
 
             // Contact Footer
             item {
@@ -1043,32 +913,30 @@ fun QuickAccessHubScreen(
     onOpenBand: () -> Unit,
     onOpenMainSection: (String) -> Unit,
     onOpenPaykarha: () -> Unit,
-    onOpenMusicEducation: () -> Unit,
+    onOpenMusicEducation: () -> Unit = {},
     onOpenClinicMusic: () -> Unit,
     onOpenContact: () -> Unit,
-    onOpenFeedbackSupport: () -> Unit = onOpenMusicEducation,
+    onOpenSuggestions: () -> Unit = {},
     onOpenAboutBtmo: () -> Unit = {},
-    onOpenSaraye: () -> Unit = { onOpenMainSection("houses") },
-    onOpenPerformancesHalls: () -> Unit = { onOpenMainSection("performances") },
-    onOpenPerformancesClubs: () -> Unit = onOpenClubs
+    onOpenPerformancesTab: (String) -> Unit = { _ -> }
 ) {
     val row1Items = listOf(
-        HomeGridIconSpec("home_grid_band", "گروه‌نوازی", Icons.Default.LibraryMusic, DarkBrown, onOpenBand),
+        HomeGridIconSpec("home_grid_band", "گروه‌نوازی", Icons.Default.LibraryMusic, DarkBrown, onClick = onOpenBand),
         HomeGridIconSpec("home_grid_stores", "فروشگاه‌ها", Icons.Default.Storefront, DeepGold) { onOpenMainSection("stores") },
         HomeGridIconSpec("home_grid_community", "تشکل‌ها", Icons.Default.Groups, TraditionalJade) { onOpenMainSection("community") },
-        HomeGridIconSpec("home_grid_paykarha", "پای‌کارها", Icons.Default.VerifiedUser, StageBurgundy, onOpenPaykarha)
+        HomeGridIconSpec("home_grid_paykarha", "پای‌کارها", Icons.Default.VerifiedUser, StageBurgundy, onClick = onOpenPaykarha)
     )
     val row2Items = listOf(
         HomeGridIconSpec("home_grid_programs", "برنامه‌ها", Icons.Default.Event, FestivalAmber) { onOpenMainSection("programs") },
-        HomeGridIconSpec("home_grid_clinic_music", "CLINIC MUSIC", Icons.Default.Healing, ContemporaryTeal, onOpenClinicMusic),
+        HomeGridIconSpec("home_grid_clinic_music", "CLINIC MUSIC", Icons.Default.Healing, ContemporaryTeal, onClick = onOpenClinicMusic),
         HomeGridIconSpec("home_grid_arc_music", "ARC MUSIC", Icons.Default.GraphicEq, DeepGold) { onOpenMainSection("arc-music") },
-        HomeGridIconSpec("home_grid_feedback_support", "انتقادات، پیشنهادات و پشتیبانی", Icons.Default.SupportAgent, ClassicalNavy, onOpenFeedbackSupport)
+        HomeGridIconSpec("home_grid_suggestions", "انتقادات، پیشنهادات و پشتیبانی", Icons.Default.SupportAgent, ClassicalNavy, onClick = onOpenSuggestions)
     )
-    val entryCards = listOf(
-        Triple("quick_entry_btmo", "BTMO" to "آشنایی با بتمو", Icons.Default.Hub to onOpenAboutBtmo),
-        Triple("quick_entry_club", "کلوب" to "ارتباط هنرمندان", Icons.Default.Groups to onOpenPerformancesClubs),
-        Triple("quick_entry_saraye", "سرای نوازنده‌ها" to "خانه‌های تخصصی سازها", Icons.Default.MusicNote to onOpenSaraye),
-        Triple("quick_entry_hall", "تالار" to "مکان‌های اجرای موسیقی", Icons.Default.Stadium to onOpenPerformancesHalls)
+    val extraTileItems = listOf(
+        HomeGridIconSpec("home_grid_about_btmo", "BTMO", Icons.Default.Hub, MokDeepNavy, "آشنایی با بتمو", onOpenAboutBtmo),
+        HomeGridIconSpec("home_grid_club_space", "کلوب", Icons.Default.Groups, ClassicalNavy, "ارتباط هنرمندان") { onOpenPerformancesTab("CLUB") },
+        HomeGridIconSpec("home_grid_saraye_space", "سرای نوازنده‌ها", Icons.Default.MusicNote, TraditionalJade, "خانه‌های تخصصی سازها") { onOpenPerformancesTab("HOUSE") },
+        HomeGridIconSpec("home_grid_hall_space", "تالار", Icons.Default.Stadium, DeepGold, "مکان‌های اجرای موسیقی") { onOpenPerformancesTab("HALL") }
     )
 
     LazyColumn(
@@ -1138,7 +1006,7 @@ fun QuickAccessHubScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("home_main_grid_section"),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 MusicalRhythmDivider(accentColor = DeepGold)
                 Text(
@@ -1177,37 +1045,18 @@ fun QuickAccessHubScreen(
                         }
                     }
                 }
-                Spacer(Modifier.height(4.dp))
-                entryCards.chunked(2).forEach { pair ->
+                StaggeredLuxuryReveal(index = 2) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("home_grid_extra_row"),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        pair.forEach { (tag, labels, actionPair) ->
-                            val (icon, onClickAction) = actionPair
-                            BetmoLuxuryGlassCard(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag(tag),
-                                shape = RoundedCornerShape(16.dp),
-                                containerColor = MokDeepNavy,
-                                borderStroke = BorderStroke(1.2.dp, MetallicGoldBrush),
-                                onClick = onClickAction
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 10.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Icon(icon, contentDescription = labels.first, tint = GoldLight, modifier = Modifier.size(20.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(labels.first, style = MaterialTheme.typography.titleSmall, color = GoldLight, fontWeight = FontWeight.Bold, maxLines = 1)
-                                        Text(labels.second, style = MaterialTheme.typography.labelSmall, color = WarmWhite.copy(alpha = 0.88f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                }
-                            }
+                        extraTileItems.forEach { spec ->
+                            HomeMenuIconTile(
+                                spec = spec,
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
                 }
@@ -1229,6 +1078,7 @@ private data class HomeGridIconSpec(
     val title: String,
     val icon: ImageVector,
     val accentColor: Color,
+    val subtitle: String = "",
     val onClick: () -> Unit
 )
 
@@ -1267,7 +1117,11 @@ private fun HomeMenuIconTile(
             ) {
                 Icon(
                     imageVector = spec.icon,
-                    contentDescription = spec.title,
+                    contentDescription = if (spec.subtitle.isNotBlank()) {
+                        "${spec.title} - ${spec.subtitle}"
+                    } else {
+                        spec.title
+                    },
                     tint = GoldLight,
                     modifier = Modifier.size(22.dp)
                 )
@@ -1311,21 +1165,12 @@ private fun InstrumentCategoryCard(
         onClick = onClick
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            if (category.imageUrl.isNotBlank()) {
-                AsyncImage(
-                    model = category.imageUrl,
-                    contentDescription = category.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Image(
-                    painter = painterResource(id = photoRes),
-                    contentDescription = category.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
+            Image(
+                painter = painterResource(id = photoRes),
+                contentDescription = category.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
             Box(
                 modifier = Modifier
                     .fillMaxSize()

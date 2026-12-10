@@ -667,7 +667,7 @@ private fun CountdownUnitCell(
     }
 }
 
-private fun formatCompactClock(rem: com.example.data.model.CountdownRemaining): String {
+fun formatCompactClock(rem: com.example.data.model.CountdownRemaining): String {
     val d = rem.days.coerceAtLeast(0L).toString().padStart(2, '0')
     val h = rem.hours.coerceAtLeast(0L).toString().padStart(2, '0')
     val m = rem.minutes.coerceAtLeast(0L).toString().padStart(2, '0')

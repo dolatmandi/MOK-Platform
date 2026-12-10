@@ -1664,6 +1664,35 @@ export class SupabaseBtmoAuthService {
         return { ok: false, status: 403, code: "ROOM_ACCESS_DENIED", message: "شما عضو این گفتگوی خصوصی نیستید." };
       }
     }
+    if (room && (room.room_type === "HOUSE" || room.room_type === "CLUB") && auth.audience !== "admin") {
+      const nowMs = this.nowFn();
+      const stateRow = await this.db.selectOne("btmo_system_state", { key: "eq.mok_space_memberships" });
+      const memberships = Array.isArray(stateRow?.value?.items) ? stateRow.value.items : [];
+      const norm = (val) => String(val || "").trim().replace(/^(room_|venue_)+/, "");
+      const candidates = new Set(
+        [room.scope_key, norm(room.scope_key), `venue_${norm(room.scope_key)}`, norm(room.id), `venue_${norm(room.id)}`].filter(Boolean)
+      );
+      const hasActive = memberships.some((m) => {
+        if (String(m?.targetType || "").toUpperCase() !== room.room_type) return false;
+        const mTarget = String(m?.targetId || "").trim();
+        if (!candidates.has(mTarget) && !candidates.has(norm(mTarget))) return false;
+        const userMatch = m.userId === auth.user.id || (auth.user.phone && m.phone === auth.user.phone);
+        if (!userMatch) return false;
+        if (String(m?.status || "").toUpperCase() !== "ACTIVE") return false;
+        const exp = Number(m?.expiresAtEpochMs || 0);
+        return exp <= 0 || exp >= nowMs;
+      });
+      if (!hasActive) {
+        return {
+          ok: false,
+          status: 403,
+          code: "SUBSCRIPTION_REQUIRED",
+          message: room.room_type === "HOUSE"
+            ? "ورود به گفتگوی خانه ساز نیازمند اشتراک ماهانه فعال و تأییدشده است."
+            : "ورود به گفتگوی کلوب نیازمند اشتراک ماهانه فعال و تأییدشده است.",
+        };
+      }
+    }
     const sizeNum = Number(attachmentSizeBytes || 0);
     if (sizeNum > 52428800) {
       return { ok: false, status: 400, code: "FILE_TOO_LARGE", message: "حجم فایل پیوست نباید بیش از ۵۰ مگابایت باشد." };
@@ -2176,7 +2205,7 @@ export class SupabaseBtmoAuthService {
   async getPortalConfig() {
     const rows = await this.db.selectAll(
       "btmo_system_state",
-      { key: "in.(oun_ba_man_config,registration_form_config,mok_events_display_config,mok_event_categories,mok_notable_members,mok_suggestions_public,mok_club_public_programs,mok_clinic_problems,mok_house_subscriptions,mok_club_subscriptions,mok_space_memberships,mok_club_executive_requests,mok_managed_halls)" }
+      { key: "in.(oun_ba_man_config,registration_form_config,mok_events_display_config,mok_event_categories,mok_notable_members,mok_suggestions_public,mok_club_public_programs,mok_clinic_problems,mok_house_subscriptions,mok_club_subscriptions,mok_space_memberships,mok_club_executive_requests,mok_managed_halls,mok_btmo_showcase,mok_barg_rizan_videos)" }
     );
     const out = {};
     for (const r of rows) out[r.key] = r.value;
@@ -2185,12 +2214,13 @@ export class SupabaseBtmoAuthService {
 
   async savePortalConfig({ token, key, value }) {
     const isOwnerOnlyKey = ["mok_events_display_config", "mok_event_categories"].includes(key);
+    const perm = key === "mok_barg_rizan_videos" ? "MEDIA" : "PAGES";
     const auth = await this.requireActiveAdmin(
       token,
-      isOwnerOnlyKey ? { requiredRoles: ["Owner"] } : { requiredPermission: "PAGES" }
+      isOwnerOnlyKey ? { requiredRoles: ["Owner"] } : { requiredPermission: perm }
     );
     if (!auth.ok) return auth;
-    if (!["oun_ba_man_config", "registration_form_config", "mok_events_display_config", "mok_event_categories", "mok_notable_members", "mok_suggestions_public", "mok_club_public_programs", "mok_clinic_problems", "mok_house_subscriptions", "mok_club_subscriptions", "mok_space_memberships", "mok_club_executive_requests", "mok_managed_halls"].includes(key)) {
+    if (!["oun_ba_man_config", "registration_form_config", "mok_events_display_config", "mok_event_categories", "mok_notable_members", "mok_suggestions_public", "mok_club_public_programs", "mok_clinic_problems", "mok_house_subscriptions", "mok_club_subscriptions", "mok_space_memberships", "mok_club_executive_requests", "mok_managed_halls", "mok_btmo_showcase", "mok_barg_rizan_videos"].includes(key)) {
       return { ok: false, status: 400, code: "INVALID_CONFIG_KEY", message: "کلید تنظیمات معتبر نیست." };
     }
     const saved = await this.db.upsertOne("btmo_system_state", { key, value: value || {} }, "key");

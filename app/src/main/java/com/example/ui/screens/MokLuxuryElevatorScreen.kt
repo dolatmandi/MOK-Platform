@@ -266,16 +266,16 @@ fun GoldenElevatorModal(
                 floor = ElevatorFloor(
                     id = "floor_5",
                     floorNumber = 5,
-                    title = "طبقه ۵: برگ‌ریزان",
-                    sectionName = "برگ‌ریزان",
-                    intro = "آرشیو ویدئوها و اجراهای ما در پلتفرم MOK",
-                    services = "مشاهده ویدئوهای منتخب برگ‌ریزان",
+                    title = "طبقه ۵: برگ\u200Cریزان",
+                    sectionName = "برگ\u200Cریزان",
+                    intro = "نمایشگاه، ویدئوهای منتخب آپارات و آثار برگزیده تأییدشده جامعه موسیقی",
+                    services = "مشاهده برترین اجراها و آثار برگزیده استان",
                     audience = "عموم مخاطبان هنر و موسیقی",
                     routeKey = "BARG_RIZAN",
                     sortOrder = 5
                 ),
                 corridors = listOf(
-                    ArchitecturalCorridor("BARG_RIZAN", "آرشیو برگ‌ریزان", "BARG_RIZAN"),
+                    ArchitecturalCorridor("BARG_RIZAN", "آثار برگزیده برگ\u200Cریزان", "BARG_RIZAN"),
                     ArchitecturalCorridor("POSITIONS", "۴ دسته‌بندی و انجلس", "POSITIONS"),
                     ArchitecturalCorridor("ARC_MUSIC", "ARC MUSIC", "ARC_MUSIC")
                 )

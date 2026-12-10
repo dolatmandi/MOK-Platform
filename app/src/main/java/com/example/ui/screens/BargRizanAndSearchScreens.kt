@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import android.widget.MediaController
+import android.widget.VideoView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -19,33 +21,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.VideoLibrary
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,9 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -65,9 +54,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.model.Artist
+import com.example.data.model.BargRizanArchiveVideo
 import com.example.data.model.BargRizanComment
 import com.example.data.model.BargRizanEmoji
 import com.example.data.model.BargRizanMonthlyEntry
@@ -78,7 +70,6 @@ import com.example.data.model.ContactSettings
 import com.example.data.model.MediaItem
 import com.example.data.model.MusicEvent
 import com.example.data.model.ProductItem
-import com.example.data.model.SeedData
 import com.example.data.model.Store
 import com.example.data.model.Venue
 import com.example.data.model.Workshop
@@ -89,7 +80,6 @@ import com.example.ui.components.BetmoEmptyStateCard
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoSectionHeroCard
 import com.example.ui.components.LoopingVideoBackground
-import com.example.ui.components.LuxuryGoldButton
 import com.example.ui.components.MetallicGoldBrush
 import com.example.ui.components.SafeWebView
 import com.example.ui.components.StaggeredLuxuryReveal
@@ -102,7 +92,6 @@ import com.example.ui.theme.GoldLight
 import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.MokDeepNavy
 import com.example.ui.theme.MokMidnight
-import com.example.ui.theme.ParchmentCream
 import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
@@ -120,8 +109,8 @@ fun BargRizanScreen(
     onOpenAdmin: () -> Unit,
     products: List<ProductItem> = emptyList(),
     onOpenProduct: (String) -> Unit = {},
-    monthlyEntries: List<BargRizanMonthlyEntry> = SeedData.defaultBargRizanEntries,
-    comments: List<BargRizanComment> = SeedData.defaultBargRizanComments,
+    monthlyEntries: List<BargRizanMonthlyEntry> = emptyList(),
+    comments: List<BargRizanComment> = emptyList(),
     likedEntryIds: Set<String> = emptySet(),
     userReactions: Map<String, Set<String>> = emptyMap(),
     currentUserName: String = "",
@@ -138,24 +127,25 @@ fun BargRizanScreen(
     ) -> Unit = { _, _, _, _, _, _ -> },
     isAuthenticated: Boolean = false,
     onOpenAuth: (Boolean) -> Unit = {},
-    onOpenProfile: () -> Unit = {}
+    onOpenProfile: () -> Unit = {},
+    archiveVideos: List<BargRizanArchiveVideo> = emptyList(),
+    onOpenInAppUrl: (String, String) -> Unit = { _, _ -> }
 ) {
-    @Suppress("UNUSED_VARIABLE", "UNUSED_PARAMETER")
-    val unusedCompat = Unit
+    var activeDirectVideo by remember { mutableStateOf<BargRizanArchiveVideo?>(null) }
 
-    val approvedMedia = remember(mediaItems) {
-        mediaItems.filter {
-            it.approved &&
-                it.active &&
-                !it.categoryId.equals("about_btmo_intro", ignoreCase = true) &&
-                !it.sourceSection.equals("BTMO_INTRO", ignoreCase = true)
-        }.sortedBy { it.sortOrder }
+    val visibleArchiveVideos = remember(archiveVideos, isEditor) {
+        archiveVideos
+            .filter { it.published || isEditor }
+            .sortedBy { it.sortOrder }
+    }
+    val approvedMedia = remember(mediaItems, isEditor) {
+        mediaItems.filter { it.approved || isEditor }
     }
 
     LoopingVideoBackground(
         videoResId = R.raw.bg_autumn_forest_mok,
         fallbackImageRes = R.drawable.bg_autumn_forest_mok_poster,
-        contentDescription = "پس‌زمینه جنگل پاییزی برگ‌ریزان MOK",
+        contentDescription = "پس‌زمینه جنگل پاییزی برگ\u200Cریزان MOK",
         testTagName = "barg_rizan_forest_video_bg",
         videoAlpha = 0.92f,
         scrimBrush = Brush.verticalGradient(
@@ -179,21 +169,27 @@ fun BargRizanScreen(
                 item {
                     BetmoSectionHeroCard(
                         accentColor = StageBurgundy,
-                        backgroundImageRes = R.drawable.bg_autumn_forest_mok_poster,
-                        modifier = Modifier.testTag("barg_rizan_hero_card")
+                        backgroundImageRes = R.drawable.bg_autumn_forest_mok_poster
                     ) {
+                        BetmoAccentBadge(text = "آرشیو ویدئویی MOK", accentColor = StageBurgundy)
                         Text(
-                            text = "برگ‌ریزان",
-                            style = MaterialTheme.typography.headlineMedium,
+                            text = "برگ\u200Cریزان",
+                            style = MaterialTheme.typography.headlineSmall,
                             color = GoldLight,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.testTag("barg_rizan_title")
+                            modifier = Modifier.testTag("barg_rizan_hero_title")
                         )
                         Text(
                             text = "اجراهای ما در پلتفرم MOK",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = WarmWhite.copy(alpha = 0.94f),
-                            modifier = Modifier.testTag("barg_rizan_subtitle")
+                            style = MaterialTheme.typography.titleMedium,
+                            color = WarmWhite,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.testTag("barg_rizan_hero_subtitle")
+                        )
+                        Text(
+                            text = "ویدئوهای برگزیده و آرشیو اجراهای رسمی هنرمندان، گروه‌ها و برنامه‌های جامعه موسیقی کرمانشاه.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = WarmWhite.copy(alpha = 0.88f)
                         )
                     }
                 }
@@ -211,49 +207,62 @@ fun BargRizanScreen(
                         ) {
                             Icon(Icons.Default.VideoLibrary, contentDescription = null, tint = GoldLight)
                             Text(
-                                text = "ویدئوهای منتخب آرشیو برگ‌ریزان",
+                                text = "ویدئوهای منتخب آرشیو برگ\u200Cریزان",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = GoldLight,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.testTag("barg_rizan_archive_header")
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
                 }
 
-                if (approvedMedia.isEmpty()) {
+                if (visibleArchiveVideos.isEmpty() && approvedMedia.isEmpty()) {
                     item {
-                        BetmoLuxuryGlassCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("barg_rizan_empty_notice"),
-                            shape = RoundedCornerShape(16.dp),
-                            containerColor = WarmWhite.copy(alpha = 0.92f),
-                            borderStroke = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.45f))
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                        BetmoEmptyStateCard(
+                            title = "هنوز ویدئویی در آرشیو برگ\u200Cریزان منتشر نشده است.",
+                            subtitle = "ویدئوهای اجرا پس از بارگذاری و انتشار توسط مدیریت در این بخش نمایش داده می‌شوند.",
+                            isEditor = isEditor,
+                            onOpenAdmin = onOpenAdmin,
+                            onContactSupport = onOpenContact
+                        )
+                    }
+                }
+
+                if (visibleArchiveVideos.isNotEmpty()) {
+                    val archiveRows = visibleArchiveVideos.chunked(columns)
+                    items(archiveRows.size) { rowIdx ->
+                        val rowItems = archiveRows[rowIdx]
+                        StaggeredLuxuryReveal(index = rowIdx) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Text(
-                                    text = "هنوز ویدئویی در آرشیو برگ‌ریزان منتشر نشده است.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = DarkBrown,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                if (isEditor) {
-                                    LuxuryGoldButton(
-                                        onClick = onOpenAdmin,
-                                        darkStyle = true,
-                                        modifier = Modifier.fillMaxWidth().testTag("barg_rizan_admin_upload_btn")
-                                    ) {
-                                        Text("افزودن ویدئو از پنل مدیریت", fontWeight = FontWeight.Bold)
-                                    }
+                                rowItems.forEach { video ->
+                                    ArchiveVideoCard(
+                                        video = video,
+                                        onClick = {
+                                            val url = video.videoUrl.trim()
+                                            val lower = url.lowercase()
+                                            if (url.isNotBlank() &&
+                                                (lower.contains(".mp4") || lower.contains(".webm") || lower.contains("/object/public/"))
+                                            ) {
+                                                activeDirectVideo = video
+                                            } else if (UrlUtils.isSafeWebUrl(url)) {
+                                                onOpenInAppUrl(video.title.ifBlank { "برگ\u200Cریزان" }, url)
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                repeat(columns - rowItems.size) {
+                                    Spacer(Modifier.weight(1f))
                                 }
                             }
                         }
                     }
-                } else {
+                }
+
+                if (approvedMedia.isNotEmpty()) {
                     val rows = approvedMedia.chunked(columns)
                     items(rows.size) { rowIdx ->
                         val rowItems = rows[rowIdx]
@@ -288,6 +297,143 @@ fun BargRizanScreen(
 
                 item {
                     BetmoContactFooter(contactSettings = contactSettings, onOpenContactPage = onOpenContact)
+                }
+            }
+        }
+    }
+
+    activeDirectVideo?.let { playing ->
+        Dialog(onDismissRequest = { activeDirectVideo = null }) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = LuxuryBlack,
+                border = BorderStroke(1.2.dp, MetallicGoldBrush),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = playing.title.ifBlank { "پخش ویدئوی برگ\u200Cریزان" },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = GoldLight,
+                        fontWeight = FontWeight.Bold
+                    )
+                    AndroidView(
+                        factory = { ctx ->
+                            VideoView(ctx).apply {
+                                val controller = MediaController(ctx)
+                                controller.setAnchorView(this)
+                                setMediaController(controller)
+                                setVideoURI(android.net.Uri.parse(playing.videoUrl.trim()))
+                                setOnPreparedListener { mp ->
+                                    mp.isLooping = false
+                                    start()
+                                }
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(16f / 9f)
+                    )
+                    if (playing.description.isNotBlank()) {
+                        Text(
+                            text = playing.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = WarmWhite.copy(alpha = 0.88f)
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { activeDirectVideo = null },
+                        border = BorderStroke(1.dp, GoldLight),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("بستن پخش‌کننده", color = GoldLight)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArchiveVideoCard(
+    video: BargRizanArchiveVideo,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BetmoLuxuryGlassCard(
+        modifier = modifier.testTag("barg_archive_video_${video.id}"),
+        shape = RoundedCornerShape(18.dp),
+        borderStroke = BorderStroke(1.dp, DeepGold.copy(alpha = 0.34f)),
+        onClick = onClick
+    ) {
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 10f)
+                    .background(LuxuryBlack),
+                contentAlignment = Alignment.Center
+            ) {
+                if (video.coverUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = video.coverUrl,
+                        contentDescription = video.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_venue_hall_stage),
+                        contentDescription = video.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().alpha(0.55f)
+                    )
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = LuxuryBlack.copy(alpha = 0.72f),
+                    border = BorderStroke(1.dp, GoldLight)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PlayCircle,
+                        contentDescription = "پخش",
+                        tint = GoldLight,
+                        modifier = Modifier.padding(4.dp).size(34.dp)
+                    )
+                }
+                if (!video.published) {
+                    Surface(
+                        modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        color = GoldAccent
+                    ) {
+                        Text(
+                            text = "پیش‌نویس",
+                            color = LuxuryBlack,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = video.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = DarkBrown,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (video.description.isNotBlank()) {
+                    Text(
+                        text = video.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
@@ -571,7 +717,7 @@ fun GlobalSearchScreen(
         item {
             BetmoSectionHeroCard(accentColor = ClassicalNavy) {
                 Text("جستجوی یکپارچه در جهان موسیقی MOK", style = MaterialTheme.typography.titleMedium, color = GoldLight, fontWeight = FontWeight.Bold)
-                Text("جستجو میان هنرمندان، خانه‌ها، کلوب‌ها، برنامه‌ها، تالارها و آثار برگ‌ریزان", style = MaterialTheme.typography.bodySmall, color = WarmWhite.copy(alpha = 0.85f))
+                Text("جستجو میان هنرمندان، خانه‌ها، کلوب‌ها، برنامه‌ها، تالارها و آثار برگ\u200Cریزان", style = MaterialTheme.typography.bodySmall, color = WarmWhite.copy(alpha = 0.85f))
             }
         }
         item {
@@ -616,7 +762,7 @@ fun GlobalSearchScreen(
                 SearchResultItem("هنرمند • ${a.instrument}", a.name) { onOpenArtist(a.id) }
             }
             items(matchedMedia) { m ->
-                SearchResultItem("برگ‌ریزان / ویدئو", m.title) { onOpenVideo(m.id) }
+                SearchResultItem("برگ\u200Cریزان / ویدئو", m.title) { onOpenVideo(m.id) }
             }
             items(matchedEvents) { e ->
                 SearchResultItem("شب موسیقی / رویداد", e.title) { onOpenPrograms() }

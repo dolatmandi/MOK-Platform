@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -62,6 +63,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -323,7 +325,10 @@ fun ProgramsScreen(
                                     onClick = { onOpenEventDetail(ev.id) }
                                 ) {
                                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        if (ev.imageUrl.isNotBlank() && PosterMediaValidator.isSafePosterUrl(ev.imageUrl)) {
+                                        val catTitle = eventCategories.firstOrNull { it.id == ev.categoryId }?.title.orEmpty()
+                                        val evStatus = ev.effectiveLifecycleStatus()
+                                        val hasRemotePoster = ev.imageUrl.isNotBlank() && PosterMediaValidator.isSafePosterUrl(ev.imageUrl)
+                                        if (hasRemotePoster) {
                                             AsyncImage(
                                                 model = ev.imageUrl,
                                                 contentDescription = ev.title,
@@ -331,22 +336,46 @@ fun ProgramsScreen(
                                                 modifier = Modifier.fillMaxWidth().height(140.dp).clip(RoundedCornerShape(12.dp))
                                             )
                                         }
-                                        val catTitle = eventCategories.firstOrNull { it.id == ev.categoryId }?.title.orEmpty()
-                                        val evStatus = ev.effectiveLifecycleStatus()
-                                        if (catTitle.isNotBlank() || evStatus == EventLifecycleStatus.CANCELLED || evStatus == EventLifecycleStatus.ENDED || evStatus == EventLifecycleStatus.ONGOING) {
-                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                if (catTitle.isNotBlank()) {
-                                                    BetmoAccentBadge(text = catTitle, accentColor = FestivalAmber, lightText = false)
-                                                }
-                                                if (evStatus == EventLifecycleStatus.CANCELLED || evStatus == EventLifecycleStatus.ENDED || evStatus == EventLifecycleStatus.ONGOING) {
-                                                    BetmoAccentBadge(
-                                                        text = evStatus.titleFa,
-                                                        accentColor = if (evStatus == EventLifecycleStatus.CANCELLED) StageBurgundy else TraditionalJade
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            if (!hasRemotePoster) {
+                                                Surface(
+                                                    modifier = Modifier.size(56.dp),
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    color = LuxuryBlack,
+                                                    border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.75f))
+                                                ) {
+                                                    Image(
+                                                        painter = painterResource(id = R.drawable.img_rehearsal_ensemble_1796895866399),
+                                                        contentDescription = ev.title,
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier.fillMaxSize()
                                                     )
                                                 }
                                             }
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                if (catTitle.isNotBlank() || evStatus == EventLifecycleStatus.CANCELLED || evStatus == EventLifecycleStatus.ENDED || evStatus == EventLifecycleStatus.ONGOING) {
+                                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                        if (catTitle.isNotBlank()) {
+                                                            BetmoAccentBadge(text = catTitle, accentColor = FestivalAmber, lightText = false)
+                                                        }
+                                                        if (evStatus == EventLifecycleStatus.CANCELLED || evStatus == EventLifecycleStatus.ENDED || evStatus == EventLifecycleStatus.ONGOING) {
+                                                            BetmoAccentBadge(
+                                                                text = evStatus.titleFa,
+                                                                accentColor = if (evStatus == EventLifecycleStatus.CANCELLED) StageBurgundy else TraditionalJade
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                Text(ev.title, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                                            }
                                         }
-                                        Text(ev.title, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
                                         val resolvedDate = ev.resolvedDateText()
                                         val resolvedTime = ev.resolvedTimeText()
                                         if (resolvedDate.isNotBlank() || resolvedTime.isNotBlank()) {
@@ -484,7 +513,7 @@ fun ProgramsScreen(
                     item {
                         BetmoSectionHeroCard(
                             accentColor = ClassicalNavy,
-                            backgroundImageRes = R.drawable.img_inst_piano
+                            backgroundImageRes = R.drawable.img_workshop_studio_1796895864516
                         ) {
                             BetmoAccentBadge(text = "آموزش و مسترکلاس", accentColor = ClassicalNavy)
                             Text(
@@ -557,10 +586,38 @@ fun ProgramsScreen(
                                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text(ws.title, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                            Surface(
+                                                modifier = Modifier.size(56.dp),
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = LuxuryBlack,
+                                                border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.7f))
+                                            ) {
+                                                if (ws.imageUrl.isNotBlank() && PosterMediaValidator.isSafePosterUrl(ws.imageUrl)) {
+                                                    AsyncImage(
+                                                        model = ws.imageUrl,
+                                                        contentDescription = ws.title,
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier.fillMaxSize()
+                                                    )
+                                                } else {
+                                                    Image(
+                                                        painter = painterResource(id = R.drawable.img_workshop_studio_1796895864516),
+                                                        contentDescription = ws.title,
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier.fillMaxSize()
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = ws.title,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = DarkBrown,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.weight(1f)
+                                            )
                                             Surface(
                                                 shape = RoundedCornerShape(10.dp),
                                                 color = if (ws.free) CampaignGreen.copy(alpha = 0.14f) else GoldAccent.copy(alpha = 0.25f)
@@ -1631,7 +1688,7 @@ fun MusicClinicContent(
     ) {
         BetmoSectionHeroCard(
             accentColor = ContemporaryTeal,
-            backgroundImageRes = R.drawable.img_inst_piano
+            backgroundImageRes = R.drawable.img_workshop_studio_1796895864516
         ) {
             BetmoAccentBadge(text = "کلینیک موسیقی MOK", accentColor = ContemporaryTeal)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -7,15 +7,16 @@ import com.example.data.model.AngelsColorGroup
 import com.example.data.model.AngelsStatus
 import com.example.data.model.AppNotification
 import com.example.data.model.AppUser
+import com.example.data.model.BargRizanArchiveVideo
 import com.example.data.model.BargRizanComment
 import com.example.data.model.BargRizanMonthlyEntry
 import com.example.data.model.BlockedUser
+import com.example.data.model.BtmoShowcaseConfig
 import com.example.data.model.ChairRegistration
 import com.example.data.model.ChatMessage
 import com.example.data.model.ChatReport
 import com.example.data.model.ChatRoom
 import com.example.data.model.ClubExecutiveRequest
-import com.example.data.model.ClubPerformanceWorkflow
 import com.example.data.model.ClubPublicProgram
 import com.example.data.model.ClubSubscriptionConfig
 import com.example.data.model.CountdownScope
@@ -32,7 +33,6 @@ import com.example.data.model.InstrumentHouse
 import com.example.data.model.InternalBanner
 import com.example.data.model.ManagedHallBanner
 import com.example.data.model.MokAccessPolicy
-import com.example.data.model.MokSpaceMappings
 import com.example.data.model.MusicClinicProblemAxis
 import com.example.data.model.MusicEvent
 import com.example.data.model.NewsCategory
@@ -43,17 +43,13 @@ import com.example.data.model.NotableMember
 import com.example.data.model.NotableMemberSector
 import com.example.data.model.OrganizationItem
 import com.example.data.model.OrganizationMembershipItem
-import com.example.data.model.OrganizationMembershipStatus
 import com.example.data.model.OunBaManConfig
 import com.example.data.model.PortalAuthSession
-import com.example.data.model.RequestStatusHistoryEntry
 import com.example.data.model.PositionConfig
 import com.example.data.model.ProductItem
 import com.example.data.model.RegistrationFormConfig
 import com.example.data.model.SeedData
 import com.example.data.model.SocialLinkItem
-import com.example.data.model.SpaceArchiveComment
-import com.example.data.model.SpacePieceProposal
 import com.example.data.model.SpaceSubscriptionMember
 import com.example.data.model.SuggestionCategory
 import com.example.data.model.SuggestionItem
@@ -94,7 +90,7 @@ import org.json.JSONObject
 import java.net.URLEncoder
 
 class BtmoCommunityRepository(
-    private val db: FirebaseFirestore?
+    private val db: FirebaseFirestore
 ) {
     private val localOrganizations = MutableStateFlow(SeedData.defaultOrganizations)
     private val localFloors = MutableStateFlow(SeedData.defaultFloors)
@@ -134,19 +130,16 @@ class BtmoCommunityRepository(
     private val localSpaceMemberships = MutableStateFlow<List<SpaceSubscriptionMember>>(emptyList())
     private val localClubExecutiveRequests = MutableStateFlow<List<ClubExecutiveRequest>>(emptyList())
     private val localManagedHallBanners = MutableStateFlow(SeedData.defaultManagedHallBanners)
-    private val localSpacePieceProposals = MutableStateFlow<List<SpacePieceProposal>>(emptyList())
-    private val localSpaceArchiveComments = MutableStateFlow<List<SpaceArchiveComment>>(emptyList())
+    private val localBtmoShowcaseConfig = MutableStateFlow(SeedData.defaultBtmoShowcaseConfig)
+    private val localBargRizanVideos = MutableStateFlow(SeedData.defaultBargRizanVideos)
     private val localAuditLogs = MutableStateFlow<List<AdminAuditLog>>(emptyList())
 
     private fun <T> observeWithFallback(
         path: String,
-        query: Query?,
+        query: Query,
         clazz: Class<T>,
         localFlow: MutableStateFlow<List<T>>
     ): Flow<List<T>> {
-        if (query == null) {
-            return localFlow
-        }
         val remoteFlow: Flow<List<T>> = flow {
             emitAll(
                 query.snapshots()
@@ -178,55 +171,43 @@ class BtmoCommunityRepository(
     }
 
     fun observeOrganizations(isEditor: Boolean): Flow<List<OrganizationItem>> {
-        val query = db?.let { firestore ->
-            if (isEditor) firestore.collection("organizations")
-            else firestore.collection("organizations").whereEqualTo("active", true)
-        }
+        val query = if (isEditor) db.collection("organizations")
+        else db.collection("organizations").whereEqualTo("active", true)
         return observeWithFallback("organizations", query, OrganizationItem::class.java, localOrganizations)
             .map { list -> list.filter { isEditor || it.active }.sortedBy { it.sortOrder } }
     }
 
     fun observeFloors(isEditor: Boolean): Flow<List<ElevatorFloor>> {
-        val query = db?.let { firestore ->
-            if (isEditor) firestore.collection("floors")
-            else firestore.collection("floors").whereEqualTo("active", true)
-        }
+        val query = if (isEditor) db.collection("floors")
+        else db.collection("floors").whereEqualTo("active", true)
         return observeWithFallback("floors", query, ElevatorFloor::class.java, localFloors)
             .map { list -> list.filter { isEditor || it.active }.sortedBy { it.floorNumber } }
     }
 
     fun observePositions(isEditor: Boolean): Flow<List<PositionConfig>> {
-        val query = db?.let { firestore ->
-            if (isEditor) firestore.collection("positions_config")
-            else firestore.collection("positions_config").whereEqualTo("active", true)
-        }
+        val query = if (isEditor) db.collection("positions_config")
+        else db.collection("positions_config").whereEqualTo("active", true)
         return observeWithFallback("positions_config", query, PositionConfig::class.java, localPositions)
             .map { list -> list.filter { isEditor || it.active }.sortedBy { it.sortOrder } }
     }
 
     fun observeSocialLinks(isEditor: Boolean): Flow<List<SocialLinkItem>> {
-        val query = db?.let { firestore ->
-            if (isEditor) firestore.collection("social_links")
-            else firestore.collection("social_links").whereEqualTo("active", true)
-        }
+        val query = if (isEditor) db.collection("social_links")
+        else db.collection("social_links").whereEqualTo("active", true)
         return observeWithFallback("social_links", query, SocialLinkItem::class.java, localSocialLinks)
             .map { list -> list.filter { isEditor || it.active }.sortedBy { it.sortOrder } }
     }
 
     fun observeHouses(isEditor: Boolean): Flow<List<InstrumentHouse>> {
-        val query = db?.let { firestore ->
-            if (isEditor) firestore.collection("houses")
-            else firestore.collection("houses").whereEqualTo("active", true)
-        }
+        val query = if (isEditor) db.collection("houses")
+        else db.collection("houses").whereEqualTo("active", true)
         return observeWithFallback("houses", query, InstrumentHouse::class.java, localHouses)
             .map { list -> list.filter { isEditor || it.active }.sortedBy { it.sortOrder } }
     }
 
     fun observeClubs(isEditor: Boolean): Flow<List<GenreClub>> {
-        val query = db?.let { firestore ->
-            if (isEditor) firestore.collection("clubs")
-            else firestore.collection("clubs").whereEqualTo("active", true)
-        }
+        val query = if (isEditor) db.collection("clubs")
+        else db.collection("clubs").whereEqualTo("active", true)
         return observeWithFallback("clubs", query, GenreClub::class.java, localClubs)
             .map { list -> list.filter { isEditor || it.active }.sortedBy { it.sortOrder } }
     }
@@ -235,10 +216,8 @@ class BtmoCommunityRepository(
         if (!session.authenticated) return localChatRooms.map { rooms ->
             rooms.filter { it.active && (it.roomType == "HOUSE" || it.roomType == "CLUB") }
         }
-        val query = db?.let { firestore ->
-            if (session.isAdminSession) firestore.collection("chat_rooms")
-            else firestore.collection("chat_rooms").whereEqualTo("active", true)
-        }
+        val query = if (session.isAdminSession) db.collection("chat_rooms")
+        else db.collection("chat_rooms").whereEqualTo("active", true)
         return observeWithFallback("chat_rooms", query, ChatRoom::class.java, localChatRooms)
             .map { rooms ->
                 rooms.filter { room ->
@@ -249,37 +228,33 @@ class BtmoCommunityRepository(
 
     fun observeChatMessages(session: PortalAuthSession): Flow<List<ChatMessage>> {
         if (!session.authenticated) return MutableStateFlow(emptyList())
-        return observeWithFallback("chat_messages", db?.collection("chat_messages"), ChatMessage::class.java, localChatMessages)
+        return observeWithFallback("chat_messages", db.collection("chat_messages"), ChatMessage::class.java, localChatMessages)
     }
 
     fun observeChatReports(session: PortalAuthSession): Flow<List<ChatReport>> {
         if (!session.authenticated) return MutableStateFlow(emptyList())
-        val query = db?.let { firestore ->
-            if (session.isAdminSession) firestore.collection("chat_reports")
-            else firestore.collection("chat_reports").whereEqualTo("reporterId", session.userId)
-        }
+        val query = if (session.isAdminSession) db.collection("chat_reports")
+        else db.collection("chat_reports").whereEqualTo("reporterId", session.userId)
         return observeWithFallback("chat_reports", query, ChatReport::class.java, localChatReports)
     }
 
     fun observeBlockedUsers(session: PortalAuthSession): Flow<List<BlockedUser>> {
         if (!session.authenticated) return MutableStateFlow(emptyList())
-        val query = db?.collection("blocked_users")?.whereEqualTo("blockerId", session.userId)
+        val query = db.collection("blocked_users").whereEqualTo("blockerId", session.userId)
         return observeWithFallback("blocked_users", query, BlockedUser::class.java, localBlockedUsers)
             .map { list -> list.filter { it.blockerId == session.userId } }
     }
 
     fun observeGroupProductions(session: PortalAuthSession): Flow<List<GroupProductionRequest>> {
         if (!session.authenticated) return MutableStateFlow(emptyList())
-        val query = db?.let { firestore ->
-            if (session.isAdminSession) firestore.collection("group_productions")
-            else firestore.collection("group_productions").whereEqualTo("userId", session.userId)
-        }
+        val query = if (session.isAdminSession) db.collection("group_productions")
+        else db.collection("group_productions").whereEqualTo("userId", session.userId)
         return observeWithFallback("group_productions", query, GroupProductionRequest::class.java, localGroupProductions)
     }
 
     fun observeManagedUsers(isAdminOrOwner: Boolean): Flow<List<AppUser>> {
         if (!isAdminOrOwner) return MutableStateFlow(emptyList())
-        return observeWithFallback("users", db?.collection("users"), AppUser::class.java, localUsers)
+        return observeWithFallback("users", db.collection("users"), AppUser::class.java, localUsers)
     }
 
     fun observeOrgMemberships(session: PortalAuthSession): Flow<List<OrganizationMembershipItem>> {
@@ -290,10 +265,8 @@ class BtmoCommunityRepository(
     }
 
     fun observeProducts(isEditor: Boolean): Flow<List<ProductItem>> {
-        val query = db?.let { firestore ->
-            if (isEditor) firestore.collection("products")
-            else firestore.collection("products").whereEqualTo("active", true)
-        }
+        val query = if (isEditor) db.collection("products")
+        else db.collection("products").whereEqualTo("active", true)
         return observeWithFallback("products", query, ProductItem::class.java, localProducts)
             .map { list -> list.filter { isEditor || (it.active && it.published) }.sortedBy { it.sortOrder } }
     }
@@ -325,10 +298,8 @@ class BtmoCommunityRepository(
     fun observeRegistrationFormConfig(): Flow<RegistrationFormConfig> = localRegFormConfig
 
     fun observeNewsPosts(isEditor: Boolean): Flow<List<NewsPost>> {
-        val query = db?.let { firestore ->
-            if (isEditor) firestore.collection("news_posts")
-            else firestore.collection("news_posts").whereEqualTo("published", true)
-        }
+        val query = if (isEditor) db.collection("news_posts")
+        else db.collection("news_posts").whereEqualTo("published", true)
         return observeWithFallback("news_posts", query, NewsPost::class.java, localNewsPosts)
             .map { list ->
                 list.filter { isEditor || it.published }
@@ -337,7 +308,7 @@ class BtmoCommunityRepository(
     }
 
     fun observeNewsComments(): Flow<List<NewsComment>> =
-        observeWithFallback("news_comments", db?.collection("news_comments"), NewsComment::class.java, localNewsComments)
+        observeWithFallback("news_comments", db.collection("news_comments"), NewsComment::class.java, localNewsComments)
 
     fun observeInternalBanners(isEditor: Boolean): Flow<List<InternalBanner>> =
         localInternalBanners.map { list ->
@@ -352,10 +323,8 @@ class BtmoCommunityRepository(
     fun observeBargRizanComments(): Flow<List<BargRizanComment>> = localBargRizanComments
 
     fun observeNotableMembers(isEditor: Boolean): Flow<List<NotableMember>> {
-        val query = db?.let { firestore ->
-            if (isEditor) firestore.collection("notable_members")
-            else firestore.collection("notable_members").whereEqualTo("published", true)
-        }
+        val query = if (isEditor) db.collection("notable_members")
+        else db.collection("notable_members").whereEqualTo("published", true)
         return observeWithFallback("notable_members", query, NotableMember::class.java, localNotableMembers)
             .map { list ->
                 list.filter { isEditor || it.published }
@@ -364,12 +333,10 @@ class BtmoCommunityRepository(
     }
 
     fun observeSuggestions(session: PortalAuthSession): Flow<List<SuggestionItem>> {
-        val query = db?.let { firestore ->
-            if (session.isAdminSession) {
-                firestore.collection("suggestions")
-            } else {
-                firestore.collection("suggestions").whereEqualTo("isPublicFeatured", true)
-            }
+        val query = if (session.isAdminSession) {
+            db.collection("suggestions")
+        } else {
+            db.collection("suggestions").whereEqualTo("isPublicFeatured", true)
         }
         return observeWithFallback("suggestions", query, SuggestionItem::class.java, localSuggestions)
             .map { list ->
@@ -382,10 +349,8 @@ class BtmoCommunityRepository(
     }
 
     fun observeEventTimers(isEditor: Boolean): Flow<List<EventCountdownTimer>> {
-        val query = db?.let { firestore ->
-            if (isEditor) firestore.collection("event_countdown_timers")
-            else firestore.collection("event_countdown_timers").whereEqualTo("active", true)
-        }
+        val query = if (isEditor) db.collection("event_countdown_timers")
+        else db.collection("event_countdown_timers").whereEqualTo("active", true)
         return observeWithFallback("event_countdown_timers", query, EventCountdownTimer::class.java, localEventTimers)
             .map { list ->
                 list.filter { isEditor || it.active }
@@ -397,10 +362,8 @@ class BtmoCommunityRepository(
     fun observeHomeEventsDisplayConfig(): Flow<HomeEventsDisplayConfig> = localHomeEventsDisplayConfig
 
     fun observeFreeThinkingChairs(isEditor: Boolean): Flow<List<FreeThinkingChair>> {
-        val query = db?.let { firestore ->
-            if (isEditor) firestore.collection("free_thinking_chairs")
-            else firestore.collection("free_thinking_chairs").whereEqualTo("active", true)
-        }
+        val query = if (isEditor) db.collection("free_thinking_chairs")
+        else db.collection("free_thinking_chairs").whereEqualTo("active", true)
         return observeWithFallback("free_thinking_chairs", query, FreeThinkingChair::class.java, localFreeThinkingChairs)
             .map { list ->
                 list.filter { isEditor || it.active }
@@ -466,30 +429,13 @@ class BtmoCommunityRepository(
                 .sortedBy { it.sortOrder }
         }
 
-    fun observeSpacePieceProposals(isEditor: Boolean): Flow<List<SpacePieceProposal>> =
-        localSpacePieceProposals.map { list ->
-            list.filter { isEditor || it.active }
-                .distinctByNormalizedId { it.id }
-        }
+    fun observeBtmoShowcaseConfig(): Flow<BtmoShowcaseConfig> = localBtmoShowcaseConfig
 
-    fun observeSpaceArchiveComments(isEditor: Boolean): Flow<List<SpaceArchiveComment>> =
-        localSpaceArchiveComments.map { list ->
-            list.filter { isEditor || it.active }
+    fun observeBargRizanArchiveVideos(isEditor: Boolean): Flow<List<BargRizanArchiveVideo>> =
+        localBargRizanVideos.map { list ->
+            list.filter { isEditor || it.published }
                 .distinctByNormalizedId { it.id }
-        }
-
-    fun observePublicActiveSpaceMembers(): Flow<List<SpaceSubscriptionMember>> =
-        localSpaceMemberships.map { list ->
-            val nowMs = ServerClock.nowMs()
-            list.distinctByNormalizedId { it.id }
-                .filter { it.isSubscriptionActive(nowMs) }
-                .map { m ->
-                    m.copy(
-                        phone = "",
-                        paymentReference = "",
-                        adminNote = ""
-                    )
-                }
+                .sortedBy { it.sortOrder }
         }
 
     fun observeAuditLogs(session: PortalAuthSession): Flow<List<AdminAuditLog>> {
@@ -557,11 +503,11 @@ class BtmoCommunityRepository(
         if (snapshot.managedHallBanners.isNotEmpty()) {
             localManagedHallBanners.value = snapshot.managedHallBanners.distinctByNormalizedId { it.id }
         }
-        if (snapshot.spacePieceProposals.isNotEmpty()) {
-            localSpacePieceProposals.value = snapshot.spacePieceProposals.distinctByNormalizedId { it.id }
+        if (snapshot.btmoShowcaseConfig != null) {
+            localBtmoShowcaseConfig.value = snapshot.btmoShowcaseConfig
         }
-        if (snapshot.spaceArchiveComments.isNotEmpty()) {
-            localSpaceArchiveComments.value = snapshot.spaceArchiveComments.distinctByNormalizedId { it.id }
+        if (snapshot.bargRizanArchiveVideos.isNotEmpty()) {
+            localBargRizanVideos.value = snapshot.bargRizanArchiveVideos.distinctByNormalizedId { it.id }
         }
     }
 
@@ -679,10 +625,10 @@ class BtmoCommunityRepository(
                     localClubExecutiveRequests.value = SupabaseMappers.mapClubExecutiveRequests(stateVal)
                 } else if (stateKey == "mok_managed_halls" && stateVal != null) {
                     localManagedHallBanners.value = SupabaseMappers.mapManagedHallBanners(stateVal)
-                } else if (stateKey == "mok_piece_proposals" && stateVal != null) {
-                    localSpacePieceProposals.value = SupabaseMappers.mapSpacePieceProposals(stateVal)
-                } else if (stateKey == "mok_space_archive_comments" && stateVal != null) {
-                    localSpaceArchiveComments.value = SupabaseMappers.mapSpaceArchiveComments(stateVal)
+                } else if (stateKey == "mok_btmo_showcase" && stateVal != null) {
+                    SupabaseMappers.mapBtmoShowcaseConfig(stateVal)?.let { localBtmoShowcaseConfig.value = it }
+                } else if (stateKey == "mok_barg_rizan_videos" && stateVal != null) {
+                    localBargRizanVideos.value = SupabaseMappers.mapBargRizanArchiveVideos(stateVal)
                 }
             }
             "free_thinking_chairs" -> {
@@ -749,11 +695,11 @@ class BtmoCommunityRepository(
                 if (bundle.managedHallBanners != null) {
                     localManagedHallBanners.value = bundle.managedHallBanners.distinctByNormalizedId { it.id }
                 }
-                if (bundle.spacePieceProposals != null) {
-                    localSpacePieceProposals.value = bundle.spacePieceProposals.distinctByNormalizedId { it.id }
+                if (bundle.btmoShowcaseConfig != null) {
+                    localBtmoShowcaseConfig.value = bundle.btmoShowcaseConfig
                 }
-                if (bundle.spaceArchiveComments != null) {
-                    localSpaceArchiveComments.value = bundle.spaceArchiveComments.distinctByNormalizedId { it.id }
+                if (bundle.bargRizanArchiveVideos != null) {
+                    localBargRizanVideos.value = bundle.bargRizanArchiveVideos.distinctByNormalizedId { it.id }
                 }
             }
             if (session.authenticated && session.token.isNotBlank()) {
@@ -830,18 +776,9 @@ class BtmoCommunityRepository(
             localOrgMemberships.value = emptyList()
             return
         }
-        val userById = localUsers.value.associateBy { it.userId.ifBlank { it.id } }
-        fun enrichPhone(list: List<OrganizationMembershipItem>): List<OrganizationMembershipItem> =
-            list.map { item ->
-                val user = userById[item.userId]
-                item.copy(
-                    userName = item.userName.ifBlank { user?.name.orEmpty() },
-                    userPhone = item.userPhone.ifBlank { user?.phone.orEmpty() }
-                )
-            }
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.listMemberships(session.token).onSuccess { list ->
-                localOrgMemberships.value = enrichPhone(list)
+                localOrgMemberships.value = list
                 return
             }
         }
@@ -850,7 +787,7 @@ class BtmoCommunityRepository(
                 jwt = session.supabaseJwt,
                 userId = if (session.isAdminSession) null else session.userId
             ).onSuccess { list ->
-                localOrgMemberships.value = enrichPhone(list)
+                localOrgMemberships.value = list
             }
         }
     }
@@ -909,107 +846,24 @@ class BtmoCommunityRepository(
     suspend fun updateOrgMembershipStatus(
         session: PortalAuthSession,
         membershipId: String,
-        status: String,
-        reviewNotes: String = ""
-    ): Result<Unit> = updateOrgMembershipStatusDetailed(session, membershipId, status, reviewNotes).map { Unit }
-
-    suspend fun updateOrgMembershipStatusDetailed(
-        session: PortalAuthSession,
-        membershipId: String,
-        status: String,
-        reviewNotes: String = ""
-    ): Result<OrganizationMembershipItem> = runCatching {
+        status: String
+    ): Result<Unit> = runCatching {
         requireAdminSession(session, "REQUESTS")
-        val normalizedStatus = status.trim().uppercase()
-        require(normalizedStatus in OrganizationMembershipStatus.allowedStatuses) { "وضعیت عضویت نامعتبر است." }
-        val cleanNotes = reviewNotes.trim().take(1500)
-        val existing = localOrgMemberships.value.firstOrNull { it.id == membershipId }
-        val knownUser = existing?.let { mem -> localUsers.value.firstOrNull { it.userId == mem.userId || it.id == mem.userId } }
-        val updated = if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
-            val remote = AdminAuthClient.updateMembershipStatus(
-                token = session.token,
-                membershipId = membershipId,
-                status = normalizedStatus,
-                reviewNotes = cleanNotes
+        require(status in listOf("PENDING", "APPROVED", "REJECTED")) { "وضعیت عضویت نامعتبر است." }
+        if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            AdminAuthClient.updateMembershipStatus(session.token, membershipId, status).getOrThrow()
+        } else if (shouldUseDirectSupabase(session)) {
+            SupabaseRestClient.patchRows(
+                table = "user_organization_memberships",
+                filterQuery = "?id=eq.${URLEncoder.encode(membershipId, "UTF-8")}",
+                patch = JSONObject().put("status", status),
+                jwt = session.supabaseJwt
             ).getOrThrow()
-            remote.copy(
-                userName = remote.userName.ifBlank { existing?.userName ?: knownUser?.name.orEmpty() },
-                userPhone = remote.userPhone.ifBlank { existing?.userPhone ?: knownUser?.phone.orEmpty() },
-                createdAt = existing?.createdAt ?: remote.createdAt ?: Timestamp.now(),
-                updatedAt = Timestamp.now()
-            )
-        } else {
-            val nowIso = java.time.Instant.now().toString()
-            val adminActor = session.username.ifBlank { session.displayName.ifBlank { session.userId } }
-            val codeGenerated = normalizedStatus == OrganizationMembershipStatus.APPROVED
-            val generatedCode = if (codeGenerated) {
-                (100000 + java.security.SecureRandom().nextInt(900000)).toString()
-            } else ""
-            val historyEntry = RequestStatusHistoryEntry(
-                fromStatus = existing?.status.orEmpty(),
-                toStatus = normalizedStatus,
-                adminId = adminActor,
-                adminRole = session.role.backendValue,
-                timestamp = nowIso,
-                codeGenerated = codeGenerated,
-                note = cleanNotes
-            )
-            val nextHistory = (existing?.statusHistory ?: emptyList()) + historyEntry
-            if (shouldUseDirectSupabase(session)) {
-                val historyArr = org.json.JSONArray().apply {
-                    nextHistory.forEach { h ->
-                        put(JSONObject().apply {
-                            put("fromStatus", h.fromStatus)
-                            put("toStatus", h.toStatus)
-                            put("adminId", h.adminId)
-                            put("adminRole", h.adminRole)
-                            put("timestamp", h.timestamp)
-                            put("codeGenerated", h.codeGenerated)
-                            put("note", h.note)
-                        })
-                    }
-                }
-                val patch = JSONObject().apply {
-                    put("status", normalizedStatus)
-                    put("one_time_code", generatedCode)
-                    put("code_generated_at", if (codeGenerated) nowIso else JSONObject.NULL)
-                    put("code_used_at", JSONObject.NULL)
-                    put("reviewed_by", adminActor)
-                    put("reviewed_at", nowIso)
-                    if (cleanNotes.isNotBlank()) put("review_notes", cleanNotes)
-                    put("status_history", historyArr)
-                }
-                SupabaseRestClient.patchRows(
-                    table = "user_organization_memberships",
-                    filterQuery = "?id=eq.${URLEncoder.encode(membershipId, "UTF-8")}",
-                    patch = patch,
-                    jwt = session.supabaseJwt
-                ).getOrThrow()
-            }
-            (existing ?: OrganizationMembershipItem(id = membershipId)).copy(
-                userName = existing?.userName?.ifBlank { knownUser?.name.orEmpty() } ?: knownUser?.name.orEmpty(),
-                userPhone = existing?.userPhone?.ifBlank { knownUser?.phone.orEmpty() } ?: knownUser?.phone.orEmpty(),
-                status = normalizedStatus,
-                oneTimeCode = generatedCode,
-                codeGeneratedAt = if (codeGenerated) nowIso else "",
-                codeUsedAt = "",
-                reviewedByAdminId = adminActor,
-                reviewedAt = nowIso,
-                reviewNotes = cleanNotes.ifBlank { existing?.reviewNotes.orEmpty() },
-                statusHistory = nextHistory,
-                updatedAt = Timestamp.now()
-            )
         }
-        localOrgMemberships.upsertLocal(membershipId, { it.id }, updated)
-        recordLocalAudit(
-            session = session,
-            actionType = "MEMBERSHIP_STATUS_CHANGE",
-            targetType = "user_organization_memberships",
-            targetId = membershipId,
-            summary = "تغییر وضعیت عضویت ${updated.userPhone.ifBlank { updated.userId }} به ${OrganizationMembershipStatus.labelFa(normalizedStatus)}" +
-                if (updated.oneTimeCode.isNotBlank()) " (کد ۶ رقمی صادر شد)" else ""
-        )
-        updated
+        val existing = localOrgMemberships.value.firstOrNull { it.id == membershipId }
+        if (existing != null) {
+            localOrgMemberships.upsertLocal(membershipId, { it.id }, existing.copy(status = status, updatedAt = Timestamp.now()))
+        }
     }
 
     fun hasAcceptedChatRulesLocal(userId: String): Boolean = userId in localRuleAcceptedUserIds.value
@@ -1130,7 +984,7 @@ class BtmoCommunityRepository(
             SupabaseRestClient.deleteRows("organizations", "?id=eq.${URLEncoder.encode(id, "UTF-8")}", session.supabaseJwt).getOrThrow()
         }
         localOrganizations.value = localOrganizations.value.filterNot { it.id == id }
-        runCatching { db?.collection("organizations")?.document(id)?.delete()?.await() }
+        runCatching { db.collection("organizations").document(id).delete().await() }
     }
 
     suspend fun saveFloor(session: PortalAuthSession, floor: ElevatorFloor): Result<Unit> = runCatching {
@@ -1235,7 +1089,7 @@ class BtmoCommunityRepository(
             SupabaseRestClient.deleteRows("social_links", "?id=eq.${URLEncoder.encode(id, "UTF-8")}", session.supabaseJwt).getOrThrow()
         }
         localSocialLinks.value = localSocialLinks.value.filterNot { it.id == id }
-        runCatching { db?.collection("social_links")?.document(id)?.delete()?.await() }
+        runCatching { db.collection("social_links").document(id).delete().await() }
     }
 
     suspend fun saveHouse(session: PortalAuthSession, house: InstrumentHouse): Result<Unit> = runCatching {
@@ -1306,14 +1160,14 @@ class BtmoCommunityRepository(
             )
         }
         runCatching {
-            db?.collection("user_rule_consents")?.document(session.userId)?.set(
+            db.collection("user_rule_consents").document(session.userId).set(
                 mapOf(
                     "userId" to session.userId,
                     "rulesVersion" to 1,
                     "accepted" to true,
                     "acceptedAt" to FieldValue.serverTimestamp()
                 )
-            )?.await()
+            ).await()
         }
     }
 
@@ -1326,7 +1180,16 @@ class BtmoCommunityRepository(
         description: String = ""
     ): Result<ChatRoom> = runCatching {
         check(session.authenticated && session.userId.isNotBlank()) { "برای ایجاد اتاق گفتگو وارد حساب شوید." }
-        val access = MokAccessPolicy.canAccessClubChat(session, roomType)
+        val cleanType = roomType.trim().uppercase()
+        val access = if (cleanType == "HOUSE" || cleanType == "CLUB") {
+            MokAccessPolicy.canAccessSubscribedSpaceChat(
+                session = session,
+                room = ChatRoom(title = title, roomType = cleanType, scopeKey = scopeKey),
+                spaceMemberships = localSpaceMemberships.value
+            )
+        } else {
+            MokAccessPolicy.canAccessClubChat(session, roomType)
+        }
         if (access is AccessCheckResult.Denied) {
             error(access.message)
         }
@@ -1378,7 +1241,7 @@ class BtmoCommunityRepository(
         val finalRoom = room.copy(id = roomId)
         localChatRooms.upsertLocal(roomId, { it.id }, finalRoom)
         runCatching {
-            db?.collection("chat_rooms")?.document(roomId)?.set(
+            db.collection("chat_rooms").document(roomId).set(
                 mapOf(
                     "title" to finalRoom.title,
                     "roomType" to finalRoom.roomType,
@@ -1390,7 +1253,7 @@ class BtmoCommunityRepository(
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            )?.await()
+            ).await()
         }
         finalRoom
     }
@@ -1447,13 +1310,17 @@ class BtmoCommunityRepository(
     ): Result<Unit> = runCatching {
         check(session.authenticated && session.userId.isNotBlank()) { "برای ارسال پیام وارد شوید." }
         val room = localChatRooms.value.firstOrNull { it.id == roomId }
-            ?: SeedData.defaultChatRooms.firstOrNull { it.id == roomId }
         if (room != null) {
-            val access = MokAccessPolicy.canAccessSpaceChatRoom(
-                session = session,
-                room = room,
-                spaceMemberships = localSpaceMemberships.value
-            )
+            val cleanType = room.roomType.trim().uppercase()
+            val access = if (cleanType == "HOUSE" || cleanType == "CLUB") {
+                MokAccessPolicy.canAccessSubscribedSpaceChat(
+                    session = session,
+                    room = room,
+                    spaceMemberships = localSpaceMemberships.value
+                )
+            } else {
+                MokAccessPolicy.canAccessClubChat(session, room.roomType)
+            }
             if (access is AccessCheckResult.Denied) {
                 error(access.message)
             }
@@ -1518,7 +1385,7 @@ class BtmoCommunityRepository(
         }
         localChatMessages.upsertLocal(id, { it.id }, msg)
         runCatching {
-            db?.collection("chat_messages")?.document(id)?.set(
+            db.collection("chat_messages").document(id).set(
                 mapOf(
                     "roomId" to msg.roomId,
                     "senderId" to msg.senderId,
@@ -1535,7 +1402,7 @@ class BtmoCommunityRepository(
                     "readBy" to msg.readBy,
                     "createdAt" to FieldValue.serverTimestamp()
                 )
-            )?.await()
+            ).await()
         }
     }
 
@@ -1584,7 +1451,7 @@ class BtmoCommunityRepository(
         }
         localChatReports.upsertLocal(id, { it.id }, report)
         runCatching {
-            db?.collection("chat_reports")?.document(id)?.set(
+            db.collection("chat_reports").document(id).set(
                 mapOf(
                     "reporterId" to report.reporterId,
                     "reporterName" to report.reporterName,
@@ -1597,7 +1464,7 @@ class BtmoCommunityRepository(
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            )?.await()
+            ).await()
         }
     }
 
@@ -1617,9 +1484,9 @@ class BtmoCommunityRepository(
             localChatReports.upsertLocal(reportId, { it.id }, existing.copy(status = status, updatedAt = Timestamp.now()))
         }
         runCatching {
-            db?.collection("chat_reports")?.document(reportId)?.update(
+            db.collection("chat_reports").document(reportId).update(
                 mapOf("status" to status, "updatedAt" to FieldValue.serverTimestamp())
-            )?.await()
+            ).await()
         }
     }
 
@@ -1643,14 +1510,14 @@ class BtmoCommunityRepository(
         }
         localBlockedUsers.upsertLocal(id, { it.id }, blocked)
         runCatching {
-            db?.collection("blocked_users")?.document(id)?.set(
+            db.collection("blocked_users").document(id).set(
                 mapOf(
                     "blockerId" to session.userId,
                     "blockedUserId" to targetUserId,
                     "blockedUserName" to blocked.blockedUserName,
                     "createdAt" to FieldValue.serverTimestamp()
                 )
-            )?.await()
+            ).await()
         }
     }
 
@@ -1665,7 +1532,7 @@ class BtmoCommunityRepository(
             ).getOrThrow()
         }
         localBlockedUsers.value = localBlockedUsers.value.filterNot { it.id == id }
-        runCatching { db?.collection("blocked_users")?.document(id)?.delete()?.await() }
+        runCatching { db.collection("blocked_users").document(id).delete().await() }
     }
 
     suspend fun submitGroupProduction(
@@ -1731,7 +1598,7 @@ class BtmoCommunityRepository(
         }
         localGroupProductions.upsertLocal(id, { it.id }, prod)
         runCatching {
-            db?.collection("group_productions")?.document(id)?.set(
+            db.collection("group_productions").document(id).set(
                 mapOf(
                     "userId" to prod.userId,
                     "title" to prod.title,
@@ -1748,7 +1615,7 @@ class BtmoCommunityRepository(
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            )?.await()
+            ).await()
         }
     }
 
@@ -1779,9 +1646,9 @@ class BtmoCommunityRepository(
             )
         }
         runCatching {
-            db?.collection("group_productions")?.document(prodId)?.update(
+            db.collection("group_productions").document(prodId).update(
                 mapOf("status" to status, "adminNote" to adminNote.trim().take(1000), "updatedAt" to FieldValue.serverTimestamp())
-            )?.await()
+            ).await()
         }
     }
 
@@ -1864,7 +1731,7 @@ class BtmoCommunityRepository(
         if (newRole != null) fsUpdate["role"] = newRole.backendValue
         if (newAngelsStatus != null) fsUpdate["angelsStatus"] = newAngelsStatus.key
         if (newColorGroup != null) fsUpdate["angelsColorGroup"] = newColorGroup.key
-        runCatching { db?.collection("users")?.document(targetUserId)?.update(fsUpdate)?.await() }
+        runCatching { db.collection("users").document(targetUserId).update(fsUpdate).await() }
     }
 
     private suspend fun syncToBackendAndFirestore(
@@ -1889,8 +1756,7 @@ class BtmoCommunityRepository(
             ).getOrThrow()
         }
         runCatching {
-            val firestore = db ?: return@runCatching
-            val ref = firestore.collection(collection).document(docId)
+            val ref = db.collection(collection).document(docId)
             val map = fields.toMutableMap()
             map["updatedAt"] = FieldValue.serverTimestamp()
             if (isNew) map["createdAt"] = FieldValue.serverTimestamp()
@@ -1961,7 +1827,7 @@ class BtmoCommunityRepository(
             SupabaseRestClient.deleteRows("products", "?id=eq.${URLEncoder.encode(id, "UTF-8")}", session.supabaseJwt).getOrThrow()
         }
         localProducts.value = localProducts.value.filterNot { it.id == id }
-        runCatching { db?.collection("products")?.document(id)?.delete()?.await() }
+        runCatching { db.collection("products").document(id).delete().await() }
     }
 
     // --- PORTAL CONFIGS (OUN BA MAN + DYNAMIC REGISTRATION FORM) ---
@@ -2287,7 +2153,7 @@ class BtmoCommunityRepository(
         }
         runCatching {
             val target = localNewsPosts.value.firstOrNull { it.id == newsId } ?: return@runCatching
-            db?.collection("news_posts")?.document(newsId)?.update("likesCount", target.likesCount)?.await()
+            db.collection("news_posts").document(newsId).update("likesCount", target.likesCount).await()
         }
     }
 
@@ -2330,8 +2196,7 @@ class BtmoCommunityRepository(
             if (post.id == newsId) post.copy(commentsCount = post.commentsCount + 1) else post
         }
         runCatching {
-            val firestore = db ?: return@runCatching
-            firestore.collection("news_comments").document(commentId).set(
+            db.collection("news_comments").document(commentId).set(
                 mapOf(
                     "newsId" to comment.newsId,
                     "userId" to comment.userId,
@@ -2343,7 +2208,7 @@ class BtmoCommunityRepository(
             ).await()
             val updatedPost = localNewsPosts.value.firstOrNull { it.id == newsId }
             if (updatedPost != null) {
-                firestore.collection("news_posts").document(newsId).update("commentsCount", updatedPost.commentsCount).await()
+                db.collection("news_posts").document(newsId).update("commentsCount", updatedPost.commentsCount).await()
             }
         }
         comment
@@ -2407,7 +2272,7 @@ class BtmoCommunityRepository(
             SupabaseRestClient.deleteRows("news_posts", "?id=eq.${URLEncoder.encode(id, "UTF-8")}", session.supabaseJwt).getOrThrow()
         }
         localNewsPosts.value = localNewsPosts.value.filterNot { it.id == id }
-        runCatching { db?.collection("news_posts")?.document(id)?.delete()?.await() }
+        runCatching { db.collection("news_posts").document(id).delete().await() }
     }
 
     // --- INTERNAL BANNERS ---
@@ -2450,7 +2315,7 @@ class BtmoCommunityRepository(
             SupabaseRestClient.deleteRows("internal_banners", "?id=eq.${URLEncoder.encode(id, "UTF-8")}", session.supabaseJwt).getOrThrow()
         }
         localInternalBanners.value = localInternalBanners.value.filterNot { it.id == id }
-        runCatching { db?.collection("internal_banners")?.document(id)?.delete()?.await() }
+        runCatching { db.collection("internal_banners").document(id).delete().await() }
     }
 
     // --- BARG RIZAN MONTHLY SHOWCASE, REACTIONS & CHALLENGERS ---
@@ -2526,7 +2391,7 @@ class BtmoCommunityRepository(
         challengerNote: String = ""
     ): Result<BargRizanMonthlyEntry> = runCatching {
         check(session.authenticated && session.userId.isNotBlank()) {
-            "برای ارسال اثر در بخش برگ‌ریزان، ابتدا وارد حساب خود شوید."
+            "برای ارسال اثر در رقابت برگ‌ریزان، ابتدا وارد حساب خود شوید."
         }
         require(performerName.trim().isNotEmpty()) { "نام گروه یا هنرمند الزامی است." }
         require(title.trim().isNotEmpty()) { "عنوان اثر ارسالی الزامی است." }
@@ -2610,7 +2475,7 @@ class BtmoCommunityRepository(
                 currentBanner.id,
                 { it.id },
                 currentBanner.copy(
-                    title = "برگ‌ریزان: ${targetChallenger.performerOrGroupName}",
+                    title = "برگ‌ریزان ماهانه: ${targetChallenger.performerOrGroupName} برگزیده شد",
                     subtitle = targetChallenger.title
                 )
             )
@@ -2681,7 +2546,7 @@ class BtmoCommunityRepository(
             SupabaseRestClient.deleteRows("notable_members", "?id=eq.${URLEncoder.encode(id, "UTF-8")}", session.supabaseJwt).getOrThrow()
         }
         localNotableMembers.value = localNotableMembers.value.filterNot { it.id == id }
-        runCatching { db?.collection("notable_members")?.document(id)?.delete()?.await() }
+        runCatching { db.collection("notable_members").document(id).delete().await() }
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.savePortalConfig(
                 session.token,
@@ -2798,7 +2663,6 @@ class BtmoCommunityRepository(
             }
         }
         runCatching {
-            val firestore = db ?: return@runCatching
             val map = mapOf(
                 "userId" to userId,
                 "userName" to fullName,
@@ -2812,7 +2676,7 @@ class BtmoCommunityRepository(
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            firestore.collection("requests").document("req_${System.currentTimeMillis()}").set(map).await()
+            db.collection("requests").document("req_${System.currentTimeMillis()}").set(map).await()
         }
         member
     }
@@ -2869,7 +2733,7 @@ class BtmoCommunityRepository(
         }
         localSuggestions.value = listOf(item) + localSuggestions.value
         runCatching {
-            db?.collection("suggestions")?.document(id)?.set(
+            db.collection("suggestions").document(id).set(
                 mapOf(
                     "userId" to item.userId,
                     "authorName" to item.authorName,
@@ -2883,7 +2747,7 @@ class BtmoCommunityRepository(
                     "createdAtText" to item.createdAtText,
                     "createdAt" to FieldValue.serverTimestamp()
                 )
-            )?.await()
+            ).await()
         }
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.submitPortalRequest(
@@ -2934,14 +2798,14 @@ class BtmoCommunityRepository(
             )
         }
         runCatching {
-            db?.collection("suggestions")?.document(suggestionId)?.update(
+            db.collection("suggestions").document(suggestionId).update(
                 mapOf(
                     "status" to normalizedStatus,
                     "adminResponse" to cleanReply,
                     "isPublicFeatured" to isPublicFeatured,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            )?.await()
+            ).await()
         }
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             val publicItems = localSuggestions.value.filter { it.isPublicFeatured }
@@ -3146,7 +3010,7 @@ class BtmoCommunityRepository(
             SupabaseRestClient.deleteRows("event_countdown_timers", "?id=eq.${URLEncoder.encode(id, "UTF-8")}", session.supabaseJwt).getOrThrow()
         }
         localEventTimers.value = localEventTimers.value.filterNot { it.id == id }
-        runCatching { db?.collection("event_countdown_timers")?.document(id)?.delete()?.await() }
+        runCatching { db.collection("event_countdown_timers").document(id).delete().await() }
         recordLocalAudit(session, "DELETE_TIMER", "event_countdown_timers", id, "حذف تایمر رویداد $id")
     }
 
@@ -3205,7 +3069,7 @@ class BtmoCommunityRepository(
             SupabaseRestClient.deleteRows("free_thinking_chairs", "?id=eq.${URLEncoder.encode(id, "UTF-8")}", session.supabaseJwt).getOrThrow()
         }
         localFreeThinkingChairs.value = localFreeThinkingChairs.value.filterNot { it.id == id }
-        runCatching { db?.collection("free_thinking_chairs")?.document(id)?.delete()?.await() }
+        runCatching { db.collection("free_thinking_chairs").document(id).delete().await() }
         recordLocalAudit(session, "DELETE_CHAIR", "free_thinking_chairs", id, "حذف کرسی آزاداندیشی $id")
     }
 
@@ -3280,7 +3144,7 @@ class BtmoCommunityRepository(
         }
         localChairRegistrations.value = listOf(reg) + localChairRegistrations.value
         runCatching {
-            db?.collection("chair_registrations")?.document(reg.id.ifBlank { regId })?.set(
+            db.collection("chair_registrations").document(reg.id.ifBlank { regId }).set(
                 mapOf(
                     "chairId" to reg.chairId,
                     "chairTitle" to reg.chairTitle,
@@ -3294,7 +3158,7 @@ class BtmoCommunityRepository(
                     "createdAtText" to reg.createdAtText,
                     "createdAt" to FieldValue.serverTimestamp()
                 )
-            )?.await()
+            ).await()
         }
         reg
     }
@@ -3603,52 +3467,38 @@ class BtmoCommunityRepository(
         session: PortalAuthSession,
         clubId: String,
         clubTitle: String,
-        requestKind: String, // EXECUTION, MUSIC_IDEA, HOUSE_ENSEMBLE
+        requestKind: String, // EXECUTION, MUSIC_IDEA
         title: String,
         preferredVenueCity: String = "",
         equipmentNeeds: String = "",
         needsFilming: Boolean = false,
-        description: String,
-        spaceType: String = "CLUB",
-        ensembleName: String = "",
-        groupMembersSummary: String = "",
-        neededInstruments: String = "",
-        linkedProposalId: String = ""
+        description: String
     ): Result<ClubExecutiveRequest> = runCatching {
         check(session.authenticated && session.userId.isNotBlank()) {
             "برای ثبت درخواست اجرایی یا ایده موسیقی، ابتدا وارد حساب کاربری خود شوید."
         }
-        val cleanSpaceType = if (spaceType.trim().uppercase() == "HOUSE") "HOUSE" else "CLUB"
-        val cleanSpaceId = clubId.trim()
-        require(cleanSpaceId.isNotBlank()) { "فضای مورد نظر مشخص نیست." }
+        val cleanClubId = clubId.trim()
+        require(cleanClubId.isNotBlank()) { "کلوب مورد نظر مشخص نیست." }
         val nowMs = ServerClock.nowMs()
-        val hasSpaceAccess = (session.isAdminSession && !session.isRevoked) ||
-            localSpaceMemberships.value.any { m ->
-                val sameTarget = if (cleanSpaceType == "HOUSE") {
-                    m.targetType == "HOUSE" && MokSpaceMappings.matchesSameHouse(m.targetId, cleanSpaceId)
-                } else {
-                    m.targetType == "CLUB" && MokSpaceMappings.matchesSameClub(m.targetId, cleanSpaceId)
-                }
-                sameTarget &&
-                    (m.userId == session.userId || (session.phone.isNotBlank() && m.phone == session.phone)) &&
-                    m.isSubscriptionActive(nowMs)
+        val hasClubAccess = (session.isAdminSession && !session.isRevoked) ||
+            localSpaceMemberships.value.any {
+                it.targetType == "CLUB" &&
+                    it.targetId == cleanClubId &&
+                    (it.userId == session.userId || (session.phone.isNotBlank() && it.phone == session.phone)) &&
+                    it.isSubscriptionActive(nowMs)
             }
-        check(hasSpaceAccess) {
+        check(hasClubAccess) {
             "این بخش پس از تأیید اشتراک فعال ماهانه «$clubTitle» برای شما باز می‌شود."
         }
         val cleanTitle = title.trim()
         val cleanDesc = description.trim()
         require(cleanTitle.length >= 3) { "عنوان درخواست باید حداقل ۳ کاراکتر باشد." }
         require(cleanDesc.length >= 5) { "توضیحات درخواست باید حداقل ۵ کاراکتر باشد." }
-        val kind = when (requestKind.trim().uppercase()) {
-            "MUSIC_IDEA" -> "MUSIC_IDEA"
-            "HOUSE_ENSEMBLE" -> "HOUSE_ENSEMBLE"
-            else -> "EXECUTION"
-        }
+        val kind = if (requestKind.trim().uppercase() == "MUSIC_IDEA") "MUSIC_IDEA" else "EXECUTION"
         val id = "cexec_${System.currentTimeMillis()}"
         val item = ClubExecutiveRequest(
             id = id,
-            clubId = cleanSpaceId,
+            clubId = cleanClubId,
             clubTitle = clubTitle.trim().take(160),
             requestKind = kind,
             userId = session.userId,
@@ -3661,47 +3511,23 @@ class BtmoCommunityRepository(
             description = cleanDesc.take(3000),
             status = "NEW",
             adminNote = "",
-            createdAtText = JalaliCalendar.formatEpochJalaliDate(nowMs),
-            spaceType = cleanSpaceType,
-            ensembleName = ensembleName.trim().take(160),
-            groupMembersSummary = groupMembersSummary.trim().take(800),
-            neededInstruments = neededInstruments.trim().take(400)
+            createdAtText = JalaliCalendar.formatEpochJalaliDate(nowMs)
         )
         localClubExecutiveRequests.value = listOf(item) + localClubExecutiveRequests.value
-        if (linkedProposalId.isNotBlank()) {
-            val existingProp = localSpacePieceProposals.value.firstOrNull { it.id == linkedProposalId }
-            if (existingProp != null) {
-                localSpacePieceProposals.upsertLocal(
-                    linkedProposalId,
-                    { it.id },
-                    existingProp.copy(status = "SUBMITTED_FOR_PERFORMANCE", linkedRequestId = id)
-                )
-            }
-        }
         if (session.isAdminSession && !session.isRevoked && !session.mustChangePassword) {
             persistPortalConfigList(
                 session,
                 "mok_club_executive_requests",
                 SupabaseMappers.encodeClubExecutiveRequests(localClubExecutiveRequests.value)
             )
-            if (linkedProposalId.isNotBlank()) {
-                persistPortalConfigList(
-                    session,
-                    "mok_piece_proposals",
-                    SupabaseMappers.encodeSpacePieceProposals(localSpacePieceProposals.value)
-                )
-            }
         } else if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.submitPortalRequest(
                 token = session.token,
                 userName = item.userName,
                 phone = item.phone.ifBlank { "09000000000" },
-                requestType = "${cleanSpaceType}_$kind",
+                requestType = "CLUB_$kind",
                 targetTitle = "${item.clubTitle} | ${item.title}",
                 description = buildString {
-                    if (item.ensembleName.isNotBlank()) append("گروه: ${item.ensembleName}\n")
-                    if (item.groupMembersSummary.isNotBlank()) append("اعضا: ${item.groupMembersSummary}\n")
-                    if (item.neededInstruments.isNotBlank()) append("سازهای موردنیاز: ${item.neededInstruments}\n")
                     if (item.preferredVenueCity.isNotBlank()) append("محل/شهر: ${item.preferredVenueCity}\n")
                     if (item.equipmentNeeds.isNotBlank()) append("تجهیزات: ${item.equipmentNeeds}\n")
                     if (item.needsFilming) append("نیاز به فیلم‌برداری: بله\n")
@@ -3717,290 +3543,22 @@ class BtmoCommunityRepository(
         requestId: String,
         status: String,
         adminNote: String = ""
-    ): Result<Unit> = updateClubExecutiveRequestWorkflow(
-        session = session,
-        requestId = requestId,
-        status = status,
-        adminNote = adminNote
-    )
-
-    suspend fun updateClubExecutiveRequestWorkflow(
-        session: PortalAuthSession,
-        requestId: String,
-        status: String,
-        adminNote: String? = null,
-        trainingSupportNote: String? = null,
-        hallAssignment: String? = null,
-        scheduledDateTimeText: String? = null,
-        equipmentNeeds: String? = null,
-        publishedVideoMediaId: String? = null,
-        publishedVideoUrl: String? = null
     ): Result<Unit> = runCatching {
         requireAdminSession(session, "PAGES")
         val normalized = status.trim().uppercase()
-        require(normalized in ClubPerformanceWorkflow.allAllowedStatuses) {
+        require(normalized in setOf("NEW", "IN_REVIEW", "APPROVED", "SCHEDULED", "REJECTED")) {
             "وضعیت درخواست اجرایی نامعتبر است."
         }
         val existing = localClubExecutiveRequests.value.firstOrNull { it.id == requestId }
-            ?: error("درخواست یافت نشد.")
-        val updated = existing.copy(
-            status = normalized,
-            adminNote = adminNote?.trim()?.take(1000) ?: existing.adminNote,
-            trainingSupportNote = trainingSupportNote?.trim()?.take(1000) ?: existing.trainingSupportNote,
-            hallAssignment = hallAssignment?.trim()?.take(300) ?: existing.hallAssignment,
-            scheduledDateTimeText = scheduledDateTimeText?.trim()?.take(200) ?: existing.scheduledDateTimeText,
-            equipmentNeeds = equipmentNeeds?.trim()?.take(400) ?: existing.equipmentNeeds,
-            publishedVideoMediaId = publishedVideoMediaId?.trim()?.take(160) ?: existing.publishedVideoMediaId,
-            publishedVideoUrl = publishedVideoUrl?.trim()?.take(600) ?: existing.publishedVideoUrl
-        )
+            ?: error("درخواست کلوب یافت نشد.")
+        val updated = existing.copy(status = normalized, adminNote = adminNote.trim().take(1000))
         localClubExecutiveRequests.upsertLocal(requestId, { it.id }, updated)
         persistPortalConfigList(
             session,
             "mok_club_executive_requests",
             SupabaseMappers.encodeClubExecutiveRequests(localClubExecutiveRequests.value)
         )
-        recordLocalAudit(
-            session,
-            "UPDATE_CLUB_EXEC_REQUEST",
-            "btmo_system_state",
-            requestId,
-            "به‌روزرسانی وضعیت درخواست ${existing.title} به ${ClubPerformanceWorkflow.labelFa(normalized)}"
-        )
-    }
-
-    suspend fun deleteSpaceMembership(
-        session: PortalAuthSession,
-        membershipId: String
-    ): Result<Unit> = runCatching {
-        requireAdminSession(session, "PAGES")
-        require(membershipId.isNotBlank())
-        localSpaceMemberships.value = localSpaceMemberships.value.filterNot { it.id == membershipId }
-        persistPortalConfigList(
-            session,
-            "mok_space_memberships",
-            SupabaseMappers.encodeSpaceMemberships(localSpaceMemberships.value)
-        )
-        recordLocalAudit(session, "DELETE_SPACE_SUBSCRIPTION", "btmo_system_state", membershipId, "حذف عضویت فضای $membershipId")
-    }
-
-    suspend fun submitSpacePieceProposal(
-        session: PortalAuthSession,
-        spaceType: String,
-        spaceId: String,
-        spaceTitle: String,
-        pieceTitle: String,
-        composerOrStyle: String = "",
-        description: String,
-        neededInstruments: List<String>,
-        sheetMusicUrl: String = ""
-    ): Result<SpacePieceProposal> = runCatching {
-        check(session.authenticated && session.userId.isNotBlank()) {
-            "برای پیشنهاد قطعه یا ثبت فراخوان هم‌نوازی ابتدا وارد حساب کاربری خود شوید."
-        }
-        val cleanTitle = pieceTitle.trim()
-        require(cleanTitle.length >= 2) { "نام قطعه باید حداقل ۲ کاراکتر باشد." }
-        val cleanDesc = description.trim()
-        require(cleanDesc.length >= 3) { "توضیحات قطعه را وارد کنید." }
-        val cleanType = if (spaceType.trim().uppercase() == "HOUSE") "HOUSE" else "CLUB"
-        val cleanSpaceId = spaceId.trim()
-        require(cleanSpaceId.isNotBlank())
-        val nowMs = ServerClock.nowMs()
-        val id = "prop_${System.currentTimeMillis()}"
-        val displayName = session.displayName.ifBlank { session.phone.ifBlank { "هنرمند MOK" } }.take(100)
-        val inst = session.primaryInstrument.ifBlank { "عضو" }.take(60)
-        val cleanNeeded = neededInstruments.map { it.trim() }.filter { it.isNotBlank() }.distinct()
-        val item = SpacePieceProposal(
-            id = id,
-            spaceType = cleanType,
-            spaceId = cleanSpaceId,
-            spaceTitle = spaceTitle.trim().take(160),
-            proposerUserId = session.userId,
-            proposerName = displayName,
-            proposerInstrument = inst,
-            pieceTitle = cleanTitle.take(180),
-            composerOrStyle = composerOrStyle.trim().take(160),
-            description = cleanDesc.take(2000),
-            neededInstruments = cleanNeeded,
-            interestedUserIds = listOf(session.userId),
-            interestedMembersSummary = listOf("$displayName ($inst)"),
-            sheetMusicUrl = sheetMusicUrl.trim().take(500),
-            status = "OPEN",
-            linkedRequestId = "",
-            active = true,
-            createdAtText = JalaliCalendar.formatEpochJalaliDate(nowMs)
-        )
-        localSpacePieceProposals.value = listOf(item) + localSpacePieceProposals.value
-        if (session.isAdminSession && !session.isRevoked && !session.mustChangePassword) {
-            persistPortalConfigList(
-                session,
-                "mok_piece_proposals",
-                SupabaseMappers.encodeSpacePieceProposals(localSpacePieceProposals.value)
-            )
-        }
-        item
-    }
-
-    suspend fun togglePieceProposalInterest(
-        session: PortalAuthSession,
-        proposalId: String
-    ): Result<SpacePieceProposal> = runCatching {
-        check(session.authenticated && session.userId.isNotBlank()) {
-            "برای اعلام آمادگی و علاقه‌مندی، ابتدا وارد حساب کاربری خود شوید."
-        }
-        val existing = localSpacePieceProposals.value.firstOrNull { it.id == proposalId }
-            ?: error("پیشنهاد قطعه یافت نشد.")
-        val displayName = session.displayName.ifBlank { session.phone.ifBlank { "هنرمند MOK" } }.take(100)
-        val inst = session.primaryInstrument.ifBlank { "عضو" }.take(60)
-        val memberTag = "$displayName ($inst)"
-        val already = session.userId in existing.interestedUserIds
-        val updatedUsers = if (already) {
-            existing.interestedUserIds.filterNot { it == session.userId }
-        } else {
-            (existing.interestedUserIds + session.userId).distinct()
-        }
-        val updatedMembers = if (already) {
-            existing.interestedMembersSummary.filterNot { it.startsWith(displayName) }
-        } else {
-            (existing.interestedMembersSummary + memberTag).distinct()
-        }
-        val nextStatus = when {
-            existing.status == "SUBMITTED_FOR_PERFORMANCE" -> "SUBMITTED_FOR_PERFORMANCE"
-            updatedUsers.size >= 2 -> "GROUP_FORMED"
-            else -> "OPEN"
-        }
-        val updated = existing.copy(
-            interestedUserIds = updatedUsers,
-            interestedMembersSummary = updatedMembers,
-            status = nextStatus
-        )
-        localSpacePieceProposals.upsertLocal(proposalId, { it.id }, updated)
-        if (session.isAdminSession && !session.isRevoked && !session.mustChangePassword) {
-            persistPortalConfigList(
-                session,
-                "mok_piece_proposals",
-                SupabaseMappers.encodeSpacePieceProposals(localSpacePieceProposals.value)
-            )
-        }
-        updated
-    }
-
-    suspend fun formEnsembleFromProposal(
-        session: PortalAuthSession,
-        proposalId: String,
-        ensembleName: String = ""
-    ): Result<SpacePieceProposal> = runCatching {
-        check(session.authenticated && session.userId.isNotBlank()) {
-            "ابتدا وارد حساب کاربری شوید."
-        }
-        val existing = localSpacePieceProposals.value.firstOrNull { it.id == proposalId }
-            ?: error("پیشنهاد قطعه یافت نشد.")
-        val updated = existing.copy(
-            status = if (existing.status == "SUBMITTED_FOR_PERFORMANCE") "SUBMITTED_FOR_PERFORMANCE" else "GROUP_FORMED",
-            composerOrStyle = if (ensembleName.isNotBlank()) ensembleName.trim().take(160) else existing.composerOrStyle
-        )
-        localSpacePieceProposals.upsertLocal(proposalId, { it.id }, updated)
-        if (session.isAdminSession && !session.isRevoked && !session.mustChangePassword) {
-            persistPortalConfigList(
-                session,
-                "mok_piece_proposals",
-                SupabaseMappers.encodeSpacePieceProposals(localSpacePieceProposals.value)
-            )
-        }
-        updated
-    }
-
-    suspend fun deleteSpacePieceProposal(
-        session: PortalAuthSession,
-        proposalId: String
-    ): Result<Unit> = runCatching {
-        requireAdminSession(session, "PAGES")
-        localSpacePieceProposals.value = localSpacePieceProposals.value.filterNot { it.id == proposalId }
-        persistPortalConfigList(
-            session,
-            "mok_piece_proposals",
-            SupabaseMappers.encodeSpacePieceProposals(localSpacePieceProposals.value)
-        )
-        recordLocalAudit(session, "DELETE_SPACE_PROPOSAL", "btmo_system_state", proposalId, "حذف پیشنهاد قطعه $proposalId")
-    }
-
-    suspend fun addSpaceArchiveComment(
-        session: PortalAuthSession,
-        mediaId: String,
-        spaceType: String,
-        spaceId: String,
-        body: String,
-        parentCommentId: String = ""
-    ): Result<SpaceArchiveComment> = runCatching {
-        check(session.authenticated && session.userId.isNotBlank()) {
-            "برای ثبت نظر یا پاسخ، ابتدا وارد حساب کاربری خود شوید."
-        }
-        val cleanBody = body.trim()
-        require(cleanBody.length >= 2) { "متن نظر نمی‌تواند خالی باشد." }
-        val nowMs = ServerClock.nowMs()
-        val comment = SpaceArchiveComment(
-            id = "scomm_${System.currentTimeMillis()}",
-            mediaId = mediaId.trim(),
-            spaceType = if (spaceType.trim().uppercase() == "HOUSE") "HOUSE" else "CLUB",
-            spaceId = spaceId.trim(),
-            parentCommentId = parentCommentId.trim(),
-            userId = session.userId,
-            userName = session.displayName.ifBlank { session.phone.ifBlank { "کاربر MOK" } }.take(100),
-            body = cleanBody.take(1200),
-            likedByUserIds = emptyList(),
-            active = true,
-            createdAtText = JalaliCalendar.formatEpochJalaliDate(nowMs)
-        )
-        localSpaceArchiveComments.value = listOf(comment) + localSpaceArchiveComments.value
-        if (session.isAdminSession && !session.isRevoked && !session.mustChangePassword) {
-            persistPortalConfigList(
-                session,
-                "mok_space_archive_comments",
-                SupabaseMappers.encodeSpaceArchiveComments(localSpaceArchiveComments.value)
-            )
-        }
-        comment
-    }
-
-    suspend fun toggleSpaceArchiveCommentLike(
-        session: PortalAuthSession,
-        commentId: String
-    ): Result<SpaceArchiveComment> = runCatching {
-        check(session.authenticated && session.userId.isNotBlank()) {
-            "برای پسندیدن نظر ابتدا وارد حساب کاربری خود شوید."
-        }
-        val existing = localSpaceArchiveComments.value.firstOrNull { it.id == commentId }
-            ?: error("نظر یافت نشد.")
-        val updatedLikes = if (session.userId in existing.likedByUserIds) {
-            existing.likedByUserIds.filterNot { it == session.userId }
-        } else {
-            existing.likedByUserIds + session.userId
-        }
-        val updated = existing.copy(likedByUserIds = updatedLikes)
-        localSpaceArchiveComments.upsertLocal(commentId, { it.id }, updated)
-        if (session.isAdminSession && !session.isRevoked && !session.mustChangePassword) {
-            persistPortalConfigList(
-                session,
-                "mok_space_archive_comments",
-                SupabaseMappers.encodeSpaceArchiveComments(localSpaceArchiveComments.value)
-            )
-        }
-        updated
-    }
-
-    suspend fun deleteSpaceArchiveComment(
-        session: PortalAuthSession,
-        commentId: String
-    ): Result<Unit> = runCatching {
-        requireAdminSession(session, "MEDIA")
-        localSpaceArchiveComments.value = localSpaceArchiveComments.value.filterNot {
-            it.id == commentId || it.parentCommentId == commentId
-        }
-        persistPortalConfigList(
-            session,
-            "mok_space_archive_comments",
-            SupabaseMappers.encodeSpaceArchiveComments(localSpaceArchiveComments.value)
-        )
-        recordLocalAudit(session, "DELETE_SPACE_COMMENT", "btmo_system_state", commentId, "حذف دیدگاه آرشیو $commentId")
+        recordLocalAudit(session, "UPDATE_CLUB_EXEC_REQUEST", "btmo_system_state", requestId, "تغییر وضعیت درخواست کلوب ${existing.title} به $normalized")
     }
 
     suspend fun saveManagedHallBanner(
@@ -4039,5 +3597,121 @@ class BtmoCommunityRepository(
         )
         recordLocalAudit(session, "DELETE_MANAGED_HALL_BANNER", "btmo_system_state", id, "حذف بنر تالار $id")
     }
+
+    // --- BTMO SHOWCASE CMS & BARG RIZAN ARCHIVE VIDEO CMS ---
+
+    suspend fun saveBtmoShowcaseConfig(
+        session: PortalAuthSession,
+        config: BtmoShowcaseConfig
+    ): Result<Unit> = runCatching {
+        requireAdminSession(session, "PAGES")
+        val nowMs = ServerClock.nowMs()
+        val clean = config.copy(
+            conceptText = config.conceptText.trim().take(4000),
+            goldenAngelsText = config.goldenAngelsText.trim().take(4000),
+            colorfulText = config.colorfulText.trim().take(4000),
+            goalsAndStructureText = config.goalsAndStructureText.trim().take(4000),
+            introVideoTitle = config.introVideoTitle.trim().take(200),
+            introVideoUrl = config.introVideoUrl.trim().take(1000),
+            introVideoCoverUrl = config.introVideoCoverUrl.trim().take(1000),
+            updatedAtText = JalaliCalendar.formatEpochJalaliDate(nowMs)
+        )
+        localBtmoShowcaseConfig.value = clean
+        persistPortalConfigList(
+            session,
+            "mok_btmo_showcase",
+            SupabaseMappers.encodeBtmoShowcaseConfig(clean)
+        )
+        recordLocalAudit(session, "SAVE_BTMO_SHOWCASE", "btmo_system_state", "mok_btmo_showcase", "به‌روزرسانی محتوا و ویدئوی معرفی BTMO")
+    }
+
+    suspend fun saveBargRizanArchiveVideo(
+        session: PortalAuthSession,
+        video: BargRizanArchiveVideo
+    ): Result<Unit> = runCatching {
+        requireAdminSession(session, "MEDIA")
+        val cleanTitle = video.title.trim()
+        val cleanUrl = video.videoUrl.trim()
+        require(cleanTitle.isNotEmpty()) { "عنوان ویدئوی برگ‌ریزان الزامی است." }
+        require(cleanUrl.isNotEmpty()) { "لینک یا فایل ویدئو برای انتشار در برگ‌ریزان الزامی است." }
+        val nowMs = ServerClock.nowMs()
+        val id = video.id.ifBlank { "br_vid_${System.currentTimeMillis()}" }
+        val nextSortOrder = if (video.sortOrder > 0L || video.id.isNotBlank()) {
+            video.sortOrder
+        } else {
+            ((localBargRizanVideos.value.maxOfOrNull { it.sortOrder } ?: 0L) + 1L)
+        }
+        val clean = video.copy(
+            id = id,
+            title = cleanTitle.take(200),
+            description = video.description.trim().take(3000),
+            videoUrl = cleanUrl.take(1000),
+            coverUrl = video.coverUrl.trim().take(1000),
+            sortOrder = nextSortOrder,
+            createdAtText = video.createdAtText.ifBlank { JalaliCalendar.formatEpochJalaliDate(nowMs) }
+        )
+        localBargRizanVideos.upsertLocal(id, { it.id }, clean)
+        persistPortalConfigList(
+            session,
+            "mok_barg_rizan_videos",
+            SupabaseMappers.encodeBargRizanArchiveVideos(localBargRizanVideos.value)
+        )
+        recordLocalAudit(session, "SAVE_BARG_RIZAN_VIDEO", "btmo_system_state", id, "ثبت/ویرایش ویدئوی برگ‌ریزان: ${clean.title}")
+    }
+
+    suspend fun deleteBargRizanArchiveVideo(session: PortalAuthSession, id: String): Result<Unit> = runCatching {
+        requireAdminSession(session, "MEDIA")
+        require(id.isNotBlank())
+        localBargRizanVideos.value = localBargRizanVideos.value.filterNot { it.id == id }
+        persistPortalConfigList(
+            session,
+            "mok_barg_rizan_videos",
+            SupabaseMappers.encodeBargRizanArchiveVideos(localBargRizanVideos.value)
+        )
+        recordLocalAudit(session, "DELETE_BARG_RIZAN_VIDEO", "btmo_system_state", id, "حذف ویدئوی برگ‌ریزان $id")
+    }
+
+    suspend fun reorderBargRizanArchiveVideos(
+        session: PortalAuthSession,
+        orderedIds: List<String>
+    ): Result<Unit> = runCatching {
+        requireAdminSession(session, "MEDIA")
+        val orderMap = orderedIds.withIndex().associate { it.value to (it.index + 1L) }
+        localBargRizanVideos.value = localBargRizanVideos.value
+            .map { v -> v.copy(sortOrder = orderMap[v.id] ?: (v.sortOrder + orderedIds.size)) }
+            .sortedBy { it.sortOrder }
+        persistPortalConfigList(
+            session,
+            "mok_barg_rizan_videos",
+            SupabaseMappers.encodeBargRizanArchiveVideos(localBargRizanVideos.value)
+        )
+        recordLocalAudit(session, "REORDER_BARG_RIZAN_VIDEOS", "btmo_system_state", "mok_barg_rizan_videos", "به‌روزرسانی ترتیب ویدئوهای برگ‌ریزان")
+    }
+
+    suspend fun uploadSpaceMediaFile(
+        session: PortalAuthSession,
+        folder: String,
+        fileName: String,
+        bytes: ByteArray,
+        mimeType: String
+    ): Result<String> = runCatching {
+        requireAdminSession(session)
+        val cleanFolder = folder.trim().replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "cms-media" }
+        val safeName = fileName.trim().replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "media.bin" }
+        val cleanMime = mimeType.trim().lowercase().ifBlank {
+            if (safeName.endsWith(".mp4", true) || safeName.endsWith(".mov", true) || safeName.endsWith(".webm", true)) {
+                "video/mp4"
+            } else {
+                "image/jpeg"
+            }
+        }
+        SupabaseRestClient.uploadAdminMediaFile(
+            objectPath = "$cleanFolder/${System.currentTimeMillis()}_$safeName",
+            bytes = bytes,
+            mimeType = cleanMime,
+            jwt = session.supabaseJwt
+        ).getOrThrow()
+    }
 }
+
 

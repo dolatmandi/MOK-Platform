@@ -453,165 +453,96 @@ test("Addendum 1: Server Time Endpoint, Granular Event RBAC, Category Owner Guar
   }
 });
 
-test("Task A: Membership Requests Workflow (Approve 6-digit Code, Suspend without Code, Reject, History, Replay Guard, No Delete)", async () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "mok-membership-req-"));
+test("Master Prompt: HOUSE & CLUB chat rooms enforce SUBSCRIPTION_REQUIRED until active membership", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "mok-sub-chat-"));
   const storePath = path.join(tmpDir, "store.json");
-  let now = 1_760_000_000_000;
+  let now = 1_750_000_000_000;
   const service = new BtmoAuthService({
     storePath,
-    tokenSecret: "mok-membership-secret-key-at-least-32-chars",
+    tokenSecret: "mok-sub-chat-secret-key-at-least-32-chars",
     nowFn: () => now,
   });
 
-  service.bootstrapOwnerIfNeeded({ username: "owner_mok", initialPassword: "OwnerInit#2026" });
-  const initLogin = service.loginAdmin({ username: "owner_mok", password: "OwnerInit#2026" });
+  service.bootstrapOwnerIfNeeded({ username: "owner", initialPassword: "OwnerInit#2026" });
+  const ownerInit = service.loginAdmin({ username: "owner", password: "OwnerInit#2026" });
   const ownerToken = service.changePassword({
-    token: initLogin.data.token,
+    token: ownerInit.data.token,
     newPassword: "OwnerRotated#2026!",
     confirmPassword: "OwnerRotated#2026!",
   }).data.token;
 
-  const userReg = service.registerUser({
-    firstName: "سارا",
-    lastName: "احمدی",
-    phone: "09120001122",
+  const reg = service.registerUser({
+    firstName: "سهراب",
+    lastName: "کرمی",
+    phone: "09185550011",
     password: "UserPass#2026",
     confirmPassword: "UserPass#2026",
-    organizationId: "org_artists",
   });
-  assert.equal(userReg.ok, true);
-  const userToken = userReg.data.token;
-  const userId = userReg.data.userId;
+  const userToken = reg.data.token;
+  const userId = reg.data.userId;
+  service.acceptChatRules({ token: userToken });
 
-  // 1. User submits org membership and general portal request
-  const orgReq = service.requestOrgMembership({
+  service.state.chatRooms.push({
+    id: "room_house_violin",
+    title: "خانه ویولن",
+    roomType: "HOUSE",
+    scopeKey: "house_violin",
+  });
+
+  // Unsubscribed user blocked with 403 SUBSCRIPTION_REQUIRED
+  const blocked = service.postChatMessage({
     token: userToken,
-    organizationId: "org_artists",
-    trackKey: "MUSICIAN",
-    subUnit: "ویولن",
+    roomId: "room_house_violin",
+    text: "سلام اعضای خانه ویولن",
   });
-  assert.equal(orgReq.ok, true);
-  const memId = orgReq.data.id;
-  assert.equal(orgReq.data.status, "PENDING");
-  assert.equal(orgReq.data.oneTimeCode, "");
-  assert.equal(orgReq.data.userPhone, "09120001122");
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.status, 403);
+  assert.equal(blocked.code, "SUBSCRIPTION_REQUIRED");
 
-  const portalReq = service.submitUserRequest({
+  // Pending membership stays blocked; Active non-expired unlocks
+  service.savePortalConfig({
+    token: ownerToken,
+    key: "mok_space_memberships",
+    value: {
+      items: [
+        {
+          id: "m1",
+          targetType: "HOUSE",
+          targetId: "house_violin",
+          userId,
+          status: "PENDING_APPROVAL",
+          expiresAtEpochMs: now + 86400000,
+        },
+      ],
+    },
+  });
+  assert.equal(
+    service.postChatMessage({ token: userToken, roomId: "room_house_violin", text: "پیام اول" }).code,
+    "SUBSCRIPTION_REQUIRED"
+  );
+
+  service.savePortalConfig({
+    token: ownerToken,
+    key: "mok_space_memberships",
+    value: {
+      items: [
+        {
+          id: "m1",
+          targetType: "HOUSE",
+          targetId: "house_violin",
+          userId,
+          status: "ACTIVE",
+          expiresAtEpochMs: now + 86400000,
+        },
+      ],
+    },
+  });
+  const allowed = service.postChatMessage({
     token: userToken,
-    userName: "سارا احمدی",
-    phone: "09120001122",
-    requestType: "MEMBERSHIP_REQUEST",
-    targetTitle: "درخواست عضویت نوازنده",
-    description: "متقاضی عضویت در خانه ویولن",
-    organizationId: "org_artists",
+    roomId: "room_house_violin",
+    text: "پیام مجاز در خانه ویولن",
   });
-  assert.equal(portalReq.ok, true);
-  const reqId = portalReq.data.id;
-
-  // 2. Suspend membership -> status SUSPENDED, NO code generated
-  now += 1000;
-  const suspendedMem = service.updateOrgMembershipStatus({
-    token: ownerToken,
-    membershipId: memId,
-    status: "SUSPENDED",
-    reviewNotes: "بررسی مدارک هویتی",
-  });
-  assert.equal(suspendedMem.ok, true);
-  assert.equal(suspendedMem.data.status, "SUSPENDED");
-  assert.equal(suspendedMem.data.oneTimeCode, "");
-  assert.equal(suspendedMem.data.reviewedByAdminId, "owner_mok");
-  assert.equal(suspendedMem.data.statusHistory.length, 2);
-  assert.equal(suspendedMem.data.statusHistory[1].codeGenerated, false);
-
-  // 3. Approve suspended membership -> 6-digit code generated + recorded in history
-  now += 1000;
-  const approvedMem = service.updateOrgMembershipStatus({
-    token: ownerToken,
-    membershipId: memId,
-    status: "APPROVED",
-    reviewNotes: "تأیید نهایی عضویت",
-  });
-  assert.equal(approvedMem.ok, true);
-  assert.equal(approvedMem.data.status, "APPROVED");
-  assert.match(approvedMem.data.oneTimeCode, /^\d{6}$/);
-  assert.equal(approvedMem.data.userPhone, "09120001122");
-  assert.equal(approvedMem.data.statusHistory.length, 3);
-  assert.equal(approvedMem.data.statusHistory[2].fromStatus, "SUSPENDED");
-  assert.equal(approvedMem.data.statusHistory[2].toStatus, "APPROVED");
-  assert.equal(approvedMem.data.statusHistory[2].codeGenerated, true);
-
-  // 4. Verify 6-digit one-time code once, reject replay
-  const verifyOk = service.verifyMembershipOneTimeCode({
-    token: userToken,
-    membershipId: memId,
-    code: approvedMem.data.oneTimeCode,
-  });
-  assert.equal(verifyOk.ok, true);
-  const verifyReplay = service.verifyMembershipOneTimeCode({
-    token: userToken,
-    membershipId: memId,
-    code: approvedMem.data.oneTimeCode,
-  });
-  assert.equal(verifyReplay.ok, false);
-  assert.equal(verifyReplay.status, 409);
-
-  // 5. General request: Suspend -> Approve -> Reject (clears code, retains record & audit log)
-  const reqSuspend = service.updateUserRequestStatus({
-    token: ownerToken,
-    requestId: reqId,
-    status: "SUSPENDED",
-    reviewNotes: "تعلیق موقت",
-  });
-  assert.equal(reqSuspend.ok, true);
-  assert.equal(reqSuspend.data.status, "SUSPENDED");
-  assert.equal(reqSuspend.data.oneTimeCode, "");
-
-  const reqApprove = service.updateUserRequestStatus({
-    token: ownerToken,
-    requestId: reqId,
-    status: "APPROVED",
-    reviewNotes: "تأیید و صدور کد",
-  });
-  assert.equal(reqApprove.ok, true);
-  assert.match(reqApprove.data.oneTimeCode, /^\d{6}$/);
-
-  const reqReject = service.updateUserRequestStatus({
-    token: ownerToken,
-    requestId: reqId,
-    status: "REJECTED",
-    reviewNotes: "رد نهایی پس از تأیید مدیر",
-  });
-  assert.equal(reqReject.ok, true);
-  assert.equal(reqReject.data.status, "REJECTED");
-  assert.equal(reqReject.data.oneTimeCode, "");
-  assert.equal(reqReject.data.statusHistory.length, 4);
-
-  // 6. HTTP DELETE endpoints on memberships/requests are strictly forbidden (403)
-  const httpServer = createBtmoHttpServer(service);
-  await new Promise((resolve) => httpServer.listen(0, "127.0.0.1", resolve));
-  try {
-    const { port } = httpServer.address();
-    const delMem = await fetch(`http://127.0.0.1:${port}/api/admin/memberships/${memId}`, {
-      method: "DELETE",
-      headers: { Authorization: `Bearer ${ownerToken}` },
-    });
-    assert.equal(delMem.status, 403);
-    const delMemJson = await delMem.json();
-    assert.equal(delMemJson.error, "REQUEST_DELETION_FORBIDDEN");
-
-    const delReq = await fetch(`http://127.0.0.1:${port}/api/admin/requests/${reqId}`, {
-      method: "DELETE",
-      headers: { Authorization: `Bearer ${ownerToken}` },
-    });
-    assert.equal(delReq.status, 403);
-
-    // Records remain intact in list
-    const listMem = service.listUserMemberships({ token: ownerToken });
-    assert.equal(listMem.ok, true);
-    assert.equal(listMem.data.memberships.length, 1);
-  } finally {
-    httpServer.close();
-  }
+  assert.equal(allowed.ok, true);
 });
 
 

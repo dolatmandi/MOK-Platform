@@ -38,6 +38,7 @@ class PreferencesRepository(private val context: Context) {
     private val clinicDraftProblemsKey = stringSetPreferencesKey("music_clinic_draft_problems")
     private val clinicDraftProblemDescKey = stringPreferencesKey("music_clinic_draft_problem_desc")
     private val clinicDraftExtraNotesKey = stringPreferencesKey("music_clinic_draft_extra_notes")
+    private val chairPollVotesKey = stringSetPreferencesKey("free_chair_poll_votes")
 
     val skipWelcome: Flow<Boolean> = context.betmoDataStore.data.map { prefs ->
         prefs[skipWelcomeKey] ?: false
@@ -65,6 +66,13 @@ class PreferencesRepository(private val context: Context) {
 
     val joinedClubIds: Flow<Set<String>> = context.betmoDataStore.data.map { prefs ->
         prefs[joinedClubIdsKey] ?: emptySet()
+    }
+
+    val chairPollVotes: Flow<Map<String, String>> = context.betmoDataStore.data.map { prefs ->
+        (prefs[chairPollVotesKey] ?: emptySet()).mapNotNull { entry ->
+            val parts = entry.split("|", limit = 2)
+            if (parts.size == 2 && parts[0].isNotBlank()) parts[0] to parts[1] else null
+        }.toMap()
     }
 
     val musicClinicDraft: Flow<MusicClinicDraft> = context.betmoDataStore.data.map { prefs ->
@@ -120,6 +128,17 @@ class PreferencesRepository(private val context: Context) {
     suspend fun setJoinedClubIds(ids: Set<String>) {
         context.betmoDataStore.edit { prefs ->
             prefs[joinedClubIdsKey] = ids
+        }
+    }
+
+    suspend fun setChairPollVote(chairId: String, vote: String) {
+        if (chairId.isBlank()) return
+        context.betmoDataStore.edit { prefs ->
+            val current = (prefs[chairPollVotesKey] ?: emptySet())
+                .filterNot { it.startsWith("$chairId|") }
+                .toMutableSet()
+            if (vote.isNotBlank()) current.add("$chairId|${vote.uppercase()}")
+            prefs[chairPollVotesKey] = current
         }
     }
 

@@ -169,6 +169,9 @@ class BetmoViewModel(
     private val _bargRizanUserReactions = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
     val bargRizanUserReactions: StateFlow<Map<String, Set<String>>> = _bargRizanUserReactions.asStateFlow()
 
+    private val _chairPollVotes = MutableStateFlow<Map<String, String>>(emptyMap())
+    val chairPollVotes: StateFlow<Map<String, String>> = _chairPollVotes.asStateFlow()
+
     val currentRole: StateFlow<UserRole> = _portalSession
         .map { it.role }
         .stateIn(viewModelScope, SharingStarted.Eagerly, initialSession.role)
@@ -573,6 +576,11 @@ class BetmoViewModel(
             viewModelScope.launch {
                 prefs.musicClinicDraft.collect { draft ->
                     _musicClinicDraft.value = draft
+                }
+            }
+            viewModelScope.launch {
+                prefs.chairPollVotes.collect { votes ->
+                    _chairPollVotes.value = votes
                 }
             }
         }
@@ -1239,6 +1247,20 @@ class BetmoViewModel(
             repository.community.deleteFreeThinkingChair(_portalSession.value, id)
         }
 
+    fun voteOnFreeThinkingChair(chairId: String, voteAgree: Boolean) {
+        val cleanId = chairId.trim()
+        if (cleanId.isBlank()) return
+        val newVote = if (voteAgree) "AGREE" else "DISAGREE"
+        val prevVote = _chairPollVotes.value[cleanId]
+        if (prevVote == newVote) return
+        _chairPollVotes.value = _chairPollVotes.value + (cleanId to newVote)
+        viewModelScope.launch {
+            preferencesRepository?.setChairPollVote(cleanId, newVote)
+            repository.community.submitChairVote(_portalSession.value, cleanId, prevVote, voteAgree)
+            _toastMessage.tryEmit("نظر شما در نظرسنجی کرسی ثبت شد.")
+        }
+    }
+
     fun submitChairRegistration(
         chairId: String,
         chairTitle: String,
@@ -1256,6 +1278,7 @@ class BetmoViewModel(
                 onSuccess = {
                     val label = when (registrationKind.uppercase()) {
                         "SPEAKER" -> "درخواست سخنرانی شما در کرسی ثبت شد."
+                        "SUPPORTER" -> "ثبت‌نام شما به‌عنوان موافق در کرسی آزاداندیشی انجام شد."
                         "TOPIC_PROPOSAL" -> "پیشنهاد موضوع کرسی شما با موفقیت ثبت شد."
                         else -> "ثبت‌نام حضور شما در کرسی آزاداندیشی انجام شد."
                     }

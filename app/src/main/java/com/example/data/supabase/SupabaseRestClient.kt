@@ -106,7 +106,8 @@ data class SupabaseCatalogSnapshot(
     val clubExecutiveRequests: List<com.example.data.model.ClubExecutiveRequest> = emptyList(),
     val managedHallBanners: List<com.example.data.model.ManagedHallBanner> = emptyList(),
     val btmoShowcaseConfig: com.example.data.model.BtmoShowcaseConfig? = null,
-    val bargRizanArchiveVideos: List<com.example.data.model.BargRizanArchiveVideo> = emptyList()
+    val bargRizanArchiveVideos: List<com.example.data.model.BargRizanArchiveVideo> = emptyList(),
+    val chairMetaConfigs: List<com.example.data.model.ChairMetaConfig> = emptyList()
 )
 
 object SupabaseRestClient {
@@ -399,7 +400,7 @@ object SupabaseRestClient {
             runCatching {
                 val configArr = fetchTable(
                     "btmo_system_state",
-                    "?select=key,value&key=in.(oun_ba_man_config,registration_form_config,mok_notable_members,mok_suggestions_public,mok_events_display_config,mok_event_categories,mok_club_public_programs,mok_clinic_problems,mok_house_subscriptions,mok_club_subscriptions,mok_space_memberships,mok_club_executive_requests,mok_managed_halls,mok_btmo_showcase,mok_barg_rizan_videos)",
+                    "?select=key,value&key=in.(oun_ba_man_config,registration_form_config,mok_notable_members,mok_suggestions_public,mok_events_display_config,mok_event_categories,mok_club_public_programs,mok_clinic_problems,mok_house_subscriptions,mok_club_subscriptions,mok_space_memberships,mok_club_executive_requests,mok_managed_halls,mok_btmo_showcase,mok_barg_rizan_videos,mok_chairs_meta)",
                     jwt,
                     overrideBaseUrl,
                     overridePublishableKey
@@ -419,6 +420,7 @@ object SupabaseRestClient {
                 var stateClubExecutiveRequests: List<com.example.data.model.ClubExecutiveRequest> = emptyList()
                 var stateManagedHallBanners: List<com.example.data.model.ManagedHallBanner> = emptyList()
                 var stateBargRizanVideos: List<com.example.data.model.BargRizanArchiveVideo> = emptyList()
+                var stateChairMetaConfigs: List<com.example.data.model.ChairMetaConfig> = emptyList()
                 for (i in 0 until configArr.length()) {
                     val item = configArr.optJSONObject(i) ?: continue
                     val k = item.optString("key")
@@ -438,6 +440,7 @@ object SupabaseRestClient {
                     if (k == "mok_managed_halls") stateManagedHallBanners = SupabaseMappers.mapManagedHallBanners(v)
                     if (k == "mok_btmo_showcase") btmoShowcaseCfg = SupabaseMappers.mapBtmoShowcaseConfig(v)
                     if (k == "mok_barg_rizan_videos") stateBargRizanVideos = SupabaseMappers.mapBargRizanArchiveVideos(v)
+                    if (k == "mok_chairs_meta") stateChairMetaConfigs = SupabaseMappers.mapChairMetaConfigs(v)
                 }
 
                 val tableNotableMembers = SupabaseMappers.mapNotableMembersTable(
@@ -546,7 +549,8 @@ object SupabaseRestClient {
                     clubExecutiveRequests = stateClubExecutiveRequests,
                     managedHallBanners = stateManagedHallBanners,
                     btmoShowcaseConfig = btmoShowcaseCfg,
-                    bargRizanArchiveVideos = stateBargRizanVideos
+                    bargRizanArchiveVideos = stateBargRizanVideos,
+                    chairMetaConfigs = stateChairMetaConfigs
                 )
             }
         }

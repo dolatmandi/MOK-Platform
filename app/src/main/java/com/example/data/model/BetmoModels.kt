@@ -1609,6 +1609,24 @@ data class EventCountdownTimer(
 
 @Keep
 @IgnoreExtraProperties
+data class ChairSpeaker(
+    val id: String = "",
+    val name: String = "",
+    val info: String = "",
+    val photoUrl: String = ""
+)
+
+@Keep
+@IgnoreExtraProperties
+data class ChairMetaConfig(
+    val chairId: String = "",
+    val speakers: List<ChairSpeaker> = emptyList(),
+    val agreeCount: Int = 0,
+    val disagreeCount: Int = 0
+)
+
+@Keep
+@IgnoreExtraProperties
 data class FreeThinkingChair(
     @DocumentId val id: String = "",
     val title: String = "",
@@ -1624,6 +1642,9 @@ data class FreeThinkingChair(
     val organizationId: String = "",
     val active: Boolean = true,
     val sortOrder: Long = 0L,
+    val speakers: List<ChairSpeaker> = emptyList(),
+    val agreeCount: Int = 0,
+    val disagreeCount: Int = 0,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -1637,7 +1658,7 @@ data class ChairRegistration(
     val userId: String = "",
     val fullName: String = "",
     val phone: String = "",
-    val registrationKind: String = "ATTENDEE", // ATTENDEE, SPEAKER, TOPIC_PROPOSAL
+    val registrationKind: String = "ATTENDEE", // ATTENDEE, SPEAKER, SUPPORTER, TOPIC_PROPOSAL
     val proposedTopic: String = "",
     val notes: String = "",
     val status: String = "PENDING", // PENDING, APPROVED, REJECTED

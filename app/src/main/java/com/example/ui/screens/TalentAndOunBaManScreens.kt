@@ -29,6 +29,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -263,7 +264,6 @@ fun EventDetailScreen(
     eventTimers: List<EventCountdownTimer> = emptyList()
 ) {
     val context = LocalContext.current
-    var mode by remember { mutableStateOf("SPECTATOR") }
     var showRegDialog by remember { mutableStateOf(false) }
     var deniedNotice by remember { mutableStateOf<String?>(null) }
 
@@ -441,53 +441,20 @@ fun EventDetailScreen(
                         lifecycleStatus != EventLifecycleStatus.ENDED &&
                         lifecycleStatus != EventLifecycleStatus.ARCHIVED
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(
-                                selected = mode == "PARTICIPANT",
-                                onClick = { mode = "PARTICIPANT" },
-                                label = { Text("شرکت‌کننده / نوازنده") }
-                            )
-                            FilterChip(
-                                selected = mode == "SPECTATOR",
-                                onClick = { mode = "SPECTATOR" },
-                                label = { Text("تماشاگر / مهمان") }
-                            )
-                        }
-                        val hint = if (mode == "PARTICIPANT") event.participantFormHint else event.spectatorFormHint
-                        if (hint.isNotBlank()) {
-                            Text(hint, style = MaterialTheme.typography.bodySmall, color = TraditionalJade)
-                        }
                         LuxuryGoldButton(
-                            onClick = {
-                                val access = if (mode == "PARTICIPANT") {
-                                    MokAccessPolicy.canJoinEventAsParticipant(portalSession)
-                                } else {
-                                    MokAccessPolicy.canJoinEventAsSpectator(portalSession)
-                                }
-                                when (access) {
-                                    AccessCheckResult.Allowed -> showRegDialog = true
-                                    is AccessCheckResult.Denied -> deniedNotice = access.message
-                                }
-                            },
+                            onClick = { showRegDialog = true },
                             darkStyle = true,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().testTag("event_detail_register_btn")
                         ) {
                             Text(
-                                text = if (mode == "PARTICIPANT") "ثبت‌نام به‌عنوان شرکت‌کننده" else "رزرو و ثبت‌نام تماشاگر",
+                                text = "ثبت‌نام به‌عنوان شرکت‌کننده یا اجراکننده",
                                 fontWeight = FontWeight.Bold
                             )
                         }
                     }
 
-                    // Action Buttons (Ticket, Registration, Map, Website, Video, Phones)
+                    // Action Buttons (Registration Link, Map, Website, Video, Phones)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        if (event.ticketUrl.isNotBlank() && UrlUtils.isSafeWebUrl(event.ticketUrl)) {
-                            OutlinedButton(
-                                onClick = { onOpenInAppUrl("تهیه بلیت ${event.title}", event.ticketUrl) },
-                                border = BorderStroke(1.dp, TraditionalJade),
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                            ) { Text("تهیه بلیت", color = TraditionalJade) }
-                        }
                         if (event.registrationLink.isNotBlank() && UrlUtils.isSafeWebUrl(event.registrationLink)) {
                             OutlinedButton(
                                 onClick = { onOpenInAppUrl(event.title, event.registrationLink) },
@@ -613,14 +580,83 @@ fun EventDetailScreen(
     }
 
     if (showRegDialog) {
-        RequestSubmissionDialog(
-            title = "ثبت‌نام در ${event.title}",
-            requestType = if (mode == "PARTICIPANT") "EVENT_PARTICIPANT" else "EVENT_SPECTATOR",
-            targetTitle = event.title,
-            defaultName = currentUserName,
-            onDismiss = { showRegDialog = false },
-            onSubmit = { name, phone, type, target, desc ->
-                onSubmitRegistration(name, phone, type, target, desc, mode, "")
+        var regName by remember(event.id) { mutableStateOf(currentUserName) }
+        var regPhone by remember(event.id) { mutableStateOf(portalSession.phone) }
+        var regInstrument by remember(event.id) { mutableStateOf("") }
+        var regDesc by remember(event.id) { mutableStateOf("") }
+        var regError by remember { mutableStateOf<String?>(null) }
+
+        AlertDialog(
+            onDismissRequest = { showRegDialog = false },
+            containerColor = WarmWhite,
+            title = {
+                Text(
+                    text = "ثبت‌نام به‌عنوان شرکت‌کننده یا اجراکننده — ${event.title}",
+                    color = DarkBrown,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = regName,
+                        onValueChange = { regName = it; regError = null },
+                        label = { Text("نام و نام خانوادگی") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("event_detail_reg_name_input")
+                    )
+                    OutlinedTextField(
+                        value = regPhone,
+                        onValueChange = { regPhone = it; regError = null },
+                        label = { Text("شماره تماس") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("event_detail_reg_phone_input")
+                    )
+                    OutlinedTextField(
+                        value = regInstrument,
+                        onValueChange = { regInstrument = it },
+                        label = { Text("نقش / ساز یا سبک اجرایی") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("event_detail_reg_instrument_input")
+                    )
+                    OutlinedTextField(
+                        value = regDesc,
+                        onValueChange = { regDesc = it; regError = null },
+                        label = { Text("توضیحات، تشکل معرف یا عنوان قطعه") },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth().testTag("event_detail_reg_desc_input")
+                    )
+                    if (regError != null) {
+                        Text(regError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        when {
+                            regName.trim().isEmpty() -> regError = "نام خود را وارد کنید."
+                            regPhone.trim().length < 5 -> regError = "شماره تماس معتبر وارد کنید."
+                            else -> {
+                                onSubmitRegistration(
+                                    regName.trim(),
+                                    regPhone.trim(),
+                                    "EVENT_REGISTRATION",
+                                    event.title,
+                                    regDesc.trim().ifBlank { "ثبت‌نام به‌عنوان شرکت‌کننده یا اجراکننده" },
+                                    "PERFORMER_OR_PARTICIPANT",
+                                    regInstrument.trim()
+                                )
+                                showRegDialog = false
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
+                    modifier = Modifier.testTag("event_detail_reg_submit_btn")
+                ) { Text("ثبت نهایی") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRegDialog = false }) { Text("انصراف", color = DeepGold) }
             }
         )
     }

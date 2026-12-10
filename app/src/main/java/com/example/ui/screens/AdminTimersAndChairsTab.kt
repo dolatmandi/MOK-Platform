@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -19,6 +23,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -29,6 +34,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,22 +47,32 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.example.data.model.ChairRegistration
+import com.example.data.model.ChairSpeaker
 import com.example.data.model.CountdownScope
 import com.example.data.model.EventCountdownTimer
 import com.example.data.model.FreeThinkingChair
 import com.example.data.model.OrganizationItem
 import com.example.ui.components.BetmoLuxuryGlassCard
+import com.example.ui.theme.CreamBg
 import com.example.ui.theme.DarkBrown
 import com.example.ui.theme.DeepGold
+import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.util.PosterMediaValidator
+import com.example.util.PosterValidationResult
+import java.io.File
 
 fun LazyListScope.adminTimersSection(
     timers: List<EventCountdownTimer>,
@@ -453,9 +469,11 @@ fun FreeThinkingChairEditDialog(
     initial: FreeThinkingChair?,
     organizations: List<OrganizationItem>,
     lockedOrganizationId: String = "",
+    onUploadSpeakerPhoto: ((fileName: String, bytes: ByteArray, mime: String, fallbackUrl: String, onUploaded: (String) -> Unit) -> Unit)? = null,
     onDismiss: () -> Unit,
     onSave: (FreeThinkingChair) -> Unit
 ) {
+    val context = LocalContext.current
     var title by remember(initial) { mutableStateOf(initial?.title ?: "") }
     var topic by remember(initial) { mutableStateOf(initial?.topic ?: "") }
     var description by remember(initial) { mutableStateOf(initial?.description ?: "") }
@@ -470,6 +488,38 @@ fun FreeThinkingChairEditDialog(
     }
     var allowSpeaker by remember(initial) { mutableStateOf(initial?.allowSpeakerProposal ?: true) }
     var active by remember(initial) { mutableStateOf(initial?.active ?: true) }
+    var speakers by remember(initial) { mutableStateOf(initial?.speakers ?: emptyList()) }
+    var newSpeakerName by remember(initial) { mutableStateOf("") }
+    var newSpeakerInfo by remember(initial) { mutableStateOf("") }
+    var newSpeakerPhotoUrl by remember(initial) { mutableStateOf("") }
+    var speakerPhotoError by remember(initial) { mutableStateOf<String?>(null) }
+
+    val speakerPhotoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            when (val res = PosterMediaValidator.validateAndSaveLocalPoster(context, uri, "chair_sp")) {
+                is PosterValidationResult.Invalid -> speakerPhotoError = res.message
+                is PosterValidationResult.Valid -> {
+                    speakerPhotoError = null
+                    val filePath = res.storedUrlOrPath.removePrefix("file://")
+                    val bytes = runCatching { File(filePath).readBytes() }.getOrNull()
+                    if (bytes != null && onUploadSpeakerPhoto != null) {
+                        onUploadSpeakerPhoto(
+                            "chair_speaker_${System.currentTimeMillis()}.jpg",
+                            bytes,
+                            res.mimeType,
+                            res.storedUrlOrPath
+                        ) { uploadedUrl ->
+                            newSpeakerPhotoUrl = uploadedUrl
+                        }
+                    } else {
+                        newSpeakerPhotoUrl = res.storedUrlOrPath
+                    }
+                }
+            }
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -551,6 +601,103 @@ fun FreeThinkingChairEditDialog(
                     Checkbox(checked = active, onCheckedChange = { active = it })
                     Text("فعال و قابل مشاهده")
                 }
+
+                HorizontalDivider(color = GoldAccent.copy(alpha = 0.4f))
+                Text("سخنرانان نشست (${speakers.size}):", style = MaterialTheme.typography.labelLarge, color = DarkBrown, fontWeight = FontWeight.Bold)
+                speakers.forEach { sp ->
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = CreamBg,
+                        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.4f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (sp.photoUrl.isNotBlank()) {
+                                AsyncImage(
+                                    model = sp.photoUrl,
+                                    contentDescription = sp.name,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.size(36.dp).clip(RoundedCornerShape(8.dp))
+                                )
+                            } else {
+                                Icon(Icons.Default.Person, contentDescription = null, tint = DeepGold)
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(sp.name, style = MaterialTheme.typography.labelMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                                if (sp.info.isNotBlank()) {
+                                    Text(sp.info, style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                                }
+                            }
+                            IconButton(
+                                onClick = { speakers = speakers.filterNot { it.id == sp.id } }
+                            ) {
+                                Icon(Icons.Default.Delete, contentDescription = "حذف سخنران", tint = ErrorRed)
+                            }
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = newSpeakerName,
+                    onValueChange = { newSpeakerName = it },
+                    label = { Text("نام سخنران") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("chair_speaker_name_input")
+                )
+                OutlinedTextField(
+                    value = newSpeakerInfo,
+                    onValueChange = { newSpeakerInfo = it },
+                    label = { Text("معرفی / اطلاعات سخنران") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("chair_speaker_info_input")
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = newSpeakerPhotoUrl,
+                        onValueChange = { newSpeakerPhotoUrl = it },
+                        label = { Text("لینک عکس سخنران") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f).testTag("chair_speaker_photo_input")
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            speakerPhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        }
+                    ) {
+                        Text("انتخاب عکس")
+                    }
+                }
+                if (!speakerPhotoError.isNullOrBlank()) {
+                    Text(speakerPhotoError!!, style = MaterialTheme.typography.labelSmall, color = ErrorRed)
+                }
+                OutlinedButton(
+                    onClick = {
+                        val trimmed = newSpeakerName.trim()
+                        if (trimmed.isNotEmpty()) {
+                            speakers = speakers + ChairSpeaker(
+                                id = "sp_${System.currentTimeMillis()}_${speakers.size}",
+                                name = trimmed,
+                                info = newSpeakerInfo.trim(),
+                                photoUrl = newSpeakerPhotoUrl.trim()
+                            )
+                            newSpeakerName = ""
+                            newSpeakerInfo = ""
+                            newSpeakerPhotoUrl = ""
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("chair_add_speaker_btn")
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("افزودن سخنران به لیست")
+                }
             }
         },
         confirmButton = {
@@ -572,7 +719,10 @@ fun FreeThinkingChairEditDialog(
                                 allowSpeakerProposal = allowSpeaker,
                                 organizationId = orgId,
                                 active = active,
-                                sortOrder = initial?.sortOrder ?: 1L
+                                sortOrder = initial?.sortOrder ?: 1L,
+                                speakers = speakers,
+                                agreeCount = initial?.agreeCount ?: 0,
+                                disagreeCount = initial?.disagreeCount ?: 0
                             )
                         )
                         onDismiss()

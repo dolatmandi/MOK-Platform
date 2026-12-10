@@ -28,6 +28,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Healing
 import androidx.compose.material.icons.filled.HowToReg
 import androidx.compose.material.icons.filled.MusicNote
@@ -296,10 +298,102 @@ fun ProgramsScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "مرور رویدادهای موسیقی استان کرمانشاه با ثبت‌نام مجزا برای شرکت‌کنندگان (نوازندگان و گروه‌های اجرایی) و تماشاگران علاقه‌مند.",
+                                text = "مرور رویدادهای موسیقی استان کرمانشاه و ثبت‌نام مستقیم به‌عنوان شرکت‌کننده یا اجراکننده.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = WarmWhite.copy(alpha = 0.90f)
                             )
+                        }
+                    }
+                    item {
+                        BetmoLuxuryGlassCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("programs_events_subsection_icons"),
+                            shape = RoundedCornerShape(18.dp),
+                            borderStroke = BorderStroke(1.2.dp, FestivalAmber.copy(alpha = 0.4f))
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = "زیرمجموعه رویدادها",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = DarkBrown,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Surface(
+                                        onClick = { onOpenArcSubsection("arc_contest") },
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = ParchmentCream,
+                                        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.65f)),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(72.dp)
+                                            .testTag("programs_events_contest_icon")
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(8.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.EmojiEvents,
+                                                contentDescription = "مسابقه",
+                                                tint = DeepGold,
+                                                modifier = Modifier.size(24.dp)
+                                            )
+                                            Spacer(Modifier.height(4.dp))
+                                            Text(
+                                                text = "مسابقه",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = DarkBrown,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        onClick = onOpenOunBaMan,
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = ParchmentCream,
+                                        border = BorderStroke(1.dp, TraditionalJade.copy(alpha = 0.55f)),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(72.dp)
+                                            .testTag("programs_events_oun_ba_man_icon")
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(8.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Groups,
+                                                contentDescription = "پویش آن با من",
+                                                tint = TraditionalJade,
+                                                modifier = Modifier.size(24.dp)
+                                            )
+                                            Spacer(Modifier.height(4.dp))
+                                            Text(
+                                                text = "پویش آن با من",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = DarkBrown,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                     if (uniqueEvents.isEmpty()) {
@@ -317,7 +411,6 @@ fun ProgramsScreen(
                             items = uniqueEvents,
                             key = { idx, ev -> "prog_ev_${ev.id.trim().ifBlank { idx.toString() }}" }
                         ) { idx, ev ->
-                            var selectedRegMode by remember(ev.id) { mutableStateOf("SPECTATOR") }
                             StaggeredLuxuryReveal(index = idx) {
                                 BetmoLuxuryGlassCard(
                                     shape = RoundedCornerShape(18.dp),
@@ -386,69 +479,20 @@ fun ProgramsScreen(
 
                                         MusicalRhythmDivider(accentColor = FestivalAmber)
 
-                                        // Explicit Participant vs Spectator selection
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            FilterChip(
-                                                selected = selectedRegMode == "PARTICIPANT",
-                                                onClick = { selectedRegMode = "PARTICIPANT" },
-                                                label = { Text("شرکت‌کننده (اجرا)") },
-                                                modifier = Modifier.testTag("event_mode_participant_${ev.id}")
-                                            )
-                                            FilterChip(
-                                                selected = selectedRegMode == "SPECTATOR",
-                                                onClick = { selectedRegMode = "SPECTATOR" },
-                                                label = { Text("تماشاگر (حضور)") },
-                                                modifier = Modifier.testTag("event_mode_spectator_${ev.id}")
-                                            )
-                                        }
-
-                                        val modeHint = if (selectedRegMode == "PARTICIPANT") {
-                                            ev.participantFormHint.ifBlank { "ثبت‌نام نوازندگان، خوانندگان و گروه‌های متقاضی اجرا (ویژه جایگاه اختصاصی، اطلس و انجلسها)." }
-                                        } else {
-                                            ev.spectatorFormHint.ifBlank { "رزرو حضور به عنوان تماشاگر و مخاطب در رویدادهای صحنه‌ای (آزاد برای جامعه عمومی)." }
-                                        }
-                                        Text(
-                                            text = modeHint,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = DarkBrown.copy(alpha = 0.85f),
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-
                                         LuxuryGoldButton(
-                                            onClick = {
-                                                val access = if (selectedRegMode == "PARTICIPANT") {
-                                                    MokAccessPolicy.canJoinEventAsParticipant(portalSession)
-                                                } else {
-                                                    MokAccessPolicy.canJoinEventAsSpectator(portalSession)
-                                                }
-                                                when (access) {
-                                                    AccessCheckResult.Allowed -> eventDialogTarget = ev to selectedRegMode
-                                                    is AccessCheckResult.Denied -> accessDeniedNotice = access.message
-                                                }
-                                            },
+                                            onClick = { eventDialogTarget = ev to "REGISTRATION" },
                                             darkStyle = true,
                                             modifier = Modifier.fillMaxWidth().testTag("event_register_btn_${ev.id}")
                                         ) {
                                             Icon(Icons.Default.HowToReg, contentDescription = null, tint = GoldAccent)
                                             Spacer(Modifier.width(6.dp))
                                             Text(
-                                                text = if (selectedRegMode == "PARTICIPANT") "ثبت‌نام به عنوان شرکت‌کننده" else "ثبت‌نام به عنوان تماشاگر",
+                                                text = "ثبت‌نام به‌عنوان شرکت‌کننده یا اجراکننده",
                                                 fontWeight = FontWeight.Bold
                                             )
                                         }
 
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            if (ev.ticketUrl.isNotBlank() && UrlUtils.isSafeWebUrl(ev.ticketUrl)) {
-                                                OutlinedButton(
-                                                    onClick = { onOpenInAppUrl("بلیت ${ev.title}", ev.ticketUrl) },
-                                                    border = BorderStroke(1.dp, TraditionalJade),
-                                                    modifier = Modifier.weight(1f).height(46.dp)
-                                                ) { Text("تهیه بلیت", color = TraditionalJade) }
-                                            }
                                             if (ev.registrationLink.isNotBlank() && UrlUtils.isSafeWebUrl(ev.registrationLink)) {
                                                 OutlinedButton(
                                                     onClick = { onOpenInAppUrl("ثبت‌نام ${ev.title}", ev.registrationLink) },
@@ -728,7 +772,7 @@ fun ProgramsScreen(
             containerColor = WarmWhite,
             title = {
                 Text(
-                    text = if (regMode == "PARTICIPANT") "ثبت‌نام شرکت‌کننده — ${eventItem.title}" else "ثبت‌نام تماشاگر — ${eventItem.title}",
+                    text = "ثبت‌نام به‌عنوان شرکت‌کننده یا اجراکننده — ${eventItem.title}",
                     color = DarkBrown,
                     fontWeight = FontWeight.Bold
                 )
@@ -740,30 +784,28 @@ fun ProgramsScreen(
                         onValueChange = { regName = it; regError = null },
                         label = { Text("نام و نام خانوادگی") },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().testTag("event_reg_name_input")
                     )
                     OutlinedTextField(
                         value = regPhone,
                         onValueChange = { regPhone = it; regError = null },
                         label = { Text("شماره تماس") },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().testTag("event_reg_phone_input")
                     )
-                    if (regMode == "PARTICIPANT") {
-                        OutlinedTextField(
-                            value = regInstrument,
-                            onValueChange = { regInstrument = it },
-                            label = { Text("ساز / سبک و عنوان قطعه اجرایی") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
+                    OutlinedTextField(
+                        value = regInstrument,
+                        onValueChange = { regInstrument = it },
+                        label = { Text("نقش / ساز یا سبک اجرایی") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("event_reg_instrument_input")
+                    )
                     OutlinedTextField(
                         value = regDesc,
                         onValueChange = { regDesc = it; regError = null },
-                        label = { Text(if (regMode == "PARTICIPANT") "تشکل معرف یا اعضای گروه" else "تعداد همراهان یا یادداشت") },
+                        label = { Text("توضیحات، تشکل معرف یا عنوان قطعه") },
                         minLines = 2,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().testTag("event_reg_desc_input")
                     )
                     if (regError != null) {
                         Text(regError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -777,21 +819,21 @@ fun ProgramsScreen(
                             regName.trim().isEmpty() -> regError = "نام خود را وارد کنید."
                             regPhone.trim().length < 5 -> regError = "شماره تماس معتبر وارد کنید."
                             else -> {
-                                val reqType = if (regMode == "PARTICIPANT") "EVENT_PARTICIPANT" else "EVENT_SPECTATOR"
                                 onSubmitEventRegistration(
                                     regName,
                                     regPhone,
-                                    reqType,
+                                    "EVENT_REGISTRATION",
                                     eventItem.title,
-                                    regDesc.ifBlank { if (regMode == "PARTICIPANT") "متقاضی اجرای رویداد" else "رزرو صندلی تماشاگر" },
-                                    regMode,
+                                    regDesc.ifBlank { "ثبت‌نام به‌عنوان شرکت‌کننده یا اجراکننده" },
+                                    "PERFORMER_OR_PARTICIPANT",
                                     regInstrument
                                 )
                                 eventDialogTarget = null
                             }
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight)
+                    colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
+                    modifier = Modifier.testTag("event_reg_submit_btn")
                 ) { Text("ثبت نهایی") }
             },
             dismissButton = {
@@ -1690,22 +1732,32 @@ fun MusicClinicContent(
             accentColor = ContemporaryTeal,
             backgroundImageRes = R.drawable.img_workshop_studio_1796895864516
         ) {
-            BetmoAccentBadge(text = "کلینیک موسیقی MOK", accentColor = ContemporaryTeal)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Default.Healing, contentDescription = null, tint = GoldLight)
-                Text(
-                    text = "مشکل نوازندگی خود را مطرح کنید",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = GoldLight,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.testTag("music_clinic_title")
-                )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("music_clinic_banner_items"),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf("بهبود نوازندگی", "ترمیم نوازندگی", "درمان نوازندگی").forEach { itemLabel ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Healing,
+                            contentDescription = itemLabel,
+                            tint = GoldLight,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = itemLabel,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = GoldLight,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
             }
-            Text(
-                text = "بسیاری از مشکلات نوازندگی مانند استرس و ترس هنگام اجرا، مشکل حفظ ریتم، فراموشی نت‌ها، ترس از شروع و تمرین نادرست از این قبیل‌اند. اگر شما هم در نوازندگی یا شروع موسیقی با یکی از این مشکلات مواجه هستید، بدون توجه به نوع ساز، مسئله خود را از موارد زیر انتخاب و ثبت کنید تا راهنمایی متناسب دریافت نمایید.",
-                style = MaterialTheme.typography.bodySmall,
-                color = WarmWhite.copy(alpha = 0.94f)
-            )
         }
 
         BetmoLuxuryGlassCard(

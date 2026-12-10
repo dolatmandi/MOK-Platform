@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,12 +26,16 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircleOutline
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.EventSeat
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.ThumbDown
+import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -47,10 +53,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.model.ChairRegistration
 import com.example.data.model.ContactSettings
@@ -74,11 +84,12 @@ import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.MokDeepNavy
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import kotlin.math.roundToInt
 
 private data class ChairFormModalState(
     val chairId: String,
     val chairTitle: String,
-    val registrationKind: String // ATTENDEE, SPEAKER, TOPIC_PROPOSAL
+    val registrationKind: String // ATTENDEE, SPEAKER, SUPPORTER, TOPIC_PROPOSAL
 )
 
 @Composable
@@ -97,7 +108,9 @@ fun FreeThinkingChairsScreen(
         notes: String,
         onSuccess: () -> Unit
     ) -> Unit,
-    onOpenContact: () -> Unit = {}
+    onOpenContact: () -> Unit = {},
+    userPollVotes: Map<String, String> = emptyMap(),
+    onVoteChair: (chairId: String, voteAgree: Boolean) -> Unit = { _, _ -> }
 ) {
     val activeChairs = remember(chairs) {
         chairs.filter { it.active }.sortedBy { it.sortOrder }
@@ -146,7 +159,7 @@ fun FreeThinkingChairsScreen(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "فضای آزاد گفتگوی هنرمندان، دانش‌آموزان، دانشجویان و دغدغه‌مندان موسیقی استان کرمانشاه برای طرح ایده، سخنرانی یا حضور شنونده.",
+                        text = "موضوعات هر کرسی توسط تیم مدیریت MOK تعیین و نمایش داده می‌شود. پس از انتشار موضوع، می‌توانید در نظرسنجی شرکت کرده و به‌عنوان شرکت‌کننده (تماشاگر) یا سخنران ثبت‌نام کنید.",
                         style = MaterialTheme.typography.bodySmall,
                         color = WarmWhite.copy(alpha = 0.92f)
                     )
@@ -173,16 +186,21 @@ fun FreeThinkingChairsScreen(
 
             if (activeChairs.isEmpty()) {
                 item {
-                    BetmoLuxuryGlassCard(shape = RoundedCornerShape(18.dp)) {
+                    BetmoLuxuryGlassCard(
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("chairs_empty_state")
+                    ) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
-                                text = "در حال حاضر نشست فعالی در لیست کرسی‌ها منتشر نشده است.",
+                                text = "موضوعات کرسی‌های آزاداندیشی توسط تیم مدیریت MOK تعیین و نمایش داده می‌شوند؛ در حال حاضر موضوعی بارگذاری نشده است.",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = DarkBrown,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "می‌توانید از دکمه بالا موضوع پیشنهادی خود را ثبت کنید تا توسط تیم مدیریت بررسی و زمان‌بندی شود.",
+                                text = "به‌محض ثبت موضوع از سوی مدیریت MOK، امکان نظرسنجی و ثبت‌نام در این بخش فعال خواهد شد.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = DeepGold
                             )
@@ -191,6 +209,11 @@ fun FreeThinkingChairsScreen(
                 }
             } else {
                 items(activeChairs, key = { it.id }) { chair ->
+                    val currentVote = userPollVotes[chair.id]?.uppercase().orEmpty()
+                    val totalVotes = chair.agreeCount + chair.disagreeCount
+                    val agreePct = if (totalVotes > 0) ((chair.agreeCount * 100f) / totalVotes).roundToInt() else 0
+                    val disagreePct = if (totalVotes > 0) 100 - agreePct else 0
+
                     BetmoLuxuryGlassCard(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -200,7 +223,7 @@ fun FreeThinkingChairsScreen(
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -237,7 +260,7 @@ fun FreeThinkingChairsScreen(
 
                             if (chair.topic.isNotBlank()) {
                                 Text(
-                                    text = "محور گفتگو: ${chair.topic}",
+                                    text = "موضوع کرسی: ${chair.topic}",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = DeepGold,
                                     fontWeight = FontWeight.SemiBold
@@ -283,11 +306,287 @@ fun FreeThinkingChairsScreen(
                                 }
                             }
 
+                            // Side-by-side speaker banners
+                            if (chair.speakers.isNotEmpty()) {
+                                Text(
+                                    text = "سخنرانان نشست:",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = DarkBrown,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                LazyRow(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("chair_speakers_row_${chair.id}"),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    items(chair.speakers, key = { it.id.ifBlank { it.name } }) { speaker ->
+                                        Surface(
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = WarmWhite,
+                                            border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.6f)),
+                                            modifier = Modifier
+                                                .width(164.dp)
+                                                .testTag("chair_speaker_banner_${speaker.id.ifBlank { speaker.name }}")
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(10.dp),
+                                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally
+                                            ) {
+                                                if (speaker.photoUrl.isNotBlank()) {
+                                                    AsyncImage(
+                                                        model = speaker.photoUrl,
+                                                        contentDescription = speaker.name,
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .height(88.dp)
+                                                            .clip(RoundedCornerShape(10.dp))
+                                                    )
+                                                } else {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(10.dp),
+                                                        color = ClassicalNavy.copy(alpha = 0.12f),
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .height(88.dp)
+                                                    ) {
+                                                        Box(contentAlignment = Alignment.Center) {
+                                                            Icon(
+                                                                imageVector = Icons.Default.Person,
+                                                                contentDescription = speaker.name,
+                                                                tint = ClassicalNavy,
+                                                                modifier = Modifier.size(36.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                Text(
+                                                    text = speaker.name,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = DarkBrown,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                if (speaker.info.isNotBlank()) {
+                                                    Text(
+                                                        text = speaker.info,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = DeepGold,
+                                                        maxLines = 3,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Poll section: موافقم / مخالفم + chart & percentages
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = WarmWhite,
+                                border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.55f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("chair_poll_section_${chair.id}")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(Icons.Default.BarChart, contentDescription = null, tint = ClassicalNavy, modifier = Modifier.size(18.dp))
+                                        Text(
+                                            text = "نظرسنجی موضوع کرسی",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = DarkBrown,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        val isAgreeSelected = currentVote == "AGREE"
+                                        val isDisagreeSelected = currentVote == "DISAGREE"
+                                        Button(
+                                            onClick = { onVoteChair(chair.id, true) },
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = if (isAgreeSelected) TraditionalJade else TraditionalJade.copy(alpha = 0.14f),
+                                                contentColor = if (isAgreeSelected) WarmWhite else TraditionalJade
+                                            ),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .testTag("chair_poll_agree_btn_${chair.id}")
+                                        ) {
+                                            Icon(Icons.Default.ThumbUp, contentDescription = "موافقم", modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("موافقم", fontWeight = FontWeight.Bold)
+                                        }
+                                        Button(
+                                            onClick = { onVoteChair(chair.id, false) },
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = if (isDisagreeSelected) ErrorRed else ErrorRed.copy(alpha = 0.14f),
+                                                contentColor = if (isDisagreeSelected) WarmWhite else ErrorRed
+                                            ),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .testTag("chair_poll_disagree_btn_${chair.id}")
+                                        ) {
+                                            Icon(Icons.Default.ThumbDown, contentDescription = "مخالفم", modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("مخالفم", fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+
+                                    // Visual percentage chart
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("chair_poll_chart_${chair.id}"),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(14.dp)
+                                                .clip(RoundedCornerShape(7.dp))
+                                                .background(DarkBrown.copy(alpha = 0.1f))
+                                        ) {
+                                            if (totalVotes > 0) {
+                                                Row(modifier = Modifier.fillMaxSize()) {
+                                                    if (chair.agreeCount > 0) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .weight(chair.agreeCount.toFloat())
+                                                                .fillMaxHeight()
+                                                                .background(TraditionalJade)
+                                                        )
+                                                    }
+                                                    if (chair.disagreeCount > 0) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .weight(chair.disagreeCount.toFloat())
+                                                                .fillMaxHeight()
+                                                                .background(ErrorRed)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = "موافقم: $agreePct٪ (${chair.agreeCount} رأی)",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = TraditionalJade,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                text = "مخالفم: $disagreePct٪ (${chair.disagreeCount} رأی)",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = ErrorRed,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+
+                                    // Users who choose مخالفم can register as شرکت‌کننده, موافق, or سخنران
+                                    if (currentVote == "DISAGREE") {
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = CreamBg,
+                                            border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.45f)),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("chair_disagree_roles_${chair.id}")
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(10.dp),
+                                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = "می‌توانید دیدگاه خود را در مناظره مطرح کنید؛ نقش حضور خود را انتخاب و ثبت‌نام کنید:",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = DarkBrown,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    OutlinedButton(
+                                                        onClick = {
+                                                            modalState = ChairFormModalState(
+                                                                chairId = chair.id,
+                                                                chairTitle = chair.title,
+                                                                registrationKind = "ATTENDEE"
+                                                            )
+                                                        },
+                                                        border = BorderStroke(1.dp, ClassicalNavy),
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .heightIn(min = 48.dp)
+                                                            .testTag("chair_disagree_participant_btn_${chair.id}")
+                                                    ) {
+                                                        Text("شرکت‌کننده", color = ClassicalNavy, fontWeight = FontWeight.Bold, maxLines = 1)
+                                                    }
+                                                    OutlinedButton(
+                                                        onClick = {
+                                                            modalState = ChairFormModalState(
+                                                                chairId = chair.id,
+                                                                chairTitle = chair.title,
+                                                                registrationKind = "SUPPORTER"
+                                                            )
+                                                        },
+                                                        border = BorderStroke(1.dp, TraditionalJade),
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .heightIn(min = 48.dp)
+                                                            .testTag("chair_disagree_supporter_btn_${chair.id}")
+                                                    ) {
+                                                        Text("موافق", color = TraditionalJade, fontWeight = FontWeight.Bold, maxLines = 1)
+                                                    }
+                                                    OutlinedButton(
+                                                        onClick = {
+                                                            modalState = ChairFormModalState(
+                                                                chairId = chair.id,
+                                                                chairTitle = chair.title,
+                                                                registrationKind = "SPEAKER"
+                                                            )
+                                                        },
+                                                        border = BorderStroke(1.dp, DeepGold),
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .heightIn(min = 48.dp)
+                                                            .testTag("chair_disagree_speaker_btn_${chair.id}")
+                                                    ) {
+                                                        Text("سخنران", color = DeepGold, fontWeight = FontWeight.Bold, maxLines = 1)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             MusicalRhythmDivider(accentColor = ClassicalNavy)
 
-                            Row(
+                            // Two required registration icons per topic
+                            Column(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 LuxuryGoldButton(
                                     onClick = {
@@ -299,32 +598,31 @@ fun FreeThinkingChairsScreen(
                                     },
                                     darkStyle = true,
                                     modifier = Modifier
-                                        .weight(1f)
+                                        .fillMaxWidth()
+                                        .heightIn(min = 50.dp)
                                         .testTag("chair_attendee_btn_${chair.id}")
                                 ) {
-                                    Icon(Icons.Default.EventSeat, contentDescription = null, tint = GoldLight, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("ثبت‌نام حضوری", fontWeight = FontWeight.Bold, maxLines = 1)
+                                    Icon(Icons.Default.EventSeat, contentDescription = null, tint = GoldLight, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("ثبت‌نام به‌عنوان شرکت‌کننده (تماشاگر)", fontWeight = FontWeight.Bold)
                                 }
-                                if (chair.allowSpeakerProposal) {
-                                    OutlinedButton(
-                                        onClick = {
-                                            modalState = ChairFormModalState(
-                                                chairId = chair.id,
-                                                chairTitle = chair.title,
-                                                registrationKind = "SPEAKER"
-                                            )
-                                        },
-                                        border = BorderStroke(1.2.dp, ClassicalNavy),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 50.dp)
-                                            .testTag("chair_speaker_btn_${chair.id}")
-                                    ) {
-                                        Icon(Icons.Default.Mic, contentDescription = null, tint = ClassicalNavy, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("درخواست سخنرانی", color = ClassicalNavy, fontWeight = FontWeight.Bold, maxLines = 1)
-                                    }
+                                OutlinedButton(
+                                    onClick = {
+                                        modalState = ChairFormModalState(
+                                            chairId = chair.id,
+                                            chairTitle = chair.title,
+                                            registrationKind = "SPEAKER"
+                                        )
+                                    },
+                                    border = BorderStroke(1.2.dp, ClassicalNavy),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 50.dp)
+                                        .testTag("chair_speaker_btn_${chair.id}")
+                                ) {
+                                    Icon(Icons.Default.Mic, contentDescription = null, tint = ClassicalNavy, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("ثبت‌نام به‌عنوان سخنران", color = ClassicalNavy, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -414,6 +712,35 @@ fun FreeThinkingChairsScreen(
                 }
             }
 
+            // Bottom recording & judges notice
+            item {
+                BetmoLuxuryGlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("chairs_bottom_recording_notice"),
+                    shape = RoundedCornerShape(16.dp),
+                    borderStroke = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.65f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Videocam,
+                            contentDescription = "ضبط ویدئویی مناظره",
+                            tint = ClassicalNavy
+                        )
+                        Text(
+                            text = "این مناظره با حضور داوران و متخصصان این حوزه ضبط شده و ویدیوی آن برای تماشاچیان بارگذاری خواهد شد.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DarkBrown,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+
             item {
                 BetmoContactFooter(contactSettings = contactSettings, onOpenContactPage = onOpenContact)
             }
@@ -458,11 +785,12 @@ private fun ChairRegistrationDialog(
     var notes by remember(state) { mutableStateOf("") }
     var errorText by remember(state) { mutableStateOf<String?>(null) }
 
-    val needsTopic = state.registrationKind != "ATTENDEE"
+    val needsTopic = state.registrationKind == "SPEAKER" || state.registrationKind == "TOPIC_PROPOSAL"
     val titleText = when (state.registrationKind) {
-        "SPEAKER" -> "درخواست سخنرانی: ${state.chairTitle}"
+        "SPEAKER" -> "ثبت‌نام به‌عنوان سخنران: ${state.chairTitle}"
+        "SUPPORTER" -> "ثبت‌نام به‌عنوان موافق: ${state.chairTitle}"
         "TOPIC_PROPOSAL" -> "پیشنهاد موضوع کرسی آزاداندیشی"
-        else -> "ثبت‌نام حضوری: ${state.chairTitle}"
+        else -> "ثبت‌نام به‌عنوان شرکت‌کننده (تماشاگر): ${state.chairTitle}"
     }
 
     AlertDialog(
@@ -562,9 +890,10 @@ private fun chairStatusLabelFa(raw: String): String = when (raw.uppercase()) {
 }
 
 private fun chairRegKindFa(raw: String): String = when (raw.uppercase()) {
-    "SPEAKER" -> "درخواست سخنرانی"
+    "SPEAKER" -> "سخنران"
+    "SUPPORTER" -> "موافق"
     "TOPIC_PROPOSAL" -> "پیشنهاد موضوع"
-    else -> "ثبت‌نام حضوری"
+    else -> "شرکت‌کننده (تماشاگر)"
 }
 
 private fun chairRegStatusFa(raw: String): String = when (raw.uppercase()) {

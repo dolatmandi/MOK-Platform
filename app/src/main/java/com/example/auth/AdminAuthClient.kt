@@ -795,7 +795,8 @@ object AdminAuthClient {
         val clubExecutiveRequests: List<com.example.data.model.ClubExecutiveRequest>? = null,
         val managedHallBanners: List<com.example.data.model.ManagedHallBanner>? = null,
         val btmoShowcaseConfig: com.example.data.model.BtmoShowcaseConfig? = null,
-        val bargRizanArchiveVideos: List<com.example.data.model.BargRizanArchiveVideo>? = null
+        val bargRizanArchiveVideos: List<com.example.data.model.BargRizanArchiveVideo>? = null,
+        val chairMetaConfigs: List<com.example.data.model.ChairMetaConfig>? = null
     )
 
     suspend fun fetchServerTime(overrideBaseUrl: String? = null): Result<Long> =
@@ -847,6 +848,9 @@ object AdminAuthClient {
                     btmoShowcaseConfig = SupabaseMappers.mapBtmoShowcaseConfig(obj.optJSONObject("mok_btmo_showcase")),
                     bargRizanArchiveVideos = obj.optJSONObject("mok_barg_rizan_videos")?.let {
                         SupabaseMappers.mapBargRizanArchiveVideos(it)
+                    },
+                    chairMetaConfigs = obj.optJSONObject("mok_chairs_meta")?.let {
+                        SupabaseMappers.mapChairMetaConfigs(it)
                     }
                 )
             }

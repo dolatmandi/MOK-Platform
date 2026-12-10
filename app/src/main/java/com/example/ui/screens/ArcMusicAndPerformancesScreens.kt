@@ -661,6 +661,16 @@ fun ArcSubsectionDetailScreen(
     val subLinks = links.filter { it.categoryId == subsection.id }
     var showRequestDialog by remember { mutableStateOf(false) }
 
+    if (subsection.id == "arc_contest" && subPages.isEmpty() && subLinks.isEmpty()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(CreamBg)
+                .testTag("contest_empty_screen")
+        )
+        return
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -754,7 +764,10 @@ fun PerformancesScreen(
     events: List<MusicEvent> = emptyList(),
     clubConfigs: List<ClubSubscriptionConfig> = emptyList(),
     onOpenEventDetails: (String) -> Unit = {},
-    initialTabCode: String = "HALL"
+    initialTabCode: String = "HALL",
+    initialOpenClubMembership: Boolean = false,
+    currentUserName: String = "",
+    onSubmitClubMembership: (userName: String, phone: String, targetTitle: String, description: String) -> Unit = { _, _, _, _ -> }
 ) {
     val venueTypes = SeedData.venueTypes
     val initialTabIndex = remember(initialTabCode, venueTypes) {
@@ -762,6 +775,9 @@ fun PerformancesScreen(
             .let { if (it >= 0) it else 0 }
     }
     var selectedTypeIndex by remember(initialTabCode) { mutableIntStateOf(initialTabIndex) }
+    var showClubMembershipDialog by remember(initialOpenClubMembership, initialTabCode) {
+        mutableStateOf(initialOpenClubMembership && initialTabCode.equals("CLUB", ignoreCase = true))
+    }
 
     val activeType = venueTypes[selectedTypeIndex.coerceIn(0, venueTypes.lastIndex)]
     val activeTypeCode = activeType.first
@@ -958,6 +974,17 @@ fun PerformancesScreen(
                 }
 
                 "CLUB" -> {
+                    item {
+                        LuxuryGoldButton(
+                            onClick = { showClubMembershipDialog = true },
+                            darkStyle = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("club_membership_form_btn")
+                        ) {
+                            Text("ثبت فرم عضویت باشگاه تخصصی", fontWeight = FontWeight.Bold)
+                        }
+                    }
                     if (filteredVenues.isEmpty()) {
                         item {
                             BetmoEmptyStateCard(
@@ -1176,6 +1203,20 @@ fun PerformancesScreen(
                 }
             }
         }
+    }
+
+    if (showClubMembershipDialog) {
+        RequestSubmissionDialog(
+            title = "فرم عضویت باشگاه — تخصصی",
+            requestType = "CLUB_MEMBERSHIP",
+            targetTitle = "باشگاه تخصصی",
+            defaultName = currentUserName,
+            onDismiss = { showClubMembershipDialog = false },
+            onSubmit = { userName, phone, _, target, desc ->
+                onSubmitClubMembership(userName, phone, target, desc)
+                showClubMembershipDialog = false
+            }
+        )
     }
 }
 

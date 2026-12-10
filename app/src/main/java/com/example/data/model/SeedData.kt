@@ -850,38 +850,7 @@ object SeedData {
         )
     )
 
-    val defaultFreeThinkingChairs: List<FreeThinkingChair> = listOf(
-        FreeThinkingChair(
-            id = "chair_mok_education_future",
-            title = "کرسی آزاداندیشی: آینده آموزش موسیقی در مدارس کرمانشاه",
-            topic = "نقش تشکل‌های مستقل و سفیران مدارس در کشف استعداد دانش‌آموزان",
-            description = "نشست آزاد گفتگو با حضور مدرسان، دانشجویان موسیقی، سفیران مدارس و فعالان تشکل‌های کرمانشاه برای بررسی موانع و فرصت‌های آموزش موسیقی.",
-            dateText = "چهارشنبه ۲۸ خرداد",
-            timeText = "۱۷:۰۰",
-            location = "تالار گفتگوی خانه تشکل‌های MOK",
-            moderatorName = "هیئت علمی تشکل‌های موسیقی",
-            capacity = 50,
-            status = "UPCOMING",
-            allowSpeakerProposal = true,
-            active = true,
-            sortOrder = 1L
-        ),
-        FreeThinkingChair(
-            id = "chair_mok_folk_preservation",
-            title = "کرسی آزاداندیشی: هویت موسیقی مقامی و تلفیقی معاصر",
-            topic = "تعادل میان حفظ اصالت تنبور و دف با تنظیم‌های نوین گروهی",
-            description = "کرسی گفتگو و هم‌اندیشی میان نوازندگان پیشکسوت، گروه‌های دانشجویی و علاقه‌مندان به موسیقی تلفیقی.",
-            dateText = "دوشنبه ۲ تیر",
-            timeText = "۱۸:۳۰",
-            location = "سالن نشست‌های کانون هنری کرمانشاه",
-            moderatorName = "شورای کلوب موسیقی محلی",
-            capacity = 40,
-            status = "OPEN",
-            allowSpeakerProposal = true,
-            active = true,
-            sortOrder = 2L
-        )
-    )
+    val defaultFreeThinkingChairs: List<FreeThinkingChair> = emptyList()
 
     val defaultClubPublicPrograms: List<ClubPublicProgram> = emptyList()
 

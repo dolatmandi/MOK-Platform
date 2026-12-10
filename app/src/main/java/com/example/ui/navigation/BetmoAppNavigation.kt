@@ -264,7 +264,7 @@ private object BetmoRoutes {
     const val MUSIC_SERVICES = "music_services"
     const val ARC_MUSIC = "arc_music"
     const val PERFORMANCES = "performances"
-    const val PERFORMANCES_PATTERN = "performances?tab={tab}"
+    const val PERFORMANCES_PATTERN = "performances?tab={tab}&openMembership={openMembership}"
     const val PROGRAMS = "programs"
     const val PROGRAMS_PATTERN = "programs?tab={tab}"
     const val BARG_RIZAN = "barg_rizan"
@@ -335,8 +335,12 @@ private object BetmoRoutes {
     fun product(productId: String) = "product/${Uri.encode(productId)}"
     fun house(houseId: String) = "house/${Uri.encode(houseId)}"
     fun event(eventId: String) = "event/${Uri.encode(eventId)}"
-    fun performances(tab: String = "HALL") =
-        if (tab.isBlank() || tab.equals("HALL", ignoreCase = true)) PERFORMANCES else "performances?tab=${Uri.encode(tab.uppercase())}"
+    fun performances(tab: String = "HALL", openMembership: Boolean = false): String =
+        if (!openMembership && (tab.isBlank() || tab.equals("HALL", ignoreCase = true))) {
+            PERFORMANCES
+        } else {
+            "performances?tab=${Uri.encode(tab.ifBlank { "HALL" }.uppercase())}&openMembership=$openMembership"
+        }
     fun programs(tab: Int = 0) = if (tab <= 0) PROGRAMS else "programs?tab=$tab"
     fun workshop(workshopId: String) = "workshop/${Uri.encode(workshopId)}"
 }
@@ -519,6 +523,7 @@ private fun BetmoMainPortal(
     val homeEventsDisplayConfig by viewModel.homeEventsDisplayConfig.collectAsStateWithLifecycle()
     val freeThinkingChairs by viewModel.freeThinkingChairs.collectAsStateWithLifecycle()
     val chairRegistrations by viewModel.chairRegistrations.collectAsStateWithLifecycle()
+    val chairPollVotes by viewModel.chairPollVotes.collectAsStateWithLifecycle()
     val clubPublicPrograms by viewModel.clubPublicPrograms.collectAsStateWithLifecycle()
     val clinicProblems by viewModel.clinicProblems.collectAsStateWithLifecycle()
     val houseSubscriptionConfigs by viewModel.houseSubscriptionConfigs.collectAsStateWithLifecycle()
@@ -2435,7 +2440,21 @@ private fun BetmoMainPortal(
                                     onOpenQuickAccess = navigateToAccess,
                                     eventTimers = eventTimers,
                                     onOpenInAppUrl = openInAppUrl,
-                                    clubPublicPrograms = clubPublicPrograms
+                                    clubPublicPrograms = clubPublicPrograms,
+                                    currentUserName = currentUserName,
+                                    onOpenBtmo = {
+                                        navController.navigate(BetmoRoutes.ABOUT_BTMO) { launchSingleTop = true }
+                                    },
+                                    onOpenSpecializedClubs = {
+                                        navController.navigate(BetmoRoutes.performances("CLUB", openMembership = true)) {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onSubmitClubMembership = { name, phone, target, desc ->
+                                        requireAuthOr(BetmoRoutes.CLUBS) {
+                                            viewModel.submitRequest(name, phone, "CLUB_MEMBERSHIP", target, desc)
+                                        }
+                                    }
                                 )
                             }
 
@@ -2914,6 +2933,12 @@ private fun BetmoMainPortal(
                                     onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
                                     onOpenAdmin = { navController.navigate(BetmoRoutes.ADMIN) },
                                     servicesOnlyMode = false,
+                                    currentUserName = currentUserName,
+                                    onSubmitServiceRequest = { name, phone, type, target, desc ->
+                                        requireAuthOr(BetmoRoutes.STORES) {
+                                            viewModel.submitRequest(name, phone, type, target, desc)
+                                        }
+                                    },
                                     onOpenArcMusic = {
                                         navController.navigate(BetmoRoutes.programs(2)) { launchSingleTop = true }
                                     },
@@ -3128,7 +3153,13 @@ private fun BetmoMainPortal(
                                     onOpenEventDetails = { eid ->
                                         navController.navigate(BetmoRoutes.event(eid)) { launchSingleTop = true }
                                     },
-                                    initialTabCode = "HALL"
+                                    initialTabCode = "HALL",
+                                    currentUserName = currentUserName,
+                                    onSubmitClubMembership = { name, phone, target, desc ->
+                                        requireAuthOr(BetmoRoutes.performances("CLUB")) {
+                                            viewModel.submitRequest(name, phone, "CLUB_MEMBERSHIP", target, desc)
+                                        }
+                                    }
                                 )
                             }
 
@@ -3138,10 +3169,15 @@ private fun BetmoMainPortal(
                                     navArgument("tab") {
                                         type = NavType.StringType
                                         defaultValue = "HALL"
+                                    },
+                                    navArgument("openMembership") {
+                                        type = NavType.BoolType
+                                        defaultValue = false
                                     }
                                 )
                             ) { entry ->
                                 val tabCode = entry.arguments?.getString("tab").orEmpty().ifBlank { "HALL" }
+                                val openMembership = entry.arguments?.getBoolean("openMembership") ?: false
                                 PerformancesScreen(
                                     venues = venues,
                                     contactSettings = contactSettings,
@@ -3171,7 +3207,14 @@ private fun BetmoMainPortal(
                                     onOpenEventDetails = { eid ->
                                         navController.navigate(BetmoRoutes.event(eid)) { launchSingleTop = true }
                                     },
-                                    initialTabCode = tabCode
+                                    initialTabCode = tabCode,
+                                    initialOpenClubMembership = openMembership,
+                                    currentUserName = currentUserName,
+                                    onSubmitClubMembership = { name, phone, target, desc ->
+                                        requireAuthOr(BetmoRoutes.performances(tabCode)) {
+                                            viewModel.submitRequest(name, phone, "CLUB_MEMBERSHIP", target, desc)
+                                        }
+                                    }
                                 )
                             }
 
@@ -3948,6 +3991,10 @@ private fun BetmoMainPortal(
                                     },
                                     onOpenContact = {
                                         navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                    },
+                                    userPollVotes = chairPollVotes,
+                                    onVoteChair = { cid, agree ->
+                                        viewModel.voteOnFreeThinkingChair(cid, agree)
                                     }
                                 )
                             }
@@ -4218,7 +4265,10 @@ private fun resolveActualRoute(route: String, args: Bundle?): String = when (rou
     BetmoRoutes.EVENT_DETAIL -> BetmoRoutes.event(Uri.decode(args?.getString("eventId").orEmpty()))
     BetmoRoutes.WORKSHOP_DETAIL -> BetmoRoutes.workshop(Uri.decode(args?.getString("workshopId").orEmpty()))
     BetmoRoutes.BAND_DETAIL -> BetmoRoutes.bandDetail(Uri.decode(args?.getString("pathId").orEmpty()))
-    BetmoRoutes.PERFORMANCES_PATTERN -> BetmoRoutes.performances(args?.getString("tab").orEmpty().ifBlank { "HALL" })
+    BetmoRoutes.PERFORMANCES_PATTERN -> BetmoRoutes.performances(
+        tab = args?.getString("tab").orEmpty().ifBlank { "HALL" },
+        openMembership = args?.getBoolean("openMembership") ?: false
+    )
     BetmoRoutes.PROGRAMS_PATTERN -> BetmoRoutes.programs(args?.getInt("tab") ?: 0)
     else -> route
 }

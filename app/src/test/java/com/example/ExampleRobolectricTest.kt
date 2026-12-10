@@ -43,6 +43,7 @@ import com.example.data.model.Campaign
 import com.example.data.model.CampaignRequirement
 import com.example.data.model.CampaignRequirementsCodec
 import com.example.data.model.ChairRegistration
+import com.example.data.model.ChairSpeaker
 import com.example.data.model.ChatRoom
 import com.example.data.model.ClubExecutiveRequest
 import com.example.data.model.ClubPublicProgram
@@ -109,6 +110,7 @@ import com.example.ui.screens.AmbassadorPortalScreen
 import com.example.ui.screens.AngelsSkillCenterScreen
 import com.example.ui.screens.ArcCoreSectionDetailScreen
 import com.example.ui.screens.ArcMusicScreen
+import com.example.ui.screens.ArcSubsectionDetailScreen
 import com.example.ui.screens.AtlasPortalScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.BandExplorerScreen
@@ -360,27 +362,40 @@ class ExampleRobolectricTest {
 
   @Test
   fun clubsScreen_allowsJoiningGenreClubs() {
-    var toggledClub = ""
+    var openedBtmo = false
+    var openedSpecialized = false
+    var submittedTarget = ""
     composeRule.setContent {
       BetmoTheme {
         ClubsScreen(
           clubs = SeedData.defaultClubs,
           joinedClubIds = emptySet(),
           contactSettings = SeedData.defaultContactSettings,
-          onToggleJoinClub = { toggledClub = it },
+          onToggleJoinClub = {},
           onOpenInternalSpace = {},
           onOpenPublicBargRizan = {},
-          onOpenContact = {}
+          onOpenContact = {},
+          onOpenBtmo = { openedBtmo = true },
+          onOpenSpecializedClubs = { openedSpecialized = true },
+          onSubmitClubMembership = { _, _, target, _ -> submittedTarget = target }
         )
       }
     }
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("clubs_tab_1").performClick()
+    composeRule.onNodeWithTag("clubs_banner_text").assertIsDisplayed()
+    composeRule.onNodeWithTag("clubs_enter_btmo_btn").performScrollTo().performClick()
+    assertTrue(openedBtmo)
+
+    composeRule.onNodeWithTag("clubs_list").performScrollToNode(hasTestTag("clubs_bar_specialized"))
+    composeRule.onNodeWithTag("clubs_bar_specialized").performScrollTo().performClick()
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("clubs_angels_chat_notice").assertIsDisplayed()
-    composeRule.onNodeWithTag("clubs_list").performScrollToNode(hasTestTag("toggle_club_club_traditional"))
-    composeRule.onNodeWithTag("toggle_club_club_traditional").performScrollTo().performClick()
-    assertEquals("club_traditional", toggledClub)
+    assertTrue(openedSpecialized)
+    composeRule.onNodeWithTag("request_dialog_name").performTextInput("آرش محمدی")
+    composeRule.onNodeWithTag("request_dialog_phone").performTextInput("09181234567")
+    composeRule.onNodeWithTag("request_dialog_description").performTextInput("درخواست عضویت در کلوب تخصصی")
+    composeRule.onNodeWithTag("submit_request_confirm").performClick()
+    composeRule.waitForIdle()
+    assertEquals("باشگاه تخصصی", submittedTarget)
   }
 
   @Test
@@ -503,10 +518,18 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithTag("programs_tab_2").assertIsDisplayed()
     composeRule.onNodeWithTag("programs_tab_3").assertIsDisplayed()
 
-    composeRule.onNodeWithTag("event_mode_participant_event_kermanshah_nights").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithTag("event_mode_spectator_event_kermanshah_nights").performScrollTo().performClick()
+    composeRule.onNodeWithTag("programs_list").performScrollToNode(hasTestTag("programs_events_subsection_icons"))
+    composeRule.onNodeWithTag("programs_events_contest_icon").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("programs_events_oun_ba_man_icon").performScrollTo().assertIsDisplayed()
+
+    assertEquals(0, composeRule.onAllNodesWithText("تهیه بلیت").fetchSemanticsNodes().size)
+    composeRule.onNodeWithTag("programs_list").performScrollToNode(hasTestTag("event_register_btn_event_kermanshah_nights"))
+    composeRule.onNodeWithTag("event_register_btn_event_kermanshah_nights").performScrollTo().performClick()
     composeRule.waitForIdle()
-    composeRule.onNodeWithText("ثبت‌نام به عنوان تماشاگر").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("event_reg_name_input").performTextInput("سحر مرادی")
+    composeRule.onNodeWithTag("event_reg_phone_input").performTextInput("09187778899")
+    composeRule.onNodeWithTag("event_reg_submit_btn").performClick()
+    composeRule.waitForIdle()
 
     composeRule.onNodeWithTag("programs_tab_1").performClick()
     composeRule.waitForIdle()
@@ -2026,8 +2049,10 @@ class ExampleRobolectricTest {
 
     showStores.value = true
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("store_corridor_سازفروشی‌ها").performClick()
+    composeRule.onNodeWithTag("stores_screen").performScrollToNode(hasTestTag("store_corridor_سازفروشی‌ها"))
+    composeRule.onNodeWithTag("store_corridor_سازفروشی‌ها").performScrollTo().performClick()
     composeRule.waitForIdle()
+    composeRule.onNodeWithTag("stores_screen").performScrollToNode(hasText("فروشگاهی در راهرو «سازفروشی‌ها» ثبت نشده است"))
     composeRule.onNodeWithText("فروشگاهی در راهرو «سازفروشی‌ها» ثبت نشده است").assertIsDisplayed()
   }
 
@@ -2117,7 +2142,6 @@ class ExampleRobolectricTest {
 
   @Test
   fun clubsAndChatHub_enforceAngelsOnlyChatGuard() {
-    val isApprovedAngels = mutableStateOf(false)
     composeRule.setContent {
       BetmoTheme(reduceMotion = true) {
         ClubsScreen(
@@ -2130,25 +2154,24 @@ class ExampleRobolectricTest {
           onOpenContact = {},
           portalSession = PortalAuthSession(
             authenticated = true,
-            position = if (isApprovedAngels.value) UserPosition.ANGELS else UserPosition.ATLAS,
-            angelsStatus = if (isApprovedAngels.value) AngelsStatus.APPROVED else AngelsStatus.NONE
+            position = UserPosition.ATLAS,
+            angelsStatus = AngelsStatus.NONE
           )
         )
       }
     }
     composeRule.waitForIdle()
-    // Tab 0 starts empty until Admin defines public club programs; Tab 2 is titled "۳. برگزان"
-    composeRule.onNodeWithTag("clubs_public_empty_state").assertIsDisplayed()
-    composeRule.onNodeWithText("۳. برگزان").assertIsDisplayed()
-    assertEquals(0, composeRule.onAllNodesWithText("کلوب‌های سبک", substring = true).fetchSemanticsNodes().size)
-    composeRule.onNodeWithTag("clubs_tab_1").performClick()
-    composeRule.waitForIdle()
-    composeRule.onNodeWithTag("clubs_angels_chat_notice").assertIsDisplayed()
-    composeRule.onNodeWithText("دسترسی اطلس هنرمندان: مشاهده کلوب‌ها آزاد | گفتگوی کلوب مخصوص انجلسها").assertIsDisplayed()
-
-    isApprovedAngels.value = true
-    composeRule.waitForIdle()
-    composeRule.onNodeWithText("دسترسی کامل گفتگوی کلوب‌ها (انجلس تأییدشده)").assertIsDisplayed()
+    composeRule.onNodeWithTag("clubs_banner_text").assertIsDisplayed()
+    composeRule.onNodeWithTag("clubs_list").performScrollToNode(hasTestTag("clubs_bar_public"))
+    composeRule.onNodeWithTag("clubs_bar_public").assertIsDisplayed()
+    composeRule.onNodeWithTag("clubs_list").performScrollToNode(hasTestTag("clubs_bar_specialized"))
+    composeRule.onNodeWithTag("clubs_bar_specialized").assertIsDisplayed()
+    composeRule.onNodeWithTag("clubs_list").performScrollToNode(hasTestTag("clubs_bar_barg_rizan"))
+    composeRule.onNodeWithTag("clubs_bar_barg_rizan").assertIsDisplayed()
+    composeRule.onNodeWithTag("clubs_list").performScrollToNode(hasTestTag("clubs_bar_events"))
+    composeRule.onNodeWithTag("clubs_bar_events").assertIsDisplayed()
+    assertEquals(0, composeRule.onAllNodesWithText("ورود به رویدادها").fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithText("دسترسی سریع بخش‌های MOK").fetchSemanticsNodes().size)
   }
 
   @Test
@@ -2538,8 +2561,11 @@ class ExampleRobolectricTest {
     // Tab 3: کلینیک موسیقی (۱۰ محور بازشونده و فرم ثبت مشکل)
     composeRule.onNodeWithTag("programs_tab_3").performScrollTo().performClick()
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("music_clinic_title").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithText("مشکل نوازندگی خود را مطرح کنید").assertIsDisplayed()
+    composeRule.onNodeWithTag("music_clinic_banner_items").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithText("بهبود نوازندگی").assertIsDisplayed()
+    composeRule.onNodeWithText("ترمیم نوازندگی").assertIsDisplayed()
+    composeRule.onNodeWithText("درمان نوازندگی").assertIsDisplayed()
+    composeRule.onNodeWithTag("music_clinic_focus_categories_card").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("clinic_problem_card_clinic_prob_1").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("clinic_problem_card_clinic_prob_10").performScrollTo().assertIsDisplayed()
     assertEquals(0, composeRule.onAllNodesWithTag("music_clinic_steps_card").fetchSemanticsNodes().size)
@@ -2748,12 +2774,12 @@ class ExampleRobolectricTest {
     }
     composeRule.waitForIdle()
 
-    composeRule.onNodeWithTag("music_service_card_paint").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithText("سفارش نقاشی روی ساز").assertIsDisplayed()
-    composeRule.onNodeWithTag("music_service_card_khanekari").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithText("خدمات خانه‌کاری برای نوازندگان").assertIsDisplayed()
-    composeRule.onNodeWithTag("music_service_card_accessories").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithText("اکسسوری‌های دارای طرح موسیقی").assertIsDisplayed()
+    composeRule.onNodeWithTag("music_services_screen").performScrollToNode(hasTestTag("music_service_card_nails"))
+    composeRule.onNodeWithTag("music_service_card_nails").assertIsDisplayed()
+    composeRule.onNodeWithTag("music_services_screen").performScrollToNode(hasTestTag("music_service_card_accessories"))
+    composeRule.onNodeWithTag("music_service_card_accessories").assertIsDisplayed()
+    composeRule.onNodeWithTag("music_services_screen").performScrollToNode(hasTestTag("music_service_card_paint"))
+    composeRule.onNodeWithTag("music_service_card_paint").assertIsDisplayed()
 
     composeRule.onNodeWithTag("music_service_card_paint_btn").performScrollTo().performClick()
     composeRule.waitForIdle()
@@ -2763,7 +2789,7 @@ class ExampleRobolectricTest {
     composeRule.waitForIdle()
 
     assertEquals("MUSIC_SERVICE", submittedType)
-    assertEquals("سفارش نقاشی روی ساز", submittedTarget)
+    assertEquals("نقاشی روی سازها", submittedTarget)
   }
 
   @Test
@@ -3033,9 +3059,10 @@ class ExampleRobolectricTest {
       .performScrollToNode(hasTestTag("event_register_btn_$firstEventId"))
     composeRule.onNodeWithTag("event_register_btn_$firstEventId").performClick()
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("programs_access_require_auth_btn").performClick()
+    composeRule.onNodeWithTag("event_reg_name_input").performTextInput("مریم بهرامی")
+    composeRule.onNodeWithTag("event_reg_phone_input").performTextInput("09185554433")
+    composeRule.onNodeWithTag("event_reg_submit_btn").performClick()
     composeRule.waitForIdle()
-    assertEquals(0, authRedirectTab)
 
     composeRule.onNodeWithTag("programs_tab_3").performScrollTo().performClick()
     composeRule.waitForIdle()
@@ -3114,7 +3141,7 @@ class ExampleRobolectricTest {
 
     composeRule.onNodeWithTag("programs_tab_3").performScrollTo().performClick()
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("music_clinic_title").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("music_clinic_banner_items").performScrollTo().assertIsDisplayed()
 
     composeRule.onNodeWithTag("programs_tab_0").performScrollTo().performClick()
     composeRule.waitForIdle()
@@ -3439,7 +3466,8 @@ class ExampleRobolectricTest {
 
   @Test
   fun clubsScreen_exposesFourFacetsAndHonestAudioNotice() {
-    var openedBargRizan = false
+    var openedBtmo = false
+    var openedSpecialized = false
     composeRule.setContent {
       BetmoTheme(reduceMotion = true) {
         ClubsScreen(
@@ -3448,32 +3476,31 @@ class ExampleRobolectricTest {
           contactSettings = SeedData.defaultContactSettings,
           onToggleJoinClub = {},
           onOpenInternalSpace = {},
-          onOpenPublicBargRizan = { openedBargRizan = true },
+          onOpenPublicBargRizan = {},
           onOpenContact = {},
           mediaItems = SeedData.defaultMediaItems,
-          bargRizanEntries = SeedData.defaultBargRizanEntries
+          bargRizanEntries = SeedData.defaultBargRizanEntries,
+          onOpenBtmo = { openedBtmo = true },
+          onOpenSpecializedClubs = { openedSpecialized = true }
         )
       }
     }
     composeRule.waitForIdle()
 
-    composeRule.onNodeWithTag("clubs_tab_0").assertIsDisplayed()
-    composeRule.onNodeWithTag("clubs_tab_1").assertIsDisplayed()
-    composeRule.onNodeWithTag("clubs_tab_2").assertIsDisplayed()
+    composeRule.onNodeWithTag("clubs_banner_text").assertIsDisplayed()
+    composeRule.onNodeWithText("باشگاه‌ها؛ به تولیدات موسیقی کرمانشاه گوش بسپارید").assertIsDisplayed()
+    assertEquals(0, composeRule.onAllNodesWithText("ورود به رویدادها").fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithText("دسترسی سریع بخش‌های MOK").fetchSemanticsNodes().size)
 
-    composeRule.onNodeWithTag("clubs_tab_1").performClick()
-    composeRule.waitForIdle()
-    composeRule.onNodeWithTag("clubs_list").performScrollToNode(hasTestTag("clubs_audio_status_notice"))
-    composeRule.onNodeWithTag("clubs_audio_status_notice").assertIsDisplayed()
+    composeRule.onNodeWithTag("clubs_enter_btmo_btn").performScrollTo().performClick()
+    assertTrue(openedBtmo)
 
-    composeRule.onNodeWithTag("clubs_list").performScrollToNode(hasTestTag("clubs_tabs_row"))
-    composeRule.onNodeWithTag("clubs_tab_2").performClick()
-    composeRule.waitForIdle()
-    composeRule.onNodeWithTag("clubs_list").performScrollToNode(hasTestTag("clubs_open_barg_rizan_btn"))
-    composeRule.onNodeWithTag("clubs_open_barg_rizan_btn").performScrollTo().performClick()
-    assertTrue(openedBargRizan)
-    composeRule.onNodeWithTag("clubs_list").performScrollToNode(hasTestTag("clubs_open_performances_btn"))
-    composeRule.onNodeWithTag("clubs_open_performances_btn").performScrollTo().assertIsDisplayed()
+    listOf("clubs_bar_public", "clubs_bar_specialized", "clubs_bar_barg_rizan", "clubs_bar_events").forEach { tag ->
+      composeRule.onNodeWithTag("clubs_list").performScrollToNode(hasTestTag(tag))
+      composeRule.onNodeWithTag(tag).assertIsDisplayed()
+    }
+    composeRule.onNodeWithTag("clubs_bar_specialized").performScrollTo().performClick()
+    assertTrue(openedSpecialized)
   }
 
   @Test
@@ -4211,6 +4238,7 @@ class ExampleRobolectricTest {
   @Test
   fun freeThinkingChairsScreen_submitsAttendeeAndTopicProposalRegistrations() {
     val submittedKinds = mutableListOf<String>()
+    val pollVoteState = mutableStateOf<Map<String, String>>(emptyMap())
     val sampleChair = FreeThinkingChair(
       id = "c1",
       title = "کرسی جایگاه موسیقی بومی کرمانشاه",
@@ -4222,7 +4250,13 @@ class ExampleRobolectricTest {
       capacity = 50,
       status = "OPEN",
       allowSpeakerProposal = true,
-      active = true
+      active = true,
+      speakers = listOf(
+        ChairSpeaker(id = "sp1", name = "دکتر رامین بهرامی", info = "پژوهشگر موسیقی"),
+        ChairSpeaker(id = "sp2", name = "مریم شریفی", info = "نوازنده و مدرس تار")
+      ),
+      agreeCount = 3,
+      disagreeCount = 1
     )
     val existingReg = ChairRegistration(
       id = "cr1",
@@ -4246,6 +4280,10 @@ class ExampleRobolectricTest {
           onSubmitRegistration = { _, _, _, _, kind, _, _, onDone ->
             submittedKinds.add(kind)
             onDone()
+          },
+          userPollVotes = pollVoteState.value,
+          onVoteChair = { cid, agree ->
+            pollVoteState.value = pollVoteState.value + (cid to if (agree) "AGREE" else "DISAGREE")
           }
         )
       }
@@ -4254,6 +4292,19 @@ class ExampleRobolectricTest {
 
     composeRule.onNodeWithTag("chairs_screen_list").performScrollToNode(hasTestTag("chair_card_c1"))
     composeRule.onNodeWithTag("chair_card_c1").assertIsDisplayed()
+    composeRule.onNodeWithTag("chair_speakers_row_c1").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("chair_poll_chart_c1").performScrollTo().assertIsDisplayed()
+
+    composeRule.onNodeWithTag("chair_poll_disagree_btn_c1").performScrollTo().performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("chair_disagree_roles_c1").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("chair_disagree_supporter_btn_c1").performScrollTo().performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("chair_form_name").performScrollTo().performTextInput("بهروز نادری")
+    composeRule.onNodeWithTag("chair_form_phone").performScrollTo().performTextInput("09182223344")
+    composeRule.onNodeWithTag("chair_form_submit").performClick()
+    composeRule.waitForIdle()
+
     composeRule.onNodeWithTag("chairs_screen_list").performScrollToNode(hasTestTag("chair_attendee_btn_c1"))
     composeRule.onNodeWithTag("chair_attendee_btn_c1").performScrollTo().performClick()
     composeRule.waitForIdle()
@@ -4271,9 +4322,10 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithTag("chair_form_submit").performClick()
     composeRule.waitForIdle()
 
-    composeRule.onNodeWithTag("chairs_screen_list").performScrollToNode(hasTestTag("chairs_my_registrations_card"))
-    composeRule.onNodeWithTag("chairs_my_registrations_card").assertIsDisplayed()
-    assertEquals(listOf("ATTENDEE", "TOPIC_PROPOSAL"), submittedKinds)
+    composeRule.onNodeWithTag("chairs_screen_list").performScrollToNode(hasTestTag("chairs_bottom_recording_notice"))
+    composeRule.onNodeWithTag("chairs_bottom_recording_notice").assertIsDisplayed()
+    composeRule.onNodeWithText("این مناظره با حضور داوران و متخصصان این حوزه ضبط شده و ویدیوی آن برای تماشاچیان بارگذاری خواهد شد.").assertIsDisplayed()
+    assertEquals(listOf("SUPPORTER", "ATTENDEE", "TOPIC_PROPOSAL"), submittedKinds)
   }
 
   @Test
@@ -4600,7 +4652,8 @@ class ExampleRobolectricTest {
 
     composeRule.onNodeWithTag("quick_access_floating_button").assertIsDisplayed().performClick()
     assertTrue(quickAccessClicked)
-    composeRule.onNodeWithText("نشست تخصصی نوازندگان زاگرس").assertIsDisplayed()
+    composeRule.onNodeWithTag("clubs_banner_text").assertIsDisplayed()
+    composeRule.onNodeWithTag("clubs_bar_public").performScrollTo().assertIsDisplayed()
   }
 
   @Test
@@ -5484,10 +5537,10 @@ class ExampleRobolectricTest {
       }
     }
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("clubs_tab_1").performClick()
-    composeRule.waitForIdle()
-    composeRule.onNodeWithTag("clubs_list").performScrollToNode(hasTestTag("club_card_club_traditional"))
-    composeRule.onNodeWithTag("club_card_club_traditional").assertIsDisplayed()
+    composeRule.onNodeWithTag("clubs_list").performScrollToNode(hasTestTag("clubs_bar_specialized"))
+    composeRule.onNodeWithTag("clubs_bar_specialized").assertIsDisplayed()
+    composeRule.onNodeWithTag("clubs_list").performScrollToNode(hasTestTag("clubs_enter_btmo_btn"))
+    composeRule.onNodeWithTag("clubs_enter_btmo_btn").assertIsDisplayed()
 
     tabState.intValue = 1
     composeRule.waitForIdle()
@@ -5500,6 +5553,96 @@ class ExampleRobolectricTest {
     tabState.intValue = 3
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("workshop_card_ws_ensemble_kermanshah").assertIsDisplayed()
+  }
+
+  @Test
+  fun communityStoresContestAndDefaultChairs_matchRequestedMokUpdates() {
+    val sectionState = mutableIntStateOf(0)
+    composeRule.setContent {
+      BetmoTheme(reduceMotion = true) {
+        when (sectionState.intValue) {
+          0 -> CommunityScreen(
+            categories = SeedData.communityGroups,
+            contactSettings = SeedData.defaultContactSettings,
+            onOpenGroup = {},
+            onOpenContact = {},
+            organizations = SeedData.defaultOrganizations,
+            onOpenOrganization = {}
+          )
+          1 -> StoresScreen(
+            stores = emptyList(),
+            contactSettings = SeedData.defaultContactSettings,
+            isEditor = false,
+            servicesOnlyMode = false,
+            onOpenStore = {},
+            onOpenContact = {},
+            onOpenAdmin = {}
+          )
+          2 -> ArcSubsectionDetailScreen(
+            subsection = SeedData.arcMusicSubsections.first { it.id == "arc_contest" },
+            pages = emptyList(),
+            links = emptyList(),
+            contactSettings = SeedData.defaultContactSettings,
+            currentUserName = "کاربر",
+            isEditor = false,
+            onOpenLink = {},
+            onSubmitRequest = { _, _, _, _, _ -> },
+            onOpenContact = {},
+            onOpenAdmin = {}
+          )
+          else -> FreeThinkingChairsScreen(
+            chairs = SeedData.defaultFreeThinkingChairs,
+            registrations = emptyList(),
+            portalSession = PortalAuthSession(),
+            contactSettings = SeedData.defaultContactSettings,
+            onSubmitRegistration = { _, _, _, _, _, _, _, _ -> }
+          )
+        }
+      }
+    }
+    composeRule.waitForIdle()
+
+    // Community: only multi-org text + 4 vertical list bars, no login/signup boxes
+    composeRule.onNodeWithTag("community_banner_text").assertIsDisplayed()
+    composeRule.onNodeWithText("شما می‌توانید به‌صورت هم‌زمان در بیش از یک تشکل عضو باشید و در فعالیت‌ها مشارکت کنید.").assertIsDisplayed()
+    composeRule.onNodeWithTag("community_list").performScrollToNode(hasTestTag("community_sector_student_btn"))
+    composeRule.onNodeWithTag("community_sector_student_btn").assertIsDisplayed()
+    composeRule.onNodeWithTag("community_list").performScrollToNode(hasTestTag("community_sector_university_btn"))
+    composeRule.onNodeWithTag("community_sector_university_btn").assertIsDisplayed()
+    composeRule.onNodeWithTag("community_list").performScrollToNode(hasTestTag("community_sector_civic_btn"))
+    composeRule.onNodeWithTag("community_sector_civic_btn").assertIsDisplayed()
+    composeRule.onNodeWithTag("community_list").performScrollToNode(hasTestTag("community_sector_musicians_btn"))
+    composeRule.onNodeWithTag("community_sector_musicians_btn").assertIsDisplayed()
+    assertEquals(0, composeRule.onAllNodesWithText("برای ثبت‌نام یا ورود به سایت", substring = true).fetchSemanticsNodes().size)
+
+    // Stores: 2 main icons
+    sectionState.intValue = 1
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("music_store_two_main_icons").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("music_store_main_stores_icon").assertIsDisplayed()
+    composeRule.onNodeWithTag("music_store_main_services_icon").assertIsDisplayed()
+    composeRule.onNodeWithTag("music_store_sub_سازفروشی").assertIsDisplayed()
+    composeRule.onNodeWithTag("music_store_sub_کتاب‌فروشی").assertIsDisplayed()
+    composeRule.onNodeWithTag("music_store_sub_اکسسوری‌های مرتبط با موسیقی").assertIsDisplayed()
+    composeRule.onNodeWithTag("music_service_sub_ناخن‌کاری برای نوازندگان").assertIsDisplayed()
+    composeRule.onNodeWithTag("music_service_sub_سفارش اکسسوری‌های مرتبط").assertIsDisplayed()
+    composeRule.onNodeWithTag("music_service_sub_نقاشی روی سازها").assertIsDisplayed()
+
+    // Contest: empty until MOK management uploads media/content
+    sectionState.intValue = 2
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("contest_empty_screen").assertIsDisplayed()
+    assertEquals(0, composeRule.onAllNodesWithText("مسابقه").fetchSemanticsNodes().size)
+
+    // Default Free Thinking Chairs: empty topics, old titles removed, bottom notice shown
+    sectionState.intValue = 3
+    composeRule.waitForIdle()
+    assertEquals(0, SeedData.defaultFreeThinkingChairs.size)
+    composeRule.onNodeWithTag("chairs_empty_state").assertIsDisplayed()
+    assertEquals(0, composeRule.onAllNodesWithText("آینده موسیقی در مدارس کشور", substring = true).fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithText("هویت موسیقی مقامی و تلفیقی معاصر", substring = true).fetchSemanticsNodes().size)
+    composeRule.onNodeWithTag("chairs_screen_list").performScrollToNode(hasTestTag("chairs_bottom_recording_notice"))
+    composeRule.onNodeWithTag("chairs_bottom_recording_notice").assertIsDisplayed()
   }
 }
 

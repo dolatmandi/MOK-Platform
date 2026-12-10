@@ -930,6 +930,16 @@ fun AdminDashboardScreen(
             initial = editingChair,
             organizations = organizations,
             lockedOrganizationId = scopedOrgId,
+            onUploadSpeakerPhoto = { fname, bytes, mime, fallback, cb ->
+                viewModel.uploadEventPosterBytes(
+                    editingChair?.id?.ifBlank { "chair_sp" } ?: "chair_sp",
+                    fname,
+                    bytes,
+                    mime,
+                    fallback,
+                    cb
+                )
+            },
             onDismiss = { showChairDialog = false },
             onSave = { viewModel.saveFreeThinkingChair(it) }
         )

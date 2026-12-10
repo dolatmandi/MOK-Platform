@@ -1541,6 +1541,54 @@ object SupabaseMappers {
         }
         return JSONObject().put("items", arr)
     }
+
+    fun mapChairMetaConfigs(obj: JSONObject?): List<com.example.data.model.ChairMetaConfig> {
+        if (obj == null || obj.length() == 0) return emptyList()
+        val arr = obj.optJSONArray("items") ?: return emptyList()
+        return mapArray(arr) { o ->
+            val spArr = o.optJSONArray("speakers") ?: JSONArray()
+            val speakers = mapArray(spArr) { sp ->
+                com.example.data.model.ChairSpeaker(
+                    id = sp.str("id"),
+                    name = sp.str("name"),
+                    info = sp.str("info"),
+                    photoUrl = sp.str("photoUrl", "photo_url")
+                )
+            }.filter { it.name.isNotBlank() }
+            com.example.data.model.ChairMetaConfig(
+                chairId = o.str("chairId", "chair_id"),
+                speakers = speakers,
+                agreeCount = o.optInt("agreeCount", o.optInt("agree_count", 0)).coerceAtLeast(0),
+                disagreeCount = o.optInt("disagreeCount", o.optInt("disagree_count", 0)).coerceAtLeast(0)
+            )
+        }.filter { it.chairId.isNotBlank() }.distinctByNormalizedId { it.chairId }
+    }
+
+    fun encodeChairMetaConfigs(items: List<com.example.data.model.ChairMetaConfig>): JSONObject {
+        val arr = JSONArray()
+        items.forEach { item ->
+            val spArr = JSONArray()
+            item.speakers.forEach { sp ->
+                spArr.put(
+                    JSONObject().apply {
+                        put("id", sp.id)
+                        put("name", sp.name)
+                        put("info", sp.info)
+                        put("photoUrl", sp.photoUrl)
+                    }
+                )
+            }
+            arr.put(
+                JSONObject().apply {
+                    put("chairId", item.chairId)
+                    put("speakers", spArr)
+                    put("agreeCount", item.agreeCount.coerceAtLeast(0))
+                    put("disagreeCount", item.disagreeCount.coerceAtLeast(0))
+                }
+            )
+        }
+        return JSONObject().put("items", arr)
+    }
 }
 
 

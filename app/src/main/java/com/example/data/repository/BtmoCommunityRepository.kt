@@ -12,7 +12,9 @@ import com.example.data.model.BargRizanComment
 import com.example.data.model.BargRizanMonthlyEntry
 import com.example.data.model.BlockedUser
 import com.example.data.model.BtmoShowcaseConfig
+import com.example.data.model.ChairMetaConfig
 import com.example.data.model.ChairRegistration
+import com.example.data.model.ChairSpeaker
 import com.example.data.model.ChatMessage
 import com.example.data.model.ChatReport
 import com.example.data.model.ChatRoom
@@ -122,6 +124,7 @@ class BtmoCommunityRepository(
     private val localEventTimers = MutableStateFlow(SeedData.defaultEventCountdownTimers)
     private val localHomeEventsDisplayConfig = MutableStateFlow(SeedData.defaultHomeEventsDisplayConfig)
     private val localFreeThinkingChairs = MutableStateFlow(SeedData.defaultFreeThinkingChairs)
+    private val localChairMeta = MutableStateFlow<List<ChairMetaConfig>>(emptyList())
     private val localChairRegistrations = MutableStateFlow<List<ChairRegistration>>(emptyList())
     private val localClubPublicPrograms = MutableStateFlow(SeedData.defaultClubPublicPrograms)
     private val localMusicClinicProblems = MutableStateFlow(SeedData.defaultMusicClinicProblems)
@@ -365,12 +368,27 @@ class BtmoCommunityRepository(
     fun observeFreeThinkingChairs(isEditor: Boolean): Flow<List<FreeThinkingChair>> {
         val query = if (isEditor) db?.collection("free_thinking_chairs")
         else db?.collection("free_thinking_chairs")?.whereEqualTo("active", true)
-        return observeWithFallback("free_thinking_chairs", query, FreeThinkingChair::class.java, localFreeThinkingChairs)
-            .map { list ->
-                list.filter { isEditor || it.active }
-                    .distinctByNormalizedId { it.id }
-                    .sortedBy { it.sortOrder }
-            }
+        return combine(
+            observeWithFallback("free_thinking_chairs", query, FreeThinkingChair::class.java, localFreeThinkingChairs),
+            localChairMeta
+        ) { list, metaList ->
+            val metaById = metaList.associateBy { it.chairId.trim() }
+            list.filter { isEditor || it.active }
+                .distinctByNormalizedId { it.id }
+                .map { chair ->
+                    val meta = metaById[chair.id.trim()]
+                    if (meta != null) {
+                        chair.copy(
+                            speakers = meta.speakers,
+                            agreeCount = meta.agreeCount,
+                            disagreeCount = meta.disagreeCount
+                        )
+                    } else {
+                        chair
+                    }
+                }
+                .sortedBy { it.sortOrder }
+        }
     }
 
     fun observeChairRegistrations(session: PortalAuthSession): Flow<List<ChairRegistration>> {
@@ -482,6 +500,9 @@ class BtmoCommunityRepository(
         }
         if (snapshot.freeThinkingChairs.isNotEmpty()) {
             localFreeThinkingChairs.value = snapshot.freeThinkingChairs.distinctByNormalizedId { it.id }
+        }
+        if (snapshot.chairMetaConfigs.isNotEmpty()) {
+            localChairMeta.value = snapshot.chairMetaConfigs.distinctByNormalizedId { it.chairId }
         }
         if (snapshot.clubPublicPrograms.isNotEmpty()) {
             localClubPublicPrograms.value = snapshot.clubPublicPrograms.distinctByNormalizedId { it.id }
@@ -630,6 +651,8 @@ class BtmoCommunityRepository(
                     SupabaseMappers.mapBtmoShowcaseConfig(stateVal)?.let { localBtmoShowcaseConfig.value = it }
                 } else if (stateKey == "mok_barg_rizan_videos" && stateVal != null) {
                     localBargRizanVideos.value = SupabaseMappers.mapBargRizanArchiveVideos(stateVal)
+                } else if (stateKey == "mok_chairs_meta" && stateVal != null) {
+                    localChairMeta.value = SupabaseMappers.mapChairMetaConfigs(stateVal)
                 }
             }
             "free_thinking_chairs" -> {
@@ -701,6 +724,9 @@ class BtmoCommunityRepository(
                 }
                 if (bundle.bargRizanArchiveVideos != null) {
                     localBargRizanVideos.value = bundle.bargRizanArchiveVideos.distinctByNormalizedId { it.id }
+                }
+                if (bundle.chairMetaConfigs != null) {
+                    localChairMeta.value = bundle.chairMetaConfigs.distinctByNormalizedId { it.chairId }
                 }
             }
             if (session.authenticated && session.token.isNotBlank()) {
@@ -3023,6 +3049,17 @@ class BtmoCommunityRepository(
         require(chair.title.trim().isNotEmpty()) { "عنوان کرسی آزاداندیشی الزامی است." }
         require(chair.topic.trim().isNotEmpty()) { "موضوع محوری کرسی الزامی است." }
         val id = chair.id.ifBlank { "chair_${System.currentTimeMillis()}" }
+        val cleanSpeakers = chair.speakers.mapIndexedNotNull { idx, sp ->
+            val spName = sp.name.trim().take(120)
+            if (spName.isBlank()) null
+            else ChairSpeaker(
+                id = sp.id.ifBlank { "sp_${System.currentTimeMillis()}_$idx" },
+                name = spName,
+                info = sp.info.trim().take(400),
+                photoUrl = sp.photoUrl.trim().take(600)
+            )
+        }.take(16)
+        val existingMeta = localChairMeta.value.firstOrNull { it.chairId == id }
         val clean = chair.copy(
             id = id,
             title = chair.title.trim().take(200),
@@ -3034,9 +3071,22 @@ class BtmoCommunityRepository(
             moderatorName = chair.moderatorName.trim().take(160),
             capacity = chair.capacity.coerceIn(5, 5000),
             status = chair.status.trim().uppercase().ifBlank { "UPCOMING" },
-            organizationId = chair.organizationId.trim().take(128)
+            organizationId = chair.organizationId.trim().take(128),
+            speakers = cleanSpeakers,
+            agreeCount = existingMeta?.agreeCount ?: chair.agreeCount.coerceAtLeast(0),
+            disagreeCount = existingMeta?.disagreeCount ?: chair.disagreeCount.coerceAtLeast(0)
         )
         localFreeThinkingChairs.upsertLocal(id, { it.id }, clean)
+        localChairMeta.upsertLocal(
+            id,
+            { it.chairId },
+            ChairMetaConfig(
+                chairId = id,
+                speakers = cleanSpeakers,
+                agreeCount = clean.agreeCount,
+                disagreeCount = clean.disagreeCount
+            )
+        )
         syncToBackendAndFirestore(
             session = session,
             collection = "free_thinking_chairs",
@@ -3058,6 +3108,13 @@ class BtmoCommunityRepository(
             ),
             isNew = chair.id.isBlank()
         )
+        runCatching {
+            persistPortalConfigList(
+                session = session,
+                key = "mok_chairs_meta",
+                encoded = SupabaseMappers.encodeChairMetaConfigs(localChairMeta.value)
+            )
+        }
         recordLocalAudit(session, "SAVE_CHAIR", "free_thinking_chairs", id, "ثبت یا ویرایش کرسی آزاداندیشی: ${clean.title}")
     }
 
@@ -3070,8 +3127,59 @@ class BtmoCommunityRepository(
             SupabaseRestClient.deleteRows("free_thinking_chairs", "?id=eq.${URLEncoder.encode(id, "UTF-8")}", session.supabaseJwt).getOrThrow()
         }
         localFreeThinkingChairs.value = localFreeThinkingChairs.value.filterNot { it.id == id }
+        localChairMeta.value = localChairMeta.value.filterNot { it.chairId == id }
+        runCatching {
+            persistPortalConfigList(
+                session = session,
+                key = "mok_chairs_meta",
+                encoded = SupabaseMappers.encodeChairMetaConfigs(localChairMeta.value)
+            )
+        }
         runCatching { db?.collection("free_thinking_chairs")?.document(id)?.delete()?.await() }
         recordLocalAudit(session, "DELETE_CHAIR", "free_thinking_chairs", id, "حذف کرسی آزاداندیشی $id")
+    }
+
+    suspend fun submitChairVote(
+        session: PortalAuthSession,
+        chairId: String,
+        previousVote: String?,
+        voteAgree: Boolean
+    ): Result<Unit> = runCatching {
+        val id = chairId.trim()
+        require(id.isNotBlank()) { "شناسه کرسی نامعتبر است." }
+        val newVote = if (voteAgree) "AGREE" else "DISAGREE"
+        val prev = previousVote?.trim()?.uppercase().orEmpty()
+        if (prev == newVote) return@runCatching
+        val currentChair = localFreeThinkingChairs.value.firstOrNull { it.id == id }
+        val currentMeta = localChairMeta.value.firstOrNull { it.chairId == id }
+        var agree = currentMeta?.agreeCount ?: currentChair?.agreeCount ?: 0
+        var disagree = currentMeta?.disagreeCount ?: currentChair?.disagreeCount ?: 0
+        if (prev == "AGREE" && agree > 0) agree--
+        if (prev == "DISAGREE" && disagree > 0) disagree--
+        if (voteAgree) agree++ else disagree++
+        val updatedMeta = ChairMetaConfig(
+            chairId = id,
+            speakers = currentMeta?.speakers ?: currentChair?.speakers ?: emptyList(),
+            agreeCount = agree,
+            disagreeCount = disagree
+        )
+        localChairMeta.upsertLocal(id, { it.chairId }, updatedMeta)
+        if (currentChair != null) {
+            localFreeThinkingChairs.upsertLocal(
+                id,
+                { it.id },
+                currentChair.copy(agreeCount = agree, disagreeCount = disagree)
+            )
+        }
+        if (session.isAdminSession && !session.isRevoked) {
+            runCatching {
+                persistPortalConfigList(
+                    session = session,
+                    key = "mok_chairs_meta",
+                    encoded = SupabaseMappers.encodeChairMetaConfigs(localChairMeta.value)
+                )
+            }
+        }
     }
 
     suspend fun submitChairRegistration(
@@ -3087,7 +3195,7 @@ class BtmoCommunityRepository(
         val cleanName = fullName.trim()
         val cleanPhone = phone.trim()
         val cleanKind = registrationKind.trim().uppercase().let {
-            if (it in setOf("ATTENDEE", "SPEAKER", "TOPIC_PROPOSAL")) it else "ATTENDEE"
+            if (it in setOf("ATTENDEE", "SPEAKER", "SUPPORTER", "TOPIC_PROPOSAL")) it else "ATTENDEE"
         }
         require(cleanName.length >= 2) { "نام و نام خانوادگی الزامی است." }
         require(cleanPhone.length >= 8) { "شماره تماس معتبر وارد کنید." }

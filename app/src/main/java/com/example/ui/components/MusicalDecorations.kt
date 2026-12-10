@@ -273,6 +273,9 @@ fun clubDrawableForGenre(genreKeyOrId: String): Int = when {
     else -> R.drawable.img_hero_music_world
 }
 
+@DrawableRes
+fun clubHeroDrawableForKey(key: String): Int = clubDrawableForGenre(key)
+
 fun clubAccentForGenre(genreKeyOrId: String): Color = when {
     genreKeyOrId.contains("traditional", ignoreCase = true) ||
         genreKeyOrId.contains("folk", ignoreCase = true) -> TraditionalJade

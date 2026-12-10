@@ -36,8 +36,8 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.HowToReg
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Layers
@@ -291,9 +291,9 @@ fun KermanshahLandingScreen(
                         .goldShimmerSweep()
                         .testTag("landing_go_home_btn")
                 ) {
-                    Icon(Icons.Default.Home, contentDescription = null, tint = GoldAccent)
+                    Icon(Icons.Default.GridView, contentDescription = null, tint = GoldAccent)
                     Spacer(Modifier.width(10.dp))
-                    Text("ورود آزاد به خانه (مهمان)", fontWeight = FontWeight.Bold)
+                    Text("ورود آزاد به صفحه دسترسی‌ها (مهمان)", fontWeight = FontWeight.Bold)
                     Spacer(Modifier.width(8.dp))
                     Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = GoldAccent)
                 }
@@ -512,7 +512,7 @@ fun CommunityOnboardingScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "خوش آمدید؛ بدون نیاز به عضویت وارد خانه شوید یا تشکل خود را برگزینید",
+                        text = "خوش آمدید؛ بدون نیاز به عضویت وارد صفحه دسترسی‌ها شوید یا تشکل خود را برگزینید",
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
                         fontWeight = FontWeight.Bold,
@@ -530,9 +530,9 @@ fun CommunityOnboardingScreen(
                             .fillMaxWidth()
                             .testTag("onboarding_go_home_btn")
                     ) {
-                        Icon(Icons.Default.Home, contentDescription = null, tint = GoldAccent)
+                        Icon(Icons.Default.GridView, contentDescription = null, tint = GoldAccent)
                         Spacer(Modifier.width(8.dp))
-                        Text("ورود آزاد و مستقیم به خانه (مهمان)", fontWeight = FontWeight.Bold)
+                        Text("بازگشت مستقیم به صفحه دسترسی‌ها (مهمان)", fontWeight = FontWeight.Bold)
                     }
                     directSectors.chunked(2).forEach { pair ->
                         Row(

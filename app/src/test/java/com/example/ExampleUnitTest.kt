@@ -286,7 +286,7 @@ class ExampleUnitTest {
     assertTrue(SeedData.defaultBargRizanComments.isEmpty())
     assertEquals("برگ\u200Cریزان", com.example.data.model.MainSection.BARG_RIZAN.titleFa)
     assertTrue(SeedData.defaultBtmoShowcaseConfig.conceptText.isNotBlank())
-    assertTrue(SeedData.defaultInternalBanners.isNotEmpty())
+    assertTrue(SeedData.defaultInternalBanners.none { it.id == "banner_kermanshah_nights" })
   }
 
   @Test

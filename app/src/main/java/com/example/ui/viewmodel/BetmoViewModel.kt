@@ -147,7 +147,7 @@ class BetmoViewModel(
     val musicClinicDraft: StateFlow<MusicClinicDraft> = _musicClinicDraft.asStateFlow()
 
     private val _breadcrumbs = MutableStateFlow<List<BreadcrumbEntry>>(
-        listOf(BreadcrumbEntry("LANDING", "ورودی MOK"))
+        listOf(BreadcrumbEntry("access", "دسترسی‌ها"))
     )
     val breadcrumbs: StateFlow<List<BreadcrumbEntry>> = _breadcrumbs.asStateFlow()
 
@@ -620,7 +620,7 @@ class BetmoViewModel(
         val current = _breadcrumbs.value
         val existingIdx = current.indexOfFirst { it.routeKey == routeKey }
         _breadcrumbs.value = when {
-            routeKey == "LANDING" -> listOf(clean)
+            routeKey == "access" || routeKey == "LANDING" -> listOf(clean)
             existingIdx >= 0 -> current.take(existingIdx + 1)
             else -> (current + clean).takeLast(5)
         }

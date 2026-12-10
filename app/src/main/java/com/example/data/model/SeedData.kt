@@ -754,19 +754,7 @@ object SeedData {
         )
     )
 
-    val defaultInternalBanners: List<InternalBanner> = listOf(
-        InternalBanner(
-            id = "banner_kermanshah_nights",
-            title = "فراخوان شب‌های موسیقی کرمانشاه",
-            subtitle = "ثبت‌نام گروه‌های اجرایی (اعضای تخصصی/اطلس/انجلس) و تماشاگران عمومی هم‌اکنون فعال است.",
-            ctaLabel = "مشاهده و ثبت‌نام",
-            placement = "PROGRAMS",
-            targetRouteKey = "PROGRAMS",
-            accentColorHex = 0xFF8C1D24,
-            active = true,
-            sortOrder = 1L
-        )
-    )
+    val defaultInternalBanners: List<InternalBanner> = emptyList()
 
     val defaultBargRizanMonths: List<Pair<String, String>> = listOf(
         "esfand_1404" to "اسفند ۱۴۰۴",

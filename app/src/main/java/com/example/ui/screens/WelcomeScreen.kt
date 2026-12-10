@@ -204,7 +204,7 @@ fun WelcomeScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.padding(16.dp)
                 ) {
-                    // ۱. ورود آزاد و مشاهده بدون ثبت‌نام (ورود مستقیم به صفحه خانه)
+                    // ۱. ورود آزاد و مشاهده بدون ثبت‌نام (ورود مستقیم به صفحه دسترسی‌ها)
                     LuxuryGoldButton(
                         onClick = { onContinue(dontShowAgain) },
                         darkStyle = false,

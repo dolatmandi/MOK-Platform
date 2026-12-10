@@ -129,7 +129,6 @@ import com.example.ui.screens.ForceChangePasswordScreen
 import com.example.ui.screens.FreeThinkingChairsScreen
 import com.example.ui.screens.GoldenAngelsPortalScreen
 import com.example.ui.screens.GoldenElevatorModal
-import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.HouseDetailScreen
 import com.example.ui.screens.IndependentSectorScreen
 import com.example.ui.screens.KermanshahLandingScreen
@@ -2033,66 +2032,6 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun homeScreen_rendersInternalBannersAndEightIconGridWithoutLegacyPortals() {
-    var openedPositions = false
-    var openedBand = false
-    var openedSupport = false
-    composeRule.setContent {
-      BetmoTheme(reduceMotion = true) {
-        HomeScreen(
-          categories = SeedData.mainMenuCategories + SeedData.homeInstrumentCategories,
-          artists = emptyList(),
-          featuredMedia = SeedData.defaultMediaItems,
-          contactSettings = SeedData.defaultContactSettings,
-          isEditor = false,
-          onOpenMainSection = {},
-          onOpenInstrumentCategory = {},
-          onOpenMediaItem = {},
-          onOpenSearch = {},
-          onOpenContact = {},
-          onOpenAdmin = {},
-          onOpenPositions = { openedPositions = true },
-          onOpenBand = { openedBand = true },
-          onOpenSupport = { openedSupport = true },
-          internalBanners = SeedData.defaultInternalBanners
-        )
-      }
-    }
-    composeRule.waitForIdle()
-
-    assertEquals(0, composeRule.onAllNodesWithText("کلوب‌های سبک", substring = true).fetchSemanticsNodes().size)
-    assertEquals(0, composeRule.onAllNodesWithText("تالار مجازی", substring = true).fetchSemanticsNodes().size)
-    assertEquals(0, composeRule.onAllNodesWithText("شاخص MOK", substring = true).fetchSemanticsNodes().size)
-    assertEquals(0, composeRule.onAllNodesWithTag("home_app_sections_container").fetchSemanticsNodes().size)
-    // Moved to QuickAccessHubScreen ("باشگاه‌ها")
-    assertEquals(0, composeRule.onAllNodesWithTag("home_clubs_featured_btn").fetchSemanticsNodes().size)
-    assertEquals(0, composeRule.onAllNodesWithTag("home_main_grid_section").fetchSemanticsNodes().size)
-
-    composeRule.onNodeWithTag("home_hero_banner").assertIsDisplayed()
-    composeRule.onNodeWithText("به تشکل‌های موسیقی کرمانشاه خوش آمدید").assertIsDisplayed()
-    composeRule.onNodeWithText("«اینجا موسیقی فقط شنیده نمی‌شود؛ زندگی می‌شود.»").assertIsDisplayed()
-
-    composeRule.onNodeWithTag("home_list").performScrollToNode(hasTestTag("home_portals_section"))
-    composeRule.onNodeWithTag("home_portals_section").assertIsDisplayed()
-    composeRule.onNodeWithText("دسته‌بندی‌های عضویت").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithTag("home_portal_positions_btn").performClick()
-    assertTrue(openedPositions)
-
-    composeRule.onNodeWithTag("home_list").performScrollToNode(hasTestTag("home_program_sections"))
-    composeRule.onNodeWithTag("home_program_sections").assertIsDisplayed()
-    composeRule.onNodeWithText("جامعه شرکت‌کنندگان").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithText("سرای نوازندگان").performScrollTo().assertIsDisplayed()
-
-    composeRule.onNodeWithTag("home_list").performScrollToNode(hasTestTag("home_band_btn"))
-    composeRule.onNodeWithTag("home_band_btn").performClick()
-    assertTrue(openedBand)
-
-    composeRule.onNodeWithTag("home_list").performScrollToNode(hasTestTag("home_support_btn"))
-    composeRule.onNodeWithTag("home_support_btn").performClick()
-    assertTrue(openedSupport)
-  }
-
-  @Test
   fun specialPortals_atlasColorfulGoldenAndAmbassadorRenderAndGateProperly() {
     val step = mutableIntStateOf(0)
     var liaisonSubmitted = 0
@@ -2241,41 +2180,47 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun homeScreen_showsCreateOrgInviteSentenceAndBottomAuthActions() {
-    var openedCreateOrg = false
-    var openedAuthRegister: Boolean? = null
+  fun programsScreen_hidesKermanshahNightsCalloutAndPreservesAllFourTabs() {
+    val injectedCallout = InternalBanner(
+      id = "banner_kermanshah_nights",
+      title = "فراخوان شب‌های موسیقی کرمانشاه",
+      subtitle = "کوتاه‌مدت یا بلندمدت؛ اجرای شما در خانه اختصاصی تشکل",
+      placement = "PROGRAMS",
+      targetRouteKey = "PROGRAMS",
+      active = true
+    )
     composeRule.setContent {
       BetmoTheme(reduceMotion = true) {
-        HomeScreen(
-          categories = SeedData.allInitialCategories,
-          artists = emptyList(),
-          featuredMedia = SeedData.defaultMediaItems,
+        ProgramsScreen(
+          events = emptyList(),
+          workshops = SeedData.defaultWorkshops,
+          campaigns = emptyList(),
+          pages = emptyList(),
           contactSettings = SeedData.defaultContactSettings,
+          currentUserName = "کاربر ماک",
           isEditor = false,
-          onOpenMainSection = {},
-          onOpenInstrumentCategory = {},
-          onOpenMediaItem = {},
-          onOpenSearch = {},
+          onOpenCampaign = {},
+          onOpenInAppUrl = { _, _ -> },
+          onSubmitRequest = { _, _, _, _, _ -> },
           onOpenContact = {},
           onOpenAdmin = {},
-          onOpenCreateOrgRequest = { openedCreateOrg = true },
-          isAuthenticated = false,
-          onOpenAuth = { openedAuthRegister = it }
+          internalBanners = listOf(injectedCallout)
         )
       }
     }
     composeRule.waitForIdle()
 
-    composeRule.onNodeWithTag("home_list").performScrollToNode(hasTestTag("home_create_org_invite_card"))
-    composeRule.onNodeWithText("«شما هم اگر علاقه‌مند به ایجاد تشکل در MOK هستید، به ما بپیوندید.»").assertIsDisplayed()
-    composeRule.onNodeWithTag("home_create_org_btn").performScrollTo().performClick()
-    assertTrue(openedCreateOrg)
+    listOf("programs_tab_0", "programs_tab_1", "programs_tab_2", "programs_tab_3").forEach { tabTag ->
+      composeRule.onNodeWithTag(tabTag).assertIsDisplayed()
+    }
+    composeRule.onNodeWithText("۱. رویدادها").assertIsDisplayed()
+    composeRule.onNodeWithText("۲. کارگاه‌ها").assertIsDisplayed()
+    composeRule.onNodeWithText("۳. ARC MUSIC").assertIsDisplayed()
+    composeRule.onNodeWithText("۴. کلینیک موزیک").assertIsDisplayed()
 
-    composeRule.onNodeWithTag("home_list").performScrollToNode(hasTestTag("home_bottom_auth_card"))
-    composeRule.onNodeWithTag("home_bottom_login_btn").performScrollTo().performClick()
-    assertEquals(false, openedAuthRegister)
-    composeRule.onNodeWithTag("home_bottom_register_btn").performScrollTo().performClick()
-    assertEquals(true, openedAuthRegister)
+    assertEquals(0, composeRule.onAllNodesWithText("فراخوان شب‌های موسیقی کرمانشاه", substring = true).fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithTag("banner_kermanshah_nights").fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithTag("programs_music_nights_callout").fetchSemanticsNodes().size)
   }
 
   @Test
@@ -3745,8 +3690,7 @@ class ExampleRobolectricTest {
     }
     composeRule.waitForIdle()
     assertEquals(0, composeRule.onAllNodesWithTag("programs_flute_resource_notice").fetchSemanticsNodes().size)
-    composeRule.onNodeWithTag("programs_list").performScrollToNode(hasTestTag("slim_event_countdown_bar"))
-    composeRule.onNodeWithTag("slim_event_countdown_bar").assertIsDisplayed()
+    assertEquals(0, composeRule.onAllNodesWithTag("slim_event_countdown_bar").fetchSemanticsNodes().size)
 
     composeRule.onNodeWithTag("programs_tab_1").performScrollTo().performClick()
     composeRule.waitForIdle()
@@ -3991,7 +3935,7 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun rootNavigation_displaysSevenRtlBottomTabsAndQuickAccessScreenWithBackSupport() {
+  fun rootNavigation_displaysAccessPageAsHomeAndSupportsGuestAndBackNavigation() {
     composeRule.setContent {
       BetmoTheme(reduceMotion = true) {
         BetmoRootApp()
@@ -3999,19 +3943,39 @@ class ExampleRobolectricTest {
     }
     composeRule.waitForIdle()
 
-    // Enter from Splash as Guest
+    // App launches directly onto Access page (SplashScreen) without old Home screen
+    composeRule.onNodeWithTag("splash_clubs_card").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("splash_quick_BAND").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("splash_quick_ABOUT_BTMO").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithText("آموزش و موسیقی").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("splash_enter_button").performScrollTo().assertIsDisplayed()
+    assertEquals(0, composeRule.onAllNodesWithTag("home_hero_banner").fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithTag("bottom_tab_home").fetchSemanticsNodes().size)
+
+    // Navigate directly from an Access tile into ARC MUSIC and back to Access
+    composeRule.onNodeWithTag("splash_quick_ARC_MUSIC").performScrollTo().performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("bottom_nav_bar").assertIsDisplayed()
+    composeRule.onNodeWithTag("bottom_tab_access").assertIsDisplayed()
+    assertEquals(0, composeRule.onAllNodesWithTag("bottom_tab_home").fetchSemanticsNodes().size)
+    composeRule.onNodeWithTag("top_bar_back").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("splash_clubs_card").performScrollTo().assertIsDisplayed()
+
+    // Enter as Guest from the bottom button of Access page
     composeRule.onNodeWithTag("splash_enter_button").performScrollTo().performClick()
     composeRule.waitForIdle()
 
-    // Verify all 7 bottom navigation tabs render cleanly
+    // Verify all 7 bottom navigation tabs render cleanly with Access replacing Home
     composeRule.onNodeWithTag("bottom_nav_bar").assertIsDisplayed()
-    composeRule.onNodeWithTag("bottom_tab_home").assertIsDisplayed()
+    composeRule.onNodeWithTag("bottom_tab_access").assertIsDisplayed()
     composeRule.onNodeWithTag("bottom_tab_community").assertIsDisplayed()
     composeRule.onNodeWithTag("bottom_tab_performances").assertIsDisplayed()
     composeRule.onNodeWithTag("bottom_tab_programs").assertIsDisplayed()
     composeRule.onNodeWithTag("bottom_tab_barg_rizan").assertIsDisplayed()
     composeRule.onNodeWithTag("bottom_tab_news").assertIsDisplayed()
     composeRule.onNodeWithTag("bottom_tab_profile").assertIsDisplayed()
+    assertEquals(0, composeRule.onAllNodesWithTag("bottom_tab_home").fetchSemanticsNodes().size)
     composeRule.onNode(
       hasText("برگ\u200Cریزان") and hasAnyAncestor(hasTestTag("bottom_nav_bar")),
       useUnmergedTree = true
@@ -4021,24 +3985,13 @@ class ExampleRobolectricTest {
       useUnmergedTree = true
     ).assertIsDisplayed()
 
-    // Verify Home hero + portals and absence of old grid/clubs banner on Home
-    composeRule.onNodeWithTag("home_hero_banner").assertIsDisplayed()
-    assertEquals(0, composeRule.onAllNodesWithTag("home_clubs_featured_btn").fetchSemanticsNodes().size)
-    assertEquals(0, composeRule.onAllNodesWithTag("home_main_grid_section").fetchSemanticsNodes().size)
-
-    // Navigate to standalone QuickAccessHubScreen via Navigation Drawer and verify TopBar + back button
+    // Return to Access page via Drawer item ("صفحه اصلی (دسترسی‌ها)")
     composeRule.onNodeWithTag("top_bar_menu").performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("drawer_item_quick_access").performScrollTo().performClick()
     composeRule.waitForIdle()
-
-    composeRule.onNodeWithTag("quick_access_screen").assertIsDisplayed()
-    composeRule.onNodeWithTag("home_clubs_featured_btn").assertIsDisplayed()
-    composeRule.onNodeWithTag("home_main_grid_section").assertIsDisplayed()
-    composeRule.onNodeWithTag("top_bar_back").performClick()
-    composeRule.waitForIdle()
-
-    composeRule.onNodeWithTag("home_hero_banner").assertIsDisplayed()
+    composeRule.onNodeWithTag("splash_clubs_card").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("splash_enter_button").performScrollTo().assertIsDisplayed()
   }
 
   @Test
@@ -4075,6 +4028,8 @@ class ExampleRobolectricTest {
     ).forEach { key ->
       composeRule.onNodeWithTag("splash_quick_$key").performScrollTo().assertIsDisplayed()
     }
+    composeRule.onNodeWithText("BTMO").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithText("آموزش و موسیقی").performScrollTo().assertIsDisplayed()
     assertEquals(0, composeRule.onAllNodesWithTag("splash_register_button").fetchSemanticsNodes().size)
     composeRule.onNodeWithTag("splash_enter_button").performScrollTo().assertIsDisplayed()
     assertEquals(0, composeRule.onAllNodesWithText("بستر یکپارچه", substring = true).fetchSemanticsNodes().size)
@@ -4475,7 +4430,7 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun homeScreenAndCountdownBanner_honorShowWidgetCancellationAndUnitToggles() {
+  fun countdownBanner_honorsShowWidgetCancellationAndUnitToggles() {
     val fixedNow = 1_750_000_000_000L
     val showWidget = mutableStateOf(false)
     val cancelledEvent = MusicEvent(
@@ -4500,37 +4455,17 @@ class ExampleRobolectricTest {
 
     composeRule.setContent {
       BetmoTheme(reduceMotion = true) {
-        if (showWidget.value) {
-          EventCountdownBanner(
-            timers = listOf(customTimer),
-            events = listOf(cancelledEvent),
-            homeConfig = HomeEventsDisplayConfig(showHomeWidget = true),
-            isHomePlacement = true,
-            overrideNowMs = fixedNow
-          )
-        } else {
-          HomeScreen(
-            categories = SeedData.allInitialCategories,
-            artists = emptyList(),
-            featuredMedia = SeedData.defaultMediaItems,
-            contactSettings = SeedData.defaultContactSettings,
-            isEditor = false,
-            onOpenMainSection = {},
-            onOpenInstrumentCategory = {},
-            onOpenMediaItem = {},
-            onOpenSearch = {},
-            onOpenContact = {},
-            onOpenAdmin = {},
-            eventTimers = listOf(customTimer),
-            events = listOf(cancelledEvent),
-            homeEventsDisplayConfig = HomeEventsDisplayConfig(showHomeWidget = false)
-          )
-        }
+        EventCountdownBanner(
+          timers = listOf(customTimer),
+          events = listOf(cancelledEvent),
+          homeConfig = HomeEventsDisplayConfig(showHomeWidget = showWidget.value),
+          isHomePlacement = true,
+          overrideNowMs = fixedNow
+        )
       }
     }
     composeRule.waitForIdle()
 
-    composeRule.onNodeWithTag("home_events_announcements_section").assertDoesNotExist()
     composeRule.onNodeWithTag("event_countdown_banner").assertDoesNotExist()
 
     showWidget.value = true

@@ -221,6 +221,14 @@ fun ProgramsScreen(
         uniqueWorkshops.filter { freeOnlyFilter == null || it.free == freeOnlyFilter }
     }
     val uniqueCampaigns = remember(campaigns) { campaigns.distinctByNormalizedId { it.id } }
+    val filteredProgramBanners = remember(internalBanners) {
+        internalBanners.filterNot { banner ->
+            banner.id == "banner_kermanshah_nights" ||
+                banner.title.contains("فراخوان شب‌های موسیقی") ||
+                banner.title.contains("شب‌های موسیقی کرمانشاه") ||
+                banner.subtitle.contains("شب‌های موسیقی کرمانشاه")
+        }
+    }
     val tabAccent = programAccentForTab(selectedTab)
     val listState = rememberLazyListState()
     LaunchedEffect(selectedTab) {
@@ -262,10 +270,10 @@ fun ProgramsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (internalBanners.isNotEmpty()) {
+            if (filteredProgramBanners.isNotEmpty()) {
                 item {
                     InternalBannerStrip(
-                        banners = internalBanners,
+                        banners = filteredProgramBanners,
                         placement = "PROGRAMS",
                         onOpenBannerRoute = onOpenBannerRoute
                     )
@@ -282,31 +290,23 @@ fun ProgramsScreen(
                         ) {
                             BetmoAccentBadge(text = "جشنواره و اجراهای جمعی", accentColor = FestivalAmber)
                             Text(
-                                text = "رویدادها و شب‌های موسیقی کرمانشاه",
+                                text = "رویدادها و اجراهای صحنه‌ای",
                                 style = MaterialTheme.typography.titleLarge,
                                 color = GoldLight,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "شب‌های موسیقی کرمانشاه یکی از رویدادهای فعال در بستر موک است؛ ثبت‌نام مجزا برای شرکت‌کنندگان (نوازندگان و گروه‌های اجرایی) و تماشاگران علاقه‌مند.",
+                                text = "مرور رویدادهای موسیقی استان کرمانشاه با ثبت‌نام مجزا برای شرکت‌کنندگان (نوازندگان و گروه‌های اجرایی) و تماشاگران علاقه‌مند.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = WarmWhite.copy(alpha = 0.90f)
                             )
                         }
                     }
-                    item {
-                        SlimEventCountdownBar(
-                            timers = eventTimers,
-                            events = uniqueEvents,
-                            scopeKey = CountdownScope.MUSIC_NIGHTS.key,
-                            onOpenEventDetails = onOpenEventDetail
-                        )
-                    }
                     if (uniqueEvents.isEmpty()) {
                         item {
                             BetmoEmptyStateCard(
-                                title = "هنوز رویداد یا شب موسیقی‌ای ثبت نشده است",
-                                subtitle = "برنامه‌های جدید شب‌های موسیقی کرمانشاه از پنل مدیریت در این بخش منتشر می‌شوند.",
+                                title = "هنوز رویداد یا برنامه‌ای ثبت نشده است",
+                                subtitle = "برنامه‌ها و رویدادهای جدید از پنل مدیریت در این بخش منتشر می‌شوند.",
                                 isEditor = isEditor,
                                 onOpenAdmin = onOpenAdmin,
                                 onContactSupport = onOpenContact
@@ -408,7 +408,7 @@ fun ProgramsScreen(
                                         val modeHint = if (selectedRegMode == "PARTICIPANT") {
                                             ev.participantFormHint.ifBlank { "ثبت‌نام نوازندگان، خوانندگان و گروه‌های متقاضی اجرا (ویژه جایگاه اختصاصی، اطلس و انجلسها)." }
                                         } else {
-                                            ev.spectatorFormHint.ifBlank { "رزرو حضور به عنوان تماشاگر و مخاطب در شب‌های موسیقی کرمانشاه (آزاد برای جامعه عمومی)." }
+                                            ev.spectatorFormHint.ifBlank { "رزرو حضور به عنوان تماشاگر و مخاطب در رویدادهای صحنه‌ای (آزاد برای جامعه عمومی)." }
                                         }
                                         Text(
                                             text = modeHint,

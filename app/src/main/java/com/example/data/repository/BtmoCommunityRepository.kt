@@ -90,7 +90,7 @@ import org.json.JSONObject
 import java.net.URLEncoder
 
 class BtmoCommunityRepository(
-    private val db: FirebaseFirestore
+    private val db: FirebaseFirestore?
 ) {
     private val localOrganizations = MutableStateFlow(SeedData.defaultOrganizations)
     private val localFloors = MutableStateFlow(SeedData.defaultFloors)
@@ -136,10 +136,11 @@ class BtmoCommunityRepository(
 
     private fun <T> observeWithFallback(
         path: String,
-        query: Query,
+        query: Query?,
         clazz: Class<T>,
         localFlow: MutableStateFlow<List<T>>
     ): Flow<List<T>> {
+        if (query == null) return localFlow
         val remoteFlow: Flow<List<T>> = flow {
             emitAll(
                 query.snapshots()
@@ -171,43 +172,43 @@ class BtmoCommunityRepository(
     }
 
     fun observeOrganizations(isEditor: Boolean): Flow<List<OrganizationItem>> {
-        val query = if (isEditor) db.collection("organizations")
-        else db.collection("organizations").whereEqualTo("active", true)
+        val query = if (isEditor) db?.collection("organizations")
+        else db?.collection("organizations")?.whereEqualTo("active", true)
         return observeWithFallback("organizations", query, OrganizationItem::class.java, localOrganizations)
             .map { list -> list.filter { isEditor || it.active }.sortedBy { it.sortOrder } }
     }
 
     fun observeFloors(isEditor: Boolean): Flow<List<ElevatorFloor>> {
-        val query = if (isEditor) db.collection("floors")
-        else db.collection("floors").whereEqualTo("active", true)
+        val query = if (isEditor) db?.collection("floors")
+        else db?.collection("floors")?.whereEqualTo("active", true)
         return observeWithFallback("floors", query, ElevatorFloor::class.java, localFloors)
             .map { list -> list.filter { isEditor || it.active }.sortedBy { it.floorNumber } }
     }
 
     fun observePositions(isEditor: Boolean): Flow<List<PositionConfig>> {
-        val query = if (isEditor) db.collection("positions_config")
-        else db.collection("positions_config").whereEqualTo("active", true)
+        val query = if (isEditor) db?.collection("positions_config")
+        else db?.collection("positions_config")?.whereEqualTo("active", true)
         return observeWithFallback("positions_config", query, PositionConfig::class.java, localPositions)
             .map { list -> list.filter { isEditor || it.active }.sortedBy { it.sortOrder } }
     }
 
     fun observeSocialLinks(isEditor: Boolean): Flow<List<SocialLinkItem>> {
-        val query = if (isEditor) db.collection("social_links")
-        else db.collection("social_links").whereEqualTo("active", true)
+        val query = if (isEditor) db?.collection("social_links")
+        else db?.collection("social_links")?.whereEqualTo("active", true)
         return observeWithFallback("social_links", query, SocialLinkItem::class.java, localSocialLinks)
             .map { list -> list.filter { isEditor || it.active }.sortedBy { it.sortOrder } }
     }
 
     fun observeHouses(isEditor: Boolean): Flow<List<InstrumentHouse>> {
-        val query = if (isEditor) db.collection("houses")
-        else db.collection("houses").whereEqualTo("active", true)
+        val query = if (isEditor) db?.collection("houses")
+        else db?.collection("houses")?.whereEqualTo("active", true)
         return observeWithFallback("houses", query, InstrumentHouse::class.java, localHouses)
             .map { list -> list.filter { isEditor || it.active }.sortedBy { it.sortOrder } }
     }
 
     fun observeClubs(isEditor: Boolean): Flow<List<GenreClub>> {
-        val query = if (isEditor) db.collection("clubs")
-        else db.collection("clubs").whereEqualTo("active", true)
+        val query = if (isEditor) db?.collection("clubs")
+        else db?.collection("clubs")?.whereEqualTo("active", true)
         return observeWithFallback("clubs", query, GenreClub::class.java, localClubs)
             .map { list -> list.filter { isEditor || it.active }.sortedBy { it.sortOrder } }
     }
@@ -216,8 +217,8 @@ class BtmoCommunityRepository(
         if (!session.authenticated) return localChatRooms.map { rooms ->
             rooms.filter { it.active && (it.roomType == "HOUSE" || it.roomType == "CLUB") }
         }
-        val query = if (session.isAdminSession) db.collection("chat_rooms")
-        else db.collection("chat_rooms").whereEqualTo("active", true)
+        val query = if (session.isAdminSession) db?.collection("chat_rooms")
+        else db?.collection("chat_rooms")?.whereEqualTo("active", true)
         return observeWithFallback("chat_rooms", query, ChatRoom::class.java, localChatRooms)
             .map { rooms ->
                 rooms.filter { room ->
@@ -228,33 +229,33 @@ class BtmoCommunityRepository(
 
     fun observeChatMessages(session: PortalAuthSession): Flow<List<ChatMessage>> {
         if (!session.authenticated) return MutableStateFlow(emptyList())
-        return observeWithFallback("chat_messages", db.collection("chat_messages"), ChatMessage::class.java, localChatMessages)
+        return observeWithFallback("chat_messages", db?.collection("chat_messages"), ChatMessage::class.java, localChatMessages)
     }
 
     fun observeChatReports(session: PortalAuthSession): Flow<List<ChatReport>> {
         if (!session.authenticated) return MutableStateFlow(emptyList())
-        val query = if (session.isAdminSession) db.collection("chat_reports")
-        else db.collection("chat_reports").whereEqualTo("reporterId", session.userId)
+        val query = if (session.isAdminSession) db?.collection("chat_reports")
+        else db?.collection("chat_reports")?.whereEqualTo("reporterId", session.userId)
         return observeWithFallback("chat_reports", query, ChatReport::class.java, localChatReports)
     }
 
     fun observeBlockedUsers(session: PortalAuthSession): Flow<List<BlockedUser>> {
         if (!session.authenticated) return MutableStateFlow(emptyList())
-        val query = db.collection("blocked_users").whereEqualTo("blockerId", session.userId)
+        val query = db?.collection("blocked_users")?.whereEqualTo("blockerId", session.userId)
         return observeWithFallback("blocked_users", query, BlockedUser::class.java, localBlockedUsers)
             .map { list -> list.filter { it.blockerId == session.userId } }
     }
 
     fun observeGroupProductions(session: PortalAuthSession): Flow<List<GroupProductionRequest>> {
         if (!session.authenticated) return MutableStateFlow(emptyList())
-        val query = if (session.isAdminSession) db.collection("group_productions")
-        else db.collection("group_productions").whereEqualTo("userId", session.userId)
+        val query = if (session.isAdminSession) db?.collection("group_productions")
+        else db?.collection("group_productions")?.whereEqualTo("userId", session.userId)
         return observeWithFallback("group_productions", query, GroupProductionRequest::class.java, localGroupProductions)
     }
 
     fun observeManagedUsers(isAdminOrOwner: Boolean): Flow<List<AppUser>> {
         if (!isAdminOrOwner) return MutableStateFlow(emptyList())
-        return observeWithFallback("users", db.collection("users"), AppUser::class.java, localUsers)
+        return observeWithFallback("users", db?.collection("users"), AppUser::class.java, localUsers)
     }
 
     fun observeOrgMemberships(session: PortalAuthSession): Flow<List<OrganizationMembershipItem>> {
@@ -265,8 +266,8 @@ class BtmoCommunityRepository(
     }
 
     fun observeProducts(isEditor: Boolean): Flow<List<ProductItem>> {
-        val query = if (isEditor) db.collection("products")
-        else db.collection("products").whereEqualTo("active", true)
+        val query = if (isEditor) db?.collection("products")
+        else db?.collection("products")?.whereEqualTo("active", true)
         return observeWithFallback("products", query, ProductItem::class.java, localProducts)
             .map { list -> list.filter { isEditor || (it.active && it.published) }.sortedBy { it.sortOrder } }
     }
@@ -298,8 +299,8 @@ class BtmoCommunityRepository(
     fun observeRegistrationFormConfig(): Flow<RegistrationFormConfig> = localRegFormConfig
 
     fun observeNewsPosts(isEditor: Boolean): Flow<List<NewsPost>> {
-        val query = if (isEditor) db.collection("news_posts")
-        else db.collection("news_posts").whereEqualTo("published", true)
+        val query = if (isEditor) db?.collection("news_posts")
+        else db?.collection("news_posts")?.whereEqualTo("published", true)
         return observeWithFallback("news_posts", query, NewsPost::class.java, localNewsPosts)
             .map { list ->
                 list.filter { isEditor || it.published }
@@ -308,7 +309,7 @@ class BtmoCommunityRepository(
     }
 
     fun observeNewsComments(): Flow<List<NewsComment>> =
-        observeWithFallback("news_comments", db.collection("news_comments"), NewsComment::class.java, localNewsComments)
+        observeWithFallback("news_comments", db?.collection("news_comments"), NewsComment::class.java, localNewsComments)
 
     fun observeInternalBanners(isEditor: Boolean): Flow<List<InternalBanner>> =
         localInternalBanners.map { list ->
@@ -323,8 +324,8 @@ class BtmoCommunityRepository(
     fun observeBargRizanComments(): Flow<List<BargRizanComment>> = localBargRizanComments
 
     fun observeNotableMembers(isEditor: Boolean): Flow<List<NotableMember>> {
-        val query = if (isEditor) db.collection("notable_members")
-        else db.collection("notable_members").whereEqualTo("published", true)
+        val query = if (isEditor) db?.collection("notable_members")
+        else db?.collection("notable_members")?.whereEqualTo("published", true)
         return observeWithFallback("notable_members", query, NotableMember::class.java, localNotableMembers)
             .map { list ->
                 list.filter { isEditor || it.published }
@@ -334,9 +335,9 @@ class BtmoCommunityRepository(
 
     fun observeSuggestions(session: PortalAuthSession): Flow<List<SuggestionItem>> {
         val query = if (session.isAdminSession) {
-            db.collection("suggestions")
+            db?.collection("suggestions")
         } else {
-            db.collection("suggestions").whereEqualTo("isPublicFeatured", true)
+            db?.collection("suggestions")?.whereEqualTo("isPublicFeatured", true)
         }
         return observeWithFallback("suggestions", query, SuggestionItem::class.java, localSuggestions)
             .map { list ->
@@ -349,8 +350,8 @@ class BtmoCommunityRepository(
     }
 
     fun observeEventTimers(isEditor: Boolean): Flow<List<EventCountdownTimer>> {
-        val query = if (isEditor) db.collection("event_countdown_timers")
-        else db.collection("event_countdown_timers").whereEqualTo("active", true)
+        val query = if (isEditor) db?.collection("event_countdown_timers")
+        else db?.collection("event_countdown_timers")?.whereEqualTo("active", true)
         return observeWithFallback("event_countdown_timers", query, EventCountdownTimer::class.java, localEventTimers)
             .map { list ->
                 list.filter { isEditor || it.active }
@@ -362,8 +363,8 @@ class BtmoCommunityRepository(
     fun observeHomeEventsDisplayConfig(): Flow<HomeEventsDisplayConfig> = localHomeEventsDisplayConfig
 
     fun observeFreeThinkingChairs(isEditor: Boolean): Flow<List<FreeThinkingChair>> {
-        val query = if (isEditor) db.collection("free_thinking_chairs")
-        else db.collection("free_thinking_chairs").whereEqualTo("active", true)
+        val query = if (isEditor) db?.collection("free_thinking_chairs")
+        else db?.collection("free_thinking_chairs")?.whereEqualTo("active", true)
         return observeWithFallback("free_thinking_chairs", query, FreeThinkingChair::class.java, localFreeThinkingChairs)
             .map { list ->
                 list.filter { isEditor || it.active }
@@ -984,7 +985,7 @@ class BtmoCommunityRepository(
             SupabaseRestClient.deleteRows("organizations", "?id=eq.${URLEncoder.encode(id, "UTF-8")}", session.supabaseJwt).getOrThrow()
         }
         localOrganizations.value = localOrganizations.value.filterNot { it.id == id }
-        runCatching { db.collection("organizations").document(id).delete().await() }
+        runCatching { db?.collection("organizations")?.document(id)?.delete()?.await() }
     }
 
     suspend fun saveFloor(session: PortalAuthSession, floor: ElevatorFloor): Result<Unit> = runCatching {
@@ -1089,7 +1090,7 @@ class BtmoCommunityRepository(
             SupabaseRestClient.deleteRows("social_links", "?id=eq.${URLEncoder.encode(id, "UTF-8")}", session.supabaseJwt).getOrThrow()
         }
         localSocialLinks.value = localSocialLinks.value.filterNot { it.id == id }
-        runCatching { db.collection("social_links").document(id).delete().await() }
+        runCatching { db?.collection("social_links")?.document(id)?.delete()?.await() }
     }
 
     suspend fun saveHouse(session: PortalAuthSession, house: InstrumentHouse): Result<Unit> = runCatching {
@@ -1160,14 +1161,14 @@ class BtmoCommunityRepository(
             )
         }
         runCatching {
-            db.collection("user_rule_consents").document(session.userId).set(
+            db?.collection("user_rule_consents")?.document(session.userId)?.set(
                 mapOf(
                     "userId" to session.userId,
                     "rulesVersion" to 1,
                     "accepted" to true,
                     "acceptedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+            )?.await()
         }
     }
 
@@ -1241,7 +1242,7 @@ class BtmoCommunityRepository(
         val finalRoom = room.copy(id = roomId)
         localChatRooms.upsertLocal(roomId, { it.id }, finalRoom)
         runCatching {
-            db.collection("chat_rooms").document(roomId).set(
+            db?.collection("chat_rooms")?.document(roomId)?.set(
                 mapOf(
                     "title" to finalRoom.title,
                     "roomType" to finalRoom.roomType,
@@ -1253,7 +1254,7 @@ class BtmoCommunityRepository(
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+            )?.await()
         }
         finalRoom
     }
@@ -1385,7 +1386,7 @@ class BtmoCommunityRepository(
         }
         localChatMessages.upsertLocal(id, { it.id }, msg)
         runCatching {
-            db.collection("chat_messages").document(id).set(
+            db?.collection("chat_messages")?.document(id)?.set(
                 mapOf(
                     "roomId" to msg.roomId,
                     "senderId" to msg.senderId,
@@ -1402,7 +1403,7 @@ class BtmoCommunityRepository(
                     "readBy" to msg.readBy,
                     "createdAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+            )?.await()
         }
     }
 
@@ -1451,7 +1452,7 @@ class BtmoCommunityRepository(
         }
         localChatReports.upsertLocal(id, { it.id }, report)
         runCatching {
-            db.collection("chat_reports").document(id).set(
+            db?.collection("chat_reports")?.document(id)?.set(
                 mapOf(
                     "reporterId" to report.reporterId,
                     "reporterName" to report.reporterName,
@@ -1464,7 +1465,7 @@ class BtmoCommunityRepository(
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+            )?.await()
         }
     }
 
@@ -1484,9 +1485,9 @@ class BtmoCommunityRepository(
             localChatReports.upsertLocal(reportId, { it.id }, existing.copy(status = status, updatedAt = Timestamp.now()))
         }
         runCatching {
-            db.collection("chat_reports").document(reportId).update(
+            db?.collection("chat_reports")?.document(reportId)?.update(
                 mapOf("status" to status, "updatedAt" to FieldValue.serverTimestamp())
-            ).await()
+            )?.await()
         }
     }
 
@@ -1510,14 +1511,14 @@ class BtmoCommunityRepository(
         }
         localBlockedUsers.upsertLocal(id, { it.id }, blocked)
         runCatching {
-            db.collection("blocked_users").document(id).set(
+            db?.collection("blocked_users")?.document(id)?.set(
                 mapOf(
                     "blockerId" to session.userId,
                     "blockedUserId" to targetUserId,
                     "blockedUserName" to blocked.blockedUserName,
                     "createdAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+            )?.await()
         }
     }
 
@@ -1532,7 +1533,7 @@ class BtmoCommunityRepository(
             ).getOrThrow()
         }
         localBlockedUsers.value = localBlockedUsers.value.filterNot { it.id == id }
-        runCatching { db.collection("blocked_users").document(id).delete().await() }
+        runCatching { db?.collection("blocked_users")?.document(id)?.delete()?.await() }
     }
 
     suspend fun submitGroupProduction(
@@ -1598,7 +1599,7 @@ class BtmoCommunityRepository(
         }
         localGroupProductions.upsertLocal(id, { it.id }, prod)
         runCatching {
-            db.collection("group_productions").document(id).set(
+            db?.collection("group_productions")?.document(id)?.set(
                 mapOf(
                     "userId" to prod.userId,
                     "title" to prod.title,
@@ -1615,7 +1616,7 @@ class BtmoCommunityRepository(
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+            )?.await()
         }
     }
 
@@ -1646,9 +1647,9 @@ class BtmoCommunityRepository(
             )
         }
         runCatching {
-            db.collection("group_productions").document(prodId).update(
+            db?.collection("group_productions")?.document(prodId)?.update(
                 mapOf("status" to status, "adminNote" to adminNote.trim().take(1000), "updatedAt" to FieldValue.serverTimestamp())
-            ).await()
+            )?.await()
         }
     }
 
@@ -1731,7 +1732,7 @@ class BtmoCommunityRepository(
         if (newRole != null) fsUpdate["role"] = newRole.backendValue
         if (newAngelsStatus != null) fsUpdate["angelsStatus"] = newAngelsStatus.key
         if (newColorGroup != null) fsUpdate["angelsColorGroup"] = newColorGroup.key
-        runCatching { db.collection("users").document(targetUserId).update(fsUpdate).await() }
+        runCatching { db?.collection("users")?.document(targetUserId)?.update(fsUpdate)?.await() }
     }
 
     private suspend fun syncToBackendAndFirestore(
@@ -1756,7 +1757,7 @@ class BtmoCommunityRepository(
             ).getOrThrow()
         }
         runCatching {
-            val ref = db.collection(collection).document(docId)
+            val ref = db?.collection(collection)?.document(docId) ?: return@runCatching
             val map = fields.toMutableMap()
             map["updatedAt"] = FieldValue.serverTimestamp()
             if (isNew) map["createdAt"] = FieldValue.serverTimestamp()
@@ -1827,7 +1828,7 @@ class BtmoCommunityRepository(
             SupabaseRestClient.deleteRows("products", "?id=eq.${URLEncoder.encode(id, "UTF-8")}", session.supabaseJwt).getOrThrow()
         }
         localProducts.value = localProducts.value.filterNot { it.id == id }
-        runCatching { db.collection("products").document(id).delete().await() }
+        runCatching { db?.collection("products")?.document(id)?.delete()?.await() }
     }
 
     // --- PORTAL CONFIGS (OUN BA MAN + DYNAMIC REGISTRATION FORM) ---
@@ -2153,7 +2154,7 @@ class BtmoCommunityRepository(
         }
         runCatching {
             val target = localNewsPosts.value.firstOrNull { it.id == newsId } ?: return@runCatching
-            db.collection("news_posts").document(newsId).update("likesCount", target.likesCount).await()
+            db?.collection("news_posts")?.document(newsId)?.update("likesCount", target.likesCount)?.await()
         }
     }
 
@@ -2196,7 +2197,7 @@ class BtmoCommunityRepository(
             if (post.id == newsId) post.copy(commentsCount = post.commentsCount + 1) else post
         }
         runCatching {
-            db.collection("news_comments").document(commentId).set(
+            db?.collection("news_comments")?.document(commentId)?.set(
                 mapOf(
                     "newsId" to comment.newsId,
                     "userId" to comment.userId,
@@ -2205,10 +2206,10 @@ class BtmoCommunityRepository(
                     "createdAtText" to comment.createdAtText,
                     "createdAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+            )?.await()
             val updatedPost = localNewsPosts.value.firstOrNull { it.id == newsId }
             if (updatedPost != null) {
-                db.collection("news_posts").document(newsId).update("commentsCount", updatedPost.commentsCount).await()
+                db?.collection("news_posts")?.document(newsId)?.update("commentsCount", updatedPost.commentsCount)?.await()
             }
         }
         comment
@@ -2272,7 +2273,7 @@ class BtmoCommunityRepository(
             SupabaseRestClient.deleteRows("news_posts", "?id=eq.${URLEncoder.encode(id, "UTF-8")}", session.supabaseJwt).getOrThrow()
         }
         localNewsPosts.value = localNewsPosts.value.filterNot { it.id == id }
-        runCatching { db.collection("news_posts").document(id).delete().await() }
+        runCatching { db?.collection("news_posts")?.document(id)?.delete()?.await() }
     }
 
     // --- INTERNAL BANNERS ---
@@ -2315,7 +2316,7 @@ class BtmoCommunityRepository(
             SupabaseRestClient.deleteRows("internal_banners", "?id=eq.${URLEncoder.encode(id, "UTF-8")}", session.supabaseJwt).getOrThrow()
         }
         localInternalBanners.value = localInternalBanners.value.filterNot { it.id == id }
-        runCatching { db.collection("internal_banners").document(id).delete().await() }
+        runCatching { db?.collection("internal_banners")?.document(id)?.delete()?.await() }
     }
 
     // --- BARG RIZAN MONTHLY SHOWCASE, REACTIONS & CHALLENGERS ---
@@ -2546,7 +2547,7 @@ class BtmoCommunityRepository(
             SupabaseRestClient.deleteRows("notable_members", "?id=eq.${URLEncoder.encode(id, "UTF-8")}", session.supabaseJwt).getOrThrow()
         }
         localNotableMembers.value = localNotableMembers.value.filterNot { it.id == id }
-        runCatching { db.collection("notable_members").document(id).delete().await() }
+        runCatching { db?.collection("notable_members")?.document(id)?.delete()?.await() }
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.savePortalConfig(
                 session.token,
@@ -2676,7 +2677,7 @@ class BtmoCommunityRepository(
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            db.collection("requests").document("req_${System.currentTimeMillis()}").set(map).await()
+            db?.collection("requests")?.document("req_${System.currentTimeMillis()}")?.set(map)?.await()
         }
         member
     }
@@ -2733,7 +2734,7 @@ class BtmoCommunityRepository(
         }
         localSuggestions.value = listOf(item) + localSuggestions.value
         runCatching {
-            db.collection("suggestions").document(id).set(
+            db?.collection("suggestions")?.document(id)?.set(
                 mapOf(
                     "userId" to item.userId,
                     "authorName" to item.authorName,
@@ -2747,7 +2748,7 @@ class BtmoCommunityRepository(
                     "createdAtText" to item.createdAtText,
                     "createdAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+            )?.await()
         }
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.submitPortalRequest(
@@ -2798,14 +2799,14 @@ class BtmoCommunityRepository(
             )
         }
         runCatching {
-            db.collection("suggestions").document(suggestionId).update(
+            db?.collection("suggestions")?.document(suggestionId)?.update(
                 mapOf(
                     "status" to normalizedStatus,
                     "adminResponse" to cleanReply,
                     "isPublicFeatured" to isPublicFeatured,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+            )?.await()
         }
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             val publicItems = localSuggestions.value.filter { it.isPublicFeatured }
@@ -3010,7 +3011,7 @@ class BtmoCommunityRepository(
             SupabaseRestClient.deleteRows("event_countdown_timers", "?id=eq.${URLEncoder.encode(id, "UTF-8")}", session.supabaseJwt).getOrThrow()
         }
         localEventTimers.value = localEventTimers.value.filterNot { it.id == id }
-        runCatching { db.collection("event_countdown_timers").document(id).delete().await() }
+        runCatching { db?.collection("event_countdown_timers")?.document(id)?.delete()?.await() }
         recordLocalAudit(session, "DELETE_TIMER", "event_countdown_timers", id, "حذف تایمر رویداد $id")
     }
 
@@ -3069,7 +3070,7 @@ class BtmoCommunityRepository(
             SupabaseRestClient.deleteRows("free_thinking_chairs", "?id=eq.${URLEncoder.encode(id, "UTF-8")}", session.supabaseJwt).getOrThrow()
         }
         localFreeThinkingChairs.value = localFreeThinkingChairs.value.filterNot { it.id == id }
-        runCatching { db.collection("free_thinking_chairs").document(id).delete().await() }
+        runCatching { db?.collection("free_thinking_chairs")?.document(id)?.delete()?.await() }
         recordLocalAudit(session, "DELETE_CHAIR", "free_thinking_chairs", id, "حذف کرسی آزاداندیشی $id")
     }
 
@@ -3144,7 +3145,7 @@ class BtmoCommunityRepository(
         }
         localChairRegistrations.value = listOf(reg) + localChairRegistrations.value
         runCatching {
-            db.collection("chair_registrations").document(reg.id.ifBlank { regId }).set(
+            db?.collection("chair_registrations")?.document(reg.id.ifBlank { regId })?.set(
                 mapOf(
                     "chairId" to reg.chairId,
                     "chairTitle" to reg.chairTitle,
@@ -3158,7 +3159,7 @@ class BtmoCommunityRepository(
                     "createdAtText" to reg.createdAtText,
                     "createdAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+            )?.await()
         }
         reg
     }

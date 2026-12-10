@@ -3,13 +3,8 @@ package com.example.ui.navigation
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -17,7 +12,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -55,9 +49,9 @@ import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Healing
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Lightbulb
@@ -209,7 +203,6 @@ import com.example.ui.screens.FreeThinkingChairsScreen
 import com.example.ui.screens.GlobalSearchScreen
 import com.example.ui.screens.GoldenAngelsPortalScreen
 import com.example.ui.screens.GoldenElevatorModal
-import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.HouseDetailScreen
 import com.example.ui.screens.IndependentSectorScreen
 import com.example.ui.screens.InstrumentCategoryScreen
@@ -230,7 +223,6 @@ import com.example.ui.screens.ProductDetailScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.ProgramsScreen
 import com.example.ui.screens.ProposalsPortalScreen
-import com.example.ui.screens.QuickAccessHubScreen
 import com.example.ui.screens.SarayeNavazandeganScreen
 import com.example.ui.screens.SplashScreen
 import com.example.ui.screens.StoreDetailScreen
@@ -242,7 +234,6 @@ import com.example.ui.screens.TalentPlanScreen
 import com.example.ui.screens.UniversitySectorScreen
 import com.example.ui.screens.VenueDetailScreen
 import com.example.ui.screens.VideoPlayerScreen
-import com.example.ui.screens.WelcomeScreen
 import com.example.ui.screens.WorkshopDetailScreen
 import com.example.ui.theme.CreamBg
 import com.example.ui.theme.DarkBrown
@@ -267,7 +258,7 @@ private object BetmoRoutes {
     const val SECTOR_CIVIC = "sector_civic"
     const val SECTOR_MUSICIANS = "sector_musicians"
     const val SECTOR_INDEPENDENT = "sector_independent"
-    const val HOME = "home"
+    const val ACCESS = "access"
     const val COMMUNITY = "community"
     const val STORES = "stores"
     const val MUSIC_SERVICES = "music_services"
@@ -300,7 +291,6 @@ private object BetmoRoutes {
     const val SUGGESTIONS = "suggestions"
     const val NOTABLE_MEMBERS = "notable_members"
     const val PROFILE = "profile"
-    const val QUICK_ACCESS = "quick_access"
     const val PAYKARHA = "paykarha"
     const val MUSIC_EDUCATION = "music_education"
     const val CLINIC_MUSIC = "clinic_music"
@@ -351,12 +341,6 @@ private object BetmoRoutes {
     fun workshop(workshopId: String) = "workshop/${Uri.encode(workshopId)}"
 }
 
-private enum class OnboardingStage {
-    SPLASH,
-    WELCOME,
-    MAIN
-}
-
 private fun defaultVisitorSession(): PortalAuthSession = PortalAuthSession(
     authenticated = false,
     audience = AuthAudience.VISITOR,
@@ -372,10 +356,8 @@ fun BetmoRootApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val preferencesRepo = remember(context) { PreferencesRepository(context.applicationContext) }
-    val skipWelcome by preferencesRepo.skipWelcome.collectAsStateWithLifecycle(initialValue = false)
     val reduceMotion by preferencesRepo.reduceMotion.collectAsStateWithLifecycle(initialValue = false)
 
-    var stage by rememberSaveable { mutableStateOf(OnboardingStage.SPLASH) }
     var showAuthScreen by rememberSaveable { mutableStateOf(false) }
     var authInitialRegisterMode by rememberSaveable { mutableStateOf(false) }
     var pendingRouteAfterAuth by rememberSaveable { mutableStateOf<String?>(null) }
@@ -383,111 +365,61 @@ fun BetmoRootApp() {
     var cachedRegFormConfig by remember { mutableStateOf(SeedData.defaultRegistrationFormConfig) }
 
     CompositionLocalProvider(LocalReduceMotion provides reduceMotion) {
-        when (stage) {
-            OnboardingStage.SPLASH -> {
-                SplashScreen(
-                    onEnterApp = {
-                        stage = OnboardingStage.MAIN
-                    },
-                    onRegisterClick = {
-                        authInitialRegisterMode = true
-                        pendingRouteAfterAuth = BetmoRoutes.HOME
-                        showAuthScreen = true
-                        stage = OnboardingStage.MAIN
-                    },
-                    onGuestEnterClick = {
-                        stage = OnboardingStage.MAIN
-                    },
-                    onNavigateQuickTarget = { targetKey ->
-                        pendingRouteAfterAuth = targetKey
-                        stage = OnboardingStage.MAIN
-                    }
-                )
-            }
-            OnboardingStage.WELCOME -> {
-                WelcomeScreen(
-                    onContinue = { rememberSkip ->
-                        if (rememberSkip) {
-                            scope.launch { preferencesRepo.setSkipWelcome(true) }
-                        }
-                        stage = OnboardingStage.MAIN
-                    },
-                    onOpenRegister = {
-                        authInitialRegisterMode = true
-                        pendingRouteAfterAuth = BetmoRoutes.HOME
-                        showAuthScreen = true
-                        stage = OnboardingStage.MAIN
-                    },
-                    onOpenLogin = {
-                        authInitialRegisterMode = false
-                        pendingRouteAfterAuth = BetmoRoutes.HOME
-                        showAuthScreen = true
-                        stage = OnboardingStage.MAIN
-                    }
-                )
-            }
-            OnboardingStage.MAIN -> {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    BetmoMainPortal(
-                        externalSession = portalSession,
-                        preferencesRepository = preferencesRepo,
-                        reduceMotion = reduceMotion,
-                        initialPendingRoute = pendingRouteAfterAuth,
-                        onConsumePendingRoute = { pendingRouteAfterAuth = null },
-                        onToggleReduceMotion = { enabled ->
-                            scope.launch { preferencesRepo.setReduceMotion(enabled) }
-                        },
-                        onSessionUpdated = { portalSession = it },
-                        onRegistrationFormConfigLoaded = { cachedRegFormConfig = it },
-                        onOpenAuth = { registerMode, pendingRoute ->
-                            authInitialRegisterMode = registerMode
-                            pendingRouteAfterAuth = pendingRoute
-                            showAuthScreen = true
-                        },
-                        onOpenQuickAccessSplash = {
-                            stage = OnboardingStage.SPLASH
-                        },
-                        onSignOut = {
-                            portalSession = defaultVisitorSession()
-                            pendingRouteAfterAuth = null
-                            authInitialRegisterMode = false
-                            showAuthScreen = true
-                        }
-                    )
+        Box(modifier = Modifier.fillMaxSize()) {
+            BetmoMainPortal(
+                externalSession = portalSession,
+                preferencesRepository = preferencesRepo,
+                reduceMotion = reduceMotion,
+                initialPendingRoute = pendingRouteAfterAuth,
+                onConsumePendingRoute = { pendingRouteAfterAuth = null },
+                onToggleReduceMotion = { enabled ->
+                    scope.launch { preferencesRepo.setReduceMotion(enabled) }
+                },
+                onSessionUpdated = { portalSession = it },
+                onRegistrationFormConfigLoaded = { cachedRegFormConfig = it },
+                onOpenAuth = { registerMode, pendingRoute ->
+                    authInitialRegisterMode = registerMode
+                    pendingRouteAfterAuth = pendingRoute
+                    showAuthScreen = true
+                },
+                onSignOut = {
+                    portalSession = defaultVisitorSession()
+                    pendingRouteAfterAuth = null
+                    authInitialRegisterMode = false
+                    showAuthScreen = true
+                }
+            )
 
-                    if (showAuthScreen) {
-                        BackHandler {
+            if (showAuthScreen) {
+                BackHandler {
+                    pendingRouteAfterAuth = null
+                    showAuthScreen = false
+                }
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = WarmWhite
+                ) {
+                    AuthScreen(
+                        organizations = SeedData.defaultOrganizations,
+                        initialRegisterMode = authInitialRegisterMode,
+                        registrationFormConfig = cachedRegFormConfig,
+                        onAuthenticated = { session ->
+                            portalSession = session
+                            showAuthScreen = false
+                        },
+                        onContinueAsVisitor = {
+                            if (!portalSession.authenticated) {
+                                portalSession = defaultVisitorSession()
+                            }
                             pendingRouteAfterAuth = null
                             showAuthScreen = false
+                        },
+                        focusAdminSection = pendingRouteAfterAuth == BetmoRoutes.ADMIN,
+                        onOpenStudentOnboarding = {
+                            showAuthScreen = false
+                            pendingRouteAfterAuth = BetmoRoutes.STUDENT_ONBOARDING
                         }
-                        Surface(
-                            modifier = Modifier.fillMaxSize(),
-                            color = WarmWhite
-                        ) {
-                            AuthScreen(
-                                organizations = SeedData.defaultOrganizations,
-                                initialRegisterMode = authInitialRegisterMode,
-                                registrationFormConfig = cachedRegFormConfig,
-                                onAuthenticated = { session ->
-                                    portalSession = session
-                                    showAuthScreen = false
-                                },
-                                onContinueAsVisitor = {
-                                    if (!portalSession.authenticated) {
-                                        portalSession = defaultVisitorSession()
-                                    }
-                                    pendingRouteAfterAuth = null
-                                    showAuthScreen = false
-                                },
-                                focusAdminSection = pendingRouteAfterAuth == BetmoRoutes.ADMIN,
-                                onOpenStudentOnboarding = {
-                                    showAuthScreen = false
-                                    pendingRouteAfterAuth = BetmoRoutes.STUDENT_ONBOARDING
-                                    stage = OnboardingStage.MAIN
-                                }
-                            )
-                        }
-                    }
+                    )
                 }
             }
         }
@@ -505,7 +437,6 @@ private fun BetmoMainPortal(
     onSessionUpdated: (PortalAuthSession) -> Unit,
     onRegistrationFormConfigLoaded: (RegistrationFormConfig) -> Unit = {},
     onOpenAuth: (registerMode: Boolean, pendingRoute: String?) -> Unit = { _, _ -> },
-    onOpenQuickAccessSplash: () -> Unit = {},
     onSignOut: () -> Unit
 ) {
     val context = LocalContext.current
@@ -648,46 +579,31 @@ private fun BetmoMainPortal(
 
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
-    val rawCurrentRoute = backStackEntry?.destination?.route ?: BetmoRoutes.HOME
+    val rawCurrentRoute = backStackEntry?.destination?.route ?: BetmoRoutes.ACCESS
     val currentRoute = when (rawCurrentRoute) {
         BetmoRoutes.PROGRAMS_PATTERN -> BetmoRoutes.PROGRAMS
         BetmoRoutes.PERFORMANCES_PATTERN -> BetmoRoutes.PERFORMANCES
         else -> rawCurrentRoute
     }
+    val isAccessHome = currentRoute == BetmoRoutes.ACCESS
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
-    var highlightHomeTab by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(currentRoute) {
-        if (currentRoute == BetmoRoutes.HOME) {
-            highlightHomeTab = false
+    if (drawerState.isOpen) {
+        BackHandler {
+            scope.launch { drawerState.close() }
         }
     }
-    val showHomeGuide = highlightHomeTab && currentRoute !in setOf(BetmoRoutes.HOME, BetmoRoutes.LANDING)
-    val homeGlowAlpha = if (!showHomeGuide) {
-        0f
-    } else if (reduceMotion) {
-        0.78f
-    } else {
-        val infiniteTransition = rememberInfiniteTransition(label = "home_tab_guide_pulse")
-        val animatedGlow by infiniteTransition.animateFloat(
-            initialValue = 0.35f,
-            targetValue = 0.95f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(1100),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "home_glow_alpha"
-        )
-        animatedGlow
-    }
-    val navigateHomeGuest: () -> Unit = {
-        highlightHomeTab = false
-        navController.navigate(BetmoRoutes.HOME) {
-            popUpTo(BetmoRoutes.HOME) {
-                inclusive = true
-                saveState = false
+
+    val navigateToAccess: () -> Unit = {
+        val popped = navController.popBackStack(BetmoRoutes.ACCESS, inclusive = false)
+        if (!popped && currentRoute != BetmoRoutes.ACCESS) {
+            navController.navigate(BetmoRoutes.ACCESS) {
+                popUpTo(navController.graph.findStartDestination().id) {
+                    inclusive = false
+                    saveState = false
+                }
+                launchSingleTop = true
+                restoreState = false
             }
-            launchSingleTop = true
-            restoreState = false
         }
     }
 
@@ -699,26 +615,7 @@ private fun BetmoMainPortal(
         }
     }
 
-    val topLevelRoutes = remember {
-        setOf(
-            BetmoRoutes.LANDING,
-            BetmoRoutes.HOME,
-            BetmoRoutes.COMMUNITY,
-            BetmoRoutes.STORES,
-            BetmoRoutes.MUSIC_SERVICES,
-            BetmoRoutes.ARC_MUSIC,
-            BetmoRoutes.PERFORMANCES,
-            BetmoRoutes.PROGRAMS,
-            BetmoRoutes.BARG_RIZAN,
-            BetmoRoutes.NEWS,
-            BetmoRoutes.BAND,
-            BetmoRoutes.CAMPAIGNS,
-            BetmoRoutes.PROFILE,
-            BetmoRoutes.PAYKARHA,
-            BetmoRoutes.MUSIC_EDUCATION,
-            BetmoRoutes.CLINIC_MUSIC
-        )
-    }
+    val topLevelRoutes = remember { setOf(BetmoRoutes.ACCESS) }
 
     val canNavigateBack = currentRoute !in topLevelRoutes && navController.previousBackStackEntry != null
 
@@ -742,8 +639,8 @@ private fun BetmoMainPortal(
 
     val navigateToElevatorFloorKey: (String) -> Unit = { rawKey ->
         when (rawKey.trim().uppercase()) {
+            "ACCESS", "HOME", "QUICK_ACCESS" -> navigateToAccess()
             "LANDING" -> navController.navigate(BetmoRoutes.LANDING) { launchSingleTop = true }
-            "HOME" -> navController.navigate(BetmoRoutes.HOME) { launchSingleTop = true }
             "PERFORMANCES", "PERFORMANCES_HALL" -> navController.navigate(BetmoRoutes.performances("HALL")) { launchSingleTop = true }
             "PERFORMANCES_CLUB" -> navController.navigate(BetmoRoutes.performances("CLUB")) { launchSingleTop = true }
             "PERFORMANCES_HOUSE" -> navController.navigate(BetmoRoutes.performances("HOUSE")) { launchSingleTop = true }
@@ -781,7 +678,6 @@ private fun BetmoMainPortal(
             "NOTABLE_MEMBERS" -> navController.navigate(BetmoRoutes.NOTABLE_MEMBERS) { launchSingleTop = true }
             "CONTACT" -> navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
             "PROFILE" -> navController.navigate(BetmoRoutes.PROFILE) { launchSingleTop = true }
-            "QUICK_ACCESS" -> navController.navigate(BetmoRoutes.QUICK_ACCESS) { launchSingleTop = true }
             "PAYKARHA" -> navController.navigate(BetmoRoutes.PAYKARHA) { launchSingleTop = true }
             "MUSIC_EDUCATION" -> navController.navigate(BetmoRoutes.MUSIC_EDUCATION) { launchSingleTop = true }
             "CLINIC_MUSIC" -> navController.navigate(BetmoRoutes.CLINIC_MUSIC) { launchSingleTop = true }
@@ -794,7 +690,7 @@ private fun BetmoMainPortal(
                     onOpenAuth(false, BetmoRoutes.ADMIN)
                 }
             }
-            else -> navController.navigate(BetmoRoutes.HOME) { launchSingleTop = true }
+            else -> navigateToAccess()
         }
     }
 
@@ -808,7 +704,7 @@ private fun BetmoMainPortal(
                 }
             } else {
                 when (target) {
-                    BetmoRoutes.HOME,
+                    BetmoRoutes.ACCESS -> navigateToAccess()
                     BetmoRoutes.PROFILE,
                     BetmoRoutes.CLUBS,
                     BetmoRoutes.PROGRAMS,
@@ -822,8 +718,7 @@ private fun BetmoMainPortal(
                     BetmoRoutes.CLINIC_MUSIC,
                     BetmoRoutes.STUDENT_ONBOARDING,
                     BetmoRoutes.CHAIRS,
-                    BetmoRoutes.SECTOR_STUDENT,
-                    BetmoRoutes.QUICK_ACCESS -> {
+                    BetmoRoutes.SECTOR_STUDENT -> {
                         if (target != currentRoute) {
                             navController.navigate(target) { launchSingleTop = true }
                         }
@@ -837,8 +732,8 @@ private fun BetmoMainPortal(
 
     val openMainSlug: (String) -> Unit = { slug ->
         val route = routeForMenuSlug(slug)
-        if (route == BetmoRoutes.HOME) {
-            navigateHomeGuest()
+        if (route == BetmoRoutes.ACCESS) {
+            navigateToAccess()
         } else if (route != null) {
             navController.navigate(route) {
                 popUpTo(navController.graph.findStartDestination().id) { saveState = true }
@@ -1190,13 +1085,13 @@ private fun BetmoMainPortal(
                     )
 
                     NavigationDrawerItem(
-                        label = { Text("باشگاه‌ها و دسترسی سریع MOK") },
-                        selected = currentRoute == BetmoRoutes.QUICK_ACCESS,
+                        label = { Text("صفحه اصلی (دسترسی‌ها)") },
+                        selected = currentRoute == BetmoRoutes.ACCESS,
                         onClick = {
                             scope.launch { drawerState.close() }
-                            navController.navigate(BetmoRoutes.QUICK_ACCESS) { launchSingleTop = true }
+                            navigateToAccess()
                         },
-                        icon = { Icon(Icons.Default.VideoLibrary, contentDescription = null) },
+                        icon = { Icon(Icons.Default.GridView, contentDescription = null) },
                         colors = NavigationDrawerItemDefaults.colors(
                             selectedContainerColor = GoldLight.copy(alpha = 0.30f),
                             selectedIconColor = DarkBrown,
@@ -1533,7 +1428,7 @@ private fun BetmoMainPortal(
 
             val bottomTabs = remember {
                 listOf(
-                    Triple(BetmoRoutes.HOME, "خانه", Icons.Default.Home),
+                    Triple(BetmoRoutes.ACCESS, "دسترسی‌ها", Icons.Default.GridView),
                     Triple(BetmoRoutes.COMMUNITY, "تشکل‌ها", Icons.Default.Groups),
                     Triple(BetmoRoutes.PERFORMANCES, "اجراها", Icons.Default.Stadium),
                     Triple(BetmoRoutes.PROGRAMS, "برنامه‌ها", Icons.Default.Event),
@@ -1544,122 +1439,75 @@ private fun BetmoMainPortal(
             }
 
             Scaffold(
-                contentWindowInsets = WindowInsets.safeDrawing,
+                contentWindowInsets = if (isAccessHome) WindowInsets(0, 0, 0, 0) else WindowInsets.safeDrawing,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 floatingActionButton = {
-                    if (currentRoute != BetmoRoutes.ADMIN && currentRoute != BetmoRoutes.CHAT_HUB) {
+                    if (!isAccessHome && currentRoute != BetmoRoutes.ADMIN && currentRoute != BetmoRoutes.CHAT_HUB) {
                         PersistentSupportFab(onClick = { showSupportDialog = true })
                     }
                 },
                 topBar = {
-                    Column {
-                        BetmoTopBar(
-                            title = screenTitle,
-                            canNavigateBack = canNavigateBack,
-                            isEditor = isEditor,
-                            onNavigateBack = { navController.popBackStack() },
-                            onOpenDrawer = { scope.launch { drawerState.open() } },
-                            onOpenElevator = { showElevatorModal = true },
-                            onOpenSearch = {
-                                navController.navigate(BetmoRoutes.SEARCH) { launchSingleTop = true }
-                            },
-                            onOpenAdmin = openAdminPanelOrAuth,
-                            onShare = {
-                                UrlUtils.shareContent(
-                                    context = context,
-                                    title = "جامعه موسیقی کرمانشاه - $screenTitle",
-                                    description = contactSettings.aboutText
-                                )
-                            },
-                            showBtmoAccent = currentRoute in setOf(
-                                BetmoRoutes.ABOUT_BTMO,
-                                BetmoRoutes.BTMO_SUBPAGE,
-                                BetmoRoutes.POSITIONS,
-                                BetmoRoutes.POSITION_DETAIL,
-                                BetmoRoutes.ANGELS_SKILL_CENTER,
-                                BetmoRoutes.AMBASSADOR_PORTAL,
-                                BetmoRoutes.ADMIN
-                            ),
-                            unreadNotificationsCount = unreadNotificationCount,
-                            onOpenNotifications = {
-                                navController.navigate(BetmoRoutes.NOTIFICATIONS) { launchSingleTop = true }
-                            }
-                        )
-                        BtmoBreadcrumbBar(
-                            breadcrumbs = breadcrumbs,
-                            onNavigateBreadcrumb = { bcKey ->
-                                val target = if (bcKey == "LANDING") BetmoRoutes.LANDING else bcKey
-                                navController.navigate(target) { launchSingleTop = true }
-                            }
-                        )
-                        if (currentRoute !in setOf(BetmoRoutes.ADMIN, BetmoRoutes.CHAT_HUB)) {
-                            SlimCampaignCountdownStrip(
-                                timers = eventTimers,
-                                onOpenCampaign = { cid ->
-                                    navController.navigate(BetmoRoutes.campaign(cid)) { launchSingleTop = true }
+                    if (!isAccessHome) {
+                        Column {
+                            BetmoTopBar(
+                                title = screenTitle,
+                                canNavigateBack = canNavigateBack,
+                                isEditor = isEditor,
+                                onNavigateBack = { navController.popBackStack() },
+                                onOpenDrawer = { scope.launch { drawerState.open() } },
+                                onOpenElevator = { showElevatorModal = true },
+                                onOpenSearch = {
+                                    navController.navigate(BetmoRoutes.SEARCH) { launchSingleTop = true }
                                 },
-                                onOpenAllCampaigns = {
-                                    navController.navigate(BetmoRoutes.CAMPAIGNS) { launchSingleTop = true }
+                                onOpenAdmin = openAdminPanelOrAuth,
+                                onShare = {
+                                    UrlUtils.shareContent(
+                                        context = context,
+                                        title = "جامعه موسیقی کرمانشاه - $screenTitle",
+                                        description = contactSettings.aboutText
+                                    )
+                                },
+                                showBtmoAccent = currentRoute in setOf(
+                                    BetmoRoutes.ABOUT_BTMO,
+                                    BetmoRoutes.BTMO_SUBPAGE,
+                                    BetmoRoutes.POSITIONS,
+                                    BetmoRoutes.POSITION_DETAIL,
+                                    BetmoRoutes.ANGELS_SKILL_CENTER,
+                                    BetmoRoutes.AMBASSADOR_PORTAL,
+                                    BetmoRoutes.ADMIN
+                                ),
+                                unreadNotificationsCount = unreadNotificationCount,
+                                onOpenNotifications = {
+                                    navController.navigate(BetmoRoutes.NOTIFICATIONS) { launchSingleTop = true }
                                 }
                             )
-                        }
-                        AnimatedVisibility(visible = showHomeGuide) {
-                            Surface(
-                                color = LuxuryBlack,
-                                border = BorderStroke(1.2.dp, GoldAccent.copy(alpha = homeGlowAlpha.coerceAtLeast(0.45f))),
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 4.dp)
-                                    .testTag("home_guide_highlight_cue")
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Home,
-                                        contentDescription = null,
-                                        tint = GoldLight
-                                    )
-                                    Text(
-                                        text = "برای دسترسی کامل به همه بخش‌ها و خدمات، به تب «خانه» بروید.",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = WarmWhite,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Button(
-                                        onClick = navigateHomeGuest,
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = GoldAccent,
-                                            contentColor = LuxuryBlack
-                                        ),
-                                        modifier = Modifier
-                                            .height(36.dp)
-                                            .testTag("home_guide_cue_go_btn")
-                                    ) {
-                                        Text("ورود به خانه", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                    }
-                                    IconButton(
-                                        onClick = { highlightHomeTab = false },
-                                        modifier = Modifier.testTag("home_guide_cue_dismiss_btn")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Close,
-                                            contentDescription = "بستن راهنما",
-                                            tint = GoldLight
-                                        )
+                            BtmoBreadcrumbBar(
+                                breadcrumbs = breadcrumbs,
+                                onNavigateBreadcrumb = { bcKey ->
+                                    if (bcKey == BetmoRoutes.ACCESS || bcKey.equals("ACCESS", ignoreCase = true)) {
+                                        navigateToAccess()
+                                    } else {
+                                        val target = if (bcKey == "LANDING") BetmoRoutes.LANDING else bcKey
+                                        navController.navigate(target) { launchSingleTop = true }
                                     }
                                 }
+                            )
+                            if (currentRoute !in setOf(BetmoRoutes.ADMIN, BetmoRoutes.CHAT_HUB)) {
+                                SlimCampaignCountdownStrip(
+                                    timers = eventTimers,
+                                    onOpenCampaign = { cid ->
+                                        navController.navigate(BetmoRoutes.campaign(cid)) { launchSingleTop = true }
+                                    },
+                                    onOpenAllCampaigns = {
+                                        navController.navigate(BetmoRoutes.CAMPAIGNS) { launchSingleTop = true }
+                                    }
+                                )
                             }
                         }
                     }
                 },
                 bottomBar = {
-                    if (!isWide) {
+                    if (!isAccessHome && !isWide) {
                         Surface(
                             color = WarmWhite,
                             shadowElevation = 4.dp
@@ -1682,34 +1530,17 @@ private fun BetmoMainPortal(
                                 ) {
                                     bottomTabs.forEach { (route, label, icon) ->
                                         val selected = currentRoute == route
-                                        val isHighlightedHome = route == BetmoRoutes.HOME && homeGlowAlpha > 0f
                                         Column(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .heightIn(min = 58.dp)
                                                 .clip(RoundedCornerShape(12.dp))
-                                                .then(
-                                                    if (isHighlightedHome) {
-                                                        Modifier
-                                                            .border(
-                                                                width = 1.5.dp,
-                                                                color = GoldAccent.copy(alpha = homeGlowAlpha),
-                                                                shape = RoundedCornerShape(12.dp)
-                                                            )
-                                                            .background(
-                                                                color = GoldLight.copy(alpha = homeGlowAlpha * 0.22f),
-                                                                shape = RoundedCornerShape(12.dp)
-                                                            )
-                                                    } else {
-                                                        Modifier
-                                                    }
-                                                )
                                                 .clickable(
                                                     interactionSource = remember { MutableInteractionSource() },
                                                     indication = ripple(bounded = true)
                                                 ) {
-                                                    if (route == BetmoRoutes.HOME) {
-                                                        navigateHomeGuest()
+                                                    if (route == BetmoRoutes.ACCESS) {
+                                                        navigateToAccess()
                                                     } else {
                                                         navController.navigate(route) {
                                                             popUpTo(navController.graph.findStartDestination().id) {
@@ -1737,12 +1568,8 @@ private fun BetmoMainPortal(
                                                 Icon(
                                                     imageVector = icon,
                                                     contentDescription = label,
-                                                    tint = when {
-                                                        selected -> DarkBrown
-                                                        isHighlightedHome -> DeepGold
-                                                        else -> DarkBrown.copy(alpha = 0.65f)
-                                                    },
-                                                    modifier = Modifier.size(if (isHighlightedHome) 21.dp else 19.dp)
+                                                    tint = if (selected) DarkBrown else DarkBrown.copy(alpha = 0.65f),
+                                                    modifier = Modifier.size(19.dp)
                                                 )
                                             }
                                             Spacer(Modifier.height(2.dp))
@@ -1750,12 +1577,8 @@ private fun BetmoMainPortal(
                                                 text = label,
                                                 maxLines = 2,
                                                 textAlign = TextAlign.Center,
-                                                fontWeight = if (selected || isHighlightedHome) FontWeight.Bold else FontWeight.Medium,
-                                                color = when {
-                                                    selected -> DeepGold
-                                                    isHighlightedHome -> DeepGold
-                                                    else -> DarkBrown.copy(alpha = 0.78f)
-                                                },
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (selected) DeepGold else DarkBrown.copy(alpha = 0.78f),
                                                 style = MaterialTheme.typography.labelSmall.copy(
                                                     fontSize = 9.sp,
                                                     lineHeight = 11.sp
@@ -1775,7 +1598,7 @@ private fun BetmoMainPortal(
                         .background(CreamBg)
                         .padding(innerPadding)
                 ) {
-                    if (isWide) {
+                    if (!isAccessHome && isWide) {
                         NavigationRail(
                             containerColor = WarmWhite,
                             contentColor = DarkBrown
@@ -1786,29 +1609,18 @@ private fun BetmoMainPortal(
                                     .padding(vertical = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                val isHomeSelected = currentRoute == BetmoRoutes.HOME
-                                val isHighlightedHomeRail = homeGlowAlpha > 0f
+                                val isAccessSelected = currentRoute == BetmoRoutes.ACCESS
                                 NavigationRailItem(
-                                    selected = isHomeSelected,
-                                    onClick = { navigateHomeGuest() },
-                                    icon = { Icon(Icons.Default.Home, contentDescription = "خانه") },
-                                    label = { Text("خانه", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    selected = isAccessSelected,
+                                    onClick = navigateToAccess,
+                                    icon = { Icon(Icons.Default.GridView, contentDescription = "دسترسی‌ها") },
+                                    label = { Text("دسترسی‌ها", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                     colors = NavigationRailItemDefaults.colors(
                                         selectedIconColor = DarkBrown,
                                         selectedTextColor = DeepGold,
                                         indicatorColor = GoldLight.copy(alpha = 0.40f)
                                     ),
-                                    modifier = Modifier
-                                        .testTag("rail_item_home")
-                                        .then(
-                                            if (isHighlightedHomeRail) {
-                                                Modifier
-                                                    .border(1.4.dp, GoldAccent.copy(alpha = homeGlowAlpha), RoundedCornerShape(12.dp))
-                                                    .background(GoldLight.copy(alpha = homeGlowAlpha * 0.20f), RoundedCornerShape(12.dp))
-                                            } else {
-                                                Modifier
-                                            }
-                                        )
+                                    modifier = Modifier.testTag("rail_item_access")
                                 )
                                 mainMenuItems.forEach { menu ->
                                     val route = routeForMenuSlug(menu.slug) ?: BetmoRoutes.customCategory(menu.id)
@@ -1859,8 +1671,8 @@ private fun BetmoMainPortal(
                                     )
                                 )
                                 NavigationRailItem(
-                                    selected = currentRoute == BetmoRoutes.QUICK_ACCESS,
-                                    onClick = { navController.navigate(BetmoRoutes.QUICK_ACCESS) { launchSingleTop = true } },
+                                    selected = currentRoute == BetmoRoutes.CLUBS,
+                                    onClick = { navController.navigate(BetmoRoutes.CLUBS) { launchSingleTop = true } },
                                     icon = { Icon(Icons.Default.VideoLibrary, contentDescription = "باشگاه‌ها") },
                                     label = { Text("باشگاه‌ها", maxLines = 1) },
                                     colors = NavigationRailItemDefaults.colors(
@@ -1907,7 +1719,7 @@ private fun BetmoMainPortal(
 
                         NavHost(
                             navController = navController,
-                            startDestination = BetmoRoutes.HOME,
+                            startDestination = BetmoRoutes.ACCESS,
                             enterTransition = {
                                 if (reduceMotion) EnterTransition.None
                                 else fadeIn(tween(260)) + slideInHorizontally(tween(260)) { it / 12 }
@@ -1923,6 +1735,26 @@ private fun BetmoMainPortal(
                                 if (reduceMotion) ExitTransition.None else fadeOut(tween(200))
                             }
                         ) {
+                            composable(BetmoRoutes.ACCESS) {
+                                SplashScreen(
+                                    onEnterApp = {
+                                        navController.navigate(BetmoRoutes.COMMUNITY) { launchSingleTop = true }
+                                    },
+                                    onRegisterClick = {
+                                        onOpenAuth(true, null)
+                                    },
+                                    onGuestEnterClick = {
+                                        if (!portalSession.authenticated) {
+                                            viewModel.updateSession(defaultVisitorSession())
+                                        }
+                                        navController.navigate(BetmoRoutes.COMMUNITY) { launchSingleTop = true }
+                                    },
+                                    onNavigateQuickTarget = { targetKey ->
+                                        navigateToElevatorFloorKey(targetKey)
+                                    }
+                                )
+                            }
+
                             composable(BetmoRoutes.LANDING) {
                                 KermanshahLandingScreen(
                                     contactSettings = contactSettings,
@@ -1945,7 +1777,7 @@ private fun BetmoMainPortal(
                                     onOpenBand = {
                                         navController.navigate(BetmoRoutes.BAND) { launchSingleTop = true }
                                     },
-                                    onOpenHomeGuest = navigateHomeGuest
+                                    onOpenHomeGuest = navigateToAccess
                                 )
                             }
 
@@ -1959,7 +1791,7 @@ private fun BetmoMainPortal(
                                             launchSingleTop = true
                                         }
                                     },
-                                    onContinueWithoutOrg = navigateHomeGuest,
+                                    onContinueWithoutOrg = navigateToAccess,
                                     onOpenPositions = {
                                         navController.navigate(BetmoRoutes.POSITIONS) {
                                             launchSingleTop = true
@@ -1981,7 +1813,7 @@ private fun BetmoMainPortal(
                                      onOpenBand = {
                                          navController.navigate(BetmoRoutes.BAND) { launchSingleTop = true }
                                      },
-                                     onGoHome = navigateHomeGuest
+                                    onGoHome = navigateToAccess
                                  )
                              }
 
@@ -2600,9 +2432,7 @@ private fun BetmoMainPortal(
                                     onOpenProfile = {
                                         navController.navigate(BetmoRoutes.PROFILE) { launchSingleTop = true }
                                     },
-                                    onOpenQuickAccess = {
-                                        navController.navigate(BetmoRoutes.QUICK_ACCESS) { launchSingleTop = true }
-                                    },
+                                    onOpenQuickAccess = navigateToAccess,
                                     eventTimers = eventTimers,
                                     onOpenInAppUrl = openInAppUrl,
                                     clubPublicPrograms = clubPublicPrograms
@@ -2816,151 +2646,6 @@ private fun BetmoMainPortal(
                                     },
                                     onOpenContact = {
                                         navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
-                                    }
-                                )
-                            }
-
-                            composable(BetmoRoutes.HOME) {
-                                HomeScreen(
-                                    categories = categories,
-                                    artists = artists,
-                                    featuredMedia = mediaItems.filter { (it.approved && it.active) || isEditor },
-                                    contactSettings = contactSettings,
-                                    isEditor = isEditor,
-                                    onOpenMainSection = openMainSlug,
-                                    onOpenInstrumentCategory = { catId ->
-                                        navController.navigate(BetmoRoutes.instrument(catId))
-                                    },
-                                    onOpenMediaItem = { mediaId ->
-                                        navController.navigate(BetmoRoutes.video(mediaId))
-                                    },
-                                    onOpenSearch = {
-                                        navController.navigate(BetmoRoutes.SEARCH)
-                                    },
-                                    onOpenContact = {
-                                        navController.navigate(BetmoRoutes.CONTACT)
-                                    },
-                                    onOpenAdmin = openAdminPanelOrAuth,
-                                    onOpenPositions = {
-                                        navController.navigate(BetmoRoutes.POSITIONS) { launchSingleTop = true }
-                                    },
-                                    onOpenHouses = {
-                                        navigateWithSpecializedCheck(BetmoRoutes.SARAYE_NAVAZANDEGAN)
-                                    },
-                                    onOpenClubs = {
-                                        navController.navigate(BetmoRoutes.CLUBS) { launchSingleTop = true }
-                                    },
-                                    onOpenAmbassadorPortal = {
-                                        navController.navigate(BetmoRoutes.AMBASSADOR_PORTAL) { launchSingleTop = true }
-                                    },
-                                    onOpenAboutBtmo = {
-                                        navController.navigate(BetmoRoutes.ABOUT_BTMO) { launchSingleTop = true }
-                                    },
-                                    onOpenBand = {
-                                        navController.navigate(BetmoRoutes.BAND) { launchSingleTop = true }
-                                    },
-                                    onOpenNews = {
-                                        navController.navigate(BetmoRoutes.NEWS) { launchSingleTop = true }
-                                    },
-                                    internalBanners = internalBanners,
-                                    onOpenBannerRoute = navigateToElevatorFloorKey,
-                                    onOpenAtlasPortal = {
-                                        navController.navigate(BetmoRoutes.ATLAS_PORTAL) { launchSingleTop = true }
-                                    },
-                                    onOpenColorfulPortal = {
-                                        navController.navigate(BetmoRoutes.COLORFUL_PORTALS) { launchSingleTop = true }
-                                    },
-                                    onOpenGoldenAngelsPortal = {
-                                        navController.navigate(BetmoRoutes.GOLDEN_ANGELS_PORTAL) { launchSingleTop = true }
-                                    },
-                                    onOpenSuggestions = {
-                                        navController.navigate(BetmoRoutes.SUGGESTIONS) { launchSingleTop = true }
-                                    },
-                                    onOpenNotableMembers = {
-                                        navController.navigate(BetmoRoutes.NOTABLE_MEMBERS) { launchSingleTop = true }
-                                    },
-                                    onOpenCreateOrgRequest = {
-                                        requireAuthOr(BetmoRoutes.HOME) {
-                                            showCreateOrgDialog = true
-                                        }
-                                    },
-                                    onOpenProgramsTab = { tab ->
-                                        navController.navigate(BetmoRoutes.programs(tab)) { launchSingleTop = true }
-                                    },
-                                    onOpenOunBaMan = {
-                                        navController.navigate(BetmoRoutes.BAND) { launchSingleTop = true }
-                                    },
-                                    onOpenPaykarha = {
-                                        navController.navigate(BetmoRoutes.PAYKARHA) { launchSingleTop = true }
-                                    },
-                                    onOpenMusicEducation = {
-                                        navController.navigate(BetmoRoutes.MUSIC_EDUCATION) { launchSingleTop = true }
-                                    },
-                                    onOpenClinicMusic = {
-                                        navController.navigate(BetmoRoutes.CLINIC_MUSIC) { launchSingleTop = true }
-                                    },
-                                    onOpenElevator = {
-                                        showElevatorModal = true
-                                    },
-                                    onOpenBargRizan = {
-                                        navController.navigate(BetmoRoutes.BARG_RIZAN) { launchSingleTop = true }
-                                    },
-                                    isAuthenticated = portalSession.authenticated,
-                                    onOpenAuth = { registerMode ->
-                                        onOpenAuth(registerMode, BetmoRoutes.HOME)
-                                    },
-                                    onOpenProfile = {
-                                        navController.navigate(BetmoRoutes.PROFILE) { launchSingleTop = true }
-                                    },
-                                    onOpenSupport = {
-                                        showSupportDialog = true
-                                    },
-                                    eventTimers = eventTimers,
-                                    onOpenStudentOnboarding = {
-                                        navController.navigate(BetmoRoutes.STUDENT_ONBOARDING) { launchSingleTop = true }
-                                    },
-                                    onOpenChairs = {
-                                        navController.navigate(BetmoRoutes.CHAIRS) { launchSingleTop = true }
-                                    },
-                                    onOpenInAppUrl = openInAppUrl,
-                                    events = events,
-                                    homeEventsDisplayConfig = homeEventsDisplayConfig,
-                                    onOpenEventDetail = { eid ->
-                                        navController.navigate(BetmoRoutes.event(eid)) { launchSingleTop = true }
-                                    }
-                                )
-                            }
-
-                            composable(BetmoRoutes.QUICK_ACCESS) {
-                                QuickAccessHubScreen(
-                                    contactSettings = contactSettings,
-                                    onOpenClubs = {
-                                        navController.navigate(BetmoRoutes.CLUBS) { launchSingleTop = true }
-                                    },
-                                    onOpenBand = {
-                                        navController.navigate(BetmoRoutes.BAND) { launchSingleTop = true }
-                                    },
-                                    onOpenMainSection = openMainSlug,
-                                    onOpenPaykarha = {
-                                        navController.navigate(BetmoRoutes.PAYKARHA) { launchSingleTop = true }
-                                    },
-                                    onOpenMusicEducation = {
-                                        navController.navigate(BetmoRoutes.MUSIC_EDUCATION) { launchSingleTop = true }
-                                    },
-                                    onOpenClinicMusic = {
-                                        navController.navigate(BetmoRoutes.CLINIC_MUSIC) { launchSingleTop = true }
-                                    },
-                                    onOpenContact = {
-                                        navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
-                                    },
-                                    onOpenSuggestions = {
-                                        navController.navigate(BetmoRoutes.SUGGESTIONS) { launchSingleTop = true }
-                                    },
-                                    onOpenAboutBtmo = {
-                                        navController.navigate(BetmoRoutes.ABOUT_BTMO) { launchSingleTop = true }
-                                    },
-                                    onOpenPerformancesTab = { tab ->
-                                        navController.navigate(BetmoRoutes.performances(tab)) { launchSingleTop = true }
                                     }
                                 )
                             }
@@ -4323,9 +4008,9 @@ private fun BetmoMainPortal(
                             }
                         }
 
-                        if (currentRoute != BetmoRoutes.ADMIN && currentRoute != BetmoRoutes.CHAT_HUB) {
+                        if (!isAccessHome && currentRoute != BetmoRoutes.ADMIN && currentRoute != BetmoRoutes.CHAT_HUB) {
                             QuickAccessFloatingButton(
-                                onClick = onOpenQuickAccessSplash,
+                                onClick = navigateToAccess,
                                 modifier = Modifier
                                     .align(Alignment.BottomStart)
                                     .padding(start = 16.dp, bottom = 16.dp)
@@ -4484,7 +4169,7 @@ private fun BetmoMainPortal(
 }
 
 private fun routeForMenuSlug(slug: String): String? = when (slug) {
-    "home" -> BetmoRoutes.HOME
+    "home", "access" -> BetmoRoutes.ACCESS
     "community" -> BetmoRoutes.COMMUNITY
     "stores" -> BetmoRoutes.STORES
     "music-services" -> BetmoRoutes.MUSIC_SERVICES
@@ -4499,7 +4184,7 @@ private fun routeForMenuSlug(slug: String): String? = when (slug) {
 }
 
 private fun iconForMenuSlug(slug: String): ImageVector = when (slug) {
-    "home" -> Icons.Default.Home
+    "home", "access" -> Icons.Default.GridView
     "community" -> Icons.Default.Groups
     "stores" -> Icons.Default.Storefront
     "music-services" -> Icons.Default.MusicNote
@@ -4564,7 +4249,7 @@ private fun resolveScreenTitle(
         BetmoRoutes.SECTOR_CIVIC -> "تشکل‌های شهروندی"
         BetmoRoutes.SECTOR_MUSICIANS -> "تشکل نوازندگان و موزیسین‌ها"
         BetmoRoutes.SECTOR_INDEPENDENT -> "تشکل‌های آزاد"
-        BetmoRoutes.HOME -> "خانه جامعه موسیقی"
+        BetmoRoutes.ACCESS -> "صفحه دسترسی‌ها"
         BetmoRoutes.COMMUNITY -> "تشکل‌های موسیقی کرمانشاه"
         BetmoRoutes.STORES -> "فروشگاه‌های موسیقی"
         BetmoRoutes.MUSIC_SERVICES -> "مراکز خدمات موسیقی"
@@ -4577,7 +4262,6 @@ private fun resolveScreenTitle(
         BetmoRoutes.NOTABLE_MEMBERS -> "اعضای شاخص MOK"
         BetmoRoutes.BAND, BetmoRoutes.OUN_BA_MAN -> "گروه‌نوازی و پویش اون با من"
         BetmoRoutes.PROFILE -> "پروفایل کاربری"
-        BetmoRoutes.QUICK_ACCESS -> "باشگاه‌ها"
         BetmoRoutes.PAYKARHA -> "پای‌کارها"
         BetmoRoutes.MUSIC_EDUCATION -> "آموزش موسیقی"
         BetmoRoutes.CLINIC_MUSIC -> "CLINIC MUSIC"
@@ -4683,8 +4367,8 @@ private fun resolveScreenTitle(
 }
 
 private fun routeToElevatorKey(route: String): String = when (route) {
+    BetmoRoutes.ACCESS -> "ACCESS"
     BetmoRoutes.LANDING -> "LANDING"
-    BetmoRoutes.HOME -> "HOME"
     BetmoRoutes.PERFORMANCES, BetmoRoutes.PERFORMANCES_PATTERN, BetmoRoutes.VENUE_DETAIL -> "PERFORMANCES"
     BetmoRoutes.SARAYE_NAVAZANDEGAN, BetmoRoutes.HOUSE_DETAIL -> "SARAYE_NAVAZANDEGAN"
     BetmoRoutes.CLUBS -> "CLUBS"
@@ -4718,7 +4402,6 @@ private fun routeToElevatorKey(route: String): String = when (route) {
     BetmoRoutes.NOTIFICATIONS -> "NOTIFICATIONS"
     BetmoRoutes.CONTACT -> "CONTACT"
     BetmoRoutes.PROFILE -> "PROFILE"
-    BetmoRoutes.QUICK_ACCESS -> "QUICK_ACCESS"
     BetmoRoutes.PAYKARHA -> "PAYKARHA"
     BetmoRoutes.MUSIC_EDUCATION -> "MUSIC_EDUCATION"
     BetmoRoutes.CLINIC_MUSIC -> "CLINIC_MUSIC"

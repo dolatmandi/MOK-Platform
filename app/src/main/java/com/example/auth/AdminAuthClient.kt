@@ -444,6 +444,42 @@ object AdminAuthClient {
         }
     }
 
+    suspend fun listRequests(
+        token: String,
+        overrideBaseUrl: String? = null
+    ): Result<List<UserRequest>> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJson("GET", "$baseUrl/api/portal/requests", payload = null, token = token).map { json ->
+            SupabaseMappers.mapUserRequests(json.optJSONArray("requests") ?: JSONArray())
+        }
+    }
+
+    suspend fun updateRequestStatus(
+        token: String,
+        requestId: String,
+        status: String,
+        reviewNotes: String = "",
+        assignedTo: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<UserRequest> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            put("status", status.trim())
+            if (reviewNotes.isNotBlank()) put("reviewNotes", reviewNotes.trim())
+            if (assignedTo.isNotBlank()) put("assignedTo", assignedTo.trim())
+        }
+        requestJson(
+            "PATCH",
+            "$baseUrl/api/admin/requests/${URLEncoder.encode(requestId.trim(), "UTF-8")}",
+            body,
+            token = token
+        ).map { obj ->
+            SupabaseMappers.mapUserRequest(obj)
+        }
+    }
+
     suspend fun submitAmbassadorReferral(
         token: String,
         candidateName: String,

@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -120,145 +121,151 @@ fun BetmoTopBar(
     unreadNotificationsCount: Int = 0,
     onOpenNotifications: (() -> Unit)? = null
 ) {
-    Column {
-        TopAppBar(
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = LuxuryBlack,
-                titleContentColor = WarmWhite,
-                navigationIconContentColor = GoldLight,
-                actionIconContentColor = GoldLight
-            ),
-            navigationIcon = {
-                if (canNavigateBack) {
-                    IconButton(
-                        onClick = onNavigateBack,
-                        modifier = Modifier.testTag("top_bar_back")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "بازگشت"
-                        )
-                    }
-                } else {
-                    IconButton(
-                        onClick = onOpenDrawer,
-                        modifier = Modifier.testTag("top_bar_menu")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Menu,
-                            contentDescription = "منوی اصلی"
-                        )
-                    }
-                }
-            },
-            title = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.2.dp, MetallicGoldBrush),
-                        color = LuxuryBlack,
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.mok_logo),
-                            contentDescription = "نشان رسمی MOK",
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(2.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            color = WarmWhite
-                        )
-                        Text(
-                            text = if (showBtmoAccent) "مرکز تخصصی MOK" else "MOK | موسیقی کرمانشاه",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = GoldLight,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            },
-            actions = {
-                TextButton(
-                    onClick = onOpenElevator,
-                    modifier = Modifier.testTag("top_bar_elevator")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Apartment,
-                        contentDescription = "راهنمای طبقات",
-                        tint = GoldLight,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = "راهنمای طبقات",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = GoldLight,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                if (onShare != null) {
-                    IconButton(
-                        onClick = onShare,
-                        modifier = Modifier.testTag("top_bar_share")
-                    ) {
-                        Icon(Icons.Default.Share, contentDescription = "اشتراک‌گذاری")
-                    }
-                }
-                if (onOpenNotifications != null) {
-                    IconButton(
-                        onClick = onOpenNotifications,
-                        modifier = Modifier.testTag("top_bar_notifications")
-                    ) {
-                        BadgedBox(
-                            badge = {
-                                if (unreadNotificationsCount > 0) {
-                                    Badge(containerColor = GoldAccent, contentColor = LuxuryBlack) {
-                                        Text(unreadNotificationsCount.coerceAtMost(99).toString())
-                                    }
-                                }
+    BoxWithConstraints {
+        val isWideBar = maxWidth >= 380.dp
+        Column {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = LuxuryBlack,
+                    titleContentColor = WarmWhite,
+                    navigationIconContentColor = GoldLight,
+                    actionIconContentColor = GoldLight
+                ),
+                navigationIcon = {
+                    if (canNavigateBack) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = onNavigateBack,
+                                modifier = Modifier.testTag("top_bar_back")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "بازگشت"
+                                )
                             }
+                            IconButton(
+                                onClick = onOpenDrawer,
+                                modifier = Modifier.testTag("top_bar_menu")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Menu,
+                                    contentDescription = "منوی اصلی"
+                                )
+                            }
+                        }
+                    } else {
+                        IconButton(
+                            onClick = onOpenDrawer,
+                            modifier = Modifier.testTag("top_bar_menu")
                         ) {
-                            Icon(Icons.Default.Notifications, contentDescription = "اعلان‌ها")
+                            Icon(
+                                imageVector = Icons.Default.Menu,
+                                contentDescription = "منوی اصلی"
+                            )
                         }
                     }
+                },
+                title = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.2.dp, MetallicGoldBrush),
+                            color = LuxuryBlack,
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.mok_logo),
+                                contentDescription = "نشان رسمی MOK",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(2.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = WarmWhite
+                            )
+                            Text(
+                                text = if (showBtmoAccent) "مرکز تخصصی MOK" else "MOK | موسیقی کرمانشاه",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = GoldLight,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = onOpenElevator,
+                        modifier = Modifier.testTag("top_bar_elevator")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Apartment,
+                            contentDescription = "راهنمای طبقات",
+                            tint = GoldLight
+                        )
+                    }
+                    if (isWideBar && onShare != null) {
+                        IconButton(
+                            onClick = onShare,
+                            modifier = Modifier.testTag("top_bar_share")
+                        ) {
+                            Icon(Icons.Default.Share, contentDescription = "اشتراک‌گذاری")
+                        }
+                    }
+                    if (onOpenNotifications != null) {
+                        IconButton(
+                            onClick = onOpenNotifications,
+                            modifier = Modifier.testTag("top_bar_notifications")
+                        ) {
+                            BadgedBox(
+                                badge = {
+                                    if (unreadNotificationsCount > 0) {
+                                        Badge(containerColor = GoldAccent, contentColor = LuxuryBlack) {
+                                            Text(unreadNotificationsCount.coerceAtMost(99).toString())
+                                        }
+                                    }
+                                }
+                            ) {
+                                Icon(Icons.Default.Notifications, contentDescription = "اعلان‌ها")
+                            }
+                        }
+                    }
+                    IconButton(
+                        onClick = onOpenSearch,
+                        modifier = Modifier.testTag("top_bar_search")
+                    ) {
+                        Icon(Icons.Default.Search, contentDescription = "جستجو")
+                    }
+                    IconButton(
+                        onClick = onOpenAdmin,
+                        modifier = Modifier.testTag("top_bar_admin")
+                    ) {
+                        Icon(
+                            Icons.Default.AdminPanelSettings,
+                            contentDescription = "پنل مدیریت",
+                            tint = if (isEditor) GoldAccent else GoldLight
+                        )
+                    }
                 }
-                IconButton(
-                    onClick = onOpenSearch,
-                    modifier = Modifier.testTag("top_bar_search")
-                ) {
-                    Icon(Icons.Default.Search, contentDescription = "جستجو")
-                }
-                IconButton(
-                    onClick = onOpenAdmin,
-                    modifier = Modifier.testTag("top_bar_admin")
-                ) {
-                    Icon(
-                        Icons.Default.AdminPanelSettings,
-                        contentDescription = "پنل مدیریت",
-                        tint = if (isEditor) GoldAccent else GoldLight
-                    )
-                }
-            }
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.5.dp)
-                .background(MetallicGoldBrush)
-        )
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.5.dp)
+                    .background(MetallicGoldBrush)
+            )
+        }
     }
 }
 

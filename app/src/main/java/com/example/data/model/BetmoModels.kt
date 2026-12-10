@@ -304,13 +304,37 @@ data class OrganizationItem(
 data class OrganizationMembershipItem(
     @DocumentId val id: String = "",
     val userId: String = "",
+    val userName: String = "",
+    val userPhone: String = "",
     val organizationId: String = "",
     val trackKey: String = "PUBLIC",
     val subUnit: String = "",
     val status: String = "PENDING",
+    val oneTimeCode: String = "",
+    val codeGeneratedAt: String = "",
+    val codeUsedAt: String = "",
+    val reviewedByAdminId: String = "",
+    val reviewedAt: String = "",
+    val reviewNotes: String = "",
+    val statusHistory: List<RequestStatusHistoryEntry> = emptyList(),
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
+
+object OrganizationMembershipStatus {
+    const val PENDING = "PENDING"
+    const val APPROVED = "APPROVED"
+    const val REJECTED = "REJECTED"
+    const val SUSPENDED = "SUSPENDED"
+
+    fun labelFa(raw: String): String = when (raw.trim().uppercase()) {
+        PENDING -> "در انتظار بررسی"
+        APPROVED -> "تأییدشده"
+        REJECTED -> "ردشده"
+        SUSPENDED -> "معلق"
+        else -> raw
+    }
+}
 
 @Keep
 @IgnoreExtraProperties
@@ -834,6 +858,18 @@ data class ContactSettings(
 
 @Keep
 @IgnoreExtraProperties
+data class RequestStatusHistoryEntry(
+    val fromStatus: String = "",
+    val toStatus: String = "",
+    val adminId: String = "",
+    val adminRole: String = "",
+    val timestamp: String = "",
+    val codeGenerated: Boolean = false,
+    val note: String = ""
+)
+
+@Keep
+@IgnoreExtraProperties
 data class UserRequest(
     @DocumentId val id: String = "",
     val userId: String = "",
@@ -850,6 +886,12 @@ data class UserRequest(
     val status: String = "NEW",
     val assignedTo: String = "",
     val reviewNotes: String = "",
+    val oneTimeCode: String = "",
+    val codeGeneratedAt: String = "",
+    val codeUsedAt: String = "",
+    val reviewedByAdminId: String = "",
+    val reviewedAt: String = "",
+    val statusHistory: List<RequestStatusHistoryEntry> = emptyList(),
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -861,15 +903,16 @@ object UserRequestStatus {
     const val NEEDS_INFO = "NEEDS_INFO"
     const val APPROVED = "APPROVED"
     const val REJECTED = "REJECTED"
+    const val SUSPENDED = "SUSPENDED"
     const val RESOLVED = "RESOLVED"
     const val CLOSED = "CLOSED"
 
     val allowedStatuses: Set<String> = setOf(
-        NEW, REVIEWED, REVIEWING, NEEDS_INFO, APPROVED, REJECTED, RESOLVED, CLOSED
+        NEW, REVIEWED, REVIEWING, NEEDS_INFO, APPROVED, REJECTED, SUSPENDED, RESOLVED, CLOSED
     )
 
     val adminActionStatuses: List<String> = listOf(
-        NEW, REVIEWING, NEEDS_INFO, APPROVED, REJECTED, CLOSED
+        NEW, REVIEWING, NEEDS_INFO, APPROVED, REJECTED, SUSPENDED, CLOSED
     )
 
     val filterStatuses: List<Pair<String, String>> = listOf(
@@ -879,6 +922,7 @@ object UserRequestStatus {
         NEEDS_INFO to "نیاز به تکمیل",
         APPROVED to "تأییدشده",
         REJECTED to "ردشده",
+        SUSPENDED to "معلق",
         CLOSED to "مختومه"
     )
 
@@ -889,6 +933,7 @@ object UserRequestStatus {
         NEEDS_INFO -> "نیاز به تکمیل"
         APPROVED -> "تأییدشده"
         REJECTED -> "ردشده"
+        SUSPENDED -> "معلق"
         RESOLVED -> "تکمیل‌شده"
         CLOSED -> "مختومه"
         else -> raw
@@ -1691,6 +1736,35 @@ data class SpaceSubscriptionMember(
         }
 }
 
+data class ClubWorkflowStage(
+    val stepNumber: Int,
+    val key: String,
+    val labelFa: String
+)
+
+object ClubPerformanceWorkflow {
+    val nineStages: List<ClubWorkflowStage> = listOf(
+        ClubWorkflowStage(1, "NEW", "۱. ثبت درخواست اجرا"),
+        ClubWorkflowStage(2, "GROUP_FORMING", "۲. تشکیل گروه و تکمیل اعضا"),
+        ClubWorkflowStage(3, "IN_REVIEW", "۳. بررسی کارشناسی و تأیید اولیه"),
+        ClubWorkflowStage(4, "APPROVED", "۴. تأیید و آغاز آموزش و تمرین MOK"),
+        ClubWorkflowStage(5, "REHEARSAL", "۵. آماده‌سازی صحنه‌ای و هماهنگی تجهیزات"),
+        ClubWorkflowStage(6, "SCHEDULED", "۶. تعیین تالار و زمان‌بندی اجرا"),
+        ClubWorkflowStage(7, "PERFORMED", "۷. برگزاری اجرای صحنه‌ای و فیلم‌برداری"),
+        ClubWorkflowStage(8, "FILMED_PUBLISHED", "۸. انتشار فیلم اجرا در آرشیو کلوب"),
+        ClubWorkflowStage(9, "FEEDBACK_OPEN", "۹. ثبت نظرات و بازخورد کاربران")
+    )
+
+    fun stageNumberForStatus(status: String): Int {
+        val norm = status.trim().uppercase()
+        return nineStages.firstOrNull { it.key == norm }?.stepNumber ?: when (norm) {
+            "NEEDS_INFO" -> 2
+            "REJECTED" -> 0
+            else -> 1
+        }
+    }
+}
+
 data class ClubExecutiveRequest(
     val id: String = "",
     val clubId: String = "",
@@ -1704,16 +1778,124 @@ data class ClubExecutiveRequest(
     val equipmentNeeds: String = "",
     val needsFilming: Boolean = false,
     val description: String = "",
-    val status: String = "NEW", // NEW, IN_REVIEW, APPROVED, SCHEDULED, REJECTED
+    val status: String = "NEW", // NEW, GROUP_FORMING, IN_REVIEW, APPROVED, REHEARSAL, SCHEDULED, PERFORMED, FILMED_PUBLISHED, FEEDBACK_OPEN, NEEDS_INFO, REJECTED
     val adminNote: String = "",
+    val createdAtText: String = "",
+    val spaceType: String = "CLUB",
+    val ensembleName: String = "",
+    val groupMembersSummary: String = "",
+    val neededInstruments: String = "",
+    val trainingSupportNote: String = "",
+    val hallAssignment: String = "",
+    val scheduledDateTimeText: String = "",
+    val publishedVideoMediaId: String = "",
+    val publishedVideoUrl: String = ""
+) {
+    fun stageNumber(): Int = ClubPerformanceWorkflow.stageNumberForStatus(status)
+
+    fun statusTitleFa(): String = when (status.trim().uppercase()) {
+        "GROUP_FORMING" -> "تشکیل گروه"
+        "IN_REVIEW" -> "در حال بررسی"
+        "APPROVED" -> "تأییدشده"
+        "REHEARSAL" -> "تمرین و آماده‌سازی"
+        "SCHEDULED" -> "زمان‌بندی‌شده"
+        "PERFORMED" -> "اجرا شده"
+        "FILMED_PUBLISHED" -> "فیلم منتشر شده"
+        "FEEDBACK_OPEN" -> "بازخورد و نظرات"
+        "NEEDS_INFO" -> "نیاز به تکمیل"
+        "REJECTED" -> "ردشده"
+        else -> "ثبت جدید"
+    }
+}
+
+data class SpacePieceProposal(
+    val id: String = "",
+    val spaceType: String = "CLUB",
+    val spaceId: String = "",
+    val spaceTitle: String = "",
+    val proposerUserId: String = "",
+    val proposerName: String = "",
+    val proposerInstrument: String = "",
+    val pieceTitle: String = "",
+    val composerOrStyle: String = "",
+    val description: String = "",
+    val neededInstruments: List<String> = emptyList(),
+    val interestedUserIds: List<String> = emptyList(),
+    val interestedMembersSummary: List<String> = emptyList(),
+    val sheetMusicUrl: String = "",
+    val status: String = "OPEN", // OPEN, GROUP_FORMED, SUBMITTED_FOR_PERFORMANCE, CLOSED
+    val linkedRequestId: String = "",
+    val active: Boolean = true,
     val createdAtText: String = ""
 ) {
     fun statusTitleFa(): String = when (status.trim().uppercase()) {
-        "IN_REVIEW" -> "در حال بررسی"
-        "APPROVED" -> "تأییدشده"
-        "SCHEDULED" -> "زمان‌بندی‌شده"
-        "REJECTED" -> "ردشده"
-        else -> "ثبت جدید"
+        "GROUP_FORMED" -> "گروه تشکیل شد"
+        "SUBMITTED_FOR_PERFORMANCE" -> "ارسال‌شده برای اجرا"
+        "CLOSED" -> "بسته‌شده"
+        else -> "در حال جذب هم‌نواز"
+    }
+}
+
+data class SpaceArchiveComment(
+    val id: String = "",
+    val mediaId: String = "",
+    val spaceType: String = "CLUB",
+    val spaceId: String = "",
+    val parentCommentId: String = "",
+    val userId: String = "",
+    val userName: String = "",
+    val body: String = "",
+    val likedByUserIds: List<String> = emptyList(),
+    val active: Boolean = true,
+    val createdAtText: String = ""
+)
+
+object MokSpaceMappings {
+    fun resolveHouseId(raw: String): String {
+        val clean = raw.trim().lowercase()
+            .removePrefix("room_")
+            .removePrefix("venue_")
+        if (clean.isBlank()) return ""
+        return when {
+            clean == "house_violin" || clean.contains("violin") || clean.contains("ویولن") -> "house_violin"
+            clean == "house_piano" || clean.contains("piano") || clean.contains("پیانو") -> "house_piano"
+            clean == "house_guitar" || clean.contains("guitar") || clean.contains("گیتار") -> "house_guitar"
+            clean == "house_flute" || clean.contains("flute") || clean.contains("فلوت") -> "house_flute"
+            clean == "house_vocals" || clean.contains("vocal") || clean.contains("singer") || clean.contains("آواز") || clean.contains("خوانند") -> "house_vocals"
+            clean == "house_santoor" || clean.contains("santoor") || clean.contains("سنتور") -> "house_santoor"
+            clean == "house_tar_setar" || clean.contains("tar") || clean.contains("تار") || clean.contains("سه‌تار") -> "house_tar_setar"
+            clean == "house_daf" || clean.contains("daf") || clean.contains("دف") -> "house_daf"
+            clean == "house_percussion" || clean.contains("percussion") || clean.contains("کوبه") || clean.contains("تنبک") || clean.contains("درام") -> "house_percussion"
+            else -> clean
+        }
+    }
+
+    fun matchesSameHouse(a: String, b: String): Boolean {
+        val ra = resolveHouseId(a)
+        val rb = resolveHouseId(b)
+        return ra.isNotBlank() && ra == rb
+    }
+
+    fun resolveGenreClubId(raw: String): String {
+        val clean = raw.trim().lowercase()
+            .removePrefix("room_")
+            .removePrefix("venue_")
+        if (clean.isBlank()) return ""
+        return when {
+            clean == "club_traditional" || clean.contains("traditional") || clean.contains("سنتی") || clean.contains("اصیل") -> "club_traditional"
+            clean == "club_pop" || clean.contains("pop") || clean.contains("پاپ") -> "club_pop"
+            clean == "club_rock" || clean.contains("rock") || clean.contains("راک") -> "club_rock"
+            clean == "club_classic" || clean.contains("classic") || clean.contains("کلاسیک") -> "club_classic"
+            clean == "club_fusion" || clean.contains("fusion") || clean.contains("تلفیق") -> "club_fusion"
+            clean == "club_folk" || clean.contains("folk") || clean.contains("محلی") || clean.contains("کردی") || clean.contains("مقامی") -> "club_folk"
+            else -> clean
+        }
+    }
+
+    fun matchesSameClub(a: String, b: String): Boolean {
+        val ra = resolveGenreClubId(a)
+        val rb = resolveGenreClubId(b)
+        return ra.isNotBlank() && ra == rb
     }
 }
 

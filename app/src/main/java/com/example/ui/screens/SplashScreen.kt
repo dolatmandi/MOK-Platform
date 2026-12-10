@@ -98,7 +98,8 @@ private data class SplashQuickTileSpec(
     val icon: ImageVector,
     val badgeColor: Color,
     val iconTint: Color = WarmWhite,
-    val subtitle: String = ""
+    val subtitle: String = "",
+    val showSubtitle: Boolean = false
 )
 
 @Composable
@@ -142,7 +143,7 @@ fun SplashScreen(
     }
     val extraPerformanceTiles = remember {
         listOf(
-            SplashQuickTileSpec("ABOUT_BTMO", "BTMO", Icons.Default.Hub, MokNavySlate, GoldLight, "آشنایی با بتمو"),
+            SplashQuickTileSpec("ABOUT_BTMO", "BTMO", Icons.Default.Hub, MokNavySlate, GoldLight, "آموزش و موسیقی", showSubtitle = true),
             SplashQuickTileSpec("PERFORMANCES_CLUB", "کلوب", Icons.Default.Groups, ClassicalNavy, GoldLight, "ارتباط هنرمندان"),
             SplashQuickTileSpec("PERFORMANCES_HOUSE", "سرای نوازنده‌ها", Icons.Default.MusicNote, TraditionalJade, WarmWhite, "خانه‌های تخصصی سازها"),
             SplashQuickTileSpec("PERFORMANCES_HALL", "تالار", Icons.Default.Stadium, DeepGold, WarmWhite, "مکان‌های اجرای موسیقی")
@@ -427,13 +428,16 @@ private fun SplashQuickRow(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 4.dp, vertical = 8.dp),
+                        .padding(
+                            horizontal = 4.dp,
+                            vertical = if (tile.showSubtitle && tile.subtitle.isNotBlank()) 6.dp else 8.dp
+                        ),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(38.dp)
+                            .size(if (tile.showSubtitle && tile.subtitle.isNotBlank()) 34.dp else 38.dp)
                             .clip(RoundedCornerShape(11.dp))
                             .background(tile.badgeColor),
                         contentAlignment = Alignment.Center
@@ -446,19 +450,34 @@ private fun SplashQuickRow(
                                 tile.label
                             },
                             tint = tile.iconTint,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(if (tile.showSubtitle && tile.subtitle.isNotBlank()) 18.dp else 20.dp)
                         )
                     }
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(if (tile.showSubtitle && tile.subtitle.isNotBlank()) 4.dp else 6.dp))
                     Text(
                         text = tile.label,
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                         color = WarmWhite,
                         fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center,
-                        maxLines = 2,
+                        maxLines = if (tile.showSubtitle && tile.subtitle.isNotBlank()) 1 else 2,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (tile.showSubtitle && tile.subtitle.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = tile.subtitle,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 8.5.sp,
+                                lineHeight = 10.sp
+                            ),
+                            color = GoldLight.copy(alpha = 0.92f),
+                            fontWeight = FontWeight.Medium,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }

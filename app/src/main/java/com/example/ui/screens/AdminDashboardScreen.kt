@@ -192,6 +192,8 @@ fun AdminDashboardScreen(
     val clubSubscriptionConfigs by viewModel.clubSubscriptionConfigs.collectAsStateWithLifecycle()
     val spaceMemberships by viewModel.spaceMemberships.collectAsStateWithLifecycle()
     val clubExecutiveRequests by viewModel.clubExecutiveRequests.collectAsStateWithLifecycle()
+    val spacePieceProposals by viewModel.spacePieceProposals.collectAsStateWithLifecycle()
+    val spaceArchiveComments by viewModel.spaceArchiveComments.collectAsStateWithLifecycle()
     val managedHallBanners by viewModel.managedHallBanners.collectAsStateWithLifecycle()
     val spaceSubsState = rememberAdminSpaceSubscriptionsState()
     var pendingRejectTarget by remember { mutableStateOf<PendingRejectTarget?>(null) }
@@ -413,7 +415,12 @@ fun AdminDashboardScreen(
                     memberships = spaceMemberships,
                     execRequests = clubExecutiveRequests,
                     hallBanners = managedHallBanners,
-                    onDeleteHallBanner = { viewModel.deleteManagedHallBanner(it) }
+                    onDeleteHallBanner = { viewModel.deleteManagedHallBanner(it) },
+                    pieceProposals = spacePieceProposals,
+                    archiveComments = spaceArchiveComments,
+                    onDeleteSpaceMembership = { viewModel.deleteSpaceMembership(it) },
+                    onDeletePieceProposal = { viewModel.deleteSpacePieceProposal(it) },
+                    onDeleteArchiveComment = { viewModel.deleteSpaceArchiveComment(it) }
                 )
                 "PRODUCTS" -> adminProductsSection(
                     products = products,
@@ -1145,7 +1152,29 @@ fun AdminDashboardScreen(
         onUpdateExecRequestStatus = { reqId, st, note ->
             viewModel.updateClubExecutiveRequestStatus(reqId, st, note)
         },
-        onSaveHallBanner = { viewModel.saveManagedHallBanner(it) }
+        onSaveHallBanner = { viewModel.saveManagedHallBanner(it) },
+        onUpdateExecRequestWorkflow = { reqId, st, note, trainNote, hall, sched, equip ->
+            viewModel.updateClubExecutiveRequestWorkflow(
+                requestId = reqId,
+                status = st,
+                adminNote = note,
+                trainingSupportNote = trainNote,
+                hallAssignment = hall,
+                scheduledDateTimeText = sched,
+                equipmentNeeds = equip
+            )
+        },
+        onPublishExecRequestVideo = { reqId, cId, cTitle, vTitle, vUrl, performers, desc ->
+            viewModel.publishClubPerformanceVideo(
+                requestId = reqId,
+                clubId = cId,
+                clubTitle = cTitle,
+                videoTitle = vTitle,
+                videoUrl = vUrl,
+                performersSummary = performers,
+                description = desc
+            )
+        }
     )
 }
 

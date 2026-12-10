@@ -1000,20 +1000,22 @@ class BetmoRepository(
             }
             runCatching {
                 val firestore = db ?: return@runCatching
-                val docRef = if (docId.isBlank()) firestore.collection(collection).document()
-                else firestore.collection(collection).document(docId)
-                val baseMap = fields.toMutableMap()
-                baseMap["updatedAt"] = FieldValue.serverTimestamp()
-                if (createOnly) {
-                    baseMap["createdAt"] = FieldValue.serverTimestamp()
-                    docRef.set(baseMap).await()
-                } else {
-                    val snap = docRef.get().await()
-                    if (!snap.exists()) {
+                withTimeoutOrNull(2_500L) {
+                    val docRef = if (docId.isBlank()) firestore.collection(collection).document()
+                    else firestore.collection(collection).document(docId)
+                    val baseMap = fields.toMutableMap()
+                    baseMap["updatedAt"] = FieldValue.serverTimestamp()
+                    if (createOnly) {
                         baseMap["createdAt"] = FieldValue.serverTimestamp()
                         docRef.set(baseMap).await()
                     } else {
-                        docRef.update(baseMap).await()
+                        val snap = docRef.get().await()
+                        if (!snap.exists()) {
+                            baseMap["createdAt"] = FieldValue.serverTimestamp()
+                            docRef.set(baseMap).await()
+                        } else {
+                            docRef.update(baseMap).await()
+                        }
                     }
                 }
             }

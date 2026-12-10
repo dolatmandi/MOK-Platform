@@ -150,6 +150,7 @@ import com.example.data.model.CountdownScope
 import com.example.data.model.ExternalLink
 import com.example.data.model.InstrumentHouse
 import com.example.data.model.MediaItem
+import com.example.data.model.MokSpaceMappings
 import com.example.data.model.MusicEvent
 import com.example.data.model.OrganizationItem
 import com.example.data.model.PortalAuthSession
@@ -594,6 +595,9 @@ private fun BetmoMainPortal(
     val clubSubscriptionConfigs by viewModel.clubSubscriptionConfigs.collectAsStateWithLifecycle()
     val spaceMemberships by viewModel.spaceMemberships.collectAsStateWithLifecycle()
     val clubExecutiveRequests by viewModel.clubExecutiveRequests.collectAsStateWithLifecycle()
+    val spacePieceProposals by viewModel.spacePieceProposals.collectAsStateWithLifecycle()
+    val spaceArchiveComments by viewModel.spaceArchiveComments.collectAsStateWithLifecycle()
+    val publicActiveSpaceMembers by viewModel.publicActiveSpaceMembers.collectAsStateWithLifecycle()
     val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
 
     LaunchedEffect(portalSession) {
@@ -2574,9 +2578,10 @@ private fun BetmoMainPortal(
                                     onOpenInternalSpace = { club ->
                                         when (val access = viewModel.checkClubChatAccess("CLUB")) {
                                             AccessCheckResult.Allowed -> {
+                                                val resolvedClubId = MokSpaceMappings.resolveGenreClubId(club.id)
                                                 val roomId = chatRooms.firstOrNull {
-                                                    it.scopeKey == club.id || it.roomType == "CLUB"
-                                                }?.id.orEmpty()
+                                                    MokSpaceMappings.matchesSameClub(it.scopeKey, resolvedClubId) || it.id == "room_$resolvedClubId"
+                                                }?.id ?: chatRooms.firstOrNull { it.roomType == "CLUB" }?.id.orEmpty()
                                                 navController.navigate(BetmoRoutes.chatHub(roomId)) { launchSingleTop = true }
                                             }
                                             is AccessCheckResult.Denied -> {
@@ -2613,7 +2618,12 @@ private fun BetmoMainPortal(
                                     },
                                     eventTimers = eventTimers,
                                     onOpenInAppUrl = openInAppUrl,
-                                    clubPublicPrograms = clubPublicPrograms
+                                    clubPublicPrograms = clubPublicPrograms,
+                                    onOpenClubWorkspace = { club ->
+                                        navController.navigate(BetmoRoutes.venue(MokSpaceMappings.resolveClubVenueId(club.id))) {
+                                            launchSingleTop = true
+                                        }
+                                    }
                                 )
                             }
 
@@ -2685,10 +2695,9 @@ private fun BetmoMainPortal(
                                     spaceMemberships = spaceMemberships,
                                     onOpenSpaceDetail = { rType, sKey ->
                                         if (rType.equals("HOUSE", true)) {
-                                            navController.navigate(BetmoRoutes.house(sKey)) { launchSingleTop = true }
+                                            navController.navigate(BetmoRoutes.house(MokSpaceMappings.resolveHouseId(sKey))) { launchSingleTop = true }
                                         } else if (rType.equals("CLUB", true)) {
-                                            val cleanClubId = if (sKey.startsWith("venue_")) sKey else "venue_$sKey"
-                                            navController.navigate(BetmoRoutes.venue(cleanClubId)) { launchSingleTop = true }
+                                            navController.navigate(BetmoRoutes.venue(MokSpaceMappings.resolveClubVenueId(sKey))) { launchSingleTop = true }
                                         }
                                     }
                                 )
@@ -2820,8 +2829,10 @@ private fun BetmoMainPortal(
                                     contactSettings = contactSettings,
                                     isEditor = isEditor,
                                     onOpenMainSection = openMainSlug,
-                                    onOpenInstrumentCategory = { catId ->
-                                        navController.navigate(BetmoRoutes.instrument(catId))
+                                    onOpenInstrumentCategory = { catOrHouseId ->
+                                        navController.navigate(BetmoRoutes.house(MokSpaceMappings.resolveHouseId(catOrHouseId))) {
+                                            launchSingleTop = true
+                                        }
                                     },
                                     onOpenMediaItem = { mediaId ->
                                         navController.navigate(BetmoRoutes.video(mediaId))
@@ -2859,6 +2870,8 @@ private fun BetmoMainPortal(
                                     onOpenAtlasPortal = {
                                         navController.navigate(BetmoRoutes.ATLAS_PORTAL) { launchSingleTop = true }
                                     },
+                                    houses = houses,
+                                    activeSpaceMembers = publicActiveSpaceMembers,
                                     onOpenColorfulPortal = {
                                         navController.navigate(BetmoRoutes.COLORFUL_PORTALS) { launchSingleTop = true }
                                     },
@@ -3077,23 +3090,126 @@ private fun BetmoMainPortal(
                                 arguments = listOf(navArgument("catId") { type = NavType.StringType })
                             ) { entry ->
                                 val catId = Uri.decode(entry.arguments?.getString("catId").orEmpty())
-                                val category = categories.firstOrNull { it.id == catId }
-                                    ?: SeedData.homeInstrumentCategories.firstOrNull { it.id == catId }
-                                    ?: SeedData.homeInstrumentCategories.first()
-                                InstrumentCategoryScreen(
-                                    category = category,
-                                    artists = artists,
-                                    pages = pages,
-                                    mediaItems = mediaItems,
-                                    links = externalLinks,
-                                    contactSettings = contactSettings,
-                                    isEditor = isEditor,
-                                    onOpenArtist = { id -> navController.navigate(BetmoRoutes.artist(id)) },
-                                    onOpenMedia = { id -> navController.navigate(BetmoRoutes.video(id)) },
-                                    onOpenLink = openExternalLink,
-                                    onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
-                                    onOpenAdmin = { navController.navigate(BetmoRoutes.ADMIN) }
-                                )
+                                val resolvedHouseId = MokSpaceMappings.resolveHouseId(catId)
+                                val matchedHouse = houses.firstOrNull { MokSpaceMappings.matchesSameHouse(it.id, resolvedHouseId) }
+                                if (matchedHouse != null) {
+                                    val houseSubConfig = houseSubscriptionConfigs.firstOrNull { it.houseId == matchedHouse.id }
+                                    val houseMembership = spaceMemberships.firstOrNull {
+                                        it.targetType.equals("HOUSE", true) &&
+                                            MokSpaceMappings.matchesSameHouse(it.targetId, matchedHouse.id) &&
+                                            (it.userId == portalSession.userId ||
+                                                (portalSession.phone.isNotBlank() && it.phone == portalSession.phone))
+                                    }
+                                    val houseRoomId = chatRooms.firstOrNull {
+                                        MokSpaceMappings.matchesSameHouse(it.scopeKey, matchedHouse.id) || it.id == "room_${matchedHouse.id}"
+                                    }?.id.orEmpty()
+                                    HouseDetailScreen(
+                                        house = matchedHouse,
+                                        contactSettings = contactSettings,
+                                        portalSession = portalSession,
+                                        subscriptionConfig = houseSubConfig,
+                                        currentMembership = houseMembership,
+                                        onRequireAuth = {
+                                            pendingAuthRoute = BetmoRoutes.house(matchedHouse.id)
+                                            showGuestAuthDialog = true
+                                        },
+                                        onSubmitSubscriptionRequest = { ref, note ->
+                                            requireAuthOr(BetmoRoutes.house(matchedHouse.id)) {
+                                                viewModel.submitSpaceSubscriptionRequest(
+                                                    targetType = "HOUSE",
+                                                    targetId = matchedHouse.id,
+                                                    targetTitle = matchedHouse.name,
+                                                    paymentReference = ref,
+                                                    notes = note
+                                                )
+                                            }
+                                        },
+                                        onOpenInternalChat = { h ->
+                                            val rId = chatRooms.firstOrNull {
+                                                MokSpaceMappings.matchesSameHouse(it.scopeKey, h.id) || it.id == "room_${h.id}"
+                                            }?.id ?: chatRooms.firstOrNull { it.roomType == "HOUSE" }?.id.orEmpty()
+                                            navController.navigate(BetmoRoutes.chatHub(rId)) { launchSingleTop = true }
+                                        },
+                                        onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true } },
+                                        artists = artists,
+                                        houses = houses,
+                                        clubs = clubs,
+                                        activeMembers = publicActiveSpaceMembers,
+                                        chatMessages = if (houseRoomId.isBlank()) emptyList() else chatMessages.filter { it.roomId == houseRoomId },
+                                        pieceProposals = spacePieceProposals,
+                                        houseRequests = clubExecutiveRequests.filter {
+                                            MokSpaceMappings.matchesSameHouse(it.clubId, matchedHouse.id) &&
+                                                (portalSession.isAdminSession || it.userId == portalSession.userId)
+                                        },
+                                        mediaItems = mediaItems,
+                                        onSubmitPieceProposal = { title, style, needed, sheetUrl, desc ->
+                                            requireAuthOr(BetmoRoutes.house(matchedHouse.id)) {
+                                                viewModel.submitSpacePieceProposal(
+                                                    spaceType = "HOUSE",
+                                                    spaceId = matchedHouse.id,
+                                                    spaceTitle = matchedHouse.name,
+                                                    pieceTitle = title,
+                                                    composerOrStyle = style,
+                                                    neededInstruments = needed,
+                                                    sheetMusicUrl = sheetUrl,
+                                                    description = desc
+                                                )
+                                            }
+                                        },
+                                        onToggleProposalInterest = { pid ->
+                                            requireAuthOr(BetmoRoutes.house(matchedHouse.id)) {
+                                                viewModel.togglePieceProposalInterest(pid)
+                                            }
+                                        },
+                                        onFormProposalGroup = { prop ->
+                                            requireAuthOr(BetmoRoutes.house(matchedHouse.id)) {
+                                                viewModel.formEnsembleFromProposal(prop.id)
+                                            }
+                                        },
+                                        onSubmitHousePerformanceRequest = { title, ensemble, members, instruments, equip, desc, propId ->
+                                            requireAuthOr(BetmoRoutes.house(matchedHouse.id)) {
+                                                viewModel.submitClubExecutiveRequest(
+                                                    clubId = matchedHouse.id,
+                                                    clubTitle = matchedHouse.name,
+                                                    requestKind = "EXECUTION",
+                                                    title = title,
+                                                    preferredVenueCity = "کرمانشاه",
+                                                    equipmentNeeds = equip,
+                                                    needsFilming = true,
+                                                    description = desc,
+                                                    spaceType = "HOUSE",
+                                                    ensembleName = ensemble,
+                                                    groupMembersSummary = members,
+                                                    neededInstruments = instruments,
+                                                    linkedProposalId = propId
+                                                )
+                                            }
+                                        },
+                                        onOpenArtistPage = { aid -> navController.navigate(BetmoRoutes.artist(aid)) { launchSingleTop = true } },
+                                        onOpenClubSpace = { cid -> navController.navigate(BetmoRoutes.venue(MokSpaceMappings.resolveClubVenueId(cid))) { launchSingleTop = true } },
+                                        onOpenOtherHouse = { hid -> navController.navigate(BetmoRoutes.house(MokSpaceMappings.resolveHouseId(hid))) { launchSingleTop = true } },
+                                        onOpenVideo = { mid -> navController.navigate(BetmoRoutes.video(mid)) { launchSingleTop = true } },
+                                        onOpenInAppUrl = openInAppUrl
+                                    )
+                                } else {
+                                    val category = categories.firstOrNull { it.id == catId }
+                                        ?: SeedData.homeInstrumentCategories.firstOrNull { it.id == catId }
+                                        ?: SeedData.homeInstrumentCategories.first()
+                                    InstrumentCategoryScreen(
+                                        category = category,
+                                        artists = artists,
+                                        pages = pages,
+                                        mediaItems = mediaItems,
+                                        links = externalLinks,
+                                        contactSettings = contactSettings,
+                                        isEditor = isEditor,
+                                        onOpenArtist = { id -> navController.navigate(BetmoRoutes.artist(id)) },
+                                        onOpenMedia = { id -> navController.navigate(BetmoRoutes.video(id)) },
+                                        onOpenLink = openExternalLink,
+                                        onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
+                                        onOpenAdmin = { navController.navigate(BetmoRoutes.ADMIN) }
+                                    )
+                                }
                             }
 
                             composable(
@@ -3463,14 +3579,23 @@ private fun BetmoMainPortal(
                                 val clubConfig = clubSubscriptionConfigs.firstOrNull { it.clubId == venueId }
                                 val clubMembership = spaceMemberships.firstOrNull {
                                     it.targetType.equals("CLUB", true) &&
-                                        it.targetId == venueId &&
+                                        MokSpaceMappings.matchesSameClub(it.targetId, venueId) &&
                                         (it.userId == portalSession.userId ||
                                             (portalSession.phone.isNotBlank() && it.phone == portalSession.phone))
                                 }
                                 val userClubRequests = clubExecutiveRequests.filter {
-                                    it.clubId == venueId &&
-                                        (portalSession.isAdminSession || it.userId == portalSession.userId)
+                                    MokSpaceMappings.matchesSameClub(it.clubId, venueId) &&
+                                        (portalSession.isAdminSession ||
+                                            it.userId == portalSession.userId ||
+                                            it.status in setOf("APPROVED", "TRAINING", "EQUIPMENT_READY", "HALL_SCHEDULED", "PERFORMED", "FILMED_PUBLISHED", "FEEDBACK_OPEN"))
                                 }
+                                val publishedIdsForClub = userClubRequests
+                                    .mapNotNull { it.publishedVideoMediaId.takeIf { id -> id.isNotBlank() } }
+                                    .toSet()
+                                val normalizedScope = MokSpaceMappings.resolveGenreClubId(venueId)
+                                val clubRoomId = chatRooms.firstOrNull {
+                                    MokSpaceMappings.matchesSameClub(it.scopeKey, venueId) || it.id == "room_$normalizedScope"
+                                }?.id.orEmpty()
                                 VenueDetailScreen(
                                     venue = venue,
                                     contactSettings = contactSettings,
@@ -3496,9 +3621,9 @@ private fun BetmoMainPortal(
                                         showGuestAuthDialog = true
                                     },
                                     onOpenClubChat = { v ->
-                                        val normalizedScope = v.id.removePrefix("venue_")
+                                        val norm = MokSpaceMappings.resolveGenreClubId(v.id)
                                         val roomId = chatRooms.firstOrNull {
-                                            it.scopeKey == normalizedScope || it.scopeKey == v.id || it.id == "room_$normalizedScope"
+                                            MokSpaceMappings.matchesSameClub(it.scopeKey, v.id) || it.id == "room_$norm"
                                         }?.id.orEmpty()
                                         navController.navigate(BetmoRoutes.chatHub(roomId)) { launchSingleTop = true }
                                     },
@@ -3527,25 +3652,89 @@ private fun BetmoMainPortal(
                                             )
                                         }
                                     },
-                                    clubChatPreviewMessages = run {
-                                        val normalizedScope = venueId.removePrefix("venue_")
-                                        val clubRoomId = chatRooms.firstOrNull {
-                                            it.scopeKey == normalizedScope || it.scopeKey == venueId || it.id == "room_$normalizedScope"
-                                        }?.id.orEmpty()
-                                        if (clubRoomId.isBlank()) emptyList()
-                                        else chatMessages.filter { it.roomId == clubRoomId }
-                                    },
+                                    clubChatPreviewMessages = if (clubRoomId.isBlank()) emptyList() else chatMessages.filter { it.roomId == clubRoomId },
                                     clubMediaPreview = mediaItems.filter { m ->
                                         m.approved && m.active && (
-                                            venue?.genreKey.isNullOrBlank() ||
-                                                m.genreTag.contains(venue?.name.orEmpty(), ignoreCase = true) ||
-                                                m.sourceSection.contains("کلوب", ignoreCase = true) ||
-                                                m.featured
+                                            m.id in publishedIdsForClub ||
+                                                MokSpaceMappings.matchesSameClub(m.categoryId, venueId) ||
+                                                MokSpaceMappings.matchesSameClub(m.genreTag, venueId) ||
+                                                (venue?.name?.isNotBlank() == true && m.genreTag.contains(venue.name, ignoreCase = true))
                                             )
                                     },
                                     onOpenVideo = { mediaId ->
                                         navController.navigate(BetmoRoutes.video(mediaId)) { launchSingleTop = true }
-                                    }
+                                    },
+                                    artists = artists,
+                                    houses = houses,
+                                    clubs = clubs,
+                                    activeSpaceMembers = publicActiveSpaceMembers,
+                                    clubPieceProposals = spacePieceProposals,
+                                    clubArchiveComments = spaceArchiveComments,
+                                    onSubmitClubPieceProposal = { title, style, needed, sheetUrl, desc ->
+                                        requireAuthOr(BetmoRoutes.venue(venueId)) {
+                                            viewModel.submitSpacePieceProposal(
+                                                spaceType = "CLUB",
+                                                spaceId = venueId,
+                                                spaceTitle = venue?.name.orEmpty(),
+                                                pieceTitle = title,
+                                                composerOrStyle = style,
+                                                neededInstruments = needed,
+                                                sheetMusicUrl = sheetUrl,
+                                                description = desc
+                                            )
+                                        }
+                                    },
+                                    onToggleClubProposalInterest = { pid ->
+                                        requireAuthOr(BetmoRoutes.venue(venueId)) {
+                                            viewModel.togglePieceProposalInterest(pid)
+                                        }
+                                    },
+                                    onFormClubProposalGroup = { prop ->
+                                        requireAuthOr(BetmoRoutes.venue(venueId)) {
+                                            viewModel.formEnsembleFromProposal(prop.id)
+                                        }
+                                    },
+                                    onSubmitGroupClubExecutiveRequest = { kind, title, ensemble, members, instruments, city, equip, filming, desc, propId ->
+                                        requireAuthOr(BetmoRoutes.venue(venueId)) {
+                                            viewModel.submitClubExecutiveRequest(
+                                                clubId = venueId,
+                                                clubTitle = venue?.name.orEmpty(),
+                                                requestKind = kind,
+                                                title = title,
+                                                preferredVenueCity = city,
+                                                equipmentNeeds = equip,
+                                                needsFilming = filming,
+                                                description = desc,
+                                                spaceType = "CLUB",
+                                                ensembleName = ensemble,
+                                                groupMembersSummary = members,
+                                                neededInstruments = instruments,
+                                                linkedProposalId = propId
+                                            )
+                                        }
+                                    },
+                                    onAddClubArchiveComment = { mediaId, body, parentId ->
+                                        requireAuthOr(BetmoRoutes.venue(venueId)) {
+                                            viewModel.addSpaceArchiveComment(
+                                                spaceType = "CLUB",
+                                                spaceId = venueId,
+                                                mediaId = mediaId,
+                                                body = body,
+                                                parentCommentId = parentId
+                                            )
+                                        }
+                                    },
+                                    onToggleClubArchiveCommentLike = { commentId ->
+                                        requireAuthOr(BetmoRoutes.venue(venueId)) {
+                                            viewModel.toggleSpaceArchiveCommentLike(commentId)
+                                        }
+                                    },
+                                    onDeleteClubArchiveComment = { commentId ->
+                                        viewModel.deleteSpaceArchiveComment(commentId)
+                                    },
+                                    onOpenArtistPage = { aid -> navController.navigate(BetmoRoutes.artist(aid)) { launchSingleTop = true } },
+                                    onOpenLinkedHouse = { hid -> navController.navigate(BetmoRoutes.house(MokSpaceMappings.resolveHouseId(hid))) { launchSingleTop = true } },
+                                    onOpenLinkedClub = { cid -> navController.navigate(BetmoRoutes.venue(MokSpaceMappings.resolveClubVenueId(cid))) { launchSingleTop = true } }
                                 )
                             }
 
@@ -3946,15 +4135,20 @@ private fun BetmoMainPortal(
                                 route = BetmoRoutes.HOUSE_DETAIL,
                                 arguments = listOf(navArgument("houseId") { type = NavType.StringType })
                             ) { entry ->
-                                val houseId = Uri.decode(entry.arguments?.getString("houseId").orEmpty())
-                                val house = houses.firstOrNull { it.id == houseId }
-                                val houseSubConfig = houseSubscriptionConfigs.firstOrNull { it.houseId == houseId }
+                                val rawHouseId = Uri.decode(entry.arguments?.getString("houseId").orEmpty())
+                                val houseId = MokSpaceMappings.resolveHouseId(rawHouseId)
+                                val house = houses.firstOrNull { MokSpaceMappings.matchesSameHouse(it.id, houseId) }
+                                val resolvedId = house?.id ?: houseId
+                                val houseSubConfig = houseSubscriptionConfigs.firstOrNull { it.houseId == resolvedId }
                                 val houseMembership = spaceMemberships.firstOrNull {
                                     it.targetType.equals("HOUSE", true) &&
-                                        it.targetId == houseId &&
+                                        MokSpaceMappings.matchesSameHouse(it.targetId, resolvedId) &&
                                         (it.userId == portalSession.userId ||
                                             (portalSession.phone.isNotBlank() && it.phone == portalSession.phone))
                                 }
+                                val houseRoomId = chatRooms.firstOrNull {
+                                    MokSpaceMappings.matchesSameHouse(it.scopeKey, resolvedId) || it.id == "room_$resolvedId"
+                                }?.id.orEmpty()
                                 HouseDetailScreen(
                                     house = house,
                                     contactSettings = contactSettings,
@@ -3962,14 +4156,14 @@ private fun BetmoMainPortal(
                                     subscriptionConfig = houseSubConfig,
                                     currentMembership = houseMembership,
                                     onRequireAuth = {
-                                        pendingAuthRoute = BetmoRoutes.house(houseId)
+                                        pendingAuthRoute = BetmoRoutes.house(resolvedId)
                                         showGuestAuthDialog = true
                                     },
                                     onSubmitSubscriptionRequest = { ref, note ->
-                                        requireAuthOr(BetmoRoutes.house(houseId)) {
+                                        requireAuthOr(BetmoRoutes.house(resolvedId)) {
                                             viewModel.submitSpaceSubscriptionRequest(
                                                 targetType = "HOUSE",
-                                                targetId = houseId,
+                                                targetId = resolvedId,
                                                 targetTitle = house?.name.orEmpty(),
                                                 paymentReference = ref,
                                                 notes = note
@@ -3978,11 +4172,70 @@ private fun BetmoMainPortal(
                                     },
                                     onOpenInternalChat = { h ->
                                         val roomId = chatRooms.firstOrNull {
-                                            it.scopeKey == h.id || it.id == "room_${h.id}"
+                                            MokSpaceMappings.matchesSameHouse(it.scopeKey, h.id) || it.id == "room_${h.id}"
                                         }?.id ?: chatRooms.firstOrNull { it.roomType == "HOUSE" }?.id.orEmpty()
                                         navController.navigate(BetmoRoutes.chatHub(roomId)) { launchSingleTop = true }
                                     },
-                                    onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true } }
+                                    onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true } },
+                                    artists = artists,
+                                    houses = houses,
+                                    clubs = clubs,
+                                    activeMembers = publicActiveSpaceMembers,
+                                    chatMessages = if (houseRoomId.isBlank()) emptyList() else chatMessages.filter { it.roomId == houseRoomId },
+                                    pieceProposals = spacePieceProposals,
+                                    houseRequests = clubExecutiveRequests.filter {
+                                        MokSpaceMappings.matchesSameHouse(it.clubId, resolvedId) &&
+                                            (portalSession.isAdminSession || it.userId == portalSession.userId)
+                                    },
+                                    mediaItems = mediaItems,
+                                    onSubmitPieceProposal = { title, style, needed, sheetUrl, desc ->
+                                        requireAuthOr(BetmoRoutes.house(resolvedId)) {
+                                            viewModel.submitSpacePieceProposal(
+                                                spaceType = "HOUSE",
+                                                spaceId = resolvedId,
+                                                spaceTitle = house?.name.orEmpty(),
+                                                pieceTitle = title,
+                                                composerOrStyle = style,
+                                                neededInstruments = needed,
+                                                sheetMusicUrl = sheetUrl,
+                                                description = desc
+                                            )
+                                        }
+                                    },
+                                    onToggleProposalInterest = { pid ->
+                                        requireAuthOr(BetmoRoutes.house(resolvedId)) {
+                                            viewModel.togglePieceProposalInterest(pid)
+                                        }
+                                    },
+                                    onFormProposalGroup = { prop ->
+                                        requireAuthOr(BetmoRoutes.house(resolvedId)) {
+                                            viewModel.formEnsembleFromProposal(prop.id)
+                                        }
+                                    },
+                                    onSubmitHousePerformanceRequest = { title, ensemble, members, instruments, equip, desc, propId ->
+                                        requireAuthOr(BetmoRoutes.house(resolvedId)) {
+                                            viewModel.submitClubExecutiveRequest(
+                                                clubId = resolvedId,
+                                                clubTitle = house?.name.orEmpty(),
+                                                requestKind = "EXECUTION",
+                                                title = title,
+                                                preferredVenueCity = "کرمانشاه",
+                                                equipmentNeeds = equip,
+                                                needsFilming = true,
+                                                description = desc,
+                                                spaceType = "HOUSE",
+                                                ensembleName = ensemble,
+                                                groupMembersSummary = members,
+                                                neededInstruments = instruments,
+                                                linkedProposalId = propId
+                                            )
+                                        }
+                                    },
+                                    onOpenArtistPage = { aid -> navController.navigate(BetmoRoutes.artist(aid)) { launchSingleTop = true } },
+                                    onOpenClubSpace = { cid -> navController.navigate(BetmoRoutes.venue(MokSpaceMappings.resolveClubVenueId(cid))) { launchSingleTop = true } },
+                                    onOpenOtherHouse = { hid -> navController.navigate(BetmoRoutes.house(MokSpaceMappings.resolveHouseId(hid))) { launchSingleTop = true } },
+                                    onOpenVideo = { mid -> navController.navigate(BetmoRoutes.video(mid)) { launchSingleTop = true } },
+                                    onOpenInAppUrl = openInAppUrl
                                 )
                             }
 
@@ -4028,7 +4281,7 @@ private fun BetmoMainPortal(
                                     onOpenCategory = { cat ->
                                         when (cat.sectionType) {
                                             "MAIN_MENU" -> openMainSlug(cat.slug)
-                                            "HOME_INSTRUMENT" -> navController.navigate(BetmoRoutes.instrument(cat.id))
+                                            "HOME_INSTRUMENT" -> navController.navigate(BetmoRoutes.house(MokSpaceMappings.resolveHouseId(cat.id))) { launchSingleTop = true }
                                             "COMMUNITY_GROUP" -> navController.navigate(BetmoRoutes.communityGroup(cat.id))
                                             "ARC_MUSIC" -> navController.navigate(BetmoRoutes.arcSub(cat.id))
                                             else -> navController.navigate(BetmoRoutes.customCategory(cat.id))
@@ -4599,7 +4852,9 @@ private fun resolveScreenTitle(
         }
         BetmoRoutes.INSTRUMENT, BetmoRoutes.CUSTOM_CATEGORY -> {
             val id = Uri.decode(args?.getString("catId").orEmpty())
-            categories.firstOrNull { it.id == id }?.title
+            val resolvedHouseId = MokSpaceMappings.resolveHouseId(id)
+            houses.firstOrNull { MokSpaceMappings.matchesSameHouse(it.id, resolvedHouseId) }?.name
+                ?: categories.firstOrNull { it.id == id }?.title
                 ?: SeedData.homeInstrumentCategories.firstOrNull { it.id == id }?.title
                 ?: "دسته‌بندی موسیقی"
         }

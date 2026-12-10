@@ -20,12 +20,15 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
 import com.example.auth.AdminAuthClient
 import com.example.data.model.AdminSecuritySession
 import com.example.data.model.AngelsColorGroup
 import com.example.data.model.AngelsStatus
 import com.example.data.model.AppNotification
+import com.example.data.model.Artist
 import com.example.data.model.AuthAudience
 import com.example.data.model.BandAgeGroup
 import com.example.data.model.BandPillarId
@@ -39,6 +42,7 @@ import com.example.data.model.CampaignRequirementsCodec
 import com.example.data.model.ChairRegistration
 import com.example.data.model.ChatRoom
 import com.example.data.model.ClubExecutiveRequest
+import com.example.data.model.ClubPerformanceWorkflow
 import com.example.data.model.ClubPublicProgram
 import com.example.data.model.ClubSubscriptionConfig
 import com.example.data.model.CmsPage
@@ -68,6 +72,9 @@ import com.example.data.model.PortalAuthSession
 import com.example.data.model.ProductItem
 import com.example.data.model.SeedData
 import com.example.data.model.SocialLinkItem
+import com.example.data.model.MokSpaceMappings
+import com.example.data.model.SpaceArchiveComment
+import com.example.data.model.SpacePieceProposal
 import com.example.data.model.SpaceSubscriptionMember
 import com.example.data.model.StudentOnboardingData
 import com.example.data.model.SuggestionCategory
@@ -79,6 +86,7 @@ import com.example.data.model.UserPosition
 import com.example.data.model.UserRequest
 import com.example.data.model.UserRequestStatus
 import com.example.data.model.UserRole
+import com.example.data.model.Venue
 import com.example.data.model.Workshop
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
@@ -104,6 +112,7 @@ import androidx.compose.ui.platform.testTag
 import com.example.ui.screens.AboutBtmoScreen
 import com.example.ui.screens.AdminDashboardScreen
 import com.example.ui.screens.AdminEventsSubView
+import com.example.ui.screens.AdminSpaceSubscriptionsDialogs
 import com.example.ui.screens.adminSpaceSubscriptionsSection
 import com.example.ui.screens.rememberAdminSpaceSubscriptionsState
 import com.example.ui.screens.AmbassadorPortalScreen
@@ -119,6 +128,7 @@ import com.example.ui.screens.BtmoSubPageDetailScreen
 import com.example.ui.screens.CampaignDetailScreen
 import com.example.ui.screens.CampaignsScreen
 import com.example.ui.screens.CivicSectorScreen
+import com.example.ui.screens.ClubSubscriptionDetailScreen
 import com.example.ui.screens.ClubsScreen
 import com.example.ui.screens.ColorfulAssociationsPortalScreen
 import com.example.ui.screens.CommunityOnboardingScreen
@@ -178,6 +188,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -5533,5 +5544,462 @@ class ExampleRobolectricTest {
     assertEquals("482910", mappedMem.oneTimeCode)
     assertEquals("owner", mappedMem.reviewedByAdminId)
     assertEquals(1, mappedMem.statusHistory.size)
+  }
+
+  @Test
+  fun homeInstrumentIcons_unifyOneToOneWithHousesAndFixDrawableMapping() {
+    // Every home instrument icon resolves 1-to-1 to a canonical InstrumentHouse
+    assertEquals("house_flute", MokSpaceMappings.resolveHouseId("inst_flutists"))
+    assertEquals("house_piano", MokSpaceMappings.resolveHouseId("inst_pianists"))
+    assertEquals("house_guitar", MokSpaceMappings.resolveHouseId("inst_guitarists"))
+    assertEquals("house_violin", MokSpaceMappings.resolveHouseId("inst_violinists"))
+    assertEquals("house_tar_setar", MokSpaceMappings.resolveHouseId("inst_tar_setar"))
+    assertEquals("house_santoor", MokSpaceMappings.resolveHouseId("inst_santoor"))
+    assertEquals("house_daf", MokSpaceMappings.resolveHouseId("inst_daf"))
+    assertEquals("house_percussion", MokSpaceMappings.resolveHouseId("inst_percussion"))
+    assertEquals("house_vocals", MokSpaceMappings.resolveHouseId("inst_singers"))
+
+    val defaultHouseIds = SeedData.defaultHouses.map { it.id }.toSet()
+    SeedData.homeInstrumentCategories.forEach { cat ->
+      assertTrue("Unmapped home icon ${cat.id}", MokSpaceMappings.resolveHouseId(cat.id) in defaultHouseIds)
+    }
+
+    // Clubs and Houses remain structurally separate
+    assertEquals("venue_club_traditional", MokSpaceMappings.resolveClubVenueId("club_traditional"))
+    assertFalse(MokSpaceMappings.matchesSameClub("venue_club_pop", "venue_club_rock"))
+    assertTrue(MokSpaceMappings.matchesSameClub("club_pop", "venue_club_pop"))
+
+    // Distinct instrument & club drawables (Flute / Piano / Rock are no longer Violin fallback)
+    assertNotEquals(
+      com.example.ui.components.instrumentDrawableForKey("flute"),
+      com.example.ui.components.instrumentDrawableForKey("violin")
+    )
+    assertNotEquals(
+      com.example.ui.components.instrumentDrawableForKey("piano"),
+      com.example.ui.components.instrumentDrawableForKey("violin")
+    )
+    assertNotEquals(
+      com.example.ui.components.clubHeroDrawableForKey("venue_club_traditional"),
+      com.example.ui.components.clubHeroDrawableForKey("venue_club_rock")
+    )
+
+    // HomeScreen reflects single-source-of-truth InstrumentHouses and routes directly to unified House ID
+    var navigatedHouseId = ""
+    val modifiedHouses = SeedData.defaultHouses.map { h ->
+      if (h.id == "house_flute") h.copy(name = "خانه تخصصی فلوت MOK")
+      else h
+    }
+    composeRule.setContent {
+      BetmoTheme(reduceMotion = true) {
+        HomeScreen(
+          categories = SeedData.allInitialCategories,
+          artists = emptyList(),
+          featuredMedia = SeedData.defaultMediaItems,
+          contactSettings = ContactSettings(),
+          isEditor = false,
+          onOpenMainSection = {},
+          onOpenInstrumentCategory = { navigatedHouseId = it },
+          onOpenMediaItem = {},
+          onOpenSearch = {},
+          onOpenContact = {},
+          onOpenAdmin = {},
+          houses = modifiedHouses
+        )
+      }
+    }
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("home_list")
+      .performScrollToNode(hasTestTag("instrument_card_inst_flutists"))
+    composeRule.onNodeWithTag("instrument_card_inst_flutists").performClick()
+    assertEquals("house_flute", navigatedHouseId)
+  }
+
+  @Test
+  fun houseDetailScreen_supportsArtistProfilesProposalsAndRequests() {
+    val fluteHouse = SeedData.defaultHouses.first { it.id == "house_flute" }
+    val memberSession = PortalAuthSession(
+      authenticated = true,
+      audience = AuthAudience.USER,
+      userId = "u_flute_1",
+      displayName = "سارا ناصری",
+      role = UserRole.USER
+    )
+    val nowMs = System.currentTimeMillis()
+    val activeMember = SpaceSubscriptionMember(
+      id = "m_flute_1",
+      targetType = "HOUSE",
+      targetId = "house_flute",
+      targetTitle = fluteHouse.name,
+      userId = "u_flute_1",
+      userName = "سارا ناصری",
+      notes = "نوازنده فلوت کلاسیک",
+      status = "ACTIVE",
+      startedAtEpochMs = nowMs,
+      expiresAtEpochMs = nowMs + 30L * 86_400_000L
+    )
+    val fluteArtists = listOf(
+      Artist(
+        id = "art_flute_1",
+        categoryId = "inst_flutists",
+        name = "مریم کریمی",
+        instrument = "فلوت",
+        biography = "مدرس و نوازنده فلوت ارکسترال",
+        resume = "اجرای رسمی تالار وحدت",
+        active = true
+      )
+    )
+    val proposals = mutableStateListOf<SpacePieceProposal>()
+
+    composeRule.setContent {
+      BetmoTheme(reduceMotion = true) {
+        HouseDetailScreen(
+          house = fluteHouse,
+          contactSettings = ContactSettings(),
+          portalSession = memberSession,
+          subscriptionConfig = HouseSubscriptionConfig(houseId = fluteHouse.id, monthlyFeeText = "۲۵۰,۰۰۰ تومان"),
+          currentMembership = activeMember,
+          artists = fluteArtists,
+          houses = SeedData.defaultHouses,
+          clubs = SeedData.defaultClubs,
+          activeMembers = listOf(activeMember),
+          pieceProposals = proposals,
+          onSubmitPieceProposal = { title, style, needed, _, desc ->
+            proposals += SpacePieceProposal(
+              id = "prop_h_1",
+              spaceType = "HOUSE",
+              spaceId = fluteHouse.id,
+              spaceTitle = fluteHouse.name,
+              proposerUserId = "u_flute_1",
+              proposerName = "سارا ناصری",
+              proposerInstrument = "فلوت",
+              pieceTitle = title,
+              composerOrStyle = style,
+              neededInstruments = needed,
+              description = desc
+            )
+          }
+        )
+      }
+    }
+    composeRule.waitForIdle()
+    val houseListTag = "house_detail_${fluteHouse.id}"
+    composeRule.onNodeWithTag(houseListTag).assertIsDisplayed()
+    composeRule.onAllNodesWithText("خانه فلوت", substring = true)[0].assertIsDisplayed()
+
+    // Submit piece proposal directly from unified House detail page
+    composeRule.onNodeWithTag(houseListTag)
+      .performScrollToNode(hasTestTag("house_${fluteHouse.id}_propose_piece_btn"))
+    composeRule.onNodeWithTag("house_${fluteHouse.id}_propose_piece_btn").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("proposal_title_input").performTextInput("سونات فلوت و پیانو")
+    composeRule.onNodeWithTag("proposal_instruments_input").performTextInput("پیانو، ویلنسل")
+    composeRule.onNodeWithTag("proposal_desc_input").performTextInput("هم‌نوازی مجلسی در خانه فلوت")
+    composeRule.onNodeWithTag("proposal_submit_btn").performClick()
+    composeRule.waitForIdle()
+
+    assertEquals(1, proposals.size)
+    assertEquals("سونات فلوت و پیانو", proposals.first().pieceTitle)
+    composeRule.onNodeWithTag(houseListTag)
+      .performScrollToNode(hasTestTag("house_${fluteHouse.id}_proposal_card_prop_h_1"))
+    composeRule.onNodeWithTag("house_${fluteHouse.id}_proposal_card_prop_h_1").assertIsDisplayed()
+  }
+
+  @Test
+  fun clubWorkflowArchiveAndComments_endToEndRepositoryAndViewModel() {
+    val repo = BetmoRepository(null as com.google.firebase.firestore.FirebaseFirestore?)
+    val artistSession = PortalAuthSession(
+      authenticated = true,
+      audience = AuthAudience.USER,
+      userId = "u_club_artist_1",
+      displayName = "کامران مرادی",
+      role = UserRole.USER
+    )
+    val partnerSession = PortalAuthSession(
+      authenticated = true,
+      audience = AuthAudience.USER,
+      userId = "u_club_artist_2",
+      displayName = "نگین سلطانی",
+      role = UserRole.USER
+    )
+    val adminSession = PortalAuthSession(
+      authenticated = true,
+      audience = AuthAudience.ADMIN,
+      userId = "owner_mok",
+      displayName = "مدیر کل",
+      role = UserRole.OWNER,
+      permissions = listOf("ALL")
+    )
+
+    val (proposal, req, updatedReq) = runBlocking {
+      // Grant active membership in کلوب سنتی
+      repo.community.createOrActivateSpaceMembershipForUser(
+        session = adminSession,
+        targetType = "CLUB",
+        targetId = "venue_club_traditional",
+        targetTitle = "کلوب سنتی",
+        userId = artistSession.userId,
+        userName = artistSession.displayName,
+        phone = "09120001122",
+        durationDays = 30
+      ).getOrThrow()
+
+      // 1. Propose musical piece -> second artist joins -> forms ensemble
+      val p = repo.community.submitSpacePieceProposal(
+        session = artistSession,
+        spaceType = "CLUB",
+        spaceId = "venue_club_traditional",
+        spaceTitle = "کلوب سنتی",
+        pieceTitle = "تصنیف بهار دلکش",
+        composerOrStyle = "دستگاه اصفهان",
+        neededInstruments = listOf("تنبک", "کمانچه"),
+        description = "اجرای آکوستیک و ضبط تصویری"
+      ).getOrThrow()
+      assertEquals("OPEN", p.status)
+
+      val formed = repo.community.togglePieceProposalInterest(partnerSession, p.id).getOrThrow()
+      assertEquals("GROUP_FORMED", formed.status)
+      assertEquals(2, formed.interestedUserIds.size)
+
+      // 2. Submit Group Performance Request linked to proposal
+      val r = repo.community.submitClubExecutiveRequest(
+        session = artistSession,
+        clubId = "venue_club_traditional",
+        clubTitle = "کلوب سنتی",
+        requestKind = "EXECUTION",
+        title = "اجرای تصنیف بهار دلکش",
+        preferredVenueCity = "کرمانشاه",
+        equipmentNeeds = "میکروفون استریو",
+        needsFilming = true,
+        description = "همراهی سه‌تار و تنبک",
+        spaceType = "CLUB",
+        ensembleName = "گروه رازا",
+        groupMembersSummary = "کامران مرادی، نگین سلطانی",
+        neededInstruments = "تنبک، کمانچه",
+        linkedProposalId = p.id
+      ).getOrThrow()
+      assertEquals("NEW", r.status)
+      assertEquals(1, ClubPerformanceWorkflow.stageIndex(r.status))
+
+      // 3. Admin advances through 9 stages + schedules hall
+      repo.community.updateClubExecutiveRequestWorkflow(
+        session = adminSession,
+        requestId = r.id,
+        status = "SCHEDULED",
+        adminNote = "تایید کامل تجهیز و تالار",
+        trainingSupportNote = "۲ جلسه تمرین تحت نظر مربی ردیف",
+        hallAssignment = "تالار فرهنگ کرمانشاه",
+        scheduledDateTimeText = "۱۴۰۵/۰۲/۱۸ - ساعت ۱۹:۰۰",
+        equipmentNeeds = "۲ میکروفون خازنی + نورصحنه"
+      ).getOrThrow()
+      val up = repo.community.observeClubExecutiveRequests(adminSession).first().first { it.id == r.id }
+      Triple(p, r, up)
+    }
+    assertEquals(6, ClubPerformanceWorkflow.stageIndex(updatedReq.status))
+    assertEquals("تالار فرهنگ کرمانشاه", updatedReq.hallAssignment)
+
+    val vm = BetmoViewModel(repo, adminSession)
+    composeRule.setContent {
+      vm.mediaItems.collectAsStateWithLifecycle()
+      vm.clubExecutiveRequests.collectAsStateWithLifecycle()
+    }
+    composeRule.waitForIdle()
+    vm.publishClubPerformanceVideo(
+      requestId = req.id,
+      clubId = "venue_club_traditional",
+      clubTitle = "کلوب سنتی",
+      videoTitle = "فیلم اجرای تصنیف بهار دلکش",
+      videoUrl = "https://example.org/videos/bahar.mp4",
+      performersSummary = "گروه رازا (کامران مرادی، نگین سلطانی)",
+      description = "اجرای ضبط‌شده در کلوب سنتی"
+    )
+
+    // Published video appears strictly in کلوب سنتی archive, NOT in کلوب راک
+    composeRule.waitUntil(10_000) {
+      vm.mediaItems.value.any { it.title == "فیلم اجرای تصنیف بهار دلکش" } &&
+        vm.clubExecutiveRequests.value.firstOrNull { it.id == req.id }?.status == "FILMED_PUBLISHED"
+    }
+    val allMedia = vm.mediaItems.value
+    val traditionalArchive = allMedia.filter {
+      MokSpaceMappings.matchesSameClub(it.categoryId, "venue_club_traditional") &&
+        it.title == "فیلم اجرای تصنیف بهار دلکش"
+    }
+    val rockArchive = allMedia.filter {
+      MokSpaceMappings.matchesSameClub(it.categoryId, "venue_club_rock") &&
+        it.title == "فیلم اجرای تصنیف بهار دلکش"
+    }
+    assertEquals(1, traditionalArchive.size)
+    assertEquals(0, rockArchive.size)
+
+    runBlocking {
+      val publishedReq = repo.community.observeClubExecutiveRequests(adminSession).first().first { it.id == req.id }
+      assertEquals("FILMED_PUBLISHED", publishedReq.status)
+      assertEquals(8, ClubPerformanceWorkflow.stageIndex(publishedReq.status))
+
+      // 4. Real comments, replies, likes, and moderation on published archive video
+      val mediaId = traditionalArchive.first().id
+      val parentComment = repo.community.addSpaceArchiveComment(
+        session = partnerSession,
+        spaceType = "CLUB",
+        spaceId = "venue_club_traditional",
+        mediaId = mediaId,
+        body = "اجرای بسیار هماهنگ و دلنشین بود."
+      ).getOrThrow()
+      val replyComment = repo.community.addSpaceArchiveComment(
+        session = artistSession,
+        spaceType = "CLUB",
+        spaceId = "venue_club_traditional",
+        mediaId = mediaId,
+        body = "ممنون از همراهی شما در اجرا!",
+        parentCommentId = parentComment.id
+      ).getOrThrow()
+      assertEquals(parentComment.id, replyComment.parentCommentId)
+
+      val liked = repo.community.toggleSpaceArchiveCommentLike(artistSession, parentComment.id).getOrThrow()
+      assertTrue(artistSession.userId in liked.likedByUserIds)
+
+      repo.community.deleteSpaceArchiveComment(adminSession, parentComment.id).getOrThrow()
+      val remainingComments = repo.community.observeSpaceArchiveComments(true).first()
+      assertTrue(remainingComments.none { it.id == parentComment.id || it.id == replyComment.id })
+    }
+  }
+
+  @Test
+  fun clubTenPartWorkspaceAndAdminPanel_uiFlowsWork() {
+    val clubVenue = Venue(
+      id = "venue_club_pop",
+      name = "کلوب پاپ",
+      genreKey = "pop",
+      venueType = "CLUB",
+      description = "کلوب تخصصی موسیقی پاپ",
+      active = true
+    )
+    val nowMs = System.currentTimeMillis()
+    val activeMember = SpaceSubscriptionMember(
+      id = "cmem_pop_1",
+      targetType = "CLUB",
+      targetId = clubVenue.id,
+      targetTitle = clubVenue.name,
+      userId = "u_pop_1",
+      userName = "امیرحسین پناهی",
+      notes = "گیتار آکوستیک",
+      status = "ACTIVE",
+      startedAtEpochMs = nowMs,
+      expiresAtEpochMs = nowMs + 30L * 86_400_000L
+    )
+    val archiveMedia = MediaItem(
+      id = "vid_pop_1",
+      title = "اجرای زنده پاپ آکوستیک",
+      categoryId = clubVenue.id,
+      mediaType = "VIDEO",
+      sourceUrl = "https://example.org/pop.mp4",
+      description = "اجرای رسمی اعضای کلوب پاپ",
+      featured = false,
+      active = true
+    )
+    val execReq = ClubExecutiveRequest(
+      id = "req_pop_1",
+      clubId = clubVenue.id,
+      clubTitle = clubVenue.name,
+      requestKind = "EXECUTION",
+      userId = "u_pop_1",
+      userName = "امیرحسین پناهی",
+      title = "اجرای قطعه پاییز",
+      status = "SCHEDULED",
+      ensembleName = "گروه شباهنگ",
+      trainingSupportNote = "هماهنگی تمرین هفتگی",
+      hallAssignment = "تالار مرکزی",
+      scheduledDateTimeText = "۱۴۰۵/۰۳/۰۵"
+    )
+    val comments = mutableStateListOf(
+      SpaceArchiveComment(
+        id = "acom_1",
+        spaceType = "CLUB",
+        spaceId = clubVenue.id,
+        mediaId = archiveMedia.id,
+        userId = "u_pop_2",
+        userName = "سحر کیانی",
+        body = "صدابرداری بسیار تمیز بود."
+      )
+    )
+    val popArtists = listOf(
+      Artist(
+        id = "art_pop_1",
+        categoryId = clubVenue.id,
+        name = "آرمین فرهادی",
+        instrument = "گیتار",
+        biography = "ترانه‌سرا و نوازنده پاپ",
+        active = true
+      )
+    )
+
+    composeRule.setContent {
+      BetmoTheme(reduceMotion = true) {
+        val adminState = rememberAdminSpaceSubscriptionsState()
+        val workflowsSaved = mutableStateOf(false)
+        Column {
+          ClubSubscriptionDetailScreen(
+            venue = clubVenue,
+            events = emptyList(),
+            portalSession = PortalAuthSession(
+              authenticated = true,
+              audience = AuthAudience.USER,
+              userId = "u_pop_1",
+              displayName = "امیرحسین پناهی",
+              role = UserRole.USER
+            ),
+            clubConfig = ClubSubscriptionConfig(clubId = clubVenue.id, monthlyFeeText = "۳۵۰,۰۰۰ تومان", capacityCount = 35, active = true),
+            currentMembership = activeMember,
+            userRequests = listOf(execReq),
+            contactSettings = ContactSettings(),
+            clubMediaPreview = listOf(archiveMedia),
+            artists = popArtists,
+            houses = SeedData.defaultHouses,
+            clubs = SeedData.defaultClubs,
+            activeMembers = listOf(activeMember),
+            archiveComments = comments,
+            onToggleArchiveCommentLike = { cid ->
+              val idx = comments.indexOfFirst { it.id == cid }
+              if (idx >= 0) {
+                val c = comments[idx]
+                comments[idx] = c.copy(likedByUserIds = c.likedByUserIds + "u_pop_1")
+              }
+            }
+          )
+          AdminSpaceSubscriptionsDialogs(
+            state = adminState,
+            houses = SeedData.defaultHouses,
+            venues = SeedData.defaultVenues,
+            managedUsers = emptyList(),
+            onSaveHouseConfig = {},
+            onSaveClubConfig = {},
+            onUpdateMembershipStatus = { _, _, _, _ -> },
+            onGrantMembership = { _, _, _, _, _, _, _, _ -> },
+            onUpdateExecRequestStatus = { _, _, _ -> },
+            onSaveHallBanner = {},
+            onUpdateExecRequestWorkflow = { _, _, _, _, _, _, _ -> workflowsSaved.value = true }
+          )
+        }
+      }
+    }
+    composeRule.waitForIdle()
+
+    val clubListTag = "club_subscription_detail_${clubVenue.id}"
+    // Artist search & profile cross-linking present
+    composeRule.onNodeWithTag(clubListTag).performScrollToNode(hasTestTag("club_${clubVenue.id}_artist_search_input"))
+    composeRule.onNodeWithTag("club_${clubVenue.id}_artist_search_input").assertIsDisplayed()
+
+    // 9-stage workflow tracker card visible
+    composeRule.onNodeWithTag(clubListTag).performScrollToNode(hasTestTag("club_exec_req_${execReq.id}"))
+    composeRule.onNodeWithTag("club_exec_req_${execReq.id}").assertExists()
+    composeRule.onAllNodesWithText("تالار اجرا: تالار مرکزی", substring = true)[0].assertExists()
+
+    // Video archive & Like interaction
+    composeRule.onNodeWithTag(clubListTag).performScrollToNode(hasTestTag("club_archive_videos_section"))
+    composeRule.onNodeWithTag(clubListTag).performScrollToNode(hasTestTag("club_archive_video_card_${archiveMedia.id}"))
+    composeRule.onNodeWithTag("club_archive_video_card_${archiveMedia.id}").assertIsDisplayed()
+    composeRule.onNodeWithTag(clubListTag).performScrollToNode(hasTestTag("archive_comment_like_acom_1"))
+    composeRule.onNodeWithTag("archive_comment_like_acom_1").assertIsDisplayed().performClick()
+    composeRule.waitForIdle()
+    assertTrue("u_pop_1" in comments.first().likedByUserIds)
   }
 }

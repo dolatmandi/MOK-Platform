@@ -1291,7 +1291,16 @@ object SupabaseMappers {
                 description = o.str("description"),
                 status = o.str("status", default = "NEW").uppercase(),
                 adminNote = o.str("adminNote", "admin_note"),
-                createdAtText = o.str("createdAtText", "created_at_text")
+                createdAtText = o.str("createdAtText", "created_at_text"),
+                spaceType = o.str("spaceType", "space_type", default = "CLUB").uppercase(),
+                ensembleName = o.str("ensembleName", "ensemble_name"),
+                groupMembersSummary = o.str("groupMembersSummary", "group_members_summary"),
+                neededInstruments = o.str("neededInstruments", "needed_instruments"),
+                trainingSupportNote = o.str("trainingSupportNote", "training_support_note"),
+                hallAssignment = o.str("hallAssignment", "hall_assignment"),
+                scheduledDateTimeText = o.str("scheduledDateTimeText", "scheduled_date_time_text"),
+                publishedVideoMediaId = o.str("publishedVideoMediaId", "published_video_media_id"),
+                publishedVideoUrl = o.str("publishedVideoUrl", "published_video_url")
             )
         }.filter { it.id.isNotBlank() && it.title.isNotBlank() }.distinctByNormalizedId { it.id }
     }
@@ -1315,6 +1324,113 @@ object SupabaseMappers {
                     put("description", item.description)
                     put("status", item.status)
                     put("adminNote", item.adminNote)
+                    put("createdAtText", item.createdAtText)
+                    put("spaceType", item.spaceType)
+                    put("ensembleName", item.ensembleName)
+                    put("groupMembersSummary", item.groupMembersSummary)
+                    put("neededInstruments", item.neededInstruments)
+                    put("trainingSupportNote", item.trainingSupportNote)
+                    put("hallAssignment", item.hallAssignment)
+                    put("scheduledDateTimeText", item.scheduledDateTimeText)
+                    put("publishedVideoMediaId", item.publishedVideoMediaId)
+                    put("publishedVideoUrl", item.publishedVideoUrl)
+                }
+            )
+        }
+        return JSONObject().put("items", arr)
+    }
+
+    fun mapSpacePieceProposals(obj: JSONObject?): List<com.example.data.model.SpacePieceProposal> {
+        if (obj == null || obj.length() == 0) return emptyList()
+        val arr = obj.optJSONArray("items") ?: return emptyList()
+        return mapArray(arr) { o ->
+            com.example.data.model.SpacePieceProposal(
+                id = o.str("id"),
+                spaceType = o.str("spaceType", "space_type", default = "CLUB").uppercase(),
+                spaceId = o.str("spaceId", "space_id"),
+                spaceTitle = o.str("spaceTitle", "space_title"),
+                proposerUserId = o.str("proposerUserId", "proposer_user_id"),
+                proposerName = o.str("proposerName", "proposer_name"),
+                proposerInstrument = o.str("proposerInstrument", "proposer_instrument"),
+                pieceTitle = o.str("pieceTitle", "piece_title"),
+                composerOrStyle = o.str("composerOrStyle", "composer_or_style"),
+                description = o.str("description"),
+                neededInstruments = o.strList("neededInstruments", "needed_instruments"),
+                interestedUserIds = o.strList("interestedUserIds", "interested_user_ids"),
+                interestedMembersSummary = o.strList("interestedMembersSummary", "interested_members_summary"),
+                sheetMusicUrl = o.str("sheetMusicUrl", "sheet_music_url"),
+                status = o.str("status", default = "OPEN").uppercase(),
+                linkedRequestId = o.str("linkedRequestId", "linked_request_id"),
+                active = o.bool("active", default = true),
+                createdAtText = o.str("createdAtText", "created_at_text")
+            )
+        }.filter { it.id.isNotBlank() && it.pieceTitle.isNotBlank() }.distinctByNormalizedId { it.id }
+    }
+
+    fun encodeSpacePieceProposals(items: List<com.example.data.model.SpacePieceProposal>): JSONObject {
+        val arr = JSONArray()
+        items.forEach { item ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", item.id)
+                    put("spaceType", item.spaceType)
+                    put("spaceId", item.spaceId)
+                    put("spaceTitle", item.spaceTitle)
+                    put("proposerUserId", item.proposerUserId)
+                    put("proposerName", item.proposerName)
+                    put("proposerInstrument", item.proposerInstrument)
+                    put("pieceTitle", item.pieceTitle)
+                    put("composerOrStyle", item.composerOrStyle)
+                    put("description", item.description)
+                    put("neededInstruments", JSONArray(item.neededInstruments))
+                    put("interestedUserIds", JSONArray(item.interestedUserIds))
+                    put("interestedMembersSummary", JSONArray(item.interestedMembersSummary))
+                    put("sheetMusicUrl", item.sheetMusicUrl)
+                    put("status", item.status)
+                    put("linkedRequestId", item.linkedRequestId)
+                    put("active", item.active)
+                    put("createdAtText", item.createdAtText)
+                }
+            )
+        }
+        return JSONObject().put("items", arr)
+    }
+
+    fun mapSpaceArchiveComments(obj: JSONObject?): List<com.example.data.model.SpaceArchiveComment> {
+        if (obj == null || obj.length() == 0) return emptyList()
+        val arr = obj.optJSONArray("items") ?: return emptyList()
+        return mapArray(arr) { o ->
+            com.example.data.model.SpaceArchiveComment(
+                id = o.str("id"),
+                mediaId = o.str("mediaId", "media_id"),
+                spaceType = o.str("spaceType", "space_type", default = "CLUB").uppercase(),
+                spaceId = o.str("spaceId", "space_id"),
+                parentCommentId = o.str("parentCommentId", "parent_comment_id"),
+                userId = o.str("userId", "user_id"),
+                userName = o.str("userName", "user_name"),
+                body = o.str("body"),
+                likedByUserIds = o.strList("likedByUserIds", "liked_by_user_ids"),
+                active = o.bool("active", default = true),
+                createdAtText = o.str("createdAtText", "created_at_text")
+            )
+        }.filter { it.id.isNotBlank() && it.body.isNotBlank() }.distinctByNormalizedId { it.id }
+    }
+
+    fun encodeSpaceArchiveComments(items: List<com.example.data.model.SpaceArchiveComment>): JSONObject {
+        val arr = JSONArray()
+        items.forEach { item ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", item.id)
+                    put("mediaId", item.mediaId)
+                    put("spaceType", item.spaceType)
+                    put("spaceId", item.spaceId)
+                    put("parentCommentId", item.parentCommentId)
+                    put("userId", item.userId)
+                    put("userName", item.userName)
+                    put("body", item.body)
+                    put("likedByUserIds", JSONArray(item.likedByUserIds))
+                    put("active", item.active)
                     put("createdAtText", item.createdAtText)
                 }
             )

@@ -1,0 +1,1055 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Reply
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.PlayCircleOutline
+import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.TheaterComedy
+import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.example.data.model.ClubExecutiveRequest
+import com.example.data.model.ClubPerformanceWorkflow
+import com.example.data.model.MediaItem
+import com.example.data.model.SpaceArchiveComment
+import com.example.ui.theme.ClassicalNavy
+import com.example.ui.theme.CreamBg
+import com.example.ui.theme.DarkBrown
+import com.example.ui.theme.DeepGold
+import com.example.ui.theme.ErrorRed
+import com.example.ui.theme.FestivalAmber
+import com.example.ui.theme.ParchmentCream
+import com.example.ui.theme.TraditionalJade
+import com.example.ui.theme.WarmWhite
+import com.example.util.JalaliCalendar
+
+@Composable
+fun ClubNineStageRequestCard(
+    request: ClubExecutiveRequest,
+    accentColor: Color,
+    onOpenPublishedVideo: (String) -> Unit = {}
+) {
+    val activeStep = request.stageNumber()
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = WarmWhite,
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.25f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("club_exec_req_${request.id}")
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = request.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = DarkBrown,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                BetmoAccentBadge(
+                    text = request.statusTitleFa(),
+                    accentColor = when (request.status.uppercase()) {
+                        "REJECTED" -> ErrorRed
+                        "FILMED_PUBLISHED", "FEEDBACK_OPEN", "APPROVED", "PERFORMED" -> TraditionalJade
+                        else -> accentColor
+                    }
+                )
+            }
+            if (request.ensembleName.isNotBlank() || request.groupMembersSummary.isNotBlank()) {
+                Text(
+                    text = buildString {
+                        if (request.ensembleName.isNotBlank()) append("گروه: ${request.ensembleName}")
+                        if (request.ensembleName.isNotBlank() && request.groupMembersSummary.isNotBlank()) append(" • ")
+                        if (request.groupMembersSummary.isNotBlank()) append("اعضا: ${request.groupMembersSummary}")
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = accentColor
+                )
+            }
+            Text(
+                text = request.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = DarkBrown.copy(alpha = 0.85f)
+            )
+            // Compact 9-stage MOK execution progress view
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("club_request_pipeline_${request.id}"),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "فرآیند ۹ مرحله‌ای اجرا و پشتیبانی MOK",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = DeepGold,
+                    fontWeight = FontWeight.Bold
+                )
+                ClubPerformanceWorkflow.nineStages.forEach { stage ->
+                    val completed = activeStep > 0 && activeStep >= stage.stepNumber
+                    val isCurrent = activeStep == stage.stepNumber
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = null,
+                            tint = when {
+                                request.status.equals("REJECTED", true) -> DarkBrown.copy(alpha = 0.25f)
+                                completed -> TraditionalJade
+                                else -> DarkBrown.copy(alpha = 0.22f)
+                            },
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = stage.labelFa,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isCurrent) accentColor else if (completed) DarkBrown else DarkBrown.copy(alpha = 0.52f),
+                            fontWeight = if (isCurrent || completed) FontWeight.Bold else FontWeight.Normal
+                        )
+                    }
+                }
+            }
+            if (request.trainingSupportNote.isNotBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = ParchmentCream.copy(alpha = 0.8f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "آموزش و آماده‌سازی MOK: ${request.trainingSupportNote}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DarkBrown,
+                        modifier = Modifier.padding(8.dp)
+                    )
+                }
+            }
+            if (request.hallAssignment.isNotBlank() || request.scheduledDateTimeText.isNotBlank() || request.equipmentNeeds.isNotBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = ClassicalNavy.copy(alpha = 0.08f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        if (request.hallAssignment.isNotBlank()) {
+                            Text("تالار اجرا: ${request.hallAssignment}", style = MaterialTheme.typography.labelSmall, color = ClassicalNavy, fontWeight = FontWeight.Bold)
+                        }
+                        if (request.scheduledDateTimeText.isNotBlank()) {
+                            Text("زمان اجرا: ${request.scheduledDateTimeText}", style = MaterialTheme.typography.labelSmall, color = DarkBrown)
+                        }
+                        if (request.equipmentNeeds.isNotBlank()) {
+                            Text("تجهیزات هماهنگ‌شده: ${request.equipmentNeeds}", style = MaterialTheme.typography.labelSmall, color = DarkBrown)
+                        }
+                    }
+                }
+            }
+            if (request.adminNote.isNotBlank()) {
+                Text(
+                    text = "پاسخ مدیریت: ${request.adminNote}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TraditionalJade,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            if (request.publishedVideoMediaId.isNotBlank()) {
+                OutlinedButton(
+                    onClick = { onOpenPublishedVideo(request.publishedVideoMediaId) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                ) {
+                    Icon(Icons.Default.PlayCircleOutline, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("مشاهده فیلم منتشرشده این اجرا در آرشیو کلوب")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ClubTrainingAndLogisticsCards(
+    requests: List<ClubExecutiveRequest>,
+    accentColor: Color
+) {
+    val activeTrainingNotes = requests.mapNotNull { r ->
+        r.trainingSupportNote.takeIf { it.isNotBlank() }?.let { "${r.title}: $it" }
+    }
+    val activeHallLogistics = requests.filter {
+        it.hallAssignment.isNotBlank() || it.scheduledDateTimeText.isNotBlank() || it.equipmentNeeds.isNotBlank()
+    }
+
+    BetmoLuxuryGlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("club_training_support_card"),
+        borderStroke = BorderStroke(1.dp, TraditionalJade.copy(alpha = 0.3f))
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Default.School, contentDescription = null, tint = TraditionalJade)
+                Text(
+                    text = "۷. آموزش و پشتیبانی تیم MOK",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = DarkBrown,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Text(
+                text = "گروه‌های تشکیل‌شده پس از تأیید درخواست اجرا، از مشاوره تنظیم، تمرین گروهی با مربیان منتخب و آماده‌سازی صحنه‌ای MOK بهره‌مند می‌شوند.",
+                style = MaterialTheme.typography.bodySmall,
+                color = DarkBrown.copy(alpha = 0.88f)
+            )
+            if (activeTrainingNotes.isNotEmpty()) {
+                activeTrainingNotes.forEach { line ->
+                    Text("• $line", style = MaterialTheme.typography.labelMedium, color = TraditionalJade, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+    }
+
+    BetmoLuxuryGlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("club_equipment_hall_card"),
+        borderStroke = BorderStroke(1.dp, ClassicalNavy.copy(alpha = 0.3f))
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Default.Build, contentDescription = null, tint = ClassicalNavy)
+                Text(
+                    text = "۸. هماهنگی تالار و تجهیزات",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = DarkBrown,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Text(
+                text = "تأمین سیستم صوت، تجهیزات صحنه، تخصیص تالار اجرا و زمان‌بندی فیلم‌برداری رسمی اجراها توسط دبیرخانه فنی MOK انجام می‌شود.",
+                style = MaterialTheme.typography.bodySmall,
+                color = DarkBrown.copy(alpha = 0.88f)
+            )
+            if (activeHallLogistics.isNotEmpty()) {
+                activeHallLogistics.forEach { req ->
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = ParchmentCream.copy(alpha = 0.7f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(req.title, style = MaterialTheme.typography.labelLarge, color = DarkBrown, fontWeight = FontWeight.Bold)
+                            if (req.hallAssignment.isNotBlank()) Text("تالار: ${req.hallAssignment}", style = MaterialTheme.typography.bodySmall, color = ClassicalNavy)
+                            if (req.scheduledDateTimeText.isNotBlank()) Text("زمان: ${req.scheduledDateTimeText}", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                            if (req.equipmentNeeds.isNotBlank()) Text("تجهیزات: ${req.equipmentNeeds}", style = MaterialTheme.typography.bodySmall, color = DarkBrown.copy(alpha = 0.8f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fun LazyListScope.clubVideoArchiveAndCommentsSection(
+    clubId: String,
+    clubTitle: String,
+    archiveVideos: List<MediaItem>,
+    comments: List<SpaceArchiveComment>,
+    currentUserId: String,
+    isAdmin: Boolean,
+    accentColor: Color,
+    onOpenVideo: (String) -> Unit,
+    onAddComment: (mediaId: String, body: String, parentCommentId: String) -> Unit,
+    onToggleLikeComment: (String) -> Unit,
+    onDeleteComment: (String) -> Unit
+) {
+    item(key = "club_archive_header_$clubId") {
+        BetmoLuxuryGlassCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 760.dp)
+                .testTag("club_archive_videos_section"),
+            borderStroke = BorderStroke(1.dp, DeepGold.copy(alpha = 0.35f))
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Default.VideoLibrary, contentDescription = null, tint = DeepGold)
+                        Text(
+                            text = "۹ و ۱۰. آرشیو فیلم اجراهای کلوب و نظرات کاربران",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = DarkBrown,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    BetmoAccentBadge(
+                        text = JalaliCalendar.toPersianDigits("${archiveVideos.size} ویدئو"),
+                        accentColor = DeepGold
+                    )
+                }
+                if (archiveVideos.isEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = ParchmentCream.copy(alpha = 0.72f),
+                        border = BorderStroke(1.dp, DeepGold.copy(alpha = 0.25f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("club_archive_empty_state")
+                    ) {
+                        Text(
+                            text = "هنوز فیلم اجرای تأییدشده‌ای برای «$clubTitle» منتشر نشده است. پس از برگزاری و تدوین اجراهای گروهی کلوب، فیلم‌ها در همین بخش منتشر می‌شوند.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DarkBrown.copy(alpha = 0.85f),
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    archiveVideos.forEach { video ->
+        val videoComments = comments.filter { it.mediaId == video.id }
+        val topLevel = videoComments.filter { it.parentCommentId.isBlank() }
+        item(key = "club_archive_vid_${video.id}") {
+            Box(modifier = Modifier.widthIn(max = 760.dp)) {
+                ClubArchiveVideoHeaderCard(
+                    video = video,
+                    commentsCount = videoComments.size,
+                    accentColor = accentColor,
+                    onOpenVideo = { onOpenVideo(video.id) }
+                )
+            }
+        }
+        topLevel.forEach { comment ->
+            item(key = "club_archive_comment_${comment.id}") {
+                val isLiked = currentUserId.isNotBlank() && currentUserId in comment.likedByUserIds
+                val replies = videoComments.filter { it.parentCommentId == comment.id }
+                Box(modifier = Modifier.widthIn(max = 760.dp)) {
+                    ClubArchiveSingleCommentRow(
+                        videoId = video.id,
+                        comment = comment,
+                        replies = replies,
+                        currentUserId = currentUserId,
+                        isLiked = isLiked,
+                        isAdmin = isAdmin,
+                        accentColor = accentColor,
+                        onToggleLikeComment = onToggleLikeComment,
+                        onDeleteComment = onDeleteComment,
+                        onSubmitReply = { replyBody -> onAddComment(video.id, replyBody, comment.id) }
+                    )
+                }
+            }
+        }
+        item(key = "club_archive_composer_${video.id}") {
+            Box(modifier = Modifier.widthIn(max = 760.dp)) {
+                ClubArchiveCommentComposerCard(
+                    videoId = video.id,
+                    accentColor = accentColor,
+                    onSubmit = { body -> onAddComment(video.id, body, "") }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClubArchiveVideoHeaderCard(
+    video: MediaItem,
+    commentsCount: Int,
+    accentColor: Color,
+    onOpenVideo: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = WarmWhite,
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.25f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("club_archive_video_card_${video.id}")
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(145.dp)
+                    .clip(RoundedCornerShape(12.dp))
+            ) {
+                if (video.thumbnailUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = video.thumbnailUrl,
+                        contentDescription = video.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxWidth().height(145.dp)
+                    )
+                } else {
+                    Image(
+                        painter = painterResource(id = clubHeroDrawableForKey(video.genreTag.ifBlank { video.categoryId })),
+                        contentDescription = video.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxWidth().height(145.dp)
+                    )
+                }
+            }
+            Text(
+                text = video.title,
+                style = MaterialTheme.typography.titleSmall,
+                color = DarkBrown,
+                fontWeight = FontWeight.Bold
+            )
+            if (video.description.isNotBlank()) {
+                Text(
+                    text = video.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DarkBrown.copy(alpha = 0.85f)
+                )
+            }
+            Button(
+                onClick = onOpenVideo,
+                colors = ButtonDefaults.buttonColors(containerColor = accentColor, contentColor = WarmWhite),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("club_archive_watch_btn_${video.id}")
+            ) {
+                Icon(Icons.Default.PlayCircleOutline, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("تماشای فیلم اجرا", fontWeight = FontWeight.Bold)
+            }
+            Text(
+                text = "نظرات و بازخورد کاربران (${JalaliCalendar.toPersianDigits(commentsCount.toString())})",
+                style = MaterialTheme.typography.labelLarge,
+                color = DarkBrown,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
+private fun ClubArchiveSingleCommentRow(
+    videoId: String,
+    comment: SpaceArchiveComment,
+    replies: List<SpaceArchiveComment>,
+    currentUserId: String,
+    isLiked: Boolean,
+    isAdmin: Boolean,
+    accentColor: Color,
+    onToggleLikeComment: (String) -> Unit,
+    onDeleteComment: (String) -> Unit,
+    onSubmitReply: (String) -> Unit
+) {
+    var showReplyInput by remember(comment.id) { mutableStateOf(false) }
+    var replyDraft by remember(comment.id) { mutableStateOf("") }
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = CreamBg,
+        border = BorderStroke(0.8.dp, accentColor.copy(alpha = 0.2f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("archive_comment_card_${comment.id}")
+    ) {
+        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${comment.userName} • ${comment.createdAtText}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = accentColor,
+                    fontWeight = FontWeight.Bold
+                )
+                if (isAdmin) {
+                    TextButton(
+                        onClick = { onDeleteComment(comment.id) },
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                    ) {
+                        Text("حذف", color = ErrorRed, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+            Text(
+                text = comment.body,
+                style = MaterialTheme.typography.bodySmall,
+                color = DarkBrown
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(
+                    onClick = { onToggleLikeComment(comment.id) },
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                    modifier = Modifier.testTag("archive_comment_like_${comment.id}")
+                ) {
+                    Icon(
+                        imageVector = if (isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        contentDescription = "پسندیدن نظر",
+                        tint = if (isLiked) ErrorRed else DarkBrown.copy(alpha = 0.7f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = JalaliCalendar.toPersianDigits("${comment.likedByUserIds.size}"),
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+                TextButton(
+                    onClick = { showReplyInput = !showReplyInput },
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                    modifier = Modifier.testTag("archive_comment_reply_${comment.id}")
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = "پاسخ", modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("پاسخ", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            if (showReplyInput) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = replyDraft,
+                        onValueChange = { replyDraft = it },
+                        placeholder = { Text("پاسخ به ${comment.userName}...") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f).testTag("archive_reply_input_${comment.id}")
+                    )
+                    IconButton(
+                        onClick = {
+                            val clean = replyDraft.trim()
+                            if (clean.length >= 2) {
+                                onSubmitReply(clean)
+                                replyDraft = ""
+                                showReplyInput = false
+                            }
+                        },
+                        enabled = replyDraft.trim().length >= 2,
+                        modifier = Modifier.testTag("archive_reply_submit_${comment.id}")
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "ارسال پاسخ", tint = accentColor)
+                    }
+                }
+            }
+            if (replies.isNotEmpty()) {
+                Column(
+                    modifier = Modifier.padding(start = 12.dp, top = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    replies.forEach { reply ->
+                        val replyLiked = currentUserId.isNotBlank() && currentUserId in reply.likedByUserIds
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = WarmWhite,
+                            border = BorderStroke(0.8.dp, accentColor.copy(alpha = 0.2f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("archive_reply_card_${reply.id}")
+                        ) {
+                            Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "پاسخ ${reply.userName} • ${reply.createdAtText}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = ClassicalNavy,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(
+                                            onClick = { onToggleLikeComment(reply.id) },
+                                            modifier = Modifier.size(30.dp).testTag("archive_comment_like_${reply.id}")
+                                        ) {
+                                            Icon(
+                                                imageVector = if (replyLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                                contentDescription = "پسندیدن پاسخ",
+                                                tint = if (replyLiked) ErrorRed else DarkBrown.copy(alpha = 0.65f),
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = JalaliCalendar.toPersianDigits("${reply.likedByUserIds.size}"),
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = reply.body,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = DarkBrown
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClubArchiveCommentComposerCard(
+    videoId: String,
+    accentColor: Color,
+    onSubmit: (String) -> Unit
+) {
+    var commentDraft by remember(videoId) { mutableStateOf("") }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        OutlinedTextField(
+            value = commentDraft,
+            onValueChange = { commentDraft = it },
+            placeholder = { Text("نظر یا بازخورد خود درباره این اجرا را بنویسید...") },
+            singleLine = true,
+            modifier = Modifier
+                .weight(1f)
+                .testTag("archive_comment_input_$videoId")
+        )
+        IconButton(
+            onClick = {
+                val clean = commentDraft.trim()
+                if (clean.length >= 2) {
+                    onSubmit(clean)
+                    commentDraft = ""
+                }
+            },
+            enabled = commentDraft.trim().length >= 2,
+            modifier = Modifier.testTag("archive_comment_submit_$videoId")
+        ) {
+            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "ارسال نظر", tint = accentColor)
+        }
+    }
+}
+
+@Composable
+fun ClubVideoArchiveAndCommentsSection(
+    clubId: String,
+    clubTitle: String,
+    archiveVideos: List<MediaItem>,
+    comments: List<SpaceArchiveComment>,
+    currentUserId: String,
+    isAdmin: Boolean,
+    accentColor: Color,
+    onOpenVideo: (String) -> Unit,
+    onAddComment: (mediaId: String, body: String, parentCommentId: String) -> Unit,
+    onToggleLikeComment: (String) -> Unit,
+    onDeleteComment: (String) -> Unit
+) {
+    BetmoLuxuryGlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("club_archive_videos_section"),
+        borderStroke = BorderStroke(1.dp, DeepGold.copy(alpha = 0.35f))
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Default.VideoLibrary, contentDescription = null, tint = DeepGold)
+                    Text(
+                        text = "۹ و ۱۰. آرشیو فیلم اجراهای کلوب و نظرات کاربران",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = DarkBrown,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                BetmoAccentBadge(
+                    text = JalaliCalendar.toPersianDigits("${archiveVideos.size} ویدئو"),
+                    accentColor = DeepGold
+                )
+            }
+
+            if (archiveVideos.isEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = ParchmentCream.copy(alpha = 0.72f),
+                    border = BorderStroke(1.dp, DeepGold.copy(alpha = 0.25f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("club_archive_empty_state")
+                ) {
+                    Text(
+                        text = "هنوز فیلم اجرای تأییدشده‌ای برای «$clubTitle» منتشر نشده است. پس از برگزاری و تدوین اجراهای گروهی کلوب، فیلم‌ها در همین بخش منتشر می‌شوند.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DarkBrown.copy(alpha = 0.85f),
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            } else {
+                archiveVideos.forEach { video ->
+                    ClubArchiveVideoCard(
+                        video = video,
+                        videoComments = comments.filter { it.mediaId == video.id },
+                        currentUserId = currentUserId,
+                        isAdmin = isAdmin,
+                        accentColor = accentColor,
+                        onOpenVideo = { onOpenVideo(video.id) },
+                        onAddComment = { body, parentId -> onAddComment(video.id, body, parentId) },
+                        onToggleLikeComment = onToggleLikeComment,
+                        onDeleteComment = onDeleteComment
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClubArchiveVideoCard(
+    video: MediaItem,
+    videoComments: List<SpaceArchiveComment>,
+    currentUserId: String,
+    isAdmin: Boolean,
+    accentColor: Color,
+    onOpenVideo: () -> Unit,
+    onAddComment: (body: String, parentCommentId: String) -> Unit,
+    onToggleLikeComment: (String) -> Unit,
+    onDeleteComment: (String) -> Unit
+) {
+    var commentDraft by remember(video.id) { mutableStateOf("") }
+    var replyingTo by remember(video.id) { mutableStateOf<SpaceArchiveComment?>(null) }
+
+    val topLevel = videoComments.filter { it.parentCommentId.isBlank() }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = WarmWhite,
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.25f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("club_archive_video_card_${video.id}")
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(145.dp)
+                    .clip(RoundedCornerShape(12.dp))
+            ) {
+                if (video.thumbnailUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = video.thumbnailUrl,
+                        contentDescription = video.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxWidth().height(145.dp)
+                    )
+                } else {
+                    Image(
+                        painter = painterResource(id = clubHeroDrawableForKey(video.genreTag.ifBlank { video.categoryId })),
+                        contentDescription = video.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxWidth().height(145.dp)
+                    )
+                }
+            }
+            Text(
+                text = video.title,
+                style = MaterialTheme.typography.titleSmall,
+                color = DarkBrown,
+                fontWeight = FontWeight.Bold
+            )
+            if (video.description.isNotBlank()) {
+                Text(
+                    text = video.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DarkBrown.copy(alpha = 0.85f)
+                )
+            }
+            Button(
+                onClick = onOpenVideo,
+                colors = ButtonDefaults.buttonColors(containerColor = accentColor, contentColor = WarmWhite),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("club_archive_watch_btn_${video.id}")
+            ) {
+                Icon(Icons.Default.PlayCircleOutline, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("تماشای فیلم اجرا", fontWeight = FontWeight.Bold)
+            }
+
+            HorizontalDivider(color = DeepGold.copy(alpha = 0.22f))
+            Text(
+                text = "نظرات و بازخورد کاربران (${JalaliCalendar.toPersianDigits(videoComments.size.toString())})",
+                style = MaterialTheme.typography.labelLarge,
+                color = DarkBrown,
+                fontWeight = FontWeight.Bold
+            )
+
+            topLevel.forEach { comment ->
+                val isLiked = currentUserId.isNotBlank() && currentUserId in comment.likedByUserIds
+                val replies = videoComments.filter { it.parentCommentId == comment.id }
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = CreamBg,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("archive_comment_card_${comment.id}")
+                ) {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${comment.userName} • ${comment.createdAtText}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = accentColor,
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (isAdmin) {
+                                TextButton(
+                                    onClick = { onDeleteComment(comment.id) },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                ) {
+                                    Text("حذف", color = ErrorRed, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                        Text(
+                            text = comment.body,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DarkBrown
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TextButton(
+                                onClick = { onToggleLikeComment(comment.id) },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                                modifier = Modifier.testTag("archive_comment_like_${comment.id}")
+                            ) {
+                                Icon(
+                                    imageVector = if (isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                    contentDescription = "پسندیدن نظر",
+                                    tint = if (isLiked) ErrorRed else DarkBrown.copy(alpha = 0.7f),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = JalaliCalendar.toPersianDigits("${comment.likedByUserIds.size}"),
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                            TextButton(
+                                onClick = { replyingTo = comment },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                                modifier = Modifier.testTag("archive_comment_reply_${comment.id}")
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = "پاسخ", modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("پاسخ", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+
+                        if (replies.isNotEmpty()) {
+                            Column(
+                                modifier = Modifier.padding(start = 14.dp, top = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                replies.forEach { reply ->
+                                    val replyLiked = currentUserId.isNotBlank() && currentUserId in reply.likedByUserIds
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = WarmWhite,
+                                        border = BorderStroke(1.dp, DeepGold.copy(alpha = 0.18f)),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("archive_reply_card_${reply.id}")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "پاسخ ${reply.userName}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = TraditionalJade,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                Text(reply.body, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                                            }
+                                            IconButton(
+                                                onClick = { onToggleLikeComment(reply.id) },
+                                                modifier = Modifier.testTag("archive_comment_like_${reply.id}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (replyLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                                    contentDescription = "پسندیدن پاسخ",
+                                                    tint = if (replyLiked) ErrorRed else DarkBrown.copy(alpha = 0.65f),
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            replyingTo?.let { target ->
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = ParchmentCream,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "در حال پاسخ به ${target.userName}: ${target.body}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = DarkBrown,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = { replyingTo = null }, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Default.Close, contentDescription = "لغو پاسخ", modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = commentDraft,
+                    onValueChange = { commentDraft = it },
+                    label = { Text(if (replyingTo != null) "پاسخ خود را بنویسید..." else "نظر خود درباره اجرا را بنویسید...") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("archive_comment_input_${video.id}")
+                )
+                IconButton(
+                    onClick = {
+                        if (commentDraft.trim().length >= 2) {
+                            onAddComment(commentDraft, replyingTo?.id.orEmpty())
+                            commentDraft = ""
+                            replyingTo = null
+                        }
+                    },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("archive_comment_submit_${video.id}")
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "ارسال نظر", tint = accentColor)
+                }
+            }
+        }
+    }
+}

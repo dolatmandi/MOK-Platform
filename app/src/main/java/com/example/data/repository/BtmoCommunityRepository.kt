@@ -15,6 +15,7 @@ import com.example.data.model.ChatMessage
 import com.example.data.model.ChatReport
 import com.example.data.model.ChatRoom
 import com.example.data.model.ClubExecutiveRequest
+import com.example.data.model.ClubPerformanceWorkflow
 import com.example.data.model.ClubPublicProgram
 import com.example.data.model.ClubSubscriptionConfig
 import com.example.data.model.CountdownScope
@@ -31,6 +32,7 @@ import com.example.data.model.InstrumentHouse
 import com.example.data.model.InternalBanner
 import com.example.data.model.ManagedHallBanner
 import com.example.data.model.MokAccessPolicy
+import com.example.data.model.MokSpaceMappings
 import com.example.data.model.MusicClinicProblemAxis
 import com.example.data.model.MusicEvent
 import com.example.data.model.NewsCategory
@@ -50,6 +52,8 @@ import com.example.data.model.ProductItem
 import com.example.data.model.RegistrationFormConfig
 import com.example.data.model.SeedData
 import com.example.data.model.SocialLinkItem
+import com.example.data.model.SpaceArchiveComment
+import com.example.data.model.SpacePieceProposal
 import com.example.data.model.SpaceSubscriptionMember
 import com.example.data.model.SuggestionCategory
 import com.example.data.model.SuggestionItem
@@ -130,6 +134,8 @@ class BtmoCommunityRepository(
     private val localSpaceMemberships = MutableStateFlow<List<SpaceSubscriptionMember>>(emptyList())
     private val localClubExecutiveRequests = MutableStateFlow<List<ClubExecutiveRequest>>(emptyList())
     private val localManagedHallBanners = MutableStateFlow(SeedData.defaultManagedHallBanners)
+    private val localSpacePieceProposals = MutableStateFlow<List<SpacePieceProposal>>(emptyList())
+    private val localSpaceArchiveComments = MutableStateFlow<List<SpaceArchiveComment>>(emptyList())
     private val localAuditLogs = MutableStateFlow<List<AdminAuditLog>>(emptyList())
 
     private fun <T> observeWithFallback(
@@ -460,6 +466,32 @@ class BtmoCommunityRepository(
                 .sortedBy { it.sortOrder }
         }
 
+    fun observeSpacePieceProposals(isEditor: Boolean): Flow<List<SpacePieceProposal>> =
+        localSpacePieceProposals.map { list ->
+            list.filter { isEditor || it.active }
+                .distinctByNormalizedId { it.id }
+        }
+
+    fun observeSpaceArchiveComments(isEditor: Boolean): Flow<List<SpaceArchiveComment>> =
+        localSpaceArchiveComments.map { list ->
+            list.filter { isEditor || it.active }
+                .distinctByNormalizedId { it.id }
+        }
+
+    fun observePublicActiveSpaceMembers(): Flow<List<SpaceSubscriptionMember>> =
+        localSpaceMemberships.map { list ->
+            val nowMs = ServerClock.nowMs()
+            list.distinctByNormalizedId { it.id }
+                .filter { it.isSubscriptionActive(nowMs) }
+                .map { m ->
+                    m.copy(
+                        phone = "",
+                        paymentReference = "",
+                        adminNote = ""
+                    )
+                }
+        }
+
     fun observeAuditLogs(session: PortalAuthSession): Flow<List<AdminAuditLog>> {
         if (!session.isAdminSession || session.role != UserRole.OWNER || session.isRevoked) {
             return flowOf(emptyList())
@@ -524,6 +556,12 @@ class BtmoCommunityRepository(
         }
         if (snapshot.managedHallBanners.isNotEmpty()) {
             localManagedHallBanners.value = snapshot.managedHallBanners.distinctByNormalizedId { it.id }
+        }
+        if (snapshot.spacePieceProposals.isNotEmpty()) {
+            localSpacePieceProposals.value = snapshot.spacePieceProposals.distinctByNormalizedId { it.id }
+        }
+        if (snapshot.spaceArchiveComments.isNotEmpty()) {
+            localSpaceArchiveComments.value = snapshot.spaceArchiveComments.distinctByNormalizedId { it.id }
         }
     }
 
@@ -641,6 +679,10 @@ class BtmoCommunityRepository(
                     localClubExecutiveRequests.value = SupabaseMappers.mapClubExecutiveRequests(stateVal)
                 } else if (stateKey == "mok_managed_halls" && stateVal != null) {
                     localManagedHallBanners.value = SupabaseMappers.mapManagedHallBanners(stateVal)
+                } else if (stateKey == "mok_piece_proposals" && stateVal != null) {
+                    localSpacePieceProposals.value = SupabaseMappers.mapSpacePieceProposals(stateVal)
+                } else if (stateKey == "mok_space_archive_comments" && stateVal != null) {
+                    localSpaceArchiveComments.value = SupabaseMappers.mapSpaceArchiveComments(stateVal)
                 }
             }
             "free_thinking_chairs" -> {
@@ -706,6 +748,12 @@ class BtmoCommunityRepository(
                 }
                 if (bundle.managedHallBanners != null) {
                     localManagedHallBanners.value = bundle.managedHallBanners.distinctByNormalizedId { it.id }
+                }
+                if (bundle.spacePieceProposals != null) {
+                    localSpacePieceProposals.value = bundle.spacePieceProposals.distinctByNormalizedId { it.id }
+                }
+                if (bundle.spaceArchiveComments != null) {
+                    localSpaceArchiveComments.value = bundle.spaceArchiveComments.distinctByNormalizedId { it.id }
                 }
             }
             if (session.authenticated && session.token.isNotBlank()) {
@@ -3555,38 +3603,52 @@ class BtmoCommunityRepository(
         session: PortalAuthSession,
         clubId: String,
         clubTitle: String,
-        requestKind: String, // EXECUTION, MUSIC_IDEA
+        requestKind: String, // EXECUTION, MUSIC_IDEA, HOUSE_ENSEMBLE
         title: String,
         preferredVenueCity: String = "",
         equipmentNeeds: String = "",
         needsFilming: Boolean = false,
-        description: String
+        description: String,
+        spaceType: String = "CLUB",
+        ensembleName: String = "",
+        groupMembersSummary: String = "",
+        neededInstruments: String = "",
+        linkedProposalId: String = ""
     ): Result<ClubExecutiveRequest> = runCatching {
         check(session.authenticated && session.userId.isNotBlank()) {
             "برای ثبت درخواست اجرایی یا ایده موسیقی، ابتدا وارد حساب کاربری خود شوید."
         }
-        val cleanClubId = clubId.trim()
-        require(cleanClubId.isNotBlank()) { "کلوب مورد نظر مشخص نیست." }
+        val cleanSpaceType = if (spaceType.trim().uppercase() == "HOUSE") "HOUSE" else "CLUB"
+        val cleanSpaceId = clubId.trim()
+        require(cleanSpaceId.isNotBlank()) { "فضای مورد نظر مشخص نیست." }
         val nowMs = ServerClock.nowMs()
-        val hasClubAccess = (session.isAdminSession && !session.isRevoked) ||
-            localSpaceMemberships.value.any {
-                it.targetType == "CLUB" &&
-                    it.targetId == cleanClubId &&
-                    (it.userId == session.userId || (session.phone.isNotBlank() && it.phone == session.phone)) &&
-                    it.isSubscriptionActive(nowMs)
+        val hasSpaceAccess = (session.isAdminSession && !session.isRevoked) ||
+            localSpaceMemberships.value.any { m ->
+                val sameTarget = if (cleanSpaceType == "HOUSE") {
+                    m.targetType == "HOUSE" && MokSpaceMappings.matchesSameHouse(m.targetId, cleanSpaceId)
+                } else {
+                    m.targetType == "CLUB" && MokSpaceMappings.matchesSameClub(m.targetId, cleanSpaceId)
+                }
+                sameTarget &&
+                    (m.userId == session.userId || (session.phone.isNotBlank() && m.phone == session.phone)) &&
+                    m.isSubscriptionActive(nowMs)
             }
-        check(hasClubAccess) {
+        check(hasSpaceAccess) {
             "این بخش پس از تأیید اشتراک فعال ماهانه «$clubTitle» برای شما باز می‌شود."
         }
         val cleanTitle = title.trim()
         val cleanDesc = description.trim()
         require(cleanTitle.length >= 3) { "عنوان درخواست باید حداقل ۳ کاراکتر باشد." }
         require(cleanDesc.length >= 5) { "توضیحات درخواست باید حداقل ۵ کاراکتر باشد." }
-        val kind = if (requestKind.trim().uppercase() == "MUSIC_IDEA") "MUSIC_IDEA" else "EXECUTION"
+        val kind = when (requestKind.trim().uppercase()) {
+            "MUSIC_IDEA" -> "MUSIC_IDEA"
+            "HOUSE_ENSEMBLE" -> "HOUSE_ENSEMBLE"
+            else -> "EXECUTION"
+        }
         val id = "cexec_${System.currentTimeMillis()}"
         val item = ClubExecutiveRequest(
             id = id,
-            clubId = cleanClubId,
+            clubId = cleanSpaceId,
             clubTitle = clubTitle.trim().take(160),
             requestKind = kind,
             userId = session.userId,
@@ -3599,23 +3661,47 @@ class BtmoCommunityRepository(
             description = cleanDesc.take(3000),
             status = "NEW",
             adminNote = "",
-            createdAtText = JalaliCalendar.formatEpochJalaliDate(nowMs)
+            createdAtText = JalaliCalendar.formatEpochJalaliDate(nowMs),
+            spaceType = cleanSpaceType,
+            ensembleName = ensembleName.trim().take(160),
+            groupMembersSummary = groupMembersSummary.trim().take(800),
+            neededInstruments = neededInstruments.trim().take(400)
         )
         localClubExecutiveRequests.value = listOf(item) + localClubExecutiveRequests.value
+        if (linkedProposalId.isNotBlank()) {
+            val existingProp = localSpacePieceProposals.value.firstOrNull { it.id == linkedProposalId }
+            if (existingProp != null) {
+                localSpacePieceProposals.upsertLocal(
+                    linkedProposalId,
+                    { it.id },
+                    existingProp.copy(status = "SUBMITTED_FOR_PERFORMANCE", linkedRequestId = id)
+                )
+            }
+        }
         if (session.isAdminSession && !session.isRevoked && !session.mustChangePassword) {
             persistPortalConfigList(
                 session,
                 "mok_club_executive_requests",
                 SupabaseMappers.encodeClubExecutiveRequests(localClubExecutiveRequests.value)
             )
+            if (linkedProposalId.isNotBlank()) {
+                persistPortalConfigList(
+                    session,
+                    "mok_piece_proposals",
+                    SupabaseMappers.encodeSpacePieceProposals(localSpacePieceProposals.value)
+                )
+            }
         } else if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.submitPortalRequest(
                 token = session.token,
                 userName = item.userName,
                 phone = item.phone.ifBlank { "09000000000" },
-                requestType = "CLUB_$kind",
+                requestType = "${cleanSpaceType}_$kind",
                 targetTitle = "${item.clubTitle} | ${item.title}",
                 description = buildString {
+                    if (item.ensembleName.isNotBlank()) append("گروه: ${item.ensembleName}\n")
+                    if (item.groupMembersSummary.isNotBlank()) append("اعضا: ${item.groupMembersSummary}\n")
+                    if (item.neededInstruments.isNotBlank()) append("سازهای موردنیاز: ${item.neededInstruments}\n")
                     if (item.preferredVenueCity.isNotBlank()) append("محل/شهر: ${item.preferredVenueCity}\n")
                     if (item.equipmentNeeds.isNotBlank()) append("تجهیزات: ${item.equipmentNeeds}\n")
                     if (item.needsFilming) append("نیاز به فیلم‌برداری: بله\n")
@@ -3631,22 +3717,290 @@ class BtmoCommunityRepository(
         requestId: String,
         status: String,
         adminNote: String = ""
+    ): Result<Unit> = updateClubExecutiveRequestWorkflow(
+        session = session,
+        requestId = requestId,
+        status = status,
+        adminNote = adminNote
+    )
+
+    suspend fun updateClubExecutiveRequestWorkflow(
+        session: PortalAuthSession,
+        requestId: String,
+        status: String,
+        adminNote: String? = null,
+        trainingSupportNote: String? = null,
+        hallAssignment: String? = null,
+        scheduledDateTimeText: String? = null,
+        equipmentNeeds: String? = null,
+        publishedVideoMediaId: String? = null,
+        publishedVideoUrl: String? = null
     ): Result<Unit> = runCatching {
         requireAdminSession(session, "PAGES")
         val normalized = status.trim().uppercase()
-        require(normalized in setOf("NEW", "IN_REVIEW", "APPROVED", "SCHEDULED", "REJECTED")) {
+        require(normalized in ClubPerformanceWorkflow.allAllowedStatuses) {
             "وضعیت درخواست اجرایی نامعتبر است."
         }
         val existing = localClubExecutiveRequests.value.firstOrNull { it.id == requestId }
-            ?: error("درخواست کلوب یافت نشد.")
-        val updated = existing.copy(status = normalized, adminNote = adminNote.trim().take(1000))
+            ?: error("درخواست یافت نشد.")
+        val updated = existing.copy(
+            status = normalized,
+            adminNote = adminNote?.trim()?.take(1000) ?: existing.adminNote,
+            trainingSupportNote = trainingSupportNote?.trim()?.take(1000) ?: existing.trainingSupportNote,
+            hallAssignment = hallAssignment?.trim()?.take(300) ?: existing.hallAssignment,
+            scheduledDateTimeText = scheduledDateTimeText?.trim()?.take(200) ?: existing.scheduledDateTimeText,
+            equipmentNeeds = equipmentNeeds?.trim()?.take(400) ?: existing.equipmentNeeds,
+            publishedVideoMediaId = publishedVideoMediaId?.trim()?.take(160) ?: existing.publishedVideoMediaId,
+            publishedVideoUrl = publishedVideoUrl?.trim()?.take(600) ?: existing.publishedVideoUrl
+        )
         localClubExecutiveRequests.upsertLocal(requestId, { it.id }, updated)
         persistPortalConfigList(
             session,
             "mok_club_executive_requests",
             SupabaseMappers.encodeClubExecutiveRequests(localClubExecutiveRequests.value)
         )
-        recordLocalAudit(session, "UPDATE_CLUB_EXEC_REQUEST", "btmo_system_state", requestId, "تغییر وضعیت درخواست کلوب ${existing.title} به $normalized")
+        recordLocalAudit(
+            session,
+            "UPDATE_CLUB_EXEC_REQUEST",
+            "btmo_system_state",
+            requestId,
+            "به‌روزرسانی وضعیت درخواست ${existing.title} به ${ClubPerformanceWorkflow.labelFa(normalized)}"
+        )
+    }
+
+    suspend fun deleteSpaceMembership(
+        session: PortalAuthSession,
+        membershipId: String
+    ): Result<Unit> = runCatching {
+        requireAdminSession(session, "PAGES")
+        require(membershipId.isNotBlank())
+        localSpaceMemberships.value = localSpaceMemberships.value.filterNot { it.id == membershipId }
+        persistPortalConfigList(
+            session,
+            "mok_space_memberships",
+            SupabaseMappers.encodeSpaceMemberships(localSpaceMemberships.value)
+        )
+        recordLocalAudit(session, "DELETE_SPACE_SUBSCRIPTION", "btmo_system_state", membershipId, "حذف عضویت فضای $membershipId")
+    }
+
+    suspend fun submitSpacePieceProposal(
+        session: PortalAuthSession,
+        spaceType: String,
+        spaceId: String,
+        spaceTitle: String,
+        pieceTitle: String,
+        composerOrStyle: String = "",
+        description: String,
+        neededInstruments: List<String>,
+        sheetMusicUrl: String = ""
+    ): Result<SpacePieceProposal> = runCatching {
+        check(session.authenticated && session.userId.isNotBlank()) {
+            "برای پیشنهاد قطعه یا ثبت فراخوان هم‌نوازی ابتدا وارد حساب کاربری خود شوید."
+        }
+        val cleanTitle = pieceTitle.trim()
+        require(cleanTitle.length >= 2) { "نام قطعه باید حداقل ۲ کاراکتر باشد." }
+        val cleanDesc = description.trim()
+        require(cleanDesc.length >= 3) { "توضیحات قطعه را وارد کنید." }
+        val cleanType = if (spaceType.trim().uppercase() == "HOUSE") "HOUSE" else "CLUB"
+        val cleanSpaceId = spaceId.trim()
+        require(cleanSpaceId.isNotBlank())
+        val nowMs = ServerClock.nowMs()
+        val id = "prop_${System.currentTimeMillis()}"
+        val displayName = session.displayName.ifBlank { session.phone.ifBlank { "هنرمند MOK" } }.take(100)
+        val inst = session.primaryInstrument.ifBlank { "عضو" }.take(60)
+        val cleanNeeded = neededInstruments.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        val item = SpacePieceProposal(
+            id = id,
+            spaceType = cleanType,
+            spaceId = cleanSpaceId,
+            spaceTitle = spaceTitle.trim().take(160),
+            proposerUserId = session.userId,
+            proposerName = displayName,
+            proposerInstrument = inst,
+            pieceTitle = cleanTitle.take(180),
+            composerOrStyle = composerOrStyle.trim().take(160),
+            description = cleanDesc.take(2000),
+            neededInstruments = cleanNeeded,
+            interestedUserIds = listOf(session.userId),
+            interestedMembersSummary = listOf("$displayName ($inst)"),
+            sheetMusicUrl = sheetMusicUrl.trim().take(500),
+            status = "OPEN",
+            linkedRequestId = "",
+            active = true,
+            createdAtText = JalaliCalendar.formatEpochJalaliDate(nowMs)
+        )
+        localSpacePieceProposals.value = listOf(item) + localSpacePieceProposals.value
+        if (session.isAdminSession && !session.isRevoked && !session.mustChangePassword) {
+            persistPortalConfigList(
+                session,
+                "mok_piece_proposals",
+                SupabaseMappers.encodeSpacePieceProposals(localSpacePieceProposals.value)
+            )
+        }
+        item
+    }
+
+    suspend fun togglePieceProposalInterest(
+        session: PortalAuthSession,
+        proposalId: String
+    ): Result<SpacePieceProposal> = runCatching {
+        check(session.authenticated && session.userId.isNotBlank()) {
+            "برای اعلام آمادگی و علاقه‌مندی، ابتدا وارد حساب کاربری خود شوید."
+        }
+        val existing = localSpacePieceProposals.value.firstOrNull { it.id == proposalId }
+            ?: error("پیشنهاد قطعه یافت نشد.")
+        val displayName = session.displayName.ifBlank { session.phone.ifBlank { "هنرمند MOK" } }.take(100)
+        val inst = session.primaryInstrument.ifBlank { "عضو" }.take(60)
+        val memberTag = "$displayName ($inst)"
+        val already = session.userId in existing.interestedUserIds
+        val updatedUsers = if (already) {
+            existing.interestedUserIds.filterNot { it == session.userId }
+        } else {
+            (existing.interestedUserIds + session.userId).distinct()
+        }
+        val updatedMembers = if (already) {
+            existing.interestedMembersSummary.filterNot { it.startsWith(displayName) }
+        } else {
+            (existing.interestedMembersSummary + memberTag).distinct()
+        }
+        val nextStatus = when {
+            existing.status == "SUBMITTED_FOR_PERFORMANCE" -> "SUBMITTED_FOR_PERFORMANCE"
+            updatedUsers.size >= 2 -> "GROUP_FORMED"
+            else -> "OPEN"
+        }
+        val updated = existing.copy(
+            interestedUserIds = updatedUsers,
+            interestedMembersSummary = updatedMembers,
+            status = nextStatus
+        )
+        localSpacePieceProposals.upsertLocal(proposalId, { it.id }, updated)
+        if (session.isAdminSession && !session.isRevoked && !session.mustChangePassword) {
+            persistPortalConfigList(
+                session,
+                "mok_piece_proposals",
+                SupabaseMappers.encodeSpacePieceProposals(localSpacePieceProposals.value)
+            )
+        }
+        updated
+    }
+
+    suspend fun formEnsembleFromProposal(
+        session: PortalAuthSession,
+        proposalId: String,
+        ensembleName: String = ""
+    ): Result<SpacePieceProposal> = runCatching {
+        check(session.authenticated && session.userId.isNotBlank()) {
+            "ابتدا وارد حساب کاربری شوید."
+        }
+        val existing = localSpacePieceProposals.value.firstOrNull { it.id == proposalId }
+            ?: error("پیشنهاد قطعه یافت نشد.")
+        val updated = existing.copy(
+            status = if (existing.status == "SUBMITTED_FOR_PERFORMANCE") "SUBMITTED_FOR_PERFORMANCE" else "GROUP_FORMED",
+            composerOrStyle = if (ensembleName.isNotBlank()) ensembleName.trim().take(160) else existing.composerOrStyle
+        )
+        localSpacePieceProposals.upsertLocal(proposalId, { it.id }, updated)
+        if (session.isAdminSession && !session.isRevoked && !session.mustChangePassword) {
+            persistPortalConfigList(
+                session,
+                "mok_piece_proposals",
+                SupabaseMappers.encodeSpacePieceProposals(localSpacePieceProposals.value)
+            )
+        }
+        updated
+    }
+
+    suspend fun deleteSpacePieceProposal(
+        session: PortalAuthSession,
+        proposalId: String
+    ): Result<Unit> = runCatching {
+        requireAdminSession(session, "PAGES")
+        localSpacePieceProposals.value = localSpacePieceProposals.value.filterNot { it.id == proposalId }
+        persistPortalConfigList(
+            session,
+            "mok_piece_proposals",
+            SupabaseMappers.encodeSpacePieceProposals(localSpacePieceProposals.value)
+        )
+        recordLocalAudit(session, "DELETE_SPACE_PROPOSAL", "btmo_system_state", proposalId, "حذف پیشنهاد قطعه $proposalId")
+    }
+
+    suspend fun addSpaceArchiveComment(
+        session: PortalAuthSession,
+        mediaId: String,
+        spaceType: String,
+        spaceId: String,
+        body: String,
+        parentCommentId: String = ""
+    ): Result<SpaceArchiveComment> = runCatching {
+        check(session.authenticated && session.userId.isNotBlank()) {
+            "برای ثبت نظر یا پاسخ، ابتدا وارد حساب کاربری خود شوید."
+        }
+        val cleanBody = body.trim()
+        require(cleanBody.length >= 2) { "متن نظر نمی‌تواند خالی باشد." }
+        val nowMs = ServerClock.nowMs()
+        val comment = SpaceArchiveComment(
+            id = "scomm_${System.currentTimeMillis()}",
+            mediaId = mediaId.trim(),
+            spaceType = if (spaceType.trim().uppercase() == "HOUSE") "HOUSE" else "CLUB",
+            spaceId = spaceId.trim(),
+            parentCommentId = parentCommentId.trim(),
+            userId = session.userId,
+            userName = session.displayName.ifBlank { session.phone.ifBlank { "کاربر MOK" } }.take(100),
+            body = cleanBody.take(1200),
+            likedByUserIds = emptyList(),
+            active = true,
+            createdAtText = JalaliCalendar.formatEpochJalaliDate(nowMs)
+        )
+        localSpaceArchiveComments.value = listOf(comment) + localSpaceArchiveComments.value
+        if (session.isAdminSession && !session.isRevoked && !session.mustChangePassword) {
+            persistPortalConfigList(
+                session,
+                "mok_space_archive_comments",
+                SupabaseMappers.encodeSpaceArchiveComments(localSpaceArchiveComments.value)
+            )
+        }
+        comment
+    }
+
+    suspend fun toggleSpaceArchiveCommentLike(
+        session: PortalAuthSession,
+        commentId: String
+    ): Result<SpaceArchiveComment> = runCatching {
+        check(session.authenticated && session.userId.isNotBlank()) {
+            "برای پسندیدن نظر ابتدا وارد حساب کاربری خود شوید."
+        }
+        val existing = localSpaceArchiveComments.value.firstOrNull { it.id == commentId }
+            ?: error("نظر یافت نشد.")
+        val updatedLikes = if (session.userId in existing.likedByUserIds) {
+            existing.likedByUserIds.filterNot { it == session.userId }
+        } else {
+            existing.likedByUserIds + session.userId
+        }
+        val updated = existing.copy(likedByUserIds = updatedLikes)
+        localSpaceArchiveComments.upsertLocal(commentId, { it.id }, updated)
+        if (session.isAdminSession && !session.isRevoked && !session.mustChangePassword) {
+            persistPortalConfigList(
+                session,
+                "mok_space_archive_comments",
+                SupabaseMappers.encodeSpaceArchiveComments(localSpaceArchiveComments.value)
+            )
+        }
+        updated
+    }
+
+    suspend fun deleteSpaceArchiveComment(
+        session: PortalAuthSession,
+        commentId: String
+    ): Result<Unit> = runCatching {
+        requireAdminSession(session, "MEDIA")
+        localSpaceArchiveComments.value = localSpaceArchiveComments.value.filterNot {
+            it.id == commentId || it.parentCommentId == commentId
+        }
+        persistPortalConfigList(
+            session,
+            "mok_space_archive_comments",
+            SupabaseMappers.encodeSpaceArchiveComments(localSpaceArchiveComments.value)
+        )
+        recordLocalAudit(session, "DELETE_SPACE_COMMENT", "btmo_system_state", commentId, "حذف دیدگاه آرشیو $commentId")
     }
 
     suspend fun saveManagedHallBanner(

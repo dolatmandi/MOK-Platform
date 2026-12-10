@@ -158,14 +158,25 @@ fun SarayeNavazandeganScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Image(
-                            painter = painterResource(id = instrumentDrawable),
-                            contentDescription = house.name,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(64.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                        )
+                        if (house.imageUrl.isNotBlank()) {
+                            AsyncImage(
+                                model = house.imageUrl,
+                                contentDescription = house.name,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                            )
+                        } else {
+                            Image(
+                                painter = painterResource(id = instrumentDrawable),
+                                contentDescription = house.name,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                            )
+                        }
                         Column(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -221,7 +232,8 @@ fun ClubsScreen(
     onOpenQuickAccess: (() -> Unit)? = null,
     eventTimers: List<com.example.data.model.EventCountdownTimer> = emptyList(),
     onOpenInAppUrl: (String, String) -> Unit = { _, _ -> },
-    clubPublicPrograms: List<ClubPublicProgram> = emptyList()
+    clubPublicPrograms: List<ClubPublicProgram> = emptyList(),
+    onOpenClubWorkspace: ((GenreClub) -> Unit)? = null
 ) {
     val canEnterClubChat = portalSession.isAngelsApproved
     var selectedTabIndex by remember { mutableIntStateOf(0) }
@@ -502,6 +514,19 @@ fun ClubsScreen(
                                 ) {
                                     Text(club.description, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
                                     MusicalRhythmDivider(accentColor = clubAccent)
+                                    if (onOpenClubWorkspace != null) {
+                                        Button(
+                                            onClick = { onOpenClubWorkspace(club) },
+                                            colors = ButtonDefaults.buttonColors(containerColor = clubAccent, contentColor = WarmWhite),
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(46.dp)
+                                                .testTag("club_open_workspace_${club.id}")
+                                        ) {
+                                            Text("ورود به صفحه تخصصی، اعضا، قطعات و آرشیو کلوب", fontWeight = FontWeight.Bold)
+                                        }
+                                    }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                         LuxuryGoldButton(
                                             onClick = { onToggleJoinClub(club.id) },

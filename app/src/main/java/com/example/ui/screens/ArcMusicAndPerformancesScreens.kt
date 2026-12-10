@@ -911,14 +911,30 @@ fun PerformancesScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
-                                        Box(
+                                        val clubDrawableRes = com.example.ui.components.clubHeroDrawableForKey(venue.genreKey.ifBlank { venue.id })
+                                        Surface(
                                             modifier = Modifier
-                                                .size(56.dp)
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .background(stageAccent),
-                                            contentAlignment = Alignment.Center
+                                                .size(60.dp)
+                                                .testTag("perf_club_icon_${venue.id}"),
+                                            shape = RoundedCornerShape(14.dp),
+                                            border = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.72f)),
+                                            color = LuxuryBlack
                                         ) {
-                                            Icon(Icons.Default.GraphicEq, contentDescription = venue.name, tint = GoldLight)
+                                            if (venue.imageUrl.isNotBlank()) {
+                                                AsyncImage(
+                                                    model = venue.imageUrl,
+                                                    contentDescription = venue.name,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                            } else {
+                                                Image(
+                                                    painter = painterResource(id = clubDrawableRes),
+                                                    contentDescription = venue.name,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                            }
                                         }
                                         Column(
                                             modifier = Modifier.weight(1f),
@@ -1232,7 +1248,23 @@ fun VenueDetailScreen(
     onSubmitClubExecutiveRequest: (String, String, String, String, Boolean, String) -> Unit = { _, _, _, _, _, _ -> },
     clubChatPreviewMessages: List<ChatMessage> = emptyList(),
     clubMediaPreview: List<MediaItem> = emptyList(),
-    onOpenVideo: (String) -> Unit = {}
+    onOpenVideo: (String) -> Unit = {},
+    artists: List<com.example.data.model.Artist> = emptyList(),
+    houses: List<InstrumentHouse> = emptyList(),
+    clubs: List<com.example.data.model.GenreClub> = emptyList(),
+    activeSpaceMembers: List<SpaceSubscriptionMember> = emptyList(),
+    clubPieceProposals: List<com.example.data.model.SpacePieceProposal> = emptyList(),
+    clubArchiveComments: List<com.example.data.model.SpaceArchiveComment> = emptyList(),
+    onSubmitClubPieceProposal: (String, String, List<String>, String, String) -> Unit = { _, _, _, _, _ -> },
+    onToggleClubProposalInterest: (String) -> Unit = {},
+    onFormClubProposalGroup: (com.example.data.model.SpacePieceProposal) -> Unit = {},
+    onSubmitGroupClubExecutiveRequest: ((String, String, String, String, String, String, String, Boolean, String, String) -> Unit)? = null,
+    onAddClubArchiveComment: (String, String, String) -> Unit = { _, _, _ -> },
+    onToggleClubArchiveCommentLike: (String) -> Unit = {},
+    onDeleteClubArchiveComment: (String) -> Unit = {},
+    onOpenArtistPage: (String) -> Unit = {},
+    onOpenLinkedHouse: (String) -> Unit = {},
+    onOpenLinkedClub: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     if (venue == null) {
@@ -1258,7 +1290,24 @@ fun VenueDetailScreen(
             onOpenContact = onOpenContact,
             chatPreviewMessages = clubChatPreviewMessages,
             clubMediaPreview = clubMediaPreview,
-            onOpenVideo = onOpenVideo
+            onOpenVideo = onOpenVideo,
+            artists = artists,
+            houses = houses,
+            clubs = clubs,
+            activeMembers = activeSpaceMembers,
+            pieceProposals = clubPieceProposals,
+            archiveComments = clubArchiveComments,
+            onSubmitPieceProposal = onSubmitClubPieceProposal,
+            onToggleProposalInterest = onToggleClubProposalInterest,
+            onFormProposalGroup = onFormClubProposalGroup,
+            onSubmitGroupExecutiveRequest = onSubmitGroupClubExecutiveRequest,
+            onAddArchiveComment = onAddClubArchiveComment,
+            onToggleArchiveCommentLike = onToggleClubArchiveCommentLike,
+            onDeleteArchiveComment = onDeleteClubArchiveComment,
+            onOpenArtistPage = onOpenArtistPage,
+            onOpenLinkedHouse = onOpenLinkedHouse,
+            onOpenLinkedClub = onOpenLinkedClub,
+            onOpenInAppUrl = onOpenInAppUrl
         )
         return
     }

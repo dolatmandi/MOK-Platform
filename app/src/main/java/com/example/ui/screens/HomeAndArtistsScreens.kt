@@ -90,10 +90,13 @@ import com.example.data.model.CountdownScope
 import com.example.data.model.EventCountdownTimer
 import com.example.data.model.ExternalLink
 import com.example.data.model.HomeEventsDisplayConfig
+import com.example.data.model.InstrumentHouse
 import com.example.data.model.InternalBanner
 import com.example.data.model.MediaItem
+import com.example.data.model.MokSpaceMappings
 import com.example.data.model.MusicEvent
 import com.example.data.model.SeedData
+import com.example.data.model.SpaceSubscriptionMember
 import com.example.ui.components.AcousticWaveBannerOverlay
 import com.example.ui.components.BetmoAccentBadge
 import com.example.ui.components.BetmoBottomAuthCard
@@ -179,10 +182,48 @@ fun HomeScreen(
     onOpenInAppUrl: (String, String) -> Unit = { _, _ -> },
     events: List<MusicEvent> = emptyList(),
     homeEventsDisplayConfig: HomeEventsDisplayConfig? = null,
-    onOpenEventDetail: (String) -> Unit = {}
+    onOpenEventDetail: (String) -> Unit = {},
+    houses: List<InstrumentHouse> = emptyList(),
+    activeSpaceMembers: List<SpaceSubscriptionMember> = emptyList()
 ) {
-    val instrumentCats = categories.filter { it.sectionType == "HOME_INSTRUMENT" && it.active }
-        .ifEmpty { SeedData.homeInstrumentCategories }
+    val instrumentCats = remember(categories, houses, isEditor) {
+        val baseCats = categories.filter { it.sectionType == "HOME_INSTRUMENT" && it.active }
+            .ifEmpty { SeedData.homeInstrumentCategories }
+        if (houses.isEmpty()) {
+            baseCats
+        } else {
+            val houseById = houses.associateBy { it.id }
+            val mappedBase = baseCats.mapNotNull { cat ->
+                val resolvedHouseId = MokSpaceMappings.resolveHouseId(cat.id)
+                val matchingHouse = houseById[resolvedHouseId]
+                when {
+                    matchingHouse == null -> cat
+                    !matchingHouse.active && !isEditor -> null
+                    else -> cat.copy(
+                        title = cat.title.ifBlank { matchingHouse.name },
+                        description = matchingHouse.description.ifBlank { cat.description },
+                        imageUrl = matchingHouse.imageUrl.ifBlank { cat.imageUrl }
+                    )
+                }
+            }
+            val coveredHouseIds = mappedBase.map { MokSpaceMappings.resolveHouseId(it.id) }.toSet()
+            val extraHouses = houses.filter { (isEditor || it.active) && it.id !in coveredHouseIds }
+                .mapIndexed { idx, h ->
+                    CategoryNode(
+                        id = h.id,
+                        parentId = "menu_home",
+                        sectionType = "HOME_INSTRUMENT",
+                        title = h.name,
+                        slug = h.id,
+                        description = h.description,
+                        imageUrl = h.imageUrl,
+                        sortOrder = 100L + idx,
+                        active = h.active
+                    )
+                }
+            mappedBase + extraHouses
+        }
+    }
 
     val reduceMotion = LocalReduceMotion.current
     val listState = rememberLazyListState()
@@ -748,18 +789,18 @@ fun HomeScreen(
                 }
             }
 
-            // 9 Instrument / Artist Categories
+            // Instrument / Musician House Categories (1-to-1 synced with سرای نوازندگان)
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     MusicalRhythmDivider(accentColor = DeepGold)
                     Text(
-                        text = "سازها و شاخه‌های تخصصی موسیقی",
+                        text = "سازها و خانه‌های تخصصی موسیقی",
                         style = MaterialTheme.typography.titleLarge,
                         color = DarkBrown,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "آشنایی با نوازندگان و خوانندگان در ۹ شاخه ساز و آواز",
+                        text = "ورود مستقیم به سرای نوازندگان و خانه تخصصی هر ساز (${JalaliCalendar.toPersianDigits(instrumentCats.size.toString())} خانه)",
                         style = MaterialTheme.typography.bodySmall,
                         color = DeepGold,
                         fontWeight = FontWeight.Medium
@@ -776,11 +817,24 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         pair.forEach { cat ->
-                            val count = artists.count { it.categoryId == cat.id }
+                            val resolvedHouseId = MokSpaceMappings.resolveHouseId(cat.id)
+                            val matchingHouse = houses.firstOrNull { MokSpaceMappings.matchesSameHouse(it.id, resolvedHouseId) }
+                            val artistMatches = artists.count {
+                                it.active && (
+                                    it.categoryId == cat.id ||
+                                        MokSpaceMappings.matchesSameHouse(it.categoryId, resolvedHouseId) ||
+                                        (matchingHouse != null && it.instrument.contains(matchingHouse.instrumentName, ignoreCase = true))
+                                    )
+                            }
+                            val memberMatches = activeSpaceMembers.count {
+                                it.targetType.equals("HOUSE", true) &&
+                                    MokSpaceMappings.matchesSameHouse(it.targetId, resolvedHouseId)
+                            }
+                            val count = artistMatches + memberMatches
                             InstrumentCategoryCard(
                                 category = cat,
                                 artistCount = count,
-                                onClick = { onOpenInstrumentCategory(cat.id) },
+                                onClick = { onOpenInstrumentCategory(resolvedHouseId) },
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -1257,12 +1311,21 @@ private fun InstrumentCategoryCard(
         onClick = onClick
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            Image(
-                painter = painterResource(id = photoRes),
-                contentDescription = category.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
+            if (category.imageUrl.isNotBlank()) {
+                AsyncImage(
+                    model = category.imageUrl,
+                    contentDescription = category.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Image(
+                    painter = painterResource(id = photoRes),
+                    contentDescription = category.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()

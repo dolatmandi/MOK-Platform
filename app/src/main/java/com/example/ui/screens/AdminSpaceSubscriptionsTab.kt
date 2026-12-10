@@ -46,10 +46,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AppUser
 import com.example.data.model.ClubExecutiveRequest
+import com.example.data.model.ClubPerformanceWorkflow
 import com.example.data.model.ClubSubscriptionConfig
 import com.example.data.model.HouseSubscriptionConfig
 import com.example.data.model.InstrumentHouse
 import com.example.data.model.ManagedHallBanner
+import com.example.data.model.SpaceArchiveComment
+import com.example.data.model.SpacePieceProposal
 import com.example.data.model.SpaceSubscriptionMember
 import com.example.data.model.Venue
 import com.example.ui.components.BetmoLuxuryGlassCard
@@ -71,6 +74,7 @@ class AdminSpaceSubscriptionsState {
     var reviewingMembership by mutableStateOf<SpaceSubscriptionMember?>(null)
     var showGrantMembershipDialog by mutableStateOf(false)
     var reviewingExecRequest by mutableStateOf<ClubExecutiveRequest?>(null)
+    var publishingExecVideo by mutableStateOf<ClubExecutiveRequest?>(null)
     var editingHallBanner by mutableStateOf<ManagedHallBanner?>(null)
     var showHallBannerDialog by mutableStateOf(false)
 }
@@ -89,7 +93,12 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
     memberships: List<SpaceSubscriptionMember>,
     execRequests: List<ClubExecutiveRequest>,
     hallBanners: List<ManagedHallBanner>,
-    onDeleteHallBanner: (String) -> Unit
+    onDeleteHallBanner: (String) -> Unit,
+    pieceProposals: List<SpacePieceProposal> = emptyList(),
+    archiveComments: List<SpaceArchiveComment> = emptyList(),
+    onDeleteSpaceMembership: ((String) -> Unit)? = null,
+    onDeletePieceProposal: ((String) -> Unit)? = null,
+    onDeleteArchiveComment: ((String) -> Unit)? = null
 ) {
     val clubs = venues.filter { it.venueType.equals("CLUB", ignoreCase = true) }
 
@@ -104,7 +113,9 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                 "HOUSES_CFG" to "تعرفه خانه‌ها (${houses.size})",
                 "CLUBS_CFG" to "تنظیمات کلوب‌ها (${clubs.size})",
                 "MEMBERSHIPS" to "اعضای اشتراکی (${memberships.size})",
-                "EXEC_REQUESTS" to "درخواست‌های کلوب (${execRequests.size})",
+                "EXEC_REQUESTS" to "درخواست‌های اجرا (${execRequests.size})",
+                "PIECE_PROPOSALS" to "پیشنهاد قطعات (${pieceProposals.size})",
+                "ARCHIVE_COMMENTS" to "نظرات آرشیو (${archiveComments.size})",
                 "HALLS_INFRA" to "زیرساخت تالارها (${hallBanners.size})"
             ).forEach { (key, title) ->
                 FilterChip(
@@ -274,12 +285,22 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                                     color = TraditionalJade
                                 )
                             }
-                            OutlinedButton(
-                                onClick = { state.reviewingMembership = mem },
-                                border = BorderStroke(1.dp, DeepGold),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("مدیریت / تأیید / تمدید عضویت", color = DarkBrown)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                OutlinedButton(
+                                    onClick = { state.reviewingMembership = mem },
+                                    border = BorderStroke(1.dp, DeepGold),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("مدیریت / تأیید / تمدید عضویت", color = DarkBrown)
+                                }
+                                if (onDeleteSpaceMembership != null) {
+                                    IconButton(
+                                        onClick = { onDeleteSpaceMembership(mem.id) },
+                                        modifier = Modifier.testTag("admin_delete_mem_${mem.id}")
+                                    ) {
+                                        Icon(Icons.Default.Delete, contentDescription = "حذف عضویت", tint = MaterialTheme.colorScheme.error)
+                                    }
+                                }
                             }
                         }
                     }
@@ -373,22 +394,145 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                                 Text(req.statusTitleFa(), style = MaterialTheme.typography.labelMedium, color = DeepGold, fontWeight = FontWeight.Bold)
                             }
                             Text(
-                                text = "${if (isIdea) "پیشنهاد موسیقایی" else "درخواست اجرایی"} • ${req.clubTitle} • ${req.userName} (${req.phone.ifBlank { "—" }})",
+                                text = "${if (isIdea) "پیشنهاد موسیقایی" else "درخواست اجرا"} • ${req.clubTitle} • ${req.userName} (${req.phone.ifBlank { "—" }})",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = DarkBrown.copy(alpha = 0.78f)
                             )
+                            if (req.stageNumber() > 0) {
+                                Text(
+                                    text = "مرحله ${JalaliCalendar.toPersianDigits(req.stageNumber().toString())} از ۹: ${req.statusTitleFa()}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TraditionalJade,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            if (req.ensembleName.isNotBlank() || req.groupMembersSummary.isNotBlank()) {
+                                Text(
+                                    text = listOf(req.ensembleName, req.groupMembersSummary).filter { it.isNotBlank() }.joinToString(" • "),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = DeepGold
+                                )
+                            }
                             if (req.description.isNotBlank()) {
                                 Text(req.description, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                            }
+                            if (req.hallAssignment.isNotBlank() || req.scheduledDateTimeText.isNotBlank()) {
+                                Text(
+                                    text = "تالار: ${req.hallAssignment.ifBlank { "—" }} | زمان: ${req.scheduledDateTimeText.ifBlank { "—" }}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = DarkBrown.copy(alpha = 0.85f)
+                                )
                             }
                             if (req.needsFilming) {
                                 Text("نیاز به فیلم‌برداری و ضبط دارد • تجهیزات: ${req.equipmentNeeds.ifBlank { "—" }}", style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
                             }
-                            OutlinedButton(
-                                onClick = { state.reviewingExecRequest = req },
-                                border = BorderStroke(1.dp, DeepGold),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("بررسی و تغییر وضعیت درخواست", color = DarkBrown)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                OutlinedButton(
+                                    onClick = { state.reviewingExecRequest = req },
+                                    border = BorderStroke(1.dp, DeepGold),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("admin_review_exec_${req.id}")
+                                ) {
+                                    Text("مراحل ۹گانه و پشتیبانی", color = DarkBrown)
+                                }
+                                if (!isIdea) {
+                                    Button(
+                                        onClick = { state.publishingExecVideo = req },
+                                        colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade, contentColor = GoldLight),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("admin_publish_exec_video_${req.id}")
+                                    ) {
+                                        Text("انتشار فیلم در آرشیو")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        "PIECE_PROPOSALS" -> {
+            if (pieceProposals.isEmpty()) {
+                item {
+                    BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
+                        Text(
+                            text = "هنوز پیشنهاد قطعه یا فراخوان هم‌نوازی ثبت نشده است.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = DarkBrown,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                }
+            } else {
+                items(pieceProposals, key = { "admin_prop_${it.id}" }) { prop ->
+                    BetmoLuxuryGlassCard(
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.testTag("admin_proposal_card_${prop.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("${prop.pieceTitle} (${prop.statusTitleFa()})", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                                Text("${prop.spaceTitle} • پیشنهاددهنده: ${prop.proposerName}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                                if (prop.neededInstruments.isNotEmpty()) {
+                                    Text("سازها: ${prop.neededInstruments.joinToString("، ")} • علاقه‌مندان: ${prop.interestedUserIds.size}", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                                }
+                            }
+                            if (onDeletePieceProposal != null) {
+                                IconButton(
+                                    onClick = { onDeletePieceProposal(prop.id) },
+                                    modifier = Modifier.testTag("admin_delete_proposal_${prop.id}")
+                                ) {
+                                    Icon(Icons.Default.Delete, contentDescription = "حذف پیشنهاد", tint = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        "ARCHIVE_COMMENTS" -> {
+            if (archiveComments.isEmpty()) {
+                item {
+                    BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
+                        Text(
+                            text = "هنوز نظری برای فیلم‌های آرشیو کلوب‌ها ثبت نشده است.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = DarkBrown,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                }
+            } else {
+                items(archiveComments, key = { "admin_acomment_${it.id}" }) { comment ->
+                    BetmoLuxuryGlassCard(
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.testTag("admin_archive_comment_${comment.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("${comment.userName} • ${comment.createdAtText}", style = MaterialTheme.typography.labelSmall, color = DeepGold, fontWeight = FontWeight.Bold)
+                                Text(comment.body, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                                Text("پسند: ${comment.likedByUserIds.size}${if (comment.parentCommentId.isNotBlank()) " • پاسخ به نظر" else ""}", style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
+                            }
+                            if (onDeleteArchiveComment != null) {
+                                IconButton(
+                                    onClick = { onDeleteArchiveComment(comment.id) },
+                                    modifier = Modifier.testTag("admin_delete_comment_${comment.id}")
+                                ) {
+                                    Icon(Icons.Default.Delete, contentDescription = "حذف نظر", tint = MaterialTheme.colorScheme.error)
+                                }
                             }
                         }
                     }
@@ -484,7 +628,25 @@ fun AdminSpaceSubscriptionsDialogs(
         adminNote: String
     ) -> Unit,
     onUpdateExecRequestStatus: (requestId: String, status: String, adminNote: String) -> Unit,
-    onSaveHallBanner: (ManagedHallBanner) -> Unit
+    onSaveHallBanner: (ManagedHallBanner) -> Unit,
+    onUpdateExecRequestWorkflow: ((
+        requestId: String,
+        status: String,
+        adminNote: String,
+        trainingSupportNote: String,
+        hallAssignment: String,
+        scheduledDateTimeText: String,
+        equipmentNeeds: String
+    ) -> Unit)? = null,
+    onPublishExecRequestVideo: ((
+        requestId: String,
+        clubId: String,
+        clubTitle: String,
+        videoTitle: String,
+        videoUrl: String,
+        performersSummary: String,
+        description: String
+    ) -> Unit)? = null
 ) {
     state.editingHouseConfig?.let { (house, initial) ->
         var fee by remember(house.id) { mutableStateOf(initial.monthlyFeeText) }
@@ -832,48 +994,172 @@ fun AdminSpaceSubscriptionsDialogs(
     state.reviewingExecRequest?.let { req ->
         var status by remember(req.id) { mutableStateOf(req.status) }
         var note by remember(req.id) { mutableStateOf(req.adminNote) }
+        var trainingNote by remember(req.id) { mutableStateOf(req.trainingSupportNote) }
+        var hallAssignment by remember(req.id) { mutableStateOf(req.hallAssignment) }
+        var scheduledDate by remember(req.id) { mutableStateOf(req.scheduledDateTimeText) }
+        var equipmentNeeds by remember(req.id) { mutableStateOf(req.equipmentNeeds) }
+
+        val stageChips = ClubPerformanceWorkflow.nineStages.map { it.key to it.labelFa } + listOf(
+            "NEEDS_INFO" to "درخواست تکمیل اطلاعات",
+            "REJECTED" to "ردشده"
+        )
 
         AlertDialog(
             onDismissRequest = { state.reviewingExecRequest = null },
-            title = { Text("بررسی درخواست ${req.title}", fontWeight = FontWeight.Bold) },
+            modifier = Modifier.testTag("admin_exec_workflow_dialog"),
+            title = { Text("مدیریت ۹ مرحله‌ای: ${req.title}", fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("${req.clubTitle} • ${req.userName}", style = MaterialTheme.typography.bodySmall)
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        listOf(
-                            "NEW" to "جدید",
-                            "IN_REVIEW" to "در حال بررسی",
-                            "APPROVED" to "تأییدشده",
-                            "SCHEDULED" to "زمان‌بندی‌شده",
-                            "REJECTED" to "ردشده"
-                        ).forEach { (st, lbl) ->
-                            FilterChip(
-                                selected = status == st,
-                                onClick = { status = st },
-                                label = { Text(lbl) }
-                            )
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("${req.clubTitle} • ${req.userName}", style = MaterialTheme.typography.bodySmall, color = DeepGold)
+                    stageChips.chunked(2).forEach { pair ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            pair.forEach { (st, lbl) ->
+                                FilterChip(
+                                    selected = status.equals(st, ignoreCase = true),
+                                    onClick = { status = st },
+                                    label = { Text(lbl, style = MaterialTheme.typography.labelSmall) },
+                                    modifier = Modifier.weight(1f).testTag("admin_exec_stage_chip_$st")
+                                )
+                            }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
                         }
                     }
                     OutlinedTextField(
+                        value = trainingNote,
+                        onValueChange = { trainingNote = it },
+                        label = { Text("یادداشت آموزش و آماده‌سازی تیم MOK") },
+                        maxLines = 2,
+                        modifier = Modifier.fillMaxWidth().testTag("admin_exec_training_input")
+                    )
+                    OutlinedTextField(
+                        value = equipmentNeeds,
+                        onValueChange = { equipmentNeeds = it },
+                        label = { Text("وضعیت تجهیزات صوتی و فنی") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("admin_exec_equipment_input")
+                    )
+                    OutlinedTextField(
+                        value = hallAssignment,
+                        onValueChange = { hallAssignment = it },
+                        label = { Text("نام تالار / محل برگزاری") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("admin_exec_hall_input")
+                    )
+                    OutlinedTextField(
+                        value = scheduledDate,
+                        onValueChange = { scheduledDate = it },
+                        label = { Text("تاریخ و ساعت تعیین‌شده اجرا") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("admin_exec_schedule_input")
+                    )
+                    OutlinedTextField(
                         value = note,
                         onValueChange = { note = it },
-                        label = { Text("پاسخ و توضیح مدیریت") },
+                        label = { Text("پاسخ و توضیح مدیریت به گروه") },
+                        maxLines = 3,
+                        modifier = Modifier.fillMaxWidth().testTag("admin_exec_note_input")
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (onUpdateExecRequestWorkflow != null) {
+                            onUpdateExecRequestWorkflow(
+                                req.id,
+                                status,
+                                note.trim(),
+                                trainingNote.trim(),
+                                hallAssignment.trim(),
+                                scheduledDate.trim(),
+                                equipmentNeeds.trim()
+                            )
+                        } else {
+                            onUpdateExecRequestStatus(req.id, status, note.trim())
+                        }
+                        state.reviewingExecRequest = null
+                    },
+                    modifier = Modifier.testTag("admin_exec_save_workflow_btn")
+                ) { Text("ذخیره مرحله و پشتیبانی") }
+            },
+            dismissButton = {
+                TextButton(onClick = { state.reviewingExecRequest = null }) { Text("انصراف") }
+            }
+        )
+    }
+
+    state.publishingExecVideo?.let { req ->
+        var videoTitle by remember(req.id) { mutableStateOf("فیلم اجرای ${req.title}") }
+        var videoUrl by remember(req.id) { mutableStateOf(req.publishedVideoUrl) }
+        var performers by remember(req.id) {
+            mutableStateOf(listOf(req.ensembleName, req.groupMembersSummary).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { req.userName })
+        }
+        var description by remember(req.id) { mutableStateOf(req.description) }
+
+        AlertDialog(
+            onDismissRequest = { state.publishingExecVideo = null },
+            modifier = Modifier.testTag("admin_publish_video_dialog"),
+            title = { Text("انتشار فیلم در آرشیو ${req.clubTitle}", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = videoTitle,
+                        onValueChange = { videoTitle = it },
+                        label = { Text("عنوان ویدئوی اجرا *") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("admin_publish_video_title")
+                    )
+                    OutlinedTextField(
+                        value = videoUrl,
+                        onValueChange = { videoUrl = it },
+                        label = { Text("نشانی پخش فیلم (https://...) *") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("admin_publish_video_url")
+                    )
+                    OutlinedTextField(
+                        value = performers,
+                        onValueChange = { performers = it },
+                        label = { Text("نام گروه و اعضای اجراکننده") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = description,
+                        onValueChange = { description = it },
+                        label = { Text("توضیحات اجرا") },
                         maxLines = 3,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
             },
             confirmButton = {
-                Button(onClick = {
-                    onUpdateExecRequestStatus(req.id, status, note.trim())
-                    state.reviewingExecRequest = null
-                }) { Text("ذخیره وضعیت") }
+                Button(
+                    onClick = {
+                        if (videoTitle.trim().length >= 2 && videoUrl.trim().isNotBlank() && onPublishExecRequestVideo != null) {
+                            onPublishExecRequestVideo(
+                                req.id,
+                                req.clubId,
+                                req.clubTitle,
+                                videoTitle.trim(),
+                                videoUrl.trim(),
+                                performers.trim(),
+                                description.trim()
+                            )
+                            state.publishingExecVideo = null
+                        }
+                    },
+                    enabled = videoTitle.trim().length >= 2 && videoUrl.trim().isNotBlank(),
+                    modifier = Modifier.testTag("admin_publish_video_confirm_btn")
+                ) { Text("انتشار در آرشیو کلوب") }
             },
             dismissButton = {
-                TextButton(onClick = { state.reviewingExecRequest = null }) { Text("انصراف") }
+                TextButton(onClick = { state.publishingExecVideo = null }) { Text("انصراف") }
             }
         )
     }

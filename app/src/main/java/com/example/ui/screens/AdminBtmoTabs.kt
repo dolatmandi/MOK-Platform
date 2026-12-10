@@ -202,7 +202,7 @@ fun LazyListScope.adminHousesClubsAndUsersSection(
         BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
             Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(house.name, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                    Text("${house.name} (${if (house.active) "فعال" else "مخفی"})", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
                     Text("ساز: ${house.instrumentName}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                 }
                 IconButton(onClick = { onEditHouse(house) }) { Icon(Icons.Default.Edit, contentDescription = "ویرایش") }
@@ -213,7 +213,7 @@ fun LazyListScope.adminHousesClubsAndUsersSection(
         BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
             Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(club.name, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                    Text("${club.name} (${if (club.active) "فعال" else "مخفی"})", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
                     Text("سبک: ${club.genreName}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                 }
                 IconButton(onClick = { onEditClub(club) }) { Icon(Icons.Default.Edit, contentDescription = "ویرایش") }
@@ -579,25 +579,29 @@ fun HouseOrClubEditDialog(
     var tag by remember { mutableStateOf(if (isHouse) initialHouse?.instrumentName.orEmpty() else initialClub?.genreName.orEmpty()) }
     var desc by remember { mutableStateOf(if (isHouse) initialHouse?.description.orEmpty() else initialClub?.description.orEmpty()) }
     var notes by remember { mutableStateOf(if (isHouse) initialHouse?.internalSpaceNote.orEmpty() else initialClub?.internalSpaceNote.orEmpty()) }
+    var imageUrl by remember { mutableStateOf(if (isHouse) initialHouse?.imageUrl.orEmpty() else initialClub?.imageUrl.orEmpty()) }
+    var active by remember { mutableStateOf(if (isHouse) (initialHouse?.active ?: true) else (initialClub?.active ?: true)) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (isHouse) "خانه تخصصی ساز" else "کلوب و باشگاه موسیقی", color = NavyBlue) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = tag, onValueChange = { tag = it }, label = { Text(if (isHouse) "نام ساز" else "سبک موسیقی") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("معرفی") }, minLines = 2, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("توضیحات فضای داخلی") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = imageUrl, onValueChange = { imageUrl = it }, label = { Text("نشانی تصویر شاخص اختصاصی (https://...)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = active, onCheckedChange = { active = it }); Text("فعال و قابل نمایش") }
             }
         },
         confirmButton = {
             Button(onClick = {
                 if (title.isNotBlank()) {
                     if (isHouse) {
-                        onSaveHouse((initialHouse ?: InstrumentHouse()).copy(name = title, instrumentName = tag, description = desc, internalSpaceNote = notes))
+                        onSaveHouse((initialHouse ?: InstrumentHouse()).copy(name = title.trim(), instrumentName = tag.trim(), description = desc.trim(), internalSpaceNote = notes.trim(), imageUrl = imageUrl.trim(), active = active))
                     } else {
-                        onSaveClub((initialClub ?: GenreClub()).copy(name = title, genreName = tag, description = desc, internalSpaceNote = notes))
+                        onSaveClub((initialClub ?: GenreClub()).copy(name = title.trim(), genreName = tag.trim(), description = desc.trim(), internalSpaceNote = notes.trim(), imageUrl = imageUrl.trim(), active = active))
                     }
                     onDismiss()
                 }

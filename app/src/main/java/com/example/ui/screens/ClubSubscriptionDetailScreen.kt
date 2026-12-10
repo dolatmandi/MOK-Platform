@@ -1,8 +1,10 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,7 +17,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.CheckCircle
@@ -45,26 +49,44 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.R
+import coil.compose.AsyncImage
+import com.example.data.model.Artist
 import com.example.data.model.ChatMessage
 import com.example.data.model.ClubExecutiveRequest
 import com.example.data.model.ClubSubscriptionConfig
 import com.example.data.model.ContactSettings
+import com.example.data.model.GenreClub
+import com.example.data.model.InstrumentHouse
 import com.example.data.model.MediaItem
+import com.example.data.model.MokSpaceMappings
 import com.example.data.model.MusicEvent
 import com.example.data.model.PortalAuthSession
+import com.example.data.model.SpaceArchiveComment
+import com.example.data.model.SpacePieceProposal
 import com.example.data.model.SpaceSubscriptionMember
 import com.example.data.model.Venue
+import com.example.ui.components.ArtistDirectoryAndProfileSection
 import com.example.ui.components.BetmoAccentBadge
 import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoSectionHeroCard
+import com.example.ui.components.ClubNineStageRequestCard
+import com.example.ui.components.ClubTrainingAndLogisticsCards
+import com.example.ui.components.clubVideoArchiveAndCommentsSection
 import com.example.ui.components.LuxuryGoldButton
-import com.example.ui.components.venueAccentForType
+import com.example.ui.components.SpaceDiscussionPreviewCard
+import com.example.ui.components.SpacePieceProposalsSection
+import com.example.ui.components.SubmitPieceProposalDialog
+import com.example.ui.components.buildUnifiedSpaceProfiles
+import com.example.ui.components.clubAccentForGenre
+import com.example.ui.components.clubHeroDrawableForKey
 import com.example.ui.theme.CreamBg
 import com.example.ui.theme.DarkBrown
 import com.example.ui.theme.DeepGold
@@ -99,18 +121,49 @@ fun ClubSubscriptionDetailScreen(
     onOpenContact: () -> Unit = {},
     chatPreviewMessages: List<ChatMessage> = emptyList(),
     clubMediaPreview: List<MediaItem> = emptyList(),
-    onOpenVideo: (String) -> Unit = {}
+    onOpenVideo: (String) -> Unit = {},
+    artists: List<Artist> = emptyList(),
+    houses: List<InstrumentHouse> = emptyList(),
+    clubs: List<GenreClub> = emptyList(),
+    activeMembers: List<SpaceSubscriptionMember> = emptyList(),
+    pieceProposals: List<SpacePieceProposal> = emptyList(),
+    archiveComments: List<SpaceArchiveComment> = emptyList(),
+    onSubmitPieceProposal: (title: String, style: String, needed: List<String>, sheetUrl: String, desc: String) -> Unit = { _, _, _, _, _ -> },
+    onToggleProposalInterest: (String) -> Unit = {},
+    onFormProposalGroup: (SpacePieceProposal) -> Unit = {},
+    onSubmitGroupExecutiveRequest: ((
+        requestKind: String,
+        title: String,
+        ensembleName: String,
+        groupMembersSummary: String,
+        neededInstruments: String,
+        preferredVenueCity: String,
+        equipmentNeeds: String,
+        needsFilming: Boolean,
+        description: String,
+        linkedProposalId: String
+    ) -> Unit)? = null,
+    onAddArchiveComment: (mediaId: String, body: String, parentCommentId: String) -> Unit = { _, _, _ -> },
+    onToggleArchiveCommentLike: (String) -> Unit = {},
+    onDeleteArchiveComment: (String) -> Unit = {},
+    onOpenArtistPage: (String) -> Unit = {},
+    onOpenLinkedHouse: (String) -> Unit = {},
+    onOpenLinkedClub: (String) -> Unit = {},
+    onOpenInAppUrl: (String, String) -> Unit = { _, _ -> }
 ) {
     var showPaymentDialog by remember { mutableStateOf(false) }
-    var requestDialogKind by remember { mutableStateOf<String?>(null) } // "EXECUTION" or "MUSIC_IDEA"
+    var requestDialogKind by remember { mutableStateOf<String?>(null) }
+    var showProposalDialog by remember { mutableStateOf(false) }
+    var prefillProposal by remember { mutableStateOf<SpacePieceProposal?>(null) }
 
     val effectiveStatus = currentMembership?.effectiveStatus() ?: "NONE"
     val isActiveMember = currentMembership?.isSubscriptionActive() == true
     val isPending = effectiveStatus == "PENDING_APPROVAL" || effectiveStatus == "PENDING_PAYMENT"
     val isExpired = effectiveStatus == "EXPIRED"
-    val canAccessChat = isActiveMember || portalSession.isAdminSession
+    val canAccessChat = isActiveMember || portalSession.isAdminSession || portalSession.isAngelsApproved
 
-    val stageAccent = venueAccentForType(venue.venueType)
+    val stageAccent = clubAccentForGenre(venue.genreKey.ifBlank { venue.id })
+    val heroDrawableRes = clubHeroDrawableForKey(venue.genreKey.ifBlank { venue.id })
     val capacityCount = clubConfig?.capacityCount ?: 0
     val capacityDisplay = if (capacityCount > 0) {
         "${JalaliCalendar.toPersianDigits(capacityCount.toString())} نفر"
@@ -129,11 +182,31 @@ fun ClubSubscriptionDetailScreen(
     } ?: contactSettings.primaryPhone.ifBlank { "پشتیبانی سامانه MOK" }
 
     val clubWelcomeSummary = clubWelcomeForGenre(venue)
-    val clubMissionBullets = clubMissionBulletsForGenre(venue)
     val clubRequests = userRequests.filter {
-        it.clubId == venue.id || it.clubTitle == venue.name
+        MokSpaceMappings.matchesSameClub(it.clubId, venue.id) || it.clubTitle == venue.name
     }
-    val sampleEvents = events.take(3)
+    val clubProposals = pieceProposals.filter {
+        it.spaceType.equals("CLUB", ignoreCase = true) &&
+            MokSpaceMappings.matchesSameClub(it.spaceId, venue.id)
+    }
+    val clubProfiles = buildUnifiedSpaceProfiles(
+        artists = artists,
+        activeMembers = activeMembers,
+        houses = houses,
+        clubs = clubs,
+        mediaItems = clubMediaPreview,
+        filterClubId = venue.id
+    )
+
+    val publishedFromRequests = clubRequests.mapNotNull { it.publishedVideoMediaId.takeIf { id -> id.isNotBlank() } }.toSet()
+    val clubArchiveVideos = clubMediaPreview.filter { media ->
+        media.approved && media.active && (
+            media.id in publishedFromRequests ||
+                MokSpaceMappings.matchesSameClub(media.categoryId, venue.id) ||
+                MokSpaceMappings.matchesSameClub(media.genreTag, venue.id) ||
+                (venue.name.isNotBlank() && media.genreTag.contains(venue.name, ignoreCase = true))
+            )
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -144,14 +217,36 @@ fun ClubSubscriptionDetailScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        // 1. تصویر شاخص و معرفی کوتاه کلوب
         item {
             BetmoSectionHeroCard(
                 modifier = Modifier.widthIn(max = 760.dp),
                 accentColor = stageAccent,
-                backgroundImageRes = R.drawable.img_venue_hall_stage
+                backgroundImageRes = heroDrawableRes
             ) {
+                if (venue.imageUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = venue.imageUrl,
+                        contentDescription = venue.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(170.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                    )
+                } else {
+                    Image(
+                        painter = painterResource(id = heroDrawableRes),
+                        contentDescription = venue.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(145.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                    )
+                }
                 BetmoAccentBadge(
-                    text = venue.styles.ifBlank { "کلوب تخصصی موسیقی MOK" },
+                    text = venue.styles.ifBlank { "جامعه تخصصی موسیقی MOK" },
                     accentColor = stageAccent
                 )
                 Text(
@@ -161,13 +256,14 @@ fun ClubSubscriptionDetailScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "به ${venue.name} خوش آمدید",
+                    text = clubWelcomeSummary,
                     style = MaterialTheme.typography.bodyMedium,
                     color = WarmWhite
                 )
             }
         }
 
+        // ظرفیت و هدف کلوب
         item {
             BetmoLuxuryGlassCard(
                 modifier = Modifier
@@ -175,7 +271,7 @@ fun ClubSubscriptionDetailScreen(
                     .widthIn(max = 760.dp)
                     .testTag("club_capacity_card"),
                 shape = RoundedCornerShape(18.dp),
-                borderStroke = BorderStroke(1.dp, stageAccent.copy(alpha = 0.5f))
+                borderStroke = BorderStroke(1.dp, stageAccent.copy(alpha = 0.45f))
             ) {
                 Row(
                     modifier = Modifier.padding(16.dp),
@@ -192,14 +288,14 @@ fun ClubSubscriptionDetailScreen(
                         ) {
                             Icon(Icons.Default.Groups, contentDescription = null, tint = stageAccent)
                             Text(
-                                text = "ظرفیت اعضای ${venue.name}",
+                                text = "ظرفیت پذیرش ${venue.name}",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = DarkBrown,
                                 fontWeight = FontWeight.Bold
                             )
                         }
                         Text(
-                            text = "ظرفیت قابل پذیرش در هر نشست • تعیین توسط مدیریت",
+                            text = "شبکه‌سازی هم‌سبکان، پیشنهاد قطعه و تشکیل گروه‌های اجرایی",
                             style = MaterialTheme.typography.bodySmall,
                             color = DarkBrown.copy(alpha = 0.78f)
                         )
@@ -221,6 +317,7 @@ fun ClubSubscriptionDetailScreen(
             }
         }
 
+        // خلاصه چرخه حمایتی MOK (بدون متن‌های تکراری و تبلیغاتی)
         item {
             BetmoLuxuryGlassCard(
                 modifier = Modifier
@@ -228,54 +325,28 @@ fun ClubSubscriptionDetailScreen(
                     .widthIn(max = 760.dp)
                     .testTag("club_mission_card"),
                 shape = RoundedCornerShape(18.dp),
-                borderStroke = BorderStroke(1.dp, DeepGold.copy(alpha = 0.45f))
+                borderStroke = BorderStroke(1.dp, DeepGold.copy(alpha = 0.42f))
             ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "به ${venue.name} خوش آمدید",
+                        text = "۱. معرفی جامعه تخصصی ${venue.name}",
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = clubWelcomeSummary,
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = "هنرمندان این سبک در این کلوب یکدیگر را پیدا می‌کنند، روی نت و قطعه هم‌فکری می‌کنند، گروه می‌سازند و اجرای خود را با پشتیبانی MOK روی صحنه می‌برند.",
+                        style = MaterialTheme.typography.bodySmall,
                         color = DarkBrown.copy(alpha = 0.88f)
                     )
-                    HorizontalDivider(color = DeepGold.copy(alpha = 0.25f))
-                    Text(
-                        text = "رسالت، امکانات و خدمات ${venue.name}",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = DeepGold,
-                        fontWeight = FontWeight.Bold
-                    )
-                    clubMissionBullets.forEachIndexed { idx, item ->
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            Text(
-                                text = "${JalaliCalendar.toPersianDigits((idx + 1).toString())}.",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = stageAccent,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = item,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = DarkBrown
-                            )
-                        }
-                    }
-
                     Surface(
                         color = FestivalAmber.copy(alpha = 0.12f),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, FestivalAmber.copy(alpha = 0.4f)),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, FestivalAmber.copy(alpha = 0.35f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "نکته شفافیت اجرایی: ثبت درخواست اجرای زنده، هماهنگی تالار، تجهیزات صوتی و فیلم‌برداری منوط به بررسی تیم اجرایی، ظرفیت برنامه‌ها و توافقات لازم است و اجرای رایگان به‌صورت قطعی تضمین نمی‌شود.",
+                            text = "هماهنگی تالار، تجهیزات صوتی و فیلم‌برداری پس از بررسی مدیریت کلوب، آماده‌سازی و تأیید ظرفیت انجام می‌شود.",
                             style = MaterialTheme.typography.bodySmall,
                             color = DarkBrown,
                             modifier = Modifier.padding(10.dp)
@@ -285,6 +356,23 @@ fun ClubSubscriptionDetailScreen(
             }
         }
 
+        // 2. نمایش هنرمندان و اعضا با جستجو و فیلتر ساز/تخصص و پروفایل اختصاصی
+        item {
+            Box(Modifier.widthIn(max = 760.dp)) {
+                ArtistDirectoryAndProfileSection(
+                    title = "۲. هنرمندان و اعضای ${venue.name}",
+                    profiles = clubProfiles,
+                    emptyMessage = "هنوز هنرمند یا عضو تأییدشده‌ای برای این کلوب ثبت نشده است.",
+                    accentColor = stageAccent,
+                    testTagPrefix = "club_${venue.id}",
+                    onOpenFullArtistPage = onOpenArtistPage,
+                    onOpenLinkedHouse = onOpenLinkedHouse,
+                    onOpenLinkedClub = onOpenLinkedClub
+                )
+            }
+        }
+
+        // 3. فضای گفت‌وگو و چت + پیش‌نمایش محدود / پنل اعضای فعال + ۶. درخواست اجرا
         if (!isActiveMember) {
             item {
                 BetmoLuxuryGlassCard(
@@ -302,7 +390,7 @@ fun ClubSubscriptionDetailScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "حالت پیش‌نمایش محدود",
+                                text = "۳. گفت‌وگو و پیش‌نمایش کلوب",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = DarkBrown,
                                 fontWeight = FontWeight.Bold
@@ -310,89 +398,23 @@ fun ClubSubscriptionDetailScreen(
                             Icon(Icons.Default.Lock, contentDescription = null, tint = Color(0xFF9C2B2E))
                         }
                         Text(
-                            text = "تا پیش از فعال‌سازی اشتراک ماهانه، تنها به پیش‌نمایش محدود این بخش دسترسی دارید:",
+                            text = "برای ارسال پیام، اشتراک‌گذاری نت و ارسال درخواست اجرای گروهی، عضویت کلوب را از بخش پایین فعال کنید.",
                             style = MaterialTheme.typography.bodySmall,
                             color = DarkBrown.copy(alpha = 0.85f)
                         )
-                        listOf(
-                            "خلاصه‌ای از فضای ${venue.name}",
-                            "بخشی محدود از گفت‌وگوها (ارسال پیام و فایل پس از فعال‌سازی اشتراک)",
-                            "نمونه و خلاصه‌ای از ویدئوهای اجراها",
-                            "آشنایی با امکانات و فعالیت‌های کلوب"
-                        ).forEach { line ->
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Default.PlayCircleOutline, contentDescription = null, tint = DeepGold)
-                                Text(line, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
-                            }
-                        }
-
-                        val visiblePreviewMsgs = chatPreviewMessages.filter { it.text.isNotBlank() }.takeLast(2)
-                        if (visiblePreviewMsgs.isNotEmpty()) {
-                            HorizontalDivider(color = DeepGold.copy(alpha = 0.2f))
-                            Text(
-                                text = "بریده گفت‌وگوی اخیر اعضا (نمای محدود):",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = DeepGold,
-                                fontWeight = FontWeight.Bold
-                            )
-                            visiblePreviewMsgs.forEach { previewMsg ->
-                                Surface(
-                                    color = WarmWhite,
-                                    shape = RoundedCornerShape(10.dp),
-                                    border = BorderStroke(0.8.dp, DeepGold.copy(alpha = 0.3f)),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(
-                                            text = previewMsg.senderName.ifBlank { "عضو کلوب" },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = DeepGold,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            text = previewMsg.text.take(120),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = DarkBrown
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        val visibleVideos = clubMediaPreview.take(2)
-                        if (visibleVideos.isNotEmpty()) {
-                            HorizontalDivider(color = DeepGold.copy(alpha = 0.2f))
-                            Text(
-                                text = "نمونه آثار و ویدئوهای معرفی ${venue.name}:",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = DeepGold,
-                                fontWeight = FontWeight.Bold
-                            )
-                            visibleVideos.forEach { media ->
-                                OutlinedButton(
-                                    onClick = { onOpenVideo(media.id) },
-                                    border = BorderStroke(1.dp, DeepGold.copy(alpha = 0.5f)),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Icon(Icons.Default.PlayCircleOutline, contentDescription = null, tint = DeepGold)
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(media.title, color = DarkBrown)
-                                }
-                            }
-                        }
-
-                        if (sampleEvents.isNotEmpty()) {
-                            HorizontalDivider(color = DeepGold.copy(alpha = 0.2f))
-                            Text(
-                                text = "نمونه‌ای از رویدادها و اجراهای مرتبط:",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = DeepGold,
-                                fontWeight = FontWeight.Bold
-                            )
-                            sampleEvents.forEach { ev ->
+                        SpaceDiscussionPreviewCard(
+                            title = "بریده گفت‌وگوی ${venue.name}",
+                            subtitle = "تبادل نت، فایل‌های تمرین و هماهنگی گروه‌ها",
+                            recentMessages = chatPreviewMessages,
+                            canEnterChat = canAccessChat,
+                            lockedReason = if (canAccessChat) "" else "ارسال پیام و فایل پس از فعال‌سازی عضویت باز می‌شود.",
+                            buttonLabel = if (portalSession.isAdminSession) "ورود مدیریتی به گفت‌وگوی کلوب" else "ورود به گفت‌وگوی کلوب",
+                            accentColor = stageAccent,
+                            testTagPrefix = "club_preview_${venue.id}",
+                            onOpenChat = { onOpenClubChat(venue) }
+                        )
+                        if (events.isNotEmpty()) {
+                            events.take(2).forEach { ev ->
                                 OutlinedButton(
                                     onClick = { onOpenEvent(ev.id) },
                                     border = BorderStroke(1.dp, DeepGold.copy(alpha = 0.5f)),
@@ -400,21 +422,6 @@ fun ClubSubscriptionDetailScreen(
                                 ) {
                                     Text("${ev.title} • ${ev.dateText}", color = DarkBrown)
                                 }
-                            }
-                        }
-
-                        if (canAccessChat) {
-                            Button(
-                                onClick = { onOpenClubChat(venue) },
-                                colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .testTag("club_admin_enter_chat_btn")
-                            ) {
-                                Icon(Icons.Default.Forum, contentDescription = null)
-                                Spacer(Modifier.width(8.dp))
-                                Text("ورود مدیریتی به اتاق گفت‌وگوی کلوب", fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -437,11 +444,28 @@ fun ClubSubscriptionDetailScreen(
                         ) {
                             Icon(Icons.Default.Verified, contentDescription = null, tint = TraditionalJade)
                             Text(
-                                text = "فضای کامل اعضای ${venue.name}",
+                                text = "۳ و ۶. گفت‌وگوی فعال و درخواست اجرای گروهی ${venue.name}",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = TraditionalJade,
                                 fontWeight = FontWeight.Bold
                             )
+                        }
+
+                        if (chatPreviewMessages.isNotEmpty()) {
+                            val lastMsg = chatPreviewMessages.last()
+                            Surface(
+                                color = WarmWhite,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, DeepGold.copy(alpha = 0.2f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "آخرین پیام (${lastMsg.senderName}): ${lastMsg.text.ifBlank { lastMsg.attachmentName }}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = DarkBrown,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
                         }
 
                         Button(
@@ -454,7 +478,7 @@ fun ClubSubscriptionDetailScreen(
                         ) {
                             Icon(Icons.Default.Forum, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text("ورود به گفت‌وگوی اختصاصی ${venue.name}", fontWeight = FontWeight.Bold)
+                            Text("ورود به گفت‌وگوی اختصاصی و ارسال نت (${venue.name})", fontWeight = FontWeight.Bold)
                         }
 
                         Row(
@@ -462,7 +486,10 @@ fun ClubSubscriptionDetailScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             LuxuryGoldButton(
-                                onClick = { requestDialogKind = "EXECUTION" },
+                                onClick = {
+                                    prefillProposal = null
+                                    requestDialogKind = "EXECUTION"
+                                },
                                 darkStyle = false,
                                 modifier = Modifier
                                     .weight(1f)
@@ -470,11 +497,14 @@ fun ClubSubscriptionDetailScreen(
                             ) {
                                 Icon(Icons.Default.AddCircleOutline, contentDescription = null)
                                 Spacer(Modifier.width(4.dp))
-                                Text("درخواست اجرا", fontWeight = FontWeight.Bold)
+                                Text("درخواست اجرای گروهی", fontWeight = FontWeight.Bold)
                             }
 
                             OutlinedButton(
-                                onClick = { requestDialogKind = "MUSIC_IDEA" },
+                                onClick = {
+                                    prefillProposal = null
+                                    requestDialogKind = "MUSIC_IDEA"
+                                },
                                 border = BorderStroke(1.dp, DeepGold),
                                 modifier = Modifier
                                     .weight(1f)
@@ -490,84 +520,18 @@ fun ClubSubscriptionDetailScreen(
                         if (clubRequests.isNotEmpty()) {
                             HorizontalDivider(color = DeepGold.copy(alpha = 0.25f))
                             Text(
-                                text = "درخواست‌ها و ایده‌های ثبت‌شده شما",
+                                text = "۶. پیگیری ۹ مرحله‌ای درخواست‌های اجرا",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = DarkBrown,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.testTag("club_requests_tracker")
                             )
                             clubRequests.forEach { req ->
-                                Surface(
-                                    color = WarmWhite,
-                                    shape = RoundedCornerShape(12.dp),
-                                    border = BorderStroke(1.dp, DeepGold.copy(alpha = 0.3f)),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("club_exec_req_${req.id}")
-                                ) {
-                                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = req.title,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                color = DarkBrown,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            Surface(
-                                                color = DeepGold.copy(alpha = 0.16f),
-                                                shape = RoundedCornerShape(999.dp)
-                                            ) {
-                                                Text(
-                                                    text = req.statusTitleFa(),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = DarkBrown,
-                                                    fontWeight = FontWeight.Bold,
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                                )
-                                            }
-                                        }
-                                        val kindFa = if (req.requestKind.equals("MUSIC_IDEA", true)) {
-                                            "ایده موسیقایی"
-                                        } else {
-                                            "درخواست برگزاری اجرا و هماهنگی تالار/فیلم‌برداری"
-                                        }
-                                        Text(kindFa, style = MaterialTheme.typography.labelSmall, color = DeepGold)
-                                        if (req.description.isNotBlank()) {
-                                            Text(req.description, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
-                                        }
-                                        if (req.adminNote.isNotBlank()) {
-                                            Text(
-                                                text = "پاسخ مدیریت: ${req.adminNote}",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = TraditionalJade,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        if (sampleEvents.isNotEmpty()) {
-                            HorizontalDivider(color = DeepGold.copy(alpha = 0.25f))
-                            Text(
-                                text = "آرشیو اجراها و برنامه‌های ویژه اعضا",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Bold
-                            )
-                            sampleEvents.forEach { ev ->
-                                OutlinedButton(
-                                    onClick = { onOpenEvent(ev.id) },
-                                    border = BorderStroke(1.dp, TraditionalJade.copy(alpha = 0.55f)),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text("${ev.title} • ${ev.dateText}", color = DarkBrown)
-                                }
+                                ClubNineStageRequestCard(
+                                    request = req,
+                                    accentColor = stageAccent,
+                                    onOpenPublishedVideo = onOpenVideo
+                                )
                             }
                         }
                     }
@@ -575,6 +539,77 @@ fun ClubSubscriptionDetailScreen(
             }
         }
 
+        // 4 و 5. پیشنهاد قطعات موسیقی، اعلام علاقه‌مندی و تشکیل گروه اجرایی
+        item {
+            Box(Modifier.widthIn(max = 760.dp)) {
+                SpacePieceProposalsSection(
+                    sectionTitle = "۴ و ۵. پیشنهاد قطعات و تشکیل گروه‌های اجرایی",
+                    sectionSubtitle = "قطعه پیشنهاد دهید، سازهای موردنیاز را مشخص کنید، با علاقه‌مندان گروه تشکیل دهید و درخواست اجرای گروهی به MOK بفرستید.",
+                    proposals = clubProposals,
+                    currentUserId = portalSession.userId,
+                    canInteract = isActiveMember || portalSession.isAdminSession,
+                    accentColor = stageAccent,
+                    testTagPrefix = "club_${venue.id}",
+                    onOpenProposalDialog = {
+                        if (!portalSession.authenticated) onRequireAuth()
+                        else showProposalDialog = true
+                    },
+                    onToggleInterest = { pid ->
+                        if (!portalSession.authenticated) onRequireAuth()
+                        else onToggleProposalInterest(pid)
+                    },
+                    onFormGroup = { prop ->
+                        if (!portalSession.authenticated) onRequireAuth()
+                        else onFormProposalGroup(prop)
+                    },
+                    onSubmitGroupPerformance = { prop ->
+                        if (!portalSession.authenticated) {
+                            onRequireAuth()
+                        } else {
+                            prefillProposal = prop
+                            requestDialogKind = "EXECUTION"
+                        }
+                    },
+                    onOpenSheetUrl = onOpenInAppUrl
+                )
+            }
+        }
+
+        // 7 و 8. آموزش و پشتیبانی تیم MOK + هماهنگی تالار و تجهیزات
+        item {
+            Column(
+                modifier = Modifier.widthIn(max = 760.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                ClubTrainingAndLogisticsCards(
+                    requests = clubRequests,
+                    accentColor = stageAccent
+                )
+            }
+        }
+
+        // 9 و 10. آرشیو فیلم اجراهای برگزارشده کلوب + ثبت نظر، پاسخ و پسندیدن نظرات
+        clubVideoArchiveAndCommentsSection(
+            clubId = venue.id,
+            clubTitle = venue.name,
+            archiveVideos = clubArchiveVideos,
+            comments = archiveComments,
+            currentUserId = portalSession.userId,
+            isAdmin = portalSession.isAdminSession,
+            accentColor = stageAccent,
+            onOpenVideo = onOpenVideo,
+            onAddComment = { mediaId, body, parentId ->
+                if (!portalSession.authenticated) onRequireAuth()
+                else onAddArchiveComment(mediaId, body, parentId)
+            },
+            onToggleLikeComment = { commentId ->
+                if (!portalSession.authenticated) onRequireAuth()
+                else onToggleArchiveCommentLike(commentId)
+            },
+            onDeleteComment = onDeleteArchiveComment
+        )
+
+        // کارت اشتراک کلوب
         item {
             BetmoLuxuryGlassCard(
                 modifier = Modifier
@@ -592,13 +627,13 @@ fun ClubSubscriptionDetailScreen(
                     ) {
                         Column {
                             Text(
-                                text = "عضویت ویژه",
+                                text = "عضویت در جامعه کلوب",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = DeepGold,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "عضویت در ${venue.name}",
+                                text = venue.name,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = DarkBrown,
                                 fontWeight = FontWeight.Bold
@@ -613,22 +648,10 @@ fun ClubSubscriptionDetailScreen(
 
                     HorizontalDivider(color = DeepGold.copy(alpha = 0.25f))
 
-                    SubscriptionInfoRow(
-                        label = "مبلغ اشتراک ماهانه ($durationDays روز):",
-                        value = feeDisplay
-                    )
-                    SubscriptionInfoRow(
-                        label = "شماره کارت جهت واریز:",
-                        value = cardDisplay
-                    )
-                    SubscriptionInfoRow(
-                        label = "نام صاحب حساب:",
-                        value = accountHolderDisplay
-                    )
-                    SubscriptionInfoRow(
-                        label = "راه ارتباطی / پیگیری:",
-                        value = contactDisplay
-                    )
+                    SubscriptionInfoRow(label = "مبلغ اشتراک ماهانه ($durationDays روز):", value = feeDisplay)
+                    SubscriptionInfoRow(label = "شماره کارت جهت واریز:", value = cardDisplay)
+                    SubscriptionInfoRow(label = "نام صاحب حساب:", value = accountHolderDisplay)
+                    SubscriptionInfoRow(label = "راه ارتباطی / پیگیری:", value = contactDisplay)
 
                     if (isActiveMember && currentMembership != null) {
                         val expiryText = if (currentMembership.expiresAtEpochMs > 0L) {
@@ -650,7 +673,7 @@ fun ClubSubscriptionDetailScreen(
                             ) {
                                 Icon(Icons.Default.CheckCircle, contentDescription = null, tint = TraditionalJade)
                                 Text(
-                                    text = "اشتراک ماهانه فعال است • اعتبار تا $expiryText (${JalaliCalendar.toPersianDigits(remaining.toString())} روز باقی‌مانده)",
+                                    text = "اشتراک فعال است • اعتبار تا $expiryText (${JalaliCalendar.toPersianDigits(remaining.toString())} روز باقی‌مانده)",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = DarkBrown,
                                     fontWeight = FontWeight.SemiBold
@@ -665,7 +688,7 @@ fun ClubSubscriptionDetailScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "درخواست عضویت شما ثبت شده و در انتظار تأیید مدیریت است. تا زمان تأیید، حالت پیش‌نمایش محدود فعال خواهد بود.",
+                                text = "درخواست عضویت شما ثبت شده و در انتظار تأیید مدیریت است.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = DarkBrown,
                                 modifier = Modifier.padding(12.dp)
@@ -679,7 +702,7 @@ fun ClubSubscriptionDetailScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "اعتبار اشتراک یک‌ماهه شما به پایان رسیده است. برای بازیابی دسترسی کامل کلوب، اشتراک ماهانه خود را تمدید کنید.",
+                                text = "اعتبار اشتراک یک‌ماهه شما به پایان رسیده است. برای دسترسی کامل، تمدید کنید.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color(0xFF7A1C1F),
                                 modifier = Modifier.padding(12.dp)
@@ -690,11 +713,8 @@ fun ClubSubscriptionDetailScreen(
                     if (!isActiveMember) {
                         LuxuryGoldButton(
                             onClick = {
-                                if (!portalSession.authenticated) {
-                                    onRequireAuth()
-                                } else {
-                                    showPaymentDialog = true
-                                }
+                                if (!portalSession.authenticated) onRequireAuth()
+                                else showPaymentDialog = true
                             },
                             darkStyle = false,
                             modifier = Modifier
@@ -743,14 +763,46 @@ fun ClubSubscriptionDetailScreen(
         )
     }
 
+    if (showProposalDialog) {
+        SubmitPieceProposalDialog(
+            spaceTitle = venue.name,
+            isHouseMode = false,
+            onDismiss = { showProposalDialog = false },
+            onSubmit = { pieceTitle, style, needed, sheetUrl, desc ->
+                onSubmitPieceProposal(pieceTitle, style, needed, sheetUrl, desc)
+                showProposalDialog = false
+            }
+        )
+    }
+
     requestDialogKind?.let { kind ->
         ClubExecutiveRequestDialog(
             clubTitle = venue.name,
             requestKind = kind,
-            onDismiss = { requestDialogKind = null },
-            onSubmit = { title, city, equip, filming, desc ->
-                onSubmitExecutiveRequest(kind, title, city, equip, filming, desc)
+            initialProposal = prefillProposal,
+            onDismiss = {
                 requestDialogKind = null
+                prefillProposal = null
+            },
+            onSubmit = { title, ensemble, members, instruments, city, equip, filming, desc ->
+                if (onSubmitGroupExecutiveRequest != null) {
+                    onSubmitGroupExecutiveRequest(
+                        kind,
+                        title,
+                        ensemble,
+                        members,
+                        instruments,
+                        city,
+                        equip,
+                        filming,
+                        desc,
+                        prefillProposal?.id.orEmpty()
+                    )
+                } else {
+                    onSubmitExecutiveRequest(kind, title, city, equip, filming, desc)
+                }
+                requestDialogKind = null
+                prefillProposal = null
             }
         )
     }
@@ -760,29 +812,55 @@ fun ClubSubscriptionDetailScreen(
 private fun ClubExecutiveRequestDialog(
     clubTitle: String,
     requestKind: String,
+    initialProposal: SpacePieceProposal? = null,
     onDismiss: () -> Unit,
-    onSubmit: (title: String, city: String, equipment: String, needsFilming: Boolean, description: String) -> Unit
+    onSubmit: (
+        title: String,
+        ensembleName: String,
+        groupMembersSummary: String,
+        neededInstruments: String,
+        city: String,
+        equipment: String,
+        needsFilming: Boolean,
+        description: String
+    ) -> Unit
 ) {
     val isIdea = requestKind.equals("MUSIC_IDEA", ignoreCase = true)
-    var title by remember { mutableStateOf("") }
+    var title by remember(initialProposal?.id) {
+        mutableStateOf(initialProposal?.pieceTitle?.let { "اجرای قطعه $it" }.orEmpty())
+    }
+    var ensembleName by remember(initialProposal?.id) {
+        mutableStateOf(initialProposal?.composerOrStyle.orEmpty())
+    }
+    var groupMembers by remember(initialProposal?.id) {
+        mutableStateOf(initialProposal?.interestedMembersSummary?.joinToString("، ").orEmpty())
+    }
+    var neededInstruments by remember(initialProposal?.id) {
+        mutableStateOf(initialProposal?.neededInstruments?.joinToString("، ").orEmpty())
+    }
     var preferredCity by remember { mutableStateOf("کرمانشاه") }
     var equipmentNeeds by remember { mutableStateOf("") }
-    var needsFilming by remember { mutableStateOf(false) }
-    var description by remember { mutableStateOf("") }
+    var needsFilming by remember { mutableStateOf(true) }
+    var description by remember(initialProposal?.id) {
+        mutableStateOf(initialProposal?.description.orEmpty())
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("club_exec_request_dialog"),
         title = {
             Text(
-                text = if (isIdea) "ثبت ایده موسیقی در $clubTitle" else "درخواست برگزاری اجرا در $clubTitle",
+                text = if (isIdea) "ثبت ایده موسیقی در $clubTitle" else "درخواست اجرای گروهی در $clubTitle",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = DarkBrown
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 if (!isIdea) {
                     Surface(
                         color = FestivalAmber.copy(alpha = 0.14f),
@@ -801,7 +879,7 @@ private fun ClubExecutiveRequestDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text(if (isIdea) "عنوان ایده موسیقایی" else "عنوان برنامه / گروه اجرایی") },
+                    label = { Text(if (isIdea) "عنوان ایده موسیقایی" else "عنوان برنامه / قطعه اجرا") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -809,6 +887,27 @@ private fun ClubExecutiveRequestDialog(
                 )
 
                 if (!isIdea) {
+                    OutlinedTextField(
+                        value = ensembleName,
+                        onValueChange = { ensembleName = it },
+                        label = { Text("نام گروه اجرایی (اختیاری)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = groupMembers,
+                        onValueChange = { groupMembers = it },
+                        label = { Text("نام اعضای گروه و نوازندگان") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = neededInstruments,
+                        onValueChange = { neededInstruments = it },
+                        label = { Text("سازهای گروه / کمبود نوازنده") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     OutlinedTextField(
                         value = preferredCity,
                         onValueChange = { preferredCity = it },
@@ -819,7 +918,7 @@ private fun ClubExecutiveRequestDialog(
                     OutlinedTextField(
                         value = equipmentNeeds,
                         onValueChange = { equipmentNeeds = it },
-                        label = { Text("نیازهای صوتی / تجهیزاتی") },
+                        label = { Text("نیازهای صوتی، میکروفون و تجهیزاتی") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -832,7 +931,7 @@ private fun ClubExecutiveRequestDialog(
                             onCheckedChange = { needsFilming = it }
                         )
                         Text(
-                            text = "درخواست بررسی امکان فیلم‌برداری و ضبط اجرا",
+                            text = "درخواست فیلم‌برداری و انتشار فیلم در آرشیو کلوب",
                             style = MaterialTheme.typography.bodySmall,
                             color = DarkBrown
                         )
@@ -856,6 +955,9 @@ private fun ClubExecutiveRequestDialog(
                     if (title.isNotBlank() && description.isNotBlank()) {
                         onSubmit(
                             title.trim(),
+                            ensembleName.trim(),
+                            groupMembers.trim(),
+                            neededInstruments.trim(),
                             preferredCity.trim(),
                             equipmentNeeds.trim(),
                             needsFilming,
@@ -882,37 +984,14 @@ private fun clubWelcomeForGenre(venue: Venue): String {
     val g = venue.genreKey.lowercase()
     return when {
         g == "traditional" || venue.id.contains("traditional") ->
-            "کلوب سنتی بستری تخصصی برای ارتباط، هم‌نوازی، مبادله ردیف و دستگاه‌ها و هماهنگی اجراهای موسیقی ایرانی و مقامی در کرمانشاه است."
+            "جامعه تخصصی نوازندگان و خوانندگان موسیقی سنتی و مقامی برای هم‌اندیشی، تبادل نت و ردیف، تشکیل گروه و اجرای صحنه‌ای."
         g == "pop" || venue.id.contains("pop") ->
-            "کلوب پاپ فضایی پویا برای ارتباط خوانندگان، تنظیم‌کنندگان و نوازندگان پاپ، تولید آثار تازه و برنامه‌ریزی اجراهای صحنه‌ای است."
+            "جامعه تخصصی ترانه‌سرایان، تنظیم‌کنندگان، خوانندگان و نوازندگان پاپ برای تولید آثار تازه و اجراهای گروهی."
         g == "rock" || venue.id.contains("rock") ->
-            "کلوب راک محفل تخصصی بندها، گیتاریست‌ها، درامرها و علاقه‌مندان راک و تلفیقی برای تمرین گروهی، تبادل تجربه صدابرداری و هماهنگی اجراست."
+            "محفل تخصصی بندها، گیتاریست‌ها، بیسیست‌ها و درامرهای راک و آلترناتیو برای تمرین مشترک، هماهنگی تجهیزات و اجرا."
         g == "classic" || venue.id.contains("classic") ->
-            "کلوب کلاسیک محیطی منظم برای نوازندگان سازهای کلاسیک، رسیتال‌های مجلسی، تبادل پارتیتور و آماده‌سازی اجراهای تخصصی است."
+            "فضای تخصصی آنسامبل‌های مجلسی و نوازندگان کلاسیک برای تبادل پارتیتور، تشکیل گروه و برگزاری رسیتال."
         else ->
-            "فضای تخصصی گفت‌وگو، تعامل، هم‌نوازی و پیگیری اجراهای هنری در ${venue.name}."
+            "جامعه تخصصی گفت‌وگو، تعامل، هم‌نوازی و پیگیری اجراهای هنری در ${venue.name}."
     }
-}
-
-private fun clubMissionBulletsForGenre(venue: Venue): List<String> {
-    val genreFocus = when (venue.genreKey.lowercase()) {
-        "traditional" -> "موسیقی سنتی و مقامی"
-        "pop" -> "موسیقی پاپ"
-        "rock" -> "موسیقی راک و آلترناتیو"
-        "classic" -> "موسیقی کلاسیک و مجلسی"
-        else -> venue.styles.ifBlank { venue.name }
-    }
-    return listOf(
-        "ایجاد فضای گفت‌وگوی تخصصی و تعامل مستقیم میان فعالان $genreFocus",
-        "هماهنگی تشکیل گروه‌های هم‌نوازی، دوئت‌ها و آنسامبل‌های مرتبط با سبک کلوب",
-        "ثبت درخواست برگزاری اجرای زنده و بررسی اجرایی با هماهنگی تیم پشتیبانی کلوب",
-        "هماهنگی اولیه مکان و تالار اجرا در چارچوب برنامه‌های تأییدشده و ظرفیت موجود",
-        "بررسی نیازهای صوتی، نورپردازی و تجهیزات فنی متناسب با استاندارد $genreFocus",
-        "ثبت درخواست بررسی امکان فیلم‌برداری و ضبط اجرا پس از تایید تیم اجرایی",
-        "ثبت و همفکری روی ایده‌های تازه موسیقایی، پروژه‌های صحنه‌ای و تک‌نوازی",
-        "دسترسی اعضا به آرشیو ویدئوهای منتخب و گزیده اجراهای پیشین کلوب",
-        "اطلاع‌رسانی منظم درباره نشست‌ها، کارگاه‌ها و فراخوان‌های تخصصی کلوب",
-        "انتقال تجربه تنظیم، صدابرداری، انتخاب رپرتوار و آماده‌سازی اجرا",
-        "رصد و پیگیری وضعیت درخواست‌ها با پاسخ شفاف مدیر کلوب و تیم اجرایی"
-    )
 }

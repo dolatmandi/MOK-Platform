@@ -104,7 +104,9 @@ data class SupabaseCatalogSnapshot(
     val clubSubscriptionConfigs: List<com.example.data.model.ClubSubscriptionConfig> = emptyList(),
     val spaceMemberships: List<com.example.data.model.SpaceSubscriptionMember> = emptyList(),
     val clubExecutiveRequests: List<com.example.data.model.ClubExecutiveRequest> = emptyList(),
-    val managedHallBanners: List<com.example.data.model.ManagedHallBanner> = emptyList()
+    val managedHallBanners: List<com.example.data.model.ManagedHallBanner> = emptyList(),
+    val spacePieceProposals: List<com.example.data.model.SpacePieceProposal> = emptyList(),
+    val spaceArchiveComments: List<com.example.data.model.SpaceArchiveComment> = emptyList()
 )
 
 object SupabaseRestClient {
@@ -397,7 +399,7 @@ object SupabaseRestClient {
             runCatching {
                 val configArr = fetchTable(
                     "btmo_system_state",
-                    "?select=key,value&key=in.(oun_ba_man_config,registration_form_config,mok_notable_members,mok_suggestions_public,mok_events_display_config,mok_event_categories,mok_club_public_programs,mok_clinic_problems,mok_house_subscriptions,mok_club_subscriptions,mok_space_memberships,mok_club_executive_requests,mok_managed_halls)",
+                    "?select=key,value&key=in.(oun_ba_man_config,registration_form_config,mok_notable_members,mok_suggestions_public,mok_events_display_config,mok_event_categories,mok_club_public_programs,mok_clinic_problems,mok_house_subscriptions,mok_club_subscriptions,mok_space_memberships,mok_club_executive_requests,mok_managed_halls,mok_piece_proposals,mok_space_archive_comments)",
                     jwt,
                     overrideBaseUrl,
                     overridePublishableKey
@@ -415,6 +417,8 @@ object SupabaseRestClient {
                 var stateSpaceMemberships: List<com.example.data.model.SpaceSubscriptionMember> = emptyList()
                 var stateClubExecutiveRequests: List<com.example.data.model.ClubExecutiveRequest> = emptyList()
                 var stateManagedHallBanners: List<com.example.data.model.ManagedHallBanner> = emptyList()
+                var stateSpacePieceProposals: List<com.example.data.model.SpacePieceProposal> = emptyList()
+                var stateSpaceArchiveComments: List<com.example.data.model.SpaceArchiveComment> = emptyList()
                 for (i in 0 until configArr.length()) {
                     val item = configArr.optJSONObject(i) ?: continue
                     val k = item.optString("key")
@@ -432,6 +436,8 @@ object SupabaseRestClient {
                     if (k == "mok_space_memberships") stateSpaceMemberships = SupabaseMappers.mapSpaceMemberships(v)
                     if (k == "mok_club_executive_requests") stateClubExecutiveRequests = SupabaseMappers.mapClubExecutiveRequests(v)
                     if (k == "mok_managed_halls") stateManagedHallBanners = SupabaseMappers.mapManagedHallBanners(v)
+                    if (k == "mok_piece_proposals") stateSpacePieceProposals = SupabaseMappers.mapSpacePieceProposals(v)
+                    if (k == "mok_space_archive_comments") stateSpaceArchiveComments = SupabaseMappers.mapSpaceArchiveComments(v)
                 }
 
                 val tableNotableMembers = SupabaseMappers.mapNotableMembersTable(
@@ -538,7 +544,9 @@ object SupabaseRestClient {
                     clubSubscriptionConfigs = stateClubSubscriptions,
                     spaceMemberships = stateSpaceMemberships,
                     clubExecutiveRequests = stateClubExecutiveRequests,
-                    managedHallBanners = stateManagedHallBanners
+                    managedHallBanners = stateManagedHallBanners,
+                    spacePieceProposals = stateSpacePieceProposals,
+                    spaceArchiveComments = stateSpaceArchiveComments
                 )
             }
         }

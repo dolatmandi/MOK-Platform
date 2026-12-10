@@ -48,6 +48,7 @@ import com.example.data.model.LiaisonContact
 import com.example.data.model.ManagedHallBanner
 import com.example.data.model.MediaItem
 import com.example.data.model.MokAccessPolicy
+import com.example.data.model.MokSpaceMappings
 import com.example.data.model.MusicClinicProblemAxis
 import com.example.data.model.MusicEvent
 import com.example.data.model.NewsComment
@@ -63,6 +64,8 @@ import com.example.data.model.ProductItem
 import com.example.data.model.RegistrationFormConfig
 import com.example.data.model.SeedData
 import com.example.data.model.SocialLinkItem
+import com.example.data.model.SpaceArchiveComment
+import com.example.data.model.SpacePieceProposal
 import com.example.data.model.SpaceSubscriptionMember
 import com.example.data.model.Store
 import com.example.data.model.StudentOnboardingData
@@ -316,6 +319,18 @@ class BetmoViewModel(
     val managedHallBanners: StateFlow<List<ManagedHallBanner>> = isEditorFlow.flatMapLatest { editor ->
         repository.community.observeManagedHallBanners(editor)
     }.safeState(SeedData.defaultManagedHallBanners, "زیرساخت تالارها")
+
+    val spacePieceProposals: StateFlow<List<SpacePieceProposal>> = isEditorFlow.flatMapLatest { editor ->
+        repository.community.observeSpacePieceProposals(editor)
+    }.safeState(emptyList(), "پیشنهاد قطعات و هم‌نوازی")
+
+    val spaceArchiveComments: StateFlow<List<SpaceArchiveComment>> = isEditorFlow.flatMapLatest { editor ->
+        repository.community.observeSpaceArchiveComments(editor)
+    }.safeState(emptyList(), "نظرات آرشیو کلوب‌ها")
+
+    val publicActiveSpaceMembers: StateFlow<List<SpaceSubscriptionMember>> =
+        repository.community.observePublicActiveSpaceMembers()
+            .safeState(emptyList(), "اعضای فعال خانه‌ها و کلوب‌ها")
 
     val adminAuditLogs: StateFlow<List<AdminAuditLog>> = _portalSession.flatMapLatest { session ->
         repository.community.observeAuditLogs(session)
@@ -1596,31 +1611,41 @@ class BetmoViewModel(
         equipmentNeeds: String = "",
         needsFilming: Boolean = false,
         description: String,
+        spaceType: String = "CLUB",
+        ensembleName: String = "",
+        groupMembersSummary: String = "",
+        neededInstruments: String = "",
+        linkedProposalId: String = "",
         onSuccessSubmitted: () -> Unit = {}
     ) {
         viewModelScope.launch {
             repository.community.submitClubExecutiveRequest(
-                _portalSession.value,
-                clubId,
-                clubTitle,
-                requestKind,
-                title,
-                preferredVenueCity,
-                equipmentNeeds,
-                needsFilming,
-                description
+                session = _portalSession.value,
+                clubId = clubId,
+                clubTitle = clubTitle,
+                requestKind = requestKind,
+                title = title,
+                preferredVenueCity = preferredVenueCity,
+                equipmentNeeds = equipmentNeeds,
+                needsFilming = needsFilming,
+                description = description,
+                spaceType = spaceType,
+                ensembleName = ensembleName,
+                groupMembersSummary = groupMembersSummary,
+                neededInstruments = neededInstruments,
+                linkedProposalId = linkedProposalId
             ).fold(
                 onSuccess = {
-                    val msg = if (requestKind.equals("MUSIC_IDEA", ignoreCase = true)) {
-                        "ایده موسیقی شما برای کلوب ثبت شد."
-                    } else {
-                        "درخواست برگزاری اجرا برای بررسی تیم اجرایی ثبت شد."
+                    val msg = when (requestKind.trim().uppercase()) {
+                        "MUSIC_IDEA" -> "ایده موسیقی شما ثبت شد."
+                        "HOUSE_ENSEMBLE" -> "درخواست اجرای گروهی خانه ساز برای بررسی تیم MOK ثبت شد."
+                        else -> "درخواست برگزاری اجرای گروهی برای بررسی مدیریت MOK ثبت شد."
                     }
                     _toastMessage.tryEmit(msg)
                     onSuccessSubmitted()
                 },
                 onFailure = { err ->
-                    _toastMessage.tryEmit(err.localizedMessage ?: "ثبت درخواست کلوب ناموفق بود.")
+                    _toastMessage.tryEmit(err.localizedMessage ?: "ثبت درخواست ناموفق بود.")
                 }
             )
         }
@@ -1630,9 +1655,182 @@ class BetmoViewModel(
         requestId: String,
         status: String,
         adminNote: String = ""
-    ) = runMutation("وضعیت درخواست کلوب به‌روزرسانی شد.") {
+    ) = runMutation("وضعیت درخواست به‌روزرسانی شد.") {
         repository.community.updateClubExecutiveRequestStatus(_portalSession.value, requestId, status, adminNote)
     }
+
+    fun updateClubExecutiveRequestWorkflow(
+        requestId: String,
+        status: String,
+        adminNote: String? = null,
+        trainingSupportNote: String? = null,
+        hallAssignment: String? = null,
+        scheduledDateTimeText: String? = null,
+        equipmentNeeds: String? = null,
+        publishedVideoMediaId: String? = null,
+        publishedVideoUrl: String? = null
+    ) = runMutation("مرحله اجرایی درخواست و جزئیات پشتیبانی MOK ثبت شد.") {
+        repository.community.updateClubExecutiveRequestWorkflow(
+            session = _portalSession.value,
+            requestId = requestId,
+            status = status,
+            adminNote = adminNote,
+            trainingSupportNote = trainingSupportNote,
+            hallAssignment = hallAssignment,
+            scheduledDateTimeText = scheduledDateTimeText,
+            equipmentNeeds = equipmentNeeds,
+            publishedVideoMediaId = publishedVideoMediaId,
+            publishedVideoUrl = publishedVideoUrl
+        )
+    }
+
+    fun publishClubPerformanceVideo(
+        requestId: String?,
+        clubId: String,
+        clubTitle: String,
+        videoTitle: String,
+        videoUrl: String,
+        performersSummary: String,
+        description: String
+    ) {
+        viewModelScope.launch {
+            val session = _portalSession.value
+            val cleanUrl = videoUrl.trim()
+            val cleanTitle = videoTitle.trim()
+            if (cleanTitle.length < 2 || cleanUrl.isBlank()) {
+                _toastMessage.tryEmit("عنوان ویدئو و نشانی معتبر فیلم اجرا الزامی است.")
+                return@launch
+            }
+            val canonicalClubId = MokSpaceMappings.resolveGenreClubId(clubId)
+            val mediaId = "club_vid_${System.currentTimeMillis()}"
+            val fullDesc = buildString {
+                if (performersSummary.isNotBlank()) append("اعضای گروه: ${performersSummary.trim()}\n")
+                append(description.trim())
+            }.trim()
+            val media = MediaItem(
+                id = mediaId,
+                title = cleanTitle,
+                description = fullDesc,
+                mediaType = if (cleanUrl.contains("aparat", ignoreCase = true)) "APARAT" else "VIDEO_LINK",
+                sourceUrl = cleanUrl,
+                categoryId = canonicalClubId,
+                sourceSection = "CLUB_ARCHIVE",
+                genreTag = canonicalClubId,
+                approved = true,
+                featured = true,
+                active = true
+            )
+            repository.saveMedia(session, media).fold(
+                onSuccess = {
+                    if (!requestId.isNullOrBlank()) {
+                        repository.community.updateClubExecutiveRequestWorkflow(
+                            session = session,
+                            requestId = requestId,
+                            status = "FILMED_PUBLISHED",
+                            publishedVideoMediaId = mediaId,
+                            publishedVideoUrl = cleanUrl
+                        )
+                    }
+                    _toastMessage.tryEmit("فیلم اجرا در آرشیو «$clubTitle» منتشر شد.")
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "انتشار فیلم در آرشیو کلوب ناموفق بود.")
+                }
+            )
+        }
+    }
+
+    fun deleteSpaceMembership(membershipId: String) =
+        runMutation("عضویت از فضای موردنظر حذف شد.") {
+            repository.community.deleteSpaceMembership(_portalSession.value, membershipId)
+        }
+
+    fun submitSpacePieceProposal(
+        spaceType: String,
+        spaceId: String,
+        spaceTitle: String,
+        pieceTitle: String,
+        composerOrStyle: String = "",
+        description: String,
+        neededInstruments: List<String>,
+        sheetMusicUrl: String = "",
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            repository.community.submitSpacePieceProposal(
+                session = _portalSession.value,
+                spaceType = spaceType,
+                spaceId = spaceId,
+                spaceTitle = spaceTitle,
+                pieceTitle = pieceTitle,
+                composerOrStyle = composerOrStyle,
+                description = description,
+                neededInstruments = neededInstruments,
+                sheetMusicUrl = sheetMusicUrl
+            ).fold(
+                onSuccess = {
+                    _toastMessage.tryEmit("پیشنهاد قطعه «${it.pieceTitle}» ثبت شد.")
+                    onSuccess()
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "ثبت پیشنهاد قطعه ناموفق بود.")
+                }
+            )
+        }
+    }
+
+    fun togglePieceProposalInterest(proposalId: String) =
+        runMutation("علاقه‌مندی شما به این قطعه به‌روزرسانی شد.") {
+            repository.community.togglePieceProposalInterest(_portalSession.value, proposalId).map { Unit }
+        }
+
+    fun formEnsembleFromProposal(proposalId: String, ensembleName: String = "") =
+        runMutation("وضعیت گروه اجرایی این قطعه ثبت شد.") {
+            repository.community.formEnsembleFromProposal(_portalSession.value, proposalId, ensembleName).map { Unit }
+        }
+
+    fun deleteSpacePieceProposal(proposalId: String) =
+        runMutation("پیشنهاد قطعه حذف شد.") {
+            repository.community.deleteSpacePieceProposal(_portalSession.value, proposalId)
+        }
+
+    fun addSpaceArchiveComment(
+        mediaId: String,
+        spaceType: String,
+        spaceId: String,
+        body: String,
+        parentCommentId: String = "",
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            repository.community.addSpaceArchiveComment(
+                session = _portalSession.value,
+                mediaId = mediaId,
+                spaceType = spaceType,
+                spaceId = spaceId,
+                body = body,
+                parentCommentId = parentCommentId
+            ).fold(
+                onSuccess = {
+                    _toastMessage.tryEmit("نظر شما ثبت شد.")
+                    onSuccess()
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "ثبت نظر ناموفق بود.")
+                }
+            )
+        }
+    }
+
+    fun toggleSpaceArchiveCommentLike(commentId: String) =
+        runMutation("") {
+            repository.community.toggleSpaceArchiveCommentLike(_portalSession.value, commentId).map { Unit }
+        }
+
+    fun deleteSpaceArchiveComment(commentId: String) =
+        runMutation("نظر از آرشیو حذف شد.") {
+            repository.community.deleteSpaceArchiveComment(_portalSession.value, commentId)
+        }
 
     fun saveManagedHallBanner(banner: ManagedHallBanner) =
         runMutation("اطلاعات زیرساخت تالار ذخیره شد.") {
@@ -2044,6 +2242,9 @@ class BetmoViewModel(
         root.put("campaignsCount", campaigns.value.size)
         root.put("linksCount", externalLinks.value.size)
         root.put("pagesCount", pages.value.size)
+        root.put("pieceProposalsCount", spacePieceProposals.value.size)
+        root.put("archiveCommentsCount", spaceArchiveComments.value.size)
+        root.put("clubRequestsCount", clubExecutiveRequests.value.size)
         root.put("primaryPhone", contactSettings.value.primaryPhone)
         return root.toString(2)
     }

@@ -264,6 +264,19 @@ fun instrumentDrawableForKey(key: String): Int = when {
     else -> R.drawable.img_hero_music_world
 }
 
+@DrawableRes
+fun clubHeroDrawableForKey(genreKeyOrId: String): Int = when {
+    genreKeyOrId.contains("traditional", ignoreCase = true) ||
+        genreKeyOrId.contains("سنتی") -> R.drawable.img_club_traditional
+    genreKeyOrId.contains("pop", ignoreCase = true) ||
+        genreKeyOrId.contains("پاپ") -> R.drawable.img_club_pop
+    genreKeyOrId.contains("rock", ignoreCase = true) ||
+        genreKeyOrId.contains("راک") -> R.drawable.img_club_rock
+    genreKeyOrId.contains("classic", ignoreCase = true) ||
+        genreKeyOrId.contains("کلاسیک") -> R.drawable.img_club_classic
+    else -> R.drawable.img_venue_hall_stage
+}
+
 fun clubAccentForGenre(genreKeyOrId: String): Color = when {
     genreKeyOrId.contains("traditional", ignoreCase = true) ||
         genreKeyOrId.contains("folk", ignoreCase = true) -> TraditionalJade

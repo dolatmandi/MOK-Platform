@@ -801,7 +801,9 @@ object AdminAuthClient {
         val clubSubscriptionConfigs: List<com.example.data.model.ClubSubscriptionConfig>? = null,
         val spaceMemberships: List<com.example.data.model.SpaceSubscriptionMember>? = null,
         val clubExecutiveRequests: List<com.example.data.model.ClubExecutiveRequest>? = null,
-        val managedHallBanners: List<com.example.data.model.ManagedHallBanner>? = null
+        val managedHallBanners: List<com.example.data.model.ManagedHallBanner>? = null,
+        val spacePieceProposals: List<com.example.data.model.SpacePieceProposal>? = null,
+        val spaceArchiveComments: List<com.example.data.model.SpaceArchiveComment>? = null
     )
 
     suspend fun fetchServerTime(overrideBaseUrl: String? = null): Result<Long> =
@@ -849,6 +851,12 @@ object AdminAuthClient {
                     },
                     managedHallBanners = obj.optJSONObject("mok_managed_halls")?.let {
                         SupabaseMappers.mapManagedHallBanners(it)
+                    },
+                    spacePieceProposals = obj.optJSONObject("mok_piece_proposals")?.let {
+                        SupabaseMappers.mapSpacePieceProposals(it)
+                    },
+                    spaceArchiveComments = obj.optJSONObject("mok_space_archive_comments")?.let {
+                        SupabaseMappers.mapSpaceArchiveComments(it)
                     }
                 )
             }

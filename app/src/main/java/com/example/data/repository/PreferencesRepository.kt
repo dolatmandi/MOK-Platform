@@ -8,8 +8,16 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.data.model.AngelsColorGroup
+import com.example.data.model.AngelsStatus
+import com.example.data.model.AuthAudience
+import com.example.data.model.PortalAuthSession
+import com.example.data.model.UserPosition
+import com.example.data.model.UserRole
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import org.json.JSONArray
+import org.json.JSONObject
 
 private val Context.betmoDataStore: DataStore<Preferences> by preferencesDataStore(name = "betmo_prefs")
 
@@ -48,6 +56,11 @@ class PreferencesRepository(private val context: Context) {
     private val clinicDraftExtraNotesKey = stringPreferencesKey("music_clinic_draft_extra_notes")
     private val chairPollVotesKey = stringSetPreferencesKey("free_chair_poll_votes")
     private val smartMembershipRecordsKey = stringSetPreferencesKey("smart_membership_records")
+    private val authSessionJsonKey = stringPreferencesKey("auth_session_json")
+
+    val savedSessionJson: Flow<String> = context.betmoDataStore.data.map { prefs ->
+        prefs[authSessionJsonKey] ?: ""
+    }
 
     val skipWelcome: Flow<Boolean> = context.betmoDataStore.data.map { prefs ->
         prefs[skipWelcomeKey] ?: false
@@ -211,6 +224,155 @@ class PreferencesRepository(private val context: Context) {
                 .toMutableSet()
             current.add("$cleanKey|$payloadJson")
             prefs[smartMembershipRecordsKey] = current
+        }
+    }
+
+    suspend fun saveSessionJson(session: PortalAuthSession) {
+        if (!session.authenticated || session.isRevoked || session.token.isBlank()) {
+            clearSessionJson()
+            return
+        }
+        val encoded = encodePortalSession(session)
+        context.betmoDataStore.edit { prefs ->
+            prefs[authSessionJsonKey] = encoded
+        }
+    }
+
+    suspend fun clearSessionJson() {
+        context.betmoDataStore.edit { prefs ->
+            prefs.remove(authSessionJsonKey)
+        }
+    }
+
+    companion object {
+        fun encodePortalSession(session: PortalAuthSession): String {
+            val permsArr = JSONArray().apply {
+                session.permissions.forEach { put(it) }
+            }
+            val metaObj = JSONObject().apply {
+                session.profileMeta.forEach { (k, v) -> put(k, v) }
+            }
+            return JSONObject().apply {
+                put("authenticated", session.authenticated)
+                put("audience", session.audience.name)
+                put("userId", session.userId)
+                put("displayName", session.displayName)
+                put("firstName", session.firstName)
+                put("lastName", session.lastName)
+                put("phone", session.phone)
+                put("phoneVerified", session.phoneVerified)
+                put("username", session.username)
+                put("role", session.role.backendValue)
+                put("roleLabel", session.roleLabel)
+                put("angelsStatus", session.angelsStatus.key)
+                put("angelsColorGroup", session.angelsColorGroup.key)
+                put("studentVerified", session.studentVerified)
+                put("membershipApplied", session.membershipApplied)
+                put("organizationId", session.organizationId)
+                put("position", session.position.key)
+                put("chatRulesAccepted", session.chatRulesAccepted)
+                put("permissions", permsArr)
+                put("mustChangePassword", session.mustChangePassword)
+                put("token", session.token)
+                put("tokenVersion", session.tokenVersion)
+                put("supabaseJwt", session.supabaseJwt)
+                put("ageGroup", session.ageGroup)
+                put("primaryInstrument", session.primaryInstrument)
+                put("goalSummary", session.goalSummary)
+                put("profileMeta", metaObj)
+                put("managedOrganizationId", session.managedOrganizationId)
+                put("displayTitle", session.displayTitle)
+                put("isRevoked", session.isRevoked)
+            }.toString()
+        }
+
+        fun decodePortalSession(rawJson: String): PortalAuthSession? {
+            if (rawJson.isBlank()) return null
+            return runCatching {
+                val o = JSONObject(rawJson)
+                val authenticated = o.optBoolean("authenticated", false)
+                val token = o.optString("token", "")
+                val isRevoked = o.optBoolean("isRevoked", false)
+                if (!authenticated || isRevoked || token.isBlank()) return@runCatching null
+
+                val rawAudience = o.optString("audience", "VISITOR")
+                val parsedAudience = runCatching { AuthAudience.valueOf(rawAudience) }
+                    .getOrDefault(AuthAudience.VISITOR)
+                val parsedRole = UserRole.fromRaw(o.optString("role", "GUEST"))
+                val phoneVerified = o.optBoolean("phoneVerified", false)
+
+                // Fail-closed: never restore an unverified management session from local storage.
+                val effectiveAudience = if (
+                    parsedAudience == AuthAudience.ADMIN &&
+                    parsedRole.isManagementRole &&
+                    phoneVerified
+                ) {
+                    AuthAudience.ADMIN
+                } else if (parsedAudience == AuthAudience.ADMIN) {
+                    return@runCatching null
+                } else {
+                    parsedAudience
+                }
+                val effectiveRole = if (parsedRole.isManagementRole && effectiveAudience != AuthAudience.ADMIN) {
+                    UserRole.USER
+                } else {
+                    parsedRole
+                }
+
+                val permsArr = o.optJSONArray("permissions") ?: JSONArray()
+                val perms = if (effectiveAudience == AuthAudience.ADMIN) {
+                    buildList {
+                        for (i in 0 until permsArr.length()) {
+                            permsArr.optString(i).takeIf { it.isNotBlank() }?.let(::add)
+                        }
+                    }
+                } else {
+                    emptyList()
+                }
+                val metaObj = o.optJSONObject("profileMeta")
+                val metaMap = buildMap {
+                    if (metaObj != null) {
+                        val keys = metaObj.keys()
+                        while (keys.hasNext()) {
+                            val k = keys.next()
+                            put(k, metaObj.optString(k, ""))
+                        }
+                    }
+                }
+
+                PortalAuthSession(
+                    authenticated = true,
+                    audience = effectiveAudience,
+                    userId = o.optString("userId", ""),
+                    displayName = o.optString("displayName", ""),
+                    firstName = o.optString("firstName", ""),
+                    lastName = o.optString("lastName", ""),
+                    phone = o.optString("phone", ""),
+                    phoneVerified = phoneVerified,
+                    username = if (effectiveAudience == AuthAudience.ADMIN) o.optString("username", "") else "",
+                    role = effectiveRole,
+                    roleLabel = o.optString("roleLabel", effectiveRole.persianLabel).ifBlank { effectiveRole.persianLabel },
+                    angelsStatus = AngelsStatus.fromRaw(o.optString("angelsStatus", "NONE")),
+                    angelsColorGroup = AngelsColorGroup.fromRaw(o.optString("angelsColorGroup", "NONE")),
+                    studentVerified = o.optBoolean("studentVerified", false),
+                    membershipApplied = o.optBoolean("membershipApplied", false),
+                    organizationId = o.optString("organizationId", ""),
+                    position = UserPosition.fromRaw(o.optString("position", "PUBLIC")),
+                    chatRulesAccepted = o.optBoolean("chatRulesAccepted", false),
+                    permissions = perms,
+                    mustChangePassword = o.optBoolean("mustChangePassword", false),
+                    token = token,
+                    tokenVersion = o.optLong("tokenVersion", 1L),
+                    supabaseJwt = o.optString("supabaseJwt", ""),
+                    ageGroup = o.optString("ageGroup", ""),
+                    primaryInstrument = o.optString("primaryInstrument", ""),
+                    goalSummary = o.optString("goalSummary", ""),
+                    profileMeta = metaMap,
+                    managedOrganizationId = o.optString("managedOrganizationId", ""),
+                    displayTitle = o.optString("displayTitle", ""),
+                    isRevoked = false
+                )
+            }.getOrNull()
         }
     }
 }

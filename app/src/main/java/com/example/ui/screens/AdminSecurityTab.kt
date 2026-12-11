@@ -179,6 +179,21 @@ fun LazyListScope.adminSecurityAndUsersSection(
         }
     }
 
+    if (!isOwner) {
+        item {
+            BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
+                Text(
+                    text = "شما مجوز دسترسی به این بخش را ندارید.\nمدیریت مدیران، سطوح دسترسی و گزارش‌های امنیتی فقط توسط مالک (Owner) قابل انجام است.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = DarkBrown,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(16.dp)
+                )
+            }
+        }
+        return
+    }
+
     item {
         Row(
             modifier = Modifier.fillMaxWidth(),

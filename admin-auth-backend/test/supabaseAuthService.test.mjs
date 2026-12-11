@@ -489,6 +489,25 @@ test("SupabaseBtmoAuthService persists users, isolated credentials, admin bootst
     });
     assert.equal(delBlocked.status, 403);
 
+    const sessionOkResp = await fetch(`${apiBase}/api/auth/session`, {
+      headers: { Authorization: `Bearer ${rotated.token}` },
+    });
+    assert.equal(sessionOkResp.status, 200);
+    const sessionOkJson = await sessionOkResp.json();
+    assert.equal(sessionOkJson.authenticated, true);
+    assert.equal(sessionOkJson.audience, "admin");
+    assert.equal(sessionOkJson.role, "Owner");
+
+    const sessionUnauthResp = await fetch(`${apiBase}/api/auth/session`);
+    assert.equal(sessionUnauthResp.status, 401);
+
+    const portalSyncResp = await fetch(`${apiBase}/api/portal/sync`);
+    assert.equal(portalSyncResp.status, 200);
+    const portalSyncJson = await portalSyncResp.json();
+    assert.ok(portalSyncJson.serverNowMs > 0);
+    assert.ok(portalSyncJson.portalConfig && typeof portalSyncJson.portalConfig === "object");
+    assert.ok(portalSyncJson.collections && typeof portalSyncJson.collections === "object");
+
     assert.ok(seenHeaders.every((h) => h.apikey === "sb_secret_test_only_never_in_apk" && h.auth === null));
   } finally {
     httpServer.close();

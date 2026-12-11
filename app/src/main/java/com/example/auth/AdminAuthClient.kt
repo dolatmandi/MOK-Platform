@@ -35,18 +35,35 @@ import java.net.URI
 import java.net.URL
 import java.net.URLEncoder
 
+class BackendHttpException(
+    val statusCode: Int,
+    val errorCode: String = "",
+    message: String
+) : IllegalStateException(message)
+
 object AdminAuthClient {
 
+    const val DEFAULT_PRIMARY_BACKEND_URL = "http://5.160.203.192:8080"
+    private const val PRIMARY_BACKEND_HOST = "5.160.203.192"
+
     fun baseUrlOrNull(overrideBaseUrl: String? = null): String? {
-        val raw = (overrideBaseUrl ?: BuildConfig.ADMIN_AUTH_URL).trim().trimEnd('/')
-        if (raw.isBlank() || raw.equals("NOT_CONFIGURED", ignoreCase = true)) return null
-        val uri = runCatching { URI(raw) }.getOrNull() ?: return null
+        val rawCandidate = (overrideBaseUrl ?: BuildConfig.ADMIN_AUTH_URL).trim().trimEnd('/')
+        val resolvedRaw = if (overrideBaseUrl == null &&
+            (rawCandidate.isBlank() || rawCandidate.equals("NOT_CONFIGURED", ignoreCase = true))
+        ) {
+            DEFAULT_PRIMARY_BACKEND_URL
+        } else {
+            rawCandidate
+        }
+        if (resolvedRaw.isBlank() || resolvedRaw.equals("NOT_CONFIGURED", ignoreCase = true)) return null
+        val uri = runCatching { URI(resolvedRaw) }.getOrNull() ?: return null
         val scheme = uri.scheme?.lowercase() ?: return null
         val host = uri.host?.lowercase() ?: return null
+        val isPrimaryBackendHost = scheme == "http" && host == PRIMARY_BACKEND_HOST
         val isLocalDebugHost = BuildConfig.DEBUG &&
             scheme == "http" &&
             (host == "10.0.2.2" || host == "localhost" || host == "127.0.0.1")
-        return if (scheme == "https" || isLocalDebugHost) raw else null
+        return if (scheme == "https" || isPrimaryBackendHost || isLocalDebugHost) resolvedRaw else null
     }
 
     fun isConfigured(overrideBaseUrl: String? = null): Boolean = baseUrlOrNull(overrideBaseUrl) != null
@@ -744,7 +761,34 @@ object AdminAuthClient {
         )
     }
 
-    private fun parseUserSession(json: JSONObject): PortalAuthSession {
+    suspend fun fetchCurrentSession(
+        token: String,
+        overrideBaseUrl: String? = null
+    ): Result<PortalAuthSession> = withContext(Dispatchers.IO) {
+        if (token.isBlank()) {
+            return@withContext Result.failure(BackendHttpException(401, "AUTH_REQUIRED", "نشست فعالی وجود ندارد."))
+        }
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJson("GET", "$baseUrl/api/auth/session", payload = null, token = token).map { json ->
+            if (json.optString("audience").equals("admin", ignoreCase = true)) {
+                parseAdminSession(json, fallbackUsername = json.optString("username", json.optString("phone", "")))
+            } else {
+                parseUserSession(json, fallbackToken = token)
+            }
+        }
+    }
+
+    suspend fun fetchPortalSync(
+        token: String? = null,
+        overrideBaseUrl: String? = null
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJson("GET", "$baseUrl/api/portal/sync", payload = null, token = token?.takeIf { it.isNotBlank() })
+    }
+
+    private fun parseUserSession(json: JSONObject, fallbackToken: String = ""): PortalAuthSession {
         val userObj = json.optJSONObject("user") ?: json
         val firstName = userObj.optString("firstName", json.optString("firstName", ""))
         val lastName = userObj.optString("lastName", json.optString("lastName", ""))
@@ -752,30 +796,61 @@ object AdminAuthClient {
             "fullName",
             json.optString("fullName", "$firstName $lastName".trim())
         ).ifBlank { "کاربر MOK" }
-        val role = UserRole.fromRaw(userObj.optString("role", json.optString("role", "USER")))
-        val angelsStatus = AngelsStatus.fromRaw(userObj.optString("angelsStatus", "NONE"))
-        val position = UserPosition.fromRaw(userObj.optString("position", "PUBLIC"))
+        val rawRoleStr = userObj.optString("role", json.optString("role", "USER"))
+        val rawRole = UserRole.fromRaw(rawRoleStr)
+        val phoneVerified = userObj.optBoolean("phoneVerified", json.optBoolean("phoneVerified", false))
+        val isRevoked = userObj.optBoolean("isRevoked", json.optBoolean("isRevoked", false))
+        val serverAudience = json.optString("audience", userObj.optString("audience", "user"))
+        val grantedAdminAudience = serverAudience.equals("admin", ignoreCase = true) &&
+            rawRole.isManagementRole &&
+            phoneVerified &&
+            !isRevoked
+        // Fail-closed: never elevate regular/unverified accounts to management role on client.
+        val effectiveRole = if (rawRole.isManagementRole && !grantedAdminAudience) {
+            UserRole.USER
+        } else {
+            rawRole
+        }
+        val effectiveAudience = if (grantedAdminAudience) AuthAudience.ADMIN else AuthAudience.USER
+        val permsArr = json.optJSONArray("permissions") ?: userObj.optJSONArray("permissions") ?: JSONArray()
+        val perms = if (grantedAdminAudience) {
+            buildList {
+                for (i in 0 until permsArr.length()) {
+                    permsArr.optString(i).takeIf { it.isNotBlank() }?.let(::add)
+                }
+            }
+        } else {
+            emptyList()
+        }
+        val angelsStatus = AngelsStatus.fromRaw(userObj.optString("angelsStatus", json.optString("angelsStatus", "NONE")))
+        val position = UserPosition.fromRaw(userObj.optString("position", json.optString("position", "PUBLIC")))
+        val phone = userObj.optString("phone", json.optString("phone", ""))
+        val managedOrgId = userObj.optString("managedOrganizationId", json.optString("managedOrganizationId", ""))
+        val displayTitle = userObj.optString("displayTitle", json.optString("displayTitle", ""))
         return PortalAuthSession(
             authenticated = true,
-            audience = AuthAudience.USER,
+            audience = effectiveAudience,
             userId = userObj.optString("id", userObj.optString("userId", json.optString("userId", ""))),
-            displayName = fullName,
+            displayName = displayTitle.ifBlank { fullName },
             firstName = firstName,
             lastName = lastName,
-            phone = userObj.optString("phone", json.optString("phone", "")),
-            phoneVerified = userObj.optBoolean("phoneVerified", json.optBoolean("phoneVerified", false)),
-            username = "",
-            role = role,
-            roleLabel = role.persianLabel,
+            phone = phone,
+            phoneVerified = phoneVerified,
+            username = if (grantedAdminAudience) json.optString("username", phone) else "",
+            role = effectiveRole,
+            roleLabel = effectiveRole.persianLabel,
             angelsStatus = angelsStatus,
-            organizationId = userObj.optString("organizationId", ""),
+            organizationId = userObj.optString("organizationId", managedOrgId),
             position = position,
-            chatRulesAccepted = userObj.optBoolean("chatRulesAccepted", false),
-            permissions = emptyList(),
-            mustChangePassword = false,
-            token = json.optString("token", ""),
-            tokenVersion = 1L,
+            chatRulesAccepted = userObj.optBoolean("chatRulesAccepted", grantedAdminAudience),
+            permissions = perms,
+            mustChangePassword = json.optBoolean("mustChangePassword", false),
+            token = json.optString("token", "").ifBlank { fallbackToken },
+            tokenVersion = json.optLong("tokenVersion", 1L),
             supabaseJwt = json.optString("supabaseJwt", ""),
+            managedOrganizationId = managedOrgId,
+            displayTitle = displayTitle,
+            isRevoked = isRevoked,
             ageGroup = userObj.optString("ageGroup", json.optString("ageGroup", "")),
             primaryInstrument = userObj.optString("primaryInstrument", json.optString("primaryInstrument", "")),
             goalSummary = userObj.optString("goalSummary", json.optString("goalSummary", ""))
@@ -818,67 +893,71 @@ object AdminAuthClient {
             }
         }
 
+    fun parsePortalConfigBundle(obj: JSONObject): PortalConfigBundle {
+        val serverNow = obj.optLong("serverNowMs", 0L)
+        if (serverNow > 0L) ServerClock.syncFromServerEpoch(serverNow)
+        return PortalConfigBundle(
+            ounBaMan = SupabaseMappers.mapOunBaManConfig(obj.optJSONObject("oun_ba_man_config")),
+            registrationForm = SupabaseMappers.mapRegistrationFormConfig(obj.optJSONObject("registration_form_config")),
+            homeEventsDisplayConfig = SupabaseMappers.mapHomeEventsDisplayConfig(obj.optJSONObject("mok_events_display_config")),
+            eventCategories = SupabaseMappers.mapEventCategoriesFromConfig(obj.optJSONObject("mok_event_categories"))
+                .takeIf { it.isNotEmpty() },
+            clubPublicPrograms = obj.optJSONObject("mok_club_public_programs")?.let {
+                SupabaseMappers.mapClubPublicPrograms(it)
+            },
+            clinicProblems = obj.optJSONObject("mok_clinic_problems")?.let {
+                SupabaseMappers.mapMusicClinicProblems(it)
+            }?.takeIf { it.isNotEmpty() },
+            houseSubscriptionConfigs = obj.optJSONObject("mok_house_subscriptions")?.let {
+                SupabaseMappers.mapHouseSubscriptionConfigs(it)
+            },
+            clubSubscriptionConfigs = obj.optJSONObject("mok_club_subscriptions")?.let {
+                SupabaseMappers.mapClubSubscriptionConfigs(it)
+            },
+            spaceMemberships = obj.optJSONObject("mok_space_memberships")?.let {
+                SupabaseMappers.mapSpaceMemberships(it)
+            },
+            clubExecutiveRequests = obj.optJSONObject("mok_club_executive_requests")?.let {
+                SupabaseMappers.mapClubExecutiveRequests(it)
+            },
+            managedHallBanners = obj.optJSONObject("mok_managed_halls")?.let {
+                SupabaseMappers.mapManagedHallBanners(it)
+            },
+            btmoShowcaseConfig = SupabaseMappers.mapBtmoShowcaseConfig(obj.optJSONObject("mok_btmo_showcase")),
+            bargRizanArchiveVideos = obj.optJSONObject("mok_barg_rizan_videos")?.let {
+                SupabaseMappers.mapBargRizanArchiveVideos(it)
+            },
+            chairMetaConfigs = obj.optJSONObject("mok_chairs_meta")?.let {
+                SupabaseMappers.mapChairMetaConfigs(it)
+            },
+            eventBannerConfigs = obj.optJSONObject("mok_events_banners")?.let {
+                SupabaseMappers.mapEventBannerConfigs(it)
+            },
+            eventCalendarEntries = obj.optJSONObject("mok_event_calendar_entries")?.let {
+                SupabaseMappers.mapEventCalendarEntries(it)
+            },
+            debateTopicConfig = SupabaseMappers.mapDebateTopicConfig(obj.optJSONObject("mok_debate_topic_config")),
+            debateParticipants = obj.optJSONObject("mok_debate_participants")?.let {
+                SupabaseMappers.mapDebateParticipants(it)
+            },
+            ounBaManViewpoints = obj.optJSONObject("mok_oun_ba_man_viewpoints")?.let {
+                SupabaseMappers.mapOunBaManViewpoints(it)
+            },
+            ounBaManNeeds = obj.optJSONObject("mok_oun_ba_man_needs")?.let {
+                SupabaseMappers.mapOunBaManNeeds(it)
+            },
+            eventRegistrations = obj.optJSONObject("mok_event_registrations")?.let {
+                SupabaseMappers.mapEventRegistrations(it)
+            }
+        )
+    }
+
     suspend fun fetchFullPortalConfig(overrideBaseUrl: String? = null): Result<PortalConfigBundle> =
         withContext(Dispatchers.IO) {
             val baseUrl = baseUrlOrNull(overrideBaseUrl)
                 ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
             requestJson("GET", "$baseUrl/api/portal/config", payload = null, token = null).map { obj ->
-                val serverNow = obj.optLong("serverNowMs", 0L)
-                if (serverNow > 0L) ServerClock.syncFromServerEpoch(serverNow)
-                PortalConfigBundle(
-                    ounBaMan = SupabaseMappers.mapOunBaManConfig(obj.optJSONObject("oun_ba_man_config")),
-                    registrationForm = SupabaseMappers.mapRegistrationFormConfig(obj.optJSONObject("registration_form_config")),
-                    homeEventsDisplayConfig = SupabaseMappers.mapHomeEventsDisplayConfig(obj.optJSONObject("mok_events_display_config")),
-                    eventCategories = SupabaseMappers.mapEventCategoriesFromConfig(obj.optJSONObject("mok_event_categories"))
-                        .takeIf { it.isNotEmpty() },
-                    clubPublicPrograms = obj.optJSONObject("mok_club_public_programs")?.let {
-                        SupabaseMappers.mapClubPublicPrograms(it)
-                    },
-                    clinicProblems = obj.optJSONObject("mok_clinic_problems")?.let {
-                        SupabaseMappers.mapMusicClinicProblems(it)
-                    }?.takeIf { it.isNotEmpty() },
-                    houseSubscriptionConfigs = obj.optJSONObject("mok_house_subscriptions")?.let {
-                        SupabaseMappers.mapHouseSubscriptionConfigs(it)
-                    },
-                    clubSubscriptionConfigs = obj.optJSONObject("mok_club_subscriptions")?.let {
-                        SupabaseMappers.mapClubSubscriptionConfigs(it)
-                    },
-                    spaceMemberships = obj.optJSONObject("mok_space_memberships")?.let {
-                        SupabaseMappers.mapSpaceMemberships(it)
-                    },
-                    clubExecutiveRequests = obj.optJSONObject("mok_club_executive_requests")?.let {
-                        SupabaseMappers.mapClubExecutiveRequests(it)
-                    },
-                    managedHallBanners = obj.optJSONObject("mok_managed_halls")?.let {
-                        SupabaseMappers.mapManagedHallBanners(it)
-                    },
-                    btmoShowcaseConfig = SupabaseMappers.mapBtmoShowcaseConfig(obj.optJSONObject("mok_btmo_showcase")),
-                    bargRizanArchiveVideos = obj.optJSONObject("mok_barg_rizan_videos")?.let {
-                        SupabaseMappers.mapBargRizanArchiveVideos(it)
-                    },
-                    chairMetaConfigs = obj.optJSONObject("mok_chairs_meta")?.let {
-                        SupabaseMappers.mapChairMetaConfigs(it)
-                    },
-                    eventBannerConfigs = obj.optJSONObject("mok_events_banners")?.let {
-                        SupabaseMappers.mapEventBannerConfigs(it)
-                    },
-                    eventCalendarEntries = obj.optJSONObject("mok_event_calendar_entries")?.let {
-                        SupabaseMappers.mapEventCalendarEntries(it)
-                    },
-                    debateTopicConfig = SupabaseMappers.mapDebateTopicConfig(obj.optJSONObject("mok_debate_topic_config")),
-                    debateParticipants = obj.optJSONObject("mok_debate_participants")?.let {
-                        SupabaseMappers.mapDebateParticipants(it)
-                    },
-                    ounBaManViewpoints = obj.optJSONObject("mok_oun_ba_man_viewpoints")?.let {
-                        SupabaseMappers.mapOunBaManViewpoints(it)
-                    },
-                    ounBaManNeeds = obj.optJSONObject("mok_oun_ba_man_needs")?.let {
-                        SupabaseMappers.mapOunBaManNeeds(it)
-                    },
-                    eventRegistrations = obj.optJSONObject("mok_event_registrations")?.let {
-                        SupabaseMappers.mapEventRegistrations(it)
-                    }
-                )
+                parsePortalConfigBundle(obj)
             }
         }
 
@@ -1207,12 +1286,13 @@ object AdminAuthClient {
                 }
                 Result.success(json)
             } else {
+                val code = json.optString("code", "")
                 val msg = json.optString("error").ifBlank {
                     json.optString("message").ifBlank {
                         "خطای سرور احراز هویت (کد $statusCode)"
                     }
                 }
-                Result.failure(IllegalStateException(msg))
+                Result.failure(BackendHttpException(statusCode = statusCode, errorCode = code, message = msg))
             }
         } catch (e: Exception) {
             Result.failure(

@@ -85,17 +85,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.ui.graphics.Color
 import com.example.R
+import com.example.data.model.BackendSyncState
 import com.example.data.model.BreadcrumbEntry
 import com.example.data.model.ContactSettings
 import com.example.data.model.ExternalLink
 import com.example.data.model.InternalBanner
 import com.example.data.model.OrganizationItem
+import com.example.data.model.SyncConnectionStatus
 import com.example.data.model.UserPosition
 import com.example.ui.theme.CinzelFontFamily
 import com.example.ui.theme.CreamBg
@@ -105,6 +111,7 @@ import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.StageBurgundy
+import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
 import com.example.util.UrlUtils
 
@@ -122,7 +129,8 @@ fun BetmoTopBar(
     onShare: (() -> Unit)? = null,
     showBtmoAccent: Boolean = false,
     unreadNotificationsCount: Int = 0,
-    onOpenNotifications: (() -> Unit)? = null
+    onOpenNotifications: (() -> Unit)? = null,
+    showAdminShortcut: Boolean = true
 ) {
     BoxWithConstraints {
         val isWideBar = maxWidth >= 380.dp
@@ -250,15 +258,17 @@ fun BetmoTopBar(
                     ) {
                         Icon(Icons.Default.Search, contentDescription = "جستجو")
                     }
-                    IconButton(
-                        onClick = onOpenAdmin,
-                        modifier = Modifier.testTag("top_bar_admin")
-                    ) {
-                        Icon(
-                            Icons.Default.AdminPanelSettings,
-                            contentDescription = "پنل مدیریت",
-                            tint = if (isEditor) GoldAccent else GoldLight
-                        )
+                    if (showAdminShortcut) {
+                        IconButton(
+                            onClick = onOpenAdmin,
+                            modifier = Modifier.testTag("top_bar_admin")
+                        ) {
+                            Icon(
+                                Icons.Default.AdminPanelSettings,
+                                contentDescription = "پنل مدیریت",
+                                tint = if (isEditor) GoldAccent else GoldLight
+                            )
+                        }
                     }
                 }
             )
@@ -268,6 +278,111 @@ fun BetmoTopBar(
                     .height(1.5.dp)
                     .background(MetallicGoldBrush)
             )
+        }
+    }
+}
+
+@Composable
+fun BackendConnectionStatusBar(
+    syncState: BackendSyncState,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val (bgColor, accentColor, label) = when (syncState.status) {
+        SyncConnectionStatus.SYNCING -> Triple(
+            GoldLight.copy(alpha = 0.22f),
+            DeepGold,
+            "در حال همگام‌سازی با سرور MOK..."
+        )
+        SyncConnectionStatus.ONLINE -> Triple(
+            TraditionalJade.copy(alpha = 0.12f),
+            TraditionalJade,
+            "متصل به سرور MOK • همگام‌سازی‌شده"
+        )
+        SyncConnectionStatus.OFFLINE -> Triple(
+            StageBurgundy.copy(alpha = 0.11f),
+            StageBurgundy,
+            if (syncState.usingCachedData) "حالت آفلاین • نمایش داده‌های ذخیره‌شده"
+            else "حالت آفلاین • داده‌های پیش‌فرض"
+        )
+        SyncConnectionStatus.ERROR -> Triple(
+            StageBurgundy.copy(alpha = 0.12f),
+            StageBurgundy,
+            if (syncState.usingCachedData) "خطا در ارتباط با سرور • نمایش داده‌های ذخیره‌شده"
+            else "خطا در ارتباط با سرور • داده‌های پیش‌فرض"
+        )
+    }
+
+    Surface(
+        color = bgColor,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("backend_sync_status_bar")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(accentColor)
+                )
+                Icon(
+                    imageVector = when (syncState.status) {
+                        SyncConnectionStatus.ONLINE -> Icons.Default.CloudDone
+                        SyncConnectionStatus.SYNCING -> Icons.Default.Sync
+                        SyncConnectionStatus.OFFLINE, SyncConnectionStatus.ERROR -> Icons.Default.CloudOff
+                    },
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = DarkBrown,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (syncState.status == SyncConnectionStatus.SYNCING) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                    color = DeepGold
+                )
+            } else {
+                TextButton(
+                    onClick = onRetry,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("backend_sync_retry_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = "تلاش مجدد",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = accentColor
+                    )
+                }
+            }
         }
     }
 }

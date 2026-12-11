@@ -9,7 +9,8 @@ const LOCKOUT_MS = 15 * 60 * 1000;
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 
 export const ADMIN_ROLES = ["Owner", "Admin", "Content Manager", "Org Manager"];
-export const USER_ROLES = ["USER", "STUDENT", "AMBASSADOR", "ORG_MANAGER"];
+export const USER_ROLES = ["USER", "STUDENT", "AMBASSADOR", "ORG_MANAGER", "Admin", "Owner"];
+export const SELF_REGISTER_ROLES = ["USER", "STUDENT"];
 export const ADMIN_PERMISSION_KEYS = [
   "PAGES", "ARTISTS", "MEDIA", "EVENTS",
   "EVENTS_VIEW", "EVENTS_CREATE", "EVENTS_EDIT", "EVENTS_PUBLISH", "EVENTS_POSTERS", "EVENTS_DELETE", "EVENT_CATEGORIES",
@@ -21,6 +22,58 @@ export const REQUEST_STATUSES = [
   "NEW", "REVIEWED", "REVIEWING", "NEEDS_INFO",
   "APPROVED", "REJECTED", "SUSPENDED", "RESOLVED", "CLOSED",
 ];
+
+// Authoritative registry of designated MOK leadership accounts (verified server-side only; zero hardcoded credentials).
+export const DESIGNATED_PRIVILEGED_ACCOUNTS = Object.freeze({
+  "09189282867": Object.freeze({
+    fullName: "سهیل دولتمندی",
+    role: "Owner",
+    roleLabel: "مالک",
+    permissions: Object.freeze(["ALL"]),
+  }),
+  "09183596901": Object.freeze({
+    fullName: "زهرا آرام",
+    role: "Admin",
+    roleLabel: "مدیر / ادمین",
+    permissions: Object.freeze(["PAGES", "ARTISTS", "MEDIA", "EVENTS", "VENUES", "CAMPAIGNS", "REQUESTS", "TIMERS", "CHAIRS"]),
+  }),
+});
+
+export function roleToPersianLabel(role) {
+  switch (String(role || "").trim()) {
+    case "Owner":
+    case "OWNER":
+      return "مالک";
+    case "Admin":
+    case "ADMIN":
+      return "مدیر / ادمین";
+    case "Content Manager":
+    case "EDITOR":
+      return "مدیر محتوا";
+    case "Org Manager":
+    case "ORG_MANAGER":
+      return "مدیر تشکل";
+    case "AMBASSADOR":
+      return "سفیر MOK";
+    case "STUDENT":
+      return "هنرجو / دانش‌آموز";
+    default:
+      return "کاربر عادی";
+  }
+}
+
+export function defaultPermissionsForAdminRole(role) {
+  switch (role) {
+    case "Owner":
+      return ["ALL"];
+    case "Admin":
+      return ["PAGES", "ARTISTS", "MEDIA", "EVENTS", "VENUES", "CAMPAIGNS", "REQUESTS", "TIMERS", "CHAIRS"];
+    case "Org Manager":
+      return ["EVENTS", "REQUESTS", "CHAIRS"];
+    default:
+      return ["PAGES"];
+  }
+}
 
 export function generateSixDigitCode() {
   return String(crypto.randomInt(100000, 1000000));
@@ -245,8 +298,25 @@ export class BetmoAuthService {
 
     if (payload.aud === "user") {
       const user = this.state.users[payload.sub];
-      if (!user || user.tokenVersion !== payload.tv) {
+      if (!user || user.tokenVersion !== payload.tv || user.isRevoked) {
         return { ok: false, status: 401, code: "SESSION_REVOKED", message: "نشست شما لغو شده است." };
+      }
+      const isVerifiedStaff = Boolean(user.phoneVerified) && ["Owner", "Admin"].includes(user.role);
+      if (isVerifiedStaff) {
+        const perms = Array.isArray(user.permissions) && user.permissions.length > 0
+          ? user.permissions
+          : defaultPermissionsForAdminRole(user.role);
+        const projectedAdmin = {
+          username: user.phone,
+          role: user.role,
+          permissions: perms,
+          managedOrganizationId: user.managedOrganizationId || "",
+          displayTitle: user.fullName || "",
+          isRevoked: Boolean(user.isRevoked),
+          mustChangePassword: false,
+          tokenVersion: user.tokenVersion,
+        };
+        return { ok: true, audience: "admin", admin: projectedAdmin, user, payload };
       }
       return { ok: true, audience: "user", user, payload };
     }
@@ -365,7 +435,7 @@ export class BetmoAuthService {
   updateOwnProfile({ token, firstName, lastName, ageGroup, primaryInstrument, goalSummary, profileMeta }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
-    if (auth.audience !== "user") {
+    if (auth.audience !== "user" && !auth.user) {
       return { ok: false, status: 400, code: "USER_REQUIRED", message: "ویرایش پروفایل فقط برای حساب کاربری مجاز است." };
     }
     const u = auth.user;
@@ -397,12 +467,23 @@ export class BetmoAuthService {
     if (!valid) {
       return this._recordFailure(attemptKey, limit.record, limit.now);
     }
+    if (user.isRevoked) {
+      return {
+        ok: false,
+        status: 403,
+        code: "ACCOUNT_REVOKED",
+        message: "دسترسی این حساب کاربری لغو شده است.",
+      };
+    }
 
     this.attempts.delete(attemptKey);
+    const effectiveRole = (["Owner", "Admin"].includes(user.role) && !user.phoneVerified)
+      ? "USER"
+      : (user.role || "USER");
     const token = this._issueToken({
       subject: user.phone,
       audience: "user",
-      role: user.role || "USER",
+      role: effectiveRole,
       tokenVersion: user.tokenVersion,
     });
     return {
@@ -413,25 +494,79 @@ export class BetmoAuthService {
   }
 
   _formatUserSessionResponse(user, token) {
+    const isVerifiedStaff = Boolean(user.phoneVerified) && ["Owner", "Admin"].includes(user.role) && !user.isRevoked;
+    const effectiveRole = (["Owner", "Admin"].includes(user.role) && !user.phoneVerified)
+      ? "USER"
+      : (user.role || "USER");
+    const permissions = isVerifiedStaff
+      ? (Array.isArray(user.permissions) && user.permissions.length > 0 ? user.permissions : defaultPermissionsForAdminRole(effectiveRole))
+      : [];
     return {
       token,
+      authenticated: true,
+      audience: isVerifiedStaff ? "admin" : "user",
       userId: user.userId,
+      username: isVerifiedStaff ? user.phone : "",
       firstName: user.firstName,
       lastName: user.lastName,
       fullName: user.fullName,
+      displayTitle: isVerifiedStaff ? user.fullName : "",
       phone: user.phone,
       phoneVerified: Boolean(user.phoneVerified),
-      role: user.role || "USER",
+      role: effectiveRole,
+      roleLabel: roleToPersianLabel(effectiveRole),
+      permissions,
+      isRevoked: Boolean(user.isRevoked),
+      mustChangePassword: false,
       angelsStatus: user.angelsStatus || "NONE",
       organizationId: user.organizationId || "",
       managedOrganizationId: user.managedOrganizationId || "",
       assignedOrgTitle: user.assignedOrgTitle || "",
       position: user.position || "PUBLIC",
-      chatRulesAccepted: Boolean(user.chatRulesAccepted),
+      chatRulesAccepted: Boolean(user.chatRulesAccepted) || isVerifiedStaff,
+      tokenVersion: user.tokenVersion || 1,
       ageGroup: user.ageGroup || "",
       primaryInstrument: user.primaryInstrument || "",
       goalSummary: user.goalSummary || "",
       profileMeta: user.profileMeta || {},
+    };
+  }
+
+  getSession({ token }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (auth.user) {
+      return {
+        ok: true,
+        status: 200,
+        data: {
+          ...this._formatUserSessionResponse(auth.user, token),
+          serverNowMs: this.nowFn(),
+        },
+      };
+    }
+    const admin = auth.admin;
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        token,
+        authenticated: true,
+        audience: "admin",
+        userId: `admin:${admin.username}`,
+        username: admin.username,
+        fullName: admin.displayTitle || admin.username,
+        displayTitle: admin.displayTitle || admin.username,
+        role: admin.role,
+        roleLabel: roleToPersianLabel(admin.role),
+        permissions: admin.permissions || [],
+        managedOrganizationId: admin.managedOrganizationId || "",
+        isRevoked: Boolean(admin.isRevoked),
+        mustChangePassword: Boolean(admin.mustChangePassword),
+        tokenVersion: admin.tokenVersion || 1,
+        angelsStatus: "APPROVED",
+        serverNowMs: this.nowFn(),
+      },
     };
   }
 
@@ -636,11 +771,12 @@ export class BetmoAuthService {
   }
 
   listAdmins({ token }) {
-    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"] });
+    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner"] });
     if (!auth.ok) return auth;
     const admins = Object.values(this.state.admins).map((a) => ({
       username: a.username,
       role: a.role,
+      roleLabel: roleToPersianLabel(a.role),
       permissions: a.permissions,
       managedOrganizationId: a.managedOrganizationId || "",
       displayTitle: a.displayTitle || "",
@@ -649,11 +785,31 @@ export class BetmoAuthService {
       mustChangePassword: Boolean(a.mustChangePassword),
       createdAt: a.createdAt,
     }));
+    const staffUsers = Object.values(this.state.users || {})
+      .filter((u) => ["Owner", "Admin"].includes(u.role) && Boolean(u.phoneVerified))
+      .map((u) => ({
+        username: u.phone,
+        role: u.role,
+        roleLabel: roleToPersianLabel(u.role),
+        permissions: Array.isArray(u.permissions) && u.permissions.length > 0
+          ? u.permissions
+          : defaultPermissionsForAdminRole(u.role),
+        managedOrganizationId: u.managedOrganizationId || "",
+        displayTitle: u.fullName || "",
+        isRevoked: Boolean(u.isRevoked),
+        revokedAt: u.revokedAt || "",
+        mustChangePassword: false,
+        createdAt: u.createdAt || "",
+      }));
+    const seen = new Set(admins.map((a) => a.username));
+    for (const staff of staffUsers) {
+      if (!seen.has(staff.username)) admins.push(staff);
+    }
     return { ok: true, status: 200, data: { admins } };
   }
 
   listAuditLogs({ token, limit = 100 }) {
-    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"] });
+    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner"] });
     if (!auth.ok) return auth;
     const max = Math.min(Math.max(1, Number(limit) || 100), 300);
     return {
@@ -664,39 +820,87 @@ export class BetmoAuthService {
   }
 
   listUsers({ token }) {
-    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"], requiredPermission: "USERS" });
+    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner"] });
     if (!auth.ok) return auth;
     const users = Object.values(this.state.users).map((u) => ({
       userId: u.userId,
       fullName: u.fullName,
       phone: u.phone,
+      phoneVerified: Boolean(u.phoneVerified),
       role: u.role || "USER",
+      roleLabel: roleToPersianLabel(u.role || "USER"),
       angelsStatus: u.angelsStatus || "NONE",
       organizationId: u.organizationId || "",
       managedOrganizationId: u.managedOrganizationId || "",
       assignedOrgTitle: u.assignedOrgTitle || "",
       position: u.position || "PUBLIC",
+      isRevoked: Boolean(u.isRevoked),
       createdAt: u.createdAt,
     }));
     return { ok: true, status: 200, data: { users } };
   }
 
-  setUserRole({ token, phoneOrUserId, newRole, organizationId = "", assignedOrgTitle = "", managedOrganizationId = "" }) {
-    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"], requiredPermission: "USERS" });
+  setUserRole({
+    token,
+    phoneOrUserId,
+    newRole,
+    organizationId = "",
+    assignedOrgTitle = "",
+    managedOrganizationId = "",
+    verifyPhone = false,
+    permissions = null,
+    isRevoked = null,
+  }) {
+    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner"] });
     if (!auth.ok) return auth;
     if (!USER_ROLES.includes(newRole)) {
       return {
         ok: false,
         status: 400,
         code: "INVALID_USER_ROLE",
-        message: "نقش انتخاب‌شده معتبر نیست (USER, STUDENT, AMBASSADOR, ORG_MANAGER).",
+        message: "نقش انتخاب‌شده معتبر نیست (USER, STUDENT, AMBASSADOR, ORG_MANAGER, Admin, Owner).",
       };
     }
     const target = this._findUser(phoneOrUserId);
     if (!target) {
       return { ok: false, status: 404, code: "USER_NOT_FOUND", message: "کاربر مورد نظر یافت نشد." };
     }
+    if (target.role === "Owner" && (newRole !== "Owner" || isRevoked === true)) {
+      return {
+        ok: false,
+        status: 403,
+        code: "OWNER_PROTECTED",
+        message: "امکان حذف، کاهش نقش یا لغو دسترسی مالک وجود ندارد.",
+      };
+    }
+    if (verifyPhone === true) {
+      target.phoneVerified = true;
+    }
+    if (["Owner", "Admin"].includes(newRole) && !target.phoneVerified) {
+      return {
+        ok: false,
+        status: 403,
+        code: "PHONE_VERIFICATION_REQUIRED",
+        message: "تخصیص نقش مالک یا مدیر مستلزم احراز مالکیت شماره موبایل است.",
+      };
+    }
     target.role = newRole;
+    if (["Owner", "Admin"].includes(newRole)) {
+      target.permissions = newRole === "Owner"
+        ? ["ALL"]
+        : (Array.isArray(permissions) && permissions.length > 0
+          ? permissions
+          : defaultPermissionsForAdminRole("Admin"));
+    } else if (Array.isArray(permissions)) {
+      target.permissions = permissions;
+    }
+    if (typeof isRevoked === "boolean" && target.role !== "Owner") {
+      target.isRevoked = isRevoked;
+      target.revokedAt = isRevoked ? new Date(this.nowFn()).toISOString() : "";
+      if (isRevoked) {
+        target.tokenVersion = (target.tokenVersion || 1) + 1;
+      }
+    }
     if (organizationId) target.organizationId = String(organizationId).slice(0, 128);
     if (assignedOrgTitle) target.assignedOrgTitle = String(assignedOrgTitle).slice(0, 160);
     if (newRole === "ORG_MANAGER") {
@@ -711,7 +915,7 @@ export class BetmoAuthService {
       action: "USER_ROLE_CHANGE",
       targetType: "USER",
       targetId: target.userId,
-      summary: `تغییر نقش ${target.fullName} به ${newRole}`,
+      summary: `تغییر نقش ${target.fullName} به ${newRole} (${roleToPersianLabel(newRole)})`,
     });
     this._persist();
     return {
@@ -720,8 +924,12 @@ export class BetmoAuthService {
       data: {
         userId: target.userId,
         phone: target.phone,
+        phoneVerified: Boolean(target.phoneVerified),
         fullName: target.fullName,
         role: target.role,
+        roleLabel: roleToPersianLabel(target.role),
+        permissions: target.permissions || [],
+        isRevoked: Boolean(target.isRevoked),
         organizationId: target.organizationId,
         managedOrganizationId: target.managedOrganizationId || "",
         assignedOrgTitle: target.assignedOrgTitle,
@@ -730,7 +938,7 @@ export class BetmoAuthService {
   }
 
   setUserAngelsStatus({ token, phoneOrUserId, angelsStatus }) {
-    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"], requiredPermission: "USERS" });
+    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner"] });
     if (!auth.ok) return auth;
     if (!ANGELS_STATUSES.includes(angelsStatus)) {
       return { ok: false, status: 400, code: "INVALID_ANGELS_STATUS", message: "وضعیت انجلز نامعتبر است." };
@@ -772,18 +980,10 @@ export class BetmoAuthService {
     managedOrganizationId = "",
     displayTitle = "",
   }) {
-    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"] });
+    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner"] });
     if (!auth.ok) return auth;
 
     const targetRole = ADMIN_ROLES.includes(role) ? role : "Content Manager";
-    if (auth.admin.role !== "Owner" && !["Content Manager", "Org Manager"].includes(targetRole)) {
-      return {
-        ok: false,
-        status: 403,
-        code: "FORBIDDEN",
-        message: "فقط مالک (Owner) می‌تواند نقش‌های Owner یا Admin ایجاد کند.",
-      };
-    }
 
     const normalized = String(username || "").trim().toLowerCase();
     if (!normalized || normalized.length < 3) {
@@ -800,7 +1000,7 @@ export class BetmoAuthService {
       ? ["ALL"]
       : (Array.isArray(permissions) && permissions.length > 0
         ? permissions
-        : (targetRole === "Admin" ? ["ALL"] : ["PAGES"]));
+        : defaultPermissionsForAdminRole(targetRole));
 
     this.state.admins[normalized] = {
       username: normalized,
@@ -833,6 +1033,7 @@ export class BetmoAuthService {
       data: {
         username: normalized,
         role: targetRole,
+        roleLabel: roleToPersianLabel(targetRole),
         permissions: this.state.admins[normalized].permissions,
         managedOrganizationId: this.state.admins[normalized].managedOrganizationId,
         displayTitle: this.state.admins[normalized].displayTitle,
@@ -1512,7 +1713,7 @@ export class BetmoAuthService {
   submitChairRegistration({ token, chairId = "", userName = "", phone = "", submissionKind = "ATTENDEE", proposedTopic = "", notes = "" }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
-    if (auth.audience !== "user") {
+    if (!auth.user) {
       return { ok: false, status: 400, code: "USER_REQUIRED", message: "ثبت درخواست کرسی از حساب کاربری انجام می‌شود." };
     }
     const validKind = ["ATTENDEE", "SPEAKER", "TOPIC_PROPOSAL"].includes(submissionKind) ? submissionKind : "ATTENDEE";
@@ -1616,7 +1817,7 @@ export class BetmoAuthService {
   requestOrgMembership({ token, organizationId, trackKey = "PUBLIC", subUnit = "" }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
-    if (auth.audience !== "user") {
+    if (!auth.user) {
       return { ok: false, status: 400, code: "USER_REQUIRED", message: "ثبت عضویت تشکل از حساب کاربری انجام می‌شود." };
     }
     const cleanOrg = String(organizationId || "").trim().slice(0, 128);
@@ -1777,7 +1978,31 @@ export class BetmoAuthService {
   }
 
   getPortalConfig() {
-    return { ok: true, status: 200, data: this.state.portalConfig || {} };
+    return { ok: true, status: 200, data: { ...(this.state.portalConfig || {}), serverNowMs: this.nowFn() } };
+  }
+
+  getPortalSync() {
+    const cms = this.state.cmsItems || {};
+    const collections = {};
+    const publicCollections = [
+      "categories", "pages", "organizations", "floors", "positions_config",
+      "social_links", "houses", "clubs", "media", "events", "event_categories",
+      "workshops", "artists", "venues", "stores", "products", "campaigns",
+      "external_links", "contact_settings", "news_posts", "internal_banners",
+      "barg_rizan_entries", "notable_members", "event_countdown_timers", "free_thinking_chairs",
+    ];
+    for (const key of publicCollections) {
+      collections[key] = Array.isArray(cms[key]) ? cms[key] : [];
+    }
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        serverNowMs: this.nowFn(),
+        portalConfig: { ...(this.state.portalConfig || {}) },
+        collections,
+      },
+    };
   }
 
   savePortalConfig({ token, key, value }) {
@@ -1820,7 +2045,7 @@ export class BetmoAuthService {
   createSupportTicket({ token, subject, category = "GENERAL", priority = "NORMAL", initialMessage }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
-    if (auth.audience !== "user") {
+    if (!auth.user) {
       return { ok: false, status: 400, code: "USER_REQUIRED", message: "ایجاد تیکت توسط کاربر انجام می‌شود." };
     }
     const id = `tkt_${crypto.randomBytes(6).toString("hex")}`;

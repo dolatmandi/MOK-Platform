@@ -545,4 +545,135 @@ test("Master Prompt: HOUSE & CLUB chat rooms enforce SUBSCRIPTION_REQUIRED until
   assert.equal(allowed.ok, true);
 });
 
+test("RBAC 3-tier security: unverified designated numbers stay USER; verified Owner/Admin enforce strict boundaries", () => {
+  const service = new BetmoAuthService({
+    tokenSecret: "mok_rbac_test_secret_1234567890",
+  });
+  service.bootstrapOwnerIfNeeded({
+    username: "rootowner",
+    initialPassword: "BootstrapRootPassword#2026!",
+  });
+  const bootLogin = service.loginAdmin({ username: "rootowner", password: "BootstrapRootPassword#2026!" });
+  const rootOwnerToken = service.changePassword({
+    token: bootLogin.data.token,
+    newPassword: "RootOwnerStrongPass#2026!",
+    confirmPassword: "RootOwnerStrongPass#2026!",
+  }).data.token;
+
+  // Unverified self-registration using designated Owner/Admin phone numbers MUST NOT auto-grant privilege
+  const unverifiedOwnerAttempt = service.registerUser({
+    firstName: "سهیل",
+    lastName: "دولتمندی",
+    phone: "09189282867",
+    password: "SoheilUserPass#2026",
+    confirmPassword: "SoheilUserPass#2026",
+  });
+  assert.equal(unverifiedOwnerAttempt.ok, true);
+  assert.equal(unverifiedOwnerAttempt.data.role, "USER");
+  assert.equal(unverifiedOwnerAttempt.data.audience, "user");
+  assert.equal(service.requireActiveAdmin(unverifiedOwnerAttempt.data.token).status, 403);
+
+  const unverifiedAdminAttempt = service.registerUser({
+    firstName: "زهرا",
+    lastName: "آرام",
+    phone: "09183596901",
+    password: "ZahraUserPass#2026",
+    confirmPassword: "ZahraUserPass#2026",
+  });
+  assert.equal(unverifiedAdminAttempt.ok, true);
+  assert.equal(unverifiedAdminAttempt.data.role, "USER");
+  assert.equal(unverifiedAdminAttempt.data.audience, "user");
+
+  // Promoting to Owner/Admin WITHOUT phone verification MUST fail with 403 PHONE_VERIFICATION_REQUIRED
+  const unverifiedPromo = service.setUserRole({
+    token: rootOwnerToken,
+    phoneOrUserId: "09189282867",
+    newRole: "Owner",
+    verifyPhone: false,
+  });
+  assert.equal(unverifiedPromo.ok, false);
+  assert.equal(unverifiedPromo.status, 403);
+  assert.equal(unverifiedPromo.code, "PHONE_VERIFICATION_REQUIRED");
+
+  // Owner verifies and activates Soheil (Owner) and Zahra (Admin)
+  const ownerPromo = service.setUserRole({
+    token: rootOwnerToken,
+    phoneOrUserId: "09189282867",
+    newRole: "Owner",
+    verifyPhone: true,
+  });
+  assert.equal(ownerPromo.ok, true);
+  assert.equal(ownerPromo.data.role, "Owner");
+  assert.equal(ownerPromo.data.roleLabel, "مالک");
+
+  const adminPromo = service.setUserRole({
+    token: rootOwnerToken,
+    phoneOrUserId: "09183596901",
+    newRole: "Admin",
+    verifyPhone: true,
+  });
+  assert.equal(adminPromo.ok, true);
+  assert.equal(adminPromo.data.role, "Admin");
+  assert.equal(adminPromo.data.roleLabel, "مدیر / ادمین");
+
+  // Refresh session confirms verified Owner & Admin audiences + permissions
+  const soheilLogin = service.loginUser({ phone: "09189282867", password: "SoheilUserPass#2026" });
+  assert.equal(soheilLogin.ok, true);
+  assert.equal(soheilLogin.data.audience, "admin");
+  assert.equal(soheilLogin.data.role, "Owner");
+  assert.equal(soheilLogin.data.roleLabel, "مالک");
+  assert.deepEqual(soheilLogin.data.permissions, ["ALL"]);
+
+  const zahraSession = service.getSession({ token: unverifiedAdminAttempt.data.token });
+  assert.equal(zahraSession.ok, true);
+  assert.equal(zahraSession.data.audience, "admin");
+  assert.equal(zahraSession.data.role, "Admin");
+  assert.equal(zahraSession.data.roleLabel, "مدیر / ادمین");
+
+  // Admin can manage normal CMS content (EVENTS/PAGES)
+  const adminUpsertEvent = service.upsertCmsItem({
+    token: zahraSession.data.token,
+    collection: "events",
+    item: { id: "ev_rbac_1", title: "کنسرت فصلی", categoryId: "cat_music_nights", status: "ACTIVE" },
+  });
+  assert.equal(adminUpsertEvent.ok, true);
+
+  // Admin MUST be blocked from Owner-only endpoints & ownership tampering
+  assert.equal(service.listAdmins({ token: zahraSession.data.token }).status, 403);
+  assert.equal(
+    service.createAdmin({
+      token: zahraSession.data.token,
+      username: "rogue_admin",
+      password: "RogueAdminPassword#123",
+      role: "Admin",
+    }).status,
+    403
+  );
+  assert.equal(
+    service.setUserRole({
+      token: zahraSession.data.token,
+      phoneOrUserId: "09189282867",
+      newRole: "USER",
+    }).status,
+    403
+  );
+  assert.equal(
+    service.savePortalConfig({
+      token: zahraSession.data.token,
+      key: "mok_events_display_config",
+      value: { showHomeWidget: false },
+    }).status,
+    403
+  );
+
+  // Verified Owner can access listAdmins, listAuditLogs, and portal sync
+  assert.equal(service.listAdmins({ token: soheilLogin.data.token }).ok, true);
+  assert.equal(service.listAuditLogs({ token: soheilLogin.data.token }).ok, true);
+  const syncRes = service.getPortalSync();
+  assert.equal(syncRes.ok, true);
+  assert.ok(Array.isArray(syncRes.data.collections.events));
+  assert.equal(syncRes.data.collections.events[0].id, "ev_rbac_1");
+});
+
+
 

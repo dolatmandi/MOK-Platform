@@ -3,6 +3,7 @@ package com.example.data.repository
 import android.content.Context
 import com.example.R
 import com.example.auth.AdminAuthClient
+import com.example.auth.BackendHttpException
 import com.example.data.model.AccessCheckResult
 import com.example.data.model.AppUser
 import com.example.data.model.Artist
@@ -60,13 +61,31 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.net.URLEncoder
 
+data class BackendSyncResult(
+    val synced: Boolean,
+    val fromCacheFallback: Boolean,
+    val lastSyncedEpochMs: Long = 0L,
+    val errorMessage: String? = null,
+    val refreshedSession: PortalAuthSession? = null,
+    val sessionInvalidated: Boolean = false
+)
+
 class BetmoRepository(
-    private val db: FirebaseFirestore?
+    private val db: FirebaseFirestore?,
+    cacheDirectory: File? = null
 ) {
-    constructor(context: Context) : this(resolveFirestoreOrNull(context))
+    constructor(context: Context) : this(
+        db = resolveFirestoreOrNull(context),
+        cacheDirectory = context.applicationContext.filesDir
+    )
+
+    private val offlineCacheStore: PortalOfflineCacheStore? =
+        cacheDirectory?.let { PortalOfflineCacheStore.forDirectory(it) }
 
     val community: BtmoCommunityRepository = BtmoCommunityRepository(db)
 
@@ -83,6 +102,176 @@ class BetmoRepository(
     private val localStores = MutableStateFlow<List<Store>>(emptyList())
     private val localContactSettings = MutableStateFlow(SeedData.defaultContactSettings)
     private val localRequests = MutableStateFlow<List<UserRequest>>(emptyList())
+
+    fun hasOfflineCache(): Boolean = offlineCacheStore?.hasCachedSnapshot() == true
+
+    fun hydrateFromOfflineCache(): Pair<Boolean, Long> {
+        val snapshot = offlineCacheStore?.readSnapshot() ?: return false to 0L
+        val applied = runCatching {
+            applyPortalSyncPayload(snapshot.payload)
+            true
+        }.getOrDefault(false)
+        return if (applied) true to snapshot.savedAtEpochMs else false to 0L
+    }
+
+    fun applyPortalSyncPayload(root: JSONObject) {
+        val serverNow = root.optLong("serverNowMs", 0L)
+        if (serverNow > 0L) ServerClock.syncFromServerEpoch(serverNow)
+        root.optJSONObject("portalConfig")?.let { cfgObj ->
+            val bundle = AdminAuthClient.parsePortalConfigBundle(cfgObj)
+            bundle.eventCategories?.takeIf { it.isNotEmpty() }?.let { cats ->
+                localEventCategories.value = cats.distinctByNormalizedId { it.id }
+            }
+            community.applyPortalConfigBundle(bundle)
+        }
+        root.optJSONObject("collections")?.let { cols ->
+            cols.optJSONArray("categories")?.let { arr ->
+                val mapped = SupabaseMappers.mapCategories(arr)
+                if (mapped.isNotEmpty()) localCategories.value = mapped.distinctByNormalizedId { it.id }
+            }
+            cols.optJSONArray("pages")?.let { arr ->
+                val mapped = SupabaseMappers.mapPages(arr)
+                if (mapped.isNotEmpty()) localPages.value = mapped.distinctByNormalizedId { it.id }
+            }
+            cols.optJSONArray("media")?.let { arr ->
+                val mapped = SupabaseMappers.mapMediaItems(arr)
+                if (mapped.isNotEmpty()) localMedia.value = mapped.distinctByNormalizedId { it.id }
+            }
+            cols.optJSONArray("external_links")?.let { arr ->
+                val mapped = SupabaseMappers.mapExternalLinks(arr)
+                if (mapped.isNotEmpty()) localExternalLinks.value = mapped.distinctByNormalizedId { it.id }
+            }
+            cols.optJSONArray("events")?.let { arr ->
+                val mapped = SupabaseMappers.mapEvents(arr)
+                if (mapped.isNotEmpty()) localEvents.value = mapped.distinctByNormalizedId { it.id }
+            }
+            cols.optJSONArray("event_categories")?.let { arr ->
+                val mapped = SupabaseMappers.mapEventCategories(arr)
+                if (mapped.isNotEmpty()) localEventCategories.value = mapped.distinctByNormalizedId { it.id }
+            }
+            cols.optJSONArray("workshops")?.let { arr ->
+                val mapped = SupabaseMappers.mapWorkshops(arr)
+                if (mapped.isNotEmpty()) localWorkshops.value = mapped.distinctByNormalizedId { it.id }
+            }
+            cols.optJSONArray("artists")?.let { arr ->
+                val mapped = SupabaseMappers.mapArtists(arr)
+                if (mapped.isNotEmpty()) localArtists.value = mapped.distinctByNormalizedId { it.id }
+            }
+            cols.optJSONArray("venues")?.let { arr ->
+                val mapped = SupabaseMappers.mapVenues(arr)
+                if (mapped.isNotEmpty()) localVenues.value = mapped.distinctByNormalizedId { it.id }
+            }
+            cols.optJSONArray("campaigns")?.let { arr ->
+                val mapped = SupabaseMappers.mapCampaigns(arr)
+                if (mapped.isNotEmpty()) localCampaigns.value = mapped.distinctByNormalizedId { it.id }
+            }
+            cols.optJSONArray("stores")?.let { arr ->
+                val mapped = SupabaseMappers.mapStores(arr)
+                if (mapped.isNotEmpty()) localStores.value = mapped.distinctByNormalizedId { it.id }
+            }
+            val contactArr = cols.optJSONArray("contact_settings")
+                ?: cols.optJSONObject("contact_settings")?.let { JSONArray().put(it) }
+            if (contactArr != null) {
+                SupabaseMappers.mapContactSettings(contactArr)?.let { settings ->
+                    localContactSettings.value = settings
+                }
+            }
+            community.applyPortalSyncCollections(cols)
+        }
+    }
+
+    suspend fun synchronizeWithBackend(
+        session: PortalAuthSession = PortalAuthSession(),
+        overrideBaseUrl: String? = null
+    ): BackendSyncResult {
+        var refreshedSession: PortalAuthSession? = null
+        var sessionInvalidated = false
+        if (session.authenticated && session.token.isNotBlank() && AdminAuthClient.isConfigured(overrideBaseUrl)) {
+            val sessionRes = AdminAuthClient.fetchCurrentSession(session.token, overrideBaseUrl)
+            sessionRes.onSuccess { fresh ->
+                refreshedSession = fresh
+                if (fresh.isRevoked) {
+                    sessionInvalidated = true
+                }
+            }.onFailure { err ->
+                if (err is BackendHttpException &&
+                    (err.statusCode == 401 ||
+                        (err.statusCode == 403 && err.errorCode in setOf("SESSION_REVOKED", "ADMIN_REVOKED", "ACCOUNT_REVOKED")))
+                ) {
+                    sessionInvalidated = true
+                }
+            }
+        }
+        val activeSession = when {
+            sessionInvalidated -> PortalAuthSession()
+            refreshedSession != null -> refreshedSession!!
+            else -> session
+        }
+
+        if (AdminAuthClient.isConfigured(overrideBaseUrl)) {
+            val syncRes = AdminAuthClient.fetchPortalSync(
+                token = activeSession.token.takeIf { activeSession.authenticated && it.isNotBlank() },
+                overrideBaseUrl = overrideBaseUrl
+            )
+            if (syncRes.isSuccess) {
+                val json = syncRes.getOrThrow()
+                applyPortalSyncPayload(json)
+                val savedAt = json.optLong("serverNowMs", 0L).takeIf { it > 0L } ?: System.currentTimeMillis()
+                offlineCacheStore?.writeSnapshot(json, savedAt)
+                runCatching { refreshFromSupabase(activeSession) }
+                return BackendSyncResult(
+                    synced = true,
+                    fromCacheFallback = false,
+                    lastSyncedEpochMs = savedAt,
+                    refreshedSession = refreshedSession,
+                    sessionInvalidated = sessionInvalidated
+                )
+            }
+            val syncErr = syncRes.exceptionOrNull()
+            // Backward compatibility if remote node instance does not yet expose /api/portal/sync (404)
+            if (syncErr is BackendHttpException && syncErr.statusCode == 404) {
+                val cfgRes = AdminAuthClient.fetchFullPortalConfig(overrideBaseUrl)
+                if (cfgRes.isSuccess) {
+                    val bundle = cfgRes.getOrThrow()
+                    bundle.eventCategories?.takeIf { it.isNotEmpty() }?.let { cats ->
+                        localEventCategories.value = cats.distinctByNormalizedId { it.id }
+                    }
+                    community.applyPortalConfigBundle(bundle)
+                    runCatching { refreshFromSupabase(activeSession) }
+                    val nowMs = ServerClock.nowMs().takeIf { it > 0L } ?: System.currentTimeMillis()
+                    return BackendSyncResult(
+                        synced = true,
+                        fromCacheFallback = false,
+                        lastSyncedEpochMs = nowMs,
+                        refreshedSession = refreshedSession,
+                        sessionInvalidated = sessionInvalidated
+                    )
+                }
+            }
+
+            // Network/server error -> do NOT report sync success, hydrate from offline cache if present
+            val (hasCache, cachedAt) = hydrateFromOfflineCache()
+            return BackendSyncResult(
+                synced = false,
+                fromCacheFallback = hasCache,
+                lastSyncedEpochMs = cachedAt,
+                errorMessage = syncErr?.localizedMessage ?: "اتصال به سرور برقرار نشد.",
+                refreshedSession = refreshedSession,
+                sessionInvalidated = sessionInvalidated
+            )
+        }
+
+        // Only if primary backend URL is explicitly disabled (e.g. unit test with NOT_CONFIGURED), fall back gracefully
+        val (hasCache, cachedAt) = hydrateFromOfflineCache()
+        return BackendSyncResult(
+            synced = false,
+            fromCacheFallback = hasCache,
+            lastSyncedEpochMs = cachedAt,
+            errorMessage = "نشانی سرور تنظیم نشده است.",
+            refreshedSession = refreshedSession,
+            sessionInvalidated = sessionInvalidated
+        )
+    }
 
     suspend fun refreshServerClock() {
         val jwt = null

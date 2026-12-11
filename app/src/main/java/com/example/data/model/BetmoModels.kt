@@ -20,13 +20,13 @@ enum class AuthAudience {
 
 enum class UserRole(val persianLabel: String, val backendValue: String) {
     GUEST("بازدیدکننده مهمان", "GUEST"),
-    USER("کاربر عضو", "USER"),
+    USER("کاربر عادی", "USER"),
     STUDENT("دانش‌آموز MOK", "STUDENT"),
     AMBASSADOR("سفیر MOK", "AMBASSADOR"),
     ORG_MANAGER("مدیر تشکل", "Org Manager"),
     EDITOR("مدیر محتوا (Content Manager)", "Content Manager"),
-    ADMIN("ادمین (Admin)", "Admin"),
-    OWNER("مالک (Owner)", "Owner");
+    ADMIN("مدیر / ادمین", "Admin"),
+    OWNER("مالک", "Owner");
 
     val isManagementRole: Boolean
         get() = this == ORG_MANAGER || this == EDITOR || this == ADMIN || this == OWNER
@@ -43,8 +43,11 @@ enum class UserRole(val persianLabel: String, val backendValue: String) {
     companion object {
         fun fromRaw(raw: String): UserRole = when {
             raw.equals("OWNER", ignoreCase = true) ||
-                raw.equals("MASTER", ignoreCase = true) -> OWNER
-            raw.equals("ADMIN", ignoreCase = true) -> ADMIN
+                raw.equals("MASTER", ignoreCase = true) ||
+                raw.trim() == "مالک" -> OWNER
+            raw.equals("ADMIN", ignoreCase = true) ||
+                raw.trim() == "مدیر / ادمین" ||
+                raw.trim() == "ادمین" -> ADMIN
             raw.equals("ORG_MANAGER", ignoreCase = true) ||
                 raw.equals("Org Manager", ignoreCase = true) ||
                 raw.contains("مدیر تشکل") -> ORG_MANAGER
@@ -56,11 +59,29 @@ enum class UserRole(val persianLabel: String, val backendValue: String) {
             raw.equals("STUDENT", ignoreCase = true) ||
                 raw.contains("دانش‌آموز") ||
                 raw.contains("دانشآموز") -> STUDENT
-            raw.equals("USER", ignoreCase = true) -> USER
+            raw.equals("USER", ignoreCase = true) ||
+                raw.trim() == "کاربر عادی" ||
+                raw.trim() == "کاربر عضو" -> USER
             else -> GUEST
         }
     }
 }
+
+enum class SyncConnectionStatus {
+    SYNCING,
+    ONLINE,
+    OFFLINE,
+    ERROR
+}
+
+data class BackendSyncState(
+    val status: SyncConnectionStatus = SyncConnectionStatus.OFFLINE,
+    val lastSyncedEpochMs: Long = 0L,
+    val usingCachedData: Boolean = false,
+    val usingDefaultSeedData: Boolean = true,
+    val errorMessage: String? = null,
+    val isNetworkAvailable: Boolean = true
+)
 
 enum class UserPosition(val key: String, val titleFa: String) {
     PUBLIC("PUBLIC", "جامعه عمومی"),
@@ -154,14 +175,26 @@ data class PortalAuthSession(
     val isAdminSession: Boolean
         get() = authenticated && audience == AuthAudience.ADMIN && role.isManagementRole && !isRevoked
 
+    val isOwner: Boolean
+        get() = isAdminSession && role == UserRole.OWNER
+
+    val isAdmin: Boolean
+        get() = isAdminSession && role == UserRole.ADMIN
+
+    val isAdminOrOwner: Boolean
+        get() = isOwner || isAdmin
+
+    val canManageAdminsAndRoles: Boolean
+        get() = isOwner && !mustChangePassword
+
     val isAngelsApproved: Boolean
         get() = isAdminSession || (authenticated && angelsStatus == AngelsStatus.APPROVED)
 
     val isAmbassador: Boolean
-        get() = authenticated && role.isAmbassadorOrHigher
+        get() = authenticated && role.isAmbassadorOrHigher && !isRevoked
 
     val isStudentUser: Boolean
-        get() = authenticated && (role == UserRole.STUDENT || profileMeta["is_student"] == "true")
+        get() = authenticated && (role == UserRole.STUDENT || profileMeta["is_student"] == "true") && !isRevoked
 
     fun hasPermission(perm: String): Boolean {
         if (!isAdminSession) return false

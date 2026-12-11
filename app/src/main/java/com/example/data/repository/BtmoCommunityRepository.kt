@@ -814,59 +814,126 @@ class BtmoCommunityRepository(
         }
     }
 
+    fun applyPortalConfigBundle(bundle: AdminAuthClient.PortalConfigBundle) {
+        if (bundle.ounBaMan != null) {
+            localOunBaManConfig.value = bundle.ounBaMan.copy(
+                heroTitle = normalizeOunBaManHeroTitle(bundle.ounBaMan.heroTitle)
+            )
+        }
+        if (bundle.registrationForm != null) localRegFormConfig.value = bundle.registrationForm
+        if (bundle.homeEventsDisplayConfig != null) localHomeEventsDisplayConfig.value = bundle.homeEventsDisplayConfig
+        if (bundle.clubPublicPrograms != null) {
+            localClubPublicPrograms.value = bundle.clubPublicPrograms.distinctByNormalizedId { it.id }
+        }
+        if (!bundle.clinicProblems.isNullOrEmpty()) {
+            localMusicClinicProblems.value = normalizeMusicClinicProblems(bundle.clinicProblems)
+        }
+        if (!bundle.houseSubscriptionConfigs.isNullOrEmpty()) {
+            localHouseSubscriptionConfigs.value = bundle.houseSubscriptionConfigs.distinctByNormalizedId { it.houseId }
+        }
+        if (!bundle.clubSubscriptionConfigs.isNullOrEmpty()) {
+            localClubSubscriptionConfigs.value = bundle.clubSubscriptionConfigs.distinctByNormalizedId { it.clubId }
+        }
+        if (bundle.spaceMemberships != null) {
+            localSpaceMemberships.value = bundle.spaceMemberships.distinctByNormalizedId { it.id }
+        }
+        if (bundle.clubExecutiveRequests != null) {
+            localClubExecutiveRequests.value = bundle.clubExecutiveRequests.distinctByNormalizedId { it.id }
+        }
+        if (bundle.managedHallBanners != null) {
+            localManagedHallBanners.value = bundle.managedHallBanners.distinctByNormalizedId { it.id }
+        }
+        if (bundle.btmoShowcaseConfig != null) {
+            localBtmoShowcaseConfig.value = bundle.btmoShowcaseConfig
+        }
+        if (bundle.bargRizanArchiveVideos != null) {
+            localBargRizanVideos.value = bundle.bargRizanArchiveVideos.distinctByNormalizedId { it.id }
+        }
+        if (bundle.chairMetaConfigs != null) {
+            localChairMeta.value = bundle.chairMetaConfigs.distinctByNormalizedId { it.chairId }
+        }
+        bundle.eventBannerConfigs?.takeIf { it.isNotEmpty() }?.let { banners ->
+            localEventBannerConfigs.value = mergeBannerConfigsWithDefaults(banners)
+        }
+        bundle.eventCalendarEntries?.let { entries ->
+            localEventCalendarEntries.value = entries.distinctByNormalizedId { it.id }
+        }
+        bundle.debateTopicConfig?.let { cfg ->
+            localDebateTopicConfig.value = cfg
+        }
+        bundle.debateParticipants?.let { participants ->
+            localDebateParticipants.value = participants.distinctByNormalizedId { it.id }
+        }
+        bundle.ounBaManViewpoints?.let { viewpoints ->
+            localOunBaManViewpoints.value = viewpoints.distinctByNormalizedId { it.id }
+        }
+        bundle.ounBaManNeeds?.let { needs ->
+            localOunBaManNeeds.value = needs.distinctByNormalizedId { it.id }
+        }
+        bundle.eventRegistrations?.let { regs ->
+            localEventRegistrations.value = regs.distinctByNormalizedId { it.id }
+        }
+    }
+
+    fun applyPortalSyncCollections(collections: JSONObject) {
+        collections.optJSONArray("organizations")?.let { arr ->
+            val mapped = SupabaseMappers.mapOrganizations(arr)
+            if (mapped.isNotEmpty()) localOrganizations.value = mapped.distinctByNormalizedId { it.id }
+        }
+        collections.optJSONArray("floors")?.let { arr ->
+            val mapped = SupabaseMappers.mapFloors(arr)
+            if (mapped.isNotEmpty()) localFloors.value = mapped.distinctByNormalizedId { it.id }
+        }
+        collections.optJSONArray("positions_config")?.let { arr ->
+            val mapped = SupabaseMappers.mapPositions(arr)
+            if (mapped.isNotEmpty()) localPositions.value = mapped.distinctByNormalizedId { it.id }
+        }
+        collections.optJSONArray("social_links")?.let { arr ->
+            val mapped = SupabaseMappers.mapSocialLinks(arr)
+            if (mapped.isNotEmpty()) localSocialLinks.value = mapped.distinctByNormalizedId { it.id }
+        }
+        collections.optJSONArray("houses")?.let { arr ->
+            val mapped = SupabaseMappers.mapHouses(arr)
+            if (mapped.isNotEmpty()) localHouses.value = mapped.distinctByNormalizedId { it.id }
+        }
+        collections.optJSONArray("clubs")?.let { arr ->
+            val mapped = SupabaseMappers.mapClubs(arr)
+            if (mapped.isNotEmpty()) localClubs.value = mapped.distinctByNormalizedId { it.id }
+        }
+        collections.optJSONArray("products")?.let { arr ->
+            val mapped = SupabaseMappers.mapProducts(arr)
+            if (mapped.isNotEmpty()) localProducts.value = mapped.distinctByNormalizedId { it.id }
+        }
+        collections.optJSONArray("news_posts")?.let { arr ->
+            val mapped = SupabaseMappers.mapNewsPosts(arr)
+            if (mapped.isNotEmpty()) localNewsPosts.value = mapped.distinctByNormalizedId { it.id }
+        }
+        collections.optJSONArray("internal_banners")?.let { arr ->
+            val mapped = SupabaseMappers.mapInternalBanners(arr)
+            if (mapped.isNotEmpty()) localInternalBanners.value = mapped.distinctByNormalizedId { it.id }
+        }
+        collections.optJSONArray("barg_rizan_entries")?.let { arr ->
+            val mapped = SupabaseMappers.mapBargRizanEntries(arr)
+            if (mapped.isNotEmpty()) localBargRizanEntries.value = mapped.distinctByNormalizedId { it.id }
+        }
+        collections.optJSONArray("notable_members")?.let { arr ->
+            val mapped = SupabaseMappers.mapNotableMembersTable(arr)
+            if (mapped.isNotEmpty()) localNotableMembers.value = mapped.distinctByNormalizedId { it.id }
+        }
+        collections.optJSONArray("event_countdown_timers")?.let { arr ->
+            val mapped = SupabaseMappers.mapEventCountdownTimers(arr)
+            if (mapped.isNotEmpty()) localEventTimers.value = mapped.distinctByNormalizedId { it.id }
+        }
+        collections.optJSONArray("free_thinking_chairs")?.let { arr ->
+            val mapped = SupabaseMappers.mapFreeThinkingChairs(arr)
+            if (mapped.isNotEmpty()) localFreeThinkingChairs.value = mapped.distinctByNormalizedId { it.id }
+        }
+    }
+
     suspend fun refreshPortalExpansionData(session: PortalAuthSession) {
         if (AdminAuthClient.isConfigured()) {
             AdminAuthClient.fetchFullPortalConfig().onSuccess { bundle ->
-                if (bundle.ounBaMan != null) localOunBaManConfig.value = bundle.ounBaMan
-                if (bundle.registrationForm != null) localRegFormConfig.value = bundle.registrationForm
-                if (bundle.homeEventsDisplayConfig != null) localHomeEventsDisplayConfig.value = bundle.homeEventsDisplayConfig
-                if (bundle.clubPublicPrograms != null) localClubPublicPrograms.value = bundle.clubPublicPrograms.distinctByNormalizedId { it.id }
-                if (!bundle.clinicProblems.isNullOrEmpty()) localMusicClinicProblems.value = normalizeMusicClinicProblems(bundle.clinicProblems)
-                if (!bundle.houseSubscriptionConfigs.isNullOrEmpty()) {
-                    localHouseSubscriptionConfigs.value = bundle.houseSubscriptionConfigs.distinctByNormalizedId { it.houseId }
-                }
-                if (!bundle.clubSubscriptionConfigs.isNullOrEmpty()) {
-                    localClubSubscriptionConfigs.value = bundle.clubSubscriptionConfigs.distinctByNormalizedId { it.clubId }
-                }
-                if (bundle.spaceMemberships != null) {
-                    localSpaceMemberships.value = bundle.spaceMemberships.distinctByNormalizedId { it.id }
-                }
-                if (bundle.clubExecutiveRequests != null) {
-                    localClubExecutiveRequests.value = bundle.clubExecutiveRequests.distinctByNormalizedId { it.id }
-                }
-                if (bundle.managedHallBanners != null) {
-                    localManagedHallBanners.value = bundle.managedHallBanners.distinctByNormalizedId { it.id }
-                }
-                if (bundle.btmoShowcaseConfig != null) {
-                    localBtmoShowcaseConfig.value = bundle.btmoShowcaseConfig
-                }
-                if (bundle.bargRizanArchiveVideos != null) {
-                    localBargRizanVideos.value = bundle.bargRizanArchiveVideos.distinctByNormalizedId { it.id }
-                }
-                if (bundle.chairMetaConfigs != null) {
-                    localChairMeta.value = bundle.chairMetaConfigs.distinctByNormalizedId { it.chairId }
-                }
-                bundle.eventBannerConfigs?.takeIf { it.isNotEmpty() }?.let { banners ->
-                    localEventBannerConfigs.value = mergeBannerConfigsWithDefaults(banners)
-                }
-                bundle.eventCalendarEntries?.let { entries ->
-                    localEventCalendarEntries.value = entries.distinctByNormalizedId { it.id }
-                }
-                bundle.debateTopicConfig?.let { cfg ->
-                    localDebateTopicConfig.value = cfg
-                }
-                bundle.debateParticipants?.let { participants ->
-                    localDebateParticipants.value = participants.distinctByNormalizedId { it.id }
-                }
-                bundle.ounBaManViewpoints?.let { viewpoints ->
-                    localOunBaManViewpoints.value = viewpoints.distinctByNormalizedId { it.id }
-                }
-                bundle.ounBaManNeeds?.let { needs ->
-                    localOunBaManNeeds.value = needs.distinctByNormalizedId { it.id }
-                }
-                bundle.eventRegistrations?.let { regs ->
-                    localEventRegistrations.value = regs.distinctByNormalizedId { it.id }
-                }
+                applyPortalConfigBundle(bundle)
             }
             if (session.authenticated && session.token.isNotBlank()) {
                 AdminAuthClient.listTickets(session.token).onSuccess { (tickets, msgs) ->

@@ -136,6 +136,18 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         );
       }
 
+      if (req.method === "GET" && url.pathname === "/api/auth/session") {
+        const result = typeof authService.getSession === "function"
+          ? await authService.getSession({ token: extractBearer(req) })
+          : { ok: false, status: 501, code: "NOT_IMPLEMENTED", message: "این مسیر فعال نیست." };
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message },
+          nowMs()
+        );
+      }
+
       if ((req.method === "POST" || req.method === "PATCH") && url.pathname === "/api/users/me/role") {
         return sendJson(res, 403, {
           error: "ROLE_ESCALATION_FORBIDDEN",
@@ -273,6 +285,9 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           organizationId: body.organizationId,
           assignedOrgTitle: body.assignedOrgTitle,
           managedOrganizationId: body.managedOrganizationId,
+          verifyPhone: body.verifyPhone,
+          permissions: body.permissions,
+          isRevoked: body.isRevoked,
         });
         return sendJson(
           res,
@@ -581,13 +596,26 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         );
       }
 
-      // --- PORTAL CONFIG, TICKETS, NOTIFICATIONS, STATS ---
+      // --- PORTAL CONFIG, SYNC, TICKETS, NOTIFICATIONS, STATS ---
+      if (req.method === "GET" && url.pathname === "/api/portal/sync") {
+        const result = typeof authService.getPortalSync === "function"
+          ? await authService.getPortalSync()
+          : { ok: false, status: 501, code: "NOT_IMPLEMENTED", message: "همگام‌سازی فعال نیست." };
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message },
+          nowMs()
+        );
+      }
+
       if (req.method === "GET" && url.pathname === "/api/portal/config") {
         const result = await authService.getPortalConfig();
         return sendJson(
           res,
           result.status,
-          result.ok ? result.data : { error: result.code, message: result.message }
+          result.ok ? result.data : { error: result.code, message: result.message },
+          nowMs()
         );
       }
 

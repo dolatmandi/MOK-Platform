@@ -160,6 +160,7 @@ import com.example.data.model.Workshop
 import com.example.data.repository.BetmoRepository
 import com.example.data.repository.PreferencesRepository
 import com.example.data.supabase.SupabaseConfig
+import com.example.ui.components.BackendConnectionStatusBar
 import com.example.ui.components.BetmoTopBar
 import com.example.ui.components.BtmoBreadcrumbBar
 import com.example.ui.components.CrispChatDialog
@@ -414,6 +415,7 @@ fun BetmoRootApp() {
                 },
                 onSignOut = {
                     portalSession = defaultVisitorSession()
+                    scope.launch { preferencesRepo.clearSessionJson() }
                     pendingRouteAfterAuth = null
                     authInitialRegisterMode = false
                     showAuthScreen = true
@@ -477,7 +479,12 @@ private fun BetmoMainPortal(
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY]
                     ?: error("Application instance required")
-                BetmoViewModel(BetmoRepository(app), externalSession, preferencesRepository)
+                BetmoViewModel(
+                    repository = BetmoRepository(app),
+                    initialSession = externalSession,
+                    preferencesRepository = preferencesRepository,
+                    appContext = app.applicationContext
+                )
             }
         }
     )
@@ -489,6 +496,7 @@ private fun BetmoMainPortal(
     }
 
     val portalSession by viewModel.portalSession.collectAsStateWithLifecycle()
+    val syncState by viewModel.syncState.collectAsStateWithLifecycle()
     val adminSession by viewModel.adminSession.collectAsStateWithLifecycle()
     val backendAdmins by viewModel.backendAdmins.collectAsStateWithLifecycle()
     val organizations by viewModel.organizations.collectAsStateWithLifecycle()
@@ -675,6 +683,10 @@ private fun BetmoMainPortal(
     val openAdminPanelOrAuth: () -> Unit = {
         if (isEditor) {
             navController.navigate(BetmoRoutes.ADMIN) { launchSingleTop = true }
+        } else if (portalSession.authenticated) {
+            scope.launch {
+                snackbarHostState.showSnackbar("شما مجوز دسترسی به این بخش را ندارید.")
+            }
         } else {
             onOpenAuth(false, BetmoRoutes.ADMIN)
         }
@@ -748,24 +760,21 @@ private fun BetmoMainPortal(
             "CLINIC_MUSIC" -> navController.navigate(BetmoRoutes.CLINIC_MUSIC) { launchSingleTop = true }
             "STUDENT_ONBOARDING" -> navController.navigate(BetmoRoutes.STUDENT_ONBOARDING) { launchSingleTop = true }
             "CHAIRS" -> navController.navigate(BetmoRoutes.CHAIRS) { launchSingleTop = true }
-            "ADMIN" -> {
-                if (isEditor) {
-                    navController.navigate(BetmoRoutes.ADMIN) { launchSingleTop = true }
-                } else {
-                    onOpenAuth(false, BetmoRoutes.ADMIN)
-                }
-            }
+            "ADMIN" -> openAdminPanelOrAuth()
             else -> navigateToAccess()
         }
     }
 
-    LaunchedEffect(initialPendingRoute, isEditor) {
+    LaunchedEffect(initialPendingRoute, isEditor, portalSession.authenticated) {
         val target = initialPendingRoute
         if (!target.isNullOrBlank()) {
             if (target == BetmoRoutes.ADMIN || target.equals("ADMIN", ignoreCase = true)) {
                 if (isEditor) {
                     navController.navigate(BetmoRoutes.ADMIN) { launchSingleTop = true }
                     onConsumePendingRoute()
+                } else if (portalSession.authenticated) {
+                    onConsumePendingRoute()
+                    snackbarHostState.showSnackbar("شما مجوز دسترسی به این بخش را ندارید.")
                 }
             } else {
                 when (target) {
@@ -1393,23 +1402,25 @@ private fun BetmoMainPortal(
                             .testTag("drawer_item_chairs")
                     )
 
-                    NavigationDrawerItem(
-                        label = { Text("پنل مدیریت") },
-                        selected = currentRoute == BetmoRoutes.ADMIN,
-                        onClick = {
-                            scope.launch { drawerState.close() }
-                            openAdminPanelOrAuth()
-                        },
-                        icon = { Icon(Icons.Default.AdminPanelSettings, contentDescription = null, tint = DeepGold) },
-                        colors = NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor = GoldLight.copy(alpha = 0.35f),
-                            selectedIconColor = DarkBrown,
-                            selectedTextColor = DarkBrown
-                        ),
-                        modifier = Modifier
-                            .padding(horizontal = 12.dp, vertical = 2.dp)
-                            .testTag("drawer_item_admin")
-                    )
+                    if (!portalSession.authenticated || isEditor) {
+                        NavigationDrawerItem(
+                            label = { Text("پنل مدیریت") },
+                            selected = currentRoute == BetmoRoutes.ADMIN,
+                            onClick = {
+                                scope.launch { drawerState.close() }
+                                openAdminPanelOrAuth()
+                            },
+                            icon = { Icon(Icons.Default.AdminPanelSettings, contentDescription = null, tint = DeepGold) },
+                            colors = NavigationDrawerItemDefaults.colors(
+                                selectedContainerColor = GoldLight.copy(alpha = 0.35f),
+                                selectedIconColor = DarkBrown,
+                                selectedTextColor = DarkBrown
+                            ),
+                            modifier = Modifier
+                                .padding(horizontal = 12.dp, vertical = 2.dp)
+                                .testTag("drawer_item_admin")
+                        )
+                    }
 
                     MusicalRhythmDivider(
                         accentColor = DeepGold,
@@ -1543,7 +1554,8 @@ private fun BetmoMainPortal(
                                 unreadNotificationsCount = unreadNotificationCount,
                                 onOpenNotifications = {
                                     navController.navigate(BetmoRoutes.NOTIFICATIONS) { launchSingleTop = true }
-                                }
+                                },
+                                showAdminShortcut = !portalSession.authenticated || isEditor
                             )
                             BtmoBreadcrumbBar(
                                 breadcrumbs = breadcrumbs,
@@ -1563,6 +1575,10 @@ private fun BetmoMainPortal(
                                         }
                                     }
                                 }
+                            )
+                            BackendConnectionStatusBar(
+                                syncState = syncState,
+                                onRetry = { viewModel.retryBackendSync() }
                             )
                             if (currentRoute !in setOf(BetmoRoutes.ADMIN, BetmoRoutes.CHAT_HUB)) {
                                 SlimCampaignCountdownStrip(
@@ -2926,7 +2942,7 @@ private fun BetmoMainPortal(
                                     onOpenMedia = { id -> navController.navigate(BetmoRoutes.video(id)) },
                                     onOpenLink = openExternalLink,
                                     onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
-                                    onOpenAdmin = { navController.navigate(BetmoRoutes.ADMIN) }
+                                    onOpenAdmin = openAdminPanelOrAuth
                                 )
                             }
 
@@ -2949,7 +2965,7 @@ private fun BetmoMainPortal(
                                     onOpenMedia = { id -> navController.navigate(BetmoRoutes.video(id)) },
                                     onOpenLink = openExternalLink,
                                     onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
-                                    onOpenAdmin = { navController.navigate(BetmoRoutes.ADMIN) }
+                                    onOpenAdmin = openAdminPanelOrAuth
                                 )
                             }
 
@@ -3057,7 +3073,7 @@ private fun BetmoMainPortal(
                                         }
                                     },
                                     onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
-                                    onOpenAdmin = { navController.navigate(BetmoRoutes.ADMIN) }
+                                    onOpenAdmin = openAdminPanelOrAuth
                                 )
                             }
 
@@ -3068,7 +3084,7 @@ private fun BetmoMainPortal(
                                     isEditor = isEditor,
                                     onOpenStore = { id -> navController.navigate(BetmoRoutes.store(id)) },
                                     onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
-                                    onOpenAdmin = { navController.navigate(BetmoRoutes.ADMIN) },
+                                    onOpenAdmin = openAdminPanelOrAuth,
                                     servicesOnlyMode = false,
                                     currentUserName = currentUserName,
                                     onSubmitServiceRequest = { name, phone, type, target, desc ->
@@ -3099,7 +3115,7 @@ private fun BetmoMainPortal(
                                     isEditor = isEditor,
                                     onOpenStore = { id -> navController.navigate(BetmoRoutes.store(id)) },
                                     onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
-                                    onOpenAdmin = { navController.navigate(BetmoRoutes.ADMIN) },
+                                    onOpenAdmin = openAdminPanelOrAuth,
                                     servicesOnlyMode = true,
                                     currentUserName = currentUserName,
                                     onSubmitServiceRequest = { name, phone, type, target, desc ->
@@ -3208,7 +3224,7 @@ private fun BetmoMainPortal(
                                         }
                                     },
                                     onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
-                                    onOpenAdmin = { navController.navigate(BetmoRoutes.ADMIN) }
+                                    onOpenAdmin = openAdminPanelOrAuth
                                 )
                             }
 
@@ -3231,7 +3247,7 @@ private fun BetmoMainPortal(
                                     onOpenProgramsWorkshops = {
                                         navController.navigate(BetmoRoutes.programs(1)) { launchSingleTop = true }
                                     },
-                                    onOpenAdmin = { navController.navigate(BetmoRoutes.ADMIN) { launchSingleTop = true } },
+                                    onOpenAdmin = openAdminPanelOrAuth,
                                     onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true } },
                                     onOpenAboutBtmo = { navController.navigate(BetmoRoutes.ABOUT_BTMO) { launchSingleTop = true } },
                                     onOpenTalentPlan = { navController.navigate(BetmoRoutes.TALENT_PLAN) { launchSingleTop = true } },
@@ -3260,7 +3276,7 @@ private fun BetmoMainPortal(
                                     onOpenPrograms = {
                                         navigateToMainTab(BetmoRoutes.PROGRAMS)
                                     },
-                                    onOpenAdmin = { navController.navigate(BetmoRoutes.ADMIN) { launchSingleTop = true } },
+                                    onOpenAdmin = openAdminPanelOrAuth,
                                     onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true } }
                                 )
                             }
@@ -3272,7 +3288,7 @@ private fun BetmoMainPortal(
                                     isEditor = isEditor,
                                     onOpenVenue = { id -> navController.navigate(BetmoRoutes.venue(id)) },
                                     onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
-                                    onOpenAdmin = { navController.navigate(BetmoRoutes.ADMIN) },
+                                    onOpenAdmin = openAdminPanelOrAuth,
                                     onOpenSarayeNavazandegan = {
                                         navigateWithSpecializedCheck(BetmoRoutes.SARAYE_NAVAZANDEGAN)
                                     },
@@ -3355,7 +3371,7 @@ private fun BetmoMainPortal(
                                     isEditor = isEditor,
                                     onOpenVenue = { id -> navController.navigate(BetmoRoutes.venue(id)) },
                                     onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
-                                    onOpenAdmin = { navController.navigate(BetmoRoutes.ADMIN) },
+                                    onOpenAdmin = openAdminPanelOrAuth,
                                     onOpenSarayeNavazandegan = {
                                         navigateWithSpecializedCheck(BetmoRoutes.SARAYE_NAVAZANDEGAN)
                                     },
@@ -3521,7 +3537,7 @@ private fun BetmoMainPortal(
                                         }
                                     },
                                     onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
-                                    onOpenAdmin = { navController.navigate(BetmoRoutes.ADMIN) },
+                                    onOpenAdmin = openAdminPanelOrAuth,
                                     onOpenCampaignsSection = {
                                         navController.navigate(BetmoRoutes.CAMPAIGNS) { launchSingleTop = true }
                                     },
@@ -3865,7 +3881,7 @@ private fun BetmoMainPortal(
                                     isEditor = isEditor,
                                     onOpenVideo = { id -> navController.navigate(BetmoRoutes.video(id)) },
                                     onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
-                                    onOpenAdmin = { navController.navigate(BetmoRoutes.ADMIN) },
+                                    onOpenAdmin = openAdminPanelOrAuth,
                                     products = products,
                                     onOpenProduct = { pid ->
                                         navController.navigate(BetmoRoutes.product(pid)) { launchSingleTop = true }
@@ -3929,7 +3945,7 @@ private fun BetmoMainPortal(
                                     isEditor = isEditor,
                                     onOpenCampaign = { id -> navController.navigate(BetmoRoutes.campaign(id)) },
                                     onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
-                                    onOpenAdmin = { navController.navigate(BetmoRoutes.ADMIN) },
+                                    onOpenAdmin = openAdminPanelOrAuth,
                                     onOpenOunBaMan = {
                                         navController.navigate(BetmoRoutes.BAND) { launchSingleTop = true }
                                     },
@@ -4250,9 +4266,7 @@ private fun BetmoMainPortal(
                                         showGuestAuthDialog = true
                                     },
                                     onOpenInAppUrl = openInAppUrl,
-                                    onOpenAdminNews = {
-                                        navController.navigate(BetmoRoutes.ADMIN) { launchSingleTop = true }
-                                    },
+                                    onOpenAdminNews = openAdminPanelOrAuth,
                                     onOpenContact = {
                                         navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
                                     }
@@ -4287,9 +4301,7 @@ private fun BetmoMainPortal(
                                     members = notableMembers,
                                     isEditor = isEditor,
                                     contactSettings = contactSettings,
-                                    onOpenAdminHonorRoll = {
-                                        navController.navigate(BetmoRoutes.ADMIN) { launchSingleTop = true }
-                                    },
+                                    onOpenAdminHonorRoll = openAdminPanelOrAuth,
                                     onOpenContact = {
                                         navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
                                     }
@@ -4448,22 +4460,40 @@ private fun BetmoMainPortal(
                                             verticalArrangement = Arrangement.spacedBy(12.dp)
                                         ) {
                                             Text(
-                                                text = "برای ورود به پنل مدیریت با حساب مدیر وارد شوید.",
+                                                text = if (portalSession.authenticated) {
+                                                    "شما مجوز دسترسی به این بخش را ندارید."
+                                                } else {
+                                                    "شما مجوز دسترسی به این بخش را ندارید.\nبرای ورود به پنل مدیریت با حساب مدیر وارد شوید."
+                                                },
                                                 style = MaterialTheme.typography.titleMedium,
                                                 color = DarkBrown,
-                                                textAlign = TextAlign.Center
+                                                textAlign = TextAlign.Center,
+                                                modifier = Modifier.testTag("admin_access_denied_text")
                                             )
-                                            Button(
-                                                onClick = { onOpenAuth(false, BetmoRoutes.ADMIN) },
-                                                colors = ButtonDefaults.buttonColors(
-                                                    containerColor = DarkBrown,
-                                                    contentColor = GoldLight
-                                                ),
-                                                modifier = Modifier
-                                                    .heightIn(min = 48.dp)
-                                                    .testTag("admin_gate_login_btn")
-                                            ) {
-                                                Text("ورود به پنل مدیریت", fontWeight = FontWeight.Bold)
+                                            if (!portalSession.authenticated) {
+                                                Button(
+                                                    onClick = { onOpenAuth(false, BetmoRoutes.ADMIN) },
+                                                    colors = ButtonDefaults.buttonColors(
+                                                        containerColor = DarkBrown,
+                                                        contentColor = GoldLight
+                                                    ),
+                                                    modifier = Modifier
+                                                        .heightIn(min = 48.dp)
+                                                        .testTag("admin_gate_login_btn")
+                                                ) {
+                                                    Text("ورود به پنل مدیریت", fontWeight = FontWeight.Bold)
+                                                }
+                                            } else {
+                                                Button(
+                                                    onClick = { navController.popBackStack() },
+                                                    colors = ButtonDefaults.buttonColors(
+                                                        containerColor = DarkBrown,
+                                                        contentColor = GoldLight
+                                                    ),
+                                                    modifier = Modifier.heightIn(min = 48.dp)
+                                                ) {
+                                                    Text("بازگشت", fontWeight = FontWeight.Bold)
+                                                }
                                             }
                                         }
                                     }

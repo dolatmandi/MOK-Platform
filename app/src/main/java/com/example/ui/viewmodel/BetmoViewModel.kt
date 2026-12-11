@@ -1,5 +1,10 @@
 package com.example.ui.viewmodel
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -14,6 +19,7 @@ import com.example.data.model.AppNotification
 import com.example.data.model.AppUser
 import com.example.data.model.Artist
 import com.example.data.model.BackendAdminAccount
+import com.example.data.model.BackendSyncState
 import com.example.data.model.BandCatalog
 import com.example.data.model.BandSelectionPath
 import com.example.data.model.BargRizanArchiveVideo
@@ -86,6 +92,7 @@ import com.example.data.model.StudentOnboardingData
 import com.example.data.model.SuggestionItem
 import com.example.data.model.SupportTicket
 import com.example.data.model.SupportTicketMessage
+import com.example.data.model.SyncConnectionStatus
 import com.example.data.model.UserPosition
 import com.example.data.model.UserRequest
 import com.example.data.model.UserRole
@@ -112,10 +119,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.InputStream
@@ -124,7 +133,8 @@ import java.io.InputStream
 class BetmoViewModel(
     private val repository: BetmoRepository,
     initialSession: PortalAuthSession = PortalAuthSession(),
-    private val preferencesRepository: PreferencesRepository? = null
+    private val preferencesRepository: PreferencesRepository? = null,
+    private val appContext: Context? = null
 ) : ViewModel() {
 
     private val _toastMessage = MutableSharedFlow<String>(extraBufferCapacity = 6)
@@ -144,6 +154,12 @@ class BetmoViewModel(
 
     private val _backendAdmins = MutableStateFlow<List<BackendAdminAccount>>(emptyList())
     val backendAdmins: StateFlow<List<BackendAdminAccount>> = _backendAdmins.asStateFlow()
+
+    private val syncMutex = Mutex()
+    private val _syncState = MutableStateFlow(BackendSyncState())
+    val syncState: StateFlow<BackendSyncState> = _syncState.asStateFlow()
+    private var connectivityManagerRef: ConnectivityManager? = null
+    private var networkCallbackRef: ConnectivityManager.NetworkCallback? = null
 
     // BTMO Navigation & Onboarding State
     private val _activePosition = MutableStateFlow(initialSession.position)
@@ -606,6 +622,16 @@ class BetmoViewModel(
                 repository.applyRealtimeEvent(event, _portalSession.value)
             }
         }
+        // 1. Hydrate local offline cache first so UI shows latest cached state immediately (or SeedData if empty)
+        val (hasInitialCache, cachedEpochMs) = repository.hydrateFromOfflineCache()
+        _syncState.value = BackendSyncState(
+            status = if (isDeviceNetworkConnected()) SyncConnectionStatus.SYNCING else SyncConnectionStatus.OFFLINE,
+            lastSyncedEpochMs = cachedEpochMs,
+            usingCachedData = hasInitialCache,
+            usingDefaultSeedData = !hasInitialCache,
+            isNetworkAvailable = isDeviceNetworkConnected()
+        )
+
         if (initialSession.authenticated) {
             repository.community.seedUserSnapshotForOfflineManagement(initialSession)
         }
@@ -614,6 +640,21 @@ class BetmoViewModel(
             refreshAdminStats()
         }
         preferencesRepository?.let { prefs ->
+            viewModelScope.launch {
+                if (!initialSession.authenticated) {
+                    val savedRaw = prefs.savedSessionJson.firstOrNull().orEmpty()
+                    val decoded = PreferencesRepository.decodePortalSession(savedRaw)
+                    if (decoded != null && decoded.authenticated && !decoded.isRevoked) {
+                        _portalSession.value = decoded
+                        _activePosition.value = decoded.position
+                        if (decoded.organizationId.isNotBlank()) {
+                            _activeOrganizationId.value = decoded.organizationId
+                        }
+                        repository.community.seedUserSnapshotForOfflineManagement(decoded)
+                        syncRealtimeSubscription(decoded)
+                    }
+                }
+            }
             viewModelScope.launch {
                 prefs.likedNewsIds.collect { ids -> _likedNewsIds.value = ids }
             }
@@ -657,8 +698,153 @@ class BetmoViewModel(
                 }
             }
         }
-        refreshFromSupabase()
+        registerNetworkConnectivityObserver()
+        syncWithBackend(force = true)
         syncRealtimeSubscription(initialSession)
+    }
+
+    private fun isDeviceNetworkConnected(): Boolean {
+        val ctx = appContext ?: return true
+        return runCatching {
+            val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return@runCatching true
+            val network = cm.activeNetwork ?: return@runCatching false
+            val caps = cm.getNetworkCapabilities(network) ?: return@runCatching false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        }.getOrDefault(true)
+    }
+
+    private fun registerNetworkConnectivityObserver() {
+        val ctx = appContext ?: return
+        runCatching {
+            val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    _syncState.value = _syncState.value.copy(isNetworkAvailable = true)
+                    syncWithBackend(force = false)
+                }
+
+                override fun onLost(network: Network) {
+                    val stillOnline = isDeviceNetworkConnected()
+                    if (!stillOnline) {
+                        val hasCache = repository.hasOfflineCache()
+                        _syncState.value = _syncState.value.copy(
+                            status = SyncConnectionStatus.OFFLINE,
+                            isNetworkAvailable = false,
+                            usingCachedData = hasCache,
+                            usingDefaultSeedData = !hasCache
+                        )
+                    }
+                }
+            }
+            val req = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            cm.registerNetworkCallback(req, callback)
+            connectivityManagerRef = cm
+            networkCallbackRef = callback
+        }
+    }
+
+    fun retryBackendSync() {
+        syncWithBackend(force = true)
+    }
+
+    fun syncWithBackend(force: Boolean = false, overrideBaseUrl: String? = null) {
+        viewModelScope.launch {
+            if (!syncMutex.tryLock()) {
+                return@launch
+            }
+            try {
+                val netAvailable = isDeviceNetworkConnected()
+                if (!netAvailable) {
+                    val (hasCache, cachedAt) = repository.hydrateFromOfflineCache()
+                    _syncState.value = BackendSyncState(
+                        status = SyncConnectionStatus.OFFLINE,
+                        lastSyncedEpochMs = cachedAt.takeIf { it > 0L } ?: _syncState.value.lastSyncedEpochMs,
+                        usingCachedData = hasCache,
+                        usingDefaultSeedData = !hasCache,
+                        errorMessage = "اتصال اینترنت برقرار نیست.",
+                        isNetworkAvailable = false
+                    )
+                    return@launch
+                }
+
+                _syncState.value = _syncState.value.copy(
+                    status = SyncConnectionStatus.SYNCING,
+                    errorMessage = null,
+                    isNetworkAvailable = true
+                )
+
+                val currentSession = _portalSession.value
+                val result = repository.synchronizeWithBackend(currentSession, overrideBaseUrl)
+
+                if (result.sessionInvalidated) {
+                    _portalSession.value = PortalAuthSession()
+                    _backendAdmins.value = emptyList()
+                    _remoteAdminStats.value = null
+                    preferencesRepository?.clearSessionJson()
+                    syncRealtimeSubscription(PortalAuthSession())
+                    _toastMessage.tryEmit("نشست حساب شما منقضی یا لغو شده است. لطفاً مجدداً وارد شوید.")
+                } else if (result.refreshedSession != null && result.refreshedSession != _portalSession.value) {
+                    val fresh = result.refreshedSession
+                    _portalSession.value = fresh
+                    _activePosition.value = fresh.position
+                    if (fresh.organizationId.isNotBlank()) {
+                        _activeOrganizationId.value = fresh.organizationId
+                    }
+                    preferencesRepository?.saveSessionJson(fresh)
+                    syncRealtimeSubscription(fresh)
+                    if (fresh.isOwner && !fresh.mustChangePassword) {
+                        refreshBackendAdmins(overrideBaseUrl)
+                    } else if (!fresh.isOwner) {
+                        _backendAdmins.value = emptyList()
+                    }
+                    if (fresh.isAdminSession && !fresh.mustChangePassword) {
+                        refreshAdminStats(overrideBaseUrl)
+                    }
+                }
+
+                val effectiveSession = _portalSession.value
+                if (effectiveSession.authenticated && result.synced) {
+                    val (remoteHouse, remoteClubs) = repository.fetchUserHouseAndClubsFromSupabase(effectiveSession)
+                    if (!remoteHouse.isNullOrBlank()) {
+                        _selectedHouseId.value = remoteHouse
+                        preferencesRepository?.setSelectedHouseId(remoteHouse)
+                    }
+                    if (remoteClubs.isNotEmpty()) {
+                        val merged = _joinedClubIds.value + remoteClubs
+                        _joinedClubIds.value = merged
+                        preferencesRepository?.setJoinedClubIds(merged)
+                    }
+                }
+
+                if (result.synced) {
+                    _syncState.value = BackendSyncState(
+                        status = SyncConnectionStatus.ONLINE,
+                        lastSyncedEpochMs = result.lastSyncedEpochMs,
+                        usingCachedData = false,
+                        usingDefaultSeedData = false,
+                        errorMessage = null,
+                        isNetworkAvailable = true
+                    )
+                } else {
+                    val hasCache = result.fromCacheFallback || repository.hasOfflineCache()
+                    val latestTs = result.lastSyncedEpochMs.takeIf { it > 0L }
+                        ?: _syncState.value.lastSyncedEpochMs
+                    _syncState.value = BackendSyncState(
+                        status = if (isDeviceNetworkConnected()) SyncConnectionStatus.ERROR else SyncConnectionStatus.OFFLINE,
+                        lastSyncedEpochMs = latestTs,
+                        usingCachedData = hasCache,
+                        usingDefaultSeedData = !hasCache,
+                        errorMessage = result.errorMessage,
+                        isNetworkAvailable = isDeviceNetworkConnected()
+                    )
+                }
+            } finally {
+                syncMutex.unlock()
+            }
+        }
     }
 
     fun refreshServerClock() {
@@ -668,22 +854,7 @@ class BetmoViewModel(
     }
 
     fun refreshFromSupabase() {
-        viewModelScope.launch {
-            val session = _portalSession.value
-            repository.refreshFromSupabase(session)
-            if (session.authenticated) {
-                val (remoteHouse, remoteClubs) = repository.fetchUserHouseAndClubsFromSupabase(session)
-                if (!remoteHouse.isNullOrBlank()) {
-                    _selectedHouseId.value = remoteHouse
-                    preferencesRepository?.setSelectedHouseId(remoteHouse)
-                }
-                if (remoteClubs.isNotEmpty()) {
-                    val merged = _joinedClubIds.value + remoteClubs
-                    _joinedClubIds.value = merged
-                    preferencesRepository?.setJoinedClubIds(merged)
-                }
-            }
-        }
+        syncWithBackend(force = false)
     }
 
     fun refreshAdminStats(overrideBaseUrl: String? = null) {
@@ -769,22 +940,34 @@ class BetmoViewModel(
     }
 
     fun updateSession(newSession: PortalAuthSession) {
-        _portalSession.value = newSession
-        _activePosition.value = newSession.position
-        if (newSession.organizationId.isNotBlank()) _activeOrganizationId.value = newSession.organizationId
+        val sanitized = if (newSession.isRevoked) PortalAuthSession() else newSession
+        _portalSession.value = sanitized
+        _activePosition.value = sanitized.position
+        if (sanitized.organizationId.isNotBlank()) _activeOrganizationId.value = sanitized.organizationId
         _authError.value = null
-        if (newSession.authenticated) {
-            repository.community.seedUserSnapshotForOfflineManagement(newSession)
+        viewModelScope.launch {
+            if (sanitized.authenticated && sanitized.token.isNotBlank()) {
+                preferencesRepository?.saveSessionJson(sanitized)
+            } else {
+                preferencesRepository?.clearSessionJson()
+            }
         }
-        if (newSession.isAdminSession && !newSession.mustChangePassword) {
-            refreshBackendAdmins()
+        if (sanitized.authenticated) {
+            repository.community.seedUserSnapshotForOfflineManagement(sanitized)
+        }
+        if (sanitized.isAdminSession && !sanitized.mustChangePassword) {
+            if (sanitized.isOwner) {
+                refreshBackendAdmins()
+            } else {
+                _backendAdmins.value = emptyList()
+            }
             refreshAdminStats()
         } else {
             _backendAdmins.value = emptyList()
             _remoteAdminStats.value = null
         }
-        refreshFromSupabase()
-        syncRealtimeSubscription(newSession)
+        syncWithBackend(force = true)
+        syncRealtimeSubscription(sanitized)
     }
 
     fun changeAdminPassword(
@@ -806,7 +989,8 @@ class BetmoViewModel(
                 onSuccess = { refreshed ->
                     _authLoading.value = false
                     _portalSession.value = refreshed
-                    refreshBackendAdmins(overrideBaseUrl)
+                    preferencesRepository?.saveSessionJson(refreshed)
+                    if (refreshed.isOwner) refreshBackendAdmins(overrideBaseUrl)
                     _toastMessage.tryEmit("رمز عبور جدید با موفقیت ثبت شد و نشست فعلی مجدداً اعتبارسنجی گردید.")
                 },
                 onFailure = { err ->
@@ -819,8 +1003,10 @@ class BetmoViewModel(
 
     fun refreshBackendAdmins(overrideBaseUrl: String? = null) {
         val session = _portalSession.value
-        if (!session.isAdminSession || session.mustChangePassword || session.token.isBlank()) return
-        if (session.role != UserRole.OWNER && session.role != UserRole.ADMIN) return
+        if (!session.canManageAdminsAndRoles || session.token.isBlank()) {
+            _backendAdmins.value = emptyList()
+            return
+        }
         viewModelScope.launch {
             AdminAuthClient.listAdmins(session.token, overrideBaseUrl).onSuccess { list ->
                 _backendAdmins.value = list
@@ -835,6 +1021,7 @@ class BetmoViewModel(
             AdminAuthClient.logoutAllSessions(session.token, session, overrideBaseUrl).fold(
                 onSuccess = { rotated ->
                     _portalSession.value = rotated
+                    preferencesRepository?.saveSessionJson(rotated)
                     _toastMessage.tryEmit("تمامی نشست‌های قبلی در سایر دستگاه‌ها باطل شدند.")
                 },
                 onFailure = { err ->
@@ -2471,6 +2658,15 @@ class BetmoViewModel(
     }
 
     override fun onCleared() {
+        runCatching {
+            val cm = connectivityManagerRef
+            val cb = networkCallbackRef
+            if (cm != null && cb != null) {
+                cm.unregisterNetworkCallback(cb)
+            }
+        }
+        connectivityManagerRef = null
+        networkCallbackRef = null
         realtimeClient.disconnect()
         super.onCleared()
     }

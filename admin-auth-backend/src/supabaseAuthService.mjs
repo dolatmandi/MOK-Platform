@@ -5,11 +5,13 @@ import {
   MEMBERSHIP_STATUSES,
   REQUEST_STATUSES,
   USER_ROLES,
+  defaultPermissionsForAdminRole,
   generateSixDigitCode,
   hashPassword,
   isSafeHttpUrl,
   isSafePosterImageUrl,
   normalizePhone,
+  roleToPersianLabel,
   verifyPassword,
 } from "./authCore.mjs";
 import { SupabaseAdminRest } from "./supabaseRest.mjs";
@@ -681,8 +683,26 @@ export class SupabaseBtmoAuthService {
       const creds = user
         ? await this.db.selectOne("btmo_user_credentials", { user_id: `eq.${user.id}` })
         : null;
-      if (!user || !creds || creds.token_version !== payload.tv) {
+      if (!user || !creds || creds.token_version !== payload.tv || user.is_revoked) {
         return { ok: false, status: 401, code: "SESSION_REVOKED", message: "نشست شما لغو شده است." };
+      }
+      const phoneVerified = Boolean(user.phone_verified ?? user.phoneVerified);
+      const isVerifiedStaff = phoneVerified && ["Owner", "Admin"].includes(user.role);
+      if (isVerifiedStaff) {
+        const perms = Array.isArray(user.permissions) && user.permissions.length > 0
+          ? user.permissions
+          : defaultPermissionsForAdminRole(user.role);
+        const projectedAdmin = {
+          username: user.phone,
+          role: user.role,
+          permissions: perms,
+          managed_organization_id: user.managed_organization_id || "",
+          display_title: user.full_name || "",
+          is_revoked: Boolean(user.is_revoked),
+          must_change_password: false,
+          token_version: creds.token_version || 1,
+        };
+        return { ok: true, audience: "admin", admin: projectedAdmin, user, creds, payload };
       }
       return { ok: true, audience: "user", user, creds, payload };
     }
@@ -832,7 +852,7 @@ export class SupabaseBtmoAuthService {
   async updateOwnProfile({ token, firstName, lastName, ageGroup, primaryInstrument, goalSummary, profileMeta }) {
     const auth = await this.verifyToken(token);
     if (!auth.ok) return auth;
-    if (auth.audience !== "user") {
+    if (auth.audience !== "user" && !auth.user) {
       return { ok: false, status: 400, code: "USER_REQUIRED", message: "ویرایش پروفایل فقط برای حساب کاربری مجاز است." };
     }
     const fName = String(firstName ?? auth.user.first_name ?? "").trim().slice(0, 80);
@@ -872,16 +892,32 @@ export class SupabaseBtmoAuthService {
     if (!valid) {
       return this._recordFailure(attemptKey, limit.record, limit.now);
     }
+    if (user.is_revoked) {
+      return {
+        ok: false,
+        status: 403,
+        code: "ACCOUNT_REVOKED",
+        message: "دسترسی این حساب کاربری لغو شده است.",
+      };
+    }
 
     this.attempts.delete(attemptKey);
+    const phoneVerified = Boolean(user.phone_verified ?? user.phoneVerified);
+    const effectiveRole = (["Owner", "Admin"].includes(user.role) && !phoneVerified)
+      ? "USER"
+      : (user.role || "USER");
     const token = this._issueToken({
       subject: user.phone,
       audience: "user",
-      role: user.role || "USER",
+      role: effectiveRole,
       tokenVersion: creds.token_version || 1,
       userId: user.id,
     });
-    const supabaseJwt = this._issueSupabaseRlsJwt({ actorId: user.id, btmoRole: user.role || "USER" });
+    const supabaseJwt = this._issueSupabaseRlsJwt({
+      actorId: user.id,
+      btmoRole: effectiveRole,
+      managedOrgId: user.managed_organization_id || "",
+    });
     return {
       ok: true,
       status: 200,
@@ -890,29 +926,92 @@ export class SupabaseBtmoAuthService {
   }
 
   _formatUserSessionResponse(user, token, supabaseJwt = "", specializedApproved = null) {
+    const phoneVerified = Boolean(user.phone_verified ?? user.phoneVerified);
+    const isVerifiedStaff = phoneVerified && ["Owner", "Admin"].includes(user.role) && !user.is_revoked;
+    const effectiveRole = (["Owner", "Admin"].includes(user.role) && !phoneVerified)
+      ? "USER"
+      : (user.role || "USER");
+    const permissions = isVerifiedStaff
+      ? (Array.isArray(user.permissions) && user.permissions.length > 0 ? user.permissions : defaultPermissionsForAdminRole(effectiveRole))
+      : [];
     const derivedSpecialized = typeof specializedApproved === "boolean"
       ? specializedApproved
-      : (user.role === "AMBASSADOR" || user.angels_status === "APPROVED" || ["SPECIALIZED", "ATLAS", "ANGELS"].includes(user.position));
+      : (effectiveRole === "AMBASSADOR" || isVerifiedStaff || user.angels_status === "APPROVED" || ["SPECIALIZED", "ATLAS", "ANGELS"].includes(user.position));
     return {
       token,
       supabaseJwt,
+      authenticated: true,
+      audience: isVerifiedStaff ? "admin" : "user",
       userId: user.id,
+      username: isVerifiedStaff ? user.phone : "",
       firstName: user.first_name,
       lastName: user.last_name,
       fullName: user.full_name,
+      displayTitle: isVerifiedStaff ? (user.full_name || "") : "",
       phone: user.phone,
-      role: user.role || "USER",
+      phoneVerified,
+      role: effectiveRole,
+      roleLabel: roleToPersianLabel(effectiveRole),
+      permissions,
+      isRevoked: Boolean(user.is_revoked),
+      mustChangePassword: false,
       angelsStatus: user.angels_status || "NONE",
       organizationId: user.organization_id || "",
       managedOrganizationId: user.managed_organization_id || "",
       assignedOrgTitle: user.assigned_org_title || "",
       position: user.position || "PUBLIC",
       specializedApproved: derivedSpecialized,
-      chatRulesAccepted: Boolean(user.chat_rules_accepted),
+      chatRulesAccepted: Boolean(user.chat_rules_accepted) || isVerifiedStaff,
       ageGroup: user.age_group || "",
       primaryInstrument: user.primary_instrument || "",
       goalSummary: user.goal_summary || "",
       profileMeta: user.profile_meta || {},
+    };
+  }
+
+  async getSession({ token }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (auth.user) {
+      const effectiveRole = (["Owner", "Admin"].includes(auth.user.role) && !Boolean(auth.user.phone_verified ?? auth.user.phoneVerified))
+        ? "USER"
+        : (auth.user.role || "USER");
+      const supabaseJwt = this._issueSupabaseRlsJwt({
+        actorId: auth.user.id,
+        btmoRole: effectiveRole,
+        managedOrgId: auth.user.managed_organization_id || "",
+      });
+      return {
+        ok: true,
+        status: 200,
+        data: {
+          ...this._formatUserSessionResponse(auth.user, token, supabaseJwt),
+          serverNowMs: this.nowFn(),
+        },
+      };
+    }
+    const admin = auth.admin;
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        token,
+        authenticated: true,
+        audience: "admin",
+        userId: `admin:${admin.username}`,
+        username: admin.username,
+        fullName: admin.display_title || admin.username,
+        displayTitle: admin.display_title || admin.username,
+        role: admin.role,
+        roleLabel: roleToPersianLabel(admin.role),
+        permissions: admin.permissions || [],
+        managedOrganizationId: admin.managed_organization_id || "",
+        isRevoked: Boolean(admin.is_revoked),
+        mustChangePassword: Boolean(admin.must_change_password),
+        tokenVersion: admin.token_version || 1,
+        angelsStatus: "APPROVED",
+        serverNowMs: this.nowFn(),
+      },
     };
   }
 
@@ -1117,34 +1216,52 @@ export class SupabaseBtmoAuthService {
   }
 
   async listAdmins({ token }) {
-    const auth = await this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"] });
+    const auth = await this.requireActiveAdmin(token, { requiredRoles: ["Owner"] });
     if (!auth.ok) return auth;
     const rows = await this.db.selectAll(
       "btmo_admins",
       {},
       "username,role,permissions,managed_organization_id,display_title,is_revoked,revoked_at,must_change_password,created_at"
     );
-    return {
-      ok: true,
-      status: 200,
-      data: {
-        admins: rows.map((a) => ({
-          username: a.username,
-          role: a.role,
-          permissions: a.permissions || [],
-          managedOrganizationId: a.managed_organization_id || "",
-          displayTitle: a.display_title || "",
-          isRevoked: Boolean(a.is_revoked),
-          revokedAt: a.revoked_at || "",
-          mustChangePassword: Boolean(a.must_change_password),
-          createdAt: a.created_at || "",
-        })),
-      },
-    };
+    const admins = rows.map((a) => ({
+      username: a.username,
+      role: a.role,
+      roleLabel: roleToPersianLabel(a.role),
+      permissions: a.permissions || [],
+      managedOrganizationId: a.managed_organization_id || "",
+      displayTitle: a.display_title || "",
+      isRevoked: Boolean(a.is_revoked),
+      revokedAt: a.revoked_at || "",
+      mustChangePassword: Boolean(a.must_change_password),
+      createdAt: a.created_at || "",
+    }));
+    const userRows = await this.db.selectAll("btmo_users", {});
+    const seen = new Set(admins.map((a) => a.username));
+    for (const u of userRows) {
+      const phoneVerified = Boolean(u.phone_verified ?? u.phoneVerified);
+      if (["Owner", "Admin"].includes(u.role) && phoneVerified && !seen.has(u.phone)) {
+        seen.add(u.phone);
+        admins.push({
+          username: u.phone,
+          role: u.role,
+          roleLabel: roleToPersianLabel(u.role),
+          permissions: Array.isArray(u.permissions) && u.permissions.length > 0
+            ? u.permissions
+            : defaultPermissionsForAdminRole(u.role),
+          managedOrganizationId: u.managed_organization_id || "",
+          displayTitle: u.full_name || "",
+          isRevoked: Boolean(u.is_revoked),
+          revokedAt: u.revoked_at || "",
+          mustChangePassword: false,
+          createdAt: u.created_at || "",
+        });
+      }
+    }
+    return { ok: true, status: 200, data: { admins } };
   }
 
   async listAuditLogs({ token, limit = 100 }) {
-    const auth = await this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"] });
+    const auth = await this.requireActiveAdmin(token, { requiredRoles: ["Owner"] });
     if (!auth.ok) return auth;
     const rows = await this.db.selectAll("admin_audit_logs", { order: "created_at.desc", limit: String(Math.min(300, Math.max(1, Number(limit) || 100))) });
     return {
@@ -1175,13 +1292,10 @@ export class SupabaseBtmoAuthService {
     managedOrganizationId = "",
     displayTitle = "",
   }) {
-    const auth = await this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"] });
+    const auth = await this.requireActiveAdmin(token, { requiredRoles: ["Owner"] });
     if (!auth.ok) return auth;
 
     const targetRole = ADMIN_ROLES.includes(role) ? role : "Content Manager";
-    if (auth.admin.role !== "Owner" && !["Content Manager", "Org Manager"].includes(targetRole)) {
-      return { ok: false, status: 403, code: "FORBIDDEN", message: "فقط مالک (Owner) می‌تواند نقش‌های Owner یا Admin ایجاد کند." };
-    }
     const normalized = String(username || "").trim().toLowerCase();
     if (!normalized || normalized.length < 3) {
       return { ok: false, status: 400, code: "INVALID_USERNAME", message: "نام کاربری معتبر وارد کنید." };
@@ -1197,7 +1311,7 @@ export class SupabaseBtmoAuthService {
       ? ["ALL"]
       : (Array.isArray(permissions) && permissions.length > 0
         ? permissions
-        : (targetRole === "Admin" ? ["ALL"] : ["PAGES"]));
+        : defaultPermissionsForAdminRole(targetRole));
     const managedClean = String(managedOrganizationId || "").trim().slice(0, 128);
     const titleClean = String(displayTitle || "").trim().slice(0, 120);
 
@@ -1228,6 +1342,7 @@ export class SupabaseBtmoAuthService {
       data: {
         username: normalized,
         role: targetRole,
+        roleLabel: roleToPersianLabel(targetRole),
         permissions: perms,
         managedOrganizationId: managedClean,
         displayTitle: titleClean,
@@ -1288,6 +1403,7 @@ export class SupabaseBtmoAuthService {
       data: {
         username: normalized,
         role: resolvedRole,
+        roleLabel: roleToPersianLabel(resolvedRole),
         permissions: nextPerms,
         managedOrganizationId: patch.managed_organization_id ?? target.managed_organization_id ?? "",
         displayTitle: patch.display_title ?? target.display_title ?? "",
@@ -1297,7 +1413,7 @@ export class SupabaseBtmoAuthService {
   }
 
   async listUsers({ token }) {
-    const auth = await this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"], requiredPermission: "USERS" });
+    const auth = await this.requireActiveAdmin(token, { requiredRoles: ["Owner"] });
     if (!auth.ok) return auth;
     const rows = await this.db.selectAll(
       "btmo_users",
@@ -1313,12 +1429,15 @@ export class SupabaseBtmoAuthService {
           userId: u.id,
           fullName: u.full_name,
           phone: u.phone,
+          phoneVerified: Boolean(u.phone_verified ?? u.phoneVerified),
           role: u.role || "USER",
+          roleLabel: roleToPersianLabel(u.role || "USER"),
           angelsStatus: u.angels_status || "NONE",
           organizationId: u.organization_id || "",
           managedOrganizationId: u.managed_organization_id || "",
           assignedOrgTitle: u.assigned_org_title || "",
           position: u.position || "PUBLIC",
+          isRevoked: Boolean(u.is_revoked),
           createdAt: u.created_at || "",
         })),
       },
@@ -1334,20 +1453,66 @@ export class SupabaseBtmoAuthService {
     return this.db.selectOne("btmo_users", { id: `eq.${phoneOrUserId}` });
   }
 
-  async setUserRole({ token, phoneOrUserId, newRole, organizationId = "", assignedOrgTitle = "", managedOrganizationId = "" }) {
-    const auth = await this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"], requiredPermission: "USERS" });
+  async setUserRole({
+    token,
+    phoneOrUserId,
+    newRole,
+    organizationId = "",
+    assignedOrgTitle = "",
+    managedOrganizationId = "",
+    verifyPhone = false,
+    permissions = null,
+    isRevoked = null,
+  }) {
+    const auth = await this.requireActiveAdmin(token, { requiredRoles: ["Owner"] });
     if (!auth.ok) return auth;
     if (!USER_ROLES.includes(newRole)) {
-      return { ok: false, status: 400, code: "INVALID_USER_ROLE", message: "نقش انتخاب‌شده معتبر نیست (USER, STUDENT, AMBASSADOR, ORG_MANAGER)." };
+      return { ok: false, status: 400, code: "INVALID_USER_ROLE", message: "نقش انتخاب‌شده معتبر نیست (USER, STUDENT, AMBASSADOR, ORG_MANAGER, Admin, Owner)." };
     }
     const target = await this._findUser(phoneOrUserId);
     if (!target) {
       return { ok: false, status: 404, code: "USER_NOT_FOUND", message: "کاربر مورد نظر یافت نشد." };
     }
+    if (target.role === "Owner" && (newRole !== "Owner" || isRevoked === true)) {
+      return { ok: false, status: 403, code: "OWNER_PROTECTED", message: "امکان حذف، کاهش نقش یا لغو دسترسی مالک وجود ندارد." };
+    }
+    const currentlyVerified = Boolean(target.phone_verified ?? target.phoneVerified);
+    const verifiedAfter = verifyPhone === true || currentlyVerified;
+    if (["Owner", "Admin"].includes(newRole) && !verifiedAfter) {
+      return {
+        ok: false,
+        status: 403,
+        code: "PHONE_VERIFICATION_REQUIRED",
+        message: "تخصیص نقش مالک یا مدیر مستلزم احراز مالکیت شماره موبایل است.",
+      };
+    }
     const patch = {
       role: newRole,
       updated_at: new Date(this.nowFn()).toISOString(),
     };
+    if (verifyPhone === true) {
+      patch.phone_verified = true;
+    }
+    if (["Owner", "Admin"].includes(newRole)) {
+      patch.permissions = newRole === "Owner"
+        ? ["ALL"]
+        : (Array.isArray(permissions) && permissions.length > 0
+          ? permissions
+          : defaultPermissionsForAdminRole("Admin"));
+    } else if (Array.isArray(permissions)) {
+      patch.permissions = permissions;
+    }
+    if (typeof isRevoked === "boolean" && target.role !== "Owner") {
+      patch.is_revoked = isRevoked;
+      if (isRevoked) {
+        const creds = await this.db.selectOne("btmo_user_credentials", { user_id: `eq.${target.id}` });
+        if (creds) {
+          await this.db.updateWhere("btmo_user_credentials", { user_id: `eq.${target.id}` }, {
+            token_version: (creds.token_version || 1) + 1,
+          });
+        }
+      }
+    }
     if (organizationId) patch.organization_id = String(organizationId).slice(0, 128);
     if (assignedOrgTitle) patch.assigned_org_title = String(assignedOrgTitle).slice(0, 160);
     if (newRole === "ORG_MANAGER") {
@@ -1363,7 +1528,7 @@ export class SupabaseBtmoAuthService {
       action: "USER_ROLE_CHANGE",
       targetType: "USER",
       targetId: target.id,
-      summary: `تغییر نقش ${target.full_name} به ${newRole}`,
+      summary: `تغییر نقش ${target.full_name} به ${newRole} (${roleToPersianLabel(newRole)})`,
     });
     return {
       ok: true,
@@ -1371,8 +1536,12 @@ export class SupabaseBtmoAuthService {
       data: {
         userId: target.id,
         phone: target.phone,
+        phoneVerified: verifiedAfter,
         fullName: target.full_name,
         role: newRole,
+        roleLabel: roleToPersianLabel(newRole),
+        permissions: patch.permissions ?? target.permissions ?? [],
+        isRevoked: Boolean(patch.is_revoked ?? target.is_revoked),
         organizationId: patch.organization_id ?? target.organization_id ?? "",
         managedOrganizationId: patch.managed_organization_id ?? target.managed_organization_id ?? "",
         assignedOrgTitle: patch.assigned_org_title ?? target.assigned_org_title ?? "",
@@ -1381,7 +1550,7 @@ export class SupabaseBtmoAuthService {
   }
 
   async setUserAngelsStatus({ token, phoneOrUserId, angelsStatus }) {
-    const auth = await this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"] });
+    const auth = await this.requireActiveAdmin(token, { requiredRoles: ["Owner"] });
     if (!auth.ok) return auth;
     if (!ANGELS_STATUSES.includes(angelsStatus)) {
       return { ok: false, status: 400, code: "INVALID_ANGELS_STATUS", message: "وضعیت انجلز نامعتبر است." };
@@ -1404,7 +1573,7 @@ export class SupabaseBtmoAuthService {
   }) {
     const auth = await this.verifyToken(token);
     if (!auth.ok) return auth;
-    if (auth.audience !== "user") {
+    if (!auth.user) {
       return { ok: false, status: 400, code: "USER_REQUIRED", message: "ثبت درخواست باید از حساب کاربری انجام شود." };
     }
     const id = `req_${crypto.randomBytes(6).toString("hex")}`;
@@ -1747,7 +1916,7 @@ export class SupabaseBtmoAuthService {
   async reportChatViolation({ token, roomId, messageId = "", reportedUserId = "", reportedUserName = "", reason }) {
     const auth = await this.verifyToken(token);
     if (!auth.ok) return auth;
-    if (auth.audience !== "user") {
+    if (!auth.user) {
       return { ok: false, status: 400, code: "USER_REQUIRED", message: "گزارش تخلف توسط کاربر ثبت می‌شود." };
     }
     const cleanReason = String(reason || "").trim();
@@ -1787,7 +1956,7 @@ export class SupabaseBtmoAuthService {
   }) {
     const auth = await this.verifyToken(token);
     if (!auth.ok) return auth;
-    if (auth.audience !== "user") {
+    if (!auth.user) {
       return { ok: false, status: 400, code: "USER_REQUIRED", message: "ثبت تولید اثر گروهی با حساب کاربری انجام می‌شود." };
     }
     const isSpecialized = await this._hasVerifiedSpecializedAccess(auth.user.id, auth.user);
@@ -1928,7 +2097,7 @@ export class SupabaseBtmoAuthService {
   async submitChairRegistration({ token, chairId = "", userName = "", phone = "", submissionKind = "ATTENDEE", proposedTopic = "", notes = "" }) {
     const auth = await this.verifyToken(token);
     if (!auth.ok) return auth;
-    if (auth.audience !== "user") {
+    if (!auth.user) {
       return { ok: false, status: 400, code: "USER_REQUIRED", message: "ثبت درخواست کرسی از حساب کاربری انجام می‌شود." };
     }
     const validKind = ["ATTENDEE", "SPEAKER", "TOPIC_PROPOSAL"].includes(submissionKind) ? submissionKind : "ATTENDEE";
@@ -2028,7 +2197,7 @@ export class SupabaseBtmoAuthService {
   async requestOrgMembership({ token, organizationId, trackKey = "PUBLIC", subUnit = "" }) {
     const auth = await this.verifyToken(token);
     if (!auth.ok) return auth;
-    if (auth.audience !== "user") {
+    if (!auth.user) {
       return { ok: false, status: 400, code: "USER_REQUIRED", message: "ثبت عضویت تشکل از حساب کاربری انجام می‌شود." };
     }
     const cleanOrg = String(organizationId || "").trim().slice(0, 128);
@@ -2209,7 +2378,43 @@ export class SupabaseBtmoAuthService {
     );
     const out = {};
     for (const r of rows) out[r.key] = r.value;
+    out.serverNowMs = this.nowFn();
     return { ok: true, status: 200, data: out };
+  }
+
+  async getPortalSync() {
+    const configRes = await this.getPortalConfig();
+    const portalConfig = { ...(configRes.data || {}) };
+    delete portalConfig.serverNowMs;
+    const publicCollections = [
+      "categories", "pages", "organizations", "floors", "positions_config",
+      "social_links", "houses", "clubs", "media", "events", "event_categories",
+      "workshops", "artists", "venues", "stores", "products", "campaigns",
+      "external_links", "contact_settings", "news_posts", "internal_banners",
+      "barg_rizan_entries", "notable_members", "event_countdown_timers", "free_thinking_chairs",
+    ];
+    const entries = await Promise.all(
+      publicCollections.map(async (colKey) => {
+        const meta = COLLECTION_TABLE_MAP[colKey];
+        if (!meta) return [colKey, []];
+        try {
+          const rows = await this.db.selectAll(meta.table, {});
+          return [colKey, Array.isArray(rows) ? rows : []];
+        } catch {
+          return [colKey, []];
+        }
+      })
+    );
+    const collections = Object.fromEntries(entries);
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        serverNowMs: this.nowFn(),
+        portalConfig,
+        collections,
+      },
+    };
   }
 
   async savePortalConfig({ token, key, value }) {
@@ -2257,7 +2462,7 @@ export class SupabaseBtmoAuthService {
   async createSupportTicket({ token, subject, category = "GENERAL", priority = "NORMAL", initialMessage }) {
     const auth = await this.verifyToken(token);
     if (!auth.ok) return auth;
-    if (auth.audience !== "user") {
+    if (!auth.user) {
       return { ok: false, status: 400, code: "USER_REQUIRED", message: "ایجاد تیکت توسط کاربر انجام می‌شود." };
     }
     const cleanSubject = String(subject || "").trim();

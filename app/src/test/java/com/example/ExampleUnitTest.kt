@@ -1,11 +1,16 @@
 package com.example
 
+import com.example.auth.AdminAuthClient
 import com.example.data.model.AngelsStatus
 import com.example.data.model.AppUser
 import com.example.data.model.AuthAudience
+import com.example.data.model.BackendSyncState
 import com.example.data.model.BandAgeGroup
 import com.example.data.model.BandCatalog
 import com.example.data.model.BandPillarId
+import com.example.data.model.SyncConnectionStatus
+import com.example.data.repository.BetmoRepository
+import java.nio.file.Files
 import com.example.data.model.Campaign
 import com.example.data.model.CampaignRequirement
 import com.example.data.model.CampaignRequirementsCodec
@@ -724,6 +729,129 @@ class ExampleUnitTest {
     val observed = communityRepo.observeMusicClinicProblems(isEditor = false).first()
     assertEquals(expectedTopics, observed.map { it.title })
     assertTrue(observed.all { it.description.isEmpty() && it.subgroups.isEmpty() })
+  }
+
+  @Test
+  fun backendEndpointResolution_allowsPrimaryEndpointAndBlocksUntrustedCleartext() {
+    assertEquals(
+      "http://5.160.203.192:8080",
+      AdminAuthClient.DEFAULT_PRIMARY_BACKEND_URL
+    )
+    assertEquals(
+      "http://5.160.203.192:8080",
+      AdminAuthClient.baseUrlOrNull(null)
+    )
+    assertEquals(
+      "http://5.160.203.192:8080",
+      AdminAuthClient.baseUrlOrNull("http://5.160.203.192:8080/")
+    )
+    assertEquals(
+      "https://api.example.com",
+      AdminAuthClient.baseUrlOrNull("https://api.example.com/")
+    )
+    assertEquals(null, AdminAuthClient.baseUrlOrNull("NOT_CONFIGURED"))
+    assertEquals(null, AdminAuthClient.baseUrlOrNull(""))
+    assertEquals(null, AdminAuthClient.baseUrlOrNull("http://untrusted.example.com:8080"))
+  }
+
+  @Test
+  fun rbacRolesAndFailClosedSessionGuards_enforceOwnerAdminUserHierarchy() {
+    assertEquals("مالک", UserRole.OWNER.persianLabel)
+    assertEquals("مدیر / ادمین", UserRole.ADMIN.persianLabel)
+    assertEquals("کاربر عادی", UserRole.USER.persianLabel)
+    assertEquals(UserRole.OWNER, UserRole.fromRaw("مالک"))
+    assertEquals(UserRole.ADMIN, UserRole.fromRaw("مدیر / ادمین"))
+    assertEquals(UserRole.USER, UserRole.fromRaw("کاربر عادی"))
+
+    val ownerSession = PortalAuthSession(
+      authenticated = true,
+      audience = AuthAudience.ADMIN,
+      userId = "owner_09189282867",
+      displayName = "سهیل دولتمندی",
+      phone = "09189282867",
+      phoneVerified = true,
+      username = "soheil.dolatmandi",
+      role = UserRole.OWNER,
+      roleLabel = UserRole.OWNER.persianLabel,
+      permissions = listOf("ALL"),
+      token = "tok_owner"
+    )
+    assertTrue(ownerSession.isAdminSession)
+    assertTrue(ownerSession.isOwner)
+    assertFalse(ownerSession.isAdmin)
+    assertTrue(ownerSession.isAdminOrOwner)
+    assertTrue(ownerSession.canManageAdminsAndRoles)
+
+    val adminSession = PortalAuthSession(
+      authenticated = true,
+      audience = AuthAudience.ADMIN,
+      userId = "admin_09183596901",
+      displayName = "زهرا آرام",
+      phone = "09183596901",
+      phoneVerified = true,
+      username = "zahra.aram",
+      role = UserRole.ADMIN,
+      roleLabel = UserRole.ADMIN.persianLabel,
+      permissions = listOf("PAGES", "MEDIA", "NEWS", "EVENTS", "CAMPAIGNS", "REQUESTS", "CHAIRS", "TIMERS"),
+      token = "tok_admin"
+    )
+    assertTrue(adminSession.isAdminSession)
+    assertFalse(adminSession.isOwner)
+    assertTrue(adminSession.isAdmin)
+    assertTrue(adminSession.isAdminOrOwner)
+    assertFalse(adminSession.canManageAdminsAndRoles)
+    assertTrue(adminSession.hasPermission("EVENTS"))
+
+    val revokedOwner = ownerSession.copy(isRevoked = true)
+    assertFalse(revokedOwner.isAdminSession)
+    assertFalse(revokedOwner.isOwner)
+    assertFalse(revokedOwner.canManageAdminsAndRoles)
+
+    val regularUser = PortalAuthSession(
+      authenticated = true,
+      audience = AuthAudience.USER,
+      userId = "user_1",
+      displayName = "کاربر تست",
+      phone = "09120000000",
+      phoneVerified = true,
+      role = UserRole.USER,
+      roleLabel = UserRole.USER.persianLabel,
+      token = "tok_user"
+    )
+    assertFalse(regularUser.isAdminSession)
+    assertFalse(regularUser.isOwner)
+    assertFalse(regularUser.isAdmin)
+    assertFalse(regularUser.isAdminOrOwner)
+    assertFalse(regularUser.canManageAdminsAndRoles)
+    assertFalse(regularUser.hasPermission("EVENTS"))
+  }
+
+  @Test
+  fun offlineSyncFallback_whenBackendUnavailableWithoutCache_preservesDefaultsAndReportsFailure() = runBlocking {
+    val tempDir = Files.createTempDirectory("mok_offline_test").toFile()
+    try {
+      val repo = BetmoRepository(db = null, cacheDirectory = tempDir)
+      assertFalse(repo.hasOfflineCache())
+      val (hydrated, cachedTs) = repo.hydrateFromOfflineCache()
+      assertFalse(hydrated)
+      assertEquals(0L, cachedTs)
+
+      val result = repo.synchronizeWithBackend(
+        session = PortalAuthSession(),
+        overrideBaseUrl = "NOT_CONFIGURED"
+      )
+      assertFalse(result.synced)
+      assertFalse(result.fromCacheFallback)
+      assertFalse(result.sessionInvalidated)
+
+      val events = repo.observeEvents(isEditor = false).first()
+      assertTrue(events.isNotEmpty())
+      val defaultState = BackendSyncState()
+      assertEquals(SyncConnectionStatus.OFFLINE, defaultState.status)
+      assertTrue(defaultState.usingDefaultSeedData)
+    } finally {
+      tempDir.deleteRecursively()
+    }
   }
 }
 

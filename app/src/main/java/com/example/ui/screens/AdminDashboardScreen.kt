@@ -132,7 +132,7 @@ fun AdminDashboardScreen(
         ) {
             BetmoLuxuryGlassCard(shape = RoundedCornerShape(20.dp)) {
                 Text(
-                    text = "دسترسی به پنل مدیریت فقط برای حساب‌های مدیریتی (Owner / Admin / Content Manager) مجاز است.",
+                    text = "شما مجوز دسترسی به این بخش را ندارید.\nدسترسی به پنل مدیریت فقط برای مالک و مدیران مجاز است.",
                     style = MaterialTheme.typography.titleMedium,
                     color = DarkBrown,
                     modifier = Modifier.padding(20.dp)
@@ -256,7 +256,7 @@ fun AdminDashboardScreen(
         if (isOwnerOrAdmin) {
             add("CONTACT" to "تنظیمات تماس")
         }
-        if (isOwnerOrAdmin || hasPerm("USERS")) {
+        if (isOwner) {
             add("SECURITY_USERS" to "امنیت و مدیران")
         }
     }

@@ -796,7 +796,14 @@ object AdminAuthClient {
         val managedHallBanners: List<com.example.data.model.ManagedHallBanner>? = null,
         val btmoShowcaseConfig: com.example.data.model.BtmoShowcaseConfig? = null,
         val bargRizanArchiveVideos: List<com.example.data.model.BargRizanArchiveVideo>? = null,
-        val chairMetaConfigs: List<com.example.data.model.ChairMetaConfig>? = null
+        val chairMetaConfigs: List<com.example.data.model.ChairMetaConfig>? = null,
+        val eventBannerConfigs: List<com.example.data.model.EventBannerConfig>? = null,
+        val eventCalendarEntries: List<com.example.data.model.EventCalendarEntry>? = null,
+        val debateTopicConfig: com.example.data.model.DebateTopicConfig? = null,
+        val debateParticipants: List<com.example.data.model.DebateParticipantRecord>? = null,
+        val ounBaManViewpoints: List<com.example.data.model.OunBaManViewpoint>? = null,
+        val ounBaManNeeds: List<com.example.data.model.OunBaManNeedItem>? = null,
+        val eventRegistrations: List<com.example.data.model.EventRegistrationApplication>? = null
     )
 
     suspend fun fetchServerTime(overrideBaseUrl: String? = null): Result<Long> =
@@ -851,6 +858,25 @@ object AdminAuthClient {
                     },
                     chairMetaConfigs = obj.optJSONObject("mok_chairs_meta")?.let {
                         SupabaseMappers.mapChairMetaConfigs(it)
+                    },
+                    eventBannerConfigs = obj.optJSONObject("mok_events_banners")?.let {
+                        SupabaseMappers.mapEventBannerConfigs(it)
+                    },
+                    eventCalendarEntries = obj.optJSONObject("mok_event_calendar_entries")?.let {
+                        SupabaseMappers.mapEventCalendarEntries(it)
+                    },
+                    debateTopicConfig = SupabaseMappers.mapDebateTopicConfig(obj.optJSONObject("mok_debate_topic_config")),
+                    debateParticipants = obj.optJSONObject("mok_debate_participants")?.let {
+                        SupabaseMappers.mapDebateParticipants(it)
+                    },
+                    ounBaManViewpoints = obj.optJSONObject("mok_oun_ba_man_viewpoints")?.let {
+                        SupabaseMappers.mapOunBaManViewpoints(it)
+                    },
+                    ounBaManNeeds = obj.optJSONObject("mok_oun_ba_man_needs")?.let {
+                        SupabaseMappers.mapOunBaManNeeds(it)
+                    },
+                    eventRegistrations = obj.optJSONObject("mok_event_registrations")?.let {
+                        SupabaseMappers.mapEventRegistrations(it)
                     }
                 )
             }

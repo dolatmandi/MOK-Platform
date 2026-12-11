@@ -191,6 +191,13 @@ fun AdminDashboardScreen(
     val managedHallBanners by viewModel.managedHallBanners.collectAsStateWithLifecycle()
     val btmoShowcaseConfig by viewModel.btmoShowcaseConfig.collectAsStateWithLifecycle()
     val bargRizanVideos by viewModel.bargRizanVideos.collectAsStateWithLifecycle()
+    val eventBannerConfigs by viewModel.eventBannerConfigs.collectAsStateWithLifecycle()
+    val eventCalendarEntries by viewModel.eventCalendarEntries.collectAsStateWithLifecycle()
+    val debateTopicConfig by viewModel.debateTopicConfig.collectAsStateWithLifecycle()
+    val debateParticipants by viewModel.debateParticipants.collectAsStateWithLifecycle()
+    val ounBaManViewpoints by viewModel.ounBaManViewpoints.collectAsStateWithLifecycle()
+    val ounBaManNeeds by viewModel.ounBaManNeeds.collectAsStateWithLifecycle()
+    val eventRegistrations by viewModel.eventRegistrations.collectAsStateWithLifecycle()
     val spaceSubsState = rememberAdminSpaceSubscriptionsState()
 
     val context = LocalContext.current
@@ -235,7 +242,8 @@ fun AdminDashboardScreen(
         if (hasPerm("MEDIA") || hasPerm("PAGES")) add("NEWS" to "اخبار و اطلاعیه‌ها")
         if (hasPerm("VENUES") || hasPerm("MEDIA")) add("PRODUCTS" to "محصولات و برگ\u200Cریزان")
         if (hasPerm("EVENTS") || hasPerm("EVENTS_VIEW") || hasPerm("EVENTS_CREATE") || hasPerm("EVENTS_EDIT") || hasPerm("EVENTS_PUBLISH") || hasPerm("EVENTS_POSTERS") || hasPerm("EVENTS_DELETE")) {
-            add("EVENTS" to "رویدادها و شمارش معکوس")
+            val pendingSixEventsCount = eventRegistrations.count { it.statusKey == "PENDING" }
+            add("EVENTS" to if (pendingSixEventsCount > 0) "رویدادها و شمارش معکوس ($pendingSixEventsCount)" else "رویدادها و شمارش معکوس")
         }
         if (hasPerm("VENUES")) add("VENUES" to "مکان‌ها و فروشگاه")
         if (hasPerm("CAMPAIGNS")) add("CAMPAIGNS" to "پویش‌ها و لینک‌ها")
@@ -258,6 +266,8 @@ fun AdminDashboardScreen(
     var eventsCategoryFilter by remember { mutableStateOf("ALL") }
     var eventsTimeFilter by remember { mutableStateOf("ALL") }
     var eventsStatusFilter by remember { mutableStateOf("ALL") }
+    var adminAppEventFilter by remember { mutableStateOf("ALL") }
+    var adminAppStatusFilter by remember { mutableStateOf("ALL") }
     var showAddAdminDialog by remember { mutableStateOf(false) }
     var editingAdminAccount by remember { mutableStateOf<BackendAdminAccount?>(null) }
 
@@ -595,7 +605,42 @@ fun AdminDashboardScreen(
                     onSaveHomeConfig = { viewModel.saveHomeEventsDisplayConfig(it) },
                     onSaveCategory = { viewModel.saveEventCategory(it) },
                     onToggleCategoryActive = { cid, act -> viewModel.toggleEventCategoryActive(cid, act) },
-                    onRefreshAuditLogs = { viewModel.refreshAdminAuditLogs() }
+                    onRefreshAuditLogs = { viewModel.refreshAdminAuditLogs() },
+                    eventBannerConfigs = eventBannerConfigs,
+                    eventCalendarEntries = eventCalendarEntries,
+                    debateTopicConfig = debateTopicConfig,
+                    debateParticipants = debateParticipants,
+                    ounBaManNeeds = ounBaManNeeds,
+                    ounBaManViewpoints = ounBaManViewpoints,
+                    eventRegistrations = eventRegistrations,
+                    adminAppEventFilter = adminAppEventFilter,
+                    onAdminAppEventFilterChange = { adminAppEventFilter = it },
+                    adminAppStatusFilter = adminAppStatusFilter,
+                    onAdminAppStatusFilterChange = { adminAppStatusFilter = it },
+                    onSaveEventBanner = { viewModel.saveEventBannerConfig(it) },
+                    onUploadSixEventMediaBytes = { folder, fname, bytes, mime, onUploaded ->
+                        viewModel.uploadSpaceMediaFile(folder, fname, bytes, mime, onUploaded)
+                    },
+                    onSaveCalendarEntry = { viewModel.saveEventCalendarEntry(it) },
+                    onDeleteCalendarEntry = { viewModel.deleteEventCalendarEntry(it) },
+                    onSaveDebateTopic = { viewModel.saveDebateTopicConfig(it) },
+                    onUpdateDebateParticipant = { pid, st, side, subRole, team, note ->
+                        viewModel.updateDebateParticipant(pid, st, side, subRole, team, note)
+                    },
+                    onDeclareDebateWinner = { winnerSide, resultText ->
+                        viewModel.declareDebateWinner(winnerSide, resultText)
+                    },
+                    onSaveOunBaManNeed = { viewModel.saveOunBaManNeed(it) },
+                    onDeleteOunBaManNeed = { viewModel.deleteOunBaManNeed(it) },
+                    onUpdateOunBaManProgress = { nid, st, note ->
+                        viewModel.updateOunBaManNeedProgress(nid, st, note)
+                    },
+                    onToggleOunBaManViewpointApproved = { vid, approved ->
+                        viewModel.updateOunBaManViewpointApproval(vid, approved)
+                    },
+                    onUpdateEventRegistrationStatus = { appId, st, note ->
+                        viewModel.updateEventRegistrationStatus(appId, st, note)
+                    }
                 )
                 "ARTISTS" -> {
                     item { AdminAddButton("افزودن هنرمند / نوازنده") { editingArtist = null; showArtistDialog = true } }

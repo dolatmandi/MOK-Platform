@@ -22,8 +22,16 @@ import com.example.data.model.ClubExecutiveRequest
 import com.example.data.model.ClubPublicProgram
 import com.example.data.model.ClubSubscriptionConfig
 import com.example.data.model.CountdownScope
+import com.example.data.model.DebateParticipantRecord
+import com.example.data.model.DebateTopicConfig
 import com.example.data.model.ElevatorFloor
+import com.example.data.model.EventApplicationStatus
+import com.example.data.model.EventBannerConfig
+import com.example.data.model.EventCalendarEntry
 import com.example.data.model.EventCategory
+import com.example.data.model.EventParticipationRole
+import com.example.data.model.EventRegistrationApplication
+import com.example.data.model.EventsRedesignSeedData
 import com.example.data.model.EventCountdownTimer
 import com.example.data.model.EventLifecycleStatus
 import com.example.data.model.FreeThinkingChair
@@ -35,6 +43,7 @@ import com.example.data.model.InstrumentHouse
 import com.example.data.model.InternalBanner
 import com.example.data.model.ManagedHallBanner
 import com.example.data.model.MokAccessPolicy
+import com.example.data.model.MokEventKey
 import com.example.data.model.MusicClinicProblemAxis
 import com.example.data.model.MusicEvent
 import com.example.data.model.NewsCategory
@@ -46,6 +55,9 @@ import com.example.data.model.NotableMemberSector
 import com.example.data.model.OrganizationItem
 import com.example.data.model.OrganizationMembershipItem
 import com.example.data.model.OunBaManConfig
+import com.example.data.model.OunBaManNeedItem
+import com.example.data.model.OunBaManNeedStatus
+import com.example.data.model.OunBaManViewpoint
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.PositionConfig
 import com.example.data.model.ProductItem
@@ -136,6 +148,13 @@ class BtmoCommunityRepository(
     private val localBtmoShowcaseConfig = MutableStateFlow(SeedData.defaultBtmoShowcaseConfig)
     private val localBargRizanVideos = MutableStateFlow(SeedData.defaultBargRizanVideos)
     private val localAuditLogs = MutableStateFlow<List<AdminAuditLog>>(emptyList())
+    private val localEventBannerConfigs = MutableStateFlow(EventsRedesignSeedData.defaultBannerConfigs)
+    private val localEventCalendarEntries = MutableStateFlow(EventsRedesignSeedData.defaultCalendarEntries)
+    private val localDebateTopicConfig = MutableStateFlow(EventsRedesignSeedData.defaultDebateTopic)
+    private val localDebateParticipants = MutableStateFlow<List<DebateParticipantRecord>>(emptyList())
+    private val localOunBaManViewpoints = MutableStateFlow(EventsRedesignSeedData.defaultOunBaManViewpoints)
+    private val localOunBaManNeeds = MutableStateFlow(EventsRedesignSeedData.defaultOunBaManNeeds)
+    private val localEventRegistrations = MutableStateFlow<List<EventRegistrationApplication>>(emptyList())
 
     private fun <T> observeWithFallback(
         path: String,
@@ -464,6 +483,67 @@ class BtmoCommunityRepository(
         return localAuditLogs
     }
 
+    fun observeEventBannerConfigs(isEditor: Boolean): Flow<List<EventBannerConfig>> =
+        localEventBannerConfigs.map { list ->
+            val byKey = list.associateBy { it.eventKey.uppercase() }
+            MokEventKey.entries.mapNotNull { key ->
+                val found = byKey[key.key]
+                    ?: EventsRedesignSeedData.defaultBannerConfigs.firstOrNull { it.eventKey == key.key }
+                    ?: EventBannerConfig(eventKey = key.key)
+                if (isEditor || found.active) found else null
+            }
+        }
+
+    fun observeEventCalendarEntries(isEditor: Boolean): Flow<List<EventCalendarEntry>> =
+        localEventCalendarEntries.map { list ->
+            list.filter { isEditor || it.active }
+                .distinctByNormalizedId { it.id }
+                .sortedWith(compareBy<EventCalendarEntry> { it.jalaliYear }.thenBy { it.jalaliMonth }.thenBy { it.jalaliDay })
+        }
+
+    fun observeDebateTopicConfig(): Flow<DebateTopicConfig> = localDebateTopicConfig
+
+    fun observeDebateParticipants(session: PortalAuthSession): Flow<List<DebateParticipantRecord>> =
+        localDebateParticipants.map { list ->
+            list.distinctByNormalizedId { it.id }
+                .filter { p ->
+                    val isAdmin = session.isAdminSession && !session.isRevoked
+                    if (isAdmin) true
+                    else p.statusKey == EventApplicationStatus.APPROVED.key ||
+                        (session.authenticated && p.userId == session.userId)
+                }
+        }
+
+    fun observeOunBaManViewpoints(isEditor: Boolean): Flow<List<OunBaManViewpoint>> =
+        localOunBaManViewpoints.map { list ->
+            list.filter { isEditor || it.approved }
+                .distinctByNormalizedId { it.id }
+        }
+
+    fun observeOunBaManNeeds(isEditor: Boolean): Flow<List<OunBaManNeedItem>> =
+        localOunBaManNeeds.map { list ->
+            list.filter { isEditor || it.active }
+                .distinctByNormalizedId { it.id }
+                .sortedBy { it.sortOrder }
+        }
+
+    fun observeEventRegistrations(session: PortalAuthSession): Flow<List<EventRegistrationApplication>> =
+        localEventRegistrations.map { list ->
+            val distinct = list.distinctByNormalizedId { it.id }
+                .sortedByDescending { it.createdAtEpochMs }
+            if (session.isAdminSession && !session.isRevoked) {
+                distinct
+            } else if (!session.authenticated) {
+                distinct
+            } else {
+                distinct.filter {
+                    it.applicantUserId == session.userId ||
+                        (session.phone.isNotBlank() && it.phone == session.phone) ||
+                        it.applicantUserId.isBlank()
+                }
+            }
+        }
+
     fun applySupabaseCatalogs(snapshot: SupabaseCatalogSnapshot) {
         if (snapshot.organizations.isNotEmpty()) localOrganizations.value = snapshot.organizations.distinctByNormalizedId { it.id }
         if (snapshot.houses.isNotEmpty()) localHouses.value = snapshot.houses.distinctByNormalizedId { it.id }
@@ -530,6 +610,27 @@ class BtmoCommunityRepository(
         }
         if (snapshot.bargRizanArchiveVideos.isNotEmpty()) {
             localBargRizanVideos.value = snapshot.bargRizanArchiveVideos.distinctByNormalizedId { it.id }
+        }
+        snapshot.eventBannerConfigs?.takeIf { it.isNotEmpty() }?.let { banners ->
+            localEventBannerConfigs.value = mergeBannerConfigsWithDefaults(banners)
+        }
+        snapshot.eventCalendarEntries?.let { entries ->
+            localEventCalendarEntries.value = entries.distinctByNormalizedId { it.id }
+        }
+        snapshot.debateTopicConfig?.let { cfg ->
+            localDebateTopicConfig.value = cfg
+        }
+        snapshot.debateParticipants?.let { participants ->
+            localDebateParticipants.value = participants.distinctByNormalizedId { it.id }
+        }
+        snapshot.ounBaManViewpoints?.let { viewpoints ->
+            localOunBaManViewpoints.value = viewpoints.distinctByNormalizedId { it.id }
+        }
+        snapshot.ounBaManNeeds?.let { needs ->
+            localOunBaManNeeds.value = needs.distinctByNormalizedId { it.id }
+        }
+        snapshot.eventRegistrations?.let { regs ->
+            localEventRegistrations.value = regs.distinctByNormalizedId { it.id }
         }
     }
 
@@ -653,6 +754,21 @@ class BtmoCommunityRepository(
                     localBargRizanVideos.value = SupabaseMappers.mapBargRizanArchiveVideos(stateVal)
                 } else if (stateKey == "mok_chairs_meta" && stateVal != null) {
                     localChairMeta.value = SupabaseMappers.mapChairMetaConfigs(stateVal)
+                } else if (stateKey == "mok_events_banners" && stateVal != null) {
+                    val mapped = SupabaseMappers.mapEventBannerConfigs(stateVal)
+                    if (mapped.isNotEmpty()) localEventBannerConfigs.value = mergeBannerConfigsWithDefaults(mapped)
+                } else if (stateKey == "mok_event_calendar_entries" && stateVal != null) {
+                    localEventCalendarEntries.value = SupabaseMappers.mapEventCalendarEntries(stateVal)
+                } else if (stateKey == "mok_debate_topic_config" && stateVal != null) {
+                    SupabaseMappers.mapDebateTopicConfig(stateVal)?.let { localDebateTopicConfig.value = it }
+                } else if (stateKey == "mok_debate_participants" && stateVal != null) {
+                    localDebateParticipants.value = SupabaseMappers.mapDebateParticipants(stateVal)
+                } else if (stateKey == "mok_oun_ba_man_viewpoints" && stateVal != null) {
+                    localOunBaManViewpoints.value = SupabaseMappers.mapOunBaManViewpoints(stateVal)
+                } else if (stateKey == "mok_oun_ba_man_needs" && stateVal != null) {
+                    localOunBaManNeeds.value = SupabaseMappers.mapOunBaManNeeds(stateVal)
+                } else if (stateKey == "mok_event_registrations" && stateVal != null) {
+                    localEventRegistrations.value = SupabaseMappers.mapEventRegistrations(stateVal)
                 }
             }
             "free_thinking_chairs" -> {
@@ -727,6 +843,27 @@ class BtmoCommunityRepository(
                 }
                 if (bundle.chairMetaConfigs != null) {
                     localChairMeta.value = bundle.chairMetaConfigs.distinctByNormalizedId { it.chairId }
+                }
+                bundle.eventBannerConfigs?.takeIf { it.isNotEmpty() }?.let { banners ->
+                    localEventBannerConfigs.value = mergeBannerConfigsWithDefaults(banners)
+                }
+                bundle.eventCalendarEntries?.let { entries ->
+                    localEventCalendarEntries.value = entries.distinctByNormalizedId { it.id }
+                }
+                bundle.debateTopicConfig?.let { cfg ->
+                    localDebateTopicConfig.value = cfg
+                }
+                bundle.debateParticipants?.let { participants ->
+                    localDebateParticipants.value = participants.distinctByNormalizedId { it.id }
+                }
+                bundle.ounBaManViewpoints?.let { viewpoints ->
+                    localOunBaManViewpoints.value = viewpoints.distinctByNormalizedId { it.id }
+                }
+                bundle.ounBaManNeeds?.let { needs ->
+                    localOunBaManNeeds.value = needs.distinctByNormalizedId { it.id }
+                }
+                bundle.eventRegistrations?.let { regs ->
+                    localEventRegistrations.value = regs.distinctByNormalizedId { it.id }
                 }
             }
             if (session.authenticated && session.token.isNotBlank()) {
@@ -3821,6 +3958,655 @@ class BtmoCommunityRepository(
             jwt = session.supabaseJwt
         ).getOrThrow()
     }
+
+    // --- SIX EVENTS REDESIGN MODULE (BANNERS, JALALI CALENDAR, DEBATE, OUN BA MAN, REGISTRATIONS) ---
+
+    private fun mergeBannerConfigsWithDefaults(remote: List<EventBannerConfig>): List<EventBannerConfig> {
+        val remoteByKey = remote.associateBy { it.eventKey.uppercase() }
+        return MokEventKey.entries.map { key ->
+            remoteByKey[key.key]
+                ?: EventsRedesignSeedData.defaultBannerConfigs.first { it.eventKey == key.key }
+        }
+    }
+
+    private fun requireEventsOrChairsAdmin(session: PortalAuthSession, allowChairsPermission: Boolean = false) {
+        requireAdminSession(session, null)
+        if (session.role == UserRole.OWNER || session.role == UserRole.ADMIN) return
+        val allowed = session.hasPermission("EVENTS") ||
+            session.hasPermission("EVENTS_EDIT") ||
+            session.hasPermission("EVENTS_CREATE") ||
+            session.hasPermission("EVENTS_POSTERS") ||
+            session.hasPermission("EVENTS_DELETE") ||
+            session.hasPermission("PAGES") ||
+            (allowChairsPermission && session.hasPermission("CHAIRS"))
+        check(allowed) { "دسترسی مدیریت رویدادها برای این حساب فعال نیست." }
+    }
+
+    suspend fun saveEventBannerConfig(
+        session: PortalAuthSession,
+        banner: EventBannerConfig
+    ): Result<Unit> = runCatching {
+        requireEventsOrChairsAdmin(session, allowChairsPermission = banner.eventKey == MokEventKey.FREE_THINKING_CHAIRS.key)
+        val key = MokEventKey.fromKey(banner.eventKey)
+            ?: error("شناسه رویداد معتبر نیست.")
+        require(PosterMediaValidator.isSafePosterUrl(banner.imageUrl)) {
+            "نشانی تصویر بنر معتبر یا ایمن نیست."
+        }
+        val clean = banner.copy(
+            eventKey = key.key,
+            headline = banner.headline.trim().take(200),
+            subtitle = banner.subtitle.trim().take(600),
+            imageUrl = banner.imageUrl.trim().take(800),
+            badgeText = banner.badgeText.trim().take(80),
+            ctaText = banner.ctaText.trim().take(80),
+            descriptionOverride = banner.descriptionOverride.trim().take(4000)
+        )
+        localEventBannerConfigs.upsertLocal(key.key, { it.eventKey }, clean)
+        persistPortalConfigList(
+            session,
+            "mok_events_banners",
+            SupabaseMappers.encodeEventBannerConfigs(localEventBannerConfigs.value)
+        )
+        recordLocalAudit(session, "SAVE_EVENT_BANNER", "btmo_system_state", key.key, "ویرایش بنر رویداد ${key.titleFa}")
+    }
+
+    suspend fun saveEventCalendarEntry(
+        session: PortalAuthSession,
+        entry: EventCalendarEntry
+    ): Result<Unit> = runCatching {
+        requireEventsOrChairsAdmin(session)
+        val key = MokEventKey.fromKey(entry.eventKey)
+            ?: error("رویداد انتخاب‌شده برای تقویم معتبر نیست.")
+        require(key.supportsCalendar) { "این رویداد دارای تقویم اجرایی نیست." }
+        require(entry.title.trim().length >= 2) { "عنوان برنامه در تاریخ تقویم الزامی است." }
+        val year = entry.jalaliYear.coerceIn(1395, 1450)
+        val month = entry.jalaliMonth.coerceIn(1, 12)
+        val maxDay = JalaliCalendar.daysInJalaliMonth(year, month)
+        require(entry.jalaliDay in 1..maxDay) {
+            "روز انتخاب‌شده در ماه ${JalaliCalendar.persianMonthName(month)} باید بین ۱ تا $maxDay باشد."
+        }
+        val id = entry.id.ifBlank { "cal_${key.key.lowercase()}_${System.currentTimeMillis()}" }
+        val clean = entry.copy(
+            id = id,
+            eventKey = key.key,
+            jalaliYear = year,
+            jalaliMonth = month,
+            jalaliDay = entry.jalaliDay,
+            title = entry.title.trim().take(180),
+            description = entry.description.trim().take(2000),
+            timeText = entry.timeText.trim().take(60),
+            location = entry.location.trim().take(240),
+            bannerImageUrl = entry.bannerImageUrl.trim().take(800)
+        )
+        localEventCalendarEntries.upsertLocal(id, { it.id }, clean)
+        persistPortalConfigList(
+            session,
+            "mok_event_calendar_entries",
+            SupabaseMappers.encodeEventCalendarEntries(localEventCalendarEntries.value)
+        )
+        recordLocalAudit(session, "SAVE_EVENT_CALENDAR", "btmo_system_state", id, "ثبت تاریخ ${clean.formattedJalaliDateFa()} برای ${key.titleFa}")
+    }
+
+    suspend fun deleteEventCalendarEntry(
+        session: PortalAuthSession,
+        entryId: String
+    ): Result<Unit> = runCatching {
+        requireEventsOrChairsAdmin(session)
+        require(entryId.isNotBlank()) { "شناسه تاریخ تقویم نامعتبر است." }
+        localEventCalendarEntries.value = localEventCalendarEntries.value.filterNot { it.id == entryId }
+        persistPortalConfigList(
+            session,
+            "mok_event_calendar_entries",
+            SupabaseMappers.encodeEventCalendarEntries(localEventCalendarEntries.value)
+        )
+        recordLocalAudit(session, "DELETE_EVENT_CALENDAR", "btmo_system_state", entryId, "حذف تاریخ تقویم $entryId")
+    }
+
+    suspend fun saveDebateTopicConfig(
+        session: PortalAuthSession,
+        config: DebateTopicConfig
+    ): Result<Unit> = runCatching {
+        requireEventsOrChairsAdmin(session, allowChairsPermission = true)
+        require(config.viewpointText.trim().length >= 5) { "متن «محل قرارگیری دیدگاه» باید حداقل ۵ کاراکتر باشد." }
+        val cleanStatus = config.status.trim().uppercase().let {
+            if (it in setOf("OPEN", "IN_DEBATE", "COMPLETED")) it else "OPEN"
+        }
+        val clean = config.copy(
+            chairId = config.chairId.trim().ifBlank { "debate_main" },
+            title = config.title.trim().ifBlank { MokEventKey.FREE_THINKING_CHAIRS.titleFa }.take(180),
+            viewpointTitle = config.viewpointTitle.trim().ifBlank { "دیدگاه مورد بررسی در کرسی جاری" }.take(180),
+            viewpointText = config.viewpointText.trim().take(4000),
+            agreeTeamName = config.agreeTeamName.trim().ifBlank { "تیم موافق دیدگاه" }.take(120),
+            opposeTeamName = config.opposeTeamName.trim().ifBlank { "تیم مخالف دیدگاه" }.take(120),
+            scheduleText = config.scheduleText.trim().take(240),
+            judgesSummary = config.judgesSummary.trim().take(400),
+            status = cleanStatus,
+            winnerSide = config.winnerSide.trim().uppercase(),
+            finalResultText = config.finalResultText.trim().take(2000)
+        )
+        localDebateTopicConfig.value = clean
+        persistPortalConfigList(
+            session,
+            "mok_debate_topic_config",
+            SupabaseMappers.encodeDebateTopicConfig(clean)
+        )
+        recordLocalAudit(session, "SAVE_DEBATE_TOPIC", "btmo_system_state", clean.chairId, "به‌روزرسانی دیدگاه و تنظیمات کرسی آزاداندیشی")
+    }
+
+    suspend fun submitDebateParticipation(
+        session: PortalAuthSession,
+        chairId: String,
+        fullName: String,
+        phone: String,
+        side: String, // AGREE, OPPOSE
+        participationKind: String, // VOTER, DEBATER
+        debaterSubRole: String = "", // SPEAKER (سخنران), RESEARCHER (محقق)
+        statement: String = ""
+    ): Result<DebateParticipantRecord> = runCatching {
+        val cleanName = fullName.trim()
+        val cleanPhone = phone.trim()
+        require(cleanName.length >= 2) { "نام و نام خانوادگی الزامی است." }
+        require(cleanPhone.length >= 8) { "شماره تماس معتبر وارد کنید." }
+        val cleanSide = if (side.trim().uppercase() == "OPPOSE") "OPPOSE" else "AGREE"
+        val cleanKind = if (participationKind.trim().uppercase() == "DEBATER") "DEBATER" else "VOTER"
+        val cleanSubRole = if (cleanKind == "DEBATER") {
+            if (debaterSubRole.trim().uppercase() == "RESEARCHER" || debaterSubRole.contains("محقق")) "RESEARCHER" else "SPEAKER"
+        } else ""
+        val topic = localDebateTopicConfig.value
+        val teamName = if (cleanKind == "DEBATER") {
+            if (cleanSide == "AGREE") topic.agreeTeamName else topic.opposeTeamName
+        } else {
+            if (cleanSide == "AGREE") "رأی موافق" else "رأی مخالف"
+        }
+        val nowMs = ServerClock.nowMs()
+        val dateText = JalaliCalendar.formatEpochJalaliDate(nowMs).ifBlank { "هم‌اکنون" }
+        val id = "debp_${nowMs}_${localDebateParticipants.value.size}"
+        val record = DebateParticipantRecord(
+            id = id,
+            chairId = chairId.ifBlank { topic.chairId },
+            userId = session.userId,
+            fullName = cleanName.take(160),
+            phone = cleanPhone.take(40),
+            side = cleanSide,
+            participationKind = cleanKind,
+            debaterSubRole = cleanSubRole,
+            teamName = teamName,
+            statement = statement.trim().take(2000),
+            statusKey = EventApplicationStatus.PENDING.key,
+            adminNote = "",
+            createdAtText = dateText
+        )
+        localDebateParticipants.value = listOf(record) + localDebateParticipants.value
+
+        val role = when {
+            cleanKind == "DEBATER" && cleanSide == "AGREE" -> EventParticipationRole.DEBATER_AGREE
+            cleanKind == "DEBATER" && cleanSide == "OPPOSE" -> EventParticipationRole.DEBATER_OPPOSE
+            cleanSide == "AGREE" -> EventParticipationRole.DEBATE_VOTE_AGREE
+            else -> EventParticipationRole.DEBATE_VOTE_DISAGREE
+        }
+        val appRecord = EventRegistrationApplication(
+            id = "evreg_${nowMs}_${localEventRegistrations.value.size}",
+            eventKey = MokEventKey.FREE_THINKING_CHAIRS.key,
+            eventTitle = MokEventKey.FREE_THINKING_CHAIRS.titleFa,
+            participationRoleKey = role.key,
+            participationRoleLabel = role.actionLabelFa,
+            applicantUserId = session.userId,
+            applicantName = cleanName.take(160),
+            phone = cleanPhone.take(40),
+            debaterSubRole = when (cleanSubRole) {
+                "SPEAKER" -> "سخنران"
+                "RESEARCHER" -> "محقق"
+                else -> ""
+            },
+            notes = statement.trim().take(2000),
+            statusKey = EventApplicationStatus.PENDING.key,
+            submittedAtText = dateText,
+            createdAtEpochMs = nowMs
+        )
+        localEventRegistrations.value = listOf(appRecord) + localEventRegistrations.value
+
+        if (session.isAdminSession && !session.isRevoked && !session.mustChangePassword) {
+            persistPortalConfigList(
+                session,
+                "mok_debate_participants",
+                SupabaseMappers.encodeDebateParticipants(localDebateParticipants.value)
+            )
+            persistPortalConfigList(
+                session,
+                "mok_event_registrations",
+                SupabaseMappers.encodeEventRegistrations(localEventRegistrations.value)
+            )
+        } else if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            AdminAuthClient.submitPortalRequest(
+                token = session.token,
+                userName = cleanName,
+                phone = cleanPhone,
+                requestType = role.sqlRequestType,
+                targetTitle = "${MokEventKey.FREE_THINKING_CHAIRS.titleFa} — ${role.titleFa}",
+                description = buildString {
+                    append("گروه: ").append(if (cleanSide == "AGREE") "موافق" else "مخالف")
+                    if (cleanSubRole.isNotBlank()) {
+                        append(" | نقش مناظره: ").append(if (cleanSubRole == "SPEAKER") "سخنران" else "محقق")
+                    }
+                    if (statement.isNotBlank()) append("\nدیدگاه: ").append(statement.trim())
+                }
+            )
+        }
+        record
+    }
+
+    suspend fun updateDebateParticipant(
+        session: PortalAuthSession,
+        participantId: String,
+        statusKey: String,
+        side: String,
+        debaterSubRole: String,
+        teamName: String,
+        adminNote: String
+    ): Result<Unit> = runCatching {
+        requireEventsOrChairsAdmin(session, allowChairsPermission = true)
+        val existing = localDebateParticipants.value.firstOrNull { it.id == participantId }
+            ?: error("رکورد شرکت‌کننده مناظره یافت نشد.")
+        val validStatus = EventApplicationStatus.fromKey(statusKey).key
+        val cleanSide = if (side.trim().uppercase() == "OPPOSE") "OPPOSE" else "AGREE"
+        val cleanSub = debaterSubRole.trim().uppercase().let {
+            when (it) {
+                "SPEAKER", "RESEARCHER", "" -> it
+                else -> existing.debaterSubRole
+            }
+        }
+        val updated = existing.copy(
+            statusKey = validStatus,
+            side = cleanSide,
+            debaterSubRole = cleanSub,
+            teamName = teamName.trim().ifBlank { existing.teamName }.take(120),
+            adminNote = adminNote.trim().take(1000)
+        )
+        localDebateParticipants.upsertLocal(participantId, { it.id }, updated)
+        persistPortalConfigList(
+            session,
+            "mok_debate_participants",
+            SupabaseMappers.encodeDebateParticipants(localDebateParticipants.value)
+        )
+        recordLocalAudit(session, "UPDATE_DEBATE_PARTICIPANT", "btmo_system_state", participantId, "تغییر وضعیت/گروه شرکت‌کننده مناظره ${existing.fullName}")
+    }
+
+    suspend fun declareDebateWinner(
+        session: PortalAuthSession,
+        winnerSide: String, // AGREE, OPPOSE, DRAW
+        finalResultText: String
+    ): Result<Unit> = runCatching {
+        requireEventsOrChairsAdmin(session, allowChairsPermission = true)
+        val normalizedSide = winnerSide.trim().uppercase().let {
+            if (it in setOf("AGREE", "OPPOSE", "DRAW")) it else "DRAW"
+        }
+        require(finalResultText.trim().length >= 3) { "شرح رأی نهایی داوران الزامی است." }
+        val updated = localDebateTopicConfig.value.copy(
+            status = "COMPLETED",
+            winnerSide = normalizedSide,
+            finalResultText = finalResultText.trim().take(2000)
+        )
+        localDebateTopicConfig.value = updated
+        persistPortalConfigList(
+            session,
+            "mok_debate_topic_config",
+            SupabaseMappers.encodeDebateTopicConfig(updated)
+        )
+        recordLocalAudit(session, "DECLARE_DEBATE_WINNER", "btmo_system_state", updated.chairId, "اعلام نتیجه نهایی مناظره: $normalizedSide")
+    }
+
+    suspend fun submitOunBaManViewpoint(
+        session: PortalAuthSession,
+        authorName: String,
+        authorPhone: String,
+        title: String,
+        statement: String
+    ): Result<OunBaManViewpoint> = runCatching {
+        val cleanName = authorName.trim()
+        val cleanTitle = title.trim()
+        val cleanStatement = statement.trim()
+        require(cleanName.length >= 2) { "نام نویسنده دیدگاه الزامی است." }
+        require(cleanTitle.length >= 3) { "عنوان دیدگاه یا کاستی باید حداقل ۳ کاراکتر باشد." }
+        require(cleanStatement.length >= 5) { "شرح دیدگاه یا نیاز شهر کرمانشاه باید حداقل ۵ کاراکتر باشد." }
+        val nowMs = ServerClock.nowMs()
+        val item = OunBaManViewpoint(
+            id = "obmv_${nowMs}_${localOunBaManViewpoints.value.size}",
+            authorUserId = session.userId,
+            authorName = cleanName.take(160),
+            authorPhone = authorPhone.trim().take(40),
+            title = cleanTitle.take(200),
+            statement = cleanStatement.take(2000),
+            approved = true,
+            createdAtText = JalaliCalendar.formatEpochJalaliDate(nowMs).ifBlank { "هم‌اکنون" }
+        )
+        localOunBaManViewpoints.value = listOf(item) + localOunBaManViewpoints.value
+        if (session.isAdminSession && !session.isRevoked && !session.mustChangePassword) {
+            persistPortalConfigList(
+                session,
+                "mok_oun_ba_man_viewpoints",
+                SupabaseMappers.encodeOunBaManViewpoints(localOunBaManViewpoints.value)
+            )
+        } else if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            AdminAuthClient.submitPortalRequest(
+                token = session.token,
+                userName = cleanName,
+                phone = authorPhone.trim().ifBlank { "09000000000" },
+                requestType = EventParticipationRole.OUN_BA_MAN_COMMITMENT.sqlRequestType,
+                targetTitle = "دیدگاه پویش اون با من | ${item.title}",
+                description = item.statement
+            )
+        }
+        item
+    }
+
+    suspend fun updateOunBaManViewpointApproval(
+        session: PortalAuthSession,
+        viewpointId: String,
+        approved: Boolean
+    ): Result<Unit> = runCatching {
+        requireEventsOrChairsAdmin(session)
+        val existing = localOunBaManViewpoints.value.firstOrNull { it.id == viewpointId }
+            ?: error("دیدگاه مورد نظر یافت نشد.")
+        localOunBaManViewpoints.upsertLocal(viewpointId, { it.id }, existing.copy(approved = approved))
+        persistPortalConfigList(
+            session,
+            "mok_oun_ba_man_viewpoints",
+            SupabaseMappers.encodeOunBaManViewpoints(localOunBaManViewpoints.value)
+        )
+    }
+
+    suspend fun submitOunBaManLocalShortcoming(
+        session: PortalAuthSession,
+        authorName: String,
+        authorPhone: String,
+        title: String,
+        description: String,
+        requiredSkills: String = "",
+        isBandRequirement: Boolean = false
+    ): Result<OunBaManNeedItem> = runCatching {
+        val cleanName = authorName.trim()
+        val cleanTitle = title.trim()
+        val cleanDesc = description.trim()
+        require(cleanName.length >= 2) { "نام و نام خانوادگی الزامی است." }
+        require(cleanTitle.length >= 3) { "عنوان کاستی موسیقی باید حداقل ۳ کاراکتر باشد." }
+        require(cleanDesc.length >= 5) { "شرح کاستی موسیقی شهر باید حداقل ۵ کاراکتر باشد." }
+        val nowMs = ServerClock.nowMs()
+        val newItem = OunBaManNeedItem(
+            id = "obmn_user_${nowMs}_${localOunBaManNeeds.value.size}",
+            title = cleanTitle.take(200),
+            description = cleanDesc.take(3000),
+            requiredSkills = requiredSkills.trim().ifBlank { "داوطلبی و همکاری هنری" }.take(400),
+            participationRequirements = "ثبت‌شده از دید کاربر: $cleanName",
+            isBandRequirement = isBandRequirement,
+            statusKey = OunBaManNeedStatus.OPEN.key,
+            sortOrder = 0L,
+            active = true
+        )
+        localOunBaManNeeds.value = listOf(newItem) + localOunBaManNeeds.value
+        if (session.isAdminSession && !session.isRevoked && !session.mustChangePassword) {
+            persistPortalConfigList(
+                session,
+                "mok_oun_ba_man_needs",
+                SupabaseMappers.encodeOunBaManNeeds(localOunBaManNeeds.value)
+            )
+        } else if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            AdminAuthClient.submitPortalRequest(
+                token = session.token,
+                userName = cleanName,
+                phone = authorPhone.trim().ifBlank { "09000000000" },
+                requestType = EventParticipationRole.OUN_BA_MAN_COMMITMENT.sqlRequestType,
+                targetTitle = "کاستی موسیقی شهر (اون با من) | ${newItem.title}",
+                description = buildString {
+                    append(newItem.description)
+                    if (requiredSkills.isNotBlank()) append("\nتوانمندی مورد نیاز: ").append(requiredSkills.trim())
+                    if (isBandRequirement) append("\nمرتبط با گروه‌نوازی")
+                }
+            )
+        }
+        newItem
+    }
+
+    suspend fun saveOunBaManNeed(
+        session: PortalAuthSession,
+        need: OunBaManNeedItem
+    ): Result<Unit> = runCatching {
+        requireEventsOrChairsAdmin(session)
+        require(need.title.trim().length >= 3) { "عنوان نیاز یا کاستی الزامی است." }
+        val id = need.id.ifBlank { "obmn_${System.currentTimeMillis()}" }
+        val clean = need.copy(
+            id = id,
+            title = need.title.trim().take(200),
+            description = need.description.trim().take(3000),
+            requiredSkills = need.requiredSkills.trim().take(400),
+            participationRequirements = need.participationRequirements.trim().take(400),
+            statusKey = OunBaManNeedStatus.fromKey(need.statusKey).key,
+            responsibleName = need.responsibleName.trim().take(160),
+            responsiblePhone = need.responsiblePhone.trim().take(40),
+            acceptanceNote = need.acceptanceNote.trim().take(1000),
+            adminNotes = need.adminNotes.trim().take(1000)
+        )
+        localOunBaManNeeds.upsertLocal(id, { it.id }, clean)
+        persistPortalConfigList(
+            session,
+            "mok_oun_ba_man_needs",
+            SupabaseMappers.encodeOunBaManNeeds(localOunBaManNeeds.value)
+        )
+        recordLocalAudit(session, "SAVE_OUN_BA_MAN_NEED", "btmo_system_state", id, "ثبت یا ویرایش نیاز پویش اون با من: ${clean.title}")
+    }
+
+    suspend fun deleteOunBaManNeed(
+        session: PortalAuthSession,
+        needId: String
+    ): Result<Unit> = runCatching {
+        requireEventsOrChairsAdmin(session)
+        require(needId.isNotBlank())
+        localOunBaManNeeds.value = localOunBaManNeeds.value.filterNot { it.id == needId }
+        persistPortalConfigList(
+            session,
+            "mok_oun_ba_man_needs",
+            SupabaseMappers.encodeOunBaManNeeds(localOunBaManNeeds.value)
+        )
+        recordLocalAudit(session, "DELETE_OUN_BA_MAN_NEED", "btmo_system_state", needId, "حذف نیاز پویش اون با من $needId")
+    }
+
+    suspend fun updateOunBaManNeedProgress(
+        session: PortalAuthSession,
+        needId: String,
+        statusKey: String,
+        adminNotes: String
+    ): Result<Unit> = runCatching {
+        requireEventsOrChairsAdmin(session)
+        val existing = localOunBaManNeeds.value.firstOrNull { it.id == needId }
+            ?: error("مورد نیاز پویش یافت نشد.")
+        val validStatus = OunBaManNeedStatus.fromKey(statusKey).key
+        localOunBaManNeeds.upsertLocal(
+            needId,
+            { it.id },
+            existing.copy(statusKey = validStatus, adminNotes = adminNotes.trim().take(1000))
+        )
+        persistPortalConfigList(
+            session,
+            "mok_oun_ba_man_needs",
+            SupabaseMappers.encodeOunBaManNeeds(localOunBaManNeeds.value)
+        )
+        recordLocalAudit(session, "UPDATE_OUN_BA_MAN_PROGRESS", "btmo_system_state", needId, "تغییر وضعیت پیگیری «${existing.title}» به $validStatus")
+    }
+
+    suspend fun acceptOunBaManNeedResponsibility(
+        session: PortalAuthSession,
+        needId: String,
+        fullName: String,
+        phone: String,
+        skillOrPlan: String,
+        note: String = ""
+    ): Result<EventRegistrationApplication> = runCatching {
+        val cleanName = fullName.trim()
+        val cleanPhone = phone.trim()
+        require(cleanName.length >= 2) { "نام و نام خانوادگی الزامی است." }
+        require(cleanPhone.length >= 8) { "شماره تماس معتبر وارد کنید." }
+        val existingNeed = localOunBaManNeeds.value.firstOrNull { it.id == needId }
+            ?: error("کاستی انتخاب‌شده یافت نشد.")
+        val nowMs = ServerClock.nowMs()
+        val updatedNeed = existingNeed.copy(
+            statusKey = OunBaManNeedStatus.ACCEPTED.key,
+            responsibleUserId = session.userId,
+            responsibleName = cleanName.take(160),
+            responsiblePhone = cleanPhone.take(40),
+            acceptanceNote = note.trim().ifBlank { skillOrPlan.trim() }.take(1000)
+        )
+        localOunBaManNeeds.upsertLocal(needId, { it.id }, updatedNeed)
+
+        val app = EventRegistrationApplication(
+            id = "evreg_${nowMs}_${localEventRegistrations.value.size}",
+            eventKey = MokEventKey.OUN_BA_MAN.key,
+            eventTitle = MokEventKey.OUN_BA_MAN.titleFa,
+            participationRoleKey = EventParticipationRole.OUN_BA_MAN_COMMITMENT.key,
+            participationRoleLabel = EventParticipationRole.OUN_BA_MAN_COMMITMENT.actionLabelFa,
+            applicantUserId = session.userId,
+            applicantName = cleanName.take(160),
+            phone = cleanPhone.take(40),
+            instrumentOrSkill = skillOrPlan.trim().take(300),
+            relatedNeedId = existingNeed.id,
+            relatedNeedTitle = existingNeed.title,
+            notes = note.trim().take(2000),
+            statusKey = EventApplicationStatus.PENDING.key,
+            submittedAtText = JalaliCalendar.formatEpochJalaliDate(nowMs).ifBlank { "هم‌اکنون" },
+            createdAtEpochMs = nowMs
+        )
+        localEventRegistrations.value = listOf(app) + localEventRegistrations.value
+
+        if (session.isAdminSession && !session.isRevoked && !session.mustChangePassword) {
+            persistPortalConfigList(
+                session,
+                "mok_oun_ba_man_needs",
+                SupabaseMappers.encodeOunBaManNeeds(localOunBaManNeeds.value)
+            )
+            persistPortalConfigList(
+                session,
+                "mok_event_registrations",
+                SupabaseMappers.encodeEventRegistrations(localEventRegistrations.value)
+            )
+        } else if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            AdminAuthClient.submitPortalRequest(
+                token = session.token,
+                userName = cleanName,
+                phone = cleanPhone,
+                requestType = EventParticipationRole.OUN_BA_MAN_COMMITMENT.sqlRequestType,
+                targetTitle = "اون با من | ${existingNeed.title}",
+                description = buildString {
+                    append("کاستی/نیاز: ").append(existingNeed.title)
+                    if (skillOrPlan.isNotBlank()) append("\nتوانمندی/طرح اجرا: ").append(skillOrPlan.trim())
+                    if (note.isNotBlank()) append("\nتوضیحات: ").append(note.trim())
+                }
+            )
+        }
+        app
+    }
+
+    suspend fun submitEventRegistration(
+        session: PortalAuthSession,
+        application: EventRegistrationApplication
+    ): Result<EventRegistrationApplication> = runCatching {
+        val eventKey = MokEventKey.fromKey(application.eventKey)
+            ?: error("رویداد انتخاب‌شده نامعتبر است.")
+        val role = EventParticipationRole.fromKey(application.participationRoleKey)
+            ?: error("دسته‌بندی مشارکت نامعتبر است.")
+        val cleanName = application.applicantName.trim()
+        val cleanPhone = application.phone.trim()
+        require(cleanName.length >= 2) { "نام و نام خانوادگی الزامی است." }
+        require(cleanPhone.length >= 8) { "شماره تماس معتبر وارد کنید." }
+        if (role == EventParticipationRole.ENSEMBLE) {
+            require(application.ensembleName.trim().length >= 2) { "نام گروه اجرایی الزامی است." }
+        }
+        val nowMs = ServerClock.nowMs()
+        val id = application.id.ifBlank { "evreg_${nowMs}_${localEventRegistrations.value.size}" }
+        val clean = application.copy(
+            id = id,
+            eventKey = eventKey.key,
+            eventTitle = eventKey.titleFa,
+            participationRoleKey = role.key,
+            participationRoleLabel = application.participationRoleLabel.ifBlank { role.actionLabelFa },
+            applicantUserId = session.userId,
+            applicantName = cleanName.take(160),
+            phone = cleanPhone.take(40),
+            city = application.city.trim().ifBlank { "کرمانشاه" }.take(80),
+            instrumentOrSkill = application.instrumentOrSkill.trim().take(240),
+            ensembleName = application.ensembleName.trim().take(180),
+            ensembleMemberCount = application.ensembleMemberCount.trim().take(40),
+            debaterSubRole = application.debaterSubRole.trim().take(60),
+            relatedNeedId = application.relatedNeedId.trim().take(128),
+            relatedNeedTitle = application.relatedNeedTitle.trim().take(240),
+            selectedDateLabel = application.selectedDateLabel.trim().take(120),
+            notes = application.notes.trim().take(2000),
+            statusKey = EventApplicationStatus.PENDING.key,
+            submittedAtText = JalaliCalendar.formatEpochJalaliDate(nowMs).ifBlank { "هم‌اکنون" },
+            createdAtEpochMs = nowMs
+        )
+        localEventRegistrations.value = listOf(clean) + localEventRegistrations.value
+
+        if (session.isAdminSession && !session.isRevoked && !session.mustChangePassword) {
+            persistPortalConfigList(
+                session,
+                "mok_event_registrations",
+                SupabaseMappers.encodeEventRegistrations(localEventRegistrations.value)
+            )
+        } else if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            AdminAuthClient.submitPortalRequest(
+                token = session.token,
+                userName = clean.applicantName,
+                phone = clean.phone,
+                requestType = role.sqlRequestType,
+                targetTitle = "${eventKey.titleFa} — ${role.titleFa}",
+                description = buildString {
+                    append("نقش: ").append(role.titleFa)
+                    if (clean.instrumentOrSkill.isNotBlank()) append("\nساز/مهارت: ").append(clean.instrumentOrSkill)
+                    if (clean.ensembleName.isNotBlank()) append("\nنام گروه: ").append(clean.ensembleName)
+                    if (clean.ensembleMemberCount.isNotBlank()) append("\nتعداد اعضا: ").append(clean.ensembleMemberCount)
+                    if (clean.selectedDateLabel.isNotBlank()) append("\nتاریخ انتخابی: ").append(clean.selectedDateLabel)
+                    if (clean.notes.isNotBlank()) append("\nتوضیحات: ").append(clean.notes)
+                }
+            )
+        }
+        clean
+    }
+
+    suspend fun updateEventRegistrationStatus(
+        session: PortalAuthSession,
+        applicationId: String,
+        statusKey: String,
+        adminNotes: String = ""
+    ): Result<Unit> = runCatching {
+        requireAdminSession(session, null)
+        if (session.role != UserRole.OWNER &&
+            session.role != UserRole.ADMIN &&
+            !session.hasPermission("REQUESTS") &&
+            !session.hasPermission("EVENTS") &&
+            !session.hasPermission("EVENTS_EDIT")
+        ) {
+            error("دسترسی بررسی درخواست‌های رویداد برای این حساب فعال نیست.")
+        }
+        val existing = localEventRegistrations.value.firstOrNull { it.id == applicationId }
+            ?: error("درخواست ثبت‌نام یافت نشد.")
+        val validStatus = EventApplicationStatus.fromKey(statusKey)
+        val updated = existing.copy(
+            statusKey = validStatus.key,
+            adminNotes = adminNotes.trim().take(1000)
+        )
+        localEventRegistrations.upsertLocal(applicationId, { it.id }, updated)
+        persistPortalConfigList(
+            session,
+            "mok_event_registrations",
+            SupabaseMappers.encodeEventRegistrations(localEventRegistrations.value)
+        )
+        recordLocalAudit(
+            session,
+            "UPDATE_EVENT_REGISTRATION",
+            "btmo_system_state",
+            applicationId,
+            "تغییر وضعیت درخواست «${existing.applicantName}» در ${existing.eventTitle} به ${validStatus.labelFa}"
+        )
+    }
 }
+
 
 

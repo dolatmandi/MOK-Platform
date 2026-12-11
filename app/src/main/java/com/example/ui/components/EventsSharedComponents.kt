@@ -1,0 +1,977 @@
+package com.example.ui.components
+
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.EventAvailable
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.example.R
+import com.example.data.model.EventApplicationStatus
+import com.example.data.model.EventBannerConfig
+import com.example.data.model.EventCalendarEntry
+import com.example.data.model.EventParticipationRole
+import com.example.data.model.EventRegistrationApplication
+import com.example.data.model.MokEventKey
+import com.example.data.model.PortalAuthSession
+import com.example.ui.theme.CreamBg
+import com.example.ui.theme.DarkBrown
+import com.example.ui.theme.DeepGold
+import com.example.ui.theme.ErrorRed
+import com.example.ui.theme.FestivalAmber
+import com.example.ui.theme.GoldAccent
+import com.example.ui.theme.GoldHairline
+import com.example.ui.theme.GoldLight
+import com.example.ui.theme.LuxuryBlack
+import com.example.ui.theme.MokDeepNavy
+import com.example.ui.theme.MokRoyalNavy
+import com.example.ui.theme.ParchmentCream
+import com.example.ui.theme.StageBurgundy
+import com.example.ui.theme.SuccessGreen
+import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.TraditionalJade
+import com.example.ui.theme.WarmWhite
+import com.example.util.JalaliCalendar
+import com.example.util.PosterMediaValidator
+import com.example.util.ServerClock
+import java.util.Calendar
+import java.util.TimeZone
+
+@DrawableRes
+fun defaultDrawableForMokEvent(eventKey: MokEventKey): Int = when (eventKey) {
+    MokEventKey.ORG_MUSIC_EVENTS -> R.drawable.img_venue_hall_stage
+    MokEventKey.FREE_THINKING_CHAIRS -> R.drawable.img_mok_luxury_corridor
+    MokEventKey.OUN_BA_MAN -> R.drawable.bg_autumn_forest_mok_poster
+    MokEventKey.NO_WINNER_CONTEST -> R.drawable.img_hero_music_world
+    MokEventKey.PANJEREH -> R.drawable.img_mok_elevator_cabin
+    MokEventKey.MUSIC_NIGHTS -> R.drawable.img_mok_moon_night
+}
+
+fun accentColorForMokEvent(eventKey: MokEventKey): Color = when (eventKey) {
+    MokEventKey.ORG_MUSIC_EVENTS -> StageBurgundy
+    MokEventKey.FREE_THINKING_CHAIRS -> MokRoyalNavy
+    MokEventKey.OUN_BA_MAN -> TraditionalJade
+    MokEventKey.NO_WINNER_CONTEST -> FestivalAmber
+    MokEventKey.PANJEREH -> MokDeepNavy
+    MokEventKey.MUSIC_NIGHTS -> Color(0xFF125A6B)
+}
+
+fun eventApplicationStatusColors(statusKey: String): Pair<Color, Color> =
+    when (EventApplicationStatus.fromKey(statusKey)) {
+        EventApplicationStatus.APPROVED -> SuccessGreen.copy(alpha = 0.14f) to SuccessGreen
+        EventApplicationStatus.REJECTED -> ErrorRed.copy(alpha = 0.14f) to ErrorRed
+        EventApplicationStatus.SUSPENDED -> FestivalAmber.copy(alpha = 0.16f) to FestivalAmber
+        EventApplicationStatus.PENDING -> MokRoyalNavy.copy(alpha = 0.12f) to MokRoyalNavy
+    }
+
+@Composable
+fun EventPromoBannerCard(
+    eventKey: MokEventKey,
+    banner: EventBannerConfig?,
+    accentColor: Color = accentColorForMokEvent(eventKey),
+    showExactDescription: Boolean = true,
+    bannerLabelFa: String? = null,
+    modifier: Modifier = Modifier
+) {
+    val hasRemoteImage = banner?.imageUrl?.takeIf { PosterMediaValidator.isSafePosterUrl(it) && it.isNotBlank() }
+    val headline = banner?.headline?.takeIf { it.isNotBlank() } ?: eventKey.titleFa
+    val subtitle = banner?.subtitle?.takeIf { it.isNotBlank() } ?: eventKey.badgeFa
+    val badge = banner?.badgeText?.takeIf { it.isNotBlank() } ?: eventKey.badgeFa
+    val description = banner?.descriptionOverride?.takeIf { it.isNotBlank() } ?: eventKey.defaultDescriptionFa
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("event_promo_banner_${eventKey.key}"),
+        shape = RoundedCornerShape(24.dp),
+        color = WarmWhite,
+        border = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.45f)),
+        shadowElevation = 4.dp
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(196.dp)
+            ) {
+                if (hasRemoteImage != null) {
+                    AsyncImage(
+                        model = hasRemoteImage,
+                        contentDescription = eventKey.titleFa,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Image(
+                        painter = painterResource(id = defaultDrawableForMokEvent(eventKey)),
+                        contentDescription = eventKey.titleFa,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    LuxuryBlack.copy(alpha = 0.25f),
+                                    accentColor.copy(alpha = 0.72f),
+                                    LuxuryBlack.copy(alpha = 0.90f)
+                                )
+                            )
+                        )
+                )
+                if (!bannerLabelFa.isNullOrBlank()) {
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(12.dp),
+                        shape = RoundedCornerShape(50),
+                        color = LuxuryBlack.copy(alpha = 0.65f),
+                        border = BorderStroke(1.dp, GoldLight.copy(alpha = 0.7f))
+                    ) {
+                        Text(
+                            text = bannerLabelFa,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = GoldLight,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = GoldLight.copy(alpha = 0.22f),
+                        border = BorderStroke(1.dp, GoldLight.copy(alpha = 0.65f))
+                    ) {
+                        Text(
+                            text = badge,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = GoldLight,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Text(
+                        text = eventKey.titleFa,
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = WarmWhite,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    if (headline != eventKey.titleFa) {
+                        Text(
+                            text = headline,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = GoldLight,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = WarmWhite.copy(alpha = 0.90f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (showExactDescription) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(CreamBg.copy(alpha = 0.75f))
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = description,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = DarkBrown
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun JalaliMonthlyCalendarCard(
+    eventKey: MokEventKey,
+    entries: List<EventCalendarEntry>,
+    selectedDateLabel: String,
+    onSelectDateEntry: (dateLabel: String, entry: EventCalendarEntry?) -> Unit,
+    modifier: Modifier = Modifier,
+    accentColor: Color = accentColorForMokEvent(eventKey),
+    calendarHeading: String = "تقویم اجرایی رویداد",
+    managementNote: String? = null
+) {
+    val currentJalali = remember {
+        val parts = JalaliCalendar.epochMsToJalaliParts(ServerClock.nowMs())
+        parts.year to parts.month
+    }
+    val initialMonthYear = remember(eventKey) {
+        val firstEntry = entries.firstOrNull()
+        if (firstEntry != null) firstEntry.jalaliYear to firstEntry.jalaliMonth else currentJalali
+    }
+    var displayYear by remember(eventKey) { mutableIntStateOf(initialMonthYear.first) }
+    var displayMonth by remember(eventKey) { mutableIntStateOf(initialMonthYear.second) }
+    var selectedDay by remember(eventKey, displayYear, displayMonth) { mutableStateOf<Int?>(null) }
+    var initializedFromEntries by remember(eventKey) { mutableStateOf(entries.isNotEmpty()) }
+
+    val firstEntryId = entries.firstOrNull()?.id
+    LaunchedEffect(eventKey, firstEntryId) {
+        val first = entries.firstOrNull()
+        if (first != null && !initializedFromEntries) {
+            displayYear = first.jalaliYear
+            displayMonth = first.jalaliMonth
+            selectedDay = first.jalaliDay
+            initializedFromEntries = true
+        } else if (first == null) {
+            initializedFromEntries = false
+        }
+    }
+
+    val daysInMonth = remember(displayYear, displayMonth) {
+        JalaliCalendar.daysInJalaliMonth(displayYear, displayMonth)
+    }
+    val leadingBlanks = remember(displayYear, displayMonth) {
+        jalaliMonthFirstWeekdayOffset(displayYear, displayMonth)
+    }
+    val entriesInMonth = remember(entries, displayYear, displayMonth) {
+        entries.filter { it.jalaliYear == displayYear && it.jalaliMonth == displayMonth }
+    }
+    val entriesByDay = remember(entriesInMonth) {
+        entriesInMonth.groupBy { it.jalaliDay }
+    }
+
+    val weekdayHeaders = remember {
+        listOf("ش", "ی", "د", "س", "چ", "پ", "ج")
+    }
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("jalali_calendar_card_${eventKey.key}"),
+        shape = RoundedCornerShape(20.dp),
+        color = WarmWhite,
+        border = BorderStroke(1.dp, GoldHairline),
+        shadowElevation = 2.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CalendarMonth,
+                        contentDescription = calendarHeading,
+                        tint = accentColor
+                    )
+                    Text(
+                        text = calendarHeading,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = DarkBrown,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                if (entries.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = accentColor.copy(alpha = 0.12f)
+                    ) {
+                        Text(
+                            text = JalaliCalendar.toPersianDigits("${entries.size} تاریخ ثبت‌شده"),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = accentColor,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+            if (!managementNote.isNullOrBlank()) {
+                Text(
+                    text = managementNote,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
+            }
+
+            // Month & Year header with previous/next controls
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(ParchmentCream.copy(alpha = 0.65f))
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = {
+                        if (displayMonth <= 1) {
+                            displayMonth = 12
+                            displayYear -= 1
+                        } else {
+                            displayMonth -= 1
+                        }
+                    },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("cal_prev_month_${eventKey.key}")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = "ماه قبل",
+                        tint = DarkBrown
+                    )
+                }
+
+                Text(
+                    text = "${JalaliCalendar.persianMonthName(displayMonth)} ${JalaliCalendar.toPersianDigits(displayYear.toString())}",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = DarkBrown,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.testTag("cal_month_header_${eventKey.key}")
+                )
+
+                IconButton(
+                    onClick = {
+                        if (displayMonth >= 12) {
+                            displayMonth = 1
+                            displayYear += 1
+                        } else {
+                            displayMonth += 1
+                        }
+                    },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("cal_next_month_${eventKey.key}")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                        contentDescription = "ماه بعد",
+                        tint = DarkBrown
+                    )
+                }
+            }
+
+            // Weekday row
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    weekdayHeaders.forEachIndexed { idx, label ->
+                        Text(
+                            text = label,
+                            modifier = Modifier.weight(1f),
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (idx == 6) StageBurgundy else TextSecondary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                val totalCells = leadingBlanks + daysInMonth
+                val rowCount = (totalCells + 6) / 7
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (r in 0 until rowCount) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            for (c in 0 until 7) {
+                                val cellIndex = r * 7 + c
+                                val day = cellIndex - leadingBlanks + 1
+                                if (day in 1..daysInMonth) {
+                                    val dayEntries = entriesByDay[day].orEmpty()
+                                    val hasEvents = dayEntries.isNotEmpty()
+                                    val isSelected = selectedDay == day
+                                    val dayLabel = JalaliCalendar.toPersianDigits(
+                                        "$day ${JalaliCalendar.persianMonthName(displayMonth)} $displayYear"
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 44.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(
+                                                when {
+                                                    isSelected -> accentColor
+                                                    hasEvents -> GoldLight.copy(alpha = 0.55f)
+                                                    else -> CreamBg.copy(alpha = 0.55f)
+                                                }
+                                            )
+                                            .clickable {
+                                                selectedDay = day
+                                                onSelectDateEntry(dayLabel, dayEntries.firstOrNull())
+                                            }
+                                            .testTag("cal_day_${eventKey.key}_${displayYear}_${displayMonth}_$day"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.Center
+                                        ) {
+                                            Text(
+                                                text = JalaliCalendar.toPersianDigits(day.toString()),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = if (isSelected) WarmWhite else DarkBrown,
+                                                fontWeight = if (hasEvents || isSelected) FontWeight.ExtraBold else FontWeight.Medium
+                                            )
+                                            if (hasEvents) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(5.dp)
+                                                        .clip(CircleShape)
+                                                        .background(if (isSelected) GoldLight else accentColor)
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    Spacer(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(44.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = GoldHairline.copy(alpha = 0.7f))
+
+            if (entries.isEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = CreamBg,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("cal_empty_notice_${eventKey.key}")
+                ) {
+                    Text(
+                        text = "در حال حاضر هیچ تاریخ اجرایی برای این رویداد توسط مدیریت ثبت نشده است.",
+                        modifier = Modifier.padding(12.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                }
+            } else {
+                val activeDayEntries = selectedDay?.let { entriesByDay[it] }
+                val listToShow = activeDayEntries ?: entriesInMonth.ifEmpty { entries }
+                if (selectedDay != null && activeDayEntries.isNullOrEmpty()) {
+                    Text(
+                        text = "در تاریخ انتخاب‌شده برنامه‌ای ثبت نشده است.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = if (selectedDay != null) {
+                                "برنامه تاریخ انتخابی (${selectedDateLabel.ifBlank { "" }}):"
+                            } else {
+                                "تاریخ‌های ثبت‌شده توسط مدیریت:"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = DarkBrown,
+                            fontWeight = FontWeight.Bold
+                        )
+                        listToShow.forEach { entry ->
+                            val entryDateLabel = entry.formattedJalaliDateFa()
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = CreamBg,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selectedDateLabel == entryDateLabel) accentColor else GoldHairline
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onSelectDateEntry(entryDateLabel, entry) }
+                                    .testTag("cal_entry_card_${entry.id}")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = entry.title,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = DarkBrown,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(50),
+                                            color = accentColor.copy(alpha = 0.14f)
+                                        ) {
+                                            Text(
+                                                text = entryDateLabel,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = accentColor,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                    if (entry.description.isNotBlank()) {
+                                        Text(
+                                            text = entry.description,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = TextSecondary
+                                        )
+                                    }
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (entry.timeText.isNotBlank()) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Icon(Icons.Default.Schedule, null, Modifier.size(14.dp), tint = DeepGold)
+                                                Text(
+                                                    text = JalaliCalendar.toPersianDigits(entry.timeText),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = DarkBrown
+                                                )
+                                            }
+                                        }
+                                        if (entry.location.isNotBlank()) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Icon(Icons.Default.LocationOn, null, Modifier.size(14.dp), tint = DeepGold)
+                                                Text(
+                                                    text = entry.location,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = DarkBrown
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun jalaliMonthFirstWeekdayOffset(jy: Int, jm: Int): Int {
+    val (gy, gm, gd) = JalaliCalendar.jalaliToGregorian(jy, jm, 1)
+    val cal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Tehran")).apply {
+        clear()
+        set(Calendar.YEAR, gy)
+        set(Calendar.MONTH, gm - 1)
+        set(Calendar.DAY_OF_MONTH, gd)
+    }
+    return when (cal.get(Calendar.DAY_OF_WEEK)) {
+        Calendar.SATURDAY -> 0
+        Calendar.SUNDAY -> 1
+        Calendar.MONDAY -> 2
+        Calendar.TUESDAY -> 3
+        Calendar.WEDNESDAY -> 4
+        Calendar.THURSDAY -> 5
+        Calendar.FRIDAY -> 6
+        else -> 0
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SharedEventRegistrationDialog(
+    eventKey: MokEventKey,
+    role: EventParticipationRole,
+    session: PortalAuthSession,
+    selectedDateLabel: String = "",
+    relatedNeedId: String = "",
+    relatedNeedTitle: String = "",
+    onDismiss: () -> Unit,
+    onSubmit: (EventRegistrationApplication) -> Unit
+) {
+    var fullName by remember(session) { mutableStateOf(session.displayName) }
+    var phone by remember(session) { mutableStateOf(session.phone) }
+    var city by remember { mutableStateOf("کرمانشاه") }
+    var instrumentOrSkill by remember(session) { mutableStateOf(session.primaryInstrument) }
+    var ensembleName by remember { mutableStateOf("") }
+    var ensembleCount by remember { mutableStateOf("") }
+    var debaterSubRole by remember { mutableStateOf("سخنران") }
+    var notes by remember { mutableStateOf("") }
+    var localError by remember { mutableStateOf<String?>(null) }
+
+    val needsInstrumentField = role in setOf(
+        EventParticipationRole.MUSICIAN,
+        EventParticipationRole.PERFORMER,
+        EventParticipationRole.SUSPEND,
+        EventParticipationRole.OUN_BA_MAN_COMMITMENT
+    )
+    val isEnsemble = role == EventParticipationRole.ENSEMBLE
+    val isDebater = role == EventParticipationRole.DEBATER_AGREE || role == EventParticipationRole.DEBATER_OPPOSE
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = WarmWhite,
+        titleContentColor = DarkBrown,
+        textContentColor = DarkBrown,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = eventKey.titleFa,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = DarkBrown
+                )
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = accentColorForMokEvent(eventKey).copy(alpha = 0.12f)
+                ) {
+                    Text(
+                        text = role.actionLabelFa,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = accentColorForMokEvent(eventKey),
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (selectedDateLabel.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = ParchmentCream
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.EventAvailable, null, tint = DeepGold, modifier = Modifier.size(18.dp))
+                            Text(
+                                text = "تاریخ انتخاب‌شده: $selectedDateLabel",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+                if (relatedNeedTitle.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = TraditionalJade.copy(alpha = 0.12f)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.CheckCircle, null, tint = TraditionalJade, modifier = Modifier.size(18.dp))
+                            Text(
+                                text = "موضوع مسئولیت: $relatedNeedTitle",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Bold,
+                                color = DarkBrown
+                            )
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = fullName,
+                    onValueChange = { fullName = it; localError = null },
+                    label = { Text("نام و نام خانوادگی") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("six_event_reg_name_input")
+                )
+                OutlinedTextField(
+                    value = phone,
+                    onValueChange = { phone = it; localError = null },
+                    label = { Text("شماره تماس (موبایل)") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("six_event_reg_phone_input")
+                )
+                OutlinedTextField(
+                    value = city,
+                    onValueChange = { city = it },
+                    label = { Text("شهر") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("six_event_reg_city_input")
+                )
+
+                if (isEnsemble) {
+                    OutlinedTextField(
+                        value = ensembleName,
+                        onValueChange = { ensembleName = it; localError = null },
+                        label = { Text("نام گروه اجرایی") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("six_event_reg_ensemble_name_input")
+                    )
+                    OutlinedTextField(
+                        value = ensembleCount,
+                        onValueChange = { ensembleCount = it },
+                        label = { Text("تعداد اعضای گروه") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("six_event_reg_ensemble_count_input")
+                    )
+                    OutlinedTextField(
+                        value = instrumentOrSkill,
+                        onValueChange = { instrumentOrSkill = it },
+                        label = { Text("سبک و سازهای گروه") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("six_event_reg_instrument_input")
+                    )
+                } else if (needsInstrumentField) {
+                    val label = when (role) {
+                        EventParticipationRole.OUN_BA_MAN_COMMITMENT -> "توانمندی، تخصص یا امکانات پیشنهادی"
+                        EventParticipationRole.SUSPEND -> "شرح زمینه حضور و آمادگی به‌عنوان ساسپند"
+                        else -> "ساز اصلی / تخصص اجرایی"
+                    }
+                    OutlinedTextField(
+                        value = instrumentOrSkill,
+                        onValueChange = { instrumentOrSkill = it; localError = null },
+                        label = { Text(label) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("six_event_reg_instrument_input")
+                    )
+                }
+
+                if (isDebater) {
+                    Text(
+                        text = "نقش شما در تیم مناظره:",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            "سخنران" to "six_event_debater_speaker_chip",
+                            "محقق" to "six_event_debater_researcher_chip"
+                        ).forEach { (option, tag) ->
+                            FilterChip(
+                                selected = debaterSubRole == option,
+                                onClick = { debaterSubRole = option },
+                                label = { Text(option) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MokRoyalNavy,
+                                    selectedLabelColor = WarmWhite
+                                ),
+                                modifier = Modifier.testTag(tag)
+                            )
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = notes,
+                    onValueChange = { notes = it },
+                    label = {
+                        Text(
+                            if (role == EventParticipationRole.OUN_BA_MAN_COMMITMENT) "برنامه پیشنهادی برای رفع کاستی"
+                            else "توضیحات، سوابق یا پیام برای مدیریت"
+                        )
+                    },
+                    minLines = 2,
+                    maxLines = 4,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("six_event_reg_notes_input")
+                )
+
+                localError?.let { msg ->
+                    Text(
+                        text = msg,
+                        color = ErrorRed,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.testTag("six_event_reg_error")
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val cleanName = fullName.trim()
+                    val cleanPhone = phone.trim()
+                    if (cleanName.length < 2) {
+                        localError = "لطفاً نام و نام خانوادگی معتبر وارد کنید."
+                        return@Button
+                    }
+                    if (cleanPhone.length < 8) {
+                        localError = "لطفاً شماره تماس معتبر وارد کنید."
+                        return@Button
+                    }
+                    if (isEnsemble && ensembleName.trim().length < 2) {
+                        localError = "لطفاً نام گروه اجرایی را وارد کنید."
+                        return@Button
+                    }
+                    if (role == EventParticipationRole.OUN_BA_MAN_COMMITMENT && instrumentOrSkill.trim().length < 2) {
+                        localError = "لطفاً توانمندی یا امکانات پیشنهادی خود را بنویسید."
+                        return@Button
+                    }
+                    onSubmit(
+                        EventRegistrationApplication(
+                            eventKey = eventKey.key,
+                            eventTitle = eventKey.titleFa,
+                            participationRoleKey = role.key,
+                            participationRoleLabel = role.actionLabelFa,
+                            applicantUserId = session.userId,
+                            applicantName = cleanName,
+                            phone = cleanPhone,
+                            city = city.trim().ifBlank { "کرمانشاه" },
+                            instrumentOrSkill = instrumentOrSkill.trim(),
+                            ensembleName = ensembleName.trim(),
+                            ensembleMemberCount = ensembleCount.trim(),
+                            debaterSubRole = if (isDebater) debaterSubRole else "",
+                            relatedNeedId = relatedNeedId,
+                            relatedNeedTitle = relatedNeedTitle,
+                            selectedDateLabel = selectedDateLabel,
+                            notes = notes.trim()
+                        )
+                    )
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = accentColorForMokEvent(eventKey),
+                    contentColor = WarmWhite
+                ),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("six_event_reg_submit_btn")
+            ) {
+                Text("ثبت درخواست", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("six_event_reg_cancel_btn")
+            ) {
+                Text("انصراف", color = TextSecondary)
+            }
+        }
+    )
+}

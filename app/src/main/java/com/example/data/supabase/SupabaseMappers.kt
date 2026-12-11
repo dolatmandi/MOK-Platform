@@ -1589,6 +1589,317 @@ object SupabaseMappers {
         }
         return JSONObject().put("items", arr)
     }
+
+    // --- EVENTS REDESIGN MODULE MAPPERS ---
+
+    fun mapEventBannerConfigs(obj: JSONObject?): List<com.example.data.model.EventBannerConfig> {
+        if (obj == null || obj.length() == 0) return emptyList()
+        val arr = obj.optJSONArray("items") ?: return emptyList()
+        return mapArray(arr) { o ->
+            com.example.data.model.EventBannerConfig(
+                eventKey = o.str("eventKey", "event_key").uppercase(),
+                headline = o.str("headline"),
+                subtitle = o.str("subtitle"),
+                imageUrl = o.str("imageUrl", "image_url"),
+                badgeText = o.str("badgeText", "badge_text"),
+                ctaText = o.str("ctaText", "cta_text"),
+                descriptionOverride = o.str("descriptionOverride", "description_override"),
+                active = o.bool("active", default = true)
+            )
+        }.filter { it.eventKey.isNotBlank() }.distinctByNormalizedId { it.eventKey }
+    }
+
+    fun encodeEventBannerConfigs(items: List<com.example.data.model.EventBannerConfig>): JSONObject {
+        val arr = JSONArray()
+        items.forEach { item ->
+            arr.put(
+                JSONObject().apply {
+                    put("eventKey", item.eventKey)
+                    put("headline", item.headline)
+                    put("subtitle", item.subtitle)
+                    put("imageUrl", item.imageUrl)
+                    put("badgeText", item.badgeText)
+                    put("ctaText", item.ctaText)
+                    put("descriptionOverride", item.descriptionOverride)
+                    put("active", item.active)
+                }
+            )
+        }
+        return JSONObject().put("items", arr)
+    }
+
+    fun mapEventCalendarEntries(obj: JSONObject?): List<com.example.data.model.EventCalendarEntry> {
+        if (obj == null || obj.length() == 0) return emptyList()
+        val arr = obj.optJSONArray("items") ?: return emptyList()
+        return mapArray(arr) { o ->
+            com.example.data.model.EventCalendarEntry(
+                id = o.str("id"),
+                eventKey = o.str("eventKey", "event_key").uppercase(),
+                jalaliYear = o.optInt("jalaliYear", o.optInt("jalali_year", 1405)).coerceIn(1390, 1450),
+                jalaliMonth = o.optInt("jalaliMonth", o.optInt("jalali_month", 1)).coerceIn(1, 12),
+                jalaliDay = o.optInt("jalaliDay", o.optInt("jalali_day", 1)).coerceIn(1, 31),
+                title = o.str("title"),
+                description = o.str("description"),
+                timeText = o.str("timeText", "time_text"),
+                location = o.str("location"),
+                bannerImageUrl = o.str("bannerImageUrl", "banner_image_url"),
+                active = o.bool("active", default = true)
+            )
+        }.filter { it.id.isNotBlank() && it.eventKey.isNotBlank() }.distinctByNormalizedId { it.id }
+    }
+
+    fun encodeEventCalendarEntries(items: List<com.example.data.model.EventCalendarEntry>): JSONObject {
+        val arr = JSONArray()
+        items.forEach { item ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", item.id)
+                    put("eventKey", item.eventKey)
+                    put("jalaliYear", item.jalaliYear)
+                    put("jalaliMonth", item.jalaliMonth)
+                    put("jalaliDay", item.jalaliDay)
+                    put("title", item.title)
+                    put("description", item.description)
+                    put("timeText", item.timeText)
+                    put("location", item.location)
+                    put("bannerImageUrl", item.bannerImageUrl)
+                    put("active", item.active)
+                }
+            )
+        }
+        return JSONObject().put("items", arr)
+    }
+
+    fun mapDebateTopicConfig(obj: JSONObject?): com.example.data.model.DebateTopicConfig? {
+        if (obj == null || obj.length() == 0) return null
+        val vpText = obj.str("viewpointText", "viewpoint_text")
+        val title = obj.str("title")
+        if (vpText.isBlank() && title.isBlank()) return null
+        return com.example.data.model.DebateTopicConfig(
+            chairId = obj.str("chairId", "chair_id", default = "debate_main"),
+            title = title.ifBlank { "کرسی آزاداندیشی موسیقی کرمانشاه" },
+            viewpointTitle = obj.str("viewpointTitle", "viewpoint_title", default = "دیدگاه مورد بررسی در کرسی جاری"),
+            viewpointText = vpText,
+            agreeTeamName = obj.str("agreeTeamName", "agree_team_name", default = "تیم موافق دیدگاه"),
+            opposeTeamName = obj.str("opposeTeamName", "oppose_team_name", default = "تیم مخالف دیدگاه"),
+            scheduleText = obj.str("scheduleText", "schedule_text"),
+            judgesSummary = obj.str("judgesSummary", "judges_summary"),
+            status = obj.str("status", default = "OPEN").uppercase(),
+            winnerSide = obj.str("winnerSide", "winner_side").uppercase(),
+            finalResultText = obj.str("finalResultText", "final_result_text"),
+            active = obj.bool("active", default = true)
+        )
+    }
+
+    fun encodeDebateTopicConfig(cfg: com.example.data.model.DebateTopicConfig): JSONObject =
+        JSONObject().apply {
+            put("chairId", cfg.chairId)
+            put("title", cfg.title)
+            put("viewpointTitle", cfg.viewpointTitle)
+            put("viewpointText", cfg.viewpointText)
+            put("agreeTeamName", cfg.agreeTeamName)
+            put("opposeTeamName", cfg.opposeTeamName)
+            put("scheduleText", cfg.scheduleText)
+            put("judgesSummary", cfg.judgesSummary)
+            put("status", cfg.status)
+            put("winnerSide", cfg.winnerSide)
+            put("finalResultText", cfg.finalResultText)
+            put("active", cfg.active)
+        }
+
+    fun mapDebateParticipants(obj: JSONObject?): List<com.example.data.model.DebateParticipantRecord> {
+        if (obj == null || obj.length() == 0) return emptyList()
+        val arr = obj.optJSONArray("items") ?: return emptyList()
+        return mapArray(arr) { o ->
+            com.example.data.model.DebateParticipantRecord(
+                id = o.str("id"),
+                chairId = o.str("chairId", "chair_id", default = "debate_main"),
+                userId = o.str("userId", "user_id"),
+                fullName = o.str("fullName", "full_name"),
+                phone = o.str("phone"),
+                side = o.str("side", default = "AGREE").uppercase(),
+                participationKind = o.str("participationKind", "participation_kind", default = "VOTER").uppercase(),
+                debaterSubRole = o.str("debaterSubRole", "debater_sub_role").uppercase(),
+                teamName = o.str("teamName", "team_name"),
+                statement = o.str("statement"),
+                statusKey = o.str("statusKey", "status_key", default = "PENDING").uppercase(),
+                adminNote = o.str("adminNote", "admin_note"),
+                createdAtText = o.str("createdAtText", "created_at_text")
+            )
+        }.filter { it.id.isNotBlank() && it.fullName.isNotBlank() }.distinctByNormalizedId { it.id }
+    }
+
+    fun encodeDebateParticipants(items: List<com.example.data.model.DebateParticipantRecord>): JSONObject {
+        val arr = JSONArray()
+        items.forEach { item ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", item.id)
+                    put("chairId", item.chairId)
+                    put("userId", item.userId)
+                    put("fullName", item.fullName)
+                    put("phone", item.phone)
+                    put("side", item.side)
+                    put("participationKind", item.participationKind)
+                    put("debaterSubRole", item.debaterSubRole)
+                    put("teamName", item.teamName)
+                    put("statement", item.statement)
+                    put("statusKey", item.statusKey)
+                    put("adminNote", item.adminNote)
+                    put("createdAtText", item.createdAtText)
+                }
+            )
+        }
+        return JSONObject().put("items", arr)
+    }
+
+    fun mapOunBaManViewpoints(obj: JSONObject?): List<com.example.data.model.OunBaManViewpoint> {
+        if (obj == null || obj.length() == 0) return emptyList()
+        val arr = obj.optJSONArray("items") ?: return emptyList()
+        return mapArray(arr) { o ->
+            com.example.data.model.OunBaManViewpoint(
+                id = o.str("id"),
+                authorUserId = o.str("authorUserId", "author_user_id"),
+                authorName = o.str("authorName", "author_name"),
+                authorPhone = o.str("authorPhone", "author_phone"),
+                title = o.str("title"),
+                statement = o.str("statement"),
+                approved = o.bool("approved", default = true),
+                createdAtText = o.str("createdAtText", "created_at_text")
+            )
+        }.filter { it.id.isNotBlank() && (it.title.isNotBlank() || it.statement.isNotBlank()) }
+            .distinctByNormalizedId { it.id }
+    }
+
+    fun encodeOunBaManViewpoints(items: List<com.example.data.model.OunBaManViewpoint>): JSONObject {
+        val arr = JSONArray()
+        items.forEach { item ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", item.id)
+                    put("authorUserId", item.authorUserId)
+                    put("authorName", item.authorName)
+                    put("authorPhone", item.authorPhone)
+                    put("title", item.title)
+                    put("statement", item.statement)
+                    put("approved", item.approved)
+                    put("createdAtText", item.createdAtText)
+                }
+            )
+        }
+        return JSONObject().put("items", arr)
+    }
+
+    fun mapOunBaManNeeds(obj: JSONObject?): List<com.example.data.model.OunBaManNeedItem> {
+        if (obj == null || obj.length() == 0) return emptyList()
+        val arr = obj.optJSONArray("items") ?: return emptyList()
+        return mapArray(arr) { o ->
+            com.example.data.model.OunBaManNeedItem(
+                id = o.str("id"),
+                title = o.str("title"),
+                description = o.str("description"),
+                requiredSkills = o.str("requiredSkills", "required_skills"),
+                participationRequirements = o.str("participationRequirements", "participation_requirements"),
+                isBandRequirement = o.bool("isBandRequirement", "is_band_requirement", default = false),
+                statusKey = o.str("statusKey", "status_key", default = "OPEN").uppercase(),
+                responsibleUserId = o.str("responsibleUserId", "responsible_user_id"),
+                responsibleName = o.str("responsibleName", "responsible_name"),
+                responsiblePhone = o.str("responsiblePhone", "responsible_phone"),
+                acceptanceNote = o.str("acceptanceNote", "acceptance_note"),
+                adminNotes = o.str("adminNotes", "admin_notes"),
+                sortOrder = o.num("sortOrder", "sort_order", default = 1L),
+                active = o.bool("active", default = true)
+            )
+        }.filter { it.id.isNotBlank() && it.title.isNotBlank() }.distinctByNormalizedId { it.id }
+    }
+
+    fun encodeOunBaManNeeds(items: List<com.example.data.model.OunBaManNeedItem>): JSONObject {
+        val arr = JSONArray()
+        items.forEach { item ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", item.id)
+                    put("title", item.title)
+                    put("description", item.description)
+                    put("requiredSkills", item.requiredSkills)
+                    put("participationRequirements", item.participationRequirements)
+                    put("isBandRequirement", item.isBandRequirement)
+                    put("statusKey", item.statusKey)
+                    put("responsibleUserId", item.responsibleUserId)
+                    put("responsibleName", item.responsibleName)
+                    put("responsiblePhone", item.responsiblePhone)
+                    put("acceptanceNote", item.acceptanceNote)
+                    put("adminNotes", item.adminNotes)
+                    put("sortOrder", item.sortOrder)
+                    put("active", item.active)
+                }
+            )
+        }
+        return JSONObject().put("items", arr)
+    }
+
+    fun mapEventRegistrations(obj: JSONObject?): List<com.example.data.model.EventRegistrationApplication> {
+        if (obj == null || obj.length() == 0) return emptyList()
+        val arr = obj.optJSONArray("items") ?: return emptyList()
+        return mapArray(arr) { o ->
+            com.example.data.model.EventRegistrationApplication(
+                id = o.str("id"),
+                eventKey = o.str("eventKey", "event_key").uppercase(),
+                eventTitle = o.str("eventTitle", "event_title"),
+                participationRoleKey = o.str("participationRoleKey", "participation_role_key").uppercase(),
+                participationRoleLabel = o.str("participationRoleLabel", "participation_role_label"),
+                applicantUserId = o.str("applicantUserId", "applicant_user_id"),
+                applicantName = o.str("applicantName", "applicant_name"),
+                phone = o.str("phone"),
+                city = o.str("city"),
+                instrumentOrSkill = o.str("instrumentOrSkill", "instrument_or_skill"),
+                ensembleName = o.str("ensembleName", "ensemble_name"),
+                ensembleMemberCount = o.str("ensembleMemberCount", "ensemble_member_count"),
+                debaterSubRole = o.str("debaterSubRole", "debater_sub_role"),
+                relatedNeedId = o.str("relatedNeedId", "related_need_id"),
+                relatedNeedTitle = o.str("relatedNeedTitle", "related_need_title"),
+                selectedDateLabel = o.str("selectedDateLabel", "selected_date_label"),
+                notes = o.str("notes"),
+                statusKey = o.str("statusKey", "status_key", default = "PENDING").uppercase(),
+                adminNotes = o.str("adminNotes", "admin_notes"),
+                submittedAtText = o.str("submittedAtText", "submitted_at_text"),
+                createdAtEpochMs = o.num("createdAtEpochMs", "created_at_epoch_ms")
+            )
+        }.filter { it.id.isNotBlank() && it.eventKey.isNotBlank() }.distinctByNormalizedId { it.id }
+    }
+
+    fun encodeEventRegistrations(items: List<com.example.data.model.EventRegistrationApplication>): JSONObject {
+        val arr = JSONArray()
+        items.forEach { item ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", item.id)
+                    put("eventKey", item.eventKey)
+                    put("eventTitle", item.eventTitle)
+                    put("participationRoleKey", item.participationRoleKey)
+                    put("participationRoleLabel", item.participationRoleLabel)
+                    put("applicantUserId", item.applicantUserId)
+                    put("applicantName", item.applicantName)
+                    put("phone", item.phone)
+                    put("city", item.city)
+                    put("instrumentOrSkill", item.instrumentOrSkill)
+                    put("ensembleName", item.ensembleName)
+                    put("ensembleMemberCount", item.ensembleMemberCount)
+                    put("debaterSubRole", item.debaterSubRole)
+                    put("relatedNeedId", item.relatedNeedId)
+                    put("relatedNeedTitle", item.relatedNeedTitle)
+                    put("selectedDateLabel", item.selectedDateLabel)
+                    put("notes", item.notes)
+                    put("statusKey", item.statusKey)
+                    put("adminNotes", item.adminNotes)
+                    put("submittedAtText", item.submittedAtText)
+                    put("createdAtEpochMs", item.createdAtEpochMs)
+                }
+            )
+        }
+        return JSONObject().put("items", arr)
+    }
 }
+
 
 

@@ -1,0 +1,826 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ConfirmationNumber
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.Window
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.data.model.ContactSettings
+import com.example.data.model.EventApplicationStatus
+import com.example.data.model.EventBannerConfig
+import com.example.data.model.EventCalendarEntry
+import com.example.data.model.EventCountdownTimer
+import com.example.data.model.EventParticipationRole
+import com.example.data.model.EventRegistrationApplication
+import com.example.data.model.MokEventKey
+import com.example.data.model.MusicEvent
+import com.example.data.model.PortalAuthSession
+import com.example.ui.components.BetmoContactFooter
+import com.example.ui.components.EventCountdownBanner
+import com.example.ui.components.EventPromoBannerCard
+import com.example.ui.components.JalaliMonthlyCalendarCard
+import com.example.ui.components.SharedEventRegistrationDialog
+import com.example.ui.components.accentColorForMokEvent
+import com.example.ui.components.eventApplicationStatusColors
+import com.example.ui.theme.CreamBg
+import com.example.ui.theme.DarkBrown
+import com.example.ui.theme.DeepGold
+import com.example.ui.theme.FestivalAmber
+import com.example.ui.theme.GoldHairline
+import com.example.ui.theme.MokDeepNavy
+import com.example.ui.theme.StageBurgundy
+import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.TraditionalJade
+import com.example.ui.theme.WarmWhite
+
+@Composable
+fun OrgMusicEventsScreen(
+    banner: EventBannerConfig?,
+    applications: List<EventRegistrationApplication>,
+    session: PortalAuthSession,
+    contactSettings: ContactSettings,
+    onSubmitApplication: (EventRegistrationApplication, () -> Unit) -> Unit,
+    onOpenContact: () -> Unit
+) {
+    var activeRole by remember { mutableStateOf<EventParticipationRole?>(null) }
+    val eventKey = MokEventKey.ORG_MUSIC_EVENTS
+    val accent = accentColorForMokEvent(eventKey)
+    val eventApps = remember(applications) { applications.filter { it.eventKey == eventKey.key } }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(CreamBg)
+            .testTag("screen_${eventKey.key}"),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            EventPromoBannerCard(
+                eventKey = eventKey,
+                banner = banner,
+                accentColor = accent,
+                showExactDescription = true
+            )
+        }
+
+        item {
+            Text(
+                text = "بخش اول: نوازندگان و گروه‌های اجرایی",
+                style = MaterialTheme.typography.titleMedium,
+                color = DarkBrown,
+                fontWeight = FontWeight.ExtraBold
+            )
+        }
+
+        val performerCards = listOf(
+            Triple(
+                EventParticipationRole.MUSICIAN,
+                Icons.Default.MusicNote,
+                "ثبت‌نام انفرادی نوازندگان، خوانندگان و آهنگسازان با معرفی ساز تخصصی و نمونه اجرا."
+            ),
+            Triple(
+                EventParticipationRole.ENSEMBLE,
+                Icons.Default.Groups,
+                "ثبت‌نام آنسامبل‌ها، گروه‌های سنتی، کلاسیک، پاپ و تلفیقی به همراه مشخصات اعضای گروه."
+            )
+        )
+
+        val spectatorCard = Triple(
+            EventParticipationRole.INTERESTED_SPECTATOR,
+            Icons.Default.Visibility,
+            "درخواست حضور تماشاگران و علاقه‌مندان هنر موسیقی در اجراهای رسمی تشکل MOK."
+        )
+
+        performerCards.forEach { (role, icon, desc) ->
+            item {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = WarmWhite,
+                    border = BorderStroke(1.2.dp, accent.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("org_music_role_card_${role.key}")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = accent.copy(alpha = 0.12f),
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = role.titleFa,
+                                    tint = accent,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = role.titleFa,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = DarkBrown,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = desc,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary
+                                )
+                            }
+                        }
+                        Button(
+                            onClick = { activeRole = role },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = accent,
+                                contentColor = WarmWhite
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("org_music_role_btn_${role.key}")
+                        ) {
+                            Text(role.actionLabelFa, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Text(
+                text = "بخش دوم: تماشاگران علاقه‌مند",
+                style = MaterialTheme.typography.titleMedium,
+                color = DarkBrown,
+                fontWeight = FontWeight.ExtraBold
+            )
+        }
+
+        item {
+            val (role, icon, desc) = spectatorCard
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = WarmWhite,
+                border = BorderStroke(1.2.dp, accent.copy(alpha = 0.35f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("org_music_role_card_${role.key}")
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = accent.copy(alpha = 0.12f),
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = role.titleFa,
+                                tint = accent,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = role.titleFa,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = DarkBrown,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = desc,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary
+                            )
+                        }
+                    }
+                    Button(
+                        onClick = { activeRole = role },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = accent,
+                            contentColor = WarmWhite
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("org_music_role_btn_${role.key}")
+                    ) {
+                        Text(role.actionLabelFa, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        eventApplicationsHistoryItems(eventApps)
+
+        item {
+            BetmoContactFooter(contactSettings = contactSettings, onOpenContactPage = onOpenContact)
+        }
+    }
+
+    activeRole?.let { role ->
+        SharedEventRegistrationDialog(
+            eventKey = eventKey,
+            role = role,
+            session = session,
+            onDismiss = { activeRole = null },
+            onSubmit = { app ->
+                onSubmitApplication(app) { activeRole = null }
+            }
+        )
+    }
+}
+
+@Composable
+fun NoWinnerContestScreen(
+    banner: EventBannerConfig?,
+    calendarEntries: List<EventCalendarEntry>,
+    applications: List<EventRegistrationApplication>,
+    session: PortalAuthSession,
+    contactSettings: ContactSettings,
+    onSubmitApplication: (EventRegistrationApplication, () -> Unit) -> Unit,
+    onOpenContact: () -> Unit
+) {
+    val eventKey = MokEventKey.NO_WINNER_CONTEST
+    val accent = accentColorForMokEvent(eventKey)
+    val eventEntries = remember(calendarEntries) { calendarEntries.filter { it.eventKey == eventKey.key && it.active } }
+    val eventApps = remember(applications) { applications.filter { it.eventKey == eventKey.key } }
+    var selectedDateLabel by remember { mutableStateOf("") }
+    var activeRole by remember { mutableStateOf<EventParticipationRole?>(null) }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(CreamBg)
+            .testTag("screen_${eventKey.key}"),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            EventPromoBannerCard(
+                eventKey = eventKey,
+                banner = banner,
+                accentColor = accent,
+                showExactDescription = true,
+                bannerLabelFa = "بنر تبلیغ"
+            )
+        }
+
+        item {
+            Text(
+                text = "بنر تبلیغ و تقویم برنامه",
+                style = MaterialTheme.typography.titleMedium,
+                color = DarkBrown,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.testTag("no_winner_banner_calendar_heading")
+            )
+        }
+
+        item {
+            JalaliMonthlyCalendarCard(
+                eventKey = eventKey,
+                entries = eventEntries,
+                selectedDateLabel = selectedDateLabel,
+                onSelectDateEntry = { label, _ -> selectedDateLabel = label },
+                accentColor = accent,
+                calendarHeading = "تقویم برنامه"
+            )
+        }
+
+        item {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = WarmWhite,
+                border = BorderStroke(1.dp, GoldHairline),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "درخواست حضور در مسابقه بی‌برنده",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = DarkBrown,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Button(
+                        onClick = { activeRole = EventParticipationRole.PERFORMER },
+                        colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = WarmWhite),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("no_winner_btn_PERFORMER")
+                    ) {
+                        Icon(Icons.Default.MusicNote, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(EventParticipationRole.PERFORMER.actionLabelFa, fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = { activeRole = EventParticipationRole.SPECTATOR },
+                        border = BorderStroke(1.2.dp, accent),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("no_winner_btn_SPECTATOR")
+                    ) {
+                        Icon(Icons.Default.Visibility, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(EventParticipationRole.SPECTATOR.actionLabelFa, color = accent, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        eventApplicationsHistoryItems(eventApps)
+
+        item {
+            BetmoContactFooter(contactSettings = contactSettings, onOpenContactPage = onOpenContact)
+        }
+    }
+
+    activeRole?.let { role ->
+        SharedEventRegistrationDialog(
+            eventKey = eventKey,
+            role = role,
+            session = session,
+            selectedDateLabel = selectedDateLabel,
+            onDismiss = { activeRole = null },
+            onSubmit = { app ->
+                onSubmitApplication(app) { activeRole = null }
+            }
+        )
+    }
+}
+
+@Composable
+fun PanjerehEventScreen(
+    banner: EventBannerConfig?,
+    calendarEntries: List<EventCalendarEntry>,
+    applications: List<EventRegistrationApplication>,
+    session: PortalAuthSession,
+    contactSettings: ContactSettings,
+    onSubmitApplication: (EventRegistrationApplication, () -> Unit) -> Unit,
+    onOpenContact: () -> Unit
+) {
+    val eventKey = MokEventKey.PANJEREH
+    val accent = accentColorForMokEvent(eventKey)
+    val eventEntries = remember(calendarEntries) { calendarEntries.filter { it.eventKey == eventKey.key && it.active } }
+    val eventApps = remember(applications) { applications.filter { it.eventKey == eventKey.key } }
+    var selectedDateLabel by remember { mutableStateOf("") }
+    var activeRole by remember { mutableStateOf<EventParticipationRole?>(null) }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(CreamBg)
+            .testTag("screen_${eventKey.key}"),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            EventPromoBannerCard(
+                eventKey = eventKey,
+                banner = banner,
+                accentColor = accent,
+                showExactDescription = true,
+                bannerLabelFa = "بنر تبلیغ"
+            )
+        }
+
+        item {
+            JalaliMonthlyCalendarCard(
+                eventKey = eventKey,
+                entries = eventEntries,
+                selectedDateLabel = selectedDateLabel,
+                onSelectDateEntry = { label, _ -> selectedDateLabel = label },
+                accentColor = accent,
+                calendarHeading = "تقویم برنامه",
+                managementNote = "ماه، روز ویژه و توضیحات تقویم توسط مدیریت موک کنترل می‌شود."
+            )
+        }
+
+        item {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = WarmWhite,
+                border = BorderStroke(1.dp, GoldHairline),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "انتخاب نوع حضور در رویداد پنجره",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = DarkBrown,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Button(
+                        onClick = { activeRole = EventParticipationRole.PERFORMER },
+                        colors = ButtonDefaults.buttonColors(containerColor = MokDeepNavy, contentColor = WarmWhite),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("panjereh_btn_PERFORMER")
+                    ) {
+                        Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(EventParticipationRole.PERFORMER.actionLabelFa, fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = { activeRole = EventParticipationRole.SPECTATOR },
+                        border = BorderStroke(1.2.dp, MokDeepNavy),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("panjereh_btn_SPECTATOR")
+                    ) {
+                        Icon(Icons.Default.Visibility, contentDescription = null, tint = MokDeepNavy, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(EventParticipationRole.SPECTATOR.actionLabelFa, color = MokDeepNavy, fontWeight = FontWeight.Bold)
+                    }
+                    Button(
+                        onClick = { activeRole = EventParticipationRole.SUSPEND },
+                        colors = ButtonDefaults.buttonColors(containerColor = StageBurgundy, contentColor = WarmWhite),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("panjereh_btn_SUSPEND")
+                    ) {
+                        Icon(Icons.Default.Window, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(EventParticipationRole.SUSPEND.actionLabelFa, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        eventApplicationsHistoryItems(eventApps)
+
+        item {
+            BetmoContactFooter(contactSettings = contactSettings, onOpenContactPage = onOpenContact)
+        }
+    }
+
+    activeRole?.let { role ->
+        SharedEventRegistrationDialog(
+            eventKey = eventKey,
+            role = role,
+            session = session,
+            selectedDateLabel = selectedDateLabel,
+            onDismiss = { activeRole = null },
+            onSubmit = { app ->
+                onSubmitApplication(app) { activeRole = null }
+            }
+        )
+    }
+}
+
+@Composable
+fun MusicNightsEventScreen(
+    banner: EventBannerConfig?,
+    calendarEntries: List<EventCalendarEntry>,
+    linkedKermanshahEvent: MusicEvent?,
+    eventTimers: List<EventCountdownTimer>,
+    applications: List<EventRegistrationApplication>,
+    session: PortalAuthSession,
+    contactSettings: ContactSettings,
+    onSubmitApplication: (EventRegistrationApplication, () -> Unit) -> Unit,
+    onOpenInAppUrl: (String, String) -> Unit,
+    onOpenContact: () -> Unit
+) {
+    val eventKey = MokEventKey.MUSIC_NIGHTS
+    val accent = accentColorForMokEvent(eventKey)
+    val eventEntries = remember(calendarEntries) { calendarEntries.filter { it.eventKey == eventKey.key && it.active } }
+    val eventApps = remember(applications) { applications.filter { it.eventKey == eventKey.key } }
+    val linkedTimer = remember(eventTimers, linkedKermanshahEvent) {
+        eventTimers.firstOrNull { t ->
+            t.active && (
+                t.eventId == "event_kermanshah_nights" ||
+                    (linkedKermanshahEvent != null && t.eventId == linkedKermanshahEvent.id) ||
+                    t.title.contains("شب‌های موسیقی")
+                )
+        }
+    }
+    var selectedDateLabel by remember { mutableStateOf("") }
+    var activeRole by remember { mutableStateOf<EventParticipationRole?>(null) }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(CreamBg)
+            .testTag("screen_${eventKey.key}"),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            EventPromoBannerCard(
+                eventKey = eventKey,
+                banner = banner,
+                accentColor = accent,
+                showExactDescription = true,
+                bannerLabelFa = "بنر تبلیغ"
+            )
+        }
+
+        if (linkedTimer != null) {
+            item {
+                EventCountdownBanner(
+                    timers = listOf(linkedTimer),
+                    events = listOfNotNull(linkedKermanshahEvent),
+                    onOpenTicketUrl = onOpenInAppUrl,
+                    onOpenRegistrationUrl = { _, _ -> activeRole = EventParticipationRole.PERFORMER }
+                )
+            }
+        }
+
+        if (linkedKermanshahEvent != null) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = WarmWhite,
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("music_nights_linked_event_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = linkedKermanshahEvent.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = DarkBrown,
+                            fontWeight = FontWeight.Bold
+                        )
+                        val resolvedDate = linkedKermanshahEvent.resolvedDateText()
+                        val resolvedTime = linkedKermanshahEvent.resolvedTimeText()
+                        if (resolvedDate.isNotBlank() || resolvedTime.isNotBlank()) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.Schedule, null, Modifier.size(16.dp), tint = DeepGold)
+                                Text(
+                                    text = "$resolvedDate $resolvedTime".trim(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = DarkBrown
+                                )
+                            }
+                        }
+                        if (linkedKermanshahEvent.location.isNotBlank()) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.LocationOn, null, Modifier.size(16.dp), tint = DeepGold)
+                                Text(
+                                    text = "${linkedKermanshahEvent.location}${if (linkedKermanshahEvent.city.isNotBlank()) " (${linkedKermanshahEvent.city})" else ""}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary
+                                )
+                            }
+                        }
+                        val extraUrl = linkedKermanshahEvent.ticketUrl.ifBlank { linkedKermanshahEvent.registrationLink }
+                        if (extraUrl.isNotBlank()) {
+                            OutlinedButton(
+                                onClick = { onOpenInAppUrl(linkedKermanshahEvent.title, extraUrl) },
+                                border = BorderStroke(1.dp, DeepGold),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(44.dp)
+                            ) {
+                                Icon(Icons.Default.ConfirmationNumber, null, tint = DeepGold, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("لینک تکمیلی برنامه", color = DarkBrown)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Text(
+                text = "بنر تبلیغ و تقویم برنامه",
+                style = MaterialTheme.typography.titleMedium,
+                color = DarkBrown,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.testTag("music_nights_banner_calendar_heading")
+            )
+        }
+
+        item {
+            JalaliMonthlyCalendarCard(
+                eventKey = eventKey,
+                entries = eventEntries,
+                selectedDateLabel = selectedDateLabel,
+                onSelectDateEntry = { label, _ -> selectedDateLabel = label },
+                accentColor = accent,
+                calendarHeading = "تقویم برنامه"
+            )
+        }
+
+        item {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = WarmWhite,
+                border = BorderStroke(1.dp, GoldHairline),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "ثبت درخواست حضور در شب‌های موسیقی",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = DarkBrown,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "با انتخاب هر گزینه، فرم مشخصات برای تیم موک ارسال می‌شود.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                    Button(
+                        onClick = { activeRole = EventParticipationRole.PERFORMER },
+                        colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = WarmWhite),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("music_nights_btn_PERFORMER")
+                    ) {
+                        Icon(Icons.Default.MusicNote, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(EventParticipationRole.PERFORMER.actionLabelFa, fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = { activeRole = EventParticipationRole.SPECTATOR },
+                        border = BorderStroke(1.2.dp, accent),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("music_nights_btn_SPECTATOR")
+                    ) {
+                        Icon(Icons.Default.Visibility, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(EventParticipationRole.SPECTATOR.actionLabelFa, color = accent, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        eventApplicationsHistoryItems(eventApps)
+
+        item {
+            BetmoContactFooter(contactSettings = contactSettings, onOpenContactPage = onOpenContact)
+        }
+    }
+
+    activeRole?.let { role ->
+        SharedEventRegistrationDialog(
+            eventKey = eventKey,
+            role = role,
+            session = session,
+            selectedDateLabel = selectedDateLabel,
+            onDismiss = { activeRole = null },
+            onSubmit = { app ->
+                onSubmitApplication(app) { activeRole = null }
+            }
+        )
+    }
+}
+
+internal fun LazyListScope.eventApplicationsHistoryItems(apps: List<EventRegistrationApplication>) {
+    if (apps.isEmpty()) return
+    item {
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = WarmWhite,
+            border = BorderStroke(1.dp, GoldHairline),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("event_applications_history_card")
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "درخواست‌های ثبت‌شده شما در این رویداد",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = DarkBrown,
+                    fontWeight = FontWeight.Bold
+                )
+                apps.take(8).forEach { app ->
+                    val status = EventApplicationStatus.fromKey(app.statusKey)
+                    val (bg, fg) = eventApplicationStatusColors(app.statusKey)
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = CreamBg,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${app.applicantName} • ${app.participationRoleLabel}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = DarkBrown,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Surface(shape = RoundedCornerShape(50), color = bg) {
+                                    Text(
+                                        text = status.labelFa,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = fg,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            if (app.selectedDateLabel.isNotBlank()) {
+                                Text("تاریخ: ${app.selectedDateLabel}", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                            }
+                            if (app.adminNotes.isNotBlank()) {
+                                Text("نظر مدیریت: ${app.adminNotes}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

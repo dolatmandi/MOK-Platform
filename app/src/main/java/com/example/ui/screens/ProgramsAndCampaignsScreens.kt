@@ -77,12 +77,18 @@ import com.example.data.model.CategoryNode
 import com.example.data.model.CmsPage
 import com.example.data.model.ContactSettings
 import com.example.data.model.CountdownScope
+import com.example.data.model.EventBannerConfig
+import com.example.data.model.EventCalendarEntry
 import com.example.data.model.EventCategory
 import com.example.data.model.EventCountdownTimer
 import com.example.data.model.EventLifecycleStatus
+import com.example.data.model.EventRegistrationApplication
+import com.example.data.model.EventsRedesignSeedData
 import com.example.data.model.InternalBanner
 import com.example.data.model.MokAccessPolicy
+import com.example.data.model.MokEventKey
 import com.example.data.model.MusicEvent
+import com.example.data.model.OunBaManNeedItem
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.SeedData
 import com.example.data.model.Venue
@@ -198,7 +204,18 @@ fun ProgramsScreen(
     eventTimers: List<EventCountdownTimer> = emptyList(),
     onOpenChairs: () -> Unit = {},
     eventCategories: List<EventCategory> = SeedData.defaultEventCategories,
-    clinicProblems: List<MusicClinicProblemAxis> = SeedData.defaultMusicClinicProblems
+    clinicProblems: List<MusicClinicProblemAxis> = SeedData.defaultMusicClinicProblems,
+    eventBannerConfigs: List<EventBannerConfig> = EventsRedesignSeedData.defaultBannerConfigs,
+    eventCalendarEntries: List<EventCalendarEntry> = EventsRedesignSeedData.defaultCalendarEntries,
+    ounBaManNeeds: List<OunBaManNeedItem> = EventsRedesignSeedData.defaultOunBaManNeeds,
+    eventRegistrations: List<EventRegistrationApplication> = emptyList(),
+    onOpenSixEvent: (MokEventKey) -> Unit = { key ->
+        when (key) {
+            MokEventKey.FREE_THINKING_CHAIRS -> onOpenChairs()
+            MokEventKey.OUN_BA_MAN -> onOpenOunBaMan()
+            else -> onOpenArcSubsection(key.key)
+        }
+    }
 ) {
     // 4 Programs Categories: رویدادها، کارگاه‌ها، ARC MUSIC، کلینیک موزیک
     val tabs = listOf(
@@ -283,273 +300,26 @@ fun ProgramsScreen(
             }
 
             when (selectedTab) {
-                // Tab 0: Events (Participant vs Spectator)
+                // Tab 0: Events (Six Core Redesigned Events + Legacy Event Cards)
                 0 -> {
-                    item {
-                        BetmoSectionHeroCard(
-                            accentColor = FestivalAmber,
-                            backgroundImageRes = R.drawable.img_hero_music_world
-                        ) {
-                            BetmoAccentBadge(text = "جشنواره و اجراهای جمعی", accentColor = FestivalAmber)
-                            Text(
-                                text = "رویدادها و اجراهای صحنه‌ای",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = GoldLight,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "مرور رویدادهای موسیقی استان کرمانشاه و ثبت‌نام مستقیم به‌عنوان شرکت‌کننده یا اجراکننده.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = WarmWhite.copy(alpha = 0.90f)
-                            )
-                        }
-                    }
-                    item {
-                        BetmoLuxuryGlassCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("programs_events_subsection_icons"),
-                            shape = RoundedCornerShape(18.dp),
-                            borderStroke = BorderStroke(1.2.dp, FestivalAmber.copy(alpha = 0.4f))
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Text(
-                                    text = "زیرمجموعه رویدادها",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = DarkBrown,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Surface(
-                                        onClick = { onOpenArcSubsection("arc_contest") },
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = ParchmentCream,
-                                        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.65f)),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(72.dp)
-                                            .testTag("programs_events_contest_icon")
-                                    ) {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .padding(8.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.EmojiEvents,
-                                                contentDescription = "مسابقه",
-                                                tint = DeepGold,
-                                                modifier = Modifier.size(24.dp)
-                                            )
-                                            Spacer(Modifier.height(4.dp))
-                                            Text(
-                                                text = "مسابقه",
-                                                style = MaterialTheme.typography.labelLarge,
-                                                color = DarkBrown,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1
-                                            )
-                                        }
-                                    }
-                                    Surface(
-                                        onClick = onOpenOunBaMan,
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = ParchmentCream,
-                                        border = BorderStroke(1.dp, TraditionalJade.copy(alpha = 0.55f)),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(72.dp)
-                                            .testTag("programs_events_oun_ba_man_icon")
-                                    ) {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .padding(8.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Groups,
-                                                contentDescription = "پویش اون با من",
-                                                tint = TraditionalJade,
-                                                modifier = Modifier.size(24.dp)
-                                            )
-                                            Spacer(Modifier.height(4.dp))
-                                            Text(
-                                                text = "پویش اون با من",
-                                                style = MaterialTheme.typography.labelLarge,
-                                                color = DarkBrown,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if (uniqueEvents.isEmpty()) {
-                        item {
-                            BetmoEmptyStateCard(
-                                title = "هنوز رویداد یا برنامه‌ای ثبت نشده است",
-                                subtitle = "برنامه‌ها و رویدادهای جدید از پنل مدیریت در این بخش منتشر می‌شوند.",
-                                isEditor = isEditor,
-                                onOpenAdmin = onOpenAdmin,
-                                onContactSupport = onOpenContact
-                            )
-                        }
-                    } else {
-                        itemsIndexed(
-                            items = uniqueEvents,
-                            key = { idx, ev -> "prog_ev_${ev.id.trim().ifBlank { idx.toString() }}" }
-                        ) { idx, ev ->
-                            StaggeredLuxuryReveal(index = idx) {
-                                BetmoLuxuryGlassCard(
-                                    shape = RoundedCornerShape(18.dp),
-                                    borderStroke = BorderStroke(1.2.dp, FestivalAmber.copy(alpha = 0.35f)),
-                                    onClick = { onOpenEventDetail(ev.id) }
-                                ) {
-                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        val catTitle = eventCategories.firstOrNull { it.id == ev.categoryId }?.title.orEmpty()
-                                        val evStatus = ev.effectiveLifecycleStatus()
-                                        val hasRemotePoster = ev.imageUrl.isNotBlank() && PosterMediaValidator.isSafePosterUrl(ev.imageUrl)
-                                        if (hasRemotePoster) {
-                                            AsyncImage(
-                                                model = ev.imageUrl,
-                                                contentDescription = ev.title,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxWidth().height(140.dp).clip(RoundedCornerShape(12.dp))
-                                            )
-                                        }
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            if (!hasRemotePoster) {
-                                                Surface(
-                                                    modifier = Modifier.size(56.dp),
-                                                    shape = RoundedCornerShape(12.dp),
-                                                    color = LuxuryBlack,
-                                                    border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.75f))
-                                                ) {
-                                                    Image(
-                                                        painter = painterResource(id = R.drawable.img_rehearsal_ensemble_1796895866399),
-                                                        contentDescription = ev.title,
-                                                        contentScale = ContentScale.Crop,
-                                                        modifier = Modifier.fillMaxSize()
-                                                    )
-                                                }
-                                            }
-                                            Column(
-                                                modifier = Modifier.weight(1f),
-                                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                                            ) {
-                                                if (catTitle.isNotBlank() || evStatus == EventLifecycleStatus.CANCELLED || evStatus == EventLifecycleStatus.ENDED || evStatus == EventLifecycleStatus.ONGOING) {
-                                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                        if (catTitle.isNotBlank()) {
-                                                            BetmoAccentBadge(text = catTitle, accentColor = FestivalAmber, lightText = false)
-                                                        }
-                                                        if (evStatus == EventLifecycleStatus.CANCELLED || evStatus == EventLifecycleStatus.ENDED || evStatus == EventLifecycleStatus.ONGOING) {
-                                                            BetmoAccentBadge(
-                                                                text = evStatus.titleFa,
-                                                                accentColor = if (evStatus == EventLifecycleStatus.CANCELLED) StageBurgundy else TraditionalJade
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                                Text(ev.title, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
-                                            }
-                                        }
-                                        val resolvedDate = ev.resolvedDateText()
-                                        val resolvedTime = ev.resolvedTimeText()
-                                        if (resolvedDate.isNotBlank() || resolvedTime.isNotBlank()) {
-                                            Text("زمان: $resolvedDate $resolvedTime".trim(), style = MaterialTheme.typography.labelMedium, color = FestivalAmber, fontWeight = FontWeight.Bold)
-                                        }
-                                        if (ev.location.isNotBlank()) Text("مکان: ${ev.location}${if (ev.city.isNotBlank()) " (${ev.city})" else ""}", style = MaterialTheme.typography.bodySmall, color = DarkBrown, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        if (ev.resolvedShortSummary().isNotBlank()) Text(ev.resolvedShortSummary(), style = MaterialTheme.typography.bodySmall, color = DarkBrown, maxLines = 2, overflow = TextOverflow.Ellipsis)
-
-                                        MusicalRhythmDivider(accentColor = FestivalAmber)
-
-                                        LuxuryGoldButton(
-                                            onClick = { eventDialogTarget = ev to "REGISTRATION" },
-                                            darkStyle = true,
-                                            modifier = Modifier.fillMaxWidth().testTag("event_register_btn_${ev.id}")
-                                        ) {
-                                            Icon(Icons.Default.HowToReg, contentDescription = null, tint = GoldAccent)
-                                            Spacer(Modifier.width(6.dp))
-                                            Text(
-                                                text = "ثبت‌نام به‌عنوان شرکت‌کننده یا اجراکننده",
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            if (ev.registrationLink.isNotBlank() && UrlUtils.isSafeWebUrl(ev.registrationLink)) {
-                                                OutlinedButton(
-                                                    onClick = { onOpenInAppUrl("ثبت‌نام ${ev.title}", ev.registrationLink) },
-                                                    border = BorderStroke(1.dp, DeepGold),
-                                                    modifier = Modifier.weight(1f).height(46.dp)
-                                                ) { Text("لینک خارجی", color = DarkBrown) }
-                                            }
-                                            if (ev.videoLink.isNotBlank() && UrlUtils.isSafeWebUrl(ev.videoLink)) {
-                                                OutlinedButton(
-                                                    onClick = { onOpenInAppUrl("ویدئو ${ev.title}", UrlUtils.toAparatEmbedUrl(ev.videoLink)) },
-                                                    border = BorderStroke(1.dp, DeepGold),
-                                                    modifier = Modifier.weight(1f).height(46.dp)
-                                                ) {
-                                                    Icon(Icons.Default.PlayCircle, contentDescription = null, tint = DeepGold)
-                                                    Spacer(Modifier.width(4.dp))
-                                                    Text("ویدئوی اجرا", color = DarkBrown)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    item {
-                        BetmoLuxuryGlassCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("programs_chairs_entry_card"),
-                            shape = RoundedCornerShape(16.dp),
-                            borderStroke = BorderStroke(1.2.dp, ClassicalNavy.copy(alpha = 0.45f))
-                        ) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(
-                                    text = "کرسی‌های آزاداندیشی موسیقی کرمانشاه",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = ClassicalNavy,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "ثبت‌نام حضوری، درخواست سخنرانی یا پیشنهاد موضوع جدید در نشست‌های گفتگومحور.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = DarkBrown
-                                )
-                                OutlinedButton(
-                                    onClick = onOpenChairs,
-                                    border = BorderStroke(1.2.dp, ClassicalNavy),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(48.dp)
-                                        .testTag("programs_open_chairs_btn")
-                                ) {
-                                    Text("ورود به کرسی‌های آزاداندیشی", color = ClassicalNavy, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                    }
+                    eventsHubSectionItems(
+                        bannerConfigs = eventBannerConfigs,
+                        calendarEntries = eventCalendarEntries,
+                        ounBaManNeeds = ounBaManNeeds,
+                        eventRegistrations = eventRegistrations,
+                        uniqueEvents = uniqueEvents,
+                        eventCategories = eventCategories,
+                        isEditor = isEditor,
+                        onOpenSixEvent = onOpenSixEvent,
+                        onOpenEventDetail = onOpenEventDetail,
+                        onOpenEventDialog = { ev -> eventDialogTarget = ev to "REGISTRATION" },
+                        onOpenInAppUrl = onOpenInAppUrl,
+                        onOpenArcSubsection = onOpenArcSubsection,
+                        onOpenOunBaMan = onOpenOunBaMan,
+                        onOpenChairs = onOpenChairs,
+                        onOpenAdmin = onOpenAdmin,
+                        onOpenContact = onOpenContact
+                    )
                 }
 
                 // Tab 1: Workshops (Free vs Paid filters + access-guarded registration)

@@ -107,7 +107,14 @@ data class SupabaseCatalogSnapshot(
     val managedHallBanners: List<com.example.data.model.ManagedHallBanner> = emptyList(),
     val btmoShowcaseConfig: com.example.data.model.BtmoShowcaseConfig? = null,
     val bargRizanArchiveVideos: List<com.example.data.model.BargRizanArchiveVideo> = emptyList(),
-    val chairMetaConfigs: List<com.example.data.model.ChairMetaConfig> = emptyList()
+    val chairMetaConfigs: List<com.example.data.model.ChairMetaConfig> = emptyList(),
+    val eventBannerConfigs: List<com.example.data.model.EventBannerConfig>? = null,
+    val eventCalendarEntries: List<com.example.data.model.EventCalendarEntry>? = null,
+    val debateTopicConfig: com.example.data.model.DebateTopicConfig? = null,
+    val debateParticipants: List<com.example.data.model.DebateParticipantRecord>? = null,
+    val ounBaManViewpoints: List<com.example.data.model.OunBaManViewpoint>? = null,
+    val ounBaManNeeds: List<com.example.data.model.OunBaManNeedItem>? = null,
+    val eventRegistrations: List<com.example.data.model.EventRegistrationApplication>? = null
 )
 
 object SupabaseRestClient {
@@ -400,7 +407,7 @@ object SupabaseRestClient {
             runCatching {
                 val configArr = fetchTable(
                     "btmo_system_state",
-                    "?select=key,value&key=in.(oun_ba_man_config,registration_form_config,mok_notable_members,mok_suggestions_public,mok_events_display_config,mok_event_categories,mok_club_public_programs,mok_clinic_problems,mok_house_subscriptions,mok_club_subscriptions,mok_space_memberships,mok_club_executive_requests,mok_managed_halls,mok_btmo_showcase,mok_barg_rizan_videos,mok_chairs_meta)",
+                    "?select=key,value&key=in.(oun_ba_man_config,registration_form_config,mok_notable_members,mok_suggestions_public,mok_events_display_config,mok_event_categories,mok_club_public_programs,mok_clinic_problems,mok_house_subscriptions,mok_club_subscriptions,mok_space_memberships,mok_club_executive_requests,mok_managed_halls,mok_btmo_showcase,mok_barg_rizan_videos,mok_chairs_meta,mok_events_banners,mok_event_calendar_entries,mok_debate_topic_config,mok_debate_participants,mok_oun_ba_man_viewpoints,mok_oun_ba_man_needs,mok_event_registrations)",
                     jwt,
                     overrideBaseUrl,
                     overridePublishableKey
@@ -421,6 +428,13 @@ object SupabaseRestClient {
                 var stateManagedHallBanners: List<com.example.data.model.ManagedHallBanner> = emptyList()
                 var stateBargRizanVideos: List<com.example.data.model.BargRizanArchiveVideo> = emptyList()
                 var stateChairMetaConfigs: List<com.example.data.model.ChairMetaConfig> = emptyList()
+                var stateEventBanners: List<com.example.data.model.EventBannerConfig>? = null
+                var stateEventCalendarEntries: List<com.example.data.model.EventCalendarEntry>? = null
+                var stateDebateTopicConfig: com.example.data.model.DebateTopicConfig? = null
+                var stateDebateParticipants: List<com.example.data.model.DebateParticipantRecord>? = null
+                var stateOunBaManViewpoints: List<com.example.data.model.OunBaManViewpoint>? = null
+                var stateOunBaManNeeds: List<com.example.data.model.OunBaManNeedItem>? = null
+                var stateEventRegistrations: List<com.example.data.model.EventRegistrationApplication>? = null
                 for (i in 0 until configArr.length()) {
                     val item = configArr.optJSONObject(i) ?: continue
                     val k = item.optString("key")
@@ -441,6 +455,13 @@ object SupabaseRestClient {
                     if (k == "mok_btmo_showcase") btmoShowcaseCfg = SupabaseMappers.mapBtmoShowcaseConfig(v)
                     if (k == "mok_barg_rizan_videos") stateBargRizanVideos = SupabaseMappers.mapBargRizanArchiveVideos(v)
                     if (k == "mok_chairs_meta") stateChairMetaConfigs = SupabaseMappers.mapChairMetaConfigs(v)
+                    if (k == "mok_events_banners") stateEventBanners = SupabaseMappers.mapEventBannerConfigs(v)
+                    if (k == "mok_event_calendar_entries") stateEventCalendarEntries = SupabaseMappers.mapEventCalendarEntries(v)
+                    if (k == "mok_debate_topic_config") stateDebateTopicConfig = SupabaseMappers.mapDebateTopicConfig(v)
+                    if (k == "mok_debate_participants") stateDebateParticipants = SupabaseMappers.mapDebateParticipants(v)
+                    if (k == "mok_oun_ba_man_viewpoints") stateOunBaManViewpoints = SupabaseMappers.mapOunBaManViewpoints(v)
+                    if (k == "mok_oun_ba_man_needs") stateOunBaManNeeds = SupabaseMappers.mapOunBaManNeeds(v)
+                    if (k == "mok_event_registrations") stateEventRegistrations = SupabaseMappers.mapEventRegistrations(v)
                 }
 
                 val tableNotableMembers = SupabaseMappers.mapNotableMembersTable(
@@ -550,7 +571,14 @@ object SupabaseRestClient {
                     managedHallBanners = stateManagedHallBanners,
                     btmoShowcaseConfig = btmoShowcaseCfg,
                     bargRizanArchiveVideos = stateBargRizanVideos,
-                    chairMetaConfigs = stateChairMetaConfigs
+                    chairMetaConfigs = stateChairMetaConfigs,
+                    eventBannerConfigs = stateEventBanners,
+                    eventCalendarEntries = stateEventCalendarEntries,
+                    debateTopicConfig = stateDebateTopicConfig,
+                    debateParticipants = stateDebateParticipants,
+                    ounBaManViewpoints = stateOunBaManViewpoints,
+                    ounBaManNeeds = stateOunBaManNeeds,
+                    eventRegistrations = stateEventRegistrations
                 )
             }
         }

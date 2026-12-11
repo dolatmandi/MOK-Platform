@@ -69,12 +69,20 @@ import coil.compose.AsyncImage
 import com.example.data.model.AdminAuditLog
 import com.example.data.model.Campaign
 import com.example.data.model.CountdownScope
+import com.example.data.model.DebateParticipantRecord
+import com.example.data.model.DebateTopicConfig
+import com.example.data.model.EventBannerConfig
+import com.example.data.model.EventCalendarEntry
 import com.example.data.model.EventCategory
 import com.example.data.model.EventCountdownTimer
 import com.example.data.model.EventLifecycleStatus
+import com.example.data.model.EventRegistrationApplication
+import com.example.data.model.EventsRedesignSeedData
 import com.example.data.model.HomeEventsDisplayConfig
 import com.example.data.model.MusicEvent
 import com.example.data.model.OrganizationItem
+import com.example.data.model.OunBaManNeedItem
+import com.example.data.model.OunBaManViewpoint
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.SeedData
 import com.example.data.model.TimerDisplayPlacement
@@ -100,6 +108,10 @@ import java.io.File
 
 enum class AdminEventsSubView(val key: String, val titleFa: String) {
     ALL_EVENTS("ALL_EVENTS", "فهرست تمام رویدادها"),
+    SIX_EVENTS("SIX_EVENTS", "شش رویداد و بنرها"),
+    CALENDAR("CALENDAR", "تقویم شمسی رویدادها"),
+    DEBATE_AND_CAMPAIGN("DEBATE_AND_CAMPAIGN", "کرسی مناظره و اون با من"),
+    APPLICATIONS("APPLICATIONS", "درخواست‌های شش رویداد"),
     COUNTDOWNS("COUNTDOWNS", "مدیریت شمارش معکوس"),
     POSTERS("POSTERS", "پوستر و تصاویر"),
     HOME_DISPLAY("HOME_DISPLAY", "نمایش صفحه اصلی"),
@@ -146,7 +158,30 @@ fun LazyListScope.adminEventsModuleSection(
     onSaveHomeConfig: (HomeEventsDisplayConfig) -> Unit,
     onSaveCategory: (EventCategory) -> Unit,
     onToggleCategoryActive: (String, Boolean) -> Unit,
-    onRefreshAuditLogs: () -> Unit
+    onRefreshAuditLogs: () -> Unit,
+    eventBannerConfigs: List<EventBannerConfig> = EventsRedesignSeedData.defaultBannerConfigs,
+    eventCalendarEntries: List<EventCalendarEntry> = EventsRedesignSeedData.defaultCalendarEntries,
+    debateTopicConfig: DebateTopicConfig = EventsRedesignSeedData.defaultDebateTopic,
+    debateParticipants: List<DebateParticipantRecord> = emptyList(),
+    ounBaManNeeds: List<OunBaManNeedItem> = EventsRedesignSeedData.defaultOunBaManNeeds,
+    ounBaManViewpoints: List<OunBaManViewpoint> = EventsRedesignSeedData.defaultOunBaManViewpoints,
+    eventRegistrations: List<EventRegistrationApplication> = emptyList(),
+    adminAppEventFilter: String = "ALL",
+    onAdminAppEventFilterChange: (String) -> Unit = {},
+    adminAppStatusFilter: String = "ALL",
+    onAdminAppStatusFilterChange: (String) -> Unit = {},
+    onSaveEventBanner: (EventBannerConfig) -> Unit = {},
+    onUploadSixEventMediaBytes: (folder: String, fileName: String, bytes: ByteArray, mime: String, onUploaded: (String) -> Unit) -> Unit = { _, _, _, _, _ -> },
+    onSaveCalendarEntry: (EventCalendarEntry) -> Unit = {},
+    onDeleteCalendarEntry: (String) -> Unit = {},
+    onSaveDebateTopic: (DebateTopicConfig) -> Unit = {},
+    onUpdateDebateParticipant: (id: String, statusKey: String, side: String, subRole: String, teamName: String, note: String) -> Unit = { _, _, _, _, _, _ -> },
+    onDeclareDebateWinner: (winnerSide: String, finalResultText: String) -> Unit = { _, _ -> },
+    onSaveOunBaManNeed: (OunBaManNeedItem) -> Unit = {},
+    onDeleteOunBaManNeed: (String) -> Unit = {},
+    onUpdateOunBaManProgress: (needId: String, statusKey: String, adminNotes: String) -> Unit = { _, _, _ -> },
+    onToggleOunBaManViewpointApproved: (viewpointId: String, approved: Boolean) -> Unit = { _, _ -> },
+    onUpdateEventRegistrationStatus: (applicationId: String, statusKey: String, adminNotes: String) -> Unit = { _, _, _ -> }
 ) {
     val isOwner = portalSession.role == UserRole.OWNER
     val canCreateEvents = portalSession.hasPermission("EVENTS_CREATE")
@@ -622,21 +657,56 @@ fun LazyListScope.adminEventsModuleSection(
                     }
                 }
             } else {
-                itemsIndexed(eventLogs, key = { idx, log -> "ev_log_${log.id.ifBlank { idx.toString() }}" }) { _, log ->
-                    BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text("${log.actionType} • ${log.actorUsername} (${log.actorRole})", style = MaterialTheme.typography.labelMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
-                            Text(log.summary, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
-                            if (log.createdAt.isNotBlank()) {
-                                Text(log.createdAt, style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                    itemsIndexed(eventLogs, key = { idx, log -> "ev_log_${log.id.ifBlank { idx.toString() }}" }) { _, log ->
+                        BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("${log.actionType} • ${log.actorUsername} (${log.actorRole})", style = MaterialTheme.typography.labelMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                                Text(log.summary, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                                if (log.createdAt.isNotBlank()) {
+                                    Text(log.createdAt, style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                                }
                             }
                         }
                     }
                 }
             }
+
+            AdminEventsSubView.SIX_EVENTS -> adminSixEventsBannersSection(
+                bannerConfigs = eventBannerConfigs,
+                onSaveBanner = onSaveEventBanner,
+                onUploadImageBytes = onUploadSixEventMediaBytes
+            )
+
+            AdminEventsSubView.CALENDAR -> adminSixEventsCalendarSection(
+                calendarEntries = eventCalendarEntries,
+                onSaveEntry = onSaveCalendarEntry,
+                onDeleteEntry = onDeleteCalendarEntry
+            )
+
+            AdminEventsSubView.DEBATE_AND_CAMPAIGN -> adminDebateAndOunBaManSection(
+                debateTopic = debateTopicConfig,
+                debateParticipants = debateParticipants,
+                ounBaManNeeds = ounBaManNeeds,
+                ounBaManViewpoints = ounBaManViewpoints,
+                onSaveDebateTopic = onSaveDebateTopic,
+                onUpdateDebateParticipant = onUpdateDebateParticipant,
+                onDeclareDebateWinner = onDeclareDebateWinner,
+                onSaveOunBaManNeed = onSaveOunBaManNeed,
+                onDeleteOunBaManNeed = onDeleteOunBaManNeed,
+                onUpdateOunBaManProgress = onUpdateOunBaManProgress,
+                onToggleViewpointApproved = onToggleOunBaManViewpointApproved
+            )
+
+            AdminEventsSubView.APPLICATIONS -> adminEventApplicationsSection(
+                applications = eventRegistrations,
+                selectedEventFilter = adminAppEventFilter,
+                onEventFilterChange = onAdminAppEventFilterChange,
+                selectedStatusFilter = adminAppStatusFilter,
+                onStatusFilterChange = onAdminAppStatusFilterChange,
+                onUpdateApplicationStatus = onUpdateEventRegistrationStatus
+            )
         }
     }
-}
 
 @Composable
 private fun PosterManagementCard(

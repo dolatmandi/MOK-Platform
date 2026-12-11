@@ -34,10 +34,18 @@ import com.example.data.model.ClubPublicProgram
 import com.example.data.model.ClubSubscriptionConfig
 import com.example.data.model.CmsPage
 import com.example.data.model.ContactSettings
+import com.example.data.model.DebateParticipantRecord
+import com.example.data.model.DebateTopicConfig
 import com.example.data.model.ElevatorFloor
+import com.example.data.model.EventApplicationStatus
+import com.example.data.model.EventBannerConfig
+import com.example.data.model.EventCalendarEntry
 import com.example.data.model.EventCategory
 import com.example.data.model.EventCountdownTimer
 import com.example.data.model.EventLifecycleStatus
+import com.example.data.model.EventParticipationRole
+import com.example.data.model.EventRegistrationApplication
+import com.example.data.model.EventsRedesignSeedData
 import com.example.data.model.ExternalLink
 import com.example.data.model.FreeThinkingChair
 import com.example.data.model.GenreClub
@@ -50,6 +58,7 @@ import com.example.data.model.LiaisonContact
 import com.example.data.model.ManagedHallBanner
 import com.example.data.model.MediaItem
 import com.example.data.model.MokAccessPolicy
+import com.example.data.model.MokEventKey
 import com.example.data.model.MusicClinicProblemAxis
 import com.example.data.model.MusicEvent
 import com.example.data.model.NewsComment
@@ -59,6 +68,8 @@ import com.example.data.model.NotableMember
 import com.example.data.model.OrganizationItem
 import com.example.data.model.OrganizationMembershipItem
 import com.example.data.model.OunBaManConfig
+import com.example.data.model.OunBaManNeedItem
+import com.example.data.model.OunBaManViewpoint
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.PositionConfig
 import com.example.data.model.ProductItem
@@ -317,6 +328,34 @@ class BetmoViewModel(
     val chairRegistrations: StateFlow<List<ChairRegistration>> = _portalSession.flatMapLatest { session ->
         repository.community.observeChairRegistrations(session)
     }.safeState(emptyList(), "ثبت‌نام کرسی‌ها")
+
+    val eventBannerConfigs: StateFlow<List<EventBannerConfig>> = isEditorFlow.flatMapLatest { editor ->
+        repository.community.observeEventBannerConfigs(editor)
+    }.safeState(EventsRedesignSeedData.defaultBannerConfigs, "بنر شش رویداد")
+
+    val eventCalendarEntries: StateFlow<List<EventCalendarEntry>> = isEditorFlow.flatMapLatest { editor ->
+        repository.community.observeEventCalendarEntries(editor)
+    }.safeState(EventsRedesignSeedData.defaultCalendarEntries, "تقویم رویدادها")
+
+    val debateTopicConfig: StateFlow<DebateTopicConfig> =
+        repository.community.observeDebateTopicConfig()
+            .safeState(EventsRedesignSeedData.defaultDebateTopic, "موضوع کرسی مناظره")
+
+    val debateParticipants: StateFlow<List<DebateParticipantRecord>> = _portalSession.flatMapLatest { session ->
+        repository.community.observeDebateParticipants(session)
+    }.safeState(emptyList(), "مناظره‌کنندگان و آرا")
+
+    val ounBaManViewpoints: StateFlow<List<OunBaManViewpoint>> = isEditorFlow.flatMapLatest { editor ->
+        repository.community.observeOunBaManViewpoints(editor)
+    }.safeState(EventsRedesignSeedData.defaultOunBaManViewpoints, "دیدگاه‌های اون با من")
+
+    val ounBaManNeeds: StateFlow<List<OunBaManNeedItem>> = isEditorFlow.flatMapLatest { editor ->
+        repository.community.observeOunBaManNeeds(editor)
+    }.safeState(EventsRedesignSeedData.defaultOunBaManNeeds, "کاستی‌های پویش اون با من")
+
+    val eventRegistrations: StateFlow<List<EventRegistrationApplication>> = _portalSession.flatMapLatest { session ->
+        repository.community.observeEventRegistrations(session)
+    }.safeState(emptyList(), "درخواست‌های شش رویداد")
 
     val clubPublicPrograms: StateFlow<List<ClubPublicProgram>> = isEditorFlow.flatMapLatest { editor ->
         repository.community.observeClubPublicPrograms(editor)
@@ -2164,6 +2203,248 @@ class BetmoViewModel(
         return root.toString(2)
     }
 
+    // --- SIX EVENTS REDESIGN ACTIONS ---
+
+    fun saveEventBannerConfig(banner: EventBannerConfig) =
+        runMutation("بنر رویداد با موفقیت ذخیره شد.") {
+            repository.community.saveEventBannerConfig(_portalSession.value, banner)
+        }
+
+    fun saveEventCalendarEntry(entry: EventCalendarEntry) =
+        runMutation("تاریخ اجرایی در تقویم رویداد ثبت شد.") {
+            repository.community.saveEventCalendarEntry(_portalSession.value, entry)
+        }
+
+    fun deleteEventCalendarEntry(entryId: String) =
+        runMutation("تاریخ انتخاب‌شده از تقویم حذف شد.") {
+            repository.community.deleteEventCalendarEntry(_portalSession.value, entryId)
+        }
+
+    fun saveDebateTopicConfig(config: DebateTopicConfig) =
+        runMutation("دیدگاه و تنظیمات کرسی آزاداندیشی ذخیره شد.") {
+            repository.community.saveDebateTopicConfig(_portalSession.value, config)
+        }
+
+    fun submitDebateParticipation(
+        chairId: String,
+        fullName: String,
+        phone: String,
+        side: String,
+        participationKind: String,
+        debaterSubRole: String = "",
+        statement: String = "",
+        onSuccessSubmitted: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val session = _portalSession.value
+            repository.community.submitDebateParticipation(
+                session = session,
+                chairId = chairId,
+                fullName = fullName,
+                phone = phone,
+                side = side,
+                participationKind = participationKind,
+                debaterSubRole = debaterSubRole,
+                statement = statement
+            ).fold(
+                onSuccess = { rec ->
+                    if (session.authenticated) {
+                        val sqlType = if (rec.participationKind == "DEBATER") "CHAIR_SPEAKER" else "CHAIR_ATTENDEE"
+                        runCatching {
+                            repository.submitRequest(
+                                session = session,
+                                userName = rec.fullName,
+                                phone = rec.phone,
+                                requestType = sqlType,
+                                targetTitle = "${MokEventKey.FREE_THINKING_CHAIRS.titleFa} — ${rec.teamName}",
+                                description = rec.statement.ifBlank { "ثبت‌نام در مناظره (${rec.teamName})" },
+                                participantRole = rec.debaterSubRole.ifBlank { rec.participationKind }
+                            )
+                        }
+                    }
+                    _toastMessage.tryEmit("درخواست شما در «کرسی‌های آزاداندیشی» ثبت و به مدیریت MOK ارسال شد.")
+                    onSuccessSubmitted()
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "ثبت درخواست مناظره ناموفق بود.")
+                }
+            )
+        }
+    }
+
+    fun updateDebateParticipant(
+        participantId: String,
+        statusKey: String,
+        side: String,
+        debaterSubRole: String,
+        teamName: String,
+        adminNote: String
+    ) = runMutation("وضعیت و تیم شرکت‌کننده مناظره به‌روزرسانی شد.") {
+        repository.community.updateDebateParticipant(
+            _portalSession.value, participantId, statusKey, side, debaterSubRole, teamName, adminNote
+        )
+    }
+
+    fun declareDebateWinner(winnerSide: String, finalResultText: String) =
+        runMutation("نتیجه نهایی و برنده مناظره اعلام و کرسی مختومه شد.") {
+            repository.community.declareDebateWinner(_portalSession.value, winnerSide, finalResultText)
+        }
+
+    fun submitOunBaManViewpoint(
+        authorName: String,
+        authorPhone: String,
+        title: String,
+        statement: String,
+        onSuccessSubmitted: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            repository.community.submitOunBaManViewpoint(
+                _portalSession.value, authorName, authorPhone, title, statement
+            ).fold(
+                onSuccess = {
+                    _toastMessage.tryEmit("دیدگاه شما در بخش «اون با من» ثبت شد.")
+                    onSuccessSubmitted()
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "ثبت دیدگاه ناموفق بود.")
+                }
+            )
+        }
+    }
+
+    fun submitOunBaManLocalShortcoming(
+        authorName: String,
+        authorPhone: String,
+        title: String,
+        description: String,
+        requiredSkills: String = "",
+        isBandRequirement: Boolean = false,
+        onSuccessSubmitted: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            repository.community.submitOunBaManLocalShortcoming(
+                _portalSession.value,
+                authorName,
+                authorPhone,
+                title,
+                description,
+                requiredSkills,
+                isBandRequirement
+            ).fold(
+                onSuccess = {
+                    _toastMessage.tryEmit("کاستی موسیقی پیشنهادی شما در فهرست پویش «اون با من» ثبت شد.")
+                    onSuccessSubmitted()
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "ثبت کاستی ناموفق بود.")
+                }
+            )
+        }
+    }
+
+    fun updateOunBaManViewpointApproval(viewpointId: String, approved: Boolean) =
+        runMutation(if (approved) "دیدگاه تأیید شد." else "دیدگاه پنهان شد.") {
+            repository.community.updateOunBaManViewpointApproval(_portalSession.value, viewpointId, approved)
+        }
+
+    fun saveOunBaManNeed(need: OunBaManNeedItem) =
+        runMutation("مورد نیاز پویش «اون با من» ذخیره شد.") {
+            repository.community.saveOunBaManNeed(_portalSession.value, need)
+        }
+
+    fun deleteOunBaManNeed(needId: String) =
+        runMutation("مورد نیاز پویش حذف شد.") {
+            repository.community.deleteOunBaManNeed(_portalSession.value, needId)
+        }
+
+    fun updateOunBaManNeedProgress(needId: String, statusKey: String, adminNotes: String) =
+        runMutation("وضعیت پیگیری کاستی به‌روزرسانی شد.") {
+            repository.community.updateOunBaManNeedProgress(_portalSession.value, needId, statusKey, adminNotes)
+        }
+
+    fun acceptOunBaManNeedResponsibility(
+        needId: String,
+        fullName: String,
+        phone: String,
+        skillOrPlan: String,
+        note: String = "",
+        onSuccessSubmitted: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val session = _portalSession.value
+            repository.community.acceptOunBaManNeedResponsibility(
+                session, needId, fullName, phone, skillOrPlan, note
+            ).fold(
+                onSuccess = { app ->
+                    if (session.authenticated) {
+                        runCatching {
+                            repository.submitRequest(
+                                session = session,
+                                userName = app.applicantName,
+                                phone = app.phone,
+                                requestType = "CAMPAIGN",
+                                targetTitle = "اون با من | ${app.relatedNeedTitle}",
+                                description = app.notes.ifBlank { skillOrPlan },
+                                participantRole = "OUN_BA_MAN",
+                                instrument = app.instrumentOrSkill
+                            )
+                        }
+                    }
+                    _toastMessage.tryEmit("مسئولیت «${app.relatedNeedTitle}» با دکمه اون با من به نام شما ثبت شد.")
+                    onSuccessSubmitted()
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "ثبت مسئولیت اون با من ناموفق بود.")
+                }
+            )
+        }
+    }
+
+    fun submitSixEventRegistration(
+        application: EventRegistrationApplication,
+        onSuccessSubmitted: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val session = _portalSession.value
+            repository.community.submitEventRegistration(session, application).fold(
+                onSuccess = { saved ->
+                    val role = EventParticipationRole.fromKey(saved.participationRoleKey)
+                    if (session.authenticated && role != null) {
+                        runCatching {
+                            repository.submitRequest(
+                                session = session,
+                                userName = saved.applicantName,
+                                phone = saved.phone,
+                                requestType = role.sqlRequestType,
+                                targetTitle = "${saved.eventTitle} — ${role.titleFa}",
+                                description = buildString {
+                                    if (saved.selectedDateLabel.isNotBlank()) append("تاریخ: ${saved.selectedDateLabel}\n")
+                                    if (saved.ensembleName.isNotBlank()) append("گروه: ${saved.ensembleName} (${saved.ensembleMemberCount})\n")
+                                    if (saved.notes.isNotBlank()) append(saved.notes)
+                                }.ifBlank { saved.participationRoleLabel },
+                                participantRole = role.key,
+                                instrument = saved.instrumentOrSkill
+                            )
+                        }
+                    }
+                    _toastMessage.tryEmit("درخواست شما برای «${saved.eventTitle}» ثبت و جهت بررسی به مدیریت MOK ارسال شد.")
+                    onSuccessSubmitted()
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "ثبت درخواست رویداد ناموفق بود.")
+                }
+            )
+        }
+    }
+
+    fun updateEventRegistrationStatus(
+        applicationId: String,
+        statusKey: String,
+        adminNotes: String = ""
+    ) = runMutation("وضعیت درخواست به «${EventApplicationStatus.fromKey(statusKey).labelFa}» تغییر یافت.") {
+        repository.community.updateEventRegistrationStatus(_portalSession.value, applicationId, statusKey, adminNotes)
+    }
+
     private fun syncRealtimeSubscription(session: PortalAuthSession) {
         if (session.authenticated &&
             SupabaseConfig.isSupabaseConfigured() &&
@@ -2180,4 +2461,5 @@ class BetmoViewModel(
         super.onCleared()
     }
 }
+
 

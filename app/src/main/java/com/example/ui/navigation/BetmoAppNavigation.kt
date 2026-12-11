@@ -144,6 +144,7 @@ import com.example.data.model.CountdownScope
 import com.example.data.model.ExternalLink
 import com.example.data.model.InstrumentHouse
 import com.example.data.model.MediaItem
+import com.example.data.model.MokEventKey
 import com.example.data.model.MusicEvent
 import com.example.data.model.OrganizationItem
 import com.example.data.model.PortalAuthSession
@@ -201,6 +202,7 @@ import com.example.ui.screens.CreateOrganizationDialog
 import com.example.ui.screens.EventDetailScreen
 import com.example.ui.screens.ForceChangePasswordScreen
 import com.example.ui.screens.FreeThinkingChairsScreen
+import com.example.ui.screens.FreeThinkingDebateEventScreen
 import com.example.ui.screens.GlobalSearchScreen
 import com.example.ui.screens.GoldenAngelsPortalScreen
 import com.example.ui.screens.GoldenElevatorModal
@@ -210,12 +212,17 @@ import com.example.ui.screens.InstrumentCategoryScreen
 import com.example.ui.screens.KermanshahLandingScreen
 import com.example.ui.screens.MusicClinicContent
 import com.example.ui.screens.MusicEducationGatewayScreen
+import com.example.ui.screens.MusicNightsEventScreen
 import com.example.ui.screens.MusiciansSectorScreen
 import com.example.ui.screens.NewsScreen
+import com.example.ui.screens.NoWinnerContestScreen
 import com.example.ui.screens.NotableMembersGazetteScreen
 import com.example.ui.screens.NotificationsScreen
+import com.example.ui.screens.OrgMusicEventsScreen
 import com.example.ui.screens.OrganizationCategoryHubScreen
 import com.example.ui.screens.OrganizationDetailScreen
+import com.example.ui.screens.OunBaManEventScreen
+import com.example.ui.screens.PanjerehEventScreen
 import com.example.ui.screens.PaykarhaHubScreen
 import com.example.ui.screens.PerformancesScreen
 import com.example.ui.screens.PositionDetailScreen
@@ -320,6 +327,7 @@ private object BetmoRoutes {
     const val PRODUCT_DETAIL = "product/{productId}"
     const val HOUSE_DETAIL = "house/{houseId}"
     const val EVENT_DETAIL = "event/{eventId}"
+    const val EVENT_HUB = "event_hub/{eventKey}"
     const val WORKSHOP_DETAIL = "workshop/{workshopId}"
 
     fun bandDetail(pathId: String) = "band_detail/${Uri.encode(pathId)}"
@@ -341,6 +349,7 @@ private object BetmoRoutes {
     fun product(productId: String) = "product/${Uri.encode(productId)}"
     fun house(houseId: String) = "house/${Uri.encode(houseId)}"
     fun event(eventId: String) = "event/${Uri.encode(eventId)}"
+    fun eventHub(eventKey: String) = "event_hub/${Uri.encode(eventKey)}"
     fun performances(
         tab: String = "HALL",
         openMembership: Boolean = false,
@@ -549,6 +558,13 @@ private fun BetmoMainPortal(
     val clubExecutiveRequests by viewModel.clubExecutiveRequests.collectAsStateWithLifecycle()
     val btmoShowcaseConfig by viewModel.btmoShowcaseConfig.collectAsStateWithLifecycle()
     val bargRizanVideos by viewModel.bargRizanVideos.collectAsStateWithLifecycle()
+    val eventBannerConfigs by viewModel.eventBannerConfigs.collectAsStateWithLifecycle()
+    val eventCalendarEntries by viewModel.eventCalendarEntries.collectAsStateWithLifecycle()
+    val debateTopicConfig by viewModel.debateTopicConfig.collectAsStateWithLifecycle()
+    val debateParticipants by viewModel.debateParticipants.collectAsStateWithLifecycle()
+    val ounBaManViewpoints by viewModel.ounBaManViewpoints.collectAsStateWithLifecycle()
+    val ounBaManNeeds by viewModel.ounBaManNeeds.collectAsStateWithLifecycle()
+    val eventRegistrations by viewModel.eventRegistrations.collectAsStateWithLifecycle()
     val smartMembershipProfile by viewModel.smartMembershipProfile.collectAsStateWithLifecycle()
     val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
 
@@ -3478,7 +3494,7 @@ private fun BetmoMainPortal(
                                     internalBanners = internalBanners,
                                     onOpenBannerRoute = navigateToElevatorFloorKey,
                                     onOpenOunBaMan = {
-                                        navController.navigate(BetmoRoutes.BAND) { launchSingleTop = true }
+                                        navController.navigate(BetmoRoutes.eventHub(MokEventKey.OUN_BA_MAN.key)) { launchSingleTop = true }
                                     },
                                     onSubmitWorkshopRegistration = { ws, name, phone, details ->
                                         requireAuthOr(BetmoRoutes.programs(1)) {
@@ -3530,8 +3546,145 @@ private fun BetmoMainPortal(
                                         navController.navigate(BetmoRoutes.CHAIRS) { launchSingleTop = true }
                                     },
                                     eventCategories = eventCategories,
-                                    clinicProblems = clinicProblems
+                                    clinicProblems = clinicProblems,
+                                    eventBannerConfigs = eventBannerConfigs,
+                                    eventCalendarEntries = eventCalendarEntries,
+                                    ounBaManNeeds = ounBaManNeeds,
+                                    eventRegistrations = eventRegistrations,
+                                    onOpenSixEvent = { key ->
+                                        navController.navigate(BetmoRoutes.eventHub(key.key)) { launchSingleTop = true }
+                                    }
                                 )
+                            }
+
+                            composable(
+                                route = BetmoRoutes.EVENT_HUB,
+                                arguments = listOf(navArgument("eventKey") { type = NavType.StringType })
+                            ) { entry ->
+                                val rawKey = Uri.decode(entry.arguments?.getString("eventKey").orEmpty())
+                                val resolvedEventKey = MokEventKey.fromKey(rawKey) ?: MokEventKey.ORG_MUSIC_EVENTS
+                                val eventBanner = eventBannerConfigs.firstOrNull { it.eventKey == resolvedEventKey.key }
+                                val openContactPage = {
+                                    navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                }
+                                when (resolvedEventKey) {
+                                    MokEventKey.ORG_MUSIC_EVENTS -> OrgMusicEventsScreen(
+                                        banner = eventBanner,
+                                        applications = eventRegistrations,
+                                        session = portalSession,
+                                        contactSettings = contactSettings,
+                                        onSubmitApplication = { app, onDone ->
+                                            viewModel.submitSixEventRegistration(app, onDone)
+                                        },
+                                        onOpenContact = openContactPage
+                                    )
+                                    MokEventKey.FREE_THINKING_CHAIRS -> FreeThinkingDebateEventScreen(
+                                        banner = eventBanner,
+                                        topicConfig = debateTopicConfig,
+                                        participants = debateParticipants,
+                                        applications = eventRegistrations,
+                                        session = portalSession,
+                                        contactSettings = contactSettings,
+                                        onSubmitDebateParticipation = { chairId, fullName, phone, side, participationKind, debaterSubRole, statement, onDone ->
+                                            viewModel.submitDebateParticipation(
+                                                chairId = chairId,
+                                                fullName = fullName,
+                                                phone = phone,
+                                                side = side,
+                                                participationKind = participationKind,
+                                                debaterSubRole = debaterSubRole,
+                                                statement = statement,
+                                                onSuccessSubmitted = onDone
+                                            )
+                                        },
+                                        onOpenLegacyChairs = {
+                                            navController.navigate(BetmoRoutes.CHAIRS) { launchSingleTop = true }
+                                        },
+                                        onOpenContact = openContactPage
+                                    )
+                                    MokEventKey.OUN_BA_MAN -> OunBaManEventScreen(
+                                        banner = eventBanner,
+                                        viewpoints = ounBaManViewpoints,
+                                        needs = ounBaManNeeds,
+                                        applications = eventRegistrations,
+                                        session = portalSession,
+                                        contactSettings = contactSettings,
+                                        onSubmitViewpoint = { authorName, authorPhone, title, statement, onDone ->
+                                            viewModel.submitOunBaManViewpoint(
+                                                authorName = authorName,
+                                                authorPhone = authorPhone,
+                                                title = title,
+                                                statement = statement,
+                                                onSuccessSubmitted = onDone
+                                            )
+                                        },
+                                        onSubmitLocalShortcoming = { authorName, authorPhone, title, description, requiredSkills, isBandRequirement, onDone ->
+                                            viewModel.submitOunBaManLocalShortcoming(
+                                                authorName = authorName,
+                                                authorPhone = authorPhone,
+                                                title = title,
+                                                description = description,
+                                                requiredSkills = requiredSkills,
+                                                isBandRequirement = isBandRequirement,
+                                                onSuccessSubmitted = onDone
+                                            )
+                                        },
+                                        onAcceptResponsibility = { needId, fullName, phone, skillOrPlan, note, onDone ->
+                                            viewModel.acceptOunBaManNeedResponsibility(
+                                                needId = needId,
+                                                fullName = fullName,
+                                                phone = phone,
+                                                skillOrPlan = skillOrPlan,
+                                                note = note,
+                                                onSuccessSubmitted = onDone
+                                            )
+                                        },
+                                        onNavigateToBand = {
+                                            navController.navigate(BetmoRoutes.BAND) { launchSingleTop = true }
+                                        },
+                                        onOpenContact = openContactPage
+                                    )
+                                    MokEventKey.NO_WINNER_CONTEST -> NoWinnerContestScreen(
+                                        banner = eventBanner,
+                                        calendarEntries = eventCalendarEntries,
+                                        applications = eventRegistrations,
+                                        session = portalSession,
+                                        contactSettings = contactSettings,
+                                        onSubmitApplication = { app, onDone ->
+                                            viewModel.submitSixEventRegistration(app, onDone)
+                                        },
+                                        onOpenContact = openContactPage
+                                    )
+                                    MokEventKey.PANJEREH -> PanjerehEventScreen(
+                                        banner = eventBanner,
+                                        calendarEntries = eventCalendarEntries,
+                                        applications = eventRegistrations,
+                                        session = portalSession,
+                                        contactSettings = contactSettings,
+                                        onSubmitApplication = { app, onDone ->
+                                            viewModel.submitSixEventRegistration(app, onDone)
+                                        },
+                                        onOpenContact = openContactPage
+                                    )
+                                    MokEventKey.MUSIC_NIGHTS -> {
+                                        val linkedKermanshah = events.firstOrNull { it.id == "event_kermanshah_nights" }
+                                            ?: events.firstOrNull { it.title.contains("شب‌های موسیقی") }
+                                        MusicNightsEventScreen(
+                                            banner = eventBanner,
+                                            calendarEntries = eventCalendarEntries,
+                                            linkedKermanshahEvent = linkedKermanshah,
+                                            eventTimers = eventTimers,
+                                            applications = eventRegistrations,
+                                            session = portalSession,
+                                            contactSettings = contactSettings,
+                                            onSubmitApplication = { app, onDone ->
+                                                viewModel.submitSixEventRegistration(app, onDone)
+                                            },
+                                            onOpenInAppUrl = openInAppUrl,
+                                            onOpenContact = openContactPage
+                                        )
+                                    }
+                                }
                             }
 
                             composable(
@@ -4448,6 +4601,7 @@ private fun resolveActualRoute(route: String, args: Bundle?): String = when (rou
     BetmoRoutes.PRODUCT_DETAIL -> BetmoRoutes.product(Uri.decode(args?.getString("productId").orEmpty()))
     BetmoRoutes.HOUSE_DETAIL -> BetmoRoutes.house(Uri.decode(args?.getString("houseId").orEmpty()))
     BetmoRoutes.EVENT_DETAIL -> BetmoRoutes.event(Uri.decode(args?.getString("eventId").orEmpty()))
+    BetmoRoutes.EVENT_HUB -> BetmoRoutes.eventHub(Uri.decode(args?.getString("eventKey").orEmpty()))
     BetmoRoutes.WORKSHOP_DETAIL -> BetmoRoutes.workshop(Uri.decode(args?.getString("workshopId").orEmpty()))
     BetmoRoutes.BAND_DETAIL -> BetmoRoutes.bandDetail(Uri.decode(args?.getString("pathId").orEmpty()))
     BetmoRoutes.PERFORMANCES_PATTERN -> BetmoRoutes.performances(
@@ -4595,6 +4749,10 @@ private fun resolveScreenTitle(
             val id = Uri.decode(args?.getString("eventId").orEmpty())
             events.firstOrNull { it.id == id }?.title ?: "جزئیات رویداد"
         }
+        BetmoRoutes.EVENT_HUB -> {
+            val eventKey = Uri.decode(args?.getString("eventKey").orEmpty())
+            MokEventKey.fromKey(eventKey)?.titleFa ?: "رویدادهای MOK"
+        }
         BetmoRoutes.WORKSHOP_DETAIL -> {
             val id = Uri.decode(args?.getString("workshopId").orEmpty())
             workshops.firstOrNull { it.id == id }?.title ?: "جزئیات کارگاه آموزشی"
@@ -4624,7 +4782,7 @@ private fun routeToElevatorKey(route: String): String = when (route) {
     BetmoRoutes.POSITIONS, BetmoRoutes.POSITION_DETAIL, BetmoRoutes.ABOUT_BTMO, BetmoRoutes.BTMO_SUBPAGE -> "POSITIONS"
     BetmoRoutes.ANGELS_SKILL_CENTER -> "ANGELS_SKILL_CENTER"
     BetmoRoutes.BARG_RIZAN, BetmoRoutes.VIDEO_PLAYER -> "BARG_RIZAN"
-    BetmoRoutes.PROGRAMS, BetmoRoutes.EVENT_DETAIL, BetmoRoutes.WORKSHOP_DETAIL, BetmoRoutes.TALENT_PLAN -> "PROGRAMS"
+    BetmoRoutes.PROGRAMS, BetmoRoutes.EVENT_HUB, BetmoRoutes.EVENT_DETAIL, BetmoRoutes.WORKSHOP_DETAIL, BetmoRoutes.TALENT_PLAN -> "PROGRAMS"
     BetmoRoutes.NEWS -> "NEWS"
     BetmoRoutes.SUGGESTIONS -> "SUGGESTIONS"
     BetmoRoutes.NOTABLE_MEMBERS -> "NOTABLE_MEMBERS"

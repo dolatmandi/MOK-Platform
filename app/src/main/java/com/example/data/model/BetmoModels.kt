@@ -917,7 +917,7 @@ object UserRequestStatus {
 
     val filterStatuses: List<Pair<String, String>> = listOf(
         "ALL" to "همه",
-        NEW to "جدید",
+        NEW to "در انتظار بررسی",
         REVIEWING to "در حال بررسی",
         NEEDS_INFO to "نیاز به تکمیل",
         APPROVED to "تأییدشده",
@@ -927,7 +927,7 @@ object UserRequestStatus {
     )
 
     fun labelFa(raw: String): String = when (raw.trim().uppercase()) {
-        NEW -> "جدید"
+        NEW, "PENDING" -> "در انتظار بررسی"
         REVIEWED -> "بررسی‌شده"
         REVIEWING -> "در حال بررسی"
         NEEDS_INFO -> "نیاز به تکمیل"

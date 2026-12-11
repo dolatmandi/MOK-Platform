@@ -39,6 +39,7 @@ class PreferencesRepository(private val context: Context) {
     private val clinicDraftProblemDescKey = stringPreferencesKey("music_clinic_draft_problem_desc")
     private val clinicDraftExtraNotesKey = stringPreferencesKey("music_clinic_draft_extra_notes")
     private val chairPollVotesKey = stringSetPreferencesKey("free_chair_poll_votes")
+    private val smartMembershipRecordsKey = stringSetPreferencesKey("smart_membership_records")
 
     val skipWelcome: Flow<Boolean> = context.betmoDataStore.data.map { prefs ->
         prefs[skipWelcomeKey] ?: false
@@ -72,6 +73,13 @@ class PreferencesRepository(private val context: Context) {
         (prefs[chairPollVotesKey] ?: emptySet()).mapNotNull { entry ->
             val parts = entry.split("|", limit = 2)
             if (parts.size == 2 && parts[0].isNotBlank()) parts[0] to parts[1] else null
+        }.toMap()
+    }
+
+    val smartMembershipByUser: Flow<Map<String, String>> = context.betmoDataStore.data.map { prefs ->
+        (prefs[smartMembershipRecordsKey] ?: emptySet()).mapNotNull { entry ->
+            val parts = entry.split("|", limit = 2)
+            if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) parts[0] to parts[1] else null
         }.toMap()
     }
 
@@ -164,6 +172,18 @@ class PreferencesRepository(private val context: Context) {
             prefs.remove(clinicDraftProblemsKey)
             prefs.remove(clinicDraftProblemDescKey)
             prefs.remove(clinicDraftExtraNotesKey)
+        }
+    }
+
+    suspend fun saveSmartMembershipRecord(userKey: String, payloadJson: String) {
+        val cleanKey = userKey.trim().ifBlank { "guest" }
+        if (payloadJson.isBlank()) return
+        context.betmoDataStore.edit { prefs ->
+            val current = (prefs[smartMembershipRecordsKey] ?: emptySet())
+                .filterNot { it.startsWith("$cleanKey|") }
+                .toMutableSet()
+            current.add("$cleanKey|$payloadJson")
+            prefs[smartMembershipRecordsKey] = current
         }
     }
 }

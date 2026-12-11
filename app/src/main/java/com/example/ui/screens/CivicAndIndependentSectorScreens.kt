@@ -112,7 +112,8 @@ fun CivicSectorScreen(
         trackType: String,
         photoUrl: String,
         onSuccess: () -> Unit
-    ) -> Unit = { _, _, _, _, _, _, _, onDone -> onDone() }
+    ) -> Unit = { _, _, _, _, _, _, _, onDone -> onDone() },
+    onOpenSmartMembership: (() -> Unit)? = null
 ) {
     val civicOrg = organizations.firstOrNull { it.active && it.resolvedSectorKey() == "CIVIC" }
     val targetOrgId = civicOrg?.id ?: "org_civic"
@@ -153,6 +154,23 @@ fun CivicSectorScreen(
                         color = WarmWhite.copy(alpha = 0.92f)
                     )
                     MembershipBadgesSummary(memberships = myCivicMemberships, accent = ContemporaryTeal)
+                    if (onOpenSmartMembership != null) {
+                        Spacer(Modifier.height(6.dp))
+                        androidx.compose.material3.Button(
+                            onClick = onOpenSmartMembership,
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                containerColor = com.example.ui.theme.GoldAccent,
+                                contentColor = com.example.ui.theme.LuxuryBlack
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("civic_sector_smart_profile_btn")
+                        ) {
+                            Text("پروفایل هوشمند عضویت در تشکل‌های MOK", fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
 

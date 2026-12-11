@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -7,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -766,8 +768,24 @@ fun PerformancesScreen(
     onOpenEventDetails: (String) -> Unit = {},
     initialTabCode: String = "HALL",
     initialOpenClubMembership: Boolean = false,
+    initialClubTarget: String = "",
     currentUserName: String = "",
-    onSubmitClubMembership: (userName: String, phone: String, targetTitle: String, description: String) -> Unit = { _, _, _, _ -> }
+    onSubmitClubMembership: (userName: String, phone: String, targetTitle: String, description: String) -> Unit = { _, _, _, _ -> },
+    onOpenEvents: () -> Unit = {},
+    defaultPhone: String = "",
+    onSubmitClubMembershipRequest: (
+        firstName: String,
+        lastName: String,
+        phone: String,
+        clubTitle: String,
+        clubCategory: String,
+        onResult: (Result<Unit>) -> Unit
+    ) -> Unit = { firstName, lastName, phone, clubTitle, clubCategory, onResult ->
+        val fullName = "$firstName $lastName".trim()
+        val desc = "درخواست عضویت در $clubTitle | نام: $firstName | نام خانوادگی: $lastName | شماره تماس: $phone | دسته‌بندی باشگاه: $clubCategory | وضعیت اولیه: $CLUB_MEMBERSHIP_INITIAL_STATUS_FA"
+        onSubmitClubMembership(fullName, phone, clubTitle, desc)
+        onResult(Result.success(Unit))
+    }
 ) {
     val venueTypes = SeedData.venueTypes
     val initialTabIndex = remember(initialTabCode, venueTypes) {
@@ -778,24 +796,38 @@ fun PerformancesScreen(
     var showClubMembershipDialog by remember(initialOpenClubMembership, initialTabCode) {
         mutableStateOf(initialOpenClubMembership && initialTabCode.equals("CLUB", ignoreCase = true))
     }
+    val enteredSpecializedDirectly = remember(initialTabCode, initialClubTarget) {
+        initialTabCode.equals("SOCIETY", ignoreCase = true) &&
+            initialClubTarget.equals("SPECIALIZED", ignoreCase = true)
+    }
+    var showingSpecializedClubs by remember(initialTabCode, initialClubTarget) {
+        mutableStateOf(enteredSpecializedDirectly)
+    }
+    var activeClubMembershipTarget by remember(initialTabCode, initialClubTarget) {
+        mutableStateOf<ClubMembershipTarget?>(
+            if (initialTabCode.equals("SOCIETY", ignoreCase = true) &&
+                initialClubTarget.equals("GENERAL", ignoreCase = true)
+            ) {
+                PerformancesClubsCatalog.generalClubTarget
+            } else {
+                null
+            }
+        )
+    }
 
     val activeType = venueTypes[selectedTypeIndex.coerceIn(0, venueTypes.lastIndex)]
     val activeTypeCode = activeType.first
     val stageAccent = venueAccentForType(activeTypeCode)
-    val societyGenreOrder = remember { mapOf("traditional" to 0, "pop" to 1, "rock" to 2) }
+
+    BackHandler(enabled = activeTypeCode == "SOCIETY" && showingSpecializedClubs && !enteredSpecializedDirectly) {
+        showingSpecializedClubs = false
+    }
 
     val filteredVenues = when (activeTypeCode) {
         "CLUB" -> venues.filter { venue ->
             venue.venueType == "CLUB" &&
                 (clubConfigs.firstOrNull { it.clubId == venue.id }?.active ?: true)
         }
-        "SOCIETY" -> venues
-            .filter { venue ->
-                venue.venueType == "SOCIETY" &&
-                    venue.active &&
-                    venue.genreKey.lowercase() in societyGenreOrder
-            }
-            .sortedBy { societyGenreOrder[it.genreKey.lowercase()] ?: 99 }
         else -> emptyList()
     }
     val matchingHouses = if (activeTypeCode == "HOUSE") {
@@ -806,6 +838,11 @@ fun PerformancesScreen(
 
     val listState = rememberLazyListState()
     LaunchedEffect(activeTypeCode) {
+        if (activeTypeCode != "SOCIETY") {
+            showingSpecializedClubs = false
+        }
+    }
+    LaunchedEffect(activeTypeCode, showingSpecializedClubs) {
         listState.scrollToItem(0)
     }
 
@@ -835,14 +872,20 @@ fun PerformancesScreen(
             }
         }
 
-        LazyColumn(
-            state = listState,
+        BoxWithConstraints(
             modifier = Modifier
-                .fillMaxSize()
-                .testTag("performances_list"),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .weight(1f)
+                .fillMaxWidth()
         ) {
+            val useTwoColumnsForClubs = maxWidth >= 560.dp
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("performances_list"),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
             when (activeTypeCode) {
                 "HALL" -> {
                     item {
@@ -1139,61 +1182,25 @@ fun PerformancesScreen(
                 }
 
                 else -> {
-                    // Tab "SOCIETY" (باشگاه‌ها): ultra-clean, decluttered layout with 3 primary clubs + optional slim festival notice bar
-                    item {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .widthIn(max = 640.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = "باشگاه‌ها",
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = MokDeepNavy,
-                                fontWeight = FontWeight.ExtraBold,
-                                modifier = Modifier.testTag("society_section_header")
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .width(56.dp)
-                                    .height(2.5.dp)
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(MetallicGoldBrush)
-                            )
-                        }
-                    }
-
-                    if (filteredVenues.isEmpty()) {
-                        item {
-                            BetmoEmptyStateCard(
-                                title = "باشگاهی فعال نیست",
-                                subtitle = "باشگاه‌های موسیقی سنتی، پاپ و راک پس از تایید مدیر نمایش داده می‌شوند.",
-                                isEditor = isEditor,
-                                onOpenAdmin = onOpenAdmin,
-                                onContactSupport = onOpenContact
-                            )
-                        }
-                    } else {
-                        itemsIndexed(filteredVenues, key = { _, v -> "society_${v.id}" }) { idx, venue ->
-                            StaggeredLuxuryReveal(index = idx) {
-                                SocietyClubSimpleCard(
-                                    venue = venue,
-                                    onClick = { onOpenVenue(venue.id) }
-                                )
-                            }
-                        }
-                    }
-
-                    item {
-                        SocietyFestivalNoticeBar(
-                            events = events,
-                            eventTimers = eventTimers,
-                            internalBanners = internalBanners,
-                            onOpenEventDetails = onOpenEventDetails,
-                            onOpenBannerRoute = onOpenBannerRoute
-                        )
-                    }
+                    // Tab "SOCIETY" (اجراها ← باشگاه‌ها): 4 main categories + 6 specialized music clubs
+                    performancesClubsTabContent(
+                        showingSpecializedClubs = showingSpecializedClubs,
+                        useTwoColumns = useTwoColumnsForClubs,
+                        onOpenGeneralClubForm = {
+                            activeClubMembershipTarget = PerformancesClubsCatalog.generalClubTarget
+                        },
+                        onEnterSpecializedClubs = {
+                            showingSpecializedClubs = true
+                        },
+                        onBackToMainClubs = {
+                            showingSpecializedClubs = false
+                        },
+                        onOpenSpecializedClubForm = { club ->
+                            activeClubMembershipTarget = club.toMembershipTarget()
+                        },
+                        onOpenSelectedMusic = onOpenBargRizan,
+                        onOpenEvents = onOpenEvents
+                    )
                 }
             }
 
@@ -1202,6 +1209,7 @@ fun PerformancesScreen(
                     BetmoContactFooter(contactSettings = contactSettings, onOpenContactPage = onOpenContact)
                 }
             }
+        }
         }
     }
 
@@ -1216,6 +1224,22 @@ fun PerformancesScreen(
                 onSubmitClubMembership(userName, phone, target, desc)
                 showClubMembershipDialog = false
             }
+        )
+    }
+
+    activeClubMembershipTarget?.let { target ->
+        val nameParts = remember(currentUserName) {
+            val parts = currentUserName.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+            if (parts.size >= 2) parts.first() to parts.drop(1).joinToString(" ")
+            else (parts.firstOrNull().orEmpty()) to ""
+        }
+        ClubMembershipRequestDialog(
+            target = target,
+            defaultFirstName = nameParts.first,
+            defaultLastName = nameParts.second,
+            defaultPhone = defaultPhone,
+            onDismiss = { activeClubMembershipTarget = null },
+            onSubmitRequest = onSubmitClubMembershipRequest
         )
     }
 }

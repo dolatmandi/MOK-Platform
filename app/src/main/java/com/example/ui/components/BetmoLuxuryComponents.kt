@@ -32,20 +32,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Login
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -58,7 +50,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -480,86 +471,5 @@ fun BetmoAccentBadge(
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
         )
-    }
-}
-
-@Composable
-fun BetmoBottomAuthCard(
-    isAuthenticated: Boolean,
-    onOpenAuth: (registerMode: Boolean) -> Unit,
-    onOpenProfile: () -> Unit,
-    modifier: Modifier = Modifier,
-    testTagPrefix: String = "bottom"
-) {
-    BetmoLuxuryGlassCard(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("${testTagPrefix}_bottom_auth_card"),
-        shape = RoundedCornerShape(18.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            if (isAuthenticated) {
-                Text(
-                    text = "حساب کاربری شما فعال است؛ برای مشاهده یا ویرایش مشخصات به پروفایل خود بروید.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = DarkBrown,
-                    textAlign = TextAlign.Center
-                )
-                LuxuryGoldButton(
-                    onClick = onOpenProfile,
-                    darkStyle = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("${testTagPrefix}_bottom_profile_btn")
-                ) {
-                    Icon(Icons.Default.Person, contentDescription = null, tint = GoldLight)
-                    Spacer(Modifier.width(8.dp))
-                    Text("مشاهده و ویرایش پروفایل کاربری", fontWeight = FontWeight.Bold)
-                }
-            } else {
-                Text(
-                    text = "برای ثبت‌نام یا ورود به سایت به پایین صفحه مراجعه کنید.",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = DeepGold,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.testTag("${testTagPrefix}_bottom_auth_hint")
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    LuxuryGoldButton(
-                        onClick = { onOpenAuth(false) },
-                        darkStyle = true,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("${testTagPrefix}_bottom_login_btn")
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null, tint = GoldLight)
-                        Spacer(Modifier.width(6.dp))
-                        Text("ورود", fontWeight = FontWeight.Bold)
-                    }
-                    OutlinedButton(
-                        onClick = { onOpenAuth(true) },
-                        border = BorderStroke(1.3.dp, DarkBrown),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = DarkBrown),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(50.dp)
-                            .testTag("${testTagPrefix}_bottom_register_btn")
-                    ) {
-                        Text("ثبت‌نام", fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
     }
 }

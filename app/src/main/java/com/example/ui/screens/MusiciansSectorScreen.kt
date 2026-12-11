@@ -46,7 +46,6 @@ import com.example.data.model.UserPosition
 import com.example.data.model.Venue
 import com.example.data.model.Workshop
 import com.example.ui.components.BetmoAccentBadge
-import com.example.ui.components.BetmoBottomAuthCard
 import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoSectionHeroCard
@@ -111,7 +110,8 @@ fun MusiciansSectorScreen(
     ) -> Unit = { _, _, _, _, _, _, _, onDone -> onDone() },
     isAuthenticated: Boolean = session.authenticated,
     onOpenAuth: (Boolean) -> Unit = {},
-    onOpenProfile: () -> Unit = {}
+    onOpenProfile: () -> Unit = {},
+    onOpenSmartMembership: (() -> Unit)? = null
 ) {
     val musiciansOrg = organizations.firstOrNull { it.active && it.resolvedSectorKey() == "MUSICIANS" }
     val targetOrgId = musiciansOrg?.id ?: "org_musicians"
@@ -152,6 +152,23 @@ fun MusiciansSectorScreen(
                         color = WarmWhite.copy(alpha = 0.92f)
                     )
                     MembershipBadgesSummary(memberships = myMemberships, accent = StageBurgundy)
+                    if (onOpenSmartMembership != null) {
+                        Spacer(Modifier.height(6.dp))
+                        Button(
+                            onClick = onOpenSmartMembership,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = com.example.ui.theme.GoldAccent,
+                                contentColor = com.example.ui.theme.LuxuryBlack
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("musicians_sector_smart_profile_btn")
+                        ) {
+                            Text("پروفایل هوشمند عضویت در تشکل‌های MOK", fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
 
@@ -326,14 +343,6 @@ fun MusiciansSectorScreen(
             }
 
             item { BackToOrgTracksButton(onBackToOrgTracks = onBackToOrgTracks, accent = StageBurgundy) }
-            item {
-                BetmoBottomAuthCard(
-                    isAuthenticated = isAuthenticated,
-                    onOpenAuth = onOpenAuth,
-                    onOpenProfile = onOpenProfile,
-                    testTagPrefix = "musicians"
-                )
-            }
             item { BetmoContactFooter(contactSettings = contactSettings, onOpenContactPage = onOpenContact) }
             item { Spacer(Modifier.height(72.dp)) }
         }

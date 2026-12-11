@@ -112,7 +112,9 @@ fun ProfileScreen(
         goalSummary: String,
         profileMeta: Map<String, String>
     ) -> Unit)? = null,
-    onOpenStudentOnboarding: () -> Unit = {}
+    onOpenStudentOnboarding: () -> Unit = {},
+    smartMembershipProfile: com.example.data.model.SmartMembershipSubmission? = null,
+    onOpenSmartMembership: ((showResults: Boolean) -> Unit)? = null
 ) {
     val activeOrgName = remember(portalSession.organizationId, organizations) {
         organizations.firstOrNull { it.id == portalSession.organizationId }?.name
@@ -608,6 +610,18 @@ fun ProfileScreen(
             }
         }
 
+        if (onOpenSmartMembership != null) {
+            item {
+                SmartMembershipEntryCard(
+                    savedProfile = smartMembershipProfile,
+                    onOpenWizard = { onOpenSmartMembership(false) },
+                    onOpenResults = { onOpenSmartMembership(true) },
+                    accent = ClassicalNavy,
+                    testTagPrefix = "profile_smart_membership"
+                )
+            }
+        }
+
         item {
             val sMeta = portalSession.profileMeta
             val studentStatus = sMeta["student_onboarding_status"].orEmpty()
@@ -754,21 +768,6 @@ fun ProfileScreen(
                         }
                     }
                 }
-            }
-        }
-
-        if (!portalSession.authenticated) {
-            item {
-                Text(
-                    text = "برای ثبت‌نام یا ورود به سایت به پایین صفحه مراجعه کنید.",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = DeepGold,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("profile_bottom_auth_hint")
-                )
             }
         }
 

@@ -748,6 +748,78 @@ fun AdminDashboardScreen(
                             }
                         }
                     }
+                    val smartMembershipRequests = scopedRequests
+                        .distinctByNormalizedId { it.id }
+                        .filter {
+                            it.requestType.equals("SMART_MEMBERSHIP", ignoreCase = true) ||
+                                it.participantRole.startsWith("SMART_MEMBERSHIP_", ignoreCase = true)
+                        }
+                    item {
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = GoldAccent.copy(alpha = 0.4f))
+                        Text(
+                            text = "پروفایل‌های هوشمند عضویت تشکل‌ها (${smartMembershipRequests.size} پرونده ثبت‌شده)",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = DarkBrown,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.testTag("admin_smart_membership_section_header")
+                        )
+                    }
+                    if (smartMembershipRequests.isEmpty()) {
+                        item {
+                            Text(
+                                text = "هنوز پروفایل هوشمند عضویتی ثبت نشده است.",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    } else {
+                        items(smartMembershipRequests, key = { "smart_mem_${it.id}" }) { req ->
+                            BetmoLuxuryGlassCard(
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("admin_smart_mem_card_${req.id}")
+                            ) {
+                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = "${req.userName} (${req.phone})",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = DarkBrown,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "${req.targetTitle} • وضعیت: ${UserRequestStatus.labelFa(req.status)} • ${JalaliCalendar.formatTimestamp(req.createdAt)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = DeepGold
+                                    )
+                                    if (req.instrument.isNotBlank()) {
+                                        Text(
+                                            text = "ساز و سبک موسیقی: ${req.instrument}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = DarkBrown,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                    Text(
+                                        text = req.description,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = DarkBrown
+                                    )
+                                    UserRequestStatus.adminActionStatuses.chunked(3).forEach { stRow ->
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                            stRow.forEach { st ->
+                                                FilterChip(
+                                                    selected = req.status.equals(st, ignoreCase = true),
+                                                    onClick = { viewModel.updateRequestStatus(req.id, st) },
+                                                    label = { Text(UserRequestStatus.labelFa(st), style = MaterialTheme.typography.labelSmall) },
+                                                    modifier = Modifier.testTag("admin_smart_mem_${req.id}_status_$st")
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     item {
                         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = GoldAccent.copy(alpha = 0.4f))
                         Text("پیام‌ها و درخواست‌های عمومی / طرح‌ها", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)

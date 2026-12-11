@@ -108,7 +108,8 @@ fun UniversitySectorScreen(
         trackType: String,
         photoUrl: String,
         onSuccess: () -> Unit
-    ) -> Unit = { _, _, _, _, _, _, _, onDone -> onDone() }
+    ) -> Unit = { _, _, _, _, _, _, _, onDone -> onDone() },
+    onOpenSmartMembership: (() -> Unit)? = null
 ) {
     val universityOrgs = organizations.filter { it.active && it.resolvedSectorKey() == "UNIVERSITY" }
     val uniOrgIds = universityOrgs.map { it.id }.toSet() + setOf("org_azad_kanoon_honari", "org_azad_university", "org_applied_science")
@@ -148,6 +149,23 @@ fun UniversitySectorScreen(
                         color = WarmWhite.copy(alpha = 0.92f)
                     )
                     MembershipBadgesSummary(memberships = myUniMemberships, accent = ClassicalNavy)
+                    if (onOpenSmartMembership != null) {
+                        Spacer(Modifier.height(6.dp))
+                        Button(
+                            onClick = onOpenSmartMembership,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = com.example.ui.theme.GoldAccent,
+                                contentColor = com.example.ui.theme.LuxuryBlack
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("university_sector_smart_profile_btn")
+                        ) {
+                            Text("پروفایل هوشمند عضویت در تشکل‌های MOK", fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
 

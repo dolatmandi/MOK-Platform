@@ -378,13 +378,13 @@ fun ProgramsScreen(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.Groups,
-                                                contentDescription = "پویش آن با من",
+                                                contentDescription = "پویش اون با من",
                                                 tint = TraditionalJade,
                                                 modifier = Modifier.size(24.dp)
                                             )
                                             Spacer(Modifier.height(4.dp))
                                             Text(
-                                                text = "پویش آن با من",
+                                                text = "پویش اون با من",
                                                 style = MaterialTheme.typography.labelLarge,
                                                 color = DarkBrown,
                                                 fontWeight = FontWeight.Bold,

@@ -164,6 +164,7 @@ import com.example.ui.components.BtmoBreadcrumbBar
 import com.example.ui.components.CrispChatDialog
 import com.example.ui.components.GuestAuthPromptDialog
 import com.example.ui.components.InAppBrowserDialog
+import com.example.ui.components.LocalOpenNewsAction
 import com.example.ui.components.MetallicGoldBrush
 import com.example.ui.components.MusicalRhythmDivider
 import com.example.ui.components.PersistentSupportFab
@@ -226,6 +227,9 @@ import com.example.ui.screens.ProposalsPortalScreen
 import com.example.ui.screens.SarayeNavazandeganScreen
 import com.example.ui.screens.SplashScreen
 import com.example.ui.screens.StoreDetailScreen
+import com.example.data.model.SmartAccessSection
+import com.example.data.model.SmartMembershipCategory
+import com.example.ui.screens.SmartMembershipScreen
 import com.example.ui.screens.StoresScreen
 import com.example.ui.screens.StudentOnboardingScreen
 import com.example.ui.screens.StudentSchoolSectorScreen
@@ -264,7 +268,7 @@ private object BetmoRoutes {
     const val MUSIC_SERVICES = "music_services"
     const val ARC_MUSIC = "arc_music"
     const val PERFORMANCES = "performances"
-    const val PERFORMANCES_PATTERN = "performances?tab={tab}&openMembership={openMembership}"
+    const val PERFORMANCES_PATTERN = "performances?tab={tab}&openMembership={openMembership}&clubTarget={clubTarget}"
     const val PROGRAMS = "programs"
     const val PROGRAMS_PATTERN = "programs?tab={tab}"
     const val BARG_RIZAN = "barg_rizan"
@@ -295,6 +299,8 @@ private object BetmoRoutes {
     const val MUSIC_EDUCATION = "music_education"
     const val CLINIC_MUSIC = "clinic_music"
     const val STUDENT_ONBOARDING = "student_onboarding"
+    const val SMART_MEMBERSHIP = "smart_membership"
+    const val SMART_MEMBERSHIP_PATTERN = "smart_membership?category={category}&showResults={showResults}"
     const val CHAIRS = "chairs"
 
     const val BAND_DETAIL = "band_detail/{pathId}"
@@ -335,13 +341,24 @@ private object BetmoRoutes {
     fun product(productId: String) = "product/${Uri.encode(productId)}"
     fun house(houseId: String) = "house/${Uri.encode(houseId)}"
     fun event(eventId: String) = "event/${Uri.encode(eventId)}"
-    fun performances(tab: String = "HALL", openMembership: Boolean = false): String =
-        if (!openMembership && (tab.isBlank() || tab.equals("HALL", ignoreCase = true))) {
+    fun performances(
+        tab: String = "HALL",
+        openMembership: Boolean = false,
+        clubTarget: String = ""
+    ): String {
+        val cleanTab = tab.ifBlank { "HALL" }.uppercase()
+        val cleanClubTarget = clubTarget.trim().uppercase()
+        return if (!openMembership && cleanClubTarget.isEmpty() && cleanTab == "HALL") {
             PERFORMANCES
         } else {
-            "performances?tab=${Uri.encode(tab.ifBlank { "HALL" }.uppercase())}&openMembership=$openMembership"
+            "performances?tab=${Uri.encode(cleanTab)}&openMembership=$openMembership&clubTarget=${Uri.encode(cleanClubTarget)}"
         }
+    }
     fun programs(tab: Int = 0) = if (tab <= 0) PROGRAMS else "programs?tab=$tab"
+    fun smartMembership(category: String = "", showResults: Boolean = false): String {
+        val cleanCat = category.trim().uppercase()
+        return "smart_membership?category=${Uri.encode(cleanCat)}&showResults=$showResults"
+    }
     fun workshop(workshopId: String) = "workshop/${Uri.encode(workshopId)}"
 }
 
@@ -532,6 +549,7 @@ private fun BetmoMainPortal(
     val clubExecutiveRequests by viewModel.clubExecutiveRequests.collectAsStateWithLifecycle()
     val btmoShowcaseConfig by viewModel.btmoShowcaseConfig.collectAsStateWithLifecycle()
     val bargRizanVideos by viewModel.bargRizanVideos.collectAsStateWithLifecycle()
+    val smartMembershipProfile by viewModel.smartMembershipProfile.collectAsStateWithLifecycle()
     val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
 
     LaunchedEffect(portalSession) {
@@ -588,6 +606,7 @@ private fun BetmoMainPortal(
     val currentRoute = when (rawCurrentRoute) {
         BetmoRoutes.PROGRAMS_PATTERN -> BetmoRoutes.PROGRAMS
         BetmoRoutes.PERFORMANCES_PATTERN -> BetmoRoutes.PERFORMANCES
+        BetmoRoutes.SMART_MEMBERSHIP_PATTERN -> BetmoRoutes.SMART_MEMBERSHIP
         else -> rawCurrentRoute
     }
     val isAccessHome = currentRoute == BetmoRoutes.ACCESS
@@ -816,6 +835,11 @@ private fun BetmoMainPortal(
         viewModel.pushBreadcrumb(bcKey, screenTitle)
     }
 
+    CompositionLocalProvider(
+        LocalOpenNewsAction provides {
+            navController.navigate(BetmoRoutes.NEWS) { launchSingleTop = true }
+        }
+    ) {
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
@@ -1939,6 +1963,11 @@ private fun BetmoMainPortal(
                                     },
                                     onOpenStudentOnboarding = {
                                         navController.navigate(BetmoRoutes.STUDENT_ONBOARDING) { launchSingleTop = true }
+                                    },
+                                    onOpenSmartMembership = {
+                                        navController.navigate(
+                                            BetmoRoutes.smartMembership(SmartMembershipCategory.STUDENT.key)
+                                        ) { launchSingleTop = true }
                                     }
                                 )
                             }
@@ -1999,6 +2028,11 @@ private fun BetmoMainPortal(
                                         requireAuthOr(BetmoRoutes.SECTOR_UNIVERSITY) {
                                             viewModel.registerOrgMemberInGazette(f, l, inst, desc, orgName, trackType, photo, onDone)
                                         }
+                                    },
+                                    onOpenSmartMembership = {
+                                        navController.navigate(
+                                            BetmoRoutes.smartMembership(SmartMembershipCategory.UNIVERSITY.key)
+                                        ) { launchSingleTop = true }
                                     }
                                 )
                             }
@@ -2101,6 +2135,11 @@ private fun BetmoMainPortal(
                                         requireAuthOr(BetmoRoutes.SECTOR_CIVIC) {
                                             viewModel.registerOrgMemberInGazette(f, l, inst, desc, orgName, trackType, photo, onDone)
                                         }
+                                    },
+                                    onOpenSmartMembership = {
+                                        navController.navigate(
+                                            BetmoRoutes.smartMembership(SmartMembershipCategory.FREE_CITIZEN.key)
+                                        ) { launchSingleTop = true }
                                     }
                                 )
                             }
@@ -2182,6 +2221,11 @@ private fun BetmoMainPortal(
                                     },
                                     onOpenProfile = {
                                         navController.navigate(BetmoRoutes.PROFILE) { launchSingleTop = true }
+                                    },
+                                    onOpenSmartMembership = {
+                                        navController.navigate(
+                                            BetmoRoutes.smartMembership(SmartMembershipCategory.EXTERNAL_MUSICIAN.key)
+                                        ) { launchSingleTop = true }
                                     }
                                 )
                             }
@@ -2445,15 +2489,22 @@ private fun BetmoMainPortal(
                                     onOpenBtmo = {
                                         navController.navigate(BetmoRoutes.ABOUT_BTMO) { launchSingleTop = true }
                                     },
-                                    onOpenSpecializedClubs = {
-                                        navController.navigate(BetmoRoutes.performances("CLUB", openMembership = true)) {
+                                    onOpenGeneralClub = {
+                                        navController.navigate(
+                                            BetmoRoutes.performances(tab = "SOCIETY", clubTarget = "GENERAL")
+                                        ) {
                                             launchSingleTop = true
                                         }
                                     },
-                                    onSubmitClubMembership = { name, phone, target, desc ->
-                                        requireAuthOr(BetmoRoutes.CLUBS) {
-                                            viewModel.submitRequest(name, phone, "CLUB_MEMBERSHIP", target, desc)
+                                    onOpenSpecializedClubs = {
+                                        navController.navigate(
+                                            BetmoRoutes.performances(tab = "SOCIETY", clubTarget = "SPECIALIZED")
+                                        ) {
+                                            launchSingleTop = true
                                         }
+                                    },
+                                    onOpenEvents = {
+                                        navController.navigate(BetmoRoutes.programs(0)) { launchSingleTop = true }
                                     }
                                 )
                             }
@@ -2718,6 +2769,15 @@ private fun BetmoMainPortal(
                                     },
                                     onOpenStudentOnboarding = {
                                         navController.navigate(BetmoRoutes.STUDENT_ONBOARDING) { launchSingleTop = true }
+                                    },
+                                    smartMembershipProfile = smartMembershipProfile,
+                                    onOpenSmartMembership = { showResults ->
+                                        navController.navigate(
+                                            BetmoRoutes.smartMembership(
+                                                category = smartMembershipProfile?.category?.key.orEmpty(),
+                                                showResults = showResults
+                                            )
+                                        ) { launchSingleTop = true }
                                     }
                                 )
                             }
@@ -2892,6 +2952,15 @@ private fun BetmoMainPortal(
                                     },
                                     onOpenProfile = {
                                         navController.navigate(BetmoRoutes.PROFILE) { launchSingleTop = true }
+                                    },
+                                    smartMembershipProfile = smartMembershipProfile,
+                                    onOpenSmartMembership = { categoryKey, showResults ->
+                                        navController.navigate(
+                                            BetmoRoutes.smartMembership(
+                                                category = categoryKey.orEmpty(),
+                                                showResults = showResults
+                                            )
+                                        ) { launchSingleTop = true }
                                     }
                                 )
                             }
@@ -3157,7 +3226,31 @@ private fun BetmoMainPortal(
                                     currentUserName = currentUserName,
                                     onSubmitClubMembership = { name, phone, target, desc ->
                                         requireAuthOr(BetmoRoutes.performances("CLUB")) {
-                                            viewModel.submitRequest(name, phone, "CLUB_MEMBERSHIP", target, desc)
+                                            viewModel.submitRequest(name, phone, "MEMBERSHIP", target, desc)
+                                        }
+                                    },
+                                    onOpenEvents = {
+                                        navController.navigate(BetmoRoutes.programs(0)) { launchSingleTop = true }
+                                    },
+                                    defaultPhone = portalSession.phone.takeIf { portalSession.authenticated }.orEmpty(),
+                                    onSubmitClubMembershipRequest = { firstName, lastName, phone, clubTitle, clubCategory, onResult ->
+                                        if (!portalSession.authenticated) {
+                                            pendingAuthRoute = BetmoRoutes.performances("SOCIETY")
+                                            showGuestAuthDialog = true
+                                            onResult(
+                                                Result.failure(
+                                                    IllegalStateException("برای ارسال درخواست عضویت، ابتدا وارد حساب کاربری خود شوید.")
+                                                )
+                                            )
+                                        } else {
+                                            viewModel.submitClubMembershipRequest(
+                                                firstName = firstName,
+                                                lastName = lastName,
+                                                phone = phone,
+                                                clubTitle = clubTitle,
+                                                clubCategory = clubCategory,
+                                                onResult = onResult
+                                            )
                                         }
                                     }
                                 )
@@ -3173,11 +3266,16 @@ private fun BetmoMainPortal(
                                     navArgument("openMembership") {
                                         type = NavType.BoolType
                                         defaultValue = false
+                                    },
+                                    navArgument("clubTarget") {
+                                        type = NavType.StringType
+                                        defaultValue = ""
                                     }
                                 )
                             ) { entry ->
                                 val tabCode = entry.arguments?.getString("tab").orEmpty().ifBlank { "HALL" }
                                 val openMembership = entry.arguments?.getBoolean("openMembership") ?: false
+                                val clubTarget = entry.arguments?.getString("clubTarget").orEmpty()
                                 PerformancesScreen(
                                     venues = venues,
                                     contactSettings = contactSettings,
@@ -3209,10 +3307,35 @@ private fun BetmoMainPortal(
                                     },
                                     initialTabCode = tabCode,
                                     initialOpenClubMembership = openMembership,
+                                    initialClubTarget = clubTarget,
                                     currentUserName = currentUserName,
                                     onSubmitClubMembership = { name, phone, target, desc ->
                                         requireAuthOr(BetmoRoutes.performances(tabCode)) {
-                                            viewModel.submitRequest(name, phone, "CLUB_MEMBERSHIP", target, desc)
+                                            viewModel.submitRequest(name, phone, "MEMBERSHIP", target, desc)
+                                        }
+                                    },
+                                    onOpenEvents = {
+                                        navController.navigate(BetmoRoutes.programs(0)) { launchSingleTop = true }
+                                    },
+                                    defaultPhone = portalSession.phone.takeIf { portalSession.authenticated }.orEmpty(),
+                                    onSubmitClubMembershipRequest = { firstName, lastName, phone, clubTitle, clubCategory, onResult ->
+                                        if (!portalSession.authenticated) {
+                                            pendingAuthRoute = BetmoRoutes.performances("SOCIETY")
+                                            showGuestAuthDialog = true
+                                            onResult(
+                                                Result.failure(
+                                                    IllegalStateException("برای ارسال درخواست عضویت، ابتدا وارد حساب کاربری خود شوید.")
+                                                )
+                                            )
+                                        } else {
+                                            viewModel.submitClubMembershipRequest(
+                                                firstName = firstName,
+                                                lastName = lastName,
+                                                phone = phone,
+                                                clubTitle = clubTitle,
+                                                clubCategory = clubCategory,
+                                                onResult = onResult
+                                            )
                                         }
                                     }
                                 )
@@ -3971,6 +4094,67 @@ private fun BetmoMainPortal(
                                 )
                             }
 
+                            composable(
+                                route = BetmoRoutes.SMART_MEMBERSHIP_PATTERN,
+                                arguments = listOf(
+                                    navArgument("category") {
+                                        type = NavType.StringType
+                                        defaultValue = ""
+                                    },
+                                    navArgument("showResults") {
+                                        type = NavType.BoolType
+                                        defaultValue = false
+                                    }
+                                )
+                            ) { entry ->
+                                val initialCategoryArg = Uri.decode(entry.arguments?.getString("category").orEmpty())
+                                val showResultsArg = entry.arguments?.getBoolean("showResults") ?: false
+                                SmartMembershipScreen(
+                                    portalSession = portalSession,
+                                    savedSubmission = smartMembershipProfile,
+                                    initialCategoryKey = initialCategoryArg.ifBlank { null },
+                                    startOnResults = showResultsArg,
+                                    onSubmitSmartMembership = { submission, onSaved ->
+                                        viewModel.submitSmartMembership(submission, onSaved)
+                                    },
+                                    onOpenSection = { section ->
+                                        val targetRoute = when (section) {
+                                            SmartAccessSection.ATLAS_MEMBERSHIP -> BetmoRoutes.ATLAS_PORTAL
+                                            SmartAccessSection.GENERAL_CLUB -> BetmoRoutes.performances(tab = "SOCIETY", clubTarget = "GENERAL")
+                                            SmartAccessSection.SPECIALIZED_CLUB -> BetmoRoutes.performances(tab = "SOCIETY", clubTarget = "SPECIALIZED")
+                                            SmartAccessSection.WORKSHOPS -> BetmoRoutes.programs(1)
+                                            SmartAccessSection.BTMO_INTRO -> BetmoRoutes.ABOUT_BTMO
+                                            SmartAccessSection.EVENT_WINDOW -> BetmoRoutes.programs(0)
+                                            SmartAccessSection.AMBASSADOR_PORTAL -> BetmoRoutes.AMBASSADOR_PORTAL
+                                            SmartAccessSection.GOLDEN_ANGELS_PORTAL -> BetmoRoutes.GOLDEN_ANGELS_PORTAL
+                                            SmartAccessSection.SUGGESTIONS -> BetmoRoutes.SUGGESTIONS
+                                            SmartAccessSection.GROUP_PLAYING -> BetmoRoutes.BAND
+                                            SmartAccessSection.CONTEST -> BetmoRoutes.arcSub("arc_contest")
+                                            SmartAccessSection.FREE_THINKING_CHAIRS -> BetmoRoutes.CHAIRS
+                                            SmartAccessSection.MUSIC_CLINIC -> BetmoRoutes.CLINIC_MUSIC
+                                            SmartAccessSection.ART_MUSIC -> BetmoRoutes.ARC_MUSIC
+                                            SmartAccessSection.KERMANSHAH_MUSIC_NIGHTS -> {
+                                                val nightsEvent = events.firstOrNull {
+                                                    it.id == "event_kermanshah_nights" || it.title.contains("شب‌های موسیقی")
+                                                }
+                                                if (nightsEvent != null) BetmoRoutes.event(nightsEvent.id) else BetmoRoutes.programs(0)
+                                            }
+                                            SmartAccessSection.NEWS -> BetmoRoutes.NEWS
+                                            SmartAccessSection.HALL -> BetmoRoutes.performances(tab = "HALL")
+                                            SmartAccessSection.CLUBS -> BetmoRoutes.performances(tab = "CLUB")
+                                            SmartAccessSection.SARAYE_NAVAZANDEGAN -> BetmoRoutes.SARAYE_NAVAZANDEGAN
+                                        }
+                                        navController.navigate(targetRoute) { launchSingleTop = true }
+                                    },
+                                    onOpenLegacyStudentQuestionnaire = {
+                                        navController.navigate(BetmoRoutes.STUDENT_ONBOARDING) { launchSingleTop = true }
+                                    },
+                                    onNavigateBack = {
+                                        navController.popBackStack()
+                                    }
+                                )
+                            }
+
                             composable(BetmoRoutes.CHAIRS) {
                                 FreeThinkingChairsScreen(
                                     chairs = freeThinkingChairs,
@@ -4067,6 +4251,7 @@ private fun BetmoMainPortal(
                 }
             }
         }
+    }
     }
 
     if (showElevatorModal) {
@@ -4267,7 +4452,8 @@ private fun resolveActualRoute(route: String, args: Bundle?): String = when (rou
     BetmoRoutes.BAND_DETAIL -> BetmoRoutes.bandDetail(Uri.decode(args?.getString("pathId").orEmpty()))
     BetmoRoutes.PERFORMANCES_PATTERN -> BetmoRoutes.performances(
         tab = args?.getString("tab").orEmpty().ifBlank { "HALL" },
-        openMembership = args?.getBoolean("openMembership") ?: false
+        openMembership = args?.getBoolean("openMembership") ?: false,
+        clubTarget = args?.getString("clubTarget").orEmpty()
     )
     BetmoRoutes.PROGRAMS_PATTERN -> BetmoRoutes.programs(args?.getInt("tab") ?: 0)
     else -> route
@@ -4316,6 +4502,7 @@ private fun resolveScreenTitle(
         BetmoRoutes.MUSIC_EDUCATION -> "آموزش موسیقی"
         BetmoRoutes.CLINIC_MUSIC -> "CLINIC MUSIC"
         BetmoRoutes.STUDENT_ONBOARDING -> "ثبت‌نام هوشمند دانش‌آموزی"
+        BetmoRoutes.SMART_MEMBERSHIP, BetmoRoutes.SMART_MEMBERSHIP_PATTERN -> "پروفایل هوشمند عضویت در تشکل‌های MOK"
         BetmoRoutes.CHAIRS -> "کرسی‌های آزاداندیشی"
         BetmoRoutes.BAND_DETAIL -> {
             val pathId = Uri.decode(args?.getString("pathId").orEmpty())
@@ -4431,7 +4618,9 @@ private fun routeToElevatorKey(route: String): String = when (route) {
     BetmoRoutes.AZAD_KANOON,
     BetmoRoutes.SECTOR_CIVIC,
     BetmoRoutes.SECTOR_MUSICIANS,
-    BetmoRoutes.SECTOR_INDEPENDENT -> "COMMUNITY"
+    BetmoRoutes.SECTOR_INDEPENDENT,
+    BetmoRoutes.SMART_MEMBERSHIP,
+    BetmoRoutes.SMART_MEMBERSHIP_PATTERN -> "COMMUNITY"
     BetmoRoutes.POSITIONS, BetmoRoutes.POSITION_DETAIL, BetmoRoutes.ABOUT_BTMO, BetmoRoutes.BTMO_SUBPAGE -> "POSITIONS"
     BetmoRoutes.ANGELS_SKILL_CENTER -> "ANGELS_SKILL_CENTER"
     BetmoRoutes.BARG_RIZAN, BetmoRoutes.VIDEO_PLAYER -> "BARG_RIZAN"

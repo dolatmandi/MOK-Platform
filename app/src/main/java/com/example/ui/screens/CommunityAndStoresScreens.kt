@@ -79,9 +79,9 @@ import com.example.data.model.MediaItem
 import com.example.data.model.OrganizationItem
 import com.example.data.model.ProductItem
 import com.example.data.model.SeedData
+import com.example.data.model.SmartMembershipSubmission
 import com.example.data.model.Store
 import com.example.ui.components.BetmoAccentBadge
-import com.example.ui.components.BetmoBottomAuthCard
 import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.BetmoEmptyStateCard
 import com.example.ui.components.BetmoLinkActionCard
@@ -129,7 +129,9 @@ fun CommunityScreen(
     onOpenMusiciansSector: () -> Unit = {},
     isAuthenticated: Boolean = false,
     onOpenAuth: (Boolean) -> Unit = {},
-    onOpenProfile: () -> Unit = {}
+    onOpenProfile: () -> Unit = {},
+    smartMembershipProfile: SmartMembershipSubmission? = null,
+    onOpenSmartMembership: ((categoryKey: String?, showResults: Boolean) -> Unit)? = null
 ) {
     // Strictly exclude comm_skill_center from general Community groups (belongs under Angels track)
     val groups = categories
@@ -195,6 +197,18 @@ fun CommunityScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = WarmWhite.copy(alpha = 0.94f),
                     modifier = Modifier.testTag("community_banner_text")
+                )
+            }
+        }
+
+        if (onOpenSmartMembership != null) {
+            item {
+                SmartMembershipEntryCard(
+                    savedProfile = smartMembershipProfile,
+                    onOpenWizard = { onOpenSmartMembership(null, false) },
+                    onOpenResults = { onOpenSmartMembership(null, true) },
+                    accent = TraditionalJade,
+                    testTagPrefix = "community_smart_membership"
                 )
             }
         }
@@ -1002,14 +1016,6 @@ fun StoresScreen(
                     }
                 }
             }
-        }
-        item {
-            BetmoBottomAuthCard(
-                isAuthenticated = isAuthenticated,
-                onOpenAuth = onOpenAuth,
-                onOpenProfile = onOpenProfile,
-                testTagPrefix = "stores"
-            )
         }
         item {
             BetmoContactFooter(contactSettings = contactSettings, onOpenContactPage = onOpenContact)

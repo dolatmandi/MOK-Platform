@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -89,10 +90,12 @@ import com.example.data.repository.BetmoRepository
 import com.example.data.supabase.SupabaseConfig
 import com.example.data.supabase.SupabaseMappers
 import com.example.data.supabase.SupabaseRestClient
+import androidx.compose.runtime.CompositionLocalProvider
 import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.BetmoTopBar
 import com.example.ui.components.EventCountdownBanner
 import com.example.ui.components.GuestAuthPromptDialog
+import com.example.ui.components.LocalOpenNewsAction
 import com.example.ui.components.OrganizationAtlasAngelsSection
 import com.example.ui.components.PersianDateTimePickerDialog
 import com.example.ui.components.PublicSpecializedRedirectDialog
@@ -363,8 +366,10 @@ class ExampleRobolectricTest {
   @Test
   fun clubsScreen_allowsJoiningGenreClubs() {
     var openedBtmo = false
+    var openedGeneral = false
     var openedSpecialized = false
-    var submittedTarget = ""
+    var openedBargRizan = false
+    var openedEvents = false
     composeRule.setContent {
       BetmoTheme {
         ClubsScreen(
@@ -373,29 +378,45 @@ class ExampleRobolectricTest {
           contactSettings = SeedData.defaultContactSettings,
           onToggleJoinClub = {},
           onOpenInternalSpace = {},
-          onOpenPublicBargRizan = {},
+          onOpenPublicBargRizan = { openedBargRizan = true },
           onOpenContact = {},
           onOpenBtmo = { openedBtmo = true },
+          onOpenGeneralClub = { openedGeneral = true },
           onOpenSpecializedClubs = { openedSpecialized = true },
-          onSubmitClubMembership = { _, _, target, _ -> submittedTarget = target }
+          onOpenEvents = { openedEvents = true }
         )
       }
     }
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("clubs_banner_text").assertIsDisplayed()
-    composeRule.onNodeWithTag("clubs_enter_btmo_btn").performScrollTo().performClick()
-    assertTrue(openedBtmo)
+
+    composeRule.onNodeWithTag("clubs_list").performScrollToNode(hasTestTag("clubs_bar_public"))
+    composeRule.onNodeWithTag("clubs_bar_public").performClick()
+    composeRule.waitForIdle()
+    assertTrue(openedGeneral)
+    assertEquals(0, composeRule.onAllNodesWithTag("request_dialog_name").fetchSemanticsNodes().size)
 
     composeRule.onNodeWithTag("clubs_list").performScrollToNode(hasTestTag("clubs_bar_specialized"))
-    composeRule.onNodeWithTag("clubs_bar_specialized").performScrollTo().performClick()
+    composeRule.onNodeWithTag("clubs_bar_specialized").performClick()
     composeRule.waitForIdle()
     assertTrue(openedSpecialized)
-    composeRule.onNodeWithTag("request_dialog_name").performTextInput("آرش محمدی")
-    composeRule.onNodeWithTag("request_dialog_phone").performTextInput("09181234567")
-    composeRule.onNodeWithTag("request_dialog_description").performTextInput("درخواست عضویت در کلوب تخصصی")
-    composeRule.onNodeWithTag("submit_request_confirm").performClick()
+    assertEquals(0, composeRule.onAllNodesWithTag("request_dialog_name").fetchSemanticsNodes().size)
+
+    composeRule.onNodeWithTag("clubs_list").performScrollToNode(hasTestTag("clubs_bar_barg_rizan"))
+    composeRule.onNodeWithText("برگزیدگان").assertIsDisplayed()
+    composeRule.onNodeWithTag("clubs_bar_barg_rizan").performClick()
     composeRule.waitForIdle()
-    assertEquals("باشگاه تخصصی", submittedTarget)
+    assertTrue(openedBargRizan)
+
+    composeRule.onNodeWithTag("clubs_list").performScrollToNode(hasTestTag("clubs_bar_events"))
+    composeRule.onNodeWithTag("clubs_bar_events").performClick()
+    composeRule.waitForIdle()
+    assertTrue(openedEvents)
+
+    composeRule.onNodeWithTag("clubs_list").performScrollToNode(hasTestTag("clubs_enter_btmo_btn"))
+    composeRule.onNodeWithTag("clubs_enter_btmo_btn").performClick()
+    composeRule.waitForIdle()
+    assertTrue(openedBtmo)
   }
 
   @Test
@@ -1101,7 +1122,8 @@ class ExampleRobolectricTest {
     assertEquals(0, composeRule.onAllNodesWithText("MOK PLATFORM", substring = true).fetchSemanticsNodes().size)
     assertEquals(0, composeRule.onAllNodesWithText("بستر یکپارچه", substring = true).fetchSemanticsNodes().size)
 
-    composeRule.onNodeWithTag("welcome_auth_bottom_hint").performScrollTo().assertIsDisplayed()
+    assertEquals(0, composeRule.onAllNodesWithTag("welcome_auth_bottom_hint").fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithText("برای ثبت‌نام یا ورود به سایت", substring = true).fetchSemanticsNodes().size)
     composeRule.onNodeWithTag("welcome_start_button").performScrollTo().assertIsDisplayed().performClick()
     assertTrue(visitedFree)
     composeRule.onNodeWithTag("welcome_register_button").performScrollTo().assertIsDisplayed().performClick()
@@ -1753,7 +1775,9 @@ class ExampleRobolectricTest {
 
     screenStep.intValue = 5
     composeRule.waitForIdle()
-    composeRule.onNodeWithText("MOK | تشکل‌های موسیقی کرمانشاه").assertIsDisplayed()
+    composeRule.onNodeWithTag("global_mok_news_banner").assertIsDisplayed()
+    composeRule.onNodeWithText("اخبار MOK").assertIsDisplayed()
+    assertEquals(0, composeRule.onAllNodesWithText("تشکل‌های موسیقی کرمانشاه", substring = true).fetchSemanticsNodes().size)
     assertEquals(0, composeRule.onAllNodesWithText("BTMO", substring = true).fetchSemanticsNodes().size)
   }
 
@@ -2728,9 +2752,9 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithTag("venue_type_tab_SOCIETY").assertIsDisplayed().performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("society_section_header").assertIsDisplayed()
-    composeRule.onNodeWithTag("venue_card_venue_society_traditional").assertIsDisplayed()
-    composeRule.onNodeWithTag("venue_card_venue_society_pop").assertIsDisplayed()
-    composeRule.onNodeWithTag("venue_card_venue_society_rock").assertIsDisplayed()
+    composeRule.onNodeWithTag("club_main_card_general").assertIsDisplayed()
+    composeRule.onNodeWithTag("performances_list").performScrollToNode(hasTestTag("club_main_card_specialized"))
+    composeRule.onNodeWithTag("club_main_card_specialized").assertIsDisplayed()
     composeRule.onAllNodesWithTag("performances_dual_audience_card").assertCountEquals(0)
 
     step.intValue = 1
@@ -3579,7 +3603,7 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithTag("venue_type_tab_SOCIETY").performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("society_section_header").assertIsDisplayed()
-    composeRule.onNodeWithTag("venue_card_venue_society_traditional").assertIsDisplayed()
+    composeRule.onNodeWithTag("club_main_card_general").assertIsDisplayed()
     composeRule.onAllNodesWithTag("performances_independence_card").assertCountEquals(0)
   }
 
@@ -4727,17 +4751,20 @@ class ExampleRobolectricTest {
     composeRule.onAllNodesWithTag("slim_event_countdown_bar").assertCountEquals(0)
     composeRule.onAllNodesWithTag("performances_dual_audience_card").assertCountEquals(0)
 
-    // 4) SOCIETY tab: simplified decluttered layout with 3 primary clubs only and zero legacy cards/genre tabs
+    // 4) SOCIETY tab: 4 main club categories (باشگاه عمومی، باشگاه تخصصی، برگزیدگان، شرکت در رویداد)
     composeRule.onNodeWithTag("venue_type_tab_SOCIETY").performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("society_section_header").assertIsDisplayed()
-    composeRule.onNodeWithTag("venue_card_venue_society_traditional").assertIsDisplayed()
-    composeRule.onNodeWithTag("venue_card_venue_society_pop").assertIsDisplayed()
-    composeRule.onNodeWithTag("venue_card_venue_society_rock").assertIsDisplayed()
+    composeRule.onNodeWithTag("club_main_card_general").assertIsDisplayed()
+    composeRule.onNodeWithTag("performances_list").performScrollToNode(hasTestTag("club_main_card_specialized"))
+    composeRule.onNodeWithTag("club_main_card_specialized").assertIsDisplayed()
+    composeRule.onNodeWithTag("performances_list").performScrollToNode(hasTestTag("club_main_card_selected"))
+    composeRule.onNodeWithTag("club_main_card_selected").assertIsDisplayed()
+    composeRule.onNodeWithTag("performances_list").performScrollToNode(hasTestTag("club_main_card_events"))
+    composeRule.onNodeWithTag("club_main_card_events").assertIsDisplayed()
     composeRule.onAllNodesWithTag("venue_genre_tab_intro").assertCountEquals(0)
     composeRule.onAllNodesWithTag("performances_dual_audience_card").assertCountEquals(0)
     composeRule.onAllNodesWithTag("performances_independence_card").assertCountEquals(0)
-    composeRule.onNodeWithTag("society_festival_notice_bar").assertIsDisplayed()
   }
 
   @Test
@@ -5371,86 +5398,11 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  @Config(sdk = [36], qualifiers = "w412dp-h915dp-420dpi")
-  fun performancesSocietyTab_showsOnlyThreeClubsWithUniformIconsAndSlimFestivalBar() {
-    val openedVenues = mutableListOf<String>()
-    val openedEvents = mutableListOf<String>()
-    val activeFestivalTimer = SeedData.defaultEventCountdownTimers.first { it.id == "timer_kermanshah_nights" }
-      .copy(targetEpochMs = System.currentTimeMillis() + 5L * 86_400_000L, active = true)
-
-    composeRule.setContent {
-      BetmoTheme(reduceMotion = true) {
-        PerformancesScreen(
-          venues = SeedData.defaultVenues,
-          contactSettings = SeedData.defaultContactSettings,
-          isEditor = false,
-          onOpenVenue = { openedVenues.add(it) },
-          onOpenContact = {},
-          onOpenAdmin = {},
-          eventTimers = listOf(activeFestivalTimer),
-          events = SeedData.defaultEvents,
-          onOpenEventDetails = { openedEvents.add(it) },
-          initialTabCode = "SOCIETY"
-        )
-      }
-    }
-    composeRule.waitForIdle()
-
-    // Strictly only "باشگاه‌ها" + 3 club options + slim festival bar
-    composeRule.onNodeWithTag("society_section_header").assertIsDisplayed()
-    composeRule.onNodeWithText("باشگاه موسیقی سنتی").assertIsDisplayed()
-    composeRule.onNodeWithText("باشگاه موسیقی پاپ").assertIsDisplayed()
-    composeRule.onNodeWithText("باشگاه موسیقی راک").assertIsDisplayed()
-
-    // All legacy clutter removed
-    composeRule.onAllNodesWithTag("venue_genre_tab_intro").assertCountEquals(0)
-    composeRule.onAllNodesWithTag("performances_dual_audience_card").assertCountEquals(0)
-    composeRule.onAllNodesWithTag("performances_independence_card").assertCountEquals(0)
-    composeRule.onAllNodesWithTag("perf_open_saraye_btn").assertCountEquals(0)
-    composeRule.onAllNodesWithTag("perf_open_clubs_btn").assertCountEquals(0)
-    composeRule.onAllNodesWithTag("perf_open_barg_rizan_btn").assertCountEquals(0)
-    composeRule.onAllNodesWithText("نشانی:", substring = true).assertCountEquals(0)
-    composeRule.onAllNodesWithText("تماس با مرکز").assertCountEquals(0)
-
-    // Uniform icon frame sizing & vertical stacking without overlap
-    val iconTrad = composeRule.onNodeWithTag("society_club_icon_venue_society_traditional", useUnmergedTree = true).assertIsDisplayed().getBoundsInRoot()
-    val iconPop = composeRule.onNodeWithTag("society_club_icon_venue_society_pop", useUnmergedTree = true).assertIsDisplayed().getBoundsInRoot()
-    val iconRock = composeRule.onNodeWithTag("society_club_icon_venue_society_rock", useUnmergedTree = true).assertIsDisplayed().getBoundsInRoot()
-
-    assertTrue(kotlin.math.abs(iconTrad.width.value - iconPop.width.value) <= 1f)
-    assertTrue(kotlin.math.abs(iconPop.width.value - iconRock.width.value) <= 1f)
-    assertTrue(kotlin.math.abs(iconTrad.height.value - iconPop.height.value) <= 1f)
-    assertTrue(kotlin.math.abs(iconPop.height.value - iconRock.height.value) <= 1f)
-    assertTrue(iconPop.top.value > iconTrad.bottom.value)
-    assertTrue(iconRock.top.value > iconPop.bottom.value)
-
-    // Slim festival bar sits below 3rd club and shows live countdown when valid future festival timer exists
-    val cardRock = composeRule.onNodeWithTag("venue_card_venue_society_rock").getBoundsInRoot()
-    val barBounds = composeRule.onNodeWithTag("society_festival_notice_bar").assertIsDisplayed().getBoundsInRoot()
-    assertTrue(barBounds.top.value > cardRock.bottom.value)
-    assertTrue(barBounds.height.value <= 80f)
-    composeRule.onNodeWithText("جشنواره فراخوان موسیقی کرمانشاه").assertIsDisplayed()
-    composeRule.onNodeWithTag("society_festival_countdown_clock", useUnmergedTree = true).assertIsDisplayed()
-
-    // Click routing on all 3 clubs + festival bar preserved
-    composeRule.onNodeWithTag("venue_card_venue_society_traditional").performClick()
-    composeRule.onNodeWithTag("venue_card_venue_society_pop").performClick()
-    composeRule.onNodeWithTag("venue_card_venue_society_rock").performClick()
-    composeRule.onNodeWithTag("society_festival_notice_bar").performClick()
-
-    assertEquals(
-      listOf("venue_society_traditional", "venue_society_pop", "venue_society_rock"),
-      openedVenues
-    )
-    assertEquals(listOf("event_kermanshah_nights"), openedEvents)
-  }
-
-  @Test
-  @Config(sdk = [36], qualifiers = "w412dp-h915dp-420dpi")
-  fun performancesSocietyTab_festivalBarShowsDateWithoutFakeCountdownWhenEpochMissingAndHidesWhenAbsent() {
-    val showFestivalWithoutEpoch = mutableStateOf(true)
-    val eventWithDateNoEpoch = SeedData.defaultEvents.first { it.id == "event_kermanshah_nights" }
-      .copy(startEpochMs = 0L, endEpochMs = 0L, dateText = "پنجشنبه ۲۲ خرداد", status = "PUBLISHED")
+  fun performancesSocietyTab_showsFourMainCategoriesAndConnectsSelectedAndEventsRoutes() {
+    var selectedMusicOpened = false
+    var eventsOpened = false
+    val submissions = mutableListOf<Triple<String, String, String>>()
+    var failNext = false
 
     composeRule.setContent {
       BetmoTheme(reduceMotion = true) {
@@ -5461,28 +5413,174 @@ class ExampleRobolectricTest {
           onOpenVenue = {},
           onOpenContact = {},
           onOpenAdmin = {},
-          eventTimers = emptyList(),
-          events = if (showFestivalWithoutEpoch.value) listOf(eventWithDateNoEpoch) else emptyList(),
-          internalBanners = emptyList(),
-          initialTabCode = "SOCIETY"
+          onOpenBargRizan = { selectedMusicOpened = true },
+          onOpenEvents = { eventsOpened = true },
+          initialTabCode = "SOCIETY",
+          onSubmitClubMembershipRequest = { first, last, phone, clubTitle, clubCategory, onResult ->
+            submissions.add(Triple("$first $last", phone, "$clubTitle|$clubCategory"))
+            if (failNext) {
+              onResult(Result.failure(IllegalStateException("network")))
+            } else {
+              onResult(Result.success(Unit))
+            }
+          }
         )
       }
     }
     composeRule.waitForIdle()
 
-    // Case A: valid festival date exists, timestamp missing -> shows bar + date, NO fake countdown clock
-    composeRule.onNodeWithTag("society_festival_notice_bar").assertIsDisplayed()
-    composeRule.onNodeWithText("جشنواره فراخوان موسیقی کرمانشاه").assertIsDisplayed()
-    composeRule.onNodeWithText("پنجشنبه ۲۲ خرداد").assertIsDisplayed()
-    composeRule.onAllNodesWithTag("society_festival_countdown_clock", useUnmergedTree = true).assertCountEquals(0)
+    // 1. Verify all 4 main categories + exact Persian descriptions
+    composeRule.onNodeWithTag("society_section_header").assertIsDisplayed()
+    composeRule.onNodeWithTag("club_main_card_general").assertIsDisplayed()
+    composeRule.onNodeWithText("باشگاه عمومی").assertIsDisplayed()
+    composeRule.onNodeWithText("اگر به موسیقی علاقه‌مند هستید، در این باشگاه عضو شوید.").assertIsDisplayed()
 
-    // Case B: no active festival data -> hides slim bar completely
-    showFestivalWithoutEpoch.value = false
+    composeRule.onNodeWithTag("performances_list").performScrollToNode(hasTestTag("club_main_card_specialized"))
+    composeRule.onNodeWithText("باشگاه تخصصی").assertIsDisplayed()
+    composeRule.onNodeWithText("اگر سبک خاصی از موسیقی را دنبال می‌کنید، در این باشگاه عضو شوید.").assertIsDisplayed()
+
+    composeRule.onNodeWithTag("performances_list").performScrollToNode(hasTestTag("club_main_card_selected"))
+    composeRule.onNodeWithText("برگزیدگان").assertIsDisplayed()
+    composeRule.onNodeWithTag("club_main_action_selected").performClick()
+    assertTrue(selectedMusicOpened)
+
+    composeRule.onNodeWithTag("performances_list").performScrollToNode(hasTestTag("club_main_card_events"))
+    composeRule.onNodeWithText("شرکت در رویداد").assertIsDisplayed()
+    composeRule.onNodeWithText("اگر می‌خواهید در رویدادها به‌عنوان تماشاگر شرکت کنید، در اینجا عضو شوید.").assertIsDisplayed()
+    composeRule.onNodeWithTag("club_main_action_events").performClick()
+    assertTrue(eventsOpened)
+
+    // 2. General Club form validation, error state, and success state
+    composeRule.onNodeWithTag("performances_list").performScrollToNode(hasTestTag("club_main_card_general"))
+    composeRule.onNodeWithTag("club_main_action_general").performClick()
     composeRule.waitForIdle()
-    composeRule.onAllNodesWithTag("society_festival_notice_bar").assertCountEquals(0)
-    composeRule.onNodeWithText("باشگاه موسیقی سنتی").assertIsDisplayed()
-    composeRule.onNodeWithText("باشگاه موسیقی پاپ").assertIsDisplayed()
-    composeRule.onNodeWithText("باشگاه موسیقی راک").assertIsDisplayed()
+
+    composeRule.onNodeWithTag("club_membership_dialog_club_general").assertIsDisplayed()
+    // Empty submit fails client validation without calling backend
+    composeRule.onNodeWithTag("club_membership_submit_btn").performClick()
+    composeRule.waitForIdle()
+    assertEquals(0, submissions.size)
+
+    // Fill invalid mobile -> still blocked
+    composeRule.onNodeWithTag("club_membership_first_name_input").performTextInput("آرش")
+    composeRule.onNodeWithTag("club_membership_last_name_input").performTextInput("کریمی")
+    composeRule.onNodeWithTag("club_membership_phone_input").performTextInput("12345")
+    composeRule.onNodeWithTag("club_membership_submit_btn").performClick()
+    composeRule.waitForIdle()
+    assertEquals(0, submissions.size)
+
+    // Valid Persian mobile + simulated backend failure -> exact Persian error message
+    failNext = true
+    composeRule.onNodeWithTag("club_membership_phone_input").performTextClearance()
+    composeRule.onNodeWithTag("club_membership_phone_input").performTextInput("۰۹۱۲۳۴۵۶۷۸۹")
+    composeRule.onNodeWithTag("club_membership_submit_btn").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("club_membership_error_banner").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithText("ارسال درخواست با مشکل مواجه شد. لطفاً دوباره تلاش کنید.").assertIsDisplayed()
+
+    // Retry with success -> exact Persian success message + initial status label
+    failNext = false
+    composeRule.onNodeWithTag("club_membership_submit_btn").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("club_membership_success_banner").assertIsDisplayed()
+    composeRule.onNodeWithText("درخواست عضویت شما با موفقیت برای تیم مدیریت MOK ارسال شد.").assertIsDisplayed()
+    composeRule.onNodeWithText("وضعیت درخواست: در انتظار بررسی").assertIsDisplayed()
+    assertEquals(Triple("آرش کریمی", "09123456789", "باشگاه عمومی|باشگاه عمومی"), submissions.last())
+    composeRule.onNodeWithTag("club_membership_close_btn").performClick()
+    composeRule.waitForIdle()
+  }
+
+  @Test
+  fun performancesSocietyTab_specializedClubsShowsSixGenresWithIndependentMembershipForms() {
+    val capturedClubs = mutableListOf<Pair<String, String>>()
+    var pendingCallback: ((Result<Unit>) -> Unit)? = null
+
+    composeRule.setContent {
+      BetmoTheme(reduceMotion = true) {
+        PerformancesScreen(
+          venues = SeedData.defaultVenues,
+          contactSettings = SeedData.defaultContactSettings,
+          isEditor = false,
+          onOpenVenue = {},
+          onOpenContact = {},
+          onOpenAdmin = {},
+          initialTabCode = "SOCIETY",
+          onSubmitClubMembershipRequest = { first, last, phone, clubTitle, clubCategory, onResult ->
+            capturedClubs.add(clubTitle to "$first|$last|$phone|$clubCategory")
+            pendingCallback = onResult
+          }
+        )
+      }
+    }
+    composeRule.waitForIdle()
+
+    // Enter Specialized Clubs
+    composeRule.onNodeWithTag("performances_list").performScrollToNode(hasTestTag("club_main_card_specialized"))
+    composeRule.onNodeWithTag("club_main_action_specialized").performClick()
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithTag("specialized_clubs_section_header").assertIsDisplayed()
+
+    // Verify all 6 specialized music clubs exist
+    val expectedSix = listOf(
+      "specialized_club_card_pop" to "باشگاه پاپ",
+      "specialized_club_card_rock" to "باشگاه راک",
+      "specialized_club_card_classic" to "باشگاه کلاسیک",
+      "specialized_club_card_traditional" to "باشگاه سنتی",
+      "specialized_club_card_folk" to "باشگاه محلی",
+      "specialized_club_card_fusion" to "باشگاه تلفیقی"
+    )
+    expectedSix.forEach { (tag, title) ->
+      composeRule.onNodeWithTag("performances_list").performScrollToNode(hasTestTag(tag))
+      composeRule.onNodeWithTag(tag).assertIsDisplayed()
+      composeRule.onNodeWithText(title).assertIsDisplayed()
+    }
+
+    // Open باشگاه راک membership form & verify duplicate-click protection while submitting
+    composeRule.onNodeWithTag("performances_list").performScrollToNode(hasTestTag("specialized_club_card_rock"))
+    composeRule.onNodeWithTag("specialized_club_join_rock").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("club_membership_dialog_specialized_rock").assertIsDisplayed()
+    composeRule.onNodeWithTag("club_membership_first_name_input").performTextInput("سارا")
+    composeRule.onNodeWithTag("club_membership_last_name_input").performTextInput("احمدی")
+    composeRule.onNodeWithTag("club_membership_phone_input").performTextInput("09181112233")
+    composeRule.onNodeWithTag("club_membership_submit_btn").performClick()
+    composeRule.waitForIdle()
+    // Second rapid click while in-flight must NOT create a duplicate submission
+    composeRule.onNodeWithTag("club_membership_submit_btn").performClick()
+    composeRule.waitForIdle()
+    assertEquals(1, capturedClubs.size)
+    assertEquals("باشگاه راک", capturedClubs.first().first)
+    assertEquals("سارا|احمدی|09181112233|باشگاه تخصصی — راک", capturedClubs.first().second)
+    pendingCallback?.invoke(Result.success(Unit))
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("club_membership_success_banner").assertIsDisplayed()
+    composeRule.onNodeWithTag("club_membership_close_btn").performClick()
+    composeRule.waitForIdle()
+
+    // Open باشگاه محلی membership form -> verify completely independent form state & exact club identity
+    composeRule.onNodeWithTag("performances_list").performScrollToNode(hasTestTag("specialized_club_card_folk"))
+    composeRule.onNodeWithTag("specialized_club_join_folk").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("club_membership_dialog_specialized_folk").assertIsDisplayed()
+    composeRule.onNodeWithTag("club_membership_first_name_input").performTextInput("کیوان")
+    composeRule.onNodeWithTag("club_membership_last_name_input").performTextInput("مرادی")
+    composeRule.onNodeWithTag("club_membership_phone_input").performTextInput("09183334455")
+    composeRule.onNodeWithTag("club_membership_submit_btn").performClick()
+    composeRule.waitForIdle()
+    pendingCallback?.invoke(Result.success(Unit))
+    composeRule.waitForIdle()
+    assertEquals(2, capturedClubs.size)
+    assertEquals("باشگاه محلی", capturedClubs[1].first)
+    assertEquals("کیوان|مرادی|09183334455|باشگاه تخصصی — محلی", capturedClubs[1].second)
+    composeRule.onNodeWithTag("club_membership_close_btn").performClick()
+    composeRule.waitForIdle()
+
+    // Navigate back to the 4 main club categories
+    composeRule.onNodeWithTag("performances_list").performScrollToNode(hasTestTag("specialized_clubs_back_btn"))
+    composeRule.onNodeWithTag("specialized_clubs_back_btn").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("club_main_card_general").assertIsDisplayed()
   }
 
   @Test
@@ -5643,6 +5741,142 @@ class ExampleRobolectricTest {
     assertEquals(0, composeRule.onAllNodesWithText("هویت موسیقی مقامی و تلفیقی معاصر", substring = true).fetchSemanticsNodes().size)
     composeRule.onNodeWithTag("chairs_screen_list").performScrollToNode(hasTestTag("chairs_bottom_recording_notice"))
     composeRule.onNodeWithTag("chairs_bottom_recording_notice").assertIsDisplayed()
+  }
+
+  @Test
+  fun globalNewsBanner_replacesOldTitleAndRedirectsToNewsViaCompositionLocal() {
+    var newsOpenedCount = 0
+    var contactOpenedCount = 0
+    composeRule.setContent {
+      BetmoTheme(reduceMotion = true) {
+        CompositionLocalProvider(LocalOpenNewsAction provides { newsOpenedCount++ }) {
+          BetmoContactFooter(
+            contactSettings = SeedData.defaultContactSettings,
+            onOpenContactPage = { contactOpenedCount++ }
+          )
+        }
+      }
+    }
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithTag("global_mok_news_banner").assertIsDisplayed()
+    composeRule.onNodeWithTag("global_mok_news_banner_title", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onNodeWithText("اخبار MOK").assertIsDisplayed()
+    assertEquals(0, composeRule.onAllNodesWithText("تشکل‌های موسیقی کرمانشاه", substring = true).fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithText("ارتباط با ما", substring = true).fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithTag("footer_direct_call_button").fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithTag("footer_contact_page_button").fetchSemanticsNodes().size)
+
+    composeRule.onNodeWithTag("global_mok_news_banner").performClick()
+    composeRule.waitForIdle()
+    assertEquals(1, newsOpenedCount)
+    assertEquals(0, contactOpenedCount)
+  }
+
+  @Test
+  fun performancesScreen_directClubTargetOpensGeneralAndSpecializedTargetsDirectly() {
+    val targetMode = mutableStateOf("GENERAL")
+    composeRule.setContent {
+      BetmoTheme(reduceMotion = true) {
+        PerformancesScreen(
+          venues = SeedData.defaultVenues,
+          contactSettings = SeedData.defaultContactSettings,
+          isEditor = false,
+          onOpenVenue = {},
+          onOpenContact = {},
+          onOpenAdmin = {},
+          initialTabCode = "SOCIETY",
+          initialClubTarget = targetMode.value
+        )
+      }
+    }
+    composeRule.waitForIdle()
+
+    // Direct entry to عمومی opens the actual باشگاه عمومی membership dialog on اجراها ← باشگاه‌ها
+    composeRule.onNodeWithTag("club_membership_dialog_club_general").assertIsDisplayed()
+    composeRule.onNodeWithTag("club_membership_cancel_btn").performClick()
+    composeRule.waitForIdle()
+
+    // Direct entry to تخصصی opens the actual باشگاه تخصصی 6-genre view on اجراها ← باشگاه‌ها
+    targetMode.value = "SPECIALIZED"
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("specialized_clubs_section_header").assertIsDisplayed()
+    composeRule.onNodeWithTag("performances_list").performScrollToNode(hasTestTag("specialized_club_card_pop"))
+    composeRule.onNodeWithText("باشگاه پاپ").assertIsDisplayed()
+    composeRule.onNodeWithTag("performances_list").performScrollToNode(hasTestTag("specialized_club_card_fusion"))
+    composeRule.onNodeWithText("باشگاه تلفیقی").assertIsDisplayed()
+  }
+
+  @Test
+  fun bottomAuthBanner_removedGloballyAcrossClubsStoresBargRizanAndProfile() {
+    val activeScreen = mutableStateOf("CLUBS")
+    composeRule.setContent {
+      BetmoTheme(reduceMotion = true) {
+        when (activeScreen.value) {
+          "CLUBS" -> ClubsScreen(
+            clubs = SeedData.defaultClubs,
+            joinedClubIds = emptySet(),
+            contactSettings = SeedData.defaultContactSettings,
+            onToggleJoinClub = {},
+            onOpenInternalSpace = {},
+            onOpenPublicBargRizan = {},
+            onOpenContact = {},
+            isAuthenticated = false,
+            onOpenAuth = {},
+            onOpenProfile = {}
+          )
+          "STORES" -> StoresScreen(
+            stores = emptyList(),
+            contactSettings = SeedData.defaultContactSettings,
+            isEditor = false,
+            onOpenStore = {},
+            onOpenContact = {},
+            onOpenAdmin = {},
+            isAuthenticated = false,
+            onOpenAuth = {},
+            onOpenProfile = {}
+          )
+          "BARG" -> BargRizanScreen(
+            mediaItems = SeedData.defaultMediaItems,
+            categories = emptyList(),
+            contactSettings = SeedData.defaultContactSettings,
+            isEditor = false,
+            onOpenVideo = {},
+            onOpenContact = {},
+            onOpenAdmin = {},
+            isAuthenticated = false,
+            onOpenAuth = {},
+            onOpenProfile = {}
+          )
+          else -> ProfileScreen(
+            portalSession = PortalAuthSession(),
+            organizations = SeedData.defaultOrganizations,
+            contactSettings = SeedData.defaultContactSettings,
+            reduceMotion = true,
+            unreadNotificationsCount = 0,
+            onToggleReduceMotion = {},
+            onUpdateProfile = { _, _, _, _, _ -> },
+            onOpenAuth = {},
+            onSignOut = {},
+            onOpenNotifications = {},
+            onOpenTickets = {},
+            onOpenAdmin = {},
+            onOpenContact = {}
+          )
+        }
+      }
+    }
+
+    listOf("CLUBS" to "clubs", "STORES" to "stores", "BARG" to "barg", "PROFILE" to "profile").forEach { (screen, prefix) ->
+      activeScreen.value = screen
+      composeRule.waitForIdle()
+      assertEquals(0, composeRule.onAllNodesWithText("برای ثبت‌نام یا ورود به سایت", substring = true).fetchSemanticsNodes().size)
+      assertEquals(0, composeRule.onAllNodesWithText("پایین صفحه", substring = true).fetchSemanticsNodes().size)
+      assertEquals(0, composeRule.onAllNodesWithTag("${prefix}_bottom_auth_card").fetchSemanticsNodes().size)
+      assertEquals(0, composeRule.onAllNodesWithTag("${prefix}_bottom_auth_hint").fetchSemanticsNodes().size)
+      assertEquals(0, composeRule.onAllNodesWithTag("${prefix}_bottom_login_btn").fetchSemanticsNodes().size)
+      assertEquals(0, composeRule.onAllNodesWithTag("${prefix}_bottom_register_btn").fetchSemanticsNodes().size)
+    }
   }
 }
 

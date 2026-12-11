@@ -628,5 +628,28 @@ class ExampleUnitTest {
     assertEquals(com.example.data.model.AccessCheckResult.Allowed, com.example.data.model.MokAccessPolicy.canAccessSubscribedSpaceChat(user, clubRoom, listOf(activeClubMem), nowMs))
     assertEquals(com.example.data.model.AccessCheckResult.Allowed, com.example.data.model.MokAccessPolicy.canAccessSubscribedSpaceChat(admin, houseRoom, emptyList(), nowMs))
   }
+
+  @Test
+  fun performancesClubs_validationCatalogAndStatusMapping_workCorrectly() {
+    assertEquals(4, com.example.ui.screens.PerformancesClubsCatalog.mainCategories.size)
+    assertEquals(
+      listOf("باشگاه عمومی", "باشگاه تخصصی", "برگزیدگان", "شرکت در رویداد"),
+      com.example.ui.screens.PerformancesClubsCatalog.mainCategories.map { it.title }
+    )
+    assertEquals(6, com.example.ui.screens.PerformancesClubsCatalog.specializedClubs.size)
+    assertEquals(
+      listOf("باشگاه پاپ", "باشگاه راک", "باشگاه کلاسیک", "باشگاه سنتی", "باشگاه محلی", "باشگاه تلفیقی"),
+      com.example.ui.screens.PerformancesClubsCatalog.specializedClubs.map { it.title }
+    )
+    assertEquals("09123456789", com.example.ui.screens.normalizeAndValidateIranianMobile("09123456789"))
+    assertEquals("09123456789", com.example.ui.screens.normalizeAndValidateIranianMobile("۰۹۱۲-۳۴۵-۶۷۸۹"))
+    assertEquals("09183596901", com.example.ui.screens.normalizeAndValidateIranianMobile("+989183596901"))
+    assertEquals(null, com.example.ui.screens.normalizeAndValidateIranianMobile("12345"))
+    assertEquals(null, com.example.ui.screens.normalizeAndValidateIranianMobile("02188776655"))
+    assertEquals("MEMBERSHIP", com.example.data.repository.BetmoRepository.normalizeSqlRequestType("CLUB_MEMBERSHIP"))
+    assertEquals("MEMBERSHIP", com.example.data.repository.BetmoRepository.normalizeSqlRequestType("MEMBERSHIP"))
+    assertEquals("در انتظار بررسی", com.example.data.model.UserRequestStatus.labelFa(com.example.data.model.UserRequestStatus.NEW))
+  }
 }
+
 

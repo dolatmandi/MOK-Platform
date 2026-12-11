@@ -21,6 +21,9 @@ import com.example.data.model.MusicEvent
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.RequestStatusHistoryEntry
 import com.example.data.model.SeedData
+import com.example.data.model.SmartAccessEngine
+import com.example.data.model.SmartMembershipCategory
+import com.example.data.model.SmartMembershipSubmission
 import com.example.data.model.Store
 import com.example.data.model.StudentOnboardingData
 import com.example.data.model.UserRequest
@@ -1957,6 +1960,183 @@ class BetmoRepository(
         return Result.success(updatedSession)
     }
 
+    suspend fun submitSmartMembership(
+        session: PortalAuthSession,
+        submission: SmartMembershipSubmission
+    ): Result<Pair<PortalAuthSession, SmartMembershipSubmission>> {
+        val demo = submission.demographics
+        val validationError = demo.validateForCategory(submission.category)
+        if (validationError != null) {
+            return Result.failure(IllegalArgumentException(validationError))
+        }
+
+        val nowMs = ServerClock.nowMs()
+        val nowTs = Timestamp.now()
+        val submittedAtText = JalaliCalendar.formatTimestamp(nowTs)
+        val evaluation = SmartAccessEngine.evaluate(submission.answers)
+        val cleanPhone = demo.normalizedPhone()
+        val cleanAge = demo.normalizedAge()
+        val resolvedUserId = session.userId.ifBlank { "smart_$cleanPhone" }
+        val normalizedSubmission = submission.copy(
+            userId = resolvedUserId,
+            demographics = demo.copy(
+                firstName = demo.firstName.trim(),
+                lastName = demo.lastName.trim(),
+                phone = cleanPhone,
+                age = cleanAge,
+                gender = demo.gender.trim(),
+                schoolGrade = demo.schoolGrade.trim(),
+                degreeLevel = demo.degreeLevel.trim(),
+                studyMajor = demo.studyMajor.trim(),
+                universityName = demo.universityName.trim(),
+                educationLevel = demo.educationLevel.trim()
+            ),
+            instrumentName = submission.instrumentName.trim(),
+            musicStyle = submission.musicStyle.trim(),
+            activatedSections = evaluation.activatedSections,
+            submittedAtText = submittedAtText,
+            submittedAtEpochMs = nowMs,
+            membershipStatus = submission.membershipStatus.ifBlank { "ACTIVE" }
+        )
+
+        val updatedMeta = SmartAccessEngine.mergeIntoProfileMeta(
+            existingMeta = session.profileMeta,
+            submission = normalizedSubmission
+        )
+        val adminReport = SmartAccessEngine.buildAdminSummaryDescription(normalizedSubmission)
+        val id = "req_smart_${normalizedSubmission.category.key.lowercase()}_$nowMs"
+        val req = UserRequest(
+            id = id,
+            userId = resolvedUserId,
+            userName = normalizedSubmission.demographics.fullName,
+            phone = cleanPhone,
+            requestType = "SMART_MEMBERSHIP",
+            targetTitle = "پروفایل هوشمند عضویت • ${normalizedSubmission.category.titleFa}",
+            description = adminReport,
+            participantRole = "SMART_MEMBERSHIP_${normalizedSubmission.category.key}",
+            instrument = normalizedSubmission.instrumentAndStyleSummary,
+            organizationId = normalizedSubmission.category.organizationId,
+            status = "NEW",
+            createdAt = nowTs,
+            updatedAt = nowTs
+        )
+        localRequests.upsertLocal(id, { it.id }, req)
+
+        val ageGroupLabel = when (normalizedSubmission.category) {
+            SmartMembershipCategory.STUDENT -> normalizedSubmission.demographics.schoolGrade
+            SmartMembershipCategory.UNIVERSITY -> normalizedSubmission.demographics.degreeLevel
+            else -> "${normalizedSubmission.demographics.age} سال"
+        }.ifBlank { session.ageGroup }
+
+        val primaryInstrumentLabel = normalizedSubmission.instrumentAndStyleSummary
+            .ifBlank { session.primaryInstrument }
+
+        // Persist into Supabase/AdminAuth backend without auto-registering user into any club or portal
+        val updatedSession = if (session.authenticated && !session.isAdminSession) {
+            val remoteRes = updateOwnProfile(
+                session = session,
+                firstName = normalizedSubmission.demographics.firstName,
+                lastName = normalizedSubmission.demographics.lastName,
+                ageGroup = ageGroupLabel,
+                primaryInstrument = primaryInstrumentLabel,
+                goalSummary = adminReport.take(400),
+                profileMeta = updatedMeta
+            ).getOrElse { session }
+
+            if (shouldUseDirectSupabase(session)) {
+                runCatching {
+                    SupabaseRestClient.insertRow(
+                        table = "user_requests",
+                        row = SupabaseRestClient.toSnakeCaseRow(
+                            docId = id,
+                            fields = mapOf(
+                                "userId" to req.userId,
+                                "userName" to req.userName,
+                                "phone" to req.phone,
+                                "requestType" to normalizeSqlRequestType(req.requestType),
+                                "targetTitle" to req.targetTitle,
+                                "description" to req.description,
+                                "participantRole" to req.participantRole,
+                                "instrument" to req.instrument,
+                                "organizationId" to req.organizationId,
+                                "status" to req.status
+                            )
+                        ),
+                        jwt = session.supabaseJwt
+                    )
+                }
+            }
+            remoteRes.copy(
+                firstName = normalizedSubmission.demographics.firstName,
+                lastName = normalizedSubmission.demographics.lastName,
+                displayName = normalizedSubmission.demographics.fullName,
+                phone = cleanPhone.ifBlank { remoteRes.phone },
+                ageGroup = ageGroupLabel,
+                primaryInstrument = primaryInstrumentLabel,
+                goalSummary = adminReport.take(400),
+                profileMeta = updatedMeta
+            )
+        } else {
+            if (SupabaseConfig.isSupabaseConfigured() && SupabaseConfig.isValidJwt(session.supabaseJwt)) {
+                runCatching {
+                    SupabaseRestClient.insertRow(
+                        table = "user_requests",
+                        row = SupabaseRestClient.toSnakeCaseRow(
+                            docId = id,
+                            fields = mapOf(
+                                "userId" to req.userId,
+                                "userName" to req.userName,
+                                "phone" to req.phone,
+                                "requestType" to normalizeSqlRequestType(req.requestType),
+                                "targetTitle" to req.targetTitle,
+                                "description" to req.description,
+                                "participantRole" to req.participantRole,
+                                "instrument" to req.instrument,
+                                "organizationId" to req.organizationId,
+                                "status" to req.status
+                            )
+                        ),
+                        jwt = session.supabaseJwt
+                    )
+                }
+            }
+            session.copy(
+                firstName = normalizedSubmission.demographics.firstName.ifBlank { session.firstName },
+                lastName = normalizedSubmission.demographics.lastName.ifBlank { session.lastName },
+                displayName = normalizedSubmission.demographics.fullName.ifBlank { session.displayName },
+                phone = cleanPhone.ifBlank { session.phone },
+                ageGroup = ageGroupLabel,
+                primaryInstrument = primaryInstrumentLabel,
+                goalSummary = adminReport.take(400),
+                profileMeta = updatedMeta
+            )
+        }
+
+        // Also mirror request to Firestore if initialized for admin visibility
+        db?.let { firestore ->
+            runCatching {
+                firestore.collection("user_requests").document(id).set(
+                    mapOf(
+                        "userId" to req.userId,
+                        "userName" to req.userName,
+                        "phone" to req.phone,
+                        "requestType" to req.requestType,
+                        "targetTitle" to req.targetTitle,
+                        "description" to req.description,
+                        "participantRole" to req.participantRole,
+                        "instrument" to req.instrument,
+                        "organizationId" to req.organizationId,
+                        "status" to req.status,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+        }
+
+        return Result.success(updatedSession to normalizedSubmission)
+    }
+
     companion object {
         private fun resolveFirestoreOrNull(context: Context): FirebaseFirestore? {
             val appCtx = context.applicationContext
@@ -1981,6 +2161,7 @@ class BetmoRepository(
         fun normalizeSqlRequestType(rawType: String): String {
             val upper = rawType.trim().uppercase()
             val mapped = when (upper) {
+                "CLUB_MEMBERSHIP", "SMART_MEMBERSHIP" -> "MEMBERSHIP"
                 "WORKSHOP_REG" -> "WORKSHOP"
                 "CAMPAIGN_REG" -> "CAMPAIGN"
                 "ORG_ATLAS_JOIN" -> "ATLAS"

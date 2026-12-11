@@ -113,7 +113,8 @@ fun StudentSchoolSectorScreen(
         photoUrl: String,
         onSuccess: () -> Unit
     ) -> Unit = { _, _, _, _, _, _, _, onDone -> onDone() },
-    onOpenStudentOnboarding: (() -> Unit)? = null
+    onOpenStudentOnboarding: (() -> Unit)? = null,
+    onOpenSmartMembership: (() -> Unit)? = null
 ) {
     val studentOrg = organizations.firstOrNull { it.active && it.resolvedSectorKey() == "STUDENT_SCHOOL" }
     val targetOrgId = studentOrg?.id ?: "org_student_school"
@@ -195,6 +196,20 @@ fun StudentSchoolSectorScreen(
                                 .testTag("student_sector_wizard_btn")
                         ) {
                             Text("ثبت‌نام هوشمند و مرحله‌ای دانش‌آموزان", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    if (onOpenSmartMembership != null) {
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedButton(
+                            onClick = onOpenSmartMembership,
+                            border = BorderStroke(1.2.dp, GoldLight),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("student_sector_smart_profile_btn")
+                        ) {
+                            Text("پروفایل هوشمند عضویت در تشکل‌های MOK", color = GoldLight, fontWeight = FontWeight.Bold)
                         }
                     }
                 }

@@ -282,18 +282,6 @@ fun WelcomeScreen(
                             color = WarmWhite
                         )
                     }
-
-                    Text(
-                        text = "برای ثبت‌نام یا ورود به سایت به پایین صفحه مراجعه کنید.",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = GoldLight,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 2.dp)
-                            .testTag("welcome_auth_bottom_hint")
-                    )
                 }
             }
         }

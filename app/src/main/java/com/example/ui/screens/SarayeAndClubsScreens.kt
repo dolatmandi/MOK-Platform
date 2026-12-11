@@ -70,7 +70,6 @@ import com.example.data.model.MediaItem
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.UserPosition
 import com.example.ui.components.BetmoAccentBadge
-import com.example.ui.components.BetmoBottomAuthCard
 import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoSectionHeroCard
@@ -447,14 +446,15 @@ fun ClubsScreen(
     currentUserName: String = "",
     onOpenBtmo: () -> Unit = {},
     onOpenSpecializedClubs: () -> Unit = {},
+    onOpenGeneralClub: () -> Unit = {},
+    onOpenEvents: () -> Unit = {},
     onSubmitClubMembership: (userName: String, phone: String, targetTitle: String, description: String) -> Unit = { _, _, _, _ -> }
 ) {
-    var membershipFormTarget by remember { mutableStateOf<String?>(null) }
     val clubSectionBars = remember {
         listOf(
             Triple("clubs_bar_public", "عمومی", Icons.Default.Groups),
             Triple("clubs_bar_specialized", "تخصصی", Icons.Default.MusicNote),
-            Triple("clubs_bar_barg_rizan", "برگریزان", Icons.Default.VideoLibrary),
+            Triple("clubs_bar_barg_rizan", "برگزیدگان", Icons.Default.VideoLibrary),
             Triple("clubs_bar_events", "رویداد", Icons.Default.Event)
         )
     }
@@ -502,9 +502,11 @@ fun ClubsScreen(
                     shape = RoundedCornerShape(16.dp),
                     borderStroke = BorderStroke(1.2.dp, ContemporaryTeal.copy(alpha = 0.45f)),
                     onClick = {
-                        membershipFormTarget = label
-                        if (label == "تخصصی") {
-                            onOpenSpecializedClubs()
+                        when (tag) {
+                            "clubs_bar_public" -> onOpenGeneralClub()
+                            "clubs_bar_specialized" -> onOpenSpecializedClubs()
+                            "clubs_bar_barg_rizan" -> onOpenPublicBargRizan()
+                            "clubs_bar_events" -> onOpenEvents()
                         }
                     }
                 ) {
@@ -592,32 +594,8 @@ fun ClubsScreen(
             }
         }
 
-        item {
-            BetmoBottomAuthCard(
-                isAuthenticated = isAuthenticated,
-                onOpenAuth = onOpenAuth,
-                onOpenProfile = onOpenProfile,
-                testTagPrefix = "clubs"
-            )
-        }
         item { BetmoContactFooter(contactSettings = contactSettings, onOpenContactPage = onOpenContact) }
         item { Spacer(Modifier.height(72.dp)) }
-    }
-
-    membershipFormTarget?.let { barLabel ->
-        RequestSubmissionDialog(
-            title = "فرم عضویت باشگاه — $barLabel",
-            requestType = "CLUB_MEMBERSHIP",
-            targetTitle = "باشگاه $barLabel",
-            defaultName = currentUserName.ifBlank {
-                portalSession.displayName.takeIf { portalSession.authenticated }.orEmpty()
-            },
-            onDismiss = { membershipFormTarget = null },
-            onSubmit = { userName, phone, _, target, desc ->
-                onSubmitClubMembership(userName, phone, target, desc)
-                membershipFormTarget = null
-            }
-        )
     }
 }
 

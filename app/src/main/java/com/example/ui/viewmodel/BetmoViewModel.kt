@@ -64,6 +64,9 @@ import com.example.data.model.PositionConfig
 import com.example.data.model.ProductItem
 import com.example.data.model.RegistrationFormConfig
 import com.example.data.model.SeedData
+import com.example.data.model.SmartAccessEngine
+import com.example.data.model.SmartAccessSection
+import com.example.data.model.SmartMembershipSubmission
 import com.example.data.model.SocialLinkItem
 import com.example.data.model.SpaceSubscriptionMember
 import com.example.data.model.Store
@@ -171,6 +174,27 @@ class BetmoViewModel(
 
     private val _chairPollVotes = MutableStateFlow<Map<String, String>>(emptyMap())
     val chairPollVotes: StateFlow<Map<String, String>> = _chairPollVotes.asStateFlow()
+
+    private val _savedSmartMembershipsByUser = MutableStateFlow<Map<String, String>>(emptyMap())
+
+    val smartMembershipProfile: StateFlow<SmartMembershipSubmission?> =
+        combine(_portalSession, _savedSmartMembershipsByUser) { session, savedMap ->
+            val fromMeta = SmartAccessEngine.fromProfileMeta(session.profileMeta, session.userId)
+            if (fromMeta != null) {
+                fromMeta
+            } else {
+                val accountKey = session.userId.trim().ifBlank { "guest" }
+                SmartAccessEngine.decodeSubmissionJson(savedMap[accountKey])
+            }
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val activatedSmartAccess: StateFlow<Set<SmartAccessSection>> =
+        smartMembershipProfile
+            .map { profile ->
+                if (profile == null) emptySet()
+                else SmartAccessEngine.evaluate(profile.answers).activatedSections.toSet()
+            }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
     val currentRole: StateFlow<UserRole> = _portalSession
         .map { it.role }
@@ -583,6 +607,11 @@ class BetmoViewModel(
                     _chairPollVotes.value = votes
                 }
             }
+            viewModelScope.launch {
+                prefs.smartMembershipByUser.collect { records ->
+                    _savedSmartMembershipsByUser.value = records
+                }
+            }
         }
         refreshFromSupabase()
         syncRealtimeSubscription(initialSession)
@@ -906,6 +935,57 @@ class BetmoViewModel(
             _portalSession.value, userName, phone, requestType, targetTitle, description,
             organizationId, participantRole, instrument
         )
+    }
+
+    fun submitClubMembershipRequest(
+        firstName: String,
+        lastName: String,
+        phone: String,
+        clubTitle: String,
+        clubCategory: String,
+        onResult: (Result<Unit>) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val cleanFirst = firstName.trim()
+            val cleanLast = lastName.trim()
+            val cleanPhone = phone.trim()
+            val cleanClubTitle = clubTitle.trim()
+            val cleanClubCategory = clubCategory.trim()
+            val fullName = "$cleanFirst $cleanLast".trim()
+            val description = buildString {
+                append("درخواست عضویت در ")
+                append(cleanClubTitle)
+                append(" | نام: ")
+                append(cleanFirst)
+                append(" | نام خانوادگی: ")
+                append(cleanLast)
+                append(" | شماره تماس: ")
+                append(cleanPhone)
+                append(" | دسته‌بندی باشگاه: ")
+                append(cleanClubCategory)
+                append(" | وضعیت اولیه: در انتظار بررسی")
+            }
+            val result = repository.submitRequest(
+                session = _portalSession.value,
+                userName = fullName,
+                phone = cleanPhone,
+                requestType = "MEMBERSHIP",
+                targetTitle = cleanClubTitle,
+                description = description,
+                participantRole = cleanClubTitle,
+                instrument = cleanClubCategory
+            )
+            result.fold(
+                onSuccess = {
+                    _toastMessage.tryEmit("درخواست عضویت شما با موفقیت برای تیم مدیریت MOK ارسال شد.")
+                    onResult(Result.success(Unit))
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit("ارسال درخواست با مشکل مواجه شد. لطفاً دوباره تلاش کنید.")
+                    onResult(Result.failure(err))
+                }
+            )
+        }
     }
 
     fun submitEventRegistration(
@@ -1320,6 +1400,44 @@ class BetmoViewModel(
                 }
             )
         }
+    }
+
+    fun submitSmartMembership(
+        submission: SmartMembershipSubmission,
+        onComplete: (SmartMembershipSubmission) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            repository.submitSmartMembership(_portalSession.value, submission).fold(
+                onSuccess = { (updatedSession, savedSubmission) ->
+                    _portalSession.value = updatedSession
+                    val accountKey = updatedSession.userId.trim().ifBlank { "guest" }
+                    val encoded = SmartAccessEngine.encodeSubmissionJson(savedSubmission)
+                    _savedSmartMembershipsByUser.value = _savedSmartMembershipsByUser.value + (accountKey to encoded)
+                    preferencesRepository?.saveSmartMembershipRecord(accountKey, encoded)
+                    if (updatedSession.authenticated) {
+                        repository.community.seedUserSnapshotForOfflineManagement(updatedSession)
+                    }
+                    _toastMessage.tryEmit(
+                        "پروفایل هوشمند عضویت شما ثبت شد و ${savedSubmission.activatedSections.size} دسترسی فعال گردید."
+                    )
+                    onComplete(savedSubmission)
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "خطا در ثبت پروفایل هوشمند عضویت")
+                }
+            )
+        }
+    }
+
+    fun updateSmartMembershipAnswer(questionKey: String, newValue: Boolean) {
+        val current = smartMembershipProfile.value ?: return
+        val (nextAnswers, evaluation) = SmartAccessEngine.updateAnswer(current.answers, questionKey, newValue)
+        val updated = current.copy(
+            answers = nextAnswers,
+            activatedSections = evaluation.activatedSections,
+            membershipStatus = "UPDATED"
+        )
+        submitSmartMembership(updated)
     }
 
     // --- EXISTING CMS MUTATIONS ---

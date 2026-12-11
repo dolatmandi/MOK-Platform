@@ -74,7 +74,6 @@ import com.example.data.model.Store
 import com.example.data.model.Venue
 import com.example.data.model.Workshop
 import com.example.ui.components.BetmoAccentBadge
-import com.example.ui.components.BetmoBottomAuthCard
 import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.BetmoEmptyStateCard
 import com.example.ui.components.BetmoLuxuryGlassCard
@@ -284,15 +283,6 @@ fun BargRizanScreen(
                             }
                         }
                     }
-                }
-
-                item {
-                    BetmoBottomAuthCard(
-                        isAuthenticated = isAuthenticated,
-                        onOpenAuth = onOpenAuth,
-                        onOpenProfile = onOpenProfile,
-                        testTagPrefix = "barg"
-                    )
                 }
 
                 item {

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Apartment
@@ -61,6 +63,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -829,21 +832,32 @@ fun PublicSpecializedRedirectDialog(
     )
 }
 
+val LocalOpenNewsAction = compositionLocalOf<(() -> Unit)?> { null }
+
 @Composable
 fun BetmoContactFooter(
     contactSettings: ContactSettings,
     onOpenContactPage: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenNewsPage: (() -> Unit)? = null
 ) {
-    val context = LocalContext.current
+    @Suppress("UNUSED_VARIABLE")
+    val ignoredSettings = contactSettings
+    val localOpenNews = LocalOpenNewsAction.current
+    val handleOpenNews: () -> Unit = onOpenNewsPage ?: localOpenNews ?: onOpenContactPage
+
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        onClick = handleOpenNews,
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 92.dp)
+            .testTag("global_mok_news_banner"),
         shape = RoundedCornerShape(22.dp),
         color = LuxuryBlack,
         border = BorderStroke(1.2.dp, MetallicGoldBrush),
         shadowElevation = 6.dp
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(
@@ -851,94 +865,51 @@ fun BetmoContactFooter(
                         listOf(DarkBrown, LuxuryBlack)
                     )
                 )
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 18.dp, vertical = 22.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.2.dp, GoldAccent),
+                color = LuxuryBlack
             ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.2.dp, GoldAccent),
-                    color = LuxuryBlack
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.mok_logo),
-                        contentDescription = "MOK",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .padding(2.dp)
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = contactSettings.academyName.ifBlank { "MOK | تشکل‌های موسیقی کرمانشاه" },
-                        style = MaterialTheme.typography.titleSmall,
-                        color = GoldLight,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = if (contactSettings.teacherName.isNotBlank()) {
-                            "مسئول هماهنگی: ${contactSettings.teacherName}"
-                        } else {
-                            "پشتیبانی و ارتباط مستقیم با پلتفرم MOK"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = WarmWhite.copy(alpha = 0.85f)
-                    )
-                }
+                Image(
+                    painter = painterResource(id = R.drawable.mok_logo),
+                    contentDescription = "اخبار MOK",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .padding(2.dp)
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                )
             }
 
             Text(
-                text = contactSettings.supportText.ifBlank {
-                    stringResource(R.string.btmo_default_support_text)
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = WarmWhite.copy(alpha = 0.92f)
+                text = "اخبار MOK",
+                style = MaterialTheme.typography.titleLarge,
+                color = GoldLight,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("global_mok_news_banner_title")
             )
 
-            HorizontalDivider(color = GoldAccent.copy(alpha = 0.25f))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Surface(
+                shape = CircleShape,
+                color = GoldAccent.copy(alpha = 0.20f),
+                border = BorderStroke(1.dp, GoldLight.copy(alpha = 0.65f)),
+                modifier = Modifier.size(40.dp)
             ) {
-                Button(
-                    onClick = { UrlUtils.dialPhone(context, contactSettings.primaryPhone) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("footer_direct_call_button"),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = GoldAccent,
-                        contentColor = LuxuryBlack
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = "ورود به اخبار MOK",
+                        tint = GoldLight,
+                        modifier = Modifier.size(20.dp)
                     )
-                ) {
-                    Icon(Icons.Default.Call, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        Text(
-                            text = contactSettings.primaryPhone,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-
-                OutlinedButton(
-                    onClick = onOpenContactPage,
-                    modifier = Modifier
-                        .height(48.dp)
-                        .testTag("footer_contact_page_button"),
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.2.dp, GoldLight),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = GoldLight)
-                ) {
-                    Text("ارتباط با ما", fontWeight = FontWeight.SemiBold)
                 }
             }
         }

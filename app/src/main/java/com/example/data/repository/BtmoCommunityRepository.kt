@@ -3878,6 +3878,14 @@ class BtmoCommunityRepository(
             introVideoTitle = config.introVideoTitle.trim().take(200),
             introVideoUrl = config.introVideoUrl.trim().take(1000),
             introVideoCoverUrl = config.introVideoCoverUrl.trim().take(1000),
+            introCardVideoUrl = config.introCardVideoUrl.trim().take(1000),
+            introCardCoverUrl = config.introCardCoverUrl.trim().take(1000),
+            hybridEducationVideoUrl = config.hybridEducationVideoUrl.trim().take(1000),
+            hybridEducationCoverUrl = config.hybridEducationCoverUrl.trim().take(1000),
+            colorfulAngelsVideoUrl = config.colorfulAngelsVideoUrl.trim().take(1000),
+            colorfulAngelsCoverUrl = config.colorfulAngelsCoverUrl.trim().take(1000),
+            departureVideoUrl = config.departureVideoUrl.trim().take(1000),
+            departureCoverUrl = config.departureCoverUrl.trim().take(1000),
             updatedAtText = JalaliCalendar.formatEpochJalaliDate(nowMs)
         )
         localBtmoShowcaseConfig.value = clean

@@ -1953,6 +1953,14 @@ data class BtmoShowcaseConfig(
     val introVideoTitle: String = "",
     val introVideoUrl: String = "",
     val introVideoCoverUrl: String = "",
+    val introCardVideoUrl: String = "",
+    val introCardCoverUrl: String = "",
+    val hybridEducationVideoUrl: String = "",
+    val hybridEducationCoverUrl: String = "",
+    val colorfulAngelsVideoUrl: String = "",
+    val colorfulAngelsCoverUrl: String = "",
+    val departureVideoUrl: String = "",
+    val departureCoverUrl: String = "",
     val updatedAtText: String = ""
 )
 

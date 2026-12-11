@@ -1940,7 +1940,34 @@ private fun BetmoMainPortal(
                                          navController.navigate(BetmoRoutes.BAND) { launchSingleTop = true }
                                      },
                                      showcaseConfig = btmoShowcaseConfig,
-                                     onOpenInAppUrl = openInAppUrl
+                                     onOpenInAppUrl = openInAppUrl,
+                                     isEditor = isEditor,
+                                     isAuthenticated = portalSession.authenticated,
+                                     currentUserName = currentUserName,
+                                     defaultPhone = portalSession.phone,
+                                     onSaveShowcase = { updated -> viewModel.saveBtmoShowcaseConfig(updated) },
+                                     onUploadMediaFile = { folder, fname, bytes, mime, onUploaded ->
+                                         viewModel.uploadSpaceMediaFile(folder, fname, bytes, mime, onUploaded)
+                                     },
+                                     onSubmitJoinBtmoRequest = { centerName, applicantName, phone, cityOrAddress, details ->
+                                         requireAuthOr(BetmoRoutes.ABOUT_BTMO) {
+                                             val descParts = listOfNotNull(
+                                                 "مرکز/آموزشگاه: $centerName",
+                                                 cityOrAddress.takeIf { it.isNotBlank() }?.let { "شهر/نشانی: $it" },
+                                                 details.takeIf { it.isNotBlank() }?.let { "توضیحات: $it" }
+                                             )
+                                             viewModel.submitRequest(
+                                                 userName = applicantName,
+                                                 phone = phone,
+                                                 requestType = "MEMBERSHIP",
+                                                 targetTitle = "درخواست پیوستن مرکز به شبکه BTMO: $centerName",
+                                                 description = descParts.joinToString(" | ")
+                                             )
+                                         }
+                                     },
+                                     onOpenNews = {
+                                         navController.navigate(BetmoRoutes.NEWS) { launchSingleTop = true }
+                                     }
                                  )
                              }
 

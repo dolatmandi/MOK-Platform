@@ -224,18 +224,14 @@ fun LazyListScope.eventsHubSectionItems(
 
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            BetmoAccentBadge(
-                                text = banner?.badgeText?.ifBlank { eventKey.badgeFa } ?: eventKey.badgeFa,
-                                accentColor = accent,
-                                lightText = false
-                            )
                             Text(
                                 text = eventKey.titleFa,
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.headlineSmall,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.ExtraBold
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.fillMaxWidth()
                             )
                             if (calCount > 0 || openNeedsCount > 0 || myAppCount > 0) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -485,19 +481,14 @@ fun LazyListScope.eventsHubSectionItems(
         }
     }
 
-    if (uniqueEvents.isEmpty()) {
-        item {
-            BetmoEmptyStateCard(
-                title = "هنوز رویداد زمان‌بندی‌شده دیگری ثبت نشده است",
-                subtitle = "برنامه‌ها و رویدادهای جدید از پنل مدیریت در این بخش منتشر می‌شوند.",
-                isEditor = isEditor,
-                onOpenAdmin = onOpenAdmin,
-                onContactSupport = onOpenContact
-            )
-        }
-    } else {
+    val visibleHubEvents = uniqueEvents.filterNot { ev ->
+        ev.id == "event_kermanshah_nights" ||
+            (ev.title.trim() == "جشنواره شب‌های موسیقی کرمانشاه" &&
+                (ev.location.contains("تالار فرهنگ و هنر") || ev.dateText.contains("۲۲ خرداد")))
+    }
+    if (visibleHubEvents.isNotEmpty()) {
         itemsIndexed(
-            items = uniqueEvents,
+            items = visibleHubEvents,
             key = { idx, ev -> "prog_ev_${ev.id.trim().ifBlank { idx.toString() }}" }
         ) { idx, ev ->
             StaggeredLuxuryReveal(index = idx) {
@@ -507,7 +498,6 @@ fun LazyListScope.eventsHubSectionItems(
                     onClick = { onOpenEventDetail(ev.id) }
                 ) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val catTitle = eventCategories.firstOrNull { it.id == ev.categoryId }?.title.orEmpty()
                         val evStatus = ev.effectiveLifecycleStatus()
                         val hasRemotePoster = ev.imageUrl.isNotBlank() && PosterMediaValidator.isSafePosterUrl(ev.imageUrl)
                         if (hasRemotePoster) {
@@ -545,20 +535,19 @@ fun LazyListScope.eventsHubSectionItems(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                if (catTitle.isNotBlank() || evStatus == EventLifecycleStatus.CANCELLED || evStatus == EventLifecycleStatus.ENDED || evStatus == EventLifecycleStatus.ONGOING) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        if (catTitle.isNotBlank()) {
-                                            BetmoAccentBadge(text = catTitle, accentColor = FestivalAmber, lightText = false)
-                                        }
-                                        if (evStatus == EventLifecycleStatus.CANCELLED || evStatus == EventLifecycleStatus.ENDED || evStatus == EventLifecycleStatus.ONGOING) {
-                                            BetmoAccentBadge(
-                                                text = evStatus.titleFa,
-                                                accentColor = if (evStatus == EventLifecycleStatus.CANCELLED) StageBurgundy else TraditionalJade
-                                            )
-                                        }
-                                    }
+                                Text(
+                                    text = ev.title,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = DarkBrown,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                if (evStatus == EventLifecycleStatus.CANCELLED || evStatus == EventLifecycleStatus.ENDED || evStatus == EventLifecycleStatus.ONGOING) {
+                                    BetmoAccentBadge(
+                                        text = evStatus.titleFa,
+                                        accentColor = if (evStatus == EventLifecycleStatus.CANCELLED) StageBurgundy else TraditionalJade
+                                    )
                                 }
-                                Text(ev.title, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
                             }
                         }
                         val resolvedDate = ev.resolvedDateText()
@@ -631,9 +620,10 @@ fun LazyListScope.eventsHubSectionItems(
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = "کرسی‌های آزاداندیشی موسیقی کرمانشاه",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = ClassicalNavy,
-                    fontWeight = FontWeight.Bold
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = DarkBrown,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.fillMaxWidth()
                 )
                 Text(
                     text = "ثبت‌نام حضوری، درخواست سخنرانی یا پیشنهاد موضوع جدید در نشست‌های گفتگومحور.",

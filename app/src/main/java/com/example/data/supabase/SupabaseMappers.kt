@@ -1490,6 +1490,14 @@ object SupabaseMappers {
             introVideoTitle = obj.str("introVideoTitle", "intro_video_title"),
             introVideoUrl = obj.str("introVideoUrl", "intro_video_url"),
             introVideoCoverUrl = obj.str("introVideoCoverUrl", "intro_video_cover_url"),
+            introCardVideoUrl = obj.str("introCardVideoUrl", "intro_card_video_url"),
+            introCardCoverUrl = obj.str("introCardCoverUrl", "intro_card_cover_url"),
+            hybridEducationVideoUrl = obj.str("hybridEducationVideoUrl", "hybrid_education_video_url"),
+            hybridEducationCoverUrl = obj.str("hybridEducationCoverUrl", "hybrid_education_cover_url"),
+            colorfulAngelsVideoUrl = obj.str("colorfulAngelsVideoUrl", "colorful_angels_video_url"),
+            colorfulAngelsCoverUrl = obj.str("colorfulAngelsCoverUrl", "colorful_angels_cover_url"),
+            departureVideoUrl = obj.str("departureVideoUrl", "departure_video_url"),
+            departureCoverUrl = obj.str("departureCoverUrl", "departure_cover_url"),
             updatedAtText = obj.str("updatedAtText", "updated_at_text")
         )
     }
@@ -1503,6 +1511,14 @@ object SupabaseMappers {
             put("introVideoTitle", cfg.introVideoTitle)
             put("introVideoUrl", cfg.introVideoUrl)
             put("introVideoCoverUrl", cfg.introVideoCoverUrl)
+            put("introCardVideoUrl", cfg.introCardVideoUrl)
+            put("introCardCoverUrl", cfg.introCardCoverUrl)
+            put("hybridEducationVideoUrl", cfg.hybridEducationVideoUrl)
+            put("hybridEducationCoverUrl", cfg.hybridEducationCoverUrl)
+            put("colorfulAngelsVideoUrl", cfg.colorfulAngelsVideoUrl)
+            put("colorfulAngelsCoverUrl", cfg.colorfulAngelsCoverUrl)
+            put("departureVideoUrl", cfg.departureVideoUrl)
+            put("departureCoverUrl", cfg.departureCoverUrl)
             put("updatedAtText", cfg.updatedAtText)
         }
 

@@ -81,6 +81,7 @@ secrets {
   ignoreList.add("SUPABASE_JWT_SECRET")
   ignoreList.add("ADMIN_TOKEN_SECRET")
   ignoreList.add("BOOTSTRAP_ADMIN_INITIAL_PASSWORD")
+  ignoreList.add("BOOTSTRAP_ADMIN_USERNAME")
   ignoreList.add("DATABASE_URL")
   ignoreList.add("RECOVERY_WEBHOOK_URL")
 }

@@ -36,6 +36,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -219,6 +220,15 @@ private fun BtmoShowcaseAdminCard(
     var introVideoTitle by remember(current) { mutableStateOf(current.introVideoTitle) }
     var introVideoUrl by remember(current) { mutableStateOf(current.introVideoUrl) }
     var introVideoCoverUrl by remember(current) { mutableStateOf(current.introVideoCoverUrl) }
+    var introCardVideoUrl by remember(current) { mutableStateOf(current.introCardVideoUrl) }
+    var introCardCoverUrl by remember(current) { mutableStateOf(current.introCardCoverUrl) }
+    var hybridEducationVideoUrl by remember(current) { mutableStateOf(current.hybridEducationVideoUrl) }
+    var hybridEducationCoverUrl by remember(current) { mutableStateOf(current.hybridEducationCoverUrl) }
+    var colorfulAngelsVideoUrl by remember(current) { mutableStateOf(current.colorfulAngelsVideoUrl) }
+    var colorfulAngelsCoverUrl by remember(current) { mutableStateOf(current.colorfulAngelsCoverUrl) }
+    var departureVideoUrl by remember(current) { mutableStateOf(current.departureVideoUrl) }
+    var departureCoverUrl by remember(current) { mutableStateOf(current.departureCoverUrl) }
+    var activeMediaTarget by remember { mutableStateOf("INTRO") }
     var uploadFeedback by remember { mutableStateOf("") }
 
     fun readUriBytes(uri: Uri, defaultExt: String, defaultMime: String): Triple<String, ByteArray, String>? {
@@ -244,8 +254,28 @@ private fun BtmoShowcaseAdminCard(
                         uploadFeedback = "حجم تصویر کاور نباید بیشتر از ۱۰ مگابایت باشد."
                     } else {
                         onUploadMediaFile("btmo", fname, bytes, mime) { url ->
-                            introVideoCoverUrl = url
-                            uploadFeedback = "کاور ویدئوی معرفی BTMO بارگذاری شد."
+                            when (activeMediaTarget) {
+                                "INTRO_CARD" -> {
+                                    introCardCoverUrl = url
+                                    uploadFeedback = "کاور کارت آشنایی با BTMO بارگذاری شد."
+                                }
+                                "HYBRID" -> {
+                                    hybridEducationCoverUrl = url
+                                    uploadFeedback = "کاور کارت آموزش هیبریدی بارگذاری شد."
+                                }
+                                "COLORFUL_ANGELS" -> {
+                                    colorfulAngelsCoverUrl = url
+                                    uploadFeedback = "کاور کارت COLORFUL ANGELS بارگذاری شد."
+                                }
+                                "DEPARTURE" -> {
+                                    departureCoverUrl = url
+                                    uploadFeedback = "کاور کارت عزیمت بارگذاری شد."
+                                }
+                                else -> {
+                                    introVideoCoverUrl = url
+                                    uploadFeedback = "کاور ویدئوی معرفی BTMO بارگذاری شد."
+                                }
+                            }
                         }
                     }
                 }
@@ -265,8 +295,28 @@ private fun BtmoShowcaseAdminCard(
                         uploadFeedback = "حجم ویدئو نباید بیشتر از ۵۰ مگابایت باشد."
                     } else {
                         onUploadMediaFile("btmo", fname, bytes, mime) { url ->
-                            introVideoUrl = url
-                            uploadFeedback = "ویدئوی معرفی BTMO بارگذاری شد."
+                            when (activeMediaTarget) {
+                                "INTRO_CARD" -> {
+                                    introCardVideoUrl = url
+                                    uploadFeedback = "ویدئوی کارت آشنایی با BTMO بارگذاری شد."
+                                }
+                                "HYBRID" -> {
+                                    hybridEducationVideoUrl = url
+                                    uploadFeedback = "ویدئوی کارت آموزش هیبریدی بارگذاری شد."
+                                }
+                                "COLORFUL_ANGELS" -> {
+                                    colorfulAngelsVideoUrl = url
+                                    uploadFeedback = "ویدئوی کارت COLORFUL ANGELS بارگذاری شد."
+                                }
+                                "DEPARTURE" -> {
+                                    departureVideoUrl = url
+                                    uploadFeedback = "ویدئوی کارت عزیمت بارگذاری شد."
+                                }
+                                else -> {
+                                    introVideoUrl = url
+                                    uploadFeedback = "ویدئوی معرفی BTMO بارگذاری شد."
+                                }
+                            }
                         }
                     }
                 }
@@ -278,33 +328,12 @@ private fun BtmoShowcaseAdminCard(
         shape = RoundedCornerShape(18.dp),
         modifier = Modifier.testTag("admin_btmo_showcase_card")
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                text = "مدیریت محتوای صفحه آشنایی با BTMO",
+                text = "مدیریت محتوا و ویدئوهای صفحه BTMO | آموزش موسیقی",
                 style = MaterialTheme.typography.titleMedium,
                 color = DarkBrown,
                 fontWeight = FontWeight.Bold
-            )
-            OutlinedTextField(
-                value = conceptText,
-                onValueChange = { conceptText = it },
-                label = { Text("مفهوم BTMO و حفظ استقلال تشکل‌ها") },
-                minLines = 2,
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = goldenAngelsText,
-                onValueChange = { goldenAngelsText = it },
-                label = { Text("معرفی Golden Angels") },
-                minLines = 2,
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = colorfulText,
-                onValueChange = { colorfulText = it },
-                label = { Text("معرفی Colorful") },
-                minLines = 2,
-                modifier = Modifier.fillMaxWidth()
             )
             OutlinedTextField(
                 value = goalsAndStructureText,
@@ -316,45 +345,84 @@ private fun BtmoShowcaseAdminCard(
             OutlinedTextField(
                 value = introVideoTitle,
                 onValueChange = { introVideoTitle = it },
-                label = { Text("عنوان ویدئوی معرفی BTMO") },
+                label = { Text("عنوان ویدئوی معرفی رسمی BTMO") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            OutlinedTextField(
-                value = introVideoUrl,
-                onValueChange = { introVideoUrl = it },
-                label = { Text("نشانی ویدئوی معرفی (MP4 / آپارات)") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+            BtmoVideoSlotEditor(
+                title = "ویدئوی معرفی رسمی BTMO",
+                videoUrlValue = introVideoUrl,
+                onVideoUrlChange = { introVideoUrl = it },
+                coverUrlValue = introVideoCoverUrl,
+                onCoverUrlChange = { introVideoCoverUrl = it },
+                onUploadVideoClick = {
+                    activeMediaTarget = "INTRO"
+                    videoPicker.launch("video/*")
+                },
+                onUploadCoverClick = {
+                    activeMediaTarget = "INTRO"
+                    coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(
-                    onClick = { videoPicker.launch("video/*") },
-                    border = BorderStroke(1.dp, DeepGold),
-                    modifier = Modifier.weight(1f).height(46.dp)
-                ) {
-                    Icon(Icons.Default.VideoFile, contentDescription = null, tint = DarkBrown)
-                    Spacer(Modifier.width(4.dp))
-                    Text("آپلود ویدئو", color = DarkBrown)
+            BtmoVideoSlotEditor(
+                title = "آشنایی با BTMO",
+                videoUrlValue = introCardVideoUrl,
+                onVideoUrlChange = { introCardVideoUrl = it },
+                coverUrlValue = introCardCoverUrl,
+                onCoverUrlChange = { introCardCoverUrl = it },
+                onUploadVideoClick = {
+                    activeMediaTarget = "INTRO_CARD"
+                    videoPicker.launch("video/*")
+                },
+                onUploadCoverClick = {
+                    activeMediaTarget = "INTRO_CARD"
+                    coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }
-                OutlinedButton(
-                    onClick = {
-                        coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    },
-                    border = BorderStroke(1.dp, DeepGold),
-                    modifier = Modifier.weight(1f).height(46.dp)
-                ) {
-                    Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = DarkBrown)
-                    Spacer(Modifier.width(4.dp))
-                    Text("آپلود کاور", color = DarkBrown)
+            )
+            BtmoVideoSlotEditor(
+                title = "آموزش هیبریدی",
+                videoUrlValue = hybridEducationVideoUrl,
+                onVideoUrlChange = { hybridEducationVideoUrl = it },
+                coverUrlValue = hybridEducationCoverUrl,
+                onCoverUrlChange = { hybridEducationCoverUrl = it },
+                onUploadVideoClick = {
+                    activeMediaTarget = "HYBRID"
+                    videoPicker.launch("video/*")
+                },
+                onUploadCoverClick = {
+                    activeMediaTarget = "HYBRID"
+                    coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }
-            }
-            OutlinedTextField(
-                value = introVideoCoverUrl,
-                onValueChange = { introVideoCoverUrl = it },
-                label = { Text("نشانی تصویر کاور ویدئو") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+            )
+            BtmoVideoSlotEditor(
+                title = "COLORFUL ANGELS",
+                videoUrlValue = colorfulAngelsVideoUrl,
+                onVideoUrlChange = { colorfulAngelsVideoUrl = it },
+                coverUrlValue = colorfulAngelsCoverUrl,
+                onCoverUrlChange = { colorfulAngelsCoverUrl = it },
+                onUploadVideoClick = {
+                    activeMediaTarget = "COLORFUL_ANGELS"
+                    videoPicker.launch("video/*")
+                },
+                onUploadCoverClick = {
+                    activeMediaTarget = "COLORFUL_ANGELS"
+                    coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }
+            )
+            BtmoVideoSlotEditor(
+                title = "عزیمت",
+                videoUrlValue = departureVideoUrl,
+                onVideoUrlChange = { departureVideoUrl = it },
+                coverUrlValue = departureCoverUrl,
+                onCoverUrlChange = { departureCoverUrl = it },
+                onUploadVideoClick = {
+                    activeMediaTarget = "DEPARTURE"
+                    videoPicker.launch("video/*")
+                },
+                onUploadCoverClick = {
+                    activeMediaTarget = "DEPARTURE"
+                    coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }
             )
             if (uploadFeedback.isNotBlank()) {
                 Text(uploadFeedback, style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
@@ -369,14 +437,78 @@ private fun BtmoShowcaseAdminCard(
                             goalsAndStructureText = goalsAndStructureText.trim(),
                             introVideoTitle = introVideoTitle.trim(),
                             introVideoUrl = introVideoUrl.trim(),
-                            introVideoCoverUrl = introVideoCoverUrl.trim()
+                            introVideoCoverUrl = introVideoCoverUrl.trim(),
+                            introCardVideoUrl = introCardVideoUrl.trim(),
+                            introCardCoverUrl = introCardCoverUrl.trim(),
+                            hybridEducationVideoUrl = hybridEducationVideoUrl.trim(),
+                            hybridEducationCoverUrl = hybridEducationCoverUrl.trim(),
+                            colorfulAngelsVideoUrl = colorfulAngelsVideoUrl.trim(),
+                            colorfulAngelsCoverUrl = colorfulAngelsCoverUrl.trim(),
+                            departureVideoUrl = departureVideoUrl.trim(),
+                            departureCoverUrl = departureCoverUrl.trim()
                         )
                     )
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
                 modifier = Modifier.fillMaxWidth().height(48.dp).testTag("admin_btmo_showcase_save_btn")
             ) {
-                Text("ذخیره محتوای BTMO", fontWeight = FontWeight.Bold)
+                Text("ذخیره محتوا و ویدئوهای BTMO", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BtmoVideoSlotEditor(
+    title: String,
+    videoUrlValue: String,
+    onVideoUrlChange: (String) -> Unit,
+    coverUrlValue: String,
+    onCoverUrlChange: (String) -> Unit,
+    onUploadVideoClick: () -> Unit,
+    onUploadCoverClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = WarmWhite,
+        border = BorderStroke(1.dp, DeepGold.copy(alpha = 0.4f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+            OutlinedTextField(
+                value = videoUrlValue,
+                onValueChange = onVideoUrlChange,
+                label = { Text("نشانی ویدئو ($title)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = coverUrlValue,
+                onValueChange = onCoverUrlChange,
+                label = { Text("نشانی تصویر کاور ($title)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = onUploadVideoClick,
+                    border = BorderStroke(1.dp, DeepGold),
+                    modifier = Modifier.weight(1f).height(46.dp)
+                ) {
+                    Icon(Icons.Default.VideoFile, contentDescription = null, tint = DarkBrown)
+                    Spacer(Modifier.width(4.dp))
+                    Text("آپلود ویدئو", color = DarkBrown)
+                }
+                OutlinedButton(
+                    onClick = onUploadCoverClick,
+                    border = BorderStroke(1.dp, DeepGold),
+                    modifier = Modifier.weight(1f).height(46.dp)
+                ) {
+                    Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = DarkBrown)
+                    Spacer(Modifier.width(4.dp))
+                    Text("آپلود کاور", color = DarkBrown)
+                }
             }
         }
     }

@@ -546,13 +546,8 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithTag("programs_events_oun_ba_man_icon").performScrollTo().assertIsDisplayed()
 
     assertEquals(0, composeRule.onAllNodesWithText("تهیه بلیت").fetchSemanticsNodes().size)
-    composeRule.onNodeWithTag("programs_list").performScrollToNode(hasTestTag("event_register_btn_event_kermanshah_nights"))
-    composeRule.onNodeWithTag("event_register_btn_event_kermanshah_nights").performScrollTo().performClick()
-    composeRule.waitForIdle()
-    composeRule.onNodeWithTag("event_reg_name_input").performTextInput("سحر مرادی")
-    composeRule.onNodeWithTag("event_reg_phone_input").performTextInput("09187778899")
-    composeRule.onNodeWithTag("event_reg_submit_btn").performClick()
-    composeRule.waitForIdle()
+    assertEquals(0, composeRule.onAllNodesWithTag("event_register_btn_event_kermanshah_nights").fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithText("جشنواره شب‌های موسیقی کرمانشاه").fetchSemanticsNodes().size)
 
     composeRule.onNodeWithTag("programs_tab_1").performClick()
     composeRule.waitForIdle()
@@ -1089,17 +1084,25 @@ class ExampleRobolectricTest {
     composeRule.waitForIdle()
 
     composeRule.onNodeWithTag("about_btmo_title").assertIsDisplayed()
-    composeRule.onNodeWithTag("about_btmo_list").performScrollToNode(hasTestTag("about_btmo_org_tracks_btn"))
-    composeRule.onNodeWithTag("about_btmo_org_tracks_btn").performScrollTo().performClick()
-    assertTrue(openedOrgs)
+    assertEquals(0, composeRule.onAllNodesWithTag("about_btmo_org_tracks_btn").fetchSemanticsNodes().size)
+    composeRule.onNodeWithTag("about_btmo_list").performScrollToNode(hasTestTag("btmo_video_card_intro"))
+    composeRule.onNodeWithTag("btmo_video_card_intro").assertIsDisplayed()
+    composeRule.onNodeWithTag("about_btmo_list").performScrollToNode(hasTestTag("btmo_video_card_hybrid_education"))
+    composeRule.onNodeWithTag("btmo_video_card_hybrid_education").assertIsDisplayed()
+    composeRule.onNodeWithTag("about_btmo_list").performScrollToNode(hasTestTag("btmo_video_card_colorful_angels"))
+    composeRule.onNodeWithTag("btmo_video_card_colorful_angels").assertIsDisplayed()
+    composeRule.onNodeWithTag("about_btmo_list").performScrollToNode(hasTestTag("btmo_video_card_departure"))
+    composeRule.onNodeWithTag("btmo_video_card_departure").assertIsDisplayed()
 
     composeRule.onNodeWithTag("about_btmo_list").performScrollToNode(hasTestTag("about_partner_centers_card"))
     composeRule.onNodeWithTag("about_partner_centers_card").assertIsDisplayed()
-    composeRule.onNodeWithTag("about_btmo_list").performScrollToNode(hasTestTag("partner_center_center_azad_uni"))
-    composeRule.onNodeWithTag("partner_center_center_azad_uni").assertIsDisplayed()
+    composeRule.onNodeWithTag("btmo_covered_center_azad_uni").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("join_btmo_cta_btn").performScrollTo().assertIsDisplayed()
 
     composeRule.onNodeWithTag("about_btmo_list").performScrollToNode(hasTestTag("about_cert_centers_card"))
     composeRule.onNodeWithTag("about_cert_centers_card").assertIsDisplayed()
+    composeRule.onNodeWithTag("about_btmo_list").performScrollToNode(hasTestTag("about_btmo_ensemble_card"))
+    composeRule.onNodeWithTag("about_btmo_ensemble_card").assertIsDisplayed()
   }
 
   @Test
@@ -2591,11 +2594,8 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithTag("art_card_learning_building").performScrollTo().assertIsDisplayed().performClick()
     assertEquals(3, artEducationClicks)
     assertTrue(artNightsClicked)
-    composeRule.onNodeWithTag("ark_tab_0").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithTag("ark_tab_1").performScrollTo().performClick()
-    composeRule.waitForIdle()
-    composeRule.onNodeWithTag("ark_tab_2").performScrollTo().performClick()
-    composeRule.waitForIdle()
+    assertEquals(0, composeRule.onAllNodesWithTag("ark_tab_0").fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithTag("arc_discovery_inquiry_card").fetchSemanticsNodes().size)
     assertEquals(0, composeRule.onAllNodesWithText("آرک موسیقی", substring = true).fetchSemanticsNodes().size)
     assertEquals(0, composeRule.onAllNodesWithText("BETMO", substring = true).fetchSemanticsNodes().size)
 
@@ -3191,9 +3191,8 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithTag("programs_tab_2").performScrollTo().performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithText("۳. ART MUSIC").assertIsDisplayed()
-    composeRule.onNodeWithTag("ark_tab_0").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithTag("ark_tab_1").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithTag("ark_tab_2").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("ark_talent_pillars_card").performScrollTo().assertIsDisplayed()
+    assertEquals(0, composeRule.onAllNodesWithTag("ark_tab_0").fetchSemanticsNodes().size)
     assertEquals(0, composeRule.onAllNodesWithText("آرک موسیقی", substring = true).fetchSemanticsNodes().size)
 
     composeRule.onNodeWithTag("programs_tab_3").performScrollTo().performClick()
@@ -3689,11 +3688,8 @@ class ExampleRobolectricTest {
     composeRule.waitForIdle()
     assertEquals(0, composeRule.onAllNodesWithText("آرک موسیقی", substring = true).fetchSemanticsNodes().size)
     assertEquals(0, composeRule.onAllNodesWithText("BETMO", substring = true).fetchSemanticsNodes().size)
-    composeRule.onNodeWithTag("ark_learning_education_btn").performScrollTo().performClick()
+    composeRule.onNodeWithTag("art_card_learning_blooming").performScrollTo().performClick()
     assertTrue(openedEducationFromArc)
-    composeRule.onNodeWithTag("ark_tab_1").performScrollTo().performClick()
-    composeRule.waitForIdle()
-    composeRule.onNodeWithTag("arc_training_states_pending_notice").performScrollTo().assertIsDisplayed()
 
     stage.intValue = 2
     composeRule.waitForIdle()
@@ -3994,15 +3990,11 @@ class ExampleRobolectricTest {
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("education_lang_preview").assertIsDisplayed()
 
-    // 2: Arc Music direct Stage 1 inquiry form -> "منتظر تماس ما باشید"
+    // 2: Arc Music renders talent pillars cleanly without removed discovery form
     step.intValue = 2
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("arc_discovery_name_input").performScrollTo().performTextInput("کیانوش بهرامی")
-    composeRule.onNodeWithTag("arc_discovery_phone_input").performScrollTo().performTextInput("09183334455")
-    composeRule.onNodeWithTag("arc_discovery_submit_btn").performScrollTo().performClick()
-    composeRule.waitForIdle()
-    assertEquals("ARC_DISCOVERY", arcSubmittedType)
-    composeRule.onNodeWithTag("arc_discovery_waiting_notice").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("ark_talent_pillars_card").performScrollTo().assertIsDisplayed()
+    assertEquals(0, composeRule.onAllNodesWithTag("arc_discovery_inquiry_card").fetchSemanticsNodes().size)
 
     // 3: Ambassador dual intent ("درخواست همکاری با تیم")
     step.intValue = 3
@@ -5091,12 +5083,10 @@ class ExampleRobolectricTest {
     }
     composeRule.waitForIdle()
 
-    composeRule.onNodeWithText("متن آزمایشی مفهوم BTMO").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithTag("about_btmo_list").performScrollToNode(hasTestTag("about_btmo_angels_colorful_card"))
-    composeRule.onNodeWithText("توضیح Golden Angels تست").assertIsDisplayed()
-    composeRule.onNodeWithText("توضیح Colorful تست").assertIsDisplayed()
+    assertEquals(0, composeRule.onAllNodesWithTag("about_btmo_angels_colorful_card").fetchSemanticsNodes().size)
     composeRule.onNodeWithTag("about_btmo_list").performScrollToNode(hasTestTag("about_btmo_video_card"))
     composeRule.onNodeWithText("در انتظار انتشار ویدئو توسط مدیریت").assertIsDisplayed()
+    composeRule.onNodeWithText("اهداف و ساختار آزمایشی BTMO").assertIsDisplayed()
   }
 
   @Test
@@ -5269,6 +5259,14 @@ class ExampleRobolectricTest {
       introVideoTitle = "معرفی رسمی",
       introVideoUrl = "https://mok.ir/intro.mp4",
       introVideoCoverUrl = "https://mok.ir/cover.jpg",
+      introCardVideoUrl = "https://mok.ir/intro-card.mp4",
+      introCardCoverUrl = "https://mok.ir/intro-card.jpg",
+      hybridEducationVideoUrl = "https://mok.ir/hybrid.mp4",
+      hybridEducationCoverUrl = "https://mok.ir/hybrid.jpg",
+      colorfulAngelsVideoUrl = "https://mok.ir/colorful-angels.mp4",
+      colorfulAngelsCoverUrl = "https://mok.ir/colorful-angels.jpg",
+      departureVideoUrl = "https://mok.ir/departure.mp4",
+      departureCoverUrl = "https://mok.ir/departure.jpg",
       updatedAtText = "1405-01-10"
     )
     val decodedCfg = com.example.data.supabase.SupabaseMappers.mapBtmoShowcaseConfig(

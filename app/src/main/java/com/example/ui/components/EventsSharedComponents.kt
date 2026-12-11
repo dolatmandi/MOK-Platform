@@ -68,6 +68,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.model.EventApplicationStatus
@@ -103,10 +104,10 @@ import java.util.TimeZone
 @DrawableRes
 fun defaultDrawableForMokEvent(eventKey: MokEventKey): Int = when (eventKey) {
     MokEventKey.ORG_MUSIC_EVENTS -> R.drawable.img_venue_hall_stage
-    MokEventKey.FREE_THINKING_CHAIRS -> R.drawable.img_mok_luxury_corridor
-    MokEventKey.OUN_BA_MAN -> R.drawable.bg_autumn_forest_mok_poster
-    MokEventKey.NO_WINNER_CONTEST -> R.drawable.img_hero_music_world
-    MokEventKey.PANJEREH -> R.drawable.img_mok_elevator_cabin
+    MokEventKey.FREE_THINKING_CHAIRS -> R.drawable.img_event_free_thinking_hall
+    MokEventKey.OUN_BA_MAN -> R.drawable.img_event_oun_ba_man_ensemble
+    MokEventKey.NO_WINNER_CONTEST -> R.drawable.img_event_no_winner_recital
+    MokEventKey.PANJEREH -> R.drawable.img_event_panjereh_stage
     MokEventKey.MUSIC_NIGHTS -> R.drawable.img_mok_moon_night
 }
 
@@ -178,9 +179,9 @@ fun EventPromoBannerCard(
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    LuxuryBlack.copy(alpha = 0.25f),
-                                    accentColor.copy(alpha = 0.72f),
-                                    LuxuryBlack.copy(alpha = 0.90f)
+                                    LuxuryBlack.copy(alpha = 0.14f),
+                                    LuxuryBlack.copy(alpha = 0.42f),
+                                    LuxuryBlack.copy(alpha = 0.84f)
                                 )
                             )
                         )
@@ -276,7 +277,8 @@ fun JalaliMonthlyCalendarCard(
     modifier: Modifier = Modifier,
     accentColor: Color = accentColorForMokEvent(eventKey),
     calendarHeading: String = "تقویم اجرایی رویداد",
-    managementNote: String? = null
+    managementNote: String? = null,
+    compact: Boolean = false
 ) {
     val currentJalali = remember {
         val parts = JalaliCalendar.epochMsToJalaliParts(ServerClock.nowMs())
@@ -325,7 +327,7 @@ fun JalaliMonthlyCalendarCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("jalali_calendar_card_${eventKey.key}"),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(if (compact) 16.dp else 20.dp),
         color = WarmWhite,
         border = BorderStroke(1.dp, GoldHairline),
         shadowElevation = 2.dp
@@ -333,8 +335,8 @@ fun JalaliMonthlyCalendarCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(if (compact) 8.dp else 16.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -342,19 +344,23 @@ fun JalaliMonthlyCalendarCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
                 ) {
                     Icon(
                         imageVector = Icons.Default.CalendarMonth,
                         contentDescription = calendarHeading,
-                        tint = accentColor
+                        tint = accentColor,
+                        modifier = Modifier.size(if (compact) 18.dp else 24.dp)
                     )
                     Text(
                         text = calendarHeading,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 if (entries.isNotEmpty()) {
@@ -363,8 +369,13 @@ fun JalaliMonthlyCalendarCard(
                         color = accentColor.copy(alpha = 0.12f)
                     ) {
                         Text(
-                            text = JalaliCalendar.toPersianDigits("${entries.size} تاریخ ثبت‌شده"),
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            text = JalaliCalendar.toPersianDigits(
+                                if (compact) "${entries.size} تاریخ" else "${entries.size} تاریخ ثبت‌شده"
+                            ),
+                            modifier = Modifier.padding(
+                                horizontal = if (compact) 7.dp else 10.dp,
+                                vertical = if (compact) 2.dp else 4.dp
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = accentColor,
                             fontWeight = FontWeight.Bold
@@ -384,9 +395,9 @@ fun JalaliMonthlyCalendarCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(if (compact) 10.dp else 14.dp))
                     .background(ParchmentCream.copy(alpha = 0.65f))
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                    .padding(horizontal = if (compact) 4.dp else 6.dp, vertical = if (compact) 2.dp else 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -400,21 +411,23 @@ fun JalaliMonthlyCalendarCard(
                         }
                     },
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(if (compact) 36.dp else 48.dp)
                         .testTag("cal_prev_month_${eventKey.key}")
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                         contentDescription = "ماه قبل",
-                        tint = DarkBrown
+                        tint = DarkBrown,
+                        modifier = Modifier.size(if (compact) 18.dp else 24.dp)
                     )
                 }
 
                 Text(
                     text = "${JalaliCalendar.persianMonthName(displayMonth)} ${JalaliCalendar.toPersianDigits(displayYear.toString())}",
-                    style = MaterialTheme.typography.titleSmall,
+                    style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleSmall,
                     color = DarkBrown,
                     fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
                     modifier = Modifier.testTag("cal_month_header_${eventKey.key}")
                 )
 
@@ -428,13 +441,14 @@ fun JalaliMonthlyCalendarCard(
                         }
                     },
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(if (compact) 36.dp else 48.dp)
                         .testTag("cal_next_month_${eventKey.key}")
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                         contentDescription = "ماه بعد",
-                        tint = DarkBrown
+                        tint = DarkBrown,
+                        modifier = Modifier.size(if (compact) 18.dp else 24.dp)
                     )
                 }
             }
@@ -450,7 +464,7 @@ fun JalaliMonthlyCalendarCard(
                             text = label,
                             modifier = Modifier.weight(1f),
                             textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
                             color = if (idx == 6) StageBurgundy else TextSecondary,
                             fontWeight = FontWeight.Bold
                         )
@@ -459,11 +473,13 @@ fun JalaliMonthlyCalendarCard(
 
                 val totalCells = leadingBlanks + daysInMonth
                 val rowCount = (totalCells + 6) / 7
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val cellGap = if (compact) 2.dp else 4.dp
+                val cellMinHeight = if (compact) 28.dp else 44.dp
+                Column(verticalArrangement = Arrangement.spacedBy(cellGap)) {
                     for (r in 0 until rowCount) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(cellGap)
                         ) {
                             for (c in 0 until 7) {
                                 val cellIndex = r * 7 + c
@@ -478,8 +494,8 @@ fun JalaliMonthlyCalendarCard(
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .heightIn(min = 44.dp)
-                                            .clip(RoundedCornerShape(10.dp))
+                                            .heightIn(min = cellMinHeight)
+                                            .clip(RoundedCornerShape(if (compact) 7.dp else 10.dp))
                                             .background(
                                                 when {
                                                     isSelected -> accentColor
@@ -500,14 +516,20 @@ fun JalaliMonthlyCalendarCard(
                                         ) {
                                             Text(
                                                 text = JalaliCalendar.toPersianDigits(day.toString()),
-                                                style = MaterialTheme.typography.labelLarge,
+                                                style = if (compact) {
+                                                    MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp)
+                                                } else {
+                                                    MaterialTheme.typography.labelLarge
+                                                },
+                                                maxLines = 1,
+                                                softWrap = false,
                                                 color = if (isSelected) WarmWhite else DarkBrown,
                                                 fontWeight = if (hasEvents || isSelected) FontWeight.ExtraBold else FontWeight.Medium
                                             )
                                             if (hasEvents) {
                                                 Box(
                                                     modifier = Modifier
-                                                        .size(5.dp)
+                                                        .size(if (compact) 4.dp else 5.dp)
                                                         .clip(CircleShape)
                                                         .background(if (isSelected) GoldLight else accentColor)
                                                 )
@@ -518,7 +540,7 @@ fun JalaliMonthlyCalendarCard(
                                     Spacer(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(44.dp)
+                                            .height(cellMinHeight)
                                     )
                                 }
                             }
@@ -539,7 +561,7 @@ fun JalaliMonthlyCalendarCard(
                 ) {
                     Text(
                         text = "در حال حاضر هیچ تاریخ اجرایی برای این رویداد توسط مدیریت ثبت نشده است.",
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.padding(if (compact) 8.dp else 12.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
@@ -554,21 +576,21 @@ fun JalaliMonthlyCalendarCard(
                         color = TextSecondary
                     )
                 } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)) {
                         Text(
                             text = if (selectedDay != null) {
                                 "برنامه تاریخ انتخابی (${selectedDateLabel.ifBlank { "" }}):"
                             } else {
                                 "تاریخ‌های ثبت‌شده توسط مدیریت:"
                             },
-                            style = MaterialTheme.typography.labelLarge,
+                            style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
                             color = DarkBrown,
                             fontWeight = FontWeight.Bold
                         )
                         listToShow.forEach { entry ->
                             val entryDateLabel = entry.formattedJalaliDateFa()
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(if (compact) 11.dp else 14.dp),
                                 color = CreamBg,
                                 border = BorderStroke(
                                     1.dp,
@@ -580,7 +602,7 @@ fun JalaliMonthlyCalendarCard(
                                     .testTag("cal_entry_card_${entry.id}")
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(12.dp),
+                                    modifier = Modifier.padding(if (compact) 8.dp else 12.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Row(
@@ -590,7 +612,7 @@ fun JalaliMonthlyCalendarCard(
                                     ) {
                                         Text(
                                             text = entry.title,
-                                            style = MaterialTheme.typography.titleSmall,
+                                            style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleSmall,
                                             color = DarkBrown,
                                             fontWeight = FontWeight.Bold,
                                             modifier = Modifier.weight(1f)
@@ -616,7 +638,7 @@ fun JalaliMonthlyCalendarCard(
                                         )
                                     }
                                     Row(
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         if (entry.timeText.isNotBlank()) {

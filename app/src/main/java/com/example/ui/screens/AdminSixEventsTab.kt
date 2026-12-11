@@ -92,7 +92,7 @@ fun LazyListScope.adminSixEventsBannersSection(
 ) {
     item {
         Text(
-            text = "مدیریت بنرها و معرفی شش رویداد اصلی",
+            text = "مدیریت بنرها و معرفی رویدادهای اصلی",
             style = MaterialTheme.typography.titleMedium,
             color = DarkBrown,
             fontWeight = FontWeight.Bold
@@ -100,7 +100,7 @@ fun LazyListScope.adminSixEventsBannersSection(
     }
 
     items(
-        items = MokEventKey.entries,
+        items = MokEventKey.entries.filter { it != MokEventKey.ORG_MUSIC_EVENTS },
         key = { "admin_six_banner_${it.key}" }
     ) { eventKey ->
         val existing = bannerConfigs.firstOrNull { it.eventKey == eventKey.key }
@@ -591,10 +591,6 @@ private fun AdminDebateControlCard(
     onUpdateParticipant: (id: String, statusKey: String, side: String, subRole: String, teamName: String, note: String) -> Unit,
     onDeclareWinner: (winnerSide: String, finalResultText: String) -> Unit
 ) {
-    var vpTitle by remember(topic) { mutableStateOf(topic.viewpointTitle) }
-    var vpText by remember(topic) { mutableStateOf(topic.viewpointText) }
-    var scheduleText by remember(topic) { mutableStateOf(topic.scheduleText) }
-    var judgesSummary by remember(topic) { mutableStateOf(topic.judgesSummary) }
     var winnerSide by remember(topic) { mutableStateOf(topic.winnerSide.ifBlank { "AGREE" }) }
     var finalResultText by remember(topic) { mutableStateOf(topic.finalResultText) }
 
@@ -609,54 +605,11 @@ private fun AdminDebateControlCard(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = "مدیریت «کرسی‌های آزاداندیشی» و محل قرارگیری دیدگاه",
+                text = "مدیریت «کرسی‌های آزاداندیشی»",
                 style = MaterialTheme.typography.titleMedium,
                 color = DarkBrown,
                 fontWeight = FontWeight.Bold
             )
-            OutlinedTextField(
-                value = vpTitle,
-                onValueChange = { vpTitle = it },
-                label = { Text("عنوان بخش دیدگاه") },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = vpText,
-                onValueChange = { vpText = it },
-                label = { Text("متن «محل قرارگیری دیدگاه»") },
-                minLines = 3,
-                modifier = Modifier.fillMaxWidth().testTag("admin_debate_viewpoint_input")
-            )
-            OutlinedTextField(
-                value = scheduleText,
-                onValueChange = { scheduleText = it },
-                label = { Text("زمان و مکان جلسه مناظره") },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = judgesSummary,
-                onValueChange = { judgesSummary = it },
-                label = { Text("اعضای هیئت داوران") },
-                modifier = Modifier.fillMaxWidth()
-            )
-            Button(
-                onClick = {
-                    onSaveTopic(
-                        topic.copy(
-                            viewpointTitle = vpTitle,
-                            viewpointText = vpText,
-                            scheduleText = scheduleText,
-                            judgesSummary = judgesSummary
-                        )
-                    )
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = MokDeepNavy, contentColor = GoldLight),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("admin_debate_save_topic_btn")
-            ) {
-                Text("ذخیره «محل قرارگیری دیدگاه»")
-            }
-
-            HorizontalDivider(color = GoldHairline)
 
             Text(
                 text = "اعلام برنده و اختتام مناظره توسط داوران",
@@ -969,7 +922,7 @@ fun LazyListScope.adminEventApplicationsSection(
                         onClick = { onEventFilterChange("ALL") },
                         label = { Text("همه رویدادها") }
                     )
-                    MokEventKey.entries.forEach { ev ->
+                    MokEventKey.entries.filter { it != MokEventKey.ORG_MUSIC_EVENTS }.forEach { ev ->
                         FilterChip(
                             selected = selectedEventFilter == ev.key,
                             onClick = { onEventFilterChange(ev.key) },

@@ -162,7 +162,8 @@ fun EventCountdownBanner(
     homeConfig: HomeEventsDisplayConfig? = null,
     isHomePlacement: Boolean = false,
     onOpenEventDetails: ((String) -> Unit)? = null,
-    onOpenRegistrationUrl: ((String, String) -> Unit)? = null
+    onOpenRegistrationUrl: ((String, String) -> Unit)? = null,
+    compact: Boolean = false
 ) {
     val context = LocalContext.current
     var liveNowMs by remember(overrideNowMs) {
@@ -233,10 +234,10 @@ fun EventCountdownBanner(
         modifier = modifier
             .fillMaxWidth()
             .testTag("event_countdown_banner"),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(if (compact) 18.dp else 22.dp),
         color = MokMidnight,
         border = BorderStroke(1.5.dp, MetallicGoldBrush),
-        shadowElevation = 8.dp
+        shadowElevation = if (compact) 5.dp else 8.dp
     ) {
         Box(
             modifier = Modifier
@@ -250,9 +251,9 @@ fun EventCountdownBanner(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp)
+                    .padding(if (compact) 12.dp else 16.dp)
                     .testTag("event_countdown_card_${selectedTimer.id}"),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -266,8 +267,8 @@ fun EventCountdownBanner(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .size(if (compact) 32.dp else 38.dp)
+                                .clip(RoundedCornerShape(if (compact) 10.dp else 12.dp))
                                 .background(if (isCancelled) StageBurgundy else GoldAccent),
                             contentAlignment = Alignment.Center
                         ) {
@@ -275,7 +276,7 @@ fun EventCountdownBanner(
                                 imageVector = Icons.Default.Timer,
                                 contentDescription = "شمارش معکوس رویداد",
                                 tint = if (isCancelled) WarmWhite else MokMidnight,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(if (compact) 18.dp else 22.dp)
                             )
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -287,7 +288,7 @@ fun EventCountdownBanner(
                             )
                             Text(
                                 text = resolvedTitle,
-                                style = MaterialTheme.typography.titleMedium,
+                                style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
                                 color = WarmWhite,
                                 fontWeight = FontWeight.Bold
                             )
@@ -410,7 +411,7 @@ fun EventCountdownBanner(
                                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
                                         ) {
                                             unitSpecs.forEach { (value, label, tag) ->
                                                 CountdownUnitCell(
@@ -418,6 +419,7 @@ fun EventCountdownBanner(
                                                     label = label,
                                                     tag = tag,
                                                     expired = remaining.isExpired,
+                                                    compact = compact,
                                                     modifier = Modifier.weight(1f)
                                                 )
                                             }
@@ -635,23 +637,24 @@ private fun CountdownUnitCell(
     label: String,
     tag: String,
     expired: Boolean,
+    compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val formatted = value.coerceAtLeast(0L).toString().padStart(2, '0')
     Surface(
-        modifier = modifier.height(72.dp),
-        shape = RoundedCornerShape(14.dp),
+        modifier = modifier.height(if (compact) 54.dp else 72.dp),
+        shape = RoundedCornerShape(if (compact) 11.dp else 14.dp),
         color = if (expired) MokNavySlate.copy(alpha = 0.65f) else MokNavySlate,
         border = BorderStroke(1.dp, GoldAccent.copy(alpha = if (expired) 0.30f else 0.72f))
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = if (compact) 4.dp else 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
             Text(
                 text = formatted,
-                style = MaterialTheme.typography.headlineSmall,
+                style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
                 color = if (expired) WarmWhite.copy(alpha = 0.65f) else GoldLight,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,

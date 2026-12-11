@@ -4,12 +4,14 @@ import android.content.Context
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -2262,7 +2264,7 @@ class ExampleRobolectricTest {
     }
     composeRule.onNodeWithText("۱. رویدادها").assertIsDisplayed()
     composeRule.onNodeWithText("۲. کارگاه‌ها").assertIsDisplayed()
-    composeRule.onNodeWithText("۳. ARC MUSIC").assertIsDisplayed()
+    composeRule.onNodeWithText("۳. ART MUSIC").assertIsDisplayed()
     composeRule.onNodeWithText("۴. کلینیک موزیک").assertIsDisplayed()
 
     assertEquals(0, composeRule.onAllNodesWithText("فراخوان شب‌های موسیقی کرمانشاه", substring = true).fetchSemanticsNodes().size)
@@ -2544,6 +2546,8 @@ class ExampleRobolectricTest {
   @Test
   fun programsScreen_rendersArkMusicWithFourPillarsAndMusicClinicThreeSteps() {
     var submittedClinicTarget = ""
+    var artEducationClicks = 0
+    var artNightsClicked = false
     composeRule.setContent {
       BetmoTheme(reduceMotion = true) {
         ProgramsScreen(
@@ -2560,48 +2564,77 @@ class ExampleRobolectricTest {
             if (reqType == "MUSIC_CLINIC") submittedClinicTarget = target
           },
           onOpenContact = {},
-          onOpenAdmin = {}
+          onOpenAdmin = {},
+          onOpenMusicEducation = { artEducationClicks++ },
+          onOpenSixEvent = { key ->
+            if (key == com.example.data.model.MokEventKey.MUSIC_NIGHTS) artNightsClicked = true
+          }
         )
       }
     }
     composeRule.waitForIdle()
 
-    // Tab 2: ARC MUSIC (sole ARC entry in Programs, keeping Learning, Training, Branding)
+    // Tab 2: ART MUSIC (4 branches + BRANDING/TRYNG/LEARNING cards)
     composeRule.onNodeWithTag("programs_tab_2").performScrollTo().performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("ark_music_hero").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("art_music_main_title").assertIsDisplayed()
+    composeRule.onNodeWithText("ART MUSIC | طرح بزرگ استعدادیابی موسیقی").assertIsDisplayed()
     composeRule.onNodeWithTag("ark_talent_pillars_card").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithTag("ark_pillar_discovery").assertIsDisplayed()
-    composeRule.onNodeWithTag("ark_pillar_blooming").assertIsDisplayed()
-    composeRule.onNodeWithTag("ark_pillar_nurturing").assertIsDisplayed()
-    composeRule.onNodeWithTag("ark_pillar_building").assertIsDisplayed()
+    composeRule.onNodeWithTag("ark_pillar_discovery").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("art_card_branding").performScrollTo().assertIsDisplayed().performClick()
+    composeRule.onNodeWithTag("art_card_tryng").performScrollTo().assertIsDisplayed().performClick()
+    composeRule.onNodeWithTag("ark_pillar_blooming").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("art_card_learning_blooming").performScrollTo().assertIsDisplayed().performClick()
+    composeRule.onNodeWithTag("ark_pillar_nurturing").performScrollTo().assertIsDisplayed().assert(hasClickAction().not())
+    composeRule.onNodeWithTag("ark_pillar_building").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("art_card_learning_building").performScrollTo().assertIsDisplayed().performClick()
+    assertEquals(3, artEducationClicks)
+    assertTrue(artNightsClicked)
     composeRule.onNodeWithTag("ark_tab_0").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("ark_tab_1").performScrollTo().performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("ark_tab_2").performScrollTo().performClick()
     composeRule.waitForIdle()
     assertEquals(0, composeRule.onAllNodesWithText("آرک موسیقی", substring = true).fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithText("BETMO", substring = true).fetchSemanticsNodes().size)
 
-    // Tab 3: کلینیک موسیقی (۱۰ محور بازشونده و فرم ثبت مشکل)
+    // Tab 3: کلینیک موسیقی (توضیح اصلی، ۳ کارت ایستا هم‌سطح افقی، ۹ موضوع مشاوره و فرم واحد درخواست)
     composeRule.onNodeWithTag("programs_tab_3").performScrollTo().performClick()
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("music_clinic_banner_items").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("music_clinic_main_description").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithText(SeedData.musicClinicMainDescription).assertIsDisplayed()
+    val card1Bounds = composeRule.onNodeWithTag("music_clinic_category_card_freelancing").performScrollTo().assertIsDisplayed().assert(hasClickAction().not()).fetchSemanticsNode().boundsInRoot
+    val card2Bounds = composeRule.onNodeWithTag("music_clinic_category_card_mental_exercises").performScrollTo().assertIsDisplayed().assert(hasClickAction().not()).fetchSemanticsNode().boundsInRoot
+    val card3Bounds = composeRule.onNodeWithTag("music_clinic_category_card_learn_to_learn").performScrollTo().assertIsDisplayed().assert(hasClickAction().not()).fetchSemanticsNode().boundsInRoot
+    assertEquals(card1Bounds.top, card2Bounds.top, 2f)
+    assertEquals(card1Bounds.top, card3Bounds.top, 2f)
+    assertEquals(card1Bounds.height, card2Bounds.height, 2f)
+    assertEquals(card1Bounds.height, card3Bounds.height, 2f)
+    assertEquals(card1Bounds.width, card2Bounds.width, 4f)
+    assertEquals(card1Bounds.width, card3Bounds.width, 4f)
+    composeRule.onNodeWithText("فریلنسری").assertIsDisplayed()
+    composeRule.onNodeWithText("Freelancing").assertIsDisplayed()
     composeRule.onNodeWithText("بهبود نوازندگی").assertIsDisplayed()
+    composeRule.onNodeWithText("تمرین‌های ذهنی").assertIsDisplayed()
+    composeRule.onNodeWithText("Mental Exercises").assertIsDisplayed()
     composeRule.onNodeWithText("ترمیم نوازندگی").assertIsDisplayed()
+    composeRule.onNodeWithText("یادگیری").assertIsDisplayed()
+    composeRule.onNodeWithText("Learn to Learn").assertIsDisplayed()
     composeRule.onNodeWithText("درمان نوازندگی").assertIsDisplayed()
     composeRule.onNodeWithTag("music_clinic_focus_categories_card").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("clinic_problem_card_clinic_prob_1").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithTag("clinic_problem_card_clinic_prob_10").performScrollTo().assertIsDisplayed()
-    assertEquals(0, composeRule.onAllNodesWithTag("music_clinic_steps_card").fetchSemanticsNodes().size)
-    assertEquals(0, composeRule.onAllNodesWithTag("music_clinic_step_0").fetchSemanticsNodes().size)
+    composeRule.onNodeWithTag("clinic_problem_card_clinic_prob_9").performScrollTo().assertIsDisplayed()
+    assertEquals(0, composeRule.onAllNodesWithTag("clinic_problem_card_clinic_prob_10").fetchSemanticsNodes().size)
     composeRule.onNodeWithTag("clinic_problem_checkbox_clinic_prob_1").performScrollTo().performClick()
-    composeRule.onNodeWithTag("music_clinic_phone_input").performScrollTo().performTextInput("09181234567")
     composeRule.onNodeWithTag("music_clinic_problem_desc_input").performScrollTo().performTextInput("تصحیح آرشه‌کشی ویولن")
+    composeRule.onNodeWithTag("music_clinic_phone_input").performScrollTo().performTextInput("09181234567")
+    composeRule.onNodeWithTag("music_clinic_instrument_input").performScrollTo().performTextInput("ویولن")
     composeRule.onNodeWithTag("music_clinic_submit_btn").performScrollTo()
-    composeRule.onNodeWithText("درخواست ارزیابی و مشاوره کلینیک موسیقی").assertIsDisplayed()
+    composeRule.onNodeWithText("ارسال درخواست مشاوره").assertIsDisplayed()
     composeRule.onNodeWithTag("music_clinic_submit_btn").performClick()
     composeRule.waitForIdle()
-    assertTrue(submittedClinicTarget.isNotBlank())
+    assertTrue(submittedClinicTarget.contains("ترس از اجرا و استرس هنگام اجرا"))
   }
 
   @Test
@@ -3157,7 +3190,7 @@ class ExampleRobolectricTest {
 
     composeRule.onNodeWithTag("programs_tab_2").performScrollTo().performClick()
     composeRule.waitForIdle()
-    composeRule.onNodeWithText("۳. ARC MUSIC").assertIsDisplayed()
+    composeRule.onNodeWithText("۳. ART MUSIC").assertIsDisplayed()
     composeRule.onNodeWithTag("ark_tab_0").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("ark_tab_1").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("ark_tab_2").performScrollTo().assertIsDisplayed()
@@ -3165,7 +3198,7 @@ class ExampleRobolectricTest {
 
     composeRule.onNodeWithTag("programs_tab_3").performScrollTo().performClick()
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("music_clinic_banner_items").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("music_clinic_main_description").performScrollTo().assertIsDisplayed()
 
     composeRule.onNodeWithTag("programs_tab_0").performScrollTo().performClick()
     composeRule.waitForIdle()
@@ -3648,12 +3681,14 @@ class ExampleRobolectricTest {
 
     composeRule.onNodeWithTag("music_education_gateway_list").performScrollToNode(hasTestTag("betmo_integration_status_card"))
     composeRule.onNodeWithTag("betmo_integration_status_card").assertIsDisplayed()
+    assertEquals(0, composeRule.onAllNodesWithText("BETMO", substring = true).fetchSemanticsNodes().size)
     composeRule.onNodeWithTag("music_education_gateway_list").performScrollToNode(hasTestTag("flute_sheet_pending_card"))
     composeRule.onNodeWithTag("flute_sheet_pending_card").assertIsDisplayed()
 
     stage.intValue = 1
     composeRule.waitForIdle()
     assertEquals(0, composeRule.onAllNodesWithText("آرک موسیقی", substring = true).fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithText("BETMO", substring = true).fetchSemanticsNodes().size)
     composeRule.onNodeWithTag("ark_learning_education_btn").performScrollTo().performClick()
     assertTrue(openedEducationFromArc)
     composeRule.onNodeWithTag("ark_tab_1").performScrollTo().performClick()
@@ -3667,17 +3702,20 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun musicClinicContent_displaysEightNonInstrumentEvaluationCategoriesAndSubmits() {
+  fun musicClinicContent_displaysThreeCategoriesNineExactTopicsWithoutExtraTextAndSubmits() {
     var submittedTarget = ""
     var submittedDesc = ""
+    var submittedInstrument = ""
     composeRule.setContent {
       BetmoTheme(reduceMotion = true) {
         Column(modifier = androidx.compose.ui.Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
           MusicClinicContent(
-            currentUserName = "سارا کریمی",
-            onSubmitClinicRequest = { _, _, target, desc ->
+            currentUserName = "مهمان MOK",
+            onSubmitClinicRequestStructured = { _, _, target, desc, inst, onComplete ->
               submittedTarget = target
               submittedDesc = desc
+              submittedInstrument = inst
+              onComplete(Result.success(Unit))
             }
           )
         }
@@ -3685,26 +3723,35 @@ class ExampleRobolectricTest {
     }
     composeRule.waitForIdle()
 
+    composeRule.onNodeWithTag("music_clinic_main_description").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("music_clinic_category_card_freelancing").performScrollTo().assert(hasClickAction().not())
+    composeRule.onNodeWithTag("music_clinic_category_card_mental_exercises").performScrollTo().assert(hasClickAction().not())
+    composeRule.onNodeWithTag("music_clinic_category_card_learn_to_learn").performScrollTo().assert(hasClickAction().not())
+    assertEquals(0, composeRule.onAllNodesWithTag("music_clinic_category_btn_mental_exercises").fetchSemanticsNodes().size)
     composeRule.onNodeWithTag("music_clinic_focus_categories_card").performScrollTo().assertIsDisplayed()
-    // All 10 problem axes start collapsed (subgroups not rendered initially)
+    // Ensure all legacy extra descriptions/subgroups and expand arrows are absent
     assertEquals(0, composeRule.onAllNodesWithText("ثبات سرعت (تمپو)", substring = true).fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithTag("clinic_problem_expand_clinic_prob_2").fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithTag("clinic_problem_card_clinic_prob_10").fetchSemanticsNodes().size)
 
-    // Expand rhythm problem card and verify subgroups appear
-    composeRule.onNodeWithTag("clinic_problem_expand_clinic_prob_2").performScrollTo().performClick()
-    composeRule.waitForIdle()
-    composeRule.onNodeWithText("ثبات سرعت (تمپو)", substring = true).performScrollTo().assertIsDisplayed()
-
-    // Select multi-select checkboxes and submit
+    // Select shared topics and fill unified form
     composeRule.onNodeWithTag("clinic_problem_checkbox_clinic_prob_1").performScrollTo().performClick()
     composeRule.onNodeWithTag("clinic_problem_checkbox_clinic_prob_2").performScrollTo().performClick()
-    composeRule.onNodeWithTag("clinic_problem_card_clinic_prob_10").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithTag("music_clinic_phone_input").performScrollTo().performTextInput("09184445566")
+    composeRule.onNodeWithTag("clinic_problem_card_clinic_prob_9").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("music_clinic_problem_desc_input").performScrollTo().performTextInput("مشکل استرس در اجرای صحنه‌ای")
+    composeRule.onNodeWithTag("music_clinic_first_name_input").performScrollTo().performTextInput("سارا")
+    composeRule.onNodeWithTag("music_clinic_last_name_input").performScrollTo().performTextInput("کریمی")
+    composeRule.onNodeWithTag("music_clinic_phone_input").performScrollTo().performTextInput("09184445566")
+    composeRule.onNodeWithTag("music_clinic_instrument_input").performScrollTo().performTextInput("تار")
     composeRule.onNodeWithTag("music_clinic_submit_btn").performScrollTo().performClick()
+    composeRule.waitForIdle()
 
+    assertTrue(submittedTarget.contains("ترس از اجرا و استرس هنگام اجرا"))
     assertTrue(submittedTarget.contains("حفظ ریتم"))
+    assertEquals("تار", submittedInstrument)
     assertTrue(submittedDesc.contains("ترس از اجرا و استرس هنگام اجرا"))
     assertTrue(submittedDesc.contains("مشکل استرس در اجرای صحنه‌ای"))
+    composeRule.onNodeWithTag("music_clinic_success_banner").performScrollTo().assertIsDisplayed()
   }
 
   @Test

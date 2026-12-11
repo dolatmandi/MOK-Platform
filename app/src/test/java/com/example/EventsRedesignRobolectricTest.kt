@@ -115,7 +115,14 @@ class EventsRedesignRobolectricTest {
         // Ensure mandatory "اون با من" spelling is preserved and "آن با من" never appears
         assertEquals(0, composeRule.onAllNodesWithText("آن با من", substring = true).fetchSemanticsNodes().size)
 
-        MokEventKey.entries.forEach { key ->
+        // Unrequested ORG_MUSIC_EVENTS banner must be absent from the hub
+        assertEquals(
+            0,
+            composeRule.onAllNodesWithTag("hub_event_card_${MokEventKey.ORG_MUSIC_EVENTS.key}")
+                .fetchSemanticsNodes().size
+        )
+
+        MokEventKey.entries.filter { it != MokEventKey.ORG_MUSIC_EVENTS }.forEach { key ->
             composeRule.onNodeWithTag("programs_list")
                 .performScrollToNode(hasTestTag("hub_event_card_${key.key}"))
             composeRule.onNodeWithTag("hub_event_card_${key.key}").assertIsDisplayed()
@@ -189,6 +196,9 @@ class EventsRedesignRobolectricTest {
     fun freeThinkingDebateScreen_rendersFourSeparateButtonsTeamsViewpointAndWinner() {
         val participants = mutableStateListOf<DebateParticipantRecord>()
         var topic by mutableStateOf(EventsRedesignSeedData.defaultDebateTopic)
+        var currentVote by mutableStateOf<String?>(null)
+        var agreeVotes by mutableStateOf(0)
+        var disagreeVotes by mutableStateOf(0)
         val listTag = "screen_${MokEventKey.FREE_THINKING_CHAIRS.key}"
 
         composeRule.setContent {
@@ -200,6 +210,18 @@ class EventsRedesignRobolectricTest {
                     applications = emptyList(),
                     session = testMemberSession(),
                     contactSettings = SeedData.defaultContactSettings,
+                    currentPollVote = currentVote,
+                    pollAgreeCount = agreeVotes,
+                    pollDisagreeCount = disagreeVotes,
+                    onVotePoll = { voteAgree ->
+                        val next = if (voteAgree) "AGREE" else "DISAGREE"
+                        if (currentVote != next) {
+                            if (currentVote == "AGREE" && agreeVotes > 0) agreeVotes--
+                            if (currentVote == "DISAGREE" && disagreeVotes > 0) disagreeVotes--
+                            if (voteAgree) agreeVotes++ else disagreeVotes++
+                            currentVote = next
+                        }
+                    },
                     onSubmitDebateParticipation = { chairId, fullName, phone, side, kind, subRole, statement, onDone ->
                         participants.add(
                             DebateParticipantRecord(
@@ -223,19 +245,30 @@ class EventsRedesignRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Exact viewpoint area and exact description
+        // Exact description preserved while unapproved «محل قرارگیری دیدگاه» card is removed
         composeRule.onNodeWithText(MokEventKey.FREE_THINKING_CHAIRS.defaultDescriptionFa, substring = true).assertIsDisplayed()
-        composeRule.onNodeWithTag(listTag).performScrollToNode(hasTestTag("debate_viewpoint_section"))
-        composeRule.onNodeWithTag("debate_viewpoint_section").assertIsDisplayed()
-        composeRule.onNodeWithText("محل قرارگیری دیدگاه").assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithTag("debate_viewpoint_section").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithText("محل قرارگیری دیدگاه").fetchSemanticsNodes().size)
 
-        // All 4 distinct unmerged buttons with exact requested Persian strings
+        // Two strict poll buttons («رای موافق», «رای مخالف») + two debater registration buttons
         composeRule.onNodeWithTag(listTag).performScrollToNode(hasTestTag("debate_btn_VOTE_AGREE"))
         composeRule.onNodeWithTag("debate_btn_VOTE_AGREE").assertIsDisplayed()
-        composeRule.onNodeWithText("درخواست شرکت با رای موافق").assertIsDisplayed()
-        composeRule.onNodeWithText("درخواست شرکت با رای مخالف").assertIsDisplayed()
+        composeRule.onNodeWithText("رای موافق").assertIsDisplayed()
+        composeRule.onNodeWithText("رای مخالف").assertIsDisplayed()
         composeRule.onNodeWithText("درخواست شرکت به عنوان مناظره کننده موافق").assertIsDisplayed()
         composeRule.onNodeWithText("درخواست شرکت به عنوان مناظره کننده مخالف").assertIsDisplayed()
+
+        // Clicking «رای موافق» increments poll count directly without opening registration modal
+        composeRule.onNodeWithTag("debate_btn_VOTE_AGREE").performClick()
+        assertEquals("AGREE", currentVote)
+        assertEquals(1, agreeVotes)
+        assertEquals(0, composeRule.onAllNodesWithTag("debate_modal_submit_btn").fetchSemanticsNodes().size)
+
+        // Switching to «رای مخالف» decrements agree and increments disagree
+        composeRule.onNodeWithTag("debate_btn_VOTE_DISAGREE").performClick()
+        assertEquals("DISAGREE", currentVote)
+        assertEquals(0, agreeVotes)
+        assertEquals(1, disagreeVotes)
 
         // Submit as debater (محقق) on OPPOSE side
         composeRule.onNodeWithTag("debate_btn_DEBATER_OPPOSE").performClick()
@@ -243,15 +276,9 @@ class EventsRedesignRobolectricTest {
         composeRule.onNodeWithTag("debate_modal_statement_input").performTextInput("پیشنهاد کارگروه نظارت تخصصی")
         composeRule.onNodeWithTag("debate_modal_submit_btn").performClick()
 
-        // Submit as ordinary voter with موافق vote
-        composeRule.onNodeWithTag("debate_btn_VOTE_AGREE").performClick()
-        composeRule.onNodeWithTag("debate_modal_submit_btn").performClick()
-
-        assertEquals(2, participants.size)
+        assertEquals(1, participants.size)
         assertEquals("RESEARCHER", participants[0].debaterSubRole)
         assertEquals("OPPOSE", participants[0].side)
-        assertEquals("VOTER", participants[1].participationKind)
-        assertEquals("AGREE", participants[1].side)
 
         // Declare winner and confirm completion banner appears
         topic = topic.copy(
@@ -344,8 +371,12 @@ class EventsRedesignRobolectricTest {
         composeRule.onNodeWithTag("oun_ba_man_connect_band_btn").performClick()
         assertTrue(navigatedToBand)
 
+        // Initially no fabricated needs are shown
+        assertEquals(0, needs.size)
+        assertEquals(0, viewpoints.size)
+
         composeRule.onNodeWithTag(listTag).performScrollToNode(hasTestTag("oun_ba_man_viewpoint_section"))
-        composeRule.onNodeWithText("محل قرارگیری دیدگاه").assertIsDisplayed()
+        composeRule.onNodeWithText("دیدگاه‌های مشارکت‌کنندگان").assertIsDisplayed()
 
         // Add viewpoint
         composeRule.onNodeWithTag("oun_ba_man_add_viewpoint_btn").performClick()
@@ -484,12 +515,13 @@ class EventsRedesignRobolectricTest {
         composeRule.waitForIdle()
 
         val noWinnerListTag = "screen_${MokEventKey.NO_WINNER_CONTEST.key}"
-        composeRule.onNodeWithText(MokEventKey.NO_WINNER_CONTEST.defaultDescriptionFa, substring = true).assertIsDisplayed()
         composeRule.onNodeWithTag(noWinnerListTag)
             .performScrollToNode(hasTestTag("no_winner_banner_calendar_heading"))
         composeRule.onNodeWithText("بنر تبلیغ و تقویم برنامه").assertIsDisplayed()
         composeRule.onNodeWithTag(noWinnerListTag)
-            .performScrollToNode(hasTestTag("jalali_calendar_card_${MokEventKey.NO_WINNER_CONTEST.key}"))
+            .performScrollToNode(hasTestTag("no_winner_info_card"))
+        composeRule.onNodeWithTag("no_winner_info_card").assertIsDisplayed()
+        composeRule.onNodeWithText(MokEventKey.NO_WINNER_CONTEST.defaultDescriptionFa, substring = true).assertIsDisplayed()
         composeRule.onNodeWithTag("jalali_calendar_card_${MokEventKey.NO_WINNER_CONTEST.key}").assertIsDisplayed()
         composeRule.onNodeWithTag(noWinnerListTag).performScrollToNode(hasTestTag("no_winner_btn_PERFORMER"))
         composeRule.onNodeWithText("درخواست شرکت به عنوان اجراکننده").assertIsDisplayed()
@@ -637,8 +669,25 @@ class EventsRedesignRobolectricTest {
         assertEquals("COMPLETED", updatedTopic.status)
         assertEquals("OPPOSE", updatedTopic.winnerSide)
 
-        // Member can accept Oun Ba Man responsibility, generating both ACCEPTED need and ADMIN application
-        val targetNeed = repo.observeOunBaManNeeds(true).first().first()
+        // Oun Ba Man starts with zero fabricated default needs
+        assertEquals(0, repo.observeOunBaManNeeds(true).first().size)
+
+        // Member submits a perceived Kermanshah music shortcoming in Oun Ba Man
+        val localShortcomingRes = repo.submitOunBaManLocalShortcoming(
+            session = member,
+            authorName = member.displayName,
+            authorPhone = member.phone,
+            title = "کاستی نورپردازی صحنه تمرین",
+            description = "پلاتوهای تمرینی نیاز به نور استاندارد و سیستم مانیتورینگ دارند.",
+            requiredSkills = "تجهیزات صحنه",
+            isBandRequirement = true
+        )
+        assertTrue(localShortcomingRes.isSuccess)
+        val allNeeds = repo.observeOunBaManNeeds(true).first()
+        assertEquals(1, allNeeds.size)
+
+        // Member can accept Oun Ba Man responsibility on the submitted need, generating both ACCEPTED need and ADMIN application
+        val targetNeed = allNeeds.first()
         val acceptRes = repo.acceptOunBaManNeedResponsibility(
             session = member,
             needId = targetNeed.id,
@@ -653,19 +702,5 @@ class EventsRedesignRobolectricTest {
             repo.observeOunBaManNeeds(true).first().first { it.id == targetNeed.id }.statusKey
         )
         assertFalse(repo.observeEventRegistrations(owner).first().isEmpty())
-
-        // Member can also submit a new perceived Kermanshah music shortcoming in Oun Ba Man
-        val beforeNeedsCount = repo.observeOunBaManNeeds(true).first().size
-        val localShortcomingRes = repo.submitOunBaManLocalShortcoming(
-            session = member,
-            authorName = member.displayName,
-            authorPhone = member.phone,
-            title = "کاستی نورپردازی صحنه تمرین",
-            description = "پلاتوهای تمرینی نیاز به نور استاندارد و سیستم مانیتورینگ دارند.",
-            requiredSkills = "تجهیزات صحنه",
-            isBandRequirement = true
-        )
-        assertTrue(localShortcomingRes.isSuccess)
-        assertEquals(beforeNeedsCount + 1, repo.observeOunBaManNeeds(true).first().size)
     }
 }

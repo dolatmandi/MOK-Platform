@@ -854,86 +854,102 @@ object SeedData {
 
     val defaultClubPublicPrograms: List<ClubPublicProgram> = emptyList()
 
+    const val musicClinicMainDescription: String =
+        "اگر در نوازندگی خود مشکلاتی را می‌بینید که خودتان قادر به اصلاح آن نیستید و از طرفی تاکنون راه‌حل مناسبی برای آن نیافته‌اید، اینجا مشکل خود را مطرح نمایید. اینجا پر است از راهکارهای مدرن که تاکنون درباره آن نشنیده‌اید."
+
+    val defaultMusicClinicCategories: List<MusicClinicCategorySpec> = listOf(
+        MusicClinicCategorySpec(
+            id = "freelancing",
+            titleFa = "فریلنسری",
+            titleEn = "Freelancing",
+            phraseFa = "بهبود نوازندگی"
+        ),
+        MusicClinicCategorySpec(
+            id = "mental_exercises",
+            titleFa = "تمرین‌های ذهنی",
+            titleEn = "Mental Exercises",
+            phraseFa = "ترمیم نوازندگی"
+        ),
+        MusicClinicCategorySpec(
+            id = "learn_to_learn",
+            titleFa = "یادگیری",
+            titleEn = "Learn to Learn",
+            phraseFa = "درمان نوازندگی"
+        )
+    )
+
     val defaultMusicClinicProblems: List<MusicClinicProblemAxis> = listOf(
         MusicClinicProblemAxis(
             id = "clinic_prob_1",
             title = "ترس از اجرا و استرس هنگام اجرا",
-            description = "ارزیابی ریشه‌های اضطراب صحنه، لرزش دست یا صدا و ارائه تکنیک‌های تدریجی برای حضور مطمئن در اجراهای حضوری و گروهی.",
-            subgroups = listOf("اضطراب پیش از اجرا", "حفظ تمرکز مقابل جمع", "کنترل تنفس و تنش بدنی"),
+            description = "",
+            subgroups = emptyList(),
             active = true,
             sortOrder = 1L
         ),
         MusicClinicProblemAxis(
             id = "clinic_prob_2",
             title = "ناتوانی در حفظ ریتم و زمان‌بندی",
-            description = "بررسی خطاهای تمپو، گم‌کردن ضرب و ناهماهنگی در گروه‌نوازی و طراحی تمرین‌های ریتمیک هدفمند با مترونوم و هم‌نوازی.",
-            subgroups = listOf("ثبات سرعت (تمپو)", "تفکیک وزن‌های ریتمیک", "هم‌زمانی با گروه"),
+            description = "",
+            subgroups = emptyList(),
             active = true,
             sortOrder = 2L
         ),
         MusicClinicProblemAxis(
             id = "clinic_prob_3",
-            title = "فراموشی نت‌ها و توالی قطعات",
-            description = "شناسایی علت گسست حافظه موسیقایی در میانه قطعه و تقویت حافظه تحلیلی، حرکتی و شنیداری برای اجرای پیوسته.",
-            subgroups = listOf("تحلیل فرم قطعه", "نقاط بازیابی هنگام اجرا", "حفظ ملودی و آکوردها"),
+            title = "فراموشی نت‌ها و توالی قطعه",
+            description = "",
+            subgroups = emptyList(),
             active = true,
             sortOrder = 3L
         ),
         MusicClinicProblemAxis(
             id = "clinic_prob_4",
             title = "ترس از شروع نوازندگی",
-            description = "کمک به غلبه بر تردید، کمال‌گرایی بازدارنده یا وقفه‌های طولانی و ایجاد برنامه گام‌به‌گام برای بازگشت یا شروع نوازندگی.",
-            subgroups = listOf("رفع کمال‌گرایی", "شروع ایمن پس از وقفه", "انتخاب رپرتوار هم‌سطح"),
+            description = "",
+            subgroups = emptyList(),
             active = true,
             sortOrder = 4L
         ),
         MusicClinicProblemAxis(
             id = "clinic_prob_5",
             title = "نیاز به مشاوره برای شروع آموزش موسیقی",
-            description = "ارزیابی علاقه، سن، ظرفیت زمانی و توان شنیداری برای انتخاب ساز مناسب، مسیر استاندارد آموزش و برنامه یادگیری اصولی.",
-            subgroups = listOf("انتخاب ساز متناسب", "مسیر یادگیری اصولی", "ارزیابی پیش‌نیازهای پایه"),
+            description = "",
+            subgroups = emptyList(),
             active = true,
             sortOrder = 5L
         ),
         MusicClinicProblemAxis(
             id = "clinic_prob_6",
-            title = "فالش‌خوانی یا اجرای خارج از کوک",
-            description = "بررسی دقیق شنیدار، جای‌گیری انگشتان یا کنترل حنجره و اصلاح انحراف‌های زیر و بمی در آواز و سازهای بدون پرده یا مضرابی.",
-            subgroups = listOf("تربیت شنیداری و سلفژ", "تطبیق گام و کوک", "اصلاح اینتونیشن در آواز و ساز"),
+            title = "فالش خواندن یا اجرای خارج از کوک",
+            description = "",
+            subgroups = emptyList(),
             active = true,
             sortOrder = 6L
         ),
         MusicClinicProblemAxis(
             id = "clinic_prob_7",
             title = "ناتوانی در اجرای صحیح قطعات",
-            description = "عیب‌یابی موانع فنی، انگشت‌گذاری، آرشه‌کشی، مضراب یا پاساژهای دشوار که مانع تمیز و روان نواختن قطعات می‌شوند.",
-            subgroups = listOf("اصلاح پوزیشن دست و بدن", "رفع گره‌های تکنیکی پاساژ", "تفکیک داینامیک و بیان"),
+            description = "",
+            subgroups = emptyList(),
             active = true,
             sortOrder = 7L
         ),
         MusicClinicProblemAxis(
             id = "clinic_prob_8",
-            title = "تمرین نادرست و نیاز به اصلاح شیوه تمرین",
-            description = "بازبینی روتین تمرین روزانه، حذف تکرارهای خطازا و جایگزینی آن با تقسیم‌بندی هوشمند قطعه و زمان‌بندی مؤثر.",
-            subgroups = listOf("ساختاردهی تمرین روزانه", "تمرین آهسته و هدفمند", "پرهیز از خستگی و آسیب عضلانی"),
+            title = "ناآشنایی با تمرین‌های ذهنی و روش‌های آموزش ذهن",
+            description = "",
+            subgroups = emptyList(),
             active = true,
             sortOrder = 8L
         ),
         MusicClinicProblemAxis(
             id = "clinic_prob_9",
-            title = "ناآشنایی با تمرین‌های ذهنی و روش‌های آموزش ذهنی",
-            description = "آشنایی با تصویرسازی شنیداری، پارتیتورخوانی ذهنی و تمرین بدون ساز برای تثبیت ملودی، ریتم و آگاهی از جزئیات قطعه.",
-            subgroups = listOf("تصویرسازی موسیقایی", "شنیدار درونی پارتیتور", "تمرین ذهنی پیش از لمس ساز"),
+            title = "عدم آمادگی ذهنی برای نوازندگی و اجرا",
+            description = "",
+            subgroups = emptyList(),
             active = true,
             sortOrder = 9L
-        ),
-        MusicClinicProblemAxis(
-            id = "clinic_prob_10",
-            title = "نیاز به آمادگی ذهنی برای نوازندگی و اجرا",
-            description = "تنظیم تمرکز، مدیریت فشار انتظار و ساخت آمادگی ذهنی پیش از آزمون، رسیتال یا حضور در گروه و صحنه‌های رسمی.",
-            subgroups = listOf("روتین تمرکز پیش از صحنه", "مدیریت خطای لحظه‌ای", "تاب‌آوری ذهنی در اجرا"),
-            active = true,
-            sortOrder = 10L
         )
     )
 

@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -67,6 +69,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -116,6 +120,7 @@ import com.example.ui.theme.GoldLight
 import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.MokDeepNavy
 import com.example.ui.theme.MokMidnight
+import com.example.ui.theme.ParchmentCream
 import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.WarmWhite
 import com.example.util.ServerClock
@@ -136,6 +141,7 @@ fun ArkMusicProgramContent(
     onOpenHouses: () -> Unit = {},
     showSubsections: Boolean = true,
     onOpenMusicEducation: () -> Unit = {},
+    onOpenMusicNights: () -> Unit = {},
     currentUserName: String = "",
     defaultPhone: String = "",
     onSubmitRequest: (
@@ -157,132 +163,249 @@ fun ArkMusicProgramContent(
     var inquiryError by remember { mutableStateOf<String?>(null) }
     var inquirySubmitted by remember { mutableStateOf(false) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        BetmoSectionHeroCard(
-            accentColor = ClassicalNavy,
-            backgroundImageRes = R.drawable.img_hero_music_world,
-            modifier = Modifier.testTag("ark_music_hero")
-        ) {
-            BetmoAccentBadge(text = "زیرمجموعه تخصصی برنامه‌ها", accentColor = ClassicalNavy)
-            Text(
-                text = "ARC MUSIC",
-                fontFamily = CinzelFontFamily,
-                style = MaterialTheme.typography.headlineMedium,
-                color = GoldLight,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = "چهار رکن استعدادیابی (کشف، شکوفایی، پرورش، ساخت) و سه محور Learning، Training و Branding",
-                style = MaterialTheme.typography.bodyMedium,
-                color = WarmWhite.copy(alpha = 0.92f)
-            )
-        }
-
-        // 4 Talent Pillars Diagram
-        BetmoLuxuryGlassCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("ark_talent_pillars_card"),
-            shape = RoundedCornerShape(18.dp),
-            borderStroke = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.6f))
-        ) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            BetmoSectionHeroCard(
+                accentColor = ClassicalNavy,
+                backgroundImageRes = R.drawable.img_hero_music_world,
+                modifier = Modifier.testTag("ark_music_hero")
+            ) {
+                BetmoAccentBadge(text = "برنامه‌های تخصصی استعدادیابی", accentColor = ClassicalNavy)
                 Text(
-                    text = "۴ رکن استعدادیابی ARC MUSIC",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = DarkBrown,
-                    fontWeight = FontWeight.Bold
+                    text = "ART MUSIC | طرح بزرگ استعدادیابی موسیقی",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = GoldLight,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.testTag("art_music_main_title")
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                Text(
+                    text = "کشف استعداد • شکوفایی استعداد • پرورش استعداد • ساخت استعداد",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = WarmWhite.copy(alpha = 0.92f)
+                )
+            }
+
+            // 4 Exact ART MUSIC Talent Branches
+            BetmoLuxuryGlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("ark_talent_pillars_card"),
+                shape = RoundedCornerShape(18.dp),
+                borderStroke = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.6f))
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    // Branch 1: کشف استعداد (with BRANDING and dark-blue TRYNG clickable cards)
                     Surface(
-                        onClick = onOpenTalentPlan,
                         shape = RoundedCornerShape(14.dp),
-                        color = StageBurgundy.copy(alpha = 0.12f),
-                        border = BorderStroke(1.dp, StageBurgundy.copy(alpha = 0.45f)),
+                        color = StageBurgundy.copy(alpha = 0.08f),
+                        border = BorderStroke(1.dp, StageBurgundy.copy(alpha = 0.35f)),
                         modifier = Modifier
-                            .weight(1f)
+                            .fillMaxWidth()
                             .testTag("ark_pillar_discovery")
                     ) {
-                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("۱. کشف استعداد", style = MaterialTheme.typography.labelLarge, color = StageBurgundy, fontWeight = FontWeight.Bold)
-                            Text("متصل به ارک موسیقی و Branding", style = MaterialTheme.typography.labelSmall, color = DarkBrown)
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = "۱. کشف استعداد",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = StageBurgundy,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "این افراد چون دارای استعداد ذاتی هستند در معرض آموزش ناخودآگاه موسیقی قرار می‌گیرند و این افراد در صورت کشف یا افزودن سواد موسیقی به توانایی‌شان می‌توانند بدرخشند. اگر احساس می‌کنید دارای استعداد هستید و منتظر کشف شدن هستید، با شرکت در بخش برندینگ وارد این فاز از ART MUSIC شوید تا برای شما موسیقی، ویدیو و ترک صوتی تهیه شود و شما وارد فضای تولید محتوا شوید. و اگر هنوز شک و شبهه‌ای در توانایی شما وجود داشته باشد، با رفتن به فضای TRYNG و شرکت در رویدادهای مرتبط می‌توانید در این راه قدم بردارید.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = DarkBrown
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Max),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Surface(
+                                    onClick = onOpenMusicEducation,
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = WarmWhite,
+                                    border = BorderStroke(1.4.dp, StageBurgundy.copy(alpha = 0.55f)),
+                                    shadowElevation = 2.dp,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .testTag("art_card_branding")
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(horizontal = 10.dp, vertical = 12.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center
+                                    ) {
+                                        Text(
+                                            text = "BRANDING",
+                                            fontFamily = CinzelFontFamily,
+                                            style = MaterialTheme.typography.titleSmall.copy(
+                                                textDirection = TextDirection.Ltr
+                                            ),
+                                            color = StageBurgundy,
+                                            fontWeight = FontWeight.Bold,
+                                            textAlign = TextAlign.Center
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            text = "آموزش موسیقی BTMO",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = DarkBrown,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    onClick = onOpenMusicNights,
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MokDeepNavy,
+                                    border = BorderStroke(1.4.dp, GoldAccent),
+                                    shadowElevation = 2.dp,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .testTag("art_card_tryng")
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(horizontal = 10.dp, vertical = 12.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center
+                                    ) {
+                                        Text(
+                                            text = "TRYNG",
+                                            fontFamily = CinzelFontFamily,
+                                            style = MaterialTheme.typography.titleSmall.copy(
+                                                textDirection = TextDirection.Ltr
+                                            ),
+                                            color = GoldLight,
+                                            fontWeight = FontWeight.Bold,
+                                            textAlign = TextAlign.Center
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            text = "شب‌های موسیقی کرمانشاه",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = WarmWhite,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
+
+                    // Branch 2: شکوفایی استعداد (with clickable LEARNING card)
                     Surface(
-                        onClick = { selectedArkTab = 0 },
                         shape = RoundedCornerShape(14.dp),
-                        color = ClassicalNavy.copy(alpha = 0.10f),
-                        border = BorderStroke(1.dp, ClassicalNavy.copy(alpha = 0.4f)),
+                        color = ClassicalNavy.copy(alpha = 0.08f),
+                        border = BorderStroke(1.dp, ClassicalNavy.copy(alpha = 0.35f)),
                         modifier = Modifier
-                            .weight(1f)
+                            .fillMaxWidth()
                             .testTag("ark_pillar_blooming")
                     ) {
-                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("۲. شکوفایی", style = MaterialTheme.typography.labelLarge, color = ClassicalNavy, fontWeight = FontWeight.Bold)
-                            Text("متصل به Learning و BTMO", style = MaterialTheme.typography.labelSmall, color = DarkBrown)
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = "۲. شکوفایی استعداد",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = ClassicalNavy,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "این افراد دارای استعدادی ذاتی هستند که به دلایل مختلف پوشیده و پنهان است. از جمله این عوامل، عوامل محیطی، خانوادگی و یا عدم دریافت آموزش صحیحی است. این افراد با شناسایی باید در سیستم LEARNING وارد این فاز از ART MUSIC شوند و برای شکوفا شدن استعدادشان گام بردارند.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = DarkBrown
+                            )
+                            ArtMusicLearningCard(
+                                onClick = onOpenMusicEducation,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("art_card_learning_blooming")
+                            )
                         }
                     }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+
+                    // Branch 3: پرورش استعداد (STRICTLY title + description ONLY; NO cards, buttons, icons, or clicks)
                     Surface(
-                        onClick = { selectedArkTab = 0 },
                         shape = RoundedCornerShape(14.dp),
-                        color = ClassicalNavy.copy(alpha = 0.10f),
-                        border = BorderStroke(1.dp, ClassicalNavy.copy(alpha = 0.4f)),
+                        color = ParchmentCream.copy(alpha = 0.72f),
+                        border = BorderStroke(1.dp, DeepGold.copy(alpha = 0.45f)),
                         modifier = Modifier
-                            .weight(1f)
+                            .fillMaxWidth()
                             .testTag("ark_pillar_nurturing")
                     ) {
-                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("۳. پرورش", style = MaterialTheme.typography.labelLarge, color = ClassicalNavy, fontWeight = FontWeight.Bold)
-                            Text("متصل به Learning و آموزش", style = MaterialTheme.typography.labelSmall, color = DarkBrown)
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = "۳. پرورش استعداد",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = ClassicalNavy,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "این افراد دارای استعداد هستند اما در صورتی که مانند گیاهان گلخانه مورد مراقبت قرار گیرند شانس موفقیت دارند. یکی از مهمترین مراقبت‌ها آموزش صحیح و درخور شأن این افراد است. با ورود به فاز آموزش بلندمدت و ثمربخش ART MUSIC به رشد و بالندگی خود کمک کنید.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = DarkBrown
+                            )
                         }
                     }
+
+                    // Branch 4: ساخت استعداد (with clickable LEARNING card)
                     Surface(
-                        onClick = { selectedArkTab = 0 },
                         shape = RoundedCornerShape(14.dp),
-                        color = ClassicalNavy.copy(alpha = 0.10f),
-                        border = BorderStroke(1.dp, ClassicalNavy.copy(alpha = 0.4f)),
+                        color = ClassicalNavy.copy(alpha = 0.08f),
+                        border = BorderStroke(1.dp, ClassicalNavy.copy(alpha = 0.35f)),
                         modifier = Modifier
-                            .weight(1f)
+                            .fillMaxWidth()
                             .testTag("ark_pillar_building")
                     ) {
-                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("۴. ساخت", style = MaterialTheme.typography.labelLarge, color = ClassicalNavy, fontWeight = FontWeight.Bold)
-                            Text("متصل به Learning و کارگاه‌ها", style = MaterialTheme.typography.labelSmall, color = DarkBrown)
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = "۴. ساخت استعداد",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = ClassicalNavy,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "این افراد دارای استعداد ذاتی نیستند، اما اگر شدیداً دلشان بخواهد که بااستعداد شوند و در جایگاه مستعدها قرار گیرند، این یک نشانه است که نشان می‌دهد آن‌ها دارای یک استعداد با قابلیت ترمیم یا قابلیت تصحیح هستند. با ورود به بخش LEARNING از ART MUSIC و با داشتن یک آموزش بلندمدت و ثمربخش از تمرین‌های ذهنی و فریلنسری که در این بخش موجود است به خودتان کمک کنید.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = DarkBrown
+                            )
+                            ArtMusicLearningCard(
+                                onClick = onOpenMusicEducation,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("art_card_learning_building")
+                            )
                         }
                     }
                 }
             }
-        }
 
-        // Direct Stage 1 Discovery & Stage 2 Blooming Inquiry Form
-        BetmoLuxuryGlassCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("arc_discovery_inquiry_card"),
-            shape = RoundedCornerShape(18.dp),
-            borderStroke = BorderStroke(1.2.dp, StageBurgundy.copy(alpha = 0.45f))
-        ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                BetmoAccentBadge(text = "مرحله ۱ و ۲: کشف استعداد و شکوفایی", accentColor = StageBurgundy)
-                Text(
-                    text = "فرم درخواست مستقیم ارزیابی و شکوفایی استعداد",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = DarkBrown,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "مسیر چرخه‌ای ARC MUSIC: «کشف استعداد -> شکوفایی -> لرنینگ و برندینگ -> جامعه BTMO». نام و شماره تماس خود را ثبت کنید تا تیم مدیریت با شما تماس بگیرد.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = DarkBrown
-                )
+            // Direct Stage 1 Discovery & Stage 2 Blooming Inquiry Form
+            BetmoLuxuryGlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("arc_discovery_inquiry_card"),
+                shape = RoundedCornerShape(18.dp),
+                borderStroke = BorderStroke(1.2.dp, StageBurgundy.copy(alpha = 0.45f))
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    BetmoAccentBadge(text = "مرحله ۱ و ۲: کشف استعداد و شکوفایی", accentColor = StageBurgundy)
+                    Text(
+                        text = "فرم درخواست مستقیم ارزیابی و شکوفایی استعداد",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = DarkBrown,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "مسیر چرخه‌ای ART MUSIC: «کشف استعداد -> شکوفایی -> لرنینگ و برندینگ -> جامعه BTMO». نام و شماره تماس خود را ثبت کنید تا تیم مدیریت با شما تماس بگیرد.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DarkBrown
+                    )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(
                         onClick = { inquiryStage = "ARC_DISCOVERY"; inquirySubmitted = false },
@@ -442,7 +565,7 @@ fun ArkMusicProgramContent(
                                 .height(46.dp)
                                 .testTag("ark_learning_education_btn")
                         ) {
-                            Text("درگاه یکپارچه آموزش موسیقی و وضعیت BETMO", color = ClassicalNavy, maxLines = 1)
+                            Text("درگاه یکپارچه آموزش موسیقی و وضعیت BTMO", color = ClassicalNavy, maxLines = 1)
                         }
                     }
                     1 -> {
@@ -585,6 +708,52 @@ fun ArkMusicProgramContent(
                 }
             }
         }
+        }
+    }
+}
+
+@Composable
+private fun ArtMusicLearningCard(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = WarmWhite,
+        border = BorderStroke(1.4.dp, ClassicalNavy.copy(alpha = 0.55f)),
+        shadowElevation = 2.dp,
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "LEARNING",
+                    fontFamily = CinzelFontFamily,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        textDirection = TextDirection.Ltr
+                    ),
+                    color = ClassicalNavy,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "آموزش موسیقی BTMO",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = DarkBrown
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                contentDescription = "ورود به آموزش موسیقی BTMO",
+                tint = ClassicalNavy
+            )
+        }
     }
 }
 
@@ -603,6 +772,7 @@ fun ArcMusicScreen(
     onOpenHouses: () -> Unit = {},
     events: List<MusicEvent> = emptyList(),
     onOpenMusicEducation: () -> Unit = {},
+    onOpenMusicNights: () -> Unit = {},
     currentUserName: String = "",
     defaultPhone: String = "",
     onSubmitRequest: (
@@ -634,6 +804,7 @@ fun ArcMusicScreen(
                 onOpenHouses = onOpenHouses,
                 showSubsections = true,
                 onOpenMusicEducation = onOpenMusicEducation,
+                onOpenMusicNights = onOpenMusicNights,
                 currentUserName = currentUserName,
                 defaultPhone = defaultPhone,
                 onSubmitRequest = onSubmitRequest

@@ -28,6 +28,8 @@ import com.example.ui.theme.BandMantlePrimary
 import com.example.ui.theme.BandWaterPrimary
 import com.example.util.JalaliCalendar
 import com.example.util.PosterMediaValidator
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import com.example.util.ServerClock
 import com.example.util.UrlUtils
 import org.junit.Assert.assertEquals
@@ -649,6 +651,79 @@ class ExampleUnitTest {
     assertEquals("MEMBERSHIP", com.example.data.repository.BetmoRepository.normalizeSqlRequestType("CLUB_MEMBERSHIP"))
     assertEquals("MEMBERSHIP", com.example.data.repository.BetmoRepository.normalizeSqlRequestType("MEMBERSHIP"))
     assertEquals("در انتظار بررسی", com.example.data.model.UserRequestStatus.labelFa(com.example.data.model.UserRequestStatus.NEW))
+  }
+
+  @Test
+  fun eventsCleanupAndPolling_preservesCleanStateAndTogglesVotes() = runBlocking {
+    val visibleHubEvents = com.example.data.model.MokEventKey.entries.filter {
+      it != com.example.data.model.MokEventKey.ORG_MUSIC_EVENTS
+    }
+    assertEquals(5, visibleHubEvents.size)
+    assertFalse(visibleHubEvents.contains(com.example.data.model.MokEventKey.ORG_MUSIC_EVENTS))
+
+    val defaultDebate = com.example.data.model.EventsRedesignSeedData.defaultDebateTopic
+    assertEquals("", defaultDebate.viewpointTitle)
+    assertEquals("", defaultDebate.viewpointText)
+    assertEquals("", defaultDebate.scheduleText)
+    assertEquals("", defaultDebate.judgesSummary)
+
+    assertEquals("رای موافق", com.example.data.model.EventParticipationRole.DEBATE_VOTE_AGREE.titleFa)
+    assertEquals("رای موافق", com.example.data.model.EventParticipationRole.DEBATE_VOTE_AGREE.actionLabelFa)
+    assertEquals("رای مخالف", com.example.data.model.EventParticipationRole.DEBATE_VOTE_DISAGREE.titleFa)
+    assertEquals("رای مخالف", com.example.data.model.EventParticipationRole.DEBATE_VOTE_DISAGREE.actionLabelFa)
+
+    assertTrue(com.example.data.model.EventsRedesignSeedData.defaultOunBaManNeeds.isEmpty())
+    assertTrue(com.example.data.model.EventsRedesignSeedData.defaultOunBaManViewpoints.isEmpty())
+
+    val communityRepo = com.example.data.repository.BtmoCommunityRepository(db = null)
+    val guestSession = PortalAuthSession()
+    communityRepo.submitChairVote(guestSession, "debate_main", previousVote = null, voteAgree = true).getOrThrow()
+    var meta = communityRepo.observeChairMetaConfigs().first().first { it.chairId == "debate_main" }
+    assertEquals(1, meta.agreeCount)
+    assertEquals(0, meta.disagreeCount)
+
+    communityRepo.submitChairVote(guestSession, "debate_main", previousVote = "AGREE", voteAgree = false).getOrThrow()
+    meta = communityRepo.observeChairMetaConfigs().first().first { it.chairId == "debate_main" }
+    assertEquals(0, meta.agreeCount)
+    assertEquals(1, meta.disagreeCount)
+  }
+
+  @Test
+  fun musicClinic_catalogCategoriesAndExactNineTopics_matchSpecification() = runBlocking {
+    assertEquals(
+      "اگر در نوازندگی خود مشکلاتی را می‌بینید که خودتان قادر به اصلاح آن نیستید و از طرفی تاکنون راه‌حل مناسبی برای آن نیافته‌اید، اینجا مشکل خود را مطرح نمایید. اینجا پر است از راهکارهای مدرن که تاکنون درباره آن نشنیده‌اید.",
+      SeedData.musicClinicMainDescription
+    )
+
+    assertEquals(3, SeedData.defaultMusicClinicCategories.size)
+    assertEquals(
+      listOf(
+        Triple("فریلنسری", "Freelancing", "بهبود نوازندگی"),
+        Triple("تمرین‌های ذهنی", "Mental Exercises", "ترمیم نوازندگی"),
+        Triple("یادگیری", "Learn to Learn", "درمان نوازندگی")
+      ),
+      SeedData.defaultMusicClinicCategories.map { Triple(it.titleFa, it.titleEn, it.phraseFa) }
+    )
+
+    val expectedTopics = listOf(
+      "ترس از اجرا و استرس هنگام اجرا",
+      "ناتوانی در حفظ ریتم و زمان‌بندی",
+      "فراموشی نت‌ها و توالی قطعه",
+      "ترس از شروع نوازندگی",
+      "نیاز به مشاوره برای شروع آموزش موسیقی",
+      "فالش خواندن یا اجرای خارج از کوک",
+      "ناتوانی در اجرای صحیح قطعات",
+      "ناآشنایی با تمرین‌های ذهنی و روش‌های آموزش ذهن",
+      "عدم آمادگی ذهنی برای نوازندگی و اجرا"
+    )
+    assertEquals(9, SeedData.defaultMusicClinicProblems.size)
+    assertEquals(expectedTopics, SeedData.defaultMusicClinicProblems.map { it.title })
+    assertTrue(SeedData.defaultMusicClinicProblems.all { it.description.isEmpty() && it.subgroups.isEmpty() && it.active })
+
+    val communityRepo = com.example.data.repository.BtmoCommunityRepository(db = null)
+    val observed = communityRepo.observeMusicClinicProblems(isEditor = false).first()
+    assertEquals(expectedTopics, observed.map { it.title })
+    assertTrue(observed.all { it.description.isEmpty() && it.subgroups.isEmpty() })
   }
 }
 

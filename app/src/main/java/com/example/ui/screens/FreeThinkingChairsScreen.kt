@@ -427,9 +427,9 @@ fun FreeThinkingChairsScreen(
                                                 .heightIn(min = 48.dp)
                                                 .testTag("chair_poll_agree_btn_${chair.id}")
                                         ) {
-                                            Icon(Icons.Default.ThumbUp, contentDescription = "موافقم", modifier = Modifier.size(16.dp))
+                                            Icon(Icons.Default.ThumbUp, contentDescription = "رای موافق", modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(6.dp))
-                                            Text("موافقم", fontWeight = FontWeight.Bold)
+                                            Text("رای موافق", fontWeight = FontWeight.Bold)
                                         }
                                         Button(
                                             onClick = { onVoteChair(chair.id, false) },
@@ -442,9 +442,9 @@ fun FreeThinkingChairsScreen(
                                                 .heightIn(min = 48.dp)
                                                 .testTag("chair_poll_disagree_btn_${chair.id}")
                                         ) {
-                                            Icon(Icons.Default.ThumbDown, contentDescription = "مخالفم", modifier = Modifier.size(16.dp))
+                                            Icon(Icons.Default.ThumbDown, contentDescription = "رای مخالف", modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(6.dp))
-                                            Text("مخالفم", fontWeight = FontWeight.Bold)
+                                            Text("رای مخالف", fontWeight = FontWeight.Bold)
                                         }
                                     }
 
@@ -488,13 +488,13 @@ fun FreeThinkingChairsScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Text(
-                                                text = "موافقم: $agreePct٪ (${chair.agreeCount} رأی)",
+                                                text = "رای موافق: $agreePct٪ (${chair.agreeCount} رأی)",
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = TraditionalJade,
                                                 fontWeight = FontWeight.Bold
                                             )
                                             Text(
-                                                text = "مخالفم: $disagreePct٪ (${chair.disagreeCount} رأی)",
+                                                text = "رای مخالف: $disagreePct٪ (${chair.disagreeCount} رأی)",
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = ErrorRed,
                                                 fontWeight = FontWeight.Bold

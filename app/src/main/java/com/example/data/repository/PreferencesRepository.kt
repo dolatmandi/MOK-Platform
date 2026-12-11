@@ -15,8 +15,12 @@ private val Context.betmoDataStore: DataStore<Preferences> by preferencesDataSto
 
 data class MusicClinicDraft(
     val service: String = "کلینیک موسیقی",
+    val selectedCategoryId: String = "",
+    val firstName: String = "",
+    val lastName: String = "",
     val name: String = "",
     val phone: String = "",
+    val instrumentType: String = "",
     val notes: String = "",
     val selectedProblemIds: Set<String> = emptySet(),
     val problemDescription: String = "",
@@ -32,8 +36,12 @@ class PreferencesRepository(private val context: Context) {
     private val selectedHouseIdKey = stringPreferencesKey("selected_primary_house_id")
     private val joinedClubIdsKey = stringSetPreferencesKey("joined_club_ids")
     private val clinicDraftServiceKey = stringPreferencesKey("music_clinic_draft_service")
+    private val clinicDraftCategoryIdKey = stringPreferencesKey("music_clinic_draft_category_id")
+    private val clinicDraftFirstNameKey = stringPreferencesKey("music_clinic_draft_first_name")
+    private val clinicDraftLastNameKey = stringPreferencesKey("music_clinic_draft_last_name")
     private val clinicDraftNameKey = stringPreferencesKey("music_clinic_draft_name")
     private val clinicDraftPhoneKey = stringPreferencesKey("music_clinic_draft_phone")
+    private val clinicDraftInstrumentKey = stringPreferencesKey("music_clinic_draft_instrument")
     private val clinicDraftNotesKey = stringPreferencesKey("music_clinic_draft_notes")
     private val clinicDraftProblemsKey = stringSetPreferencesKey("music_clinic_draft_problems")
     private val clinicDraftProblemDescKey = stringPreferencesKey("music_clinic_draft_problem_desc")
@@ -86,10 +94,17 @@ class PreferencesRepository(private val context: Context) {
     val musicClinicDraft: Flow<MusicClinicDraft> = context.betmoDataStore.data.map { prefs ->
         val legacyNotes = prefs[clinicDraftNotesKey] ?: ""
         val probDesc = prefs[clinicDraftProblemDescKey] ?: legacyNotes
+        val savedName = prefs[clinicDraftNameKey] ?: ""
+        val savedFirst = prefs[clinicDraftFirstNameKey] ?: ""
+        val savedLast = prefs[clinicDraftLastNameKey] ?: ""
         MusicClinicDraft(
             service = prefs[clinicDraftServiceKey] ?: "کلینیک موسیقی",
-            name = prefs[clinicDraftNameKey] ?: "",
+            selectedCategoryId = prefs[clinicDraftCategoryIdKey] ?: "",
+            firstName = savedFirst,
+            lastName = savedLast,
+            name = savedName.ifBlank { listOf(savedFirst, savedLast).filter { it.isNotBlank() }.joinToString(" ") },
             phone = prefs[clinicDraftPhoneKey] ?: "",
+            instrumentType = prefs[clinicDraftInstrumentKey] ?: "",
             notes = legacyNotes,
             selectedProblemIds = prefs[clinicDraftProblemsKey] ?: emptySet(),
             problemDescription = probDesc,
@@ -152,9 +167,17 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun saveMusicClinicDraft(draft: MusicClinicDraft) {
         context.betmoDataStore.edit { prefs ->
+            val mergedFullName = listOf(draft.firstName.trim(), draft.lastName.trim())
+                .filter { it.isNotBlank() }
+                .joinToString(" ")
+                .ifBlank { draft.name }
             prefs[clinicDraftServiceKey] = draft.service
-            prefs[clinicDraftNameKey] = draft.name
+            prefs[clinicDraftCategoryIdKey] = draft.selectedCategoryId
+            prefs[clinicDraftFirstNameKey] = draft.firstName
+            prefs[clinicDraftLastNameKey] = draft.lastName
+            prefs[clinicDraftNameKey] = mergedFullName
             prefs[clinicDraftPhoneKey] = draft.phone
+            prefs[clinicDraftInstrumentKey] = draft.instrumentType
             val mergedDesc = draft.problemDescription.ifBlank { draft.notes }
             prefs[clinicDraftNotesKey] = mergedDesc
             prefs[clinicDraftProblemDescKey] = mergedDesc
@@ -166,8 +189,12 @@ class PreferencesRepository(private val context: Context) {
     suspend fun clearMusicClinicDraft() {
         context.betmoDataStore.edit { prefs ->
             prefs.remove(clinicDraftServiceKey)
+            prefs.remove(clinicDraftCategoryIdKey)
+            prefs.remove(clinicDraftFirstNameKey)
+            prefs.remove(clinicDraftLastNameKey)
             prefs.remove(clinicDraftNameKey)
             prefs.remove(clinicDraftPhoneKey)
+            prefs.remove(clinicDraftInstrumentKey)
             prefs.remove(clinicDraftNotesKey)
             prefs.remove(clinicDraftProblemsKey)
             prefs.remove(clinicDraftProblemDescKey)

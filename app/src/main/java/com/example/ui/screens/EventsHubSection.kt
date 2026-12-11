@@ -126,7 +126,7 @@ fun LazyListScope.eventsHubSectionItems(
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "شش رویداد تخصصی و مردمی تشکل موسیقی کرمانشاه با ثبت‌نام مجزا، تقویم شمسی و پیگیری وضعیت درخواست‌ها.",
+                text = "رویدادهای تخصصی و مردمی تشکل موسیقی کرمانشاه با ثبت‌نام مجزا، تقویم شمسی و پیگیری وضعیت درخواست‌ها.",
                 style = MaterialTheme.typography.bodySmall,
                 color = WarmWhite.copy(alpha = 0.90f)
             )
@@ -150,7 +150,7 @@ fun LazyListScope.eventsHubSectionItems(
     }
 
     itemsIndexed(
-        items = MokEventKey.entries,
+        items = MokEventKey.entries.filter { it != MokEventKey.ORG_MUSIC_EVENTS },
         key = { _, evKey -> "hub_six_${evKey.key}" }
     ) { idx, eventKey ->
         val banner = bannerConfigs.firstOrNull { it.eventKey == eventKey.key }

@@ -384,6 +384,8 @@ class BtmoCommunityRepository(
 
     fun observeHomeEventsDisplayConfig(): Flow<HomeEventsDisplayConfig> = localHomeEventsDisplayConfig
 
+    fun observeChairMetaConfigs(): Flow<List<ChairMetaConfig>> = localChairMeta
+
     fun observeFreeThinkingChairs(isEditor: Boolean): Flow<List<FreeThinkingChair>> {
         val query = if (isEditor) db?.collection("free_thinking_chairs")
         else db?.collection("free_thinking_chairs")?.whereEqualTo("active", true)
@@ -588,7 +590,7 @@ class BtmoCommunityRepository(
             localClubPublicPrograms.value = snapshot.clubPublicPrograms.distinctByNormalizedId { it.id }
         }
         if (snapshot.clinicProblems.isNotEmpty()) {
-            localMusicClinicProblems.value = snapshot.clinicProblems.distinctByNormalizedId { it.id }
+            localMusicClinicProblems.value = normalizeMusicClinicProblems(snapshot.clinicProblems)
         }
         if (snapshot.houseSubscriptionConfigs.isNotEmpty()) {
             localHouseSubscriptionConfigs.value = snapshot.houseSubscriptionConfigs.distinctByNormalizedId { it.houseId }
@@ -735,7 +737,7 @@ class BtmoCommunityRepository(
                     localClubPublicPrograms.value = SupabaseMappers.mapClubPublicPrograms(stateVal)
                 } else if (stateKey == "mok_clinic_problems" && stateVal != null) {
                     val mapped = SupabaseMappers.mapMusicClinicProblems(stateVal)
-                    if (mapped.isNotEmpty()) localMusicClinicProblems.value = mapped
+                    if (mapped.isNotEmpty()) localMusicClinicProblems.value = normalizeMusicClinicProblems(mapped)
                 } else if (stateKey == "mok_house_subscriptions" && stateVal != null) {
                     val mapped = SupabaseMappers.mapHouseSubscriptionConfigs(stateVal)
                     if (mapped.isNotEmpty()) localHouseSubscriptionConfigs.value = mapped
@@ -819,7 +821,7 @@ class BtmoCommunityRepository(
                 if (bundle.registrationForm != null) localRegFormConfig.value = bundle.registrationForm
                 if (bundle.homeEventsDisplayConfig != null) localHomeEventsDisplayConfig.value = bundle.homeEventsDisplayConfig
                 if (bundle.clubPublicPrograms != null) localClubPublicPrograms.value = bundle.clubPublicPrograms.distinctByNormalizedId { it.id }
-                if (!bundle.clinicProblems.isNullOrEmpty()) localMusicClinicProblems.value = bundle.clinicProblems.distinctByNormalizedId { it.id }
+                if (!bundle.clinicProblems.isNullOrEmpty()) localMusicClinicProblems.value = normalizeMusicClinicProblems(bundle.clinicProblems)
                 if (!bundle.houseSubscriptionConfigs.isNullOrEmpty()) {
                     localHouseSubscriptionConfigs.value = bundle.houseSubscriptionConfigs.distinctByNormalizedId { it.houseId }
                 }
@@ -3498,12 +3500,28 @@ class BtmoCommunityRepository(
         val clean = problem.copy(
             id = id,
             title = problem.title.trim().take(200),
-            description = problem.description.trim().take(3000),
-            subgroups = problem.subgroups.map { it.trim() }.filter { it.isNotEmpty() }.take(12)
+            description = "",
+            subgroups = emptyList()
         )
         localMusicClinicProblems.upsertLocal(id, { it.id }, clean)
         persistPortalConfigList(session, "mok_clinic_problems", SupabaseMappers.encodeMusicClinicProblems(localMusicClinicProblems.value))
         recordLocalAudit(session, "SAVE_CLINIC_PROBLEM", "btmo_system_state", id, "به‌روزرسانی محور کلینیک موسیقی: ${clean.title}")
+    }
+
+    private fun normalizeMusicClinicProblems(raw: List<MusicClinicProblemAxis>): List<MusicClinicProblemAxis> {
+        val unique = raw.distinctByNormalizedId { it.id }
+        val looksLikeLegacySeed = unique.any {
+            it.id == "clinic_prob_10" ||
+                it.title.contains("تمرین نادرست و نیاز به اصلاح شیوه تمرین") ||
+                it.title.contains("فالش‌خوانی")
+        }
+        return if (looksLikeLegacySeed) {
+            SeedData.defaultMusicClinicProblems
+        } else {
+            unique.map { item ->
+                item.copy(description = "", subgroups = emptyList())
+            }
+        }
     }
 
     suspend fun deleteMusicClinicProblem(session: PortalAuthSession, id: String): Result<Unit> = runCatching {
@@ -4067,14 +4085,13 @@ class BtmoCommunityRepository(
         config: DebateTopicConfig
     ): Result<Unit> = runCatching {
         requireEventsOrChairsAdmin(session, allowChairsPermission = true)
-        require(config.viewpointText.trim().length >= 5) { "متن «محل قرارگیری دیدگاه» باید حداقل ۵ کاراکتر باشد." }
         val cleanStatus = config.status.trim().uppercase().let {
             if (it in setOf("OPEN", "IN_DEBATE", "COMPLETED")) it else "OPEN"
         }
         val clean = config.copy(
             chairId = config.chairId.trim().ifBlank { "debate_main" },
             title = config.title.trim().ifBlank { MokEventKey.FREE_THINKING_CHAIRS.titleFa }.take(180),
-            viewpointTitle = config.viewpointTitle.trim().ifBlank { "دیدگاه مورد بررسی در کرسی جاری" }.take(180),
+            viewpointTitle = config.viewpointTitle.trim().take(180),
             viewpointText = config.viewpointText.trim().take(4000),
             agreeTeamName = config.agreeTeamName.trim().ifBlank { "تیم موافق دیدگاه" }.take(120),
             opposeTeamName = config.opposeTeamName.trim().ifBlank { "تیم مخالف دیدگاه" }.take(120),

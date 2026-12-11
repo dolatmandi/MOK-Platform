@@ -1508,6 +1508,13 @@ data class ClubPublicProgram(
     val sortOrder: Long = 0L
 )
 
+data class MusicClinicCategorySpec(
+    val id: String,
+    val titleFa: String,
+    val titleEn: String,
+    val phraseFa: String
+)
+
 data class MusicClinicProblemAxis(
     val id: String = "",
     val title: String = "",

@@ -1678,7 +1678,7 @@ object SupabaseMappers {
         return com.example.data.model.DebateTopicConfig(
             chairId = obj.str("chairId", "chair_id", default = "debate_main"),
             title = title.ifBlank { "کرسی آزاداندیشی موسیقی کرمانشاه" },
-            viewpointTitle = obj.str("viewpointTitle", "viewpoint_title", default = "دیدگاه مورد بررسی در کرسی جاری"),
+            viewpointTitle = obj.str("viewpointTitle", "viewpoint_title", default = ""),
             viewpointText = vpText,
             agreeTeamName = obj.str("agreeTeamName", "agree_team_name", default = "تیم موافق دیدگاه"),
             opposeTeamName = obj.str("opposeTeamName", "oppose_team_name", default = "تیم مخالف دیدگاه"),

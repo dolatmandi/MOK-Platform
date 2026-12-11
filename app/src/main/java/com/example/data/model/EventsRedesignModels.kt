@@ -88,14 +88,14 @@ enum class EventParticipationRole(
     ),
     DEBATE_VOTE_AGREE(
         key = "DEBATE_VOTE_AGREE",
-        titleFa = "شرکت‌کننده با رای موافق",
-        actionLabelFa = "درخواست شرکت با رای موافق",
+        titleFa = "رای موافق",
+        actionLabelFa = "رای موافق",
         sqlRequestType = "CHAIR_ATTENDEE"
     ),
     DEBATE_VOTE_DISAGREE(
         key = "DEBATE_VOTE_DISAGREE",
-        titleFa = "شرکت‌کننده با رای مخالف",
-        actionLabelFa = "درخواست شرکت با رای مخالف",
+        titleFa = "رای مخالف",
+        actionLabelFa = "رای مخالف",
         sqlRequestType = "CHAIR_ATTENDEE"
     ),
     DEBATER_AGREE(
@@ -196,12 +196,12 @@ data class EventCalendarEntry(
 data class DebateTopicConfig(
     val chairId: String = "debate_main",
     val title: String = "کرسی آزاداندیشی موسیقی کرمانشاه",
-    val viewpointTitle: String = "دیدگاه محوری مناظره",
-    val viewpointText: String = "موسیقی تلفیقی و نوآوری در اجرای صحنه‌ای، در صورت حفظ ریشه‌های مقامی، می‌تواند نسل جدید را به موسیقی اصیل کرمانشاه پیوند بدهد.",
+    val viewpointTitle: String = "",
+    val viewpointText: String = "",
     val agreeTeamName: String = "تیم موافق دیدگاه",
     val opposeTeamName: String = "تیم مخالف دیدگاه",
-    val scheduleText: String = "چهارشنبه‌ها • ساعت ۱۸:۰۰ • تالار گفتگوی MOK",
-    val judgesSummary: String = "داوری با حضور اساتید و پژوهشگران موسیقی استان",
+    val scheduleText: String = "",
+    val judgesSummary: String = "",
     val status: String = "OPEN", // OPEN, IN_DEBATE, COMPLETED
     val winnerSide: String = "",   // "", "AGREE", "OPPOSE", "DRAW"
     val finalResultText: String = "",
@@ -375,61 +375,18 @@ object EventsRedesignSeedData {
     val defaultDebateTopic = DebateTopicConfig(
         chairId = "debate_main",
         title = "کرسی آزاداندیشی موسیقی کرمانشاه",
-        viewpointTitle = "دیدگاه مورد بررسی در کرسی جاری",
-        viewpointText = "آیا برگزاری اجراهای نیمه‌رسمی و تلفیق موسیقی مقامی با تنظیم‌های امروزی می‌تواند بدون آسیب به اصالت فرهنگ کرمانشاه، مخاطبان جوان را به صحنه موسیقی بومی بازگرداند؟",
+        viewpointTitle = "",
+        viewpointText = "",
         agreeTeamName = "تیم موافق دیدگاه",
         opposeTeamName = "تیم مخالف دیدگاه",
-        scheduleText = "چهارشنبه هر هفته • ساعت ۱۸:۰۰ • تالار گفتگوی MOK",
-        judgesSummary = "داوری توسط هیئت داوران تخصصی تشکل موسیقی کرمانشاه",
+        scheduleText = "",
+        judgesSummary = "",
         status = "OPEN",
         winnerSide = "",
         finalResultText = ""
     )
 
-    val defaultOunBaManViewpoints: List<OunBaManViewpoint> = listOf(
-        OunBaManViewpoint(
-            id = "obmv_1",
-            authorName = "دبیرخانه پویش اون با من",
-            title = "پیشنهاد ایجاد بانک نوازندگان جایگزین برای گروه‌های شهری",
-            statement = "بسیاری از گروه‌های تازه‌تأسیس کرمانشاه هنگام تمرین یا اجرا با کمبود موقت نوازنده کوبه‌ای یا سازهای زهی روبه‌رو می‌شوند؛ هم‌افزایی در بخش گروه‌نوازی این خلأ را برطرف می‌کند.",
-            approved = true,
-            createdAtText = "ثبت اولیه"
-        )
-    )
+    val defaultOunBaManViewpoints: List<OunBaManViewpoint> = emptyList()
 
-    val defaultOunBaManNeeds: List<OunBaManNeedItem> = listOf(
-        OunBaManNeedItem(
-            id = "obmn_1",
-            title = "تأمین تجهیزات صدابرداری پایه برای تمرین گروه‌های هنرجویی",
-            description = "بسیاری از هنرجویان مستعد کرمانشاه برای تمرین جمعی و اجرای نیمه‌رسمی به میکروفن و آمپلی‌فایر استاندارد دسترسی ندارند.",
-            requiredSkills = "تجهیزات صدا، صدابردار داوطلب، یا حمایت پشتیبانی استودیو",
-            participationRequirements = "امکان حضور در هماهنگی جلسات هفتگی و تحویل امانت تجهیزات",
-            isBandRequirement = true,
-            statusKey = OunBaManNeedStatus.OPEN.key,
-            sortOrder = 1L,
-            active = true
-        ),
-        OunBaManNeedItem(
-            id = "obmn_2",
-            title = "نیازمندی گروه‌نوازی: نوازنده دف، تنبک و کاخن برای آنسامبل‌های جوان",
-            description = "گروه‌های موسیقی نواحی و تلفیقی کرمانشاه در مسیر گروه‌نوازی به نوازندگان متعهد ریتم و کوبه‌ای نیاز دارند.",
-            requiredSkills = "نوازندگی دف، تنبک یا کاخن (سطح متوسط به بالا)",
-            participationRequirements = "تعهد به شرکت در تمرین‌های گروهی و اجراهای صحنه‌ای تشکل",
-            isBandRequirement = true,
-            statusKey = OunBaManNeedStatus.OPEN.key,
-            sortOrder = 2L,
-            active = true
-        ),
-        OunBaManNeedItem(
-            id = "obmn_3",
-            title = "تنظیم‌کننده نت و رهبر پارت برای آثار مشترک تشکل",
-            description = "به‌منظور آماده‌سازی قطعات چندسازی و پیوند هنرمندان سولو با بخش گروه‌نوازی، نیاز به تدوین پارتیتور و هدایت تمرین وجود دارد.",
-            requiredSkills = "آشنایی با نت‌نویسی، تنظیم برای آنسامبل و هارمونی",
-            participationRequirements = "ارائه یک نمونه کار کوتاه یا سابقه هدایت گروه",
-            isBandRequirement = false,
-            statusKey = OunBaManNeedStatus.OPEN.key,
-            sortOrder = 3L,
-            active = true
-        )
-    )
+    val defaultOunBaManNeeds: List<OunBaManNeedItem> = emptyList()
 }

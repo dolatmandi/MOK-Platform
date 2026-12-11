@@ -24,6 +24,7 @@ import com.example.data.model.BtmoShowcaseConfig
 import com.example.data.model.BreadcrumbEntry
 import com.example.data.model.Campaign
 import com.example.data.model.CategoryNode
+import com.example.data.model.ChairMetaConfig
 import com.example.data.model.ChairRegistration
 import com.example.data.model.ChatMessage
 import com.example.data.model.ChatReport
@@ -344,6 +345,10 @@ class BetmoViewModel(
     val debateParticipants: StateFlow<List<DebateParticipantRecord>> = _portalSession.flatMapLatest { session ->
         repository.community.observeDebateParticipants(session)
     }.safeState(emptyList(), "مناظره‌کنندگان و آرا")
+
+    val chairMetaConfigs: StateFlow<List<ChairMetaConfig>> =
+        repository.community.observeChairMetaConfigs()
+            .safeState(emptyList(), "آرای نظرسنجی کرسی")
 
     val ounBaManViewpoints: StateFlow<List<OunBaManViewpoint>> = isEditorFlow.flatMapLatest { editor ->
         repository.community.observeOunBaManViewpoints(editor)
@@ -921,9 +926,15 @@ class BetmoViewModel(
         }
     }
 
-    private fun runMutation(successMessage: String, onSuccess: () -> Unit = {}, block: suspend () -> Result<Unit>) {
+    private fun runMutation(
+        successMessage: String,
+        onSuccess: () -> Unit = {},
+        onComplete: (Result<Unit>) -> Unit = {},
+        block: suspend () -> Result<Unit>
+    ) {
         viewModelScope.launch {
-            block().fold(
+            val res = block()
+            res.fold(
                 onSuccess = {
                     onSuccess()
                     _toastMessage.tryEmit(successMessage)
@@ -932,6 +943,7 @@ class BetmoViewModel(
                     _toastMessage.tryEmit(err.localizedMessage ?: "عملیات با خطا مواجه شد.")
                 }
             )
+            onComplete(res)
         }
     }
 
@@ -949,7 +961,8 @@ class BetmoViewModel(
         description: String,
         organizationId: String = "",
         participantRole: String = "",
-        instrument: String = ""
+        instrument: String = "",
+        onResult: (Result<Unit>) -> Unit = {}
     ) = runMutation(
         successMessage = if (requestType in listOf("ANGELS", "POSITION_SPECIALIZED", "POSITION_ATLAS")) {
             "درخواست شما با موفقیت ثبت شد و در انتظار بررسی و تأیید مدیریت است."
@@ -968,7 +981,8 @@ class BetmoViewModel(
                 )
                 "MUSIC_CLINIC" -> clearMusicClinicDraft()
             }
-        }
+        },
+        onComplete = onResult
     ) {
         repository.submitRequest(
             _portalSession.value, userName, phone, requestType, targetTitle, description,

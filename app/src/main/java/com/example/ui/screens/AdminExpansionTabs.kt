@@ -224,9 +224,7 @@ private fun MusicClinicProblemsAdminCard(
 ) {
     var editingId by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    var subgroupsText by remember { mutableStateOf("") }
-    var sortOrderText by remember { mutableStateOf("11") }
+    var sortOrderText by remember { mutableStateOf((problems.size + 1).toString()) }
     var active by remember { mutableStateOf(true) }
 
     BetmoLuxuryGlassCard(
@@ -235,13 +233,13 @@ private fun MusicClinicProblemsAdminCard(
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = "مدیریت محورها و مشکلات کلینیک موسیقی (${problems.size})",
+                text = "مدیریت موضوعات مشاوره کلینیک موسیقی (${problems.size})",
                 style = MaterialTheme.typography.titleMedium,
                 color = DarkBrown,
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "کاربر می‌تواند هر مورد را در کلینیک موسیقی به صورت چندانتخابی تیک بزند و زیرمجموعه‌ها را مشاهده کند.",
+                text = "کاربر می‌تواند هر موضوع مشاوره را در بخش کلینیک موسیقی انتخاب کند.",
                 style = MaterialTheme.typography.labelSmall,
                 color = DeepGold
             )
@@ -264,24 +262,17 @@ private fun MusicClinicProblemsAdminCard(
                                 color = DarkBrown,
                                 fontWeight = FontWeight.Bold
                             )
-                            Text(
-                                text = "${axis.subgroups.size} زیرمجموعه",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = DeepGold
-                            )
                         }
                         IconButton(onClick = {
                             editingId = axis.id
                             title = axis.title
-                            description = axis.description
-                            subgroupsText = axis.subgroups.joinToString("\n")
                             sortOrderText = axis.sortOrder.toString()
                             active = axis.active
                         }) {
-                            Icon(Icons.Default.Edit, contentDescription = "ویرایش محور کلینیک", tint = DarkBrown)
+                            Icon(Icons.Default.Edit, contentDescription = "ویرایش موضوع کلینیک", tint = DarkBrown)
                         }
                         IconButton(onClick = { onDeleteProblem(axis.id) }) {
-                            Icon(Icons.Default.Delete, contentDescription = "حذف محور کلینیک", tint = MaterialTheme.colorScheme.error)
+                            Icon(Icons.Default.Delete, contentDescription = "حذف موضوع کلینیک", tint = MaterialTheme.colorScheme.error)
                         }
                     }
                 }
@@ -289,7 +280,7 @@ private fun MusicClinicProblemsAdminCard(
 
             HorizontalDivider(color = GoldAccent.copy(alpha = 0.35f))
             Text(
-                text = if (editingId.isBlank()) "افزودن محور مشکل جدید" else "ویرایش محور انتخاب‌شده",
+                text = if (editingId.isBlank()) "افزودن موضوع مشاوره جدید" else "ویرایش موضوع انتخاب‌شده",
                 style = MaterialTheme.typography.labelLarge,
                 color = DeepGold,
                 fontWeight = FontWeight.Bold
@@ -297,23 +288,9 @@ private fun MusicClinicProblemsAdminCard(
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
-                label = { Text("عنوان مشکل / محور") },
+                label = { Text("عنوان موضوع مشاوره") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("admin_clinic_problem_title_input")
-            )
-            OutlinedTextField(
-                value = description,
-                onValueChange = { description = it },
-                label = { Text("توضیح راهنما برای کاربر") },
-                minLines = 2,
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = subgroupsText,
-                onValueChange = { subgroupsText = it },
-                label = { Text("زیرمجموعه‌ها (هر خط یک مورد یا با ویرگول جدا شود)") },
-                minLines = 3,
-                modifier = Modifier.fillMaxWidth()
             )
             OutlinedTextField(
                 value = sortOrderText,
@@ -332,8 +309,6 @@ private fun MusicClinicProblemsAdminCard(
                         onClick = {
                             editingId = ""
                             title = ""
-                            description = ""
-                            subgroupsText = ""
                             sortOrderText = (problems.size + 1).toString()
                             active = true
                         },
@@ -344,24 +319,18 @@ private fun MusicClinicProblemsAdminCard(
                 Button(
                     onClick = {
                         if (title.isNotBlank()) {
-                            val parsedSubgroups = subgroupsText
-                                .split('\n', ',', '،')
-                                .map { it.trim() }
-                                .filter { it.isNotEmpty() }
                             onSaveProblem(
                                 MusicClinicProblemAxis(
                                     id = editingId,
                                     title = title.trim(),
-                                    description = description.trim(),
-                                    subgroups = parsedSubgroups,
+                                    description = "",
+                                    subgroups = emptyList(),
                                     active = active,
                                     sortOrder = sortOrderText.toLongOrNull() ?: (problems.size + 1).toLong()
                                 )
                             )
                             editingId = ""
                             title = ""
-                            description = ""
-                            subgroupsText = ""
                             sortOrderText = (problems.size + 2).toString()
                             active = true
                         }
@@ -369,7 +338,7 @@ private fun MusicClinicProblemsAdminCard(
                     colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
                     modifier = Modifier.weight(1f).height(48.dp).testTag("admin_clinic_problem_save_btn")
                 ) {
-                    Text(if (editingId.isBlank()) "افزودن محور" else "ذخیره محور", fontWeight = FontWeight.Bold)
+                    Text(if (editingId.isBlank()) "افزودن موضوع" else "ذخیره موضوع", fontWeight = FontWeight.Bold)
                 }
             }
         }

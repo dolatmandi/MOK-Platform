@@ -3,12 +3,14 @@ package com.example.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,6 +24,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AddCircleOutline
@@ -107,6 +110,10 @@ fun FreeThinkingDebateEventScreen(
     applications: List<EventRegistrationApplication>,
     session: PortalAuthSession,
     contactSettings: ContactSettings,
+    currentPollVote: String? = null,
+    pollAgreeCount: Int = 0,
+    pollDisagreeCount: Int = 0,
+    onVotePoll: (voteAgree: Boolean) -> Unit = {},
     onSubmitDebateParticipation: (
         chairId: String,
         fullName: String,
@@ -136,6 +143,9 @@ fun FreeThinkingDebateEventScreen(
     val opposeDebaters = remember(participants) {
         participants.filter { it.side == "OPPOSE" && it.participationKind == "DEBATER" }
     }
+    val totalAgreeVotes = pollAgreeCount + agreeVoters.size
+    val totalDisagreeVotes = pollDisagreeCount + opposeVoters.size
+    val totalPollVotes = totalAgreeVotes + totalDisagreeVotes
     val isCompleted = topicConfig.status.equals("COMPLETED", ignoreCase = true) || topicConfig.winnerSide.isNotBlank()
     val debateApps = remember(applications) { applications.filter { it.eventKey == eventKey.key } }
 
@@ -154,109 +164,6 @@ fun FreeThinkingDebateEventScreen(
                 accentColor = accent,
                 showExactDescription = true
             )
-        }
-
-        // Dedicated highlighted Viewpoint Placement section («محل قرارگیری دیدگاه»)
-        item {
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = MokDeepNavy,
-                border = BorderStroke(1.5.dp, GoldAccent),
-                shadowElevation = 4.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("debate_viewpoint_section")
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Default.Forum, null, tint = GoldLight, modifier = Modifier.size(22.dp))
-                            Text(
-                                text = "محل قرارگیری دیدگاه",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = GoldLight,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = if (isCompleted) StageBurgundy else TraditionalJade
-                        ) {
-                            Text(
-                                text = when {
-                                    isCompleted -> "مناظره به پایان رسید"
-                                    topicConfig.status == "IN_DEBATE" -> "در حال مناظره"
-                                    else -> "پذیرش رأی و مناظره"
-                                },
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = WarmWhite,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-
-                    if (topicConfig.viewpointTitle.isNotBlank()) {
-                        Text(
-                            text = topicConfig.viewpointTitle,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = GoldAccent,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = WarmWhite.copy(alpha = 0.96f),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = topicConfig.viewpointText,
-                            modifier = Modifier.padding(14.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-
-                    if (topicConfig.scheduleText.isNotBlank()) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Default.Schedule, null, tint = GoldLight, modifier = Modifier.size(16.dp))
-                            Text(
-                                text = topicConfig.scheduleText,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = WarmWhite.copy(alpha = 0.90f)
-                            )
-                        }
-                    }
-                    if (topicConfig.judgesSummary.isNotBlank()) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Default.Gavel, null, tint = GoldLight, modifier = Modifier.size(16.dp))
-                            Text(
-                                text = "داوران: ${topicConfig.judgesSummary}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = GoldLight
-                            )
-                        }
-                    }
-                }
-            }
         }
 
         // Final Winner Declaration Card (when declared)
@@ -303,8 +210,10 @@ fun FreeThinkingDebateEventScreen(
             }
         }
 
-        // Four distinct unmerged participation buttons
+        // Poll voting options («رای موافق» / «رای مخالف») + Debater team participation
         item {
+            val isAgreeVoted = currentPollVote.equals("AGREE", ignoreCase = true)
+            val isDisagreeVoted = currentPollVote.equals("DISAGREE", ignoreCase = true)
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = WarmWhite,
@@ -316,46 +225,115 @@ fun FreeThinkingDebateEventScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "انتخاب نحوه مشارکت در کرسی آزاداندیشی",
+                        text = "نظرسنجی و مشارکت در کرسی آزاداندیشی",
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "می‌توانید صرفاً با رای موافق یا مخالف در جلسه شرکت کنید، یا به عنوان سخنران و محقق وارد تیم‌های مناظره شوید.",
+                        text = "رای موافق یا مخالف خود را در نظرسنجی ثبت کنید، یا به عنوان سخنران و محقق وارد تیم‌های مناظره شوید.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
 
-                    Button(
-                        onClick = { activeRole = EventParticipationRole.DEBATE_VOTE_AGREE },
-                        enabled = !isCompleted,
-                        colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade, contentColor = WarmWhite),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("debate_btn_VOTE_AGREE")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Default.ThumbUp, null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(EventParticipationRole.DEBATE_VOTE_AGREE.actionLabelFa, fontWeight = FontWeight.Bold)
+                        Button(
+                            onClick = { onVotePoll(true) },
+                            enabled = !isCompleted,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (isAgreeVoted) TraditionalJade else TraditionalJade.copy(alpha = 0.14f),
+                                contentColor = if (isAgreeVoted) WarmWhite else TraditionalJade
+                            ),
+                            border = if (isAgreeVoted) null else BorderStroke(1.2.dp, TraditionalJade),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("debate_btn_VOTE_AGREE")
+                        ) {
+                            Icon(Icons.Default.ThumbUp, contentDescription = "رای موافق", modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(EventParticipationRole.DEBATE_VOTE_AGREE.titleFa, fontWeight = FontWeight.Bold)
+                        }
+
+                        Button(
+                            onClick = { onVotePoll(false) },
+                            enabled = !isCompleted,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (isDisagreeVoted) StageBurgundy else StageBurgundy.copy(alpha = 0.14f),
+                                contentColor = if (isDisagreeVoted) WarmWhite else StageBurgundy
+                            ),
+                            border = if (isDisagreeVoted) null else BorderStroke(1.2.dp, StageBurgundy),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("debate_btn_VOTE_DISAGREE")
+                        ) {
+                            Icon(Icons.Default.ThumbDown, contentDescription = "رای مخالف", modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(EventParticipationRole.DEBATE_VOTE_DISAGREE.titleFa, fontWeight = FontWeight.Bold)
+                        }
                     }
 
-                    Button(
-                        onClick = { activeRole = EventParticipationRole.DEBATE_VOTE_DISAGREE },
-                        enabled = !isCompleted,
-                        colors = ButtonDefaults.buttonColors(containerColor = StageBurgundy, contentColor = WarmWhite),
-                        shape = RoundedCornerShape(12.dp),
+                    // Live poll counts & bar
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("debate_btn_VOTE_DISAGREE")
+                            .testTag("debate_poll_summary"),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Icon(Icons.Default.ThumbDown, null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(EventParticipationRole.DEBATE_VOTE_DISAGREE.actionLabelFa, fontWeight = FontWeight.Bold)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(12.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(DarkBrown.copy(alpha = 0.1f))
+                        ) {
+                            if (totalPollVotes > 0) {
+                                Row(modifier = Modifier.fillMaxSize()) {
+                                    if (totalAgreeVotes > 0) {
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(totalAgreeVotes.toFloat())
+                                                .fillMaxHeight()
+                                                .background(TraditionalJade)
+                                        )
+                                    }
+                                    if (totalDisagreeVotes > 0) {
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(totalDisagreeVotes.toFloat())
+                                                .fillMaxHeight()
+                                                .background(StageBurgundy)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = com.example.util.JalaliCalendar.toPersianDigits("رای موافق: $totalAgreeVotes"),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TraditionalJade,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = com.example.util.JalaliCalendar.toPersianDigits("رای مخالف: $totalDisagreeVotes"),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = StageBurgundy,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
+
+                    HorizontalDivider(color = GoldHairline)
 
                     OutlinedButton(
                         onClick = { activeRole = EventParticipationRole.DEBATER_AGREE },
@@ -423,7 +401,7 @@ fun FreeThinkingDebateEventScreen(
                         teamTitle = "موافق — ${topicConfig.agreeTeamName}",
                         accentColor = TraditionalJade,
                         debaters = agreeDebaters,
-                        votersCount = agreeVoters.size
+                        votersCount = totalAgreeVotes
                     )
 
                     HorizontalDivider(color = GoldHairline)
@@ -432,7 +410,7 @@ fun FreeThinkingDebateEventScreen(
                         teamTitle = "مخالف — ${topicConfig.opposeTeamName}",
                         accentColor = StageBurgundy,
                         debaters = opposeDebaters,
-                        votersCount = opposeVoters.size
+                        votersCount = totalDisagreeVotes
                     )
                 }
             }
@@ -871,7 +849,7 @@ fun OunBaManEventScreen(
                         ) {
                             Icon(Icons.Default.Forum, null, tint = TraditionalJade)
                             Text(
-                                text = "محل قرارگیری دیدگاه",
+                                text = "دیدگاه‌های مشارکت‌کنندگان",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = DarkBrown,
                                 fontWeight = FontWeight.ExtraBold
@@ -990,6 +968,26 @@ fun OunBaManEventScreen(
                 color = DarkBrown,
                 fontWeight = FontWeight.ExtraBold
             )
+        }
+
+        if (generalNeeds.isEmpty()) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = WarmWhite,
+                    border = BorderStroke(1.dp, GoldHairline),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("oun_ba_man_needs_empty")
+                ) {
+                    Text(
+                        text = "در حال حاضر موردی ثبت نشده است. می‌توانید کاستی‌ها یا نیازهای موسیقی کرمانشاه را در بخش بالا ثبت کنید.",
+                        modifier = Modifier.padding(16.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                }
+            }
         }
 
         items(
@@ -1158,7 +1156,7 @@ fun OunBaManEventScreen(
             containerColor = WarmWhite,
             title = {
                 Text(
-                    text = "ثبت دیدگاه در «محل قرارگیری دیدگاه»",
+                    text = "ثبت دیدگاه در «پویش اون با من»",
                     color = DarkBrown,
                     fontWeight = FontWeight.Bold
                 )

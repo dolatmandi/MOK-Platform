@@ -305,13 +305,13 @@ fun MusicEducationGatewayScreen(
             BetmoSectionHeroCard(accentColor = ClassicalNavy) {
                 BetmoAccentBadge(text = "آموزش یکپارچه", accentColor = GoldAccent)
                 Text(
-                    text = "آموزش موسیقی",
+                    text = "آموزش موسیقی BTMO",
                     style = MaterialTheme.typography.headlineSmall,
                     color = GoldLight,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "بخش آموزش موسیقی در MOK به‌صورت هم‌افزا با مسیر یادگیری ARC MUSIC و کارگاه‌های تخصصی عمل می‌کند و به عنوان یک سامانه آموزشی موازی جداگانه طراحی نمی‌شود.",
+                    text = "بخش آموزش موسیقی BTMO در MOK به‌صورت هم‌افزا با مسیر یادگیری ART MUSIC و کارگاه‌های تخصصی عمل می‌کند و به عنوان یک سامانه آموزشی موازی جداگانه طراحی نمی‌شود.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = WarmWhite.copy(alpha = 0.92f)
                 )
@@ -335,14 +335,14 @@ fun MusicEducationGatewayScreen(
                     ) {
                         Icon(Icons.Default.School, contentDescription = null, tint = ClassicalNavy)
                         Text(
-                            text = "اتصال به سامانه آموزش BETMO",
+                            text = "اتصال به سامانه آموزش BTMO",
                             style = MaterialTheme.typography.titleMedium,
                             color = DarkBrown,
                             fontWeight = FontWeight.Bold
                         )
                     }
                     Text(
-                        text = "درگاه اتصال این بخش به پلتفرم آموزش موسیقی BETMO آماده است. نشانی رسمی، سازوکار انتقال حساب و نحوه بازگشت خودکار به MOK پس از تأیید نهایی مشخصات فنی توسط مدیریت متصل خواهد شد.",
+                        text = "درگاه اتصال این بخش به پلتفرم آموزش موسیقی BTMO آماده است. نشانی رسمی، سازوکار انتقال حساب و نحوه بازگشت خودکار به MOK پس از تأیید نهایی مشخصات فنی توسط مدیریت متصل خواهد شد.",
                         style = MaterialTheme.typography.bodySmall,
                         color = DarkBrown.copy(alpha = 0.85f)
                     )

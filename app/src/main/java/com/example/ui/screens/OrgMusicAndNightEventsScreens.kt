@@ -3,6 +3,8 @@ package com.example.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,6 +36,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,8 +45,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.data.model.ContactSettings
 import com.example.data.model.EventApplicationStatus
@@ -54,6 +60,7 @@ import com.example.data.model.EventRegistrationApplication
 import com.example.data.model.MokEventKey
 import com.example.data.model.MusicEvent
 import com.example.data.model.PortalAuthSession
+import com.example.ui.components.BetmoAccentBadge
 import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.EventCountdownBanner
 import com.example.ui.components.EventPromoBannerCard
@@ -302,6 +309,9 @@ fun NoWinnerContestScreen(
     var selectedDateLabel by remember { mutableStateOf("") }
     var activeRole by remember { mutableStateOf<EventParticipationRole?>(null) }
 
+    val infoDescription = banner?.descriptionOverride?.takeIf { it.isNotBlank() } ?: eventKey.defaultDescriptionFa
+    val infoHeadline = banner?.headline?.takeIf { it.isNotBlank() } ?: eventKey.titleFa
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -315,7 +325,7 @@ fun NoWinnerContestScreen(
                 eventKey = eventKey,
                 banner = banner,
                 accentColor = accent,
-                showExactDescription = true,
+                showExactDescription = false,
                 bannerLabelFa = "بنر تبلیغ"
             )
         }
@@ -331,14 +341,92 @@ fun NoWinnerContestScreen(
         }
 
         item {
-            JalaliMonthlyCalendarCard(
-                eventKey = eventKey,
-                entries = eventEntries,
-                selectedDateLabel = selectedDateLabel,
-                onSelectDateEntry = { label, _ -> selectedDateLabel = label },
-                accentColor = accent,
-                calendarHeading = "تقویم برنامه"
-            )
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val useTwoColumns = maxWidth >= 300.dp
+                val calendarContent: @Composable (Modifier) -> Unit = { colMod ->
+                    JalaliMonthlyCalendarCard(
+                        eventKey = eventKey,
+                        entries = eventEntries,
+                        selectedDateLabel = selectedDateLabel,
+                        onSelectDateEntry = { label, _ -> selectedDateLabel = label },
+                        accentColor = accent,
+                        calendarHeading = "تقویم برنامه",
+                        compact = true,
+                        modifier = colMod
+                    )
+                }
+                val infoContent: @Composable (Modifier) -> Unit = { colMod ->
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = WarmWhite,
+                        border = BorderStroke(1.dp, GoldHairline),
+                        shadowElevation = 2.dp,
+                        modifier = colMod.testTag("no_winner_info_card")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            BetmoAccentBadge(
+                                text = banner?.badgeText?.takeIf { it.isNotBlank() } ?: eventKey.badgeFa,
+                                accentColor = accent,
+                                lightText = false
+                            )
+                            Text(
+                                text = infoHeadline,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = DarkBrown,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                text = infoDescription,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary
+                            )
+                            if (selectedDateLabel.isNotBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = accent.copy(alpha = 0.12f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = "تاریخ انتخاب‌شده: $selectedDateLabel",
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = accent,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (useTwoColumns) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("no_winner_two_column_row"),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            // First child in RTL Row = Right column (~50%): Calendar
+                            calendarContent(Modifier.weight(1f))
+                            // Second child in RTL Row = Left column (~50%): Information & Descriptions
+                            infoContent(Modifier.weight(1f))
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        calendarContent(Modifier.fillMaxWidth())
+                        infoContent(Modifier.fillMaxWidth())
+                    }
+                }
+            }
         }
 
         item {
@@ -445,15 +533,22 @@ fun PanjerehEventScreen(
         }
 
         item {
-            JalaliMonthlyCalendarCard(
-                eventKey = eventKey,
-                entries = eventEntries,
-                selectedDateLabel = selectedDateLabel,
-                onSelectDateEntry = { label, _ -> selectedDateLabel = label },
-                accentColor = accent,
-                calendarHeading = "تقویم برنامه",
-                managementNote = "ماه، روز ویژه و توضیحات تقویم توسط مدیریت موک کنترل می‌شود."
-            )
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                JalaliMonthlyCalendarCard(
+                    eventKey = eventKey,
+                    entries = eventEntries,
+                    selectedDateLabel = selectedDateLabel,
+                    onSelectDateEntry = { label, _ -> selectedDateLabel = label },
+                    accentColor = accent,
+                    calendarHeading = "تقویم برنامه",
+                    managementNote = "ماه، روز ویژه و توضیحات تقویم توسط مدیریت موک کنترل می‌شود.",
+                    compact = true,
+                    modifier = Modifier.widthIn(max = 380.dp)
+                )
+            }
         }
 
         item {
@@ -590,7 +685,8 @@ fun MusicNightsEventScreen(
                     timers = listOf(linkedTimer),
                     events = listOfNotNull(linkedKermanshahEvent),
                     onOpenTicketUrl = onOpenInAppUrl,
-                    onOpenRegistrationUrl = { _, _ -> activeRole = EventParticipationRole.PERFORMER }
+                    onOpenRegistrationUrl = { _, _ -> activeRole = EventParticipationRole.PERFORMER },
+                    compact = true
                 )
             }
         }
@@ -673,14 +769,21 @@ fun MusicNightsEventScreen(
         }
 
         item {
-            JalaliMonthlyCalendarCard(
-                eventKey = eventKey,
-                entries = eventEntries,
-                selectedDateLabel = selectedDateLabel,
-                onSelectDateEntry = { label, _ -> selectedDateLabel = label },
-                accentColor = accent,
-                calendarHeading = "تقویم برنامه"
-            )
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                JalaliMonthlyCalendarCard(
+                    eventKey = eventKey,
+                    entries = eventEntries,
+                    selectedDateLabel = selectedDateLabel,
+                    onSelectDateEntry = { label, _ -> selectedDateLabel = label },
+                    accentColor = accent,
+                    calendarHeading = "تقویم برنامه",
+                    compact = true,
+                    modifier = Modifier.widthIn(max = 380.dp)
+                )
+            }
         }
 
         item {

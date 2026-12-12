@@ -45,6 +45,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,12 +71,17 @@ import com.example.data.model.CmsPage
 import com.example.data.model.ContactSettings
 import com.example.data.model.ExternalLink
 import com.example.data.model.MediaItem
+import com.example.data.model.PortalAuthSession
+import com.example.data.model.SeedData
 import com.example.ui.components.BetmoAccentBadge
 import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.BetmoEmptyStateCard
 import com.example.ui.components.BetmoLinkActionCard
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoSectionHeroCard
+import com.example.ui.components.GlobalAdminAddButton
+import com.example.ui.components.GlobalAdminCardActionsRow
+import com.example.ui.components.GlobalAdminDeleteConfirmDialog
 import com.example.ui.components.LuxuryGoldButton
 import com.example.ui.components.MetallicGoldBrush
 import com.example.ui.components.MusicalRhythmDivider
@@ -340,13 +349,20 @@ fun InstrumentCategoryScreen(
     onOpenMedia: (String) -> Unit,
     onOpenLink: (ExternalLink) -> Unit,
     onOpenContact: () -> Unit,
-    onOpenAdmin: () -> Unit
+    onOpenAdmin: () -> Unit,
+    portalSession: PortalAuthSession = PortalAuthSession(),
+    instrumentCategories: List<CategoryNode> = emptyList(),
+    onSaveArtist: ((Artist) -> Unit)? = null,
+    onDeleteArtist: ((String) -> Unit)? = null
 ) {
     val categoryArtists = artists.filter { it.categoryId == category.id }
     val categoryPages = pages.filter { it.categoryId == category.id }
     val categoryMedia = mediaItems.filter { it.categoryId == category.id }
     val categoryLinks = links.filter { it.categoryId == category.id }
     val localPhoto = instrumentDrawableForKey(category.id)
+    var editingArtistDialog by remember { mutableStateOf<Pair<Boolean, Artist?>>(false to null) }
+    var deletingArtistTarget by remember { mutableStateOf<Artist?>(null) }
+    val canManageArtists = portalSession.isAdminSession && portalSession.hasPermission("ARTISTS")
 
     LazyColumn(
         modifier = Modifier
@@ -418,6 +434,19 @@ fun InstrumentCategoryScreen(
                 color = DarkBrown,
                 fontWeight = FontWeight.Bold
             )
+            if (canManageArtists && onSaveArtist != null) {
+                Spacer(Modifier.height(8.dp))
+                GlobalAdminAddButton(
+                    label = "افزودن هنرمند جدید در ${category.title}",
+                    onClick = {
+                        editingArtistDialog = true to Artist(
+                            categoryId = category.id,
+                            instrument = category.title
+                        )
+                    },
+                    testTagName = "instrument_admin_add_artist_btn"
+                )
+            }
         }
 
         if (categoryArtists.isEmpty()) {
@@ -432,48 +461,58 @@ fun InstrumentCategoryScreen(
             }
         } else {
             items(categoryArtists) { artist ->
-                BetmoLuxuryGlassCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("artist_card_${artist.id}"),
-                    shape = RoundedCornerShape(18.dp),
-                    onClick = { onOpenArtist(artist.id) }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    BetmoLuxuryGlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("artist_card_${artist.id}"),
+                        shape = RoundedCornerShape(18.dp),
+                        onClick = { onOpenArtist(artist.id) }
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(62.dp)
-                                .clip(CircleShape)
-                                .background(GoldLight.copy(alpha = 0.25f)),
-                            contentAlignment = Alignment.Center
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            if (artist.imageUrl.isNotBlank()) {
-                                AsyncImage(
-                                    model = artist.imageUrl,
-                                    contentDescription = artist.name,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            } else {
-                                Icon(Icons.Default.Person, contentDescription = null, tint = DarkBrown)
+                            Box(
+                                modifier = Modifier
+                                    .size(62.dp)
+                                    .clip(CircleShape)
+                                    .background(GoldLight.copy(alpha = 0.25f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (artist.imageUrl.isNotBlank()) {
+                                    AsyncImage(
+                                        model = artist.imageUrl,
+                                        contentDescription = artist.name,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    Icon(Icons.Default.Person, contentDescription = null, tint = DarkBrown)
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(artist.name, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                                Text(artist.instrument, style = MaterialTheme.typography.labelMedium, color = DeepGold)
+                                if (artist.biography.isNotBlank()) {
+                                    Text(
+                                        text = artist.biography,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(artist.name, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
-                            Text(artist.instrument, style = MaterialTheme.typography.labelMedium, color = DeepGold)
-                            if (artist.biography.isNotBlank()) {
-                                Text(
-                                    text = artist.biography,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
+                    }
+                    if (canManageArtists && onSaveArtist != null) {
+                        GlobalAdminCardActionsRow(
+                            onEdit = { editingArtistDialog = true to artist },
+                            onDelete = if (onDeleteArtist != null) { { deletingArtistTarget = artist } } else null,
+                            editTag = "instrument_admin_edit_artist_${artist.id}",
+                            deleteTag = "instrument_admin_delete_artist_${artist.id}"
+                        )
                     }
                 }
             }
@@ -518,6 +557,34 @@ fun InstrumentCategoryScreen(
         item {
             BetmoContactFooter(contactSettings = contactSettings, onOpenContactPage = onOpenContact)
         }
+    }
+
+    if (canManageArtists && editingArtistDialog.first && onSaveArtist != null) {
+        val resolvedCategories = remember(instrumentCategories, category) {
+            (instrumentCategories + category)
+                .distinctBy { it.id }
+                .ifEmpty { SeedData.homeInstrumentCategories }
+        }
+        ArtistEditDialog(
+            initial = editingArtistDialog.second,
+            instrumentCategories = resolvedCategories,
+            onDismiss = { editingArtistDialog = false to null },
+            onSave = { updated ->
+                onSaveArtist(updated)
+                editingArtistDialog = false to null
+            }
+        )
+    }
+
+    if (canManageArtists && deletingArtistTarget != null && onDeleteArtist != null) {
+        GlobalAdminDeleteConfirmDialog(
+            itemTitle = deletingArtistTarget?.name.orEmpty(),
+            onDismiss = { deletingArtistTarget = null },
+            onConfirm = {
+                deletingArtistTarget?.let { onDeleteArtist(it.id) }
+                deletingArtistTarget = null
+            }
+        )
     }
 }
 

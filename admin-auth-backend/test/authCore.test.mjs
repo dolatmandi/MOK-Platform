@@ -546,7 +546,7 @@ test("Master Prompt: HOUSE & CLUB chat rooms enforce SUBSCRIPTION_REQUIRED until
 });
 
 test("RBAC 3-tier security: unverified designated numbers stay USER; verified Owner/Admin enforce strict boundaries", () => {
-  const service = new BetmoAuthService({
+  const service = new BtmoAuthService({
     tokenSecret: "mok_rbac_test_secret_1234567890",
   });
   service.bootstrapOwnerIfNeeded({
@@ -673,6 +673,167 @@ test("RBAC 3-tier security: unverified designated numbers stay USER; verified Ow
   assert.equal(syncRes.ok, true);
   assert.ok(Array.isArray(syncRes.data.collections.events));
   assert.equal(syncRes.data.collections.events[0].id, "ev_rbac_1");
+});
+
+test("Admin session includes phoneVerified=true, full 7-field profile editing validates & enforces RBAC", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "btmo-profile-test-"));
+  const storePath = path.join(tmpDir, "store.json");
+  const service = new BtmoAuthService({
+    storePath,
+    tokenSecret: "test-profile-secret-key-at-least-32-chars",
+  });
+
+  const boot = service.bootstrapOwnerIfNeeded({ username: "admin", initialPassword: "admin" });
+  assert.equal(boot.created, true);
+
+  const initAdmin = service.loginAdmin({ username: "admin", password: "admin", clientIp: "127.0.0.1" });
+  assert.equal(initAdmin.ok, true);
+  assert.equal(initAdmin.data.phoneVerified, true);
+
+  const rotated = service.changePassword({
+    token: initAdmin.data.token,
+    newPassword: "OwnerStrongPassword#2026",
+    confirmPassword: "OwnerStrongPassword#2026",
+  });
+  assert.equal(rotated.ok, true);
+  assert.equal(rotated.data.phoneVerified, true);
+
+  const adminSess = service.getSession({ token: rotated.data.token });
+  assert.equal(adminSess.ok, true);
+  assert.equal(adminSess.data.phoneVerified, true);
+  assert.equal(adminSess.data.audience, "admin");
+
+  // Admin can update own profile fields too
+  const adminSelfEdit = service.updateOwnProfile({
+    token: rotated.data.token,
+    firstName: "مدیر",
+    lastName: "کل",
+    phone: "۰۹۱۲۱۲۳۴۵۶۷",
+    nationalId: "۱۲۳۴۵۶۷۸۹۰",
+    position: "SPECIALIZED",
+    organizationId: "org_mok_main",
+  });
+  assert.equal(adminSelfEdit.ok, true);
+  assert.equal(adminSelfEdit.data.phone, "09121234567");
+  assert.equal(adminSelfEdit.data.profileMeta.nationalId, "1234567890");
+  assert.equal(adminSelfEdit.data.phoneVerified, true);
+
+  // Register two users
+  const u1 = service.registerUser({
+    firstName: "نگار",
+    lastName: "احمدی",
+    phone: "09120001122",
+    password: "UserPass#2026",
+    confirmPassword: "UserPass#2026",
+  });
+  assert.equal(u1.ok, true);
+  const u2 = service.registerUser({
+    firstName: "سارا",
+    lastName: "رضایی",
+    phone: "09120003344",
+    password: "UserPass#2026",
+    confirmPassword: "UserPass#2026",
+  });
+  assert.equal(u2.ok, true);
+
+  // Invalid national ID rejected
+  const badNid = service.updateOwnProfile({
+    token: u1.data.token,
+    firstName: "نگار",
+    lastName: "احمدی",
+    nationalId: "12345",
+  });
+  assert.equal(badNid.ok, false);
+  assert.equal(badNid.status, 400);
+  assert.equal(badNid.code, "INVALID_NATIONAL_ID");
+
+  // Duplicate phone rejected
+  const dupPhone = service.updateOwnProfile({
+    token: u1.data.token,
+    firstName: "نگار",
+    lastName: "احمدی",
+    phone: "09120003344",
+  });
+  assert.equal(dupPhone.ok, false);
+  assert.equal(dupPhone.status, 409);
+
+  // Privilege escalation via profile update blocked for regular user
+  const escRole = service.updateOwnProfile({
+    token: u1.data.token,
+    firstName: "نگار",
+    lastName: "احمدی",
+    role: "Owner",
+  });
+  assert.equal(escRole.ok, false);
+  assert.equal(escRole.status, 403);
+
+  const escAngels = service.updateOwnProfile({
+    token: u1.data.token,
+    firstName: "نگار",
+    lastName: "احمدی",
+    angelsStatus: "APPROVED",
+  });
+  assert.equal(escAngels.ok, false);
+  assert.equal(escAngels.status, 403);
+
+  // Authorized user update succeeds with phone update + re-issued token + nationalId + position + organizationId
+  const userEdit = service.updateOwnProfile({
+    token: u1.data.token,
+    firstName: "نگار",
+    lastName: "محمدی",
+    phone: "۰۹۱۲۹۹۹۸۸۷۷",
+    nationalId: "0012345678",
+    position: "ATLAS",
+    organizationId: "org_artists_atlas",
+    primaryInstrument: "کمانچه",
+  });
+  assert.equal(userEdit.ok, true);
+  assert.equal(userEdit.data.phone, "09129998877");
+  assert.equal(userEdit.data.position, "ATLAS");
+  assert.equal(userEdit.data.organizationId, "org_artists_atlas");
+  assert.equal(userEdit.data.profileMeta.nationalId, "0012345678");
+  assert.ok(userEdit.data.token !== u1.data.token);
+
+  // Freshly re-issued token validates cleanly on getSession
+  const sessAfterPhoneChange = service.getSession({ token: userEdit.data.token });
+  assert.equal(sessAfterPhoneChange.ok, true);
+  assert.equal(sessAfterPhoneChange.data.phone, "09129998877");
+
+  // Regular user cannot call adminUpdateUserProfile; Owner can edit restricted fields
+  const httpServer = createBtmoHttpServer(service);
+  await new Promise((resolve) => httpServer.listen(0, "127.0.0.1", resolve));
+  const { port } = httpServer.address();
+  try {
+    const userBlocked = await fetch(`http://127.0.0.1:${port}/api/admin/users/${encodeURIComponent(u1.data.userId)}/profile`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${userEdit.data.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ firstName: "نگار", lastName: "محمدی", role: "Owner", angelsStatus: "APPROVED" }),
+    });
+    assert.equal(userBlocked.status, 403);
+
+    const ownerUpdated = await fetch(`http://127.0.0.1:${port}/api/admin/users/${encodeURIComponent(u1.data.userId)}/profile`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${rotated.data.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        firstName: "نگار",
+        lastName: "محمدی",
+        phone: "09129998877",
+        nationalId: "0012345678",
+        position: "ANGELS",
+        organizationId: "org_angels",
+        role: "AMBASSADOR",
+        angelsStatus: "APPROVED",
+      }),
+    });
+    assert.equal(ownerUpdated.status, 200);
+    const updatedJson = await ownerUpdated.json();
+    assert.equal(updatedJson.role, "AMBASSADOR");
+    assert.equal(updatedJson.angelsStatus, "APPROVED");
+    assert.equal(updatedJson.position, "ANGELS");
+    assert.equal(updatedJson.organizationId, "org_angels");
+  } finally {
+    httpServer.close();
+  }
 });
 
 

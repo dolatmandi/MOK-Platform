@@ -379,6 +379,7 @@ object SupabaseAuthClient {
                 displayName = displayTitle.ifBlank {
                     userObj.optJSONObject("user_metadata")?.optString("full_name").orEmpty().ifBlank { cleanEmail }
                 },
+                phoneVerified = true,
                 username = cleanEmail,
                 role = parsedRole,
                 roleLabel = parsedRole.persianLabel,
@@ -406,6 +407,10 @@ object SupabaseAuthClient {
         primaryInstrument: String,
         goalSummary: String,
         profileMeta: Map<String, String> = emptyMap(),
+        phone: String? = null,
+        nationalId: String? = null,
+        position: String? = null,
+        organizationId: String? = null,
         overrideBaseUrl: String? = null,
         overridePublishableKey: String? = null
     ): Result<PortalAuthSession> {
@@ -415,14 +420,28 @@ object SupabaseAuthClient {
         val cleanFirst = firstName.trim().ifBlank { session.firstName }.take(80)
         val cleanLast = lastName.trim().ifBlank { session.lastName }.take(80)
         val cleanFull = "$cleanFirst $cleanLast".trim().ifBlank { session.displayName }.take(160)
+        val cleanMeta = session.profileMeta.toMutableMap().apply {
+            putAll(profileMeta)
+            if (nationalId != null) {
+                val nid = nationalId.trim()
+                if (nid.isNotBlank()) put("nationalId", nid) else remove("nationalId")
+            }
+        }
+        val cleanPhone = phone?.trim()?.takeIf { it.isNotBlank() } ?: session.phone
+        val cleanPosition = position?.trim()?.uppercase()?.takeIf { it.isNotBlank() }
+            ?.let { UserPosition.fromRaw(it) } ?: session.position
+        val cleanOrgId = organizationId?.trim() ?: session.organizationId
         val patch = JSONObject().apply {
             if (cleanFirst.isNotBlank()) put("first_name", cleanFirst)
             if (cleanLast.isNotBlank()) put("last_name", cleanLast)
             if (cleanFull.isNotBlank()) put("full_name", cleanFull)
+            if (phone != null && cleanPhone.isNotBlank()) put("phone", cleanPhone)
+            if (position != null) put("position", cleanPosition.key)
+            if (organizationId != null) put("organization_id", cleanOrgId)
             put("age_group", ageGroup.trim().take(80))
             put("primary_instrument", primaryInstrument.trim().take(120))
             put("goal_summary", goalSummary.trim().take(400))
-            put("profile_meta", JSONObject(profileMeta))
+            put("profile_meta", JSONObject(cleanMeta))
         }
         val filter = "?id=eq.${URLEncoder.encode(session.userId, "UTF-8")}"
         return SupabaseRestClient.patchRows(
@@ -437,10 +456,13 @@ object SupabaseAuthClient {
                 firstName = cleanFirst,
                 lastName = cleanLast,
                 displayName = cleanFull,
+                phone = cleanPhone,
+                position = cleanPosition,
+                organizationId = cleanOrgId,
                 ageGroup = ageGroup.trim(),
                 primaryInstrument = primaryInstrument.trim(),
                 goalSummary = goalSummary.trim(),
-                profileMeta = profileMeta
+                profileMeta = cleanMeta
             )
         }
     }

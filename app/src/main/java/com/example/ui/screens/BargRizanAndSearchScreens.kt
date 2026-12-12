@@ -69,6 +69,7 @@ import com.example.data.model.CmsPage
 import com.example.data.model.ContactSettings
 import com.example.data.model.MediaItem
 import com.example.data.model.MusicEvent
+import com.example.data.model.PortalAuthSession
 import com.example.data.model.ProductItem
 import com.example.data.model.Store
 import com.example.data.model.Venue
@@ -78,6 +79,9 @@ import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.BetmoEmptyStateCard
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoSectionHeroCard
+import com.example.ui.components.GlobalAdminAddButton
+import com.example.ui.components.GlobalAdminCardActionsRow
+import com.example.ui.components.GlobalAdminDeleteConfirmDialog
 import com.example.ui.components.LoopingVideoBackground
 import com.example.ui.components.MetallicGoldBrush
 import com.example.ui.components.SafeWebView
@@ -128,9 +132,15 @@ fun BargRizanScreen(
     onOpenAuth: (Boolean) -> Unit = {},
     onOpenProfile: () -> Unit = {},
     archiveVideos: List<BargRizanArchiveVideo> = emptyList(),
-    onOpenInAppUrl: (String, String) -> Unit = { _, _ -> }
+    onOpenInAppUrl: (String, String) -> Unit = { _, _ -> },
+    portalSession: PortalAuthSession = PortalAuthSession(),
+    onSaveMedia: ((MediaItem) -> Unit)? = null,
+    onDeleteMedia: ((String) -> Unit)? = null
 ) {
     var activeDirectVideo by remember { mutableStateOf<BargRizanArchiveVideo?>(null) }
+    var editingMediaDialog by remember { mutableStateOf<Pair<Boolean, MediaItem?>>(false to null) }
+    var deletingMediaTarget by remember { mutableStateOf<MediaItem?>(null) }
+    val canManageMedia = portalSession.isAdminSession && portalSession.hasPermission("MEDIA")
 
     val visibleArchiveVideos = remember(archiveVideos, isEditor) {
         archiveVideos
@@ -215,6 +225,16 @@ fun BargRizanScreen(
                     }
                 }
 
+                if (canManageMedia && onSaveMedia != null) {
+                    item(key = "barg_admin_add_media_banner") {
+                        GlobalAdminAddButton(
+                            label = "مدیریت سریع آثار و رسانه‌های برگ\u200Cریزان",
+                            testTagName = "barg_admin_add_media_btn",
+                            onClick = { editingMediaDialog = true to null }
+                        )
+                    }
+                }
+
                 if (visibleArchiveVideos.isEmpty() && approvedMedia.isEmpty()) {
                     item {
                         BetmoEmptyStateCard(
@@ -271,11 +291,21 @@ fun BargRizanScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 rowItems.forEach { media ->
-                                    VideoCard(
-                                        media = media,
-                                        onClick = { onOpenVideo(media.id) },
-                                        modifier = Modifier.weight(1f)
-                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        VideoCard(
+                                            media = media,
+                                            onClick = { onOpenVideo(media.id) },
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        if (canManageMedia && onSaveMedia != null) {
+                                            GlobalAdminCardActionsRow(
+                                                onEdit = { editingMediaDialog = true to media },
+                                                onDelete = onDeleteMedia?.let { { deletingMediaTarget = media } },
+                                                editTag = "barg_admin_edit_media_${media.id}",
+                                                deleteTag = "barg_admin_delete_media_${media.id}"
+                                            )
+                                        }
+                                    }
                                 }
                                 repeat(columns - rowItems.size) {
                                     Spacer(Modifier.weight(1f))
@@ -340,6 +370,31 @@ fun BargRizanScreen(
                     }
                 }
             }
+        }
+    }
+
+    if (editingMediaDialog.first && canManageMedia && onSaveMedia != null) {
+        MediaEditDialog(
+            initial = editingMediaDialog.second,
+            onDismiss = { editingMediaDialog = false to null },
+            onSave = { media ->
+                onSaveMedia(media)
+                editingMediaDialog = false to null
+            }
+        )
+    }
+
+    deletingMediaTarget?.let { target ->
+        if (canManageMedia && onDeleteMedia != null) {
+            GlobalAdminDeleteConfirmDialog(
+                itemTitle = target.title,
+                confirmTag = "barg_admin_confirm_delete_media_btn",
+                onConfirm = {
+                    onDeleteMedia(target.id)
+                    deletingMediaTarget = null
+                },
+                onDismiss = { deletingMediaTarget = null }
+            )
         }
     }
 }

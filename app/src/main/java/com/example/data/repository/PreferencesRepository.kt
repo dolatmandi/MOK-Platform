@@ -228,7 +228,7 @@ class PreferencesRepository(private val context: Context) {
     }
 
     suspend fun saveSessionJson(session: PortalAuthSession) {
-        if (!session.authenticated || session.isRevoked || session.token.isBlank()) {
+        if (!session.authenticated || session.isRevoked || (session.token.isBlank() && session.supabaseJwt.isBlank())) {
             clearSessionJson()
             return
         }
@@ -292,8 +292,9 @@ class PreferencesRepository(private val context: Context) {
                 val o = JSONObject(rawJson)
                 val authenticated = o.optBoolean("authenticated", false)
                 val token = o.optString("token", "")
+                val supabaseJwt = o.optString("supabaseJwt", "")
                 val isRevoked = o.optBoolean("isRevoked", false)
-                if (!authenticated || isRevoked || token.isBlank()) return@runCatching null
+                if (!authenticated || isRevoked || (token.isBlank() && supabaseJwt.isBlank())) return@runCatching null
 
                 val rawAudience = o.optString("audience", "VISITOR")
                 val parsedAudience = runCatching { AuthAudience.valueOf(rawAudience) }

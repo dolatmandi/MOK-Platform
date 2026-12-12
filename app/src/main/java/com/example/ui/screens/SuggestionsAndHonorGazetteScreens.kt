@@ -79,6 +79,9 @@ import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.BetmoEmptyStateCard
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoSectionHeroCard
+import com.example.ui.components.GlobalAdminAddButton
+import com.example.ui.components.GlobalAdminCardActionsRow
+import com.example.ui.components.GlobalAdminDeleteConfirmDialog
 import com.example.ui.components.LuxuryGoldButton
 import com.example.ui.components.MetallicGoldBrush
 import com.example.ui.components.MusicalRhythmDivider
@@ -490,10 +493,19 @@ fun NotableMembersGazetteScreen(
     isEditor: Boolean,
     contactSettings: ContactSettings,
     onOpenAdminHonorRoll: () -> Unit,
-    onOpenContact: () -> Unit
+    onOpenContact: () -> Unit,
+    portalSession: PortalAuthSession = PortalAuthSession(),
+    onUploadMemberPhoto: ((fileName: String, bytes: ByteArray, mimeType: String, onUploaded: (String) -> Unit) -> Unit)? = null,
+    onSaveNotableMember: ((NotableMember) -> Unit)? = null,
+    onDeleteNotableMember: ((String) -> Unit)? = null
 ) {
     var selectedSector by remember { mutableStateOf("ALL") }
     var inspectingMember by remember { mutableStateOf<NotableMember?>(null) }
+    var editingMemberDialog by remember { mutableStateOf<Pair<Boolean, NotableMember?>>(false to null) }
+    var deletingMemberTarget by remember { mutableStateOf<NotableMember?>(null) }
+    val canManageMembers = portalSession.isAdminSession && (
+        portalSession.hasPermission("PAGES") || portalSession.hasPermission("ARTISTS")
+        )
 
     val filteredMembers = remember(members, selectedSector) {
         val base = if (selectedSector == "ALL") members
@@ -609,6 +621,16 @@ fun NotableMembersGazetteScreen(
             }
         }
 
+        if (canManageMembers && onSaveNotableMember != null) {
+            item(key = "gazette_admin_add_banner") {
+                GlobalAdminAddButton(
+                    label = "مدیریت سریع اعضای شاخص روزنامه",
+                    testTagName = "gazette_admin_add_btn",
+                    onClick = { editingMemberDialog = true to null }
+                )
+            }
+        }
+
         if (filteredMembers.isEmpty()) {
             item {
                 Surface(
@@ -663,10 +685,20 @@ fun NotableMembersGazetteScreen(
             // Lead Spotlight Newspaper Article
             if (leadSpotlight != null) {
                 item {
-                    GazetteSpotlightCard(
-                        member = leadSpotlight,
-                        onClick = { inspectingMember = leadSpotlight }
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        GazetteSpotlightCard(
+                            member = leadSpotlight,
+                            onClick = { inspectingMember = leadSpotlight }
+                        )
+                        if (canManageMembers && onSaveNotableMember != null) {
+                            GlobalAdminCardActionsRow(
+                                onEdit = { editingMemberDialog = true to leadSpotlight },
+                                onDelete = onDeleteNotableMember?.let { { deletingMemberTarget = leadSpotlight } },
+                                editTag = "gazette_admin_edit_${leadSpotlight.id}",
+                                deleteTag = "gazette_admin_delete_${leadSpotlight.id}"
+                            )
+                        }
+                    }
                 }
             }
 
@@ -679,11 +711,21 @@ fun NotableMembersGazetteScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     pair.forEach { member ->
-                        GazetteColumnMemberCard(
-                            member = member,
-                            onClick = { inspectingMember = member },
-                            modifier = Modifier.weight(1f)
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            GazetteColumnMemberCard(
+                                member = member,
+                                onClick = { inspectingMember = member },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            if (canManageMembers && onSaveNotableMember != null) {
+                                GlobalAdminCardActionsRow(
+                                    onEdit = { editingMemberDialog = true to member },
+                                    onDelete = onDeleteNotableMember?.let { { deletingMemberTarget = member } },
+                                    editTag = "gazette_admin_edit_${member.id}",
+                                    deleteTag = "gazette_admin_delete_${member.id}"
+                                )
+                            }
+                        }
                     }
                     if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
@@ -779,6 +821,32 @@ fun NotableMembersGazetteScreen(
                 }
             }
         )
+    }
+
+    if (editingMemberDialog.first && canManageMembers && onSaveNotableMember != null) {
+        NotableMemberEditDialog(
+            initial = editingMemberDialog.second,
+            onDismiss = { editingMemberDialog = false to null },
+            onUploadPhoto = onUploadMemberPhoto ?: { _, _, _, _ -> },
+            onSave = { member ->
+                onSaveNotableMember(member)
+                editingMemberDialog = false to null
+            }
+        )
+    }
+
+    deletingMemberTarget?.let { target ->
+        if (canManageMembers && onDeleteNotableMember != null) {
+            GlobalAdminDeleteConfirmDialog(
+                itemTitle = target.fullName,
+                confirmTag = "gazette_admin_confirm_delete_btn",
+                onConfirm = {
+                    onDeleteNotableMember(target.id)
+                    deletingMemberTarget = null
+                },
+                onDismiss = { deletingMemberTarget = null }
+            )
+        }
     }
 }
 

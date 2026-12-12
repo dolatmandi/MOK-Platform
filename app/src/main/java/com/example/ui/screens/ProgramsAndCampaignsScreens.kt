@@ -90,6 +90,7 @@ import com.example.data.model.InternalBanner
 import com.example.data.model.MokAccessPolicy
 import com.example.data.model.MokEventKey
 import com.example.data.model.MusicEvent
+import com.example.data.model.OrganizationItem
 import com.example.data.model.OunBaManNeedItem
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.SeedData
@@ -114,6 +115,9 @@ import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.BetmoEmptyStateCard
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoSectionHeroCard
+import com.example.ui.components.GlobalAdminAddButton
+import com.example.ui.components.GlobalAdminCardActionsRow
+import com.example.ui.components.GlobalAdminDeleteConfirmDialog
 import com.example.ui.components.InternalBannerStrip
 import com.example.ui.components.LuxuryGoldButton
 import com.example.ui.components.MusicalRhythmDivider
@@ -231,7 +235,14 @@ fun ProgramsScreen(
         description: String,
         instrument: String,
         onComplete: (Result<Unit>) -> Unit
-    ) -> Unit)? = null
+    ) -> Unit)? = null,
+    organizations: List<OrganizationItem> = emptyList(),
+    onUploadEventPosterBytes: ((eventId: String, fileName: String, bytes: ByteArray, mime: String, localFallbackUrl: String, onUploaded: (String) -> Unit) -> Unit)? = null,
+    onSaveEventWithCountdown: ((MusicEvent, EventCountdownTimer?) -> Unit)? = null,
+    onSaveEvent: ((MusicEvent) -> Unit)? = null,
+    onDeleteEvent: ((String) -> Unit)? = null,
+    onSaveWorkshop: ((Workshop) -> Unit)? = null,
+    onDeleteWorkshop: ((String) -> Unit)? = null
 ) {
     // 4 Programs Categories: رویدادها، کارگاه‌ها، ART MUSIC، کلینیک موزیک
     val tabs = listOf(
@@ -246,6 +257,20 @@ fun ProgramsScreen(
     var workshopDialogTarget by remember { mutableStateOf<Workshop?>(null) }
     var campaignDialogTarget by remember { mutableStateOf<Campaign?>(null) }
     var accessDeniedNotice by remember { mutableStateOf<String?>(null) }
+    var editingEventDialog by remember { mutableStateOf<Pair<Boolean, MusicEvent?>>(false to null) }
+    var deletingEventTarget by remember { mutableStateOf<MusicEvent?>(null) }
+    var editingWorkshopDialog by remember { mutableStateOf<Pair<Boolean, Workshop?>>(false to null) }
+    var deletingWorkshopTarget by remember { mutableStateOf<Workshop?>(null) }
+
+    val canManageEventsOrWorkshops = portalSession.isAdminSession && (
+        portalSession.hasPermission("EVENTS") ||
+            portalSession.hasPermission("EVENTS_CREATE") ||
+            portalSession.hasPermission("EVENTS_EDIT")
+        )
+    val canDeleteEventsOrWorkshops = portalSession.isAdminSession && (
+        portalSession.hasPermission("EVENTS") ||
+            portalSession.hasPermission("EVENTS_DELETE")
+        )
     val uniqueEvents = remember(events, isEditor) {
         events.distinctByNormalizedId { it.id }
             .filter { isEditor || it.isVisibleToPublic() }
@@ -334,7 +359,14 @@ fun ProgramsScreen(
                         onOpenOunBaMan = onOpenOunBaMan,
                         onOpenChairs = onOpenChairs,
                         onOpenAdmin = onOpenAdmin,
-                        onOpenContact = onOpenContact
+                        onOpenContact = onOpenContact,
+                        portalSession = portalSession,
+                        onOpenEditEvent = if (onSaveEventWithCountdown != null || onSaveEvent != null) {
+                            { ev -> editingEventDialog = true to ev }
+                        } else null,
+                        onRequestDeleteEvent = if (onDeleteEvent != null) {
+                            { ev -> deletingEventTarget = ev }
+                        } else null
                     )
                 }
 
@@ -388,6 +420,15 @@ fun ProgramsScreen(
                                 onClick = { freeOnlyFilter = false },
                                 label = { Text("کارگاه‌های غیررایگان") },
                                 modifier = Modifier.testTag("ws_filter_paid")
+                            )
+                        }
+                    }
+                    if (canManageEventsOrWorkshops && onSaveWorkshop != null) {
+                        item(key = "ws_admin_add_banner") {
+                            GlobalAdminAddButton(
+                                label = "مدیریت سریع کارگاه‌های آموزشی",
+                                testTagName = "programs_admin_add_workshop_btn",
+                                onClick = { editingWorkshopDialog = true to null }
                             )
                         }
                     }
@@ -487,6 +528,16 @@ fun ProgramsScreen(
                                             ) {
                                                 Text("لینک ثبت‌نام تکمیلی", color = DarkBrown)
                                             }
+                                        }
+                                        if (canManageEventsOrWorkshops && onSaveWorkshop != null) {
+                                            GlobalAdminCardActionsRow(
+                                                onEdit = { editingWorkshopDialog = true to ws },
+                                                onDelete = if (canDeleteEventsOrWorkshops && onDeleteWorkshop != null) {
+                                                    { deletingWorkshopTarget = ws }
+                                                } else null,
+                                                editTag = "programs_admin_edit_workshop_${ws.id}",
+                                                deleteTag = "programs_admin_delete_workshop_${ws.id}"
+                                            )
                                         }
                                     }
                                 }
@@ -684,6 +735,84 @@ fun ProgramsScreen(
             } else null
         )
     }
+
+    if (editingEventDialog.first && canManageEventsOrWorkshops && (onSaveEventWithCountdown != null || onSaveEvent != null)) {
+        val editingItem = editingEventDialog.second
+        val linkedTimer = editingItem?.let { ev ->
+            eventTimers.firstOrNull { it.eventId == ev.id }
+        }
+        val scopedDefaultEvent = editingItem ?: if (portalSession.role.isOrgManager && portalSession.managedOrganizationId.isNotBlank()) {
+            MusicEvent(organizationId = portalSession.managedOrganizationId)
+        } else null
+        if (onUploadEventPosterBytes != null && onSaveEventWithCountdown != null) {
+            FullEventEditDialog(
+                initial = scopedDefaultEvent,
+                initialLinkedTimer = linkedTimer,
+                categories = eventCategories,
+                organizations = organizations,
+                onUploadPosterBytes = onUploadEventPosterBytes,
+                onDismiss = { editingEventDialog = false to null },
+                onSave = { ev, timer ->
+                    val normalizedEv = if (portalSession.role.isOrgManager && portalSession.managedOrganizationId.isNotBlank()) {
+                        ev.copy(organizationId = portalSession.managedOrganizationId)
+                    } else ev
+                    onSaveEventWithCountdown(normalizedEv, timer)
+                    editingEventDialog = false to null
+                }
+            )
+        } else if (onSaveEvent != null) {
+            EventEditDialog(
+                initial = scopedDefaultEvent,
+                onDismiss = { editingEventDialog = false to null },
+                onSave = { ev ->
+                    val normalizedEv = if (portalSession.role.isOrgManager && portalSession.managedOrganizationId.isNotBlank()) {
+                        ev.copy(organizationId = portalSession.managedOrganizationId)
+                    } else ev
+                    onSaveEvent(normalizedEv)
+                    editingEventDialog = false to null
+                }
+            )
+        }
+    }
+
+    deletingEventTarget?.let { target ->
+        if (canDeleteEventsOrWorkshops && onDeleteEvent != null) {
+            GlobalAdminDeleteConfirmDialog(
+                itemTitle = target.title,
+                confirmTag = "programs_admin_confirm_delete_event_btn",
+                onConfirm = {
+                    onDeleteEvent(target.id)
+                    deletingEventTarget = null
+                },
+                onDismiss = { deletingEventTarget = null }
+            )
+        }
+    }
+
+    if (editingWorkshopDialog.first && canManageEventsOrWorkshops && onSaveWorkshop != null) {
+        WorkshopEditDialog(
+            initial = editingWorkshopDialog.second,
+            onDismiss = { editingWorkshopDialog = false to null },
+            onSave = { ws ->
+                onSaveWorkshop(ws)
+                editingWorkshopDialog = false to null
+            }
+        )
+    }
+
+    deletingWorkshopTarget?.let { target ->
+        if (canDeleteEventsOrWorkshops && onDeleteWorkshop != null) {
+            GlobalAdminDeleteConfirmDialog(
+                itemTitle = target.title,
+                confirmTag = "programs_admin_confirm_delete_workshop_btn",
+                onConfirm = {
+                    onDeleteWorkshop(target.id)
+                    deletingWorkshopTarget = null
+                },
+                onDismiss = { deletingWorkshopTarget = null }
+            )
+        }
+    }
 }
 
 @Composable
@@ -715,12 +844,17 @@ fun CampaignsScreen(
         ).joinToString(" | ")
         onSubmitCampaignRegistration(camp, name, phone, merged)
     },
-    onRequireAuth: () -> Unit = {}
+    onRequireAuth: () -> Unit = {},
+    onSaveCampaign: ((Campaign) -> Unit)? = null,
+    onDeleteCampaign: ((String) -> Unit)? = null
 ) {
     var selectedColor by remember { mutableStateOf<String?>(null) }
     var ounBaManOnly by remember { mutableStateOf(false) }
     var campaignDialogTarget by remember { mutableStateOf<Campaign?>(null) }
     var deniedNotice by remember { mutableStateOf<String?>(null) }
+    var editingCampaignDialog by remember { mutableStateOf<Pair<Boolean, Campaign?>>(false to null) }
+    var deletingCampaignTarget by remember { mutableStateOf<Campaign?>(null) }
+    val canManageCampaigns = portalSession.isAdminSession && portalSession.hasPermission("CAMPAIGNS")
 
     val uniqueCampaigns = remember(campaigns) { campaigns.distinctByNormalizedId { it.id } }
     val filtered = remember(uniqueCampaigns, selectedColor, ounBaManOnly) {
@@ -844,6 +978,16 @@ fun CampaignsScreen(
             }
         }
 
+        if (canManageCampaigns && onSaveCampaign != null) {
+            item(key = "campaigns_admin_add_banner") {
+                GlobalAdminAddButton(
+                    label = "مدیریت سریع پویش‌ها",
+                    testTagName = "campaigns_admin_add_btn",
+                    onClick = { editingCampaignDialog = true to null }
+                )
+            }
+        }
+
         if (filtered.isEmpty()) {
             item {
                 BetmoEmptyStateCard(
@@ -878,6 +1022,14 @@ fun CampaignsScreen(
                                 text = if (isActive) "من مسئولیتش را به عهده می‌گیرم / مشارکت" else "پویش غیرفعال است",
                                 color = if (isActive) DarkBrown else Color.Gray,
                                 fontWeight = FontWeight.Bold
+                            )
+                        }
+                        if (canManageCampaigns && onSaveCampaign != null) {
+                            GlobalAdminCardActionsRow(
+                                onEdit = { editingCampaignDialog = true to camp },
+                                onDelete = onDeleteCampaign?.let { { deletingCampaignTarget = camp } },
+                                editTag = "campaigns_admin_edit_${camp.id}",
+                                deleteTag = "campaigns_admin_delete_${camp.id}"
                             )
                         }
                     }
@@ -929,6 +1081,31 @@ fun CampaignsScreen(
                 }
             } else null
         )
+    }
+
+    if (editingCampaignDialog.first && canManageCampaigns && onSaveCampaign != null) {
+        CampaignEditDialog(
+            initial = editingCampaignDialog.second,
+            onDismiss = { editingCampaignDialog = false to null },
+            onSave = { camp ->
+                onSaveCampaign(camp)
+                editingCampaignDialog = false to null
+            }
+        )
+    }
+
+    deletingCampaignTarget?.let { target ->
+        if (canManageCampaigns && onDeleteCampaign != null) {
+            GlobalAdminDeleteConfirmDialog(
+                itemTitle = target.title,
+                confirmTag = "campaigns_admin_confirm_delete_btn",
+                onConfirm = {
+                    onDeleteCampaign(target.id)
+                    deletingCampaignTarget = null
+                },
+                onDismiss = { deletingCampaignTarget = null }
+            )
+        }
     }
 }
 

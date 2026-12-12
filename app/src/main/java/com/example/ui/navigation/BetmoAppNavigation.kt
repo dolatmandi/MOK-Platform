@@ -98,9 +98,11 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -121,7 +123,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -162,8 +167,8 @@ import com.example.data.repository.PreferencesRepository
 import com.example.data.supabase.SupabaseConfig
 import com.example.ui.components.BackendConnectionStatusBar
 import com.example.ui.components.BetmoTopBar
-import com.example.ui.components.BtmoBreadcrumbBar
 import com.example.ui.components.CrispChatDialog
+import com.example.ui.components.GlobalAdminStatusPill
 import com.example.ui.components.GuestAuthPromptDialog
 import com.example.ui.components.InAppBrowserDialog
 import com.example.ui.components.LocalOpenNewsAction
@@ -393,12 +398,17 @@ fun BetmoRootApp() {
     var authInitialRegisterMode by rememberSaveable { mutableStateOf(false) }
     var pendingRouteAfterAuth by rememberSaveable { mutableStateOf<String?>(null) }
     var portalSession by remember { mutableStateOf(defaultVisitorSession()) }
+    var explicitSessionNonce by remember { mutableIntStateOf(0) }
+    var pendingExplicitSession by remember { mutableStateOf<PortalAuthSession?>(null) }
     var cachedRegFormConfig by remember { mutableStateOf(SeedData.defaultRegistrationFormConfig) }
 
     CompositionLocalProvider(LocalReduceMotion provides reduceMotion) {
         Box(modifier = Modifier.fillMaxSize()) {
             BetmoMainPortal(
-                externalSession = portalSession,
+                initialExternalSession = portalSession,
+                explicitSessionNonce = explicitSessionNonce,
+                pendingExplicitSession = pendingExplicitSession,
+                onConsumeExplicitSession = { pendingExplicitSession = null },
                 preferencesRepository = preferencesRepo,
                 reduceMotion = reduceMotion,
                 initialPendingRoute = pendingRouteAfterAuth,
@@ -414,7 +424,10 @@ fun BetmoRootApp() {
                     showAuthScreen = true
                 },
                 onSignOut = {
-                    portalSession = defaultVisitorSession()
+                    val guest = defaultVisitorSession()
+                    portalSession = guest
+                    pendingExplicitSession = guest
+                    explicitSessionNonce++
                     scope.launch { preferencesRepo.clearSessionJson() }
                     pendingRouteAfterAuth = null
                     authInitialRegisterMode = false
@@ -437,6 +450,8 @@ fun BetmoRootApp() {
                         registrationFormConfig = cachedRegFormConfig,
                         onAuthenticated = { session ->
                             portalSession = session
+                            pendingExplicitSession = session
+                            explicitSessionNonce++
                             showAuthScreen = false
                         },
                         onContinueAsVisitor = {
@@ -460,7 +475,10 @@ fun BetmoRootApp() {
 
 @Composable
 private fun BetmoMainPortal(
-    externalSession: PortalAuthSession,
+    initialExternalSession: PortalAuthSession,
+    explicitSessionNonce: Int = 0,
+    pendingExplicitSession: PortalAuthSession? = null,
+    onConsumeExplicitSession: () -> Unit = {},
     preferencesRepository: PreferencesRepository? = null,
     reduceMotion: Boolean = false,
     initialPendingRoute: String? = null,
@@ -481,7 +499,7 @@ private fun BetmoMainPortal(
                     ?: error("Application instance required")
                 BetmoViewModel(
                     repository = BetmoRepository(app),
-                    initialSession = externalSession,
+                    initialSession = initialExternalSession,
                     preferencesRepository = preferencesRepository,
                     appContext = app.applicationContext
                 )
@@ -489,9 +507,29 @@ private fun BetmoMainPortal(
         }
     )
 
-    LaunchedEffect(externalSession) {
-        if (viewModel.portalSession.value != externalSession) {
-            viewModel.updateSession(externalSession)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> viewModel.onAppForegroundChanged(true)
+                Lifecycle.Event.ON_STOP -> viewModel.onAppForegroundChanged(false)
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            viewModel.onAppForegroundChanged(true)
+        }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.onAppForegroundChanged(false)
+        }
+    }
+
+    LaunchedEffect(explicitSessionNonce) {
+        if (explicitSessionNonce > 0 && pendingExplicitSession != null) {
+            viewModel.updateSession(pendingExplicitSession)
+            onConsumeExplicitSession()
         }
     }
 
@@ -1557,29 +1595,24 @@ private fun BetmoMainPortal(
                                 },
                                 showAdminShortcut = !portalSession.authenticated || isEditor
                             )
-                            BtmoBreadcrumbBar(
-                                breadcrumbs = breadcrumbs,
-                                onNavigateBreadcrumb = { bcKey ->
-                                    if (bcKey == BetmoRoutes.ACCESS || bcKey.equals("ACCESS", ignoreCase = true)) {
-                                        navigateToAccess()
-                                    } else {
-                                        val target = if (bcKey == "LANDING") BetmoRoutes.LANDING else bcKey
-                                        val targetPattern = when (target) {
-                                            BetmoRoutes.PROGRAMS -> BetmoRoutes.PROGRAMS_PATTERN
-                                            BetmoRoutes.PERFORMANCES -> BetmoRoutes.PERFORMANCES_PATTERN
-                                            BetmoRoutes.SMART_MEMBERSHIP -> BetmoRoutes.SMART_MEMBERSHIP_PATTERN
-                                            else -> target
-                                        }
-                                        if (!navController.popBackStack(targetPattern, inclusive = false)) {
-                                            navController.navigate(target) { launchSingleTop = true }
-                                        }
-                                    }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                BackendConnectionStatusBar(
+                                    syncState = syncState,
+                                    onRetry = { viewModel.retryBackendSync() }
+                                )
+                                if (isEditor && currentRoute != BetmoRoutes.ADMIN) {
+                                    GlobalAdminStatusPill(
+                                        roleLabel = portalSession.roleLabel,
+                                        onOpenAdminPanel = openAdminPanelOrAuth
+                                    )
                                 }
-                            )
-                            BackendConnectionStatusBar(
-                                syncState = syncState,
-                                onRetry = { viewModel.retryBackendSync() }
-                            )
+                            }
                             if (currentRoute !in setOf(BetmoRoutes.ADMIN, BetmoRoutes.CHAT_HUB)) {
                                 SlimCampaignCountdownStrip(
                                     timers = eventTimers,
@@ -1822,9 +1855,6 @@ private fun BetmoMainPortal(
                                         onOpenAuth(true, null)
                                     },
                                     onGuestEnterClick = {
-                                        if (!portalSession.authenticated) {
-                                            viewModel.updateSession(defaultVisitorSession())
-                                        }
                                         navController.navigate(BetmoRoutes.COMMUNITY) { launchSingleTop = true }
                                     },
                                     onNavigateQuickTarget = { targetKey ->
@@ -2506,7 +2536,9 @@ private fun BetmoMainPortal(
                                     },
                                     onOpenHouseDetail = { houseId ->
                                         navController.navigate(BetmoRoutes.house(houseId)) { launchSingleTop = true }
-                                    }
+                                    },
+                                    portalSession = portalSession,
+                                    onSaveHouse = viewModel::saveHouse
                                 )
                             }
 
@@ -2581,7 +2613,8 @@ private fun BetmoMainPortal(
                                     },
                                     onOpenEvents = {
                                         navController.navigate(BetmoRoutes.programs(0)) { launchSingleTop = true }
-                                    }
+                                    },
+                                    onSaveClub = viewModel::saveClub
                                 )
                             }
 
@@ -2833,6 +2866,7 @@ private fun BetmoMainPortal(
                                     houses = houses,
                                     selectedHouseId = selectedHouseId,
                                     orgMemberships = orgMemberships,
+                                    spaceMemberships = spaceMemberships,
                                     onUpdateProfileWithMeta = { fName, lName, age, inst, goal, meta ->
                                         viewModel.updateOwnProfile(
                                             firstName = fName,
@@ -2841,6 +2875,23 @@ private fun BetmoMainPortal(
                                             primaryInstrument = inst,
                                             goalSummary = goal,
                                             profileMeta = meta
+                                        )
+                                    },
+                                    onUpdateFullProfile = { payload, done ->
+                                        viewModel.updateOwnProfile(
+                                            firstName = payload.firstName,
+                                            lastName = payload.lastName,
+                                            ageGroup = payload.ageGroup,
+                                            primaryInstrument = payload.primaryInstrument,
+                                            goalSummary = payload.goalSummary,
+                                            profileMeta = mapOf("nationalId" to payload.nationalId),
+                                            phone = payload.phone,
+                                            nationalId = payload.nationalId,
+                                            position = payload.position,
+                                            organizationId = payload.organizationId,
+                                            role = payload.role,
+                                            angelsStatus = payload.angelsStatus,
+                                            onComplete = done
                                         )
                                     },
                                     onOpenStudentOnboarding = {
@@ -2942,7 +2993,11 @@ private fun BetmoMainPortal(
                                     onOpenMedia = { id -> navController.navigate(BetmoRoutes.video(id)) },
                                     onOpenLink = openExternalLink,
                                     onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
-                                    onOpenAdmin = openAdminPanelOrAuth
+                                    onOpenAdmin = openAdminPanelOrAuth,
+                                    portalSession = portalSession,
+                                    instrumentCategories = categories.filter { it.sectionType == "HOME_INSTRUMENT" }.ifEmpty { SeedData.homeInstrumentCategories },
+                                    onSaveArtist = viewModel::saveArtist,
+                                    onDeleteArtist = viewModel::deleteArtist
                                 )
                             }
 
@@ -2965,7 +3020,11 @@ private fun BetmoMainPortal(
                                     onOpenMedia = { id -> navController.navigate(BetmoRoutes.video(id)) },
                                     onOpenLink = openExternalLink,
                                     onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
-                                    onOpenAdmin = openAdminPanelOrAuth
+                                    onOpenAdmin = openAdminPanelOrAuth,
+                                    portalSession = portalSession,
+                                    instrumentCategories = categories.filter { it.sectionType == "HOME_INSTRUMENT" }.ifEmpty { SeedData.homeInstrumentCategories },
+                                    onSaveArtist = viewModel::saveArtist,
+                                    onDeleteArtist = viewModel::deleteArtist
                                 )
                             }
 
@@ -3045,7 +3104,10 @@ private fun BetmoMainPortal(
                                                 showResults = showResults
                                             )
                                         ) { launchSingleTop = true }
-                                    }
+                                    },
+                                    portalSession = portalSession,
+                                    onSaveOrganization = viewModel::saveOrganization,
+                                    onDeleteOrganization = viewModel::deleteOrganization
                                 )
                             }
 
@@ -3104,7 +3166,10 @@ private fun BetmoMainPortal(
                                     },
                                     onOpenProfile = {
                                         navController.navigate(BetmoRoutes.PROFILE) { launchSingleTop = true }
-                                    }
+                                    },
+                                    portalSession = portalSession,
+                                    onSaveStore = viewModel::saveStore,
+                                    onDeleteStore = viewModel::deleteStore
                                 )
                             }
 
@@ -3135,7 +3200,10 @@ private fun BetmoMainPortal(
                                     },
                                     onOpenProfile = {
                                         navController.navigate(BetmoRoutes.PROFILE) { launchSingleTop = true }
-                                    }
+                                    },
+                                    portalSession = portalSession,
+                                    onSaveStore = viewModel::saveStore,
+                                    onDeleteStore = viewModel::deleteStore
                                 )
                             }
 
@@ -3341,7 +3409,11 @@ private fun BetmoMainPortal(
                                                 onResult = onResult
                                             )
                                         }
-                                    }
+                                    },
+                                    portalSession = portalSession,
+                                    onSaveVenue = viewModel::saveVenue,
+                                    onDeleteVenue = viewModel::deleteVenue,
+                                    onSaveHouse = viewModel::saveHouse
                                 )
                             }
 
@@ -3426,7 +3498,11 @@ private fun BetmoMainPortal(
                                                 onResult = onResult
                                             )
                                         }
-                                    }
+                                    },
+                                    portalSession = portalSession,
+                                    onSaveVenue = viewModel::saveVenue,
+                                    onDeleteVenue = viewModel::deleteVenue,
+                                    onSaveHouse = viewModel::saveHouse
                                 )
                             }
 
@@ -3639,7 +3715,14 @@ private fun BetmoMainPortal(
                                                 onResult = onComplete
                                             )
                                         }
-                                    }
+                                    },
+                                    organizations = organizations,
+                                    onUploadEventPosterBytes = viewModel::uploadEventPosterBytes,
+                                    onSaveEventWithCountdown = viewModel::saveEventWithOptionalCountdown,
+                                    onSaveEvent = viewModel::saveEvent,
+                                    onDeleteEvent = viewModel::deleteEvent,
+                                    onSaveWorkshop = viewModel::saveWorkshop,
+                                    onDeleteWorkshop = viewModel::deleteWorkshop
                                 )
                             }
 
@@ -3921,7 +4004,10 @@ private fun BetmoMainPortal(
                                         navController.navigate(BetmoRoutes.PROFILE) { launchSingleTop = true }
                                     },
                                     archiveVideos = bargRizanVideos,
-                                    onOpenInAppUrl = openInAppUrl
+                                    onOpenInAppUrl = openInAppUrl,
+                                    portalSession = portalSession,
+                                    onSaveMedia = viewModel::saveMedia,
+                                    onDeleteMedia = viewModel::deleteMedia
                                 )
                             }
 
@@ -3966,7 +4052,9 @@ private fun BetmoMainPortal(
                                     onRequireAuth = {
                                         pendingAuthRoute = BetmoRoutes.CAMPAIGNS
                                         showGuestAuthDialog = true
-                                    }
+                                    },
+                                    onSaveCampaign = viewModel::saveCampaign,
+                                    onDeleteCampaign = viewModel::deleteCampaign
                                 )
                             }
 
@@ -4269,7 +4357,9 @@ private fun BetmoMainPortal(
                                     onOpenAdminNews = openAdminPanelOrAuth,
                                     onOpenContact = {
                                         navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
-                                    }
+                                    },
+                                    onSaveNewsPost = { post -> viewModel.saveNewsPost(post) },
+                                    onDeleteNewsPost = { id -> viewModel.deleteNewsPost(id) }
                                 )
                             }
 
@@ -4304,7 +4394,11 @@ private fun BetmoMainPortal(
                                     onOpenAdminHonorRoll = openAdminPanelOrAuth,
                                     onOpenContact = {
                                         navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
-                                    }
+                                    },
+                                    portalSession = portalSession,
+                                    onUploadMemberPhoto = viewModel::uploadNotableMemberPhoto,
+                                    onSaveNotableMember = viewModel::saveNotableMember,
+                                    onDeleteNotableMember = viewModel::deleteNotableMember
                                 )
                             }
 
@@ -4423,7 +4517,13 @@ private fun BetmoMainPortal(
                                     userPollVotes = chairPollVotes,
                                     onVoteChair = { cid, agree ->
                                         viewModel.voteOnFreeThinkingChair(cid, agree)
-                                    }
+                                    },
+                                    organizations = organizations,
+                                    onUploadSpeakerPhoto = { fname, bytes, mime, fallback, cb ->
+                                        viewModel.uploadEventPosterBytes("chair_sp", fname, bytes, mime, fallback, cb)
+                                    },
+                                    onSaveChair = viewModel::saveFreeThinkingChair,
+                                    onDeleteChair = viewModel::deleteFreeThinkingChair
                                 )
                             }
 

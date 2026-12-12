@@ -497,6 +497,53 @@ test("SupabaseBtmoAuthService persists users, isolated credentials, admin bootst
     assert.equal(sessionOkJson.authenticated, true);
     assert.equal(sessionOkJson.audience, "admin");
     assert.equal(sessionOkJson.role, "Owner");
+    assert.equal(sessionOkJson.phoneVerified, true);
+
+    const adminSessionResp = await fetch(`${apiBase}/api/admin/session`, {
+      headers: { Authorization: `Bearer ${rotated.token}` },
+    });
+    assert.equal(adminSessionResp.status, 200);
+    const adminSessionJson = await adminSessionResp.json();
+    assert.equal(adminSessionJson.phoneVerified, true);
+
+    const userProfileUpdate = await fetch(`${apiBase}/api/users/me/profile`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${stuJson.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        firstName: "دانش‌آموز",
+        lastName: "ویرایش‌شده",
+        nationalId: "1234567890",
+        position: "SPECIALIZED",
+        organizationId: "org_civic",
+      }),
+    });
+    assert.equal(userProfileUpdate.status, 200);
+    const userProfileJson = await userProfileUpdate.json();
+    assert.equal(userProfileJson.profileMeta.nationalId, "1234567890");
+    assert.equal(userProfileJson.position, "SPECIALIZED");
+
+    const userRoleEsc = await fetch(`${apiBase}/api/users/me/profile`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${stuJson.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ firstName: "دانش‌آموز", lastName: "ویرایش‌شده", role: "Owner" }),
+    });
+    assert.equal(userRoleEsc.status, 403);
+
+    const adminUserEdit = await fetch(`${apiBase}/api/admin/users/${encodeURIComponent(stuJson.userId)}/profile`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${rotated.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        firstName: "دانش‌آموز",
+        lastName: "ویرایش‌شده",
+        position: "ANGELS",
+        angelsStatus: "APPROVED",
+        role: "AMBASSADOR",
+      }),
+    });
+    assert.equal(adminUserEdit.status, 200);
+    const adminUserEditJson = await adminUserEdit.json();
+    assert.equal(adminUserEditJson.role, "AMBASSADOR");
+    assert.equal(adminUserEditJson.angelsStatus, "APPROVED");
 
     const sessionUnauthResp = await fetch(`${apiBase}/api/auth/session`);
     assert.equal(sessionUnauthResp.status, 401);

@@ -65,11 +65,15 @@ import com.example.R
 import com.example.data.model.ChairRegistration
 import com.example.data.model.ContactSettings
 import com.example.data.model.FreeThinkingChair
+import com.example.data.model.OrganizationItem
 import com.example.data.model.PortalAuthSession
 import com.example.ui.components.BetmoAccentBadge
 import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoSectionHeroCard
+import com.example.ui.components.GlobalAdminAddButton
+import com.example.ui.components.GlobalAdminCardActionsRow
+import com.example.ui.components.GlobalAdminDeleteConfirmDialog
 import com.example.ui.components.LuxuryGoldButton
 import com.example.ui.components.MusicalRhythmDivider
 import com.example.ui.theme.ClassicalNavy
@@ -110,12 +114,20 @@ fun FreeThinkingChairsScreen(
     ) -> Unit,
     onOpenContact: () -> Unit = {},
     userPollVotes: Map<String, String> = emptyMap(),
-    onVoteChair: (chairId: String, voteAgree: Boolean) -> Unit = { _, _ -> }
+    onVoteChair: (chairId: String, voteAgree: Boolean) -> Unit = { _, _ -> },
+    organizations: List<OrganizationItem> = emptyList(),
+    onUploadSpeakerPhoto: ((fileName: String, bytes: ByteArray, mime: String, fallbackUrl: String, onUploaded: (String) -> Unit) -> Unit)? = null,
+    onSaveChair: ((FreeThinkingChair) -> Unit)? = null,
+    onDeleteChair: ((String) -> Unit)? = null
 ) {
     val activeChairs = remember(chairs) {
         chairs.filter { it.active }.sortedBy { it.sortOrder }
     }
     var modalState by remember { mutableStateOf<ChairFormModalState?>(null) }
+    var editingChairDialog by remember { mutableStateOf<Pair<Boolean, FreeThinkingChair?>>(false to null) }
+    var deletingChairTarget by remember { mutableStateOf<FreeThinkingChair?>(null) }
+    val canManageChairs = portalSession.isAdminSession && portalSession.hasPermission("CHAIRS")
+    val lockedOrgId = if (portalSession.role.isOrgManager) portalSession.managedOrganizationId else ""
 
     val myRegistrations = remember(registrations, portalSession.userId, portalSession.phone) {
         if (portalSession.isAdminSession) {
@@ -184,6 +196,16 @@ fun FreeThinkingChairsScreen(
                 }
             }
 
+            if (canManageChairs && onSaveChair != null) {
+                item(key = "chairs_admin_add_banner") {
+                    GlobalAdminAddButton(
+                        label = "مدیریت سریع کرسی‌های آزاداندیشی",
+                        testTagName = "chairs_admin_add_btn",
+                        onClick = { editingChairDialog = true to null }
+                    )
+                }
+            }
+
             if (activeChairs.isEmpty()) {
                 item {
                     BetmoLuxuryGlassCard(
@@ -213,6 +235,10 @@ fun FreeThinkingChairsScreen(
                     val totalVotes = chair.agreeCount + chair.disagreeCount
                     val agreePct = if (totalVotes > 0) ((chair.agreeCount * 100f) / totalVotes).roundToInt() else 0
                     val disagreePct = if (totalVotes > 0) 100 - agreePct else 0
+                    val canManageThisChair = canManageChairs && (
+                        lockedOrgId.isBlank() ||
+                            chair.organizationId.equals(lockedOrgId, ignoreCase = true)
+                        )
 
                     BetmoLuxuryGlassCard(
                         modifier = Modifier
@@ -625,6 +651,14 @@ fun FreeThinkingChairsScreen(
                                     Text("ثبت‌نام به‌عنوان سخنران", color = ClassicalNavy, fontWeight = FontWeight.Bold)
                                 }
                             }
+                            if (canManageThisChair && onSaveChair != null) {
+                                GlobalAdminCardActionsRow(
+                                    onEdit = { editingChairDialog = true to chair },
+                                    onDelete = onDeleteChair?.let { { deletingChairTarget = chair } },
+                                    editTag = "chairs_admin_edit_${chair.id}",
+                                    deleteTag = "chairs_admin_delete_${chair.id}"
+                                )
+                            }
                         }
                     }
                 }
@@ -768,6 +802,37 @@ fun FreeThinkingChairsScreen(
                 }
             }
         )
+    }
+
+    if (editingChairDialog.first && canManageChairs && onSaveChair != null) {
+        FreeThinkingChairEditDialog(
+            initial = editingChairDialog.second,
+            organizations = organizations,
+            lockedOrganizationId = lockedOrgId,
+            onUploadSpeakerPhoto = onUploadSpeakerPhoto,
+            onDismiss = { editingChairDialog = false to null },
+            onSave = { chair ->
+                val scopedChair = if (lockedOrgId.isNotBlank()) {
+                    chair.copy(organizationId = lockedOrgId)
+                } else chair
+                onSaveChair(scopedChair)
+                editingChairDialog = false to null
+            }
+        )
+    }
+
+    deletingChairTarget?.let { target ->
+        if (canManageChairs && onDeleteChair != null) {
+            GlobalAdminDeleteConfirmDialog(
+                itemTitle = target.title,
+                confirmTag = "chairs_admin_confirm_delete_btn",
+                onConfirm = {
+                    onDeleteChair(target.id)
+                    deletingChairTarget = null
+                },
+                onDismiss = { deletingChairTarget = null }
+            )
+        }
     }
 }
 

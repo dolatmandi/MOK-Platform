@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -13,7 +14,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -22,13 +25,35 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.ListAlt
+import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Apartment
+import androidx.compose.material.icons.filled.Article
 import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.ContactPhone
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Newspaper
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.ReportProblem
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.ShoppingBag
+import androidx.compose.material.icons.filled.Stars
+import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.SupportAgent
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -38,21 +63,26 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.AdminSecuritySession
@@ -90,12 +120,17 @@ import com.example.data.model.Venue
 import com.example.data.model.Workshop
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.MetallicGoldBrush
+import com.example.ui.theme.ClassicalNavy
+import com.example.ui.theme.ContemporaryTeal
 import com.example.ui.theme.CreamBg
 import com.example.ui.theme.DarkBrown
 import com.example.ui.theme.DeepGold
+import com.example.ui.theme.FestivalAmber
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.LuxuryBlack
+import com.example.ui.theme.StageBurgundy
+import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
 import com.example.ui.viewmodel.BetmoViewModel
 import com.example.util.CampaignPdfExporter
@@ -218,49 +253,70 @@ fun AdminDashboardScreen(
 
     fun hasPerm(perm: String): Boolean = portalSession.hasPermission(perm)
 
-    val visibleTabs = buildList {
+    val visibleTiles = buildList {
         if (isOwnerOrAdmin) {
-            add("ADMIN_OVERVIEW" to "نمای کلی")
+            add(AdminGridTileSpec("ADMIN_OVERVIEW", "نمای کلی", Icons.Default.BarChart, ClassicalNavy))
         }
         if (hasPerm("PAGES")) {
-            add("SPACE_SUBSCRIPTIONS" to "اشتراک خانه‌ها، کلوب‌ها و تالارها")
-            add("BTMO_STRUCTURE" to "تشکل‌ها، طبقات و لینک‌ها")
-            add("EXPANSION_CMS" to "پویش اون با من، بنرها و ثبت‌نام")
-            add("PAGES" to "صفحات")
-            add("MENUS" to "منوها")
+            add(AdminGridTileSpec("SPACE_SUBSCRIPTIONS", "اشتراک تالارها و کلوب‌ها", Icons.Default.Apartment, TraditionalJade))
+            add(AdminGridTileSpec("BTMO_STRUCTURE", "تشکل‌ها، طبقات و لینک‌ها", Icons.Default.AccountTree, ClassicalNavy))
+            add(AdminGridTileSpec("EXPANSION_CMS", "اون با من و بنرها", Icons.Default.Campaign, StageBurgundy))
+            add(AdminGridTileSpec("PAGES", "صفحات", Icons.Default.Article, DeepGold))
+            add(AdminGridTileSpec("MENUS", "منوها", Icons.Default.Menu, ContemporaryTeal))
         }
         if (hasPerm("ARTISTS")) {
-            add("HOUSES_USERS" to "خانه‌ها، کلوب‌ها و اعضا")
-            add("ARTISTS" to "هنرمندان")
+            add(AdminGridTileSpec("HOUSES_USERS", "سراها، کلوب‌ها و اعضا", Icons.Default.Groups, TraditionalJade))
+            add(AdminGridTileSpec("ARTISTS", "هنرمندان", Icons.Default.People, FestivalAmber))
         }
         if (hasPerm("PAGES") || hasPerm("ARTISTS")) {
-            add("HONOR_ROLL" to "اعضای شاخص")
+            add(AdminGridTileSpec("HONOR_ROLL", "اعضای شاخص", Icons.Default.Stars, DeepGold))
         }
-        if (hasPerm("TIMERS")) add("TIMERS" to "تایمر رویدادها")
-        if (hasPerm("CHAIRS")) add("CHAIRS" to "کرسی‌های آزاداندیشی")
-        if (hasPerm("MEDIA")) add("MEDIA" to "برگ\u200Cریزان و رسانه")
-        if (hasPerm("MEDIA") || hasPerm("PAGES")) add("NEWS" to "اخبار و اطلاعیه‌ها")
-        if (hasPerm("VENUES") || hasPerm("MEDIA")) add("PRODUCTS" to "محصولات و برگ\u200Cریزان")
+        if (hasPerm("TIMERS")) {
+            add(AdminGridTileSpec("TIMERS", "تایمر رویدادها", Icons.Default.Timer, ContemporaryTeal))
+        }
+        if (hasPerm("CHAIRS")) {
+            add(AdminGridTileSpec("CHAIRS", "کرسی‌های آزاداندیشی", Icons.Default.RecordVoiceOver, ClassicalNavy))
+        }
+        if (hasPerm("MEDIA")) {
+            add(AdminGridTileSpec("MEDIA", "برگ‌ریزان و رسانه", Icons.Default.VideoLibrary, StageBurgundy))
+        }
+        if (hasPerm("MEDIA") || hasPerm("PAGES")) {
+            add(AdminGridTileSpec("NEWS", "اخبار و اطلاعیه‌ها", Icons.Default.Newspaper, TraditionalJade))
+        }
+        if (hasPerm("VENUES") || hasPerm("MEDIA")) {
+            add(AdminGridTileSpec("PRODUCTS", "محصولات و برگ‌ریزان", Icons.Default.ShoppingBag, FestivalAmber))
+        }
         if (hasPerm("EVENTS") || hasPerm("EVENTS_VIEW") || hasPerm("EVENTS_CREATE") || hasPerm("EVENTS_EDIT") || hasPerm("EVENTS_PUBLISH") || hasPerm("EVENTS_POSTERS") || hasPerm("EVENTS_DELETE")) {
             val pendingSixEventsCount = eventRegistrations.count { it.statusKey == "PENDING" }
-            add("EVENTS" to if (pendingSixEventsCount > 0) "رویدادها و شمارش معکوس ($pendingSixEventsCount)" else "رویدادها و شمارش معکوس")
+            add(AdminGridTileSpec("EVENTS", "رویدادها و شمارش معکوس", Icons.Default.Event, StageBurgundy, pendingSixEventsCount))
         }
-        if (hasPerm("VENUES")) add("VENUES" to "مکان‌ها و فروشگاه")
-        if (hasPerm("CAMPAIGNS")) add("CAMPAIGNS" to "پویش‌ها و لینک‌ها")
+        if (hasPerm("VENUES")) {
+            add(AdminGridTileSpec("VENUES", "مکان‌ها و فروشگاه", Icons.Default.Storefront, DeepGold))
+        }
+        if (hasPerm("CAMPAIGNS")) {
+            add(AdminGridTileSpec("CAMPAIGNS", "پویش‌ها و لینک‌ها", Icons.Default.Campaign, ContemporaryTeal))
+        }
         if (hasPerm("REQUESTS")) {
-            add("SUGGESTIONS" to "پیشنهادات (${suggestions.count { it.status == SuggestionStatus.PENDING.key }})")
-            add("SUPPORT_NOTIFS" to "تیکت‌ها و اعلان‌ها")
-            add("MODERATION" to "گزارش‌ها و تولید گروهی")
-            add("REQUESTS" to "درخواست‌ها (${scopedRequests.count { it.status == "NEW" }})")
+            val pendingSugCount = suggestions.count { it.status == SuggestionStatus.PENDING.key }
+            val newReqCount = scopedRequests.count { it.status == "NEW" }
+            val openTickets = supportTickets.count { it.status != "CLOSED" && it.status != "RESOLVED" }
+            add(AdminGridTileSpec("SUGGESTIONS", "پیشنهادات", Icons.Default.Lightbulb, FestivalAmber, pendingSugCount))
+            add(AdminGridTileSpec("SUPPORT_NOTIFS", "تیکت‌ها و اعلان‌ها", Icons.Default.SupportAgent, ClassicalNavy, openTickets))
+            add(AdminGridTileSpec("MODERATION", "گزارش‌ها و تولید گروهی", Icons.Default.ReportProblem, StageBurgundy))
+            add(AdminGridTileSpec("REQUESTS", "درخواست‌ها ($newReqCount)", Icons.AutoMirrored.Filled.ListAlt, TraditionalJade, newReqCount))
         }
         if (isOwnerOrAdmin) {
-            add("CONTACT" to "تنظیمات تماس")
+            add(AdminGridTileSpec("CONTACT", "تنظیمات تماس", Icons.Default.ContactPhone, DeepGold))
         }
         if (isOwner) {
-            add("SECURITY_USERS" to "امنیت و مدیران")
+            add(AdminGridTileSpec("SECURITY_USERS", "امنیت و مدیران", Icons.Default.Security, LuxuryBlack))
         }
     }
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedSectionKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val activeTile = remember(visibleTiles, selectedSectionKey) {
+        val key = selectedSectionKey
+        if (key.isNullOrBlank()) null else visibleTiles.firstOrNull { it.key == key }
+    }
     var eventsSubView by remember { mutableStateOf(AdminEventsSubView.ALL_EVENTS) }
     var eventsSearchQuery by remember { mutableStateOf("") }
     var eventsCategoryFilter by remember { mutableStateOf("ALL") }
@@ -348,11 +404,6 @@ fun AdminDashboardScreen(
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (isOwner) {
-                            IconButton(onClick = { viewModel.seedStructureNow() }) {
-                                Icon(Icons.Default.Sync, contentDescription = "همگام‌سازی منوها", tint = GoldLight)
-                            }
-                        }
                         IconButton(onClick = {
                             UrlUtils.shareContent(context, "پشتیبان داده‌های MOK", viewModel.exportBackupJson())
                         }) {
@@ -363,7 +414,7 @@ fun AdminDashboardScreen(
             }
         }
 
-        if (visibleTabs.isEmpty()) {
+        if (visibleTiles.isEmpty()) {
             Column(
                 modifier = Modifier.fillMaxSize().padding(24.dp),
                 verticalArrangement = Arrangement.Center,
@@ -374,43 +425,118 @@ fun AdminDashboardScreen(
             return
         }
 
-        val safeTabIndex = selectedTab.coerceIn(0, visibleTabs.lastIndex)
-        ScrollableTabRow(
-            selectedTabIndex = safeTabIndex,
-            containerColor = WarmWhite,
-            contentColor = DarkBrown,
-            edgePadding = 10.dp
-        ) {
-            visibleTabs.forEachIndexed { idx, (_, label) ->
-                Tab(
-                    selected = safeTabIndex == idx,
-                    onClick = { selectedTab = idx },
-                    text = {
+        if (activeTile == null) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("admin_menu_grid"),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
-                            text = label,
-                            color = if (safeTabIndex == idx) DeepGold else DarkBrown,
-                            fontWeight = if (safeTabIndex == idx) FontWeight.Bold else FontWeight.Normal
+                            text = "منوی اصلی پنل مدیریت",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = DarkBrown,
+                            fontWeight = FontWeight.Bold
                         )
-                    },
-                    modifier = Modifier.testTag("admin_tab_$idx")
-                )
+                        Text(
+                            text = "${visibleTiles.size} بخش مجاز",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = DeepGold,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+                items(visibleTiles.chunked(2)) { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        pair.forEach { tile ->
+                            AdminMenuGridTile(
+                                tile = tile,
+                                onClick = { selectedSectionKey = tile.key },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
             }
-        }
+        } else {
+            BackHandler { selectedSectionKey = null }
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            when (visibleTabs[safeTabIndex].first) {
-                "ADMIN_OVERVIEW" -> adminOverviewSection(
-                    stats = adminStats,
-                    onJumpToTabKey = { key ->
-                        val idx = visibleTabs.indexOfFirst { it.first == key }
-                        if (idx >= 0) selectedTab = idx
-                    },
-                    onRefreshStats = { viewModel.refreshAdminStats() }
-                )
+            Surface(
+                color = WarmWhite,
+                border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    TextButton(
+                        onClick = { selectedSectionKey = null },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("admin_back_to_grid_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = "بازگشت به منوی مدیریت",
+                            tint = DeepGold,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "بازگشت به منوی مدیریت",
+                            color = DarkBrown,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = activeTile.accentColor.copy(alpha = 0.12f)
+                    ) {
+                        Text(
+                            text = activeTile.title,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = activeTile.accentColor,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("admin_section_list"),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                when (activeTile.key) {
+                    "ADMIN_OVERVIEW" -> adminOverviewSection(
+                        stats = adminStats,
+                        onJumpToTabKey = { key ->
+                            if (visibleTiles.any { it.key == key }) {
+                                selectedSectionKey = key
+                            }
+                        },
+                        onRefreshStats = { viewModel.refreshAdminStats() }
+                    )
                 "SPACE_SUBSCRIPTIONS" -> adminSpaceSubscriptionsSection(
                     state = spaceSubsState,
                     houses = houses,
@@ -941,7 +1067,7 @@ fun AdminDashboardScreen(
                                     OutlinedButton(
                                         onClick = { reviewingRequest = req },
                                         border = BorderStroke(1.dp, GoldAccent),
-                                        modifier = Modifier.fillMaxWidth().height(44.dp).testTag("admin_req_review_btn_${req.id}")
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("admin_req_review_btn_${req.id}")
                                     ) {
                                         Text("ثبت یادداشت / ارجاع بررسی", color = DarkBrown, fontWeight = FontWeight.SemiBold)
                                     }
@@ -996,6 +1122,7 @@ fun AdminDashboardScreen(
                         onRefreshAuditLogs = { viewModel.refreshAdminAuditLogs() }
                     )
                 }
+            }
             }
         }
     }
@@ -1215,6 +1342,89 @@ private fun AdminAddButton(label: String, onClick: () -> Unit) {
         Icon(Icons.Default.Add, contentDescription = null, tint = GoldLight)
         Spacer(Modifier.width(6.dp))
         Text(label, fontWeight = FontWeight.Bold)
+    }
+}
+
+private data class AdminGridTileSpec(
+    val key: String,
+    val title: String,
+    val icon: ImageVector,
+    val accentColor: Color,
+    val badgeCount: Int = 0
+)
+
+@Composable
+private fun AdminMenuGridTile(
+    tile: AdminGridTileSpec,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BetmoLuxuryGlassCard(
+        modifier = modifier
+            .heightIn(min = 106.dp)
+            .testTag("admin_grid_tile_${tile.key}"),
+        shape = RoundedCornerShape(16.dp),
+        borderStroke = BorderStroke(1.dp, tile.accentColor.copy(alpha = 0.28f)),
+        shadowElevation = 4.dp,
+        onClick = onClick
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(WarmWhite, tile.accentColor.copy(alpha = 0.06f))
+                    )
+                )
+                .padding(horizontal = 10.dp, vertical = 12.dp)
+        ) {
+            if (tile.badgeCount > 0) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = StageBurgundy,
+                    modifier = Modifier.align(Alignment.TopEnd)
+                ) {
+                    Text(
+                        text = tile.badgeCount.coerceAtMost(99).toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = WarmWhite,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(tile.accentColor.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = tile.icon,
+                        contentDescription = tile.title,
+                        tint = tile.accentColor,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Text(
+                    text = tile.title,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = DarkBrown,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }
 

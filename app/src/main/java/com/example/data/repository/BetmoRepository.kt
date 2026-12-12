@@ -5,6 +5,7 @@ import com.example.R
 import com.example.auth.AdminAuthClient
 import com.example.auth.BackendHttpException
 import com.example.data.model.AccessCheckResult
+import com.example.data.model.AngelsStatus
 import com.example.data.model.AppUser
 import com.example.data.model.Artist
 import com.example.data.model.Campaign
@@ -27,6 +28,7 @@ import com.example.data.model.SmartMembershipCategory
 import com.example.data.model.SmartMembershipSubmission
 import com.example.data.model.Store
 import com.example.data.model.StudentOnboardingData
+import com.example.data.model.UserPosition
 import com.example.data.model.UserRequest
 import com.example.data.model.UserRequestStatus
 import com.example.data.model.UserRole
@@ -1982,6 +1984,15 @@ class BetmoRepository(
         )
     }
 
+    private fun normalizeLatinDigits(raw: String): String =
+        raw.map { ch ->
+            when (ch) {
+                in '۰'..'۹' -> ('0' + (ch - '۰'))
+                in '٠'..'٩' -> ('0' + (ch - '٠'))
+                else -> ch
+            }
+        }.joinToString("")
+
     suspend fun updateOwnProfile(
         session: PortalAuthSession,
         firstName: String,
@@ -1989,43 +2000,184 @@ class BetmoRepository(
         ageGroup: String,
         primaryInstrument: String,
         goalSummary: String,
-        profileMeta: Map<String, String> = emptyMap()
+        profileMeta: Map<String, String> = emptyMap(),
+        phone: String? = null,
+        nationalId: String? = null,
+        position: UserPosition? = null,
+        organizationId: String? = null,
+        role: UserRole? = null,
+        angelsStatus: AngelsStatus? = null
     ): Result<PortalAuthSession> {
-        if (!session.authenticated || session.isAdminSession) {
-            return Result.failure(IllegalStateException("ویرایش پروفایل فقط برای کاربران عضو فعال است."))
+        if (!session.authenticated || session.isRevoked) {
+            return Result.failure(IllegalStateException("ابتدا وارد حساب کاربری خود شوید."))
         }
+        if (session.isAdminSession && session.mustChangePassword) {
+            return Result.failure(IllegalStateException("ابتدا باید رمز عبور اولیه مدیر تغییر یابد."))
+        }
+        val cleanFirst = firstName.trim()
+        val cleanLast = lastName.trim()
+        if (cleanFirst.length < 2 || (!session.isAdminSession && cleanLast.length < 2)) {
+            return Result.failure(IllegalArgumentException("نام و نام خانوادگی معتبر وارد کنید."))
+        }
+
+        val cleanNationalId = nationalId?.let { normalizeLatinDigits(it).replace(" ", "").replace("-", "") }
+        if (cleanNationalId != null && cleanNationalId.isNotEmpty() && !cleanNationalId.matches(Regex("^\\d{10}$"))) {
+            return Result.failure(IllegalArgumentException("کد ملی باید دقیقاً ۱۰ رقم معتبر باشد."))
+        }
+        val cleanPhone = phone?.let {
+            normalizeLatinDigits(it).replace(" ", "").replace("-", "")
+                .replace(Regex("^\\+98"), "0")
+                .replace(Regex("^0098"), "0")
+        }
+        if (cleanPhone != null && cleanPhone.isNotEmpty() &&
+            !cleanPhone.matches(Regex("^09\\d{9}$")) && !cleanPhone.matches(Regex("^\\d{10,15}$"))
+        ) {
+            return Result.failure(IllegalArgumentException("شماره تماس معتبر وارد کنید (مثال: 09123456789)."))
+        }
+
+        if (!session.isAdminSession) {
+            if (role != null && role != session.role) {
+                return Result.failure(SecurityException("تغییر سطح کاربری فقط توسط مدیر مجاز است."))
+            }
+            if (angelsStatus != null && angelsStatus != session.angelsStatus) {
+                return Result.failure(SecurityException("تغییر وضعیت عضویت انجلز فقط توسط مدیر مجاز است."))
+            }
+        }
+
+        val mergedMeta = session.profileMeta.toMutableMap().apply {
+            putAll(profileMeta)
+            if (cleanNationalId != null) {
+                if (cleanNationalId.isNotEmpty()) put("nationalId", cleanNationalId)
+                else {
+                    remove("nationalId")
+                    remove("national_id")
+                }
+            }
+        }
+
         return if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.updateOwnProfile(
                 token = session.token,
-                firstName = firstName,
-                lastName = lastName,
+                firstName = cleanFirst,
+                lastName = cleanLast,
                 ageGroup = ageGroup,
                 primaryInstrument = primaryInstrument,
                 goalSummary = goalSummary,
-                profileMeta = profileMeta
+                profileMeta = mergedMeta,
+                phone = cleanPhone,
+                nationalId = cleanNationalId,
+                position = position?.key,
+                organizationId = organizationId,
+                role = if (session.isAdminSession) role?.backendValue else null,
+                angelsStatus = if (session.isAdminSession) angelsStatus?.key else null
             )
-        } else if (SupabaseConfig.isSupabaseConfigured() && SupabaseConfig.isValidJwt(session.supabaseJwt)) {
+        } else if (!session.isAdminSession && SupabaseConfig.isSupabaseConfigured() && SupabaseConfig.isValidJwt(session.supabaseJwt)) {
             SupabaseAuthClient.updateOwnProfile(
                 session = session,
-                firstName = firstName,
-                lastName = lastName,
+                firstName = cleanFirst,
+                lastName = cleanLast,
                 ageGroup = ageGroup,
                 primaryInstrument = primaryInstrument,
                 goalSummary = goalSummary,
-                profileMeta = profileMeta
+                profileMeta = mergedMeta,
+                phone = cleanPhone,
+                nationalId = cleanNationalId,
+                position = position?.key,
+                organizationId = organizationId
             )
         } else {
+            val resolvedOrgId = organizationId?.trim() ?: session.organizationId
             Result.success(
                 session.copy(
-                    firstName = firstName.trim(),
-                    lastName = lastName.trim(),
-                    displayName = "$firstName $lastName".trim().ifBlank { session.displayName },
+                    firstName = cleanFirst,
+                    lastName = cleanLast,
+                    displayName = "$cleanFirst $cleanLast".trim().ifBlank { session.displayName },
+                    phone = cleanPhone?.takeIf { it.isNotBlank() } ?: session.phone,
+                    position = position ?: session.position,
+                    organizationId = resolvedOrgId,
+                    managedOrganizationId = if (session.isAdminSession) resolvedOrgId else session.managedOrganizationId,
+                    role = if (session.isAdminSession && role != null) role else session.role,
+                    roleLabel = if (session.isAdminSession && role != null) role.persianLabel else session.roleLabel,
+                    angelsStatus = if (session.isAdminSession && angelsStatus != null) angelsStatus else session.angelsStatus,
                     ageGroup = ageGroup.trim(),
                     primaryInstrument = primaryInstrument.trim(),
                     goalSummary = goalSummary.trim(),
-                    profileMeta = profileMeta
+                    profileMeta = mergedMeta
                 )
             )
+        }
+    }
+
+    suspend fun adminUpdateUserProfile(
+        session: PortalAuthSession,
+        targetUserIdOrPhone: String,
+        firstName: String,
+        lastName: String,
+        phone: String? = null,
+        nationalId: String? = null,
+        position: UserPosition? = null,
+        organizationId: String? = null,
+        role: UserRole? = null,
+        angelsStatus: AngelsStatus? = null,
+        ageGroup: String? = null,
+        primaryInstrument: String? = null,
+        goalSummary: String? = null
+    ): Result<PortalAuthSession> {
+        return try {
+            requireAdminSession(session, "USERS")
+            val cleanNationalId = nationalId?.let { normalizeLatinDigits(it).replace(" ", "").replace("-", "") }
+            if (cleanNationalId != null && cleanNationalId.isNotEmpty() && !cleanNationalId.matches(Regex("^\\d{10}$"))) {
+                return Result.failure(IllegalArgumentException("کد ملی باید دقیقاً ۱۰ رقم معتبر باشد."))
+            }
+            val cleanPhone = phone?.let {
+                normalizeLatinDigits(it).replace(" ", "").replace("-", "")
+                    .replace(Regex("^\\+98"), "0")
+                    .replace(Regex("^0098"), "0")
+            }
+            val updatedSession = if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+                AdminAuthClient.adminUpdateUserProfile(
+                    token = session.token,
+                    targetUserIdOrPhone = targetUserIdOrPhone,
+                    firstName = firstName,
+                    lastName = lastName,
+                    phone = cleanPhone,
+                    nationalId = cleanNationalId,
+                    position = position?.key,
+                    organizationId = organizationId,
+                    role = role?.backendValue,
+                    angelsStatus = angelsStatus?.key,
+                    ageGroup = ageGroup,
+                    primaryInstrument = primaryInstrument,
+                    goalSummary = goalSummary
+                ).getOrThrow()
+            } else {
+                community.updateUserRoleAndAngels(
+                    session = session,
+                    targetUserId = targetUserIdOrPhone,
+                    newRole = role,
+                    newAngelsStatus = angelsStatus,
+                    managedOrganizationId = organizationId
+                ).getOrThrow()
+                PortalAuthSession(
+                    authenticated = true,
+                    userId = targetUserIdOrPhone,
+                    firstName = firstName.trim(),
+                    lastName = lastName.trim(),
+                    displayName = "$firstName $lastName".trim(),
+                    phone = cleanPhone.orEmpty(),
+                    position = position ?: UserPosition.PUBLIC,
+                    organizationId = organizationId.orEmpty(),
+                    role = role ?: UserRole.USER,
+                    roleLabel = (role ?: UserRole.USER).persianLabel,
+                    angelsStatus = angelsStatus ?: AngelsStatus.NONE
+                )
+            }
+            community.refreshPortalExpansionData(session)
+            Result.success(updatedSession)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 

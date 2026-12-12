@@ -5,9 +5,13 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,16 +23,26 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Apartment
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.ShoppingBag
+import androidx.compose.material.icons.filled.SupportAgent
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.VideoFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -53,10 +67,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.data.model.AdminDashboardStats
@@ -79,16 +97,31 @@ import com.example.data.model.SuggestionStatus
 import com.example.data.model.SupportTicket
 import com.example.data.model.SupportTicketMessage
 import com.example.ui.components.BetmoLuxuryGlassCard
+import com.example.ui.theme.ClassicalNavy
+import com.example.ui.theme.ContemporaryTeal
 import com.example.ui.theme.DarkBrown
 import com.example.ui.theme.DeepGold
+import com.example.ui.theme.FestivalAmber
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
+import com.example.ui.theme.LocalReduceMotion
+import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private data class AdminOverviewStatSpec(
+    val title: String,
+    val primaryCount: Int,
+    val detail: String,
+    val tabKey: String,
+    val icon: ImageVector,
+    val accentColor: Color
+)
+
+@Suppress("UNUSED_PARAMETER")
 fun LazyListScope.adminOverviewSection(
     stats: AdminDashboardStats,
     onJumpToTabKey: (String) -> Unit,
@@ -100,39 +133,202 @@ fun LazyListScope.adminOverviewSection(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("نمای کلی پلتفرم MOK", style = MaterialTheme.typography.titleLarge, color = DarkBrown, fontWeight = FontWeight.Bold)
-            TextButton(onClick = onRefreshStats) {
-                Text("به‌روزرسانی آمار", color = DeepGold)
+            Text(
+                text = "نمای کلی پلتفرم MOK",
+                style = MaterialTheme.typography.titleLarge,
+                color = DarkBrown,
+                fontWeight = FontWeight.Bold
+            )
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = TraditionalJade.copy(alpha = 0.12f),
+                border = BorderStroke(1.dp, TraditionalJade.copy(alpha = 0.35f)),
+                modifier = Modifier.testTag("admin_overview_auto_sync_badge")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(TraditionalJade)
+                    )
+                    Text(
+                        text = "همگام‌سازی خودکار",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TraditionalJade,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
     }
 
     val cards = listOf(
-        Triple("کاربران ثبت‌شده", "${stats.usersCount} کاربر فعال در شبکه", "HOUSES_USERS"),
-        Triple("تشکل‌ها و عضویت‌ها", "${stats.organizationsCount} تشکل • ${stats.pendingMembershipsCount} عضویت معلق", "REQUESTS"),
-        Triple("کاتالوگ محصولات", "${stats.productsCount} محصول/خدمت فعال", "PRODUCTS"),
-        Triple("رویدادها و کارگاه‌ها", "${stats.eventsCount} رویداد • ${stats.workshopsCount} کارگاه", "EVENTS"),
-        Triple("شمارش معکوس رویدادها", "${stats.timersCount} تایمر فعال رویداد", "TIMERS"),
-        Triple("کرسی‌های آزاداندیشی", "${stats.chairsCount} نشست کرسی ثبت‌شده", "CHAIRS"),
-        Triple("اتاق‌های گفتگو", "${stats.chatRoomsCount} اتاق (${stats.directOrGroupRoomsCount} شخصی/گروهی)", "MODERATION"),
-        Triple("درخواست‌ها و تیکت‌ها", "${stats.newRequestsCount} درخواست جدید • ${stats.unansweredTicketsCount} تیکت باز", "SUPPORT_NOTIFS")
+        AdminOverviewStatSpec(
+            title = "کاربران ثبت‌شده",
+            primaryCount = stats.usersCount,
+            detail = "کاربر فعال در شبکه",
+            tabKey = "HOUSES_USERS",
+            icon = Icons.Default.People,
+            accentColor = ClassicalNavy
+        ),
+        AdminOverviewStatSpec(
+            title = "تشکل‌ها و عضویت‌ها",
+            primaryCount = stats.organizationsCount,
+            detail = "${stats.pendingMembershipsCount} عضویت معلق",
+            tabKey = "REQUESTS",
+            icon = Icons.Default.Apartment,
+            accentColor = TraditionalJade
+        ),
+        AdminOverviewStatSpec(
+            title = "کاتالوگ محصولات",
+            primaryCount = stats.productsCount,
+            detail = "محصول / خدمت فعال",
+            tabKey = "PRODUCTS",
+            icon = Icons.Default.ShoppingBag,
+            accentColor = FestivalAmber
+        ),
+        AdminOverviewStatSpec(
+            title = "رویدادها و کارگاه‌ها",
+            primaryCount = stats.eventsCount,
+            detail = "${stats.workshopsCount} کارگاه آموزشی",
+            tabKey = "EVENTS",
+            icon = Icons.Default.Event,
+            accentColor = StageBurgundy
+        ),
+        AdminOverviewStatSpec(
+            title = "شمارش معکوس",
+            primaryCount = stats.timersCount,
+            detail = "تایمر فعال رویداد",
+            tabKey = "TIMERS",
+            icon = Icons.Default.Timer,
+            accentColor = DeepGold
+        ),
+        AdminOverviewStatSpec(
+            title = "کرسی‌های آزاداندیشی",
+            primaryCount = stats.chairsCount,
+            detail = "نشست کرسی ثبت‌شده",
+            tabKey = "CHAIRS",
+            icon = Icons.Default.RecordVoiceOver,
+            accentColor = ContemporaryTeal
+        ),
+        AdminOverviewStatSpec(
+            title = "اتاق‌های گفتگو",
+            primaryCount = stats.chatRoomsCount,
+            detail = "${stats.directOrGroupRoomsCount} شخصی / گروهی",
+            tabKey = "MODERATION",
+            icon = Icons.Default.Forum,
+            accentColor = ClassicalNavy
+        ),
+        AdminOverviewStatSpec(
+            title = "درخواست‌ها و تیکت‌ها",
+            primaryCount = stats.newRequestsCount + stats.unansweredTicketsCount,
+            detail = "${stats.newRequestsCount} درخواست • ${stats.unansweredTicketsCount} تیکت باز",
+            tabKey = "SUPPORT_NOTIFS",
+            icon = Icons.Default.SupportAgent,
+            accentColor = StageBurgundy
+        )
     )
 
     items(cards.chunked(2)) { pair ->
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            pair.forEach { (title, subtitle, tabKey) ->
-                BetmoLuxuryGlassCard(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(16.dp),
-                    onClick = { onJumpToTabKey(tabKey) }
-                ) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
-                        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = DeepGold, fontWeight = FontWeight.SemiBold)
-                    }
-                }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            pair.forEach { spec ->
+                AdminOverviewStatCard(
+                    spec = spec,
+                    onClick = { onJumpToTabKey(spec.tabKey) },
+                    modifier = Modifier.weight(1f)
+                )
             }
             if (pair.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun AdminOverviewStatCard(
+    spec: AdminOverviewStatSpec,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val reduceMotion = LocalReduceMotion.current
+    val animatedCount by animateIntAsState(
+        targetValue = spec.primaryCount,
+        animationSpec = tween(durationMillis = if (reduceMotion) 0 else 550),
+        label = "overview_count_${spec.tabKey}"
+    )
+    BetmoLuxuryGlassCard(
+        modifier = modifier.testTag("admin_overview_card_${spec.tabKey}"),
+        shape = RoundedCornerShape(18.dp),
+        borderStroke = BorderStroke(1.dp, spec.accentColor.copy(alpha = 0.28f)),
+        shadowElevation = 4.dp,
+        onClick = onClick
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(WarmWhite, spec.accentColor.copy(alpha = 0.08f))
+                    )
+                )
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(spec.accentColor.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = spec.icon,
+                        contentDescription = spec.title,
+                        tint = spec.accentColor,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "ورود به ${spec.title}",
+                    tint = DeepGold.copy(alpha = 0.75f),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            Text(
+                text = animatedCount.toString(),
+                style = MaterialTheme.typography.headlineSmall,
+                color = spec.accentColor,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = spec.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = DarkBrown,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = spec.detail,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = DeepGold,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }

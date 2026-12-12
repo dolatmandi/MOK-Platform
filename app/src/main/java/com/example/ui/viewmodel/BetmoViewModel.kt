@@ -109,6 +109,7 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -123,6 +124,7 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import org.json.JSONArray
@@ -134,8 +136,13 @@ class BetmoViewModel(
     private val repository: BetmoRepository,
     initialSession: PortalAuthSession = PortalAuthSession(),
     private val preferencesRepository: PreferencesRepository? = null,
-    private val appContext: Context? = null
+    private val appContext: Context? = null,
+    private val autoSyncIntervalMs: Long = DEFAULT_AUTO_SYNC_INTERVAL_MS
 ) : ViewModel() {
+
+    companion object {
+        const val DEFAULT_AUTO_SYNC_INTERVAL_MS = 30_000L
+    }
 
     private val _toastMessage = MutableSharedFlow<String>(extraBufferCapacity = 6)
     val toastMessage = _toastMessage.asSharedFlow()
@@ -160,6 +167,11 @@ class BetmoViewModel(
     val syncState: StateFlow<BackendSyncState> = _syncState.asStateFlow()
     private var connectivityManagerRef: ConnectivityManager? = null
     private var networkCallbackRef: ConnectivityManager.NetworkCallback? = null
+    private var autoSyncJob: Job? = null
+    @Volatile
+    private var isAppInForeground: Boolean = false
+    @Volatile
+    private var lastSyncAttemptEpochMs: Long = 0L
 
     // BTMO Navigation & Onboarding State
     private val _activePosition = MutableStateFlow(initialSession.position)
@@ -634,12 +646,17 @@ class BetmoViewModel(
 
         if (initialSession.authenticated) {
             repository.community.seedUserSnapshotForOfflineManagement(initialSession)
+            syncRealtimeSubscription(initialSession)
         }
         if (initialSession.isAdminSession && !initialSession.mustChangePassword) {
-            refreshBackendAdmins()
+            if (initialSession.isOwner) {
+                refreshBackendAdmins()
+            }
             refreshAdminStats()
         }
-        preferencesRepository?.let { prefs ->
+        registerNetworkConnectivityObserver()
+        if (preferencesRepository != null) {
+            val prefs = preferencesRepository
             viewModelScope.launch {
                 if (!initialSession.authenticated) {
                     val savedRaw = prefs.savedSessionJson.firstOrNull().orEmpty()
@@ -652,8 +669,15 @@ class BetmoViewModel(
                         }
                         repository.community.seedUserSnapshotForOfflineManagement(decoded)
                         syncRealtimeSubscription(decoded)
+                        if (decoded.isAdminSession && !decoded.mustChangePassword) {
+                            if (decoded.isOwner) {
+                                refreshBackendAdmins()
+                            }
+                            refreshAdminStats()
+                        }
                     }
                 }
+                performSyncWithBackend(force = true, overrideBaseUrl = null, silent = false)
             }
             viewModelScope.launch {
                 prefs.likedNewsIds.collect { ids -> _likedNewsIds.value = ids }
@@ -697,10 +721,9 @@ class BetmoViewModel(
                     _savedSmartMembershipsByUser.value = records
                 }
             }
+        } else {
+            syncWithBackend(force = true)
         }
-        registerNetworkConnectivityObserver()
-        syncWithBackend(force = true)
-        syncRealtimeSubscription(initialSession)
     }
 
     private fun isDeviceNetworkConnected(): Boolean {
@@ -746,104 +769,147 @@ class BetmoViewModel(
         }
     }
 
+    fun onAppForegroundChanged(inForeground: Boolean) {
+        isAppInForeground = inForeground
+        if (!inForeground) {
+            autoSyncJob?.cancel()
+            autoSyncJob = null
+            return
+        }
+        if (autoSyncJob?.isActive == true) return
+        val intervalMs = autoSyncIntervalMs.coerceAtLeast(100L)
+        autoSyncJob = viewModelScope.launch {
+            while (isActive && isAppInForeground) {
+                val now = System.currentTimeMillis()
+                val shouldPollNow = _syncState.value.status == SyncConnectionStatus.OFFLINE ||
+                    _syncState.value.status == SyncConnectionStatus.ERROR ||
+                    lastSyncAttemptEpochMs == 0L ||
+                    (now - lastSyncAttemptEpochMs) >= intervalMs
+                if (shouldPollNow) {
+                    performSyncWithBackend(force = false, overrideBaseUrl = null, silent = true)
+                }
+                delay(intervalMs)
+            }
+        }
+    }
+
     fun retryBackendSync() {
         syncWithBackend(force = true)
     }
 
     fun syncWithBackend(force: Boolean = false, overrideBaseUrl: String? = null) {
         viewModelScope.launch {
-            if (!syncMutex.tryLock()) {
-                return@launch
-            }
-            try {
-                val netAvailable = isDeviceNetworkConnected()
-                if (!netAvailable) {
-                    val (hasCache, cachedAt) = repository.hydrateFromOfflineCache()
-                    _syncState.value = BackendSyncState(
-                        status = SyncConnectionStatus.OFFLINE,
-                        lastSyncedEpochMs = cachedAt.takeIf { it > 0L } ?: _syncState.value.lastSyncedEpochMs,
-                        usingCachedData = hasCache,
-                        usingDefaultSeedData = !hasCache,
-                        errorMessage = "اتصال اینترنت برقرار نیست.",
-                        isNetworkAvailable = false
-                    )
-                    return@launch
-                }
+            performSyncWithBackend(force = force, overrideBaseUrl = overrideBaseUrl, silent = false)
+        }
+    }
 
+    private suspend fun performSyncWithBackend(
+        force: Boolean,
+        overrideBaseUrl: String?,
+        silent: Boolean
+    ) {
+        if (!syncMutex.tryLock()) {
+            return
+        }
+        try {
+            lastSyncAttemptEpochMs = System.currentTimeMillis()
+            val netAvailable = isDeviceNetworkConnected()
+            if (!netAvailable) {
+                val (hasCache, cachedAt) = repository.hydrateFromOfflineCache()
+                _syncState.value = BackendSyncState(
+                    status = SyncConnectionStatus.OFFLINE,
+                    lastSyncedEpochMs = cachedAt.takeIf { it > 0L } ?: _syncState.value.lastSyncedEpochMs,
+                    usingCachedData = hasCache,
+                    usingDefaultSeedData = !hasCache,
+                    errorMessage = "اتصال اینترنت برقرار نیست.",
+                    isNetworkAvailable = false
+                )
+                return
+            }
+
+            if (!silent || _syncState.value.status != SyncConnectionStatus.ONLINE) {
                 _syncState.value = _syncState.value.copy(
                     status = SyncConnectionStatus.SYNCING,
                     errorMessage = null,
                     isNetworkAvailable = true
                 )
-
-                val currentSession = _portalSession.value
-                val result = repository.synchronizeWithBackend(currentSession, overrideBaseUrl)
-
-                if (result.sessionInvalidated) {
-                    _portalSession.value = PortalAuthSession()
-                    _backendAdmins.value = emptyList()
-                    _remoteAdminStats.value = null
-                    preferencesRepository?.clearSessionJson()
-                    syncRealtimeSubscription(PortalAuthSession())
-                    _toastMessage.tryEmit("نشست حساب شما منقضی یا لغو شده است. لطفاً مجدداً وارد شوید.")
-                } else if (result.refreshedSession != null && result.refreshedSession != _portalSession.value) {
-                    val fresh = result.refreshedSession
-                    _portalSession.value = fresh
-                    _activePosition.value = fresh.position
-                    if (fresh.organizationId.isNotBlank()) {
-                        _activeOrganizationId.value = fresh.organizationId
-                    }
-                    preferencesRepository?.saveSessionJson(fresh)
-                    syncRealtimeSubscription(fresh)
-                    if (fresh.isOwner && !fresh.mustChangePassword) {
-                        refreshBackendAdmins(overrideBaseUrl)
-                    } else if (!fresh.isOwner) {
-                        _backendAdmins.value = emptyList()
-                    }
-                    if (fresh.isAdminSession && !fresh.mustChangePassword) {
-                        refreshAdminStats(overrideBaseUrl)
-                    }
-                }
-
-                val effectiveSession = _portalSession.value
-                if (effectiveSession.authenticated && result.synced) {
-                    val (remoteHouse, remoteClubs) = repository.fetchUserHouseAndClubsFromSupabase(effectiveSession)
-                    if (!remoteHouse.isNullOrBlank()) {
-                        _selectedHouseId.value = remoteHouse
-                        preferencesRepository?.setSelectedHouseId(remoteHouse)
-                    }
-                    if (remoteClubs.isNotEmpty()) {
-                        val merged = _joinedClubIds.value + remoteClubs
-                        _joinedClubIds.value = merged
-                        preferencesRepository?.setJoinedClubIds(merged)
-                    }
-                }
-
-                if (result.synced) {
-                    _syncState.value = BackendSyncState(
-                        status = SyncConnectionStatus.ONLINE,
-                        lastSyncedEpochMs = result.lastSyncedEpochMs,
-                        usingCachedData = false,
-                        usingDefaultSeedData = false,
-                        errorMessage = null,
-                        isNetworkAvailable = true
-                    )
-                } else {
-                    val hasCache = result.fromCacheFallback || repository.hasOfflineCache()
-                    val latestTs = result.lastSyncedEpochMs.takeIf { it > 0L }
-                        ?: _syncState.value.lastSyncedEpochMs
-                    _syncState.value = BackendSyncState(
-                        status = if (isDeviceNetworkConnected()) SyncConnectionStatus.ERROR else SyncConnectionStatus.OFFLINE,
-                        lastSyncedEpochMs = latestTs,
-                        usingCachedData = hasCache,
-                        usingDefaultSeedData = !hasCache,
-                        errorMessage = result.errorMessage,
-                        isNetworkAvailable = isDeviceNetworkConnected()
-                    )
-                }
-            } finally {
-                syncMutex.unlock()
             }
+
+            val currentSession = _portalSession.value
+            val result = repository.synchronizeWithBackend(currentSession, overrideBaseUrl)
+
+            if (result.sessionInvalidated) {
+                _portalSession.value = PortalAuthSession()
+                _backendAdmins.value = emptyList()
+                _remoteAdminStats.value = null
+                preferencesRepository?.clearSessionJson()
+                syncRealtimeSubscription(PortalAuthSession())
+                _toastMessage.tryEmit("نشست حساب شما منقضی یا لغو شده است. لطفاً مجدداً وارد شوید.")
+            } else if (result.refreshedSession != null && result.refreshedSession != _portalSession.value) {
+                val fresh = result.refreshedSession
+                _portalSession.value = fresh
+                _activePosition.value = fresh.position
+                if (fresh.organizationId.isNotBlank()) {
+                    _activeOrganizationId.value = fresh.organizationId
+                }
+                preferencesRepository?.saveSessionJson(fresh)
+                syncRealtimeSubscription(fresh)
+                if (fresh.isOwner && !fresh.mustChangePassword) {
+                    refreshBackendAdmins(overrideBaseUrl)
+                } else if (!fresh.isOwner) {
+                    _backendAdmins.value = emptyList()
+                }
+                if (fresh.isAdminSession && !fresh.mustChangePassword) {
+                    refreshAdminStats(overrideBaseUrl)
+                }
+            }
+
+            val effectiveSession = _portalSession.value
+            if (effectiveSession.authenticated && result.synced) {
+                val (remoteHouse, remoteClubs) = repository.fetchUserHouseAndClubsFromSupabase(effectiveSession)
+                if (!remoteHouse.isNullOrBlank()) {
+                    _selectedHouseId.value = remoteHouse
+                    preferencesRepository?.setSelectedHouseId(remoteHouse)
+                }
+                if (remoteClubs.isNotEmpty()) {
+                    val merged = _joinedClubIds.value + remoteClubs
+                    _joinedClubIds.value = merged
+                    preferencesRepository?.setJoinedClubIds(merged)
+                }
+                if (effectiveSession.isAdminSession && !effectiveSession.mustChangePassword && effectiveSession.token.isNotBlank()) {
+                    AdminAuthClient.fetchAdminStats(effectiveSession.token, overrideBaseUrl).onSuccess {
+                        _remoteAdminStats.value = it
+                    }
+                    if (effectiveSession.isOwner) {
+                        repository.community.refreshAuditLogs(effectiveSession)
+                    }
+                }
+            }
+
+            if (result.synced) {
+                _syncState.value = BackendSyncState(
+                    status = SyncConnectionStatus.ONLINE,
+                    lastSyncedEpochMs = result.lastSyncedEpochMs,
+                    usingCachedData = false,
+                    usingDefaultSeedData = false,
+                    errorMessage = null,
+                    isNetworkAvailable = true
+                )
+            } else {
+                val hasCache = result.fromCacheFallback || repository.hasOfflineCache()
+                val latestTs = result.lastSyncedEpochMs.takeIf { it > 0L }
+                    ?: _syncState.value.lastSyncedEpochMs
+                _syncState.value = BackendSyncState(
+                    status = if (isDeviceNetworkConnected()) SyncConnectionStatus.ERROR else SyncConnectionStatus.OFFLINE,
+                    lastSyncedEpochMs = latestTs,
+                    usingCachedData = hasCache,
+                    usingDefaultSeedData = !hasCache,
+                    errorMessage = result.errorMessage,
+                    isNetworkAvailable = isDeviceNetworkConnected()
+                )
+            }
+        } finally {
+            syncMutex.unlock()
         }
     }
 
@@ -855,6 +921,27 @@ class BetmoViewModel(
 
     fun refreshFromSupabase() {
         syncWithBackend(force = false)
+    }
+
+    fun refreshMemberships() {
+        viewModelScope.launch {
+            val session = _portalSession.value
+            if (!session.authenticated) return@launch
+            runCatching { repository.community.refreshOrgMemberships(session) }
+            runCatching {
+                val (remoteHouse, remoteClubs) = repository.fetchUserHouseAndClubsFromSupabase(session)
+                if (!remoteHouse.isNullOrBlank()) {
+                    _selectedHouseId.value = remoteHouse
+                    preferencesRepository?.setSelectedHouseId(remoteHouse)
+                }
+                if (remoteClubs.isNotEmpty()) {
+                    val merged = _joinedClubIds.value + remoteClubs
+                    _joinedClubIds.value = merged
+                    preferencesRepository?.setJoinedClubIds(merged)
+                }
+            }
+            runCatching { repository.community.refreshPortalExpansionData(session) }
+        }
     }
 
     fun refreshAdminStats(overrideBaseUrl: String? = null) {
@@ -894,6 +981,7 @@ class BetmoViewModel(
         viewModelScope.launch {
             preferencesRepository?.setSelectedHouseId(houseId)
             repository.syncPrimaryHouseToSupabase(_portalSession.value, houseId)
+            refreshMemberships()
         }
     }
 
@@ -905,6 +993,7 @@ class BetmoViewModel(
         viewModelScope.launch {
             preferencesRepository?.setJoinedClubIds(updated)
             repository.syncClubMembershipToSupabase(_portalSession.value, clubId, joined)
+            refreshMemberships()
         }
     }
 
@@ -946,7 +1035,7 @@ class BetmoViewModel(
         if (sanitized.organizationId.isNotBlank()) _activeOrganizationId.value = sanitized.organizationId
         _authError.value = null
         viewModelScope.launch {
-            if (sanitized.authenticated && sanitized.token.isNotBlank()) {
+            if (sanitized.authenticated && (sanitized.token.isNotBlank() || sanitized.supabaseJwt.isNotBlank())) {
                 preferencesRepository?.saveSessionJson(sanitized)
             } else {
                 preferencesRepository?.clearSessionJson()
@@ -1326,6 +1415,7 @@ class BetmoViewModel(
                 _portalSession.value, organizationId, trackKey, subUnit
             ).fold(
                 onSuccess = {
+                    refreshMemberships()
                     _toastMessage.tryEmit("عضویت / درخواست عضویت شما در تشکل ثبت شد.")
                 },
                 onFailure = { err ->
@@ -1860,6 +1950,7 @@ class BetmoViewModel(
                         "درخواست عضویت ثبت شد و در انتظار ثبت اطلاعات پرداخت است."
                     }
                     _toastMessage.tryEmit(label)
+                    refreshMemberships()
                     onSuccessSubmitted()
                 },
                 onFailure = { err ->
@@ -2352,23 +2443,122 @@ class BetmoViewModel(
     fun updateOwnProfile(
         firstName: String,
         lastName: String,
-        ageGroup: String,
-        primaryInstrument: String,
-        goalSummary: String,
-        profileMeta: Map<String, String> = emptyMap()
+        ageGroup: String = _portalSession.value.ageGroup,
+        primaryInstrument: String = _portalSession.value.primaryInstrument,
+        goalSummary: String = _portalSession.value.goalSummary,
+        profileMeta: Map<String, String> = emptyMap(),
+        phone: String? = null,
+        nationalId: String? = null,
+        position: UserPosition? = null,
+        organizationId: String? = null,
+        role: UserRole? = null,
+        angelsStatus: AngelsStatus? = null,
+        onComplete: (Boolean) -> Unit = {}
     ) {
         viewModelScope.launch {
+            val prev = _portalSession.value
             repository.updateOwnProfile(
-                _portalSession.value, firstName, lastName, ageGroup, primaryInstrument, goalSummary, profileMeta
+                session = prev,
+                firstName = firstName,
+                lastName = lastName,
+                ageGroup = ageGroup,
+                primaryInstrument = primaryInstrument,
+                goalSummary = goalSummary,
+                profileMeta = profileMeta,
+                phone = phone,
+                nationalId = nationalId,
+                position = position,
+                organizationId = organizationId,
+                role = role,
+                angelsStatus = angelsStatus
             ).fold(
                 onSuccess = { updated ->
-                    _portalSession.value = updated.copy(
-                        token = _portalSession.value.token.ifBlank { updated.token },
-                        supabaseJwt = _portalSession.value.supabaseJwt.ifBlank { updated.supabaseJwt }
+                    val merged = updated.copy(
+                        token = updated.token.ifBlank { prev.token },
+                        supabaseJwt = updated.supabaseJwt.ifBlank { prev.supabaseJwt }
                     )
+                    _portalSession.value = merged
+                    _activePosition.value = merged.position
+                    if (merged.organizationId.isNotBlank()) {
+                        _activeOrganizationId.value = merged.organizationId
+                    }
+                    if (merged.authenticated && (merged.token.isNotBlank() || merged.supabaseJwt.isNotBlank())) {
+                        preferencesRepository?.saveSessionJson(merged)
+                    }
+                    if (merged.authenticated) {
+                        repository.community.seedUserSnapshotForOfflineManagement(merged)
+                        refreshMemberships()
+                    }
                     _toastMessage.tryEmit("مشخصات پروفایل شما به‌روزرسانی شد.")
+                    onComplete(true)
                 },
-                onFailure = { _toastMessage.tryEmit(it.localizedMessage ?: "خطا در به‌روزرسانی پروفایل") }
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "خطا در به‌روزرسانی پروفایل")
+                    onComplete(false)
+                }
+            )
+        }
+    }
+
+    fun adminUpdateUserProfile(
+        targetUserIdOrPhone: String,
+        firstName: String,
+        lastName: String,
+        phone: String? = null,
+        nationalId: String? = null,
+        position: UserPosition? = null,
+        organizationId: String? = null,
+        role: UserRole? = null,
+        angelsStatus: AngelsStatus? = null,
+        ageGroup: String? = null,
+        primaryInstrument: String? = null,
+        goalSummary: String? = null,
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            repository.adminUpdateUserProfile(
+                session = _portalSession.value,
+                targetUserIdOrPhone = targetUserIdOrPhone,
+                firstName = firstName,
+                lastName = lastName,
+                phone = phone,
+                nationalId = nationalId,
+                position = position,
+                organizationId = organizationId,
+                role = role,
+                angelsStatus = angelsStatus,
+                ageGroup = ageGroup,
+                primaryInstrument = primaryInstrument,
+                goalSummary = goalSummary
+            ).fold(
+                onSuccess = { updatedUserSession ->
+                    val cur = _portalSession.value
+                    if (cur.userId == updatedUserSession.userId ||
+                        (cur.phone.isNotBlank() && cur.phone == updatedUserSession.phone)
+                    ) {
+                        val merged = cur.copy(
+                            firstName = updatedUserSession.firstName,
+                            lastName = updatedUserSession.lastName,
+                            displayName = updatedUserSession.displayName,
+                            phone = updatedUserSession.phone.ifBlank { cur.phone },
+                            position = updatedUserSession.position,
+                            organizationId = updatedUserSession.organizationId,
+                            role = updatedUserSession.role,
+                            roleLabel = updatedUserSession.roleLabel,
+                            angelsStatus = updatedUserSession.angelsStatus,
+                            profileMeta = updatedUserSession.profileMeta
+                        )
+                        _portalSession.value = merged
+                        preferencesRepository?.saveSessionJson(merged)
+                    }
+                    refreshAdminStats()
+                    _toastMessage.tryEmit("مشخصات کاربر با موفقیت به‌روزرسانی شد.")
+                    onComplete(true)
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "به‌روزرسانی مشخصات کاربر ناموفق بود.")
+                    onComplete(false)
+                }
             )
         }
     }
@@ -2658,6 +2848,9 @@ class BetmoViewModel(
     }
 
     override fun onCleared() {
+        isAppInForeground = false
+        autoSyncJob?.cancel()
+        autoSyncJob = null
         runCatching {
             val cm = connectivityManagerRef
             val cb = networkCallbackRef

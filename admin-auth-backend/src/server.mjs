@@ -296,6 +296,25 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         );
       }
 
+      if (req.method === "PATCH" && url.pathname.startsWith("/api/admin/users/") && url.pathname.endsWith("/profile")) {
+        const target = decodeURIComponent(
+          url.pathname.replace("/api/admin/users/", "").replace(/\/profile$/, "")
+        );
+        const body = await readJsonBody(req);
+        const result = typeof authService.adminUpdateUserProfile === "function"
+          ? await authService.adminUpdateUserProfile({
+              token: extractBearer(req),
+              phoneOrUserId: target,
+              ...body,
+            })
+          : { ok: false, status: 501, code: "NOT_IMPLEMENTED", message: "این مسیر فعال نیست." };
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
       if (req.method === "PATCH" && url.pathname.startsWith("/api/admin/users/") && url.pathname.endsWith("/angels")) {
         const target = decodeURIComponent(
           url.pathname.replace("/api/admin/users/", "").replace(/\/angels$/, "")
@@ -322,8 +341,10 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         }
         return sendJson(res, 200, {
           username: check.admin.username,
+          phoneVerified: true,
           role: check.admin.role,
           permissions: check.admin.permissions,
+          organizationId: check.admin.managed_organization_id ?? check.admin.managedOrganizationId ?? "",
           managedOrganizationId: check.admin.managed_organization_id ?? check.admin.managedOrganizationId ?? "",
           displayTitle: check.admin.display_title ?? check.admin.displayTitle ?? "",
           isRevoked: Boolean(check.admin.is_revoked ?? check.admin.isRevoked),

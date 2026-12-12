@@ -73,6 +73,8 @@ import com.example.ui.components.BetmoAccentBadge
 import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoSectionHeroCard
+import com.example.ui.components.GlobalAdminAddButton
+import com.example.ui.components.GlobalAdminCardActionsRow
 import com.example.ui.components.InternalBannerStrip
 import com.example.ui.components.LuxuryGoldButton
 import com.example.ui.components.MusicalRhythmDivider
@@ -144,9 +146,13 @@ fun SarayeNavazandeganScreen(
     onOpenInternalSpace: (InstrumentHouse) -> Unit,
     onOpenPublicBargRizan: () -> Unit,
     onOpenContact: () -> Unit,
-    onOpenHouseDetail: (String) -> Unit = {}
+    onOpenHouseDetail: (String) -> Unit = {},
+    portalSession: PortalAuthSession = PortalAuthSession(),
+    onSaveHouse: ((InstrumentHouse) -> Unit)? = null
 ) {
     var audienceMode by remember { mutableStateOf("PRODUCE") } // "WATCH" or "PRODUCE"
+    var editingHouseDialog by remember { mutableStateOf<Pair<Boolean, InstrumentHouse?>>(false to null) }
+    val canManageHouses = portalSession.isAdminSession && portalSession.hasPermission("ARTISTS")
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -409,6 +415,13 @@ fun SarayeNavazandeganScreen(
                                     }
                                 }
                             }
+                            if (canManageHouses && onSaveHouse != null) {
+                                GlobalAdminCardActionsRow(
+                                    onEdit = { editingHouseDialog = true to house },
+                                    onDelete = null,
+                                    editTag = "saraye_admin_edit_house_${house.id}"
+                                )
+                            }
                         }
                     }
                 }
@@ -417,6 +430,20 @@ fun SarayeNavazandeganScreen(
 
         item { BetmoContactFooter(contactSettings = contactSettings, onOpenContactPage = onOpenContact) }
         item { Spacer(Modifier.height(72.dp)) }
+    }
+
+    if (editingHouseDialog.first && canManageHouses && onSaveHouse != null) {
+        HouseOrClubEditDialog(
+            initialHouse = editingHouseDialog.second,
+            initialClub = null,
+            isHouse = true,
+            onDismiss = { editingHouseDialog = false to null },
+            onSaveHouse = { h ->
+                onSaveHouse(h)
+                editingHouseDialog = false to null
+            },
+            onSaveClub = {}
+        )
     }
 }
 
@@ -448,8 +475,11 @@ fun ClubsScreen(
     onOpenSpecializedClubs: () -> Unit = {},
     onOpenGeneralClub: () -> Unit = {},
     onOpenEvents: () -> Unit = {},
-    onSubmitClubMembership: (userName: String, phone: String, targetTitle: String, description: String) -> Unit = { _, _, _, _ -> }
+    onSubmitClubMembership: (userName: String, phone: String, targetTitle: String, description: String) -> Unit = { _, _, _, _ -> },
+    onSaveClub: ((GenreClub) -> Unit)? = null
 ) {
+    var editingClubDialog by remember { mutableStateOf<Pair<Boolean, GenreClub?>>(false to null) }
+    val canManageClubs = portalSession.isAdminSession && portalSession.hasPermission("ARTISTS")
     val clubSectionBars = remember {
         listOf(
             Triple("clubs_bar_public", "عمومی", Icons.Default.Groups),
@@ -594,8 +624,61 @@ fun ClubsScreen(
             }
         }
 
+        if (canManageClubs && onSaveClub != null) {
+            item(key = "clubs_admin_add_banner") {
+                GlobalAdminAddButton(
+                    label = "مدیریت سریع کلوب‌های سبک",
+                    testTagName = "clubs_admin_add_btn",
+                    onClick = { editingClubDialog = true to null }
+                )
+            }
+            itemsIndexed(clubs.sortedBy { it.sortOrder }, key = { _, c -> "club_admin_row_${c.id}" }) { _, club ->
+                BetmoLuxuryGlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("clubs_admin_card_${club.id}"),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(club.name, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                        if (club.description.isNotBlank()) {
+                            Text(
+                                text = club.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = DarkBrown.copy(alpha = 0.78f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        GlobalAdminCardActionsRow(
+                            onEdit = { editingClubDialog = true to club },
+                            onDelete = null,
+                            editTag = "clubs_admin_edit_${club.id}"
+                        )
+                    }
+                }
+            }
+        }
+
         item { BetmoContactFooter(contactSettings = contactSettings, onOpenContactPage = onOpenContact) }
         item { Spacer(Modifier.height(72.dp)) }
+    }
+
+    if (editingClubDialog.first && canManageClubs && onSaveClub != null) {
+        HouseOrClubEditDialog(
+            initialHouse = null,
+            initialClub = editingClubDialog.second,
+            isHouse = false,
+            onDismiss = { editingClubDialog = false to null },
+            onSaveHouse = {},
+            onSaveClub = { club ->
+                onSaveClub(club)
+                editingClubDialog = false to null
+            }
+        )
     }
 }
 

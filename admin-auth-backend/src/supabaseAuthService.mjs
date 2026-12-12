@@ -4,12 +4,14 @@ import {
   ANGELS_STATUSES,
   MEMBERSHIP_STATUSES,
   REQUEST_STATUSES,
+  USER_POSITIONS,
   USER_ROLES,
   defaultPermissionsForAdminRole,
   generateSixDigitCode,
   hashPassword,
   isSafeHttpUrl,
   isSafePosterImageUrl,
+  isValidNationalId,
   normalizePhone,
   roleToPersianLabel,
   verifyPassword,
@@ -849,32 +851,261 @@ export class SupabaseBtmoAuthService {
     };
   }
 
-  async updateOwnProfile({ token, firstName, lastName, ageGroup, primaryInstrument, goalSummary, profileMeta }) {
+  async updateOwnProfile({
+    token,
+    firstName,
+    lastName,
+    phone,
+    nationalId,
+    position,
+    organizationId,
+    role,
+    angelsStatus,
+    ageGroup,
+    primaryInstrument,
+    goalSummary,
+    profileMeta,
+  }) {
     const auth = await this.verifyToken(token);
     if (!auth.ok) return auth;
+
+    const mergedMetaInput =
+      profileMeta && typeof profileMeta === "object" && !Array.isArray(profileMeta)
+        ? { ...profileMeta }
+        : {};
+    const rawNationalId =
+      nationalId !== undefined
+        ? nationalId
+        : (mergedMetaInput.nationalId ?? mergedMetaInput.national_id);
+    if (rawNationalId !== undefined) {
+      const nidCheck = isValidNationalId(rawNationalId);
+      if (!nidCheck.valid) {
+        return {
+          ok: false,
+          status: 400,
+          code: "INVALID_NATIONAL_ID",
+          message: "کد ملی باید ۱۰ رقم معتبر باشد.",
+        };
+      }
+      if (nidCheck.normalized) {
+        mergedMetaInput.nationalId = nidCheck.normalized;
+      } else {
+        delete mergedMetaInput.nationalId;
+        delete mergedMetaInput.national_id;
+      }
+    }
+
+    if (position !== undefined) {
+      const cleanPos = String(position || "").trim().toUpperCase();
+      if (!USER_POSITIONS.includes(cleanPos)) {
+        return {
+          ok: false,
+          status: 400,
+          code: "INVALID_POSITION",
+          message: "دسته‌بندی عضویت انتخاب‌شده معتبر نیست.",
+        };
+      }
+    }
+
+    if (auth.audience === "admin" && !auth.user) {
+      const admin = auth.admin;
+      if (admin.must_change_password) {
+        return {
+          ok: false,
+          status: 403,
+          code: "PASSWORD_CHANGE_REQUIRED",
+          message: "ابتدا باید رمز عبور اولیه را تغییر دهید.",
+        };
+      }
+      const fName = String(firstName ?? admin.display_title ?? admin.username).trim().slice(0, 80);
+      const lName = String(lastName ?? "").trim().slice(0, 80);
+      if (fName.length < 2) {
+        return { ok: false, status: 400, code: "INVALID_NAME", message: "نام معتبر وارد کنید." };
+      }
+      let nextPhone = "";
+      if (phone !== undefined && String(phone).trim()) {
+        const normalizedPhone = normalizePhone(phone);
+        if (!normalizedPhone) {
+          return { ok: false, status: 400, code: "INVALID_PHONE", message: "شماره تماس معتبر وارد کنید." };
+        }
+        nextPhone = normalizedPhone;
+      }
+      const nextDisplayTitle = `${fName} ${lName}`.trim().slice(0, 120);
+      const nextManagedOrgId = organizationId !== undefined
+        ? String(organizationId || "").trim().slice(0, 128)
+        : (admin.managed_organization_id || "");
+      await this.db.updateWhere(
+        "btmo_admins",
+        { username: `eq.${admin.username}` },
+        {
+          display_title: nextDisplayTitle,
+          managed_organization_id: nextManagedOrgId,
+          updated_at: new Date(this.nowFn()).toISOString(),
+        }
+      );
+      const stateKey = `admin_profile_${admin.username}`;
+      const existingExtra = await this.db.selectOne("btmo_system_state", { key: `eq.${stateKey}` });
+      const extraVal = {
+        ...(existingExtra?.value || {}),
+        firstName: fName,
+        lastName: lName,
+        phone: phone !== undefined ? nextPhone : (existingExtra?.value?.phone || ""),
+        position: position !== undefined ? String(position).trim().toUpperCase() : (existingExtra?.value?.position || "SPECIALIZED"),
+        ageGroup: ageGroup !== undefined ? String(ageGroup || "").trim().slice(0, 60) : (existingExtra?.value?.ageGroup || ""),
+        primaryInstrument: primaryInstrument !== undefined ? String(primaryInstrument || "").trim().slice(0, 120) : (existingExtra?.value?.primaryInstrument || ""),
+        goalSummary: goalSummary !== undefined ? String(goalSummary || "").trim().slice(0, 500) : (existingExtra?.value?.goalSummary || ""),
+        profileMeta: {
+          ...(existingExtra?.value?.profileMeta || {}),
+          ...mergedMetaInput,
+        },
+      };
+      if (rawNationalId !== undefined && !mergedMetaInput.nationalId) {
+        delete extraVal.profileMeta.nationalId;
+        delete extraVal.profileMeta.national_id;
+      }
+      await this.db.upsertOne("btmo_system_state", { key: stateKey, value: extraVal }, "key");
+      const supabaseJwt = this._issueSupabaseRlsJwt({
+        actorId: `admin:${admin.username}`,
+        btmoRole: admin.role,
+        managedOrgId: nextManagedOrgId,
+      });
+      return {
+        ok: true,
+        status: 200,
+        data: {
+          token,
+          supabaseJwt,
+          authenticated: true,
+          audience: "admin",
+          userId: `admin:${admin.username}`,
+          username: admin.username,
+          firstName: extraVal.firstName,
+          lastName: extraVal.lastName,
+          fullName: nextDisplayTitle || admin.username,
+          displayTitle: nextDisplayTitle || admin.username,
+          phone: extraVal.phone || "",
+          phoneVerified: true,
+          role: admin.role,
+          roleLabel: roleToPersianLabel(admin.role),
+          permissions: admin.permissions || [],
+          organizationId: nextManagedOrgId,
+          managedOrganizationId: nextManagedOrgId,
+          position: extraVal.position || "SPECIALIZED",
+          isRevoked: Boolean(admin.is_revoked),
+          mustChangePassword: Boolean(admin.must_change_password),
+          tokenVersion: admin.token_version || 1,
+          angelsStatus: "APPROVED",
+          ageGroup: extraVal.ageGroup || "",
+          primaryInstrument: extraVal.primaryInstrument || "",
+          goalSummary: extraVal.goalSummary || "",
+          profileMeta: extraVal.profileMeta || {},
+        },
+      };
+    }
+
     if (auth.audience !== "user" && !auth.user) {
       return { ok: false, status: 400, code: "USER_REQUIRED", message: "ویرایش پروفایل فقط برای حساب کاربری مجاز است." };
     }
+
+    const isAdminActor = auth.audience === "admin";
+    if (!isAdminActor) {
+      if (role !== undefined && String(role).trim() && String(role).trim() !== String(auth.user.role || "USER")) {
+        return {
+          ok: false,
+          status: 403,
+          code: "ROLE_ESCALATION_FORBIDDEN",
+          message: "تغییر سطح کاربری فقط توسط مدیر مجاز است.",
+        };
+      }
+      if (angelsStatus !== undefined && String(angelsStatus).trim() && String(angelsStatus).trim().toUpperCase() !== String(auth.user.angels_status || "NONE").toUpperCase()) {
+        return {
+          ok: false,
+          status: 403,
+          code: "ANGELS_STATUS_FORBIDDEN",
+          message: "تغییر وضعیت عضویت انجلز فقط توسط مدیر مجاز است.",
+        };
+      }
+    }
+
     const fName = String(firstName ?? auth.user.first_name ?? "").trim().slice(0, 80);
     const lName = String(lastName ?? auth.user.last_name ?? "").trim().slice(0, 80);
     if (fName.length < 2 || lName.length < 2) {
       return { ok: false, status: 400, code: "INVALID_NAME", message: "نام و نام خانوادگی معتبر وارد کنید." };
     }
+
+    let nextPhone = auth.user.phone;
+    let nextToken = token;
+    if (phone !== undefined && String(phone).trim() && String(phone).trim() !== auth.user.phone) {
+      const normalizedPhone = normalizePhone(phone);
+      if (!normalizedPhone) {
+        return { ok: false, status: 400, code: "INVALID_PHONE", message: "شماره تماس معتبر وارد کنید." };
+      }
+      if (normalizedPhone !== auth.user.phone) {
+        const clash = await this.db.selectOne("btmo_users", { phone: `eq.${normalizedPhone}` });
+        if (clash && clash.id !== auth.user.id) {
+          return { ok: false, status: 409, code: "PHONE_EXISTS", message: "این شماره موبایل قبلاً برای حساب دیگری ثبت شده است." };
+        }
+        nextPhone = normalizedPhone;
+        const phoneVerified = Boolean(auth.user.phone_verified ?? auth.user.phoneVerified);
+        const effectiveRole = (["Owner", "Admin"].includes(auth.user.role) && !phoneVerified)
+          ? "USER"
+          : (auth.user.role || "USER");
+        nextToken = this._issueToken({
+          subject: nextPhone,
+          audience: "user",
+          role: effectiveRole,
+          tokenVersion: auth.creds?.token_version || 1,
+          userId: auth.user.id,
+        });
+      }
+    }
+
+    const existingMeta = (auth.user.profile_meta && typeof auth.user.profile_meta === "object")
+      ? auth.user.profile_meta
+      : {};
+    const nextMeta = { ...existingMeta, ...mergedMetaInput };
+    if (rawNationalId !== undefined && !mergedMetaInput.nationalId) {
+      delete nextMeta.nationalId;
+      delete nextMeta.national_id;
+    }
+
     const patch = {
       first_name: fName,
       last_name: lName,
       full_name: `${fName} ${lName}`.trim().slice(0, 160),
+      phone: nextPhone,
       age_group: String(ageGroup ?? auth.user.age_group ?? "").trim().slice(0, 60),
       primary_instrument: String(primaryInstrument ?? auth.user.primary_instrument ?? "").trim().slice(0, 120),
       goal_summary: String(goalSummary ?? auth.user.goal_summary ?? "").trim().slice(0, 500),
-      profile_meta: (profileMeta && typeof profileMeta === "object" && !Array.isArray(profileMeta))
-        ? profileMeta
-        : (auth.user.profile_meta || {}),
+      profile_meta: (profileMeta !== undefined || rawNationalId !== undefined) ? nextMeta : existingMeta,
       updated_at: new Date(this.nowFn()).toISOString(),
     };
-    const updated = await this.db.updateWhere("btmo_users", { id: `eq.${auth.user.id}` }, patch);
-    const supabaseJwt = this._issueSupabaseRlsJwt({ actorId: auth.user.id, btmoRole: auth.user.role || "USER" });
-    return { ok: true, status: 200, data: this._formatUserSessionResponse(updated || { ...auth.user, ...patch }, token, supabaseJwt) };
+    if (organizationId !== undefined) {
+      patch.organization_id = String(organizationId || "").trim().slice(0, 128);
+    }
+    if (position !== undefined) {
+      patch.position = String(position).trim().toUpperCase();
+    }
+    if (isAdminActor) {
+      if (role !== undefined && USER_ROLES.includes(String(role).trim())) {
+        patch.role = String(role).trim();
+      }
+      if (angelsStatus !== undefined && ANGELS_STATUSES.includes(String(angelsStatus).trim().toUpperCase())) {
+        patch.angels_status = String(angelsStatus).trim().toUpperCase();
+      }
+    }
+    const updatedRows = await this.db.updateWhere("btmo_users", { id: `eq.${auth.user.id}` }, patch);
+    const updated = Array.isArray(updatedRows) ? updatedRows[0] : updatedRows;
+    const supabaseJwt = this._issueSupabaseRlsJwt({
+      actorId: auth.user.id,
+      btmoRole: patch.role || auth.user.role || "USER",
+      managedOrgId: auth.user.managed_organization_id || "",
+    });
+    return {
+      ok: true,
+      status: 200,
+      data: this._formatUserSessionResponse(updated || { ...auth.user, ...patch }, nextToken, supabaseJwt),
+    };
   }
 
   async loginUser({ phone, password, clientIp = "unknown" }) {
@@ -991,6 +1222,8 @@ export class SupabaseBtmoAuthService {
       };
     }
     const admin = auth.admin;
+    const extraState = await this.db.selectOne("btmo_system_state", { key: `eq.admin_profile_${admin.username}` });
+    const extra = extraState?.value || {};
     return {
       ok: true,
       status: 200,
@@ -1000,16 +1233,26 @@ export class SupabaseBtmoAuthService {
         audience: "admin",
         userId: `admin:${admin.username}`,
         username: admin.username,
+        firstName: extra.firstName || "",
+        lastName: extra.lastName || "",
         fullName: admin.display_title || admin.username,
         displayTitle: admin.display_title || admin.username,
+        phone: extra.phone || "",
+        phoneVerified: true,
         role: admin.role,
         roleLabel: roleToPersianLabel(admin.role),
         permissions: admin.permissions || [],
+        organizationId: admin.managed_organization_id || "",
         managedOrganizationId: admin.managed_organization_id || "",
+        position: extra.position || "SPECIALIZED",
         isRevoked: Boolean(admin.is_revoked),
         mustChangePassword: Boolean(admin.must_change_password),
         tokenVersion: admin.token_version || 1,
         angelsStatus: "APPROVED",
+        ageGroup: extra.ageGroup || "",
+        primaryInstrument: extra.primaryInstrument || "",
+        goalSummary: extra.goalSummary || "",
+        profileMeta: extra.profileMeta || {},
         serverNowMs: this.nowFn(),
       },
     };
@@ -1050,6 +1293,8 @@ export class SupabaseBtmoAuthService {
           btmoRole: admin.role,
           managedOrgId: admin.managed_organization_id || "",
         });
+    const extraState = await this.db.selectOne("btmo_system_state", { key: `eq.admin_profile_${admin.username}` });
+    const extra = extraState?.value || {};
     await this._recordAuditLog({
       actorUsername: admin.username,
       actorRole: admin.role,
@@ -1066,14 +1311,24 @@ export class SupabaseBtmoAuthService {
         token,
         supabaseJwt,
         username: admin.username,
+        firstName: extra.firstName || "",
+        lastName: extra.lastName || "",
+        phone: extra.phone || "",
+        phoneVerified: true,
         role: admin.role,
         permissions: admin.permissions || [],
+        organizationId: admin.managed_organization_id || "",
         managedOrganizationId: admin.managed_organization_id || "",
+        position: extra.position || "SPECIALIZED",
         displayTitle: admin.display_title || "",
         isRevoked: Boolean(admin.is_revoked),
         mustChangePassword: Boolean(admin.must_change_password),
         tokenVersion: admin.token_version,
         angelsStatus: "APPROVED",
+        ageGroup: extra.ageGroup || "",
+        primaryInstrument: extra.primaryInstrument || "",
+        goalSummary: extra.goalSummary || "",
+        profileMeta: extra.profileMeta || {},
       },
     };
   }
@@ -1184,8 +1439,10 @@ export class SupabaseBtmoAuthService {
         token: freshToken,
         supabaseJwt,
         username: admin.username,
+        phoneVerified: true,
         role: admin.role,
         permissions: admin.permissions || [],
+        organizationId: admin.managed_organization_id || "",
         managedOrganizationId: admin.managed_organization_id || "",
         displayTitle: admin.display_title || "",
         isRevoked: Boolean(admin.is_revoked),
@@ -1565,6 +1822,139 @@ export class SupabaseBtmoAuthService {
       { angels_status: angelsStatus, updated_at: new Date(this.nowFn()).toISOString() }
     );
     return { ok: true, status: 200, data: { userId: target.id, phone: target.phone, angelsStatus } };
+  }
+
+  async adminUpdateUserProfile({
+    token,
+    phoneOrUserId,
+    firstName,
+    lastName,
+    phone,
+    nationalId,
+    position,
+    organizationId,
+    role,
+    angelsStatus,
+    isRevoked,
+    ageGroup,
+    primaryInstrument,
+    goalSummary,
+    profileMeta,
+  }) {
+    const auth = await this.requireActiveAdmin(token, { requiredPermission: "USERS" });
+    if (!auth.ok) return auth;
+    const target = await this._findUser(phoneOrUserId);
+    if (!target) {
+      return { ok: false, status: 404, code: "USER_NOT_FOUND", message: "کاربر مورد نظر یافت نشد." };
+    }
+    if (target.role === "Owner" && auth.admin.role !== "Owner") {
+      return { ok: false, status: 403, code: "OWNER_PROTECTED", message: "ویرایش حساب مالک فقط توسط مالک مجاز است." };
+    }
+    if (role !== undefined) {
+      const cleanRole = String(role || "").trim();
+      if (!USER_ROLES.includes(cleanRole)) {
+        return { ok: false, status: 400, code: "INVALID_USER_ROLE", message: "سطح کاربری انتخاب‌شده معتبر نیست." };
+      }
+      if (target.role === "Owner" && cleanRole !== "Owner") {
+        return { ok: false, status: 403, code: "OWNER_PROTECTED", message: "امکان کاهش سطح مالک وجود ندارد." };
+      }
+      if (["Owner", "Admin", "ORG_MANAGER"].includes(cleanRole) && auth.admin.role !== "Owner") {
+        return { ok: false, status: 403, code: "INSUFFICIENT_ROLE", message: "تخصیص نقش‌های مدیریتی فقط توسط مالک انجام می‌شود." };
+      }
+    }
+    if (angelsStatus !== undefined) {
+      const cleanAngels = String(angelsStatus || "").trim().toUpperCase();
+      if (!ANGELS_STATUSES.includes(cleanAngels)) {
+        return { ok: false, status: 400, code: "INVALID_ANGELS_STATUS", message: "وضعیت عضویت انتخاب‌شده معتبر نیست." };
+      }
+    }
+    if (position !== undefined) {
+      const cleanPos = String(position || "").trim().toUpperCase();
+      if (!USER_POSITIONS.includes(cleanPos)) {
+        return { ok: false, status: 400, code: "INVALID_POSITION", message: "دسته‌بندی عضویت انتخاب‌شده معتبر نیست." };
+      }
+    }
+    const existingMeta = (target.profile_meta && typeof target.profile_meta === "object")
+      ? target.profile_meta
+      : {};
+    const mergedMeta = {
+      ...existingMeta,
+      ...(profileMeta && typeof profileMeta === "object" && !Array.isArray(profileMeta) ? profileMeta : {}),
+    };
+    const rawNationalId = nationalId !== undefined ? nationalId : (mergedMeta.nationalId ?? mergedMeta.national_id);
+    if (rawNationalId !== undefined) {
+      const nidCheck = isValidNationalId(rawNationalId);
+      if (!nidCheck.valid) {
+        return { ok: false, status: 400, code: "INVALID_NATIONAL_ID", message: "کد ملی باید ۱۰ رقم معتبر باشد." };
+      }
+      if (nidCheck.normalized) mergedMeta.nationalId = nidCheck.normalized;
+      else {
+        delete mergedMeta.nationalId;
+        delete mergedMeta.national_id;
+      }
+    }
+
+    const fName = String(firstName ?? target.first_name ?? "").trim().slice(0, 80);
+    const lName = String(lastName ?? target.last_name ?? "").trim().slice(0, 80);
+    if (fName.length < 2 || lName.length < 2) {
+      return { ok: false, status: 400, code: "INVALID_NAME", message: "نام و نام خانوادگی معتبر وارد کنید." };
+    }
+    let nextPhone = target.phone;
+    if (phone !== undefined && String(phone).trim() && String(phone).trim() !== target.phone) {
+      const normalizedPhone = normalizePhone(phone);
+      if (!normalizedPhone) {
+        return { ok: false, status: 400, code: "INVALID_PHONE", message: "شماره تماس معتبر وارد کنید." };
+      }
+      if (normalizedPhone !== target.phone) {
+        const clash = await this.db.selectOne("btmo_users", { phone: `eq.${normalizedPhone}` });
+        if (clash && clash.id !== target.id) {
+          return { ok: false, status: 409, code: "PHONE_EXISTS", message: "این شماره موبایل قبلاً برای حساب دیگری ثبت شده است." };
+        }
+        nextPhone = normalizedPhone;
+      }
+    }
+
+    const patch = {
+      first_name: fName,
+      last_name: lName,
+      full_name: `${fName} ${lName}`.trim().slice(0, 160),
+      phone: nextPhone,
+      profile_meta: mergedMeta,
+      updated_at: new Date(this.nowFn()).toISOString(),
+    };
+    if (position !== undefined) patch.position = String(position).trim().toUpperCase();
+    if (organizationId !== undefined) patch.organization_id = String(organizationId || "").trim().slice(0, 128);
+    if (role !== undefined) patch.role = String(role).trim();
+    if (angelsStatus !== undefined) patch.angels_status = String(angelsStatus).trim().toUpperCase();
+    if (ageGroup !== undefined) patch.age_group = String(ageGroup || "").trim().slice(0, 60);
+    if (primaryInstrument !== undefined) patch.primary_instrument = String(primaryInstrument || "").trim().slice(0, 120);
+    if (goalSummary !== undefined) patch.goal_summary = String(goalSummary || "").trim().slice(0, 500);
+    if (typeof isRevoked === "boolean" && target.role !== "Owner") {
+      patch.is_revoked = isRevoked;
+      if (isRevoked) {
+        const creds = await this.db.selectOne("btmo_user_credentials", { user_id: `eq.${target.id}` });
+        if (creds) {
+          await this.db.updateWhere("btmo_user_credentials", { user_id: `eq.${target.id}` }, {
+            token_version: (creds.token_version || 1) + 1,
+          });
+        }
+      }
+    }
+    const updatedRows = await this.db.updateWhere("btmo_users", { id: `eq.${target.id}` }, patch);
+    const updated = Array.isArray(updatedRows) ? updatedRows[0] : updatedRows;
+    await this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "USER_PROFILE_ADMIN_UPDATE",
+      targetType: "USER",
+      targetId: target.id,
+      summary: `ویرایش مشخصات کاربر ${patch.full_name} (${nextPhone}) توسط ${auth.admin.username}`,
+    });
+    return {
+      ok: true,
+      status: 200,
+      data: this._formatUserSessionResponse(updated || { ...target, ...patch }, "", ""),
+    };
   }
 
   async submitUserRequest({

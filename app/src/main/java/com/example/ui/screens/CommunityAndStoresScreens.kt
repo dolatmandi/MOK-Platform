@@ -77,6 +77,7 @@ import com.example.data.model.ContactSettings
 import com.example.data.model.ExternalLink
 import com.example.data.model.MediaItem
 import com.example.data.model.OrganizationItem
+import com.example.data.model.PortalAuthSession
 import com.example.data.model.ProductItem
 import com.example.data.model.SeedData
 import com.example.data.model.SmartMembershipSubmission
@@ -87,6 +88,9 @@ import com.example.ui.components.BetmoEmptyStateCard
 import com.example.ui.components.BetmoLinkActionCard
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoSectionHeroCard
+import com.example.ui.components.GlobalAdminAddButton
+import com.example.ui.components.GlobalAdminCardActionsRow
+import com.example.ui.components.GlobalAdminDeleteConfirmDialog
 import com.example.ui.components.LuxuryGoldButton
 import com.example.ui.components.MusicalRhythmDivider
 import com.example.ui.components.RequestSubmissionDialog
@@ -131,8 +135,15 @@ fun CommunityScreen(
     onOpenAuth: (Boolean) -> Unit = {},
     onOpenProfile: () -> Unit = {},
     smartMembershipProfile: SmartMembershipSubmission? = null,
-    onOpenSmartMembership: ((categoryKey: String?, showResults: Boolean) -> Unit)? = null
+    onOpenSmartMembership: ((categoryKey: String?, showResults: Boolean) -> Unit)? = null,
+    portalSession: PortalAuthSession = PortalAuthSession(),
+    onSaveOrganization: ((OrganizationItem) -> Unit)? = null,
+    onDeleteOrganization: ((String) -> Unit)? = null
 ) {
+    var editingOrgDialog by remember { mutableStateOf<Pair<Boolean, OrganizationItem?>>(false to null) }
+    var deletingOrgTarget by remember { mutableStateOf<OrganizationItem?>(null) }
+    val canManageOrgs = portalSession.isAdminSession && portalSession.hasPermission("PAGES")
+
     // Strictly exclude comm_skill_center from general Community groups (belongs under Angels track)
     val groups = categories
         .filter { it.sectionType == "COMMUNITY_GROUP" && it.active && it.id != "comm_skill_center" }
@@ -267,10 +278,90 @@ fun CommunityScreen(
             }
         }
 
+        if (canManageOrgs && onSaveOrganization != null) {
+            if (!portalSession.role.isOrgManager) {
+                item(key = "community_admin_add_org_banner") {
+                    GlobalAdminAddButton(
+                        label = "مدیریت سریع تشکل‌های موسیقی",
+                        testTagName = "community_admin_add_org_btn",
+                        onClick = { editingOrgDialog = true to null }
+                    )
+                }
+            }
+            val editableOrgs = if (portalSession.role.isOrgManager && portalSession.managedOrganizationId.isNotBlank()) {
+                activeOrgs.filter { it.id.equals(portalSession.managedOrganizationId, ignoreCase = true) }
+            } else {
+                activeOrgs
+            }
+            itemsIndexed(editableOrgs, key = { idx, org -> "comm_admin_org_${org.id}_$idx" }) { _, org ->
+                BetmoLuxuryGlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("community_admin_org_card_${org.id}"),
+                    shape = RoundedCornerShape(16.dp),
+                    onClick = { onOpenOrganization(org.id) }
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = org.shortTitle.ifBlank { org.name },
+                            style = MaterialTheme.typography.titleSmall,
+                            color = DarkBrown,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (org.description.isNotBlank()) {
+                            Text(
+                                text = org.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        GlobalAdminCardActionsRow(
+                            onEdit = { editingOrgDialog = true to org },
+                            onDelete = if (!portalSession.role.isOrgManager && onDeleteOrganization != null) {
+                                { deletingOrgTarget = org }
+                            } else null,
+                            editTag = "community_admin_edit_org_${org.id}",
+                            deleteTag = "community_admin_delete_org_${org.id}"
+                        )
+                    }
+                }
+            }
+        }
+
         item {
             BetmoContactFooter(contactSettings = contactSettings, onOpenContactPage = onOpenContact)
         }
         item { Spacer(Modifier.height(72.dp)) }
+    }
+
+    if (editingOrgDialog.first && canManageOrgs && onSaveOrganization != null) {
+        OrganizationEditDialog(
+            initial = editingOrgDialog.second,
+            onDismiss = { editingOrgDialog = false to null },
+            onSave = { org ->
+                onSaveOrganization(org)
+                editingOrgDialog = false to null
+            }
+        )
+    }
+
+    deletingOrgTarget?.let { target ->
+        if (canManageOrgs && !portalSession.role.isOrgManager && onDeleteOrganization != null) {
+            GlobalAdminDeleteConfirmDialog(
+                itemTitle = target.shortTitle.ifBlank { target.name },
+                confirmTag = "community_admin_confirm_delete_org_btn",
+                onConfirm = {
+                    onDeleteOrganization(target.id)
+                    deletingOrgTarget = null
+                },
+                onDismiss = { deletingOrgTarget = null }
+            )
+        }
     }
 }
 
@@ -480,10 +571,16 @@ fun StoresScreen(
     onOpenClinicMusic: () -> Unit = {},
     isAuthenticated: Boolean = false,
     onOpenAuth: (Boolean) -> Unit = {},
-    onOpenProfile: () -> Unit = {}
+    onOpenProfile: () -> Unit = {},
+    portalSession: PortalAuthSession = PortalAuthSession(),
+    onSaveStore: ((Store) -> Unit)? = null,
+    onDeleteStore: ((String) -> Unit)? = null
 ) {
     var activeServiceTarget by remember { mutableStateOf<String?>(null) }
     var activeServicesMode by remember(servicesOnlyMode) { mutableStateOf(servicesOnlyMode) }
+    var editingStoreDialog by remember { mutableStateOf<Pair<Boolean, Store?>>(false to null) }
+    var deletingStoreTarget by remember { mutableStateOf<Store?>(null) }
+    val canManageStores = portalSession.isAdminSession && portalSession.hasPermission("VENUES")
     val corridors = remember(activeServicesMode) {
         if (activeServicesMode) {
             listOf("همه", "ناخن‌کاری برای نوازندگان", "سفارش اکسسوری‌های مرتبط", "نقاشی روی سازها")
@@ -887,6 +984,16 @@ fun StoresScreen(
             }
         }
 
+        if (canManageStores && onSaveStore != null) {
+            item(key = "stores_admin_add_banner") {
+                GlobalAdminAddButton(
+                    label = if (activeServicesMode) "مدیریت مراکز خدمات" else "مدیریت سریع فروشگاه‌ها",
+                    testTagName = "stores_admin_add_btn",
+                    onClick = { editingStoreDialog = true to null }
+                )
+            }
+        }
+
         if (filteredStores.isEmpty()) {
             item {
                 BetmoEmptyStateCard(
@@ -907,77 +1014,87 @@ fun StoresScreen(
             }
             itemsIndexed(filteredStores, key = { _, it -> it.id }) { index, store ->
                 StaggeredLuxuryReveal(index = index) {
-                    BetmoLuxuryGlassCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("store_card_${store.id}"),
-                        shape = RoundedCornerShape(18.dp),
-                        borderStroke = BorderStroke(1.dp, GoldHairline),
-                        onClick = { onOpenStore(store.id) }
-                    ) {
-                        Row(
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        BetmoLuxuryGlassCard(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                .testTag("store_card_${store.id}"),
+                            shape = RoundedCornerShape(18.dp),
+                            borderStroke = BorderStroke(1.dp, GoldHairline),
+                            onClick = { onOpenStore(store.id) }
                         ) {
-                            Surface(
-                                modifier = Modifier.size(62.dp),
-                                shape = RoundedCornerShape(14.dp),
-                                color = MokMidnight,
-                                border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.55f))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Box(modifier = Modifier.fillMaxSize()) {
-                                    val img = store.logoUrl.ifBlank { store.imageUrl }
-                                    if (img.isNotBlank()) {
-                                        AsyncImage(
-                                            model = img,
-                                            contentDescription = store.name,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    } else {
-                                        Image(
-                                            painter = painterResource(
-                                                id = instrumentDrawableForKey(store.name + " " + store.products)
-                                                    .let { if (it == R.drawable.img_hero_music_world) R.drawable.img_inst_santoor else it }
-                                            ),
-                                            contentDescription = store.name,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .background(
-                                                    Brush.verticalGradient(
-                                                        listOf(Color.Transparent, MokMidnight.copy(alpha = 0.65f))
+                                Surface(
+                                    modifier = Modifier.size(62.dp),
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MokMidnight,
+                                    border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.55f))
+                                ) {
+                                    Box(modifier = Modifier.fillMaxSize()) {
+                                        val img = store.logoUrl.ifBlank { store.imageUrl }
+                                        if (img.isNotBlank()) {
+                                            AsyncImage(
+                                                model = img,
+                                                contentDescription = store.name,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        } else {
+                                            Image(
+                                                painter = painterResource(
+                                                    id = instrumentDrawableForKey(store.name + " " + store.products)
+                                                        .let { if (it == R.drawable.img_hero_music_world) R.drawable.img_inst_santoor else it }
+                                                ),
+                                                contentDescription = store.name,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .background(
+                                                        Brush.verticalGradient(
+                                                            listOf(Color.Transparent, MokMidnight.copy(alpha = 0.65f))
+                                                        )
                                                     )
-                                                )
-                                        )
-                                        Icon(
-                                            Icons.Default.Storefront,
-                                            contentDescription = null,
-                                            tint = GoldLight,
-                                            modifier = Modifier
-                                                .align(Alignment.BottomStart)
-                                                .padding(4.dp)
-                                                .size(16.dp)
-                                        )
+                                            )
+                                            Icon(
+                                                Icons.Default.Storefront,
+                                                contentDescription = null,
+                                                tint = GoldLight,
+                                                modifier = Modifier
+                                                    .align(Alignment.BottomStart)
+                                                    .padding(4.dp)
+                                                    .size(16.dp)
+                                            )
+                                        }
                                     }
                                 }
-                            }
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(store.name, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
-                                if (store.address.isNotBlank()) {
-                                    Text(store.address, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(store.name, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                                    if (store.address.isNotBlank()) {
+                                        Text(store.address, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    if (store.products.isNotBlank()) {
+                                        Text(store.products, style = MaterialTheme.typography.bodySmall, color = DeepGold, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
                                 }
-                                if (store.products.isNotBlank()) {
-                                    Text(store.products, style = MaterialTheme.typography.bodySmall, color = DeepGold, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
+                                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = DeepGold)
                             }
-                            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = DeepGold)
+                        }
+                        if (canManageStores && onSaveStore != null) {
+                            GlobalAdminCardActionsRow(
+                                onEdit = { editingStoreDialog = true to store },
+                                onDelete = onDeleteStore?.let { { deletingStoreTarget = store } },
+                                editTag = "stores_admin_edit_${store.id}",
+                                deleteTag = "stores_admin_delete_${store.id}"
+                            )
                         }
                     }
                 }
@@ -1035,6 +1152,31 @@ fun StoresScreen(
                 activeServiceTarget = null
             }
         )
+    }
+
+    if (editingStoreDialog.first && canManageStores && onSaveStore != null) {
+        StoreEditDialog(
+            initial = editingStoreDialog.second,
+            onDismiss = { editingStoreDialog = false to null },
+            onSave = { st ->
+                onSaveStore(st)
+                editingStoreDialog = false to null
+            }
+        )
+    }
+
+    deletingStoreTarget?.let { target ->
+        if (canManageStores && onDeleteStore != null) {
+            GlobalAdminDeleteConfirmDialog(
+                itemTitle = target.name,
+                confirmTag = "stores_admin_confirm_delete_btn",
+                onConfirm = {
+                    onDeleteStore(target.id)
+                    deletingStoreTarget = null
+                },
+                onDismiss = { deletingStoreTarget = null }
+            )
+        }
     }
 }
 

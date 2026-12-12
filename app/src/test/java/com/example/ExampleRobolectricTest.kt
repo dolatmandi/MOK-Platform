@@ -1994,16 +1994,14 @@ class ExampleRobolectricTest {
     }
     composeRule.waitForIdle()
 
-    // Filter by EDUCATION -> shows only n2
-    composeRule.onNodeWithTag("news_filter_EDUCATION").performClick()
-    composeRule.waitForIdle()
+    // Requirement 4: Horizontal category toolbar is removed; all published news items display in one unified feed
+    assertEquals(0, composeRule.onAllNodesWithTag("news_filter_row").fetchSemanticsNodes().size)
+    composeRule.onNodeWithTag("news_feed_list").performScrollToNode(hasTestTag("news_card_n2"))
     composeRule.onNodeWithTag("news_card_n2").assertIsDisplayed()
-    assertEquals(0, composeRule.onAllNodesWithTag("news_card_n1").fetchSemanticsNodes().size)
 
-    // Back to ALL and toggle like +1 / -1
-    composeRule.onNodeWithTag("news_filter_ALL").performClick()
-    composeRule.waitForIdle()
+    // Toggle like +1 / -1 on n1 in the unified feed
     composeRule.onNodeWithTag("news_feed_list").performScrollToNode(hasTestTag("news_card_n1"))
+    composeRule.onNodeWithTag("news_card_n1").assertIsDisplayed()
     composeRule.onNodeWithTag("news_like_btn_n1").performScrollTo().performClick()
     composeRule.waitForIdle()
     assertEquals("5", composeRule.onNodeWithTag("news_like_count_n1").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString(""))
@@ -2011,16 +2009,10 @@ class ExampleRobolectricTest {
     composeRule.waitForIdle()
     assertEquals("4", composeRule.onNodeWithTag("news_like_count_n1").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString(""))
 
-    // Bookmark n1 and filter BOOKMARKED
+    // Bookmark toggle works cleanly without category toolbar
     composeRule.onNodeWithTag("news_bookmark_btn_n1").performScrollTo().performClick()
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("news_feed_list").performScrollToNode(hasTestTag("news_filter_row"))
-    composeRule.onNodeWithTag("news_filter_row").performScrollToNode(hasTestTag("news_filter_BOOKMARKED"))
-    composeRule.onNodeWithTag("news_filter_BOOKMARKED").performClick()
-    composeRule.waitForIdle()
-    composeRule.onNodeWithTag("news_feed_list").performScrollToNode(hasTestTag("news_card_n1"))
-    composeRule.onNodeWithTag("news_card_n1").assertIsDisplayed()
-    assertEquals(0, composeRule.onAllNodesWithTag("news_card_n2").fetchSemanticsNodes().size)
+    composeRule.onNodeWithTag("news_bookmark_btn_n1").assertIsDisplayed()
 
     // Guest comment prompts auth
     composeRule.onNodeWithTag("news_comment_btn_n1").performScrollTo().performClick()
@@ -3087,10 +3079,15 @@ class ExampleRobolectricTest {
       phone = "09185554433",
       notes = "تمرین مترونوم"
     )
+    val visibleGuestEvent = MusicEvent(
+      id = "ev_guest_redirect_sample",
+      title = "هم‌نوازی تخصصی مهمان",
+      status = EventLifecycleStatus.PUBLISHED.key
+    )
     composeRule.setContent {
       BetmoTheme(reduceMotion = true) {
         ProgramsScreen(
-          events = SeedData.defaultEvents,
+          events = listOf(visibleGuestEvent) + SeedData.defaultEvents,
           workshops = SeedData.defaultWorkshops,
           campaigns = emptyList(),
           pages = emptyList(),
@@ -3111,7 +3108,7 @@ class ExampleRobolectricTest {
     }
     composeRule.waitForIdle()
 
-    val firstEventId = SeedData.defaultEvents.first().id
+    val firstEventId = visibleGuestEvent.id
     composeRule.onNodeWithTag("programs_list")
       .performScrollToNode(hasTestTag("event_register_btn_$firstEventId"))
     composeRule.onNodeWithTag("event_register_btn_$firstEventId").performClick()
@@ -3348,9 +3345,12 @@ class ExampleRobolectricTest {
     composeRule.waitForIdle()
 
     composeRule.onNodeWithTag("profile_status_summary_card").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithTag("profile_screen_list").performScrollToNode(hasTestTag("profile_edit_card"))
+    composeRule.onNodeWithTag("profile_screen_list").performScrollToNode(hasTestTag("profile_edit_open_btn"))
+    composeRule.onNodeWithTag("profile_edit_open_btn").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("profile_edit_dialog").assertIsDisplayed()
     composeRule.onNodeWithTag("profile_instrument_input").performScrollTo().performTextInput(" و سه‌تار")
-    composeRule.onNodeWithTag("profile_save_btn").performScrollTo().performClick()
+    composeRule.onNodeWithTag("profile_save_btn").performClick()
     assertEquals(5, savedProfileArgs.size)
     assertEquals("آرش", savedProfileArgs[0])
     assertTrue(savedProfileArgs[3].contains("تار"))
@@ -3877,13 +3877,17 @@ class ExampleRobolectricTest {
     assertEquals(0, composeRule.onAllNodesWithText("آرک موسیقی", substring = true).fetchSemanticsNodes().size)
     assertEquals(0, composeRule.onAllNodesWithText("آن با من", substring = true).fetchSemanticsNodes().size)
 
-    composeRule.onNodeWithText("درخواست‌ها (0)").performScrollTo().performClick()
+    composeRule.onNodeWithTag("admin_menu_grid").performScrollToNode(hasTestTag("admin_grid_tile_REQUESTS"))
+    composeRule.onNodeWithTag("admin_grid_tile_REQUESTS").performClick()
     composeRule.waitForIdle()
 
+    composeRule.onNodeWithTag("admin_section_list").performScrollToNode(hasTestTag("admin_req_filter_ALL"))
     composeRule.onNodeWithTag("admin_req_filter_ALL").assertIsDisplayed()
-    composeRule.onNodeWithTag("admin_req_filter_REVIEWING").performScrollTo().performClick()
+    composeRule.onNodeWithTag("admin_section_list").performScrollToNode(hasTestTag("admin_req_filter_REVIEWING"))
+    composeRule.onNodeWithTag("admin_req_filter_REVIEWING").performClick()
     composeRule.waitForIdle()
-    composeRule.onNodeWithText("علی محمدی (09181112233)", substring = true).assertIsDisplayed()
+    composeRule.onNodeWithTag("admin_section_list").performScrollToNode(hasTestTag("admin_req_review_btn_req_phase5_1"))
+    composeRule.onNodeWithText("علی محمدی (09181112233)", substring = true).assertExists()
     composeRule.onNodeWithTag("admin_req_review_btn_req_phase5_1").performScrollTo().performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("admin_req_notes_input").performScrollTo().performTextInput("تکمیل شد")
@@ -4018,9 +4022,11 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithTag("profile_memberships_card").assertIsDisplayed()
     composeRule.onNodeWithTag("profile_screen_list").performScrollToNode(hasTestTag("profile_requests_history_card"))
     composeRule.onNodeWithTag("profile_requests_history_card").assertIsDisplayed()
-    composeRule.onNodeWithTag("profile_screen_list").performScrollToNode(hasTestTag("profile_national_id_input"))
+    composeRule.onNodeWithTag("profile_screen_list").performScrollToNode(hasTestTag("profile_edit_open_btn"))
+    composeRule.onNodeWithTag("profile_edit_open_btn").performClick()
+    composeRule.waitForIdle()
     composeRule.onNodeWithTag("profile_national_id_input").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithTag("profile_save_btn").performScrollTo().performClick()
+    composeRule.onNodeWithTag("profile_save_btn").performClick()
     assertEquals("3251234567", updatedMeta["nationalId"])
   }
 
@@ -4237,12 +4243,11 @@ class ExampleRobolectricTest {
     assertEquals(true, submittedPartial)
     assertTrue(openedClubs)
 
-    // Verify ProfileScreen displays Student Onboarding summary card
+    // Requirement 5: ProfileScreen removes SmartMembership & StudentOnboarding promo cards while standalone modules remain intact
     showProfileMode.value = true
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("profile_screen_list").performScrollToNode(hasTestTag("profile_student_onboarding_card"))
-    composeRule.onNodeWithTag("profile_student_onboarding_card").assertIsDisplayed()
-    composeRule.onNodeWithText("دبیرستان رازی", substring = true).assertIsDisplayed()
+    assertEquals(0, composeRule.onAllNodesWithTag("profile_student_onboarding_card").fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithTag("smart_membership_entry_card").fetchSemanticsNodes().size)
   }
 
   @Test
@@ -5240,11 +5245,15 @@ class ExampleRobolectricTest {
     }
     composeRule.waitForIdle()
 
-    composeRule.onNodeWithText("تشکل‌ها، طبقات و لینک‌ها").performScrollTo().performClick()
+    composeRule.onNodeWithTag("admin_menu_grid").performScrollToNode(hasTestTag("admin_grid_tile_BTMO_STRUCTURE"))
+    composeRule.onNodeWithTag("admin_grid_tile_BTMO_STRUCTURE").performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("admin_btmo_showcase_card").assertExists()
 
-    composeRule.onNodeWithText("برگ\u200Cریزان و رسانه").performScrollTo().performClick()
+    composeRule.onNodeWithTag("admin_back_to_grid_btn").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("admin_menu_grid").performScrollToNode(hasTestTag("admin_grid_tile_MEDIA"))
+    composeRule.onNodeWithTag("admin_grid_tile_MEDIA").performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("admin_barg_rizan_archive_card").assertExists()
   }

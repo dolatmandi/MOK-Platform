@@ -56,12 +56,16 @@ import com.example.data.model.EventLifecycleStatus
 import com.example.data.model.EventRegistrationApplication
 import com.example.data.model.MokEventKey
 import com.example.data.model.MusicEvent
+import com.example.data.model.OrganizationItem
 import com.example.data.model.OunBaManNeedItem
 import com.example.data.model.OunBaManNeedStatus
+import com.example.data.model.PortalAuthSession
 import com.example.ui.components.BetmoAccentBadge
 import com.example.ui.components.BetmoEmptyStateCard
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoSectionHeroCard
+import com.example.ui.components.GlobalAdminAddButton
+import com.example.ui.components.GlobalAdminCardActionsRow
 import com.example.ui.components.LuxuryGoldButton
 import com.example.ui.components.MusicalRhythmDivider
 import com.example.ui.components.StaggeredLuxuryReveal
@@ -111,7 +115,10 @@ fun LazyListScope.eventsHubSectionItems(
     onOpenOunBaMan: () -> Unit,
     onOpenChairs: () -> Unit,
     onOpenAdmin: () -> Unit,
-    onOpenContact: () -> Unit
+    onOpenContact: () -> Unit,
+    portalSession: PortalAuthSession = PortalAuthSession(),
+    onOpenEditEvent: ((MusicEvent?) -> Unit)? = null,
+    onRequestDeleteEvent: ((MusicEvent) -> Unit)? = null
 ) {
     item {
         BetmoSectionHeroCard(
@@ -481,6 +488,26 @@ fun LazyListScope.eventsHubSectionItems(
         }
     }
 
+    val canManageEvents = portalSession.isAdminSession && (
+        portalSession.hasPermission("EVENTS") ||
+            portalSession.hasPermission("EVENTS_CREATE") ||
+            portalSession.hasPermission("EVENTS_EDIT")
+        )
+    val canDeleteEvents = portalSession.isAdminSession && (
+        portalSession.hasPermission("EVENTS") ||
+            portalSession.hasPermission("EVENTS_DELETE")
+        )
+
+    if (canManageEvents && onOpenEditEvent != null) {
+        item(key = "hub_admin_add_event_banner") {
+            GlobalAdminAddButton(
+                label = "مدیریت سریع رویدادها",
+                testTagName = "programs_admin_add_event_btn",
+                onClick = { onOpenEditEvent(null) }
+            )
+        }
+    }
+
     val visibleHubEvents = uniqueEvents.filterNot { ev ->
         ev.id == "event_kermanshah_nights" ||
             (ev.title.trim() == "جشنواره شب‌های موسیقی کرمانشاه" &&
@@ -491,6 +518,11 @@ fun LazyListScope.eventsHubSectionItems(
             items = visibleHubEvents,
             key = { idx, ev -> "prog_ev_${ev.id.trim().ifBlank { idx.toString() }}" }
         ) { idx, ev ->
+            val canManageThisEvent = canManageEvents && (
+                !portalSession.role.isOrgManager ||
+                    portalSession.managedOrganizationId.isBlank() ||
+                    ev.organizationId.equals(portalSession.managedOrganizationId, ignoreCase = true)
+                )
             StaggeredLuxuryReveal(index = idx) {
                 BetmoLuxuryGlassCard(
                     shape = RoundedCornerShape(18.dp),
@@ -602,6 +634,17 @@ fun LazyListScope.eventsHubSectionItems(
                                     Text("ویدئوی اجرا", color = DarkBrown)
                                 }
                             }
+                        }
+
+                        if (canManageThisEvent && onOpenEditEvent != null) {
+                            GlobalAdminCardActionsRow(
+                                onEdit = { onOpenEditEvent(ev) },
+                                onDelete = if (canDeleteEvents && onRequestDeleteEvent != null) {
+                                    { onRequestDeleteEvent(ev) }
+                                } else null,
+                                editTag = "programs_admin_edit_event_${ev.id}",
+                                deleteTag = "programs_admin_delete_event_${ev.id}"
+                            )
                         }
                     }
                 }

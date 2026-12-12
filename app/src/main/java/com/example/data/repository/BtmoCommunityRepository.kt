@@ -280,10 +280,31 @@ class BtmoCommunityRepository(
         return observeWithFallback("users", db?.collection("users"), AppUser::class.java, localUsers)
     }
 
+    private fun normalizePhoneForCompare(raw: String): String {
+        val sb = StringBuilder(raw.length)
+        for (ch in raw.trim()) {
+            when (ch) {
+                in '۰'..'۹' -> sb.append(('0'.code + (ch.code - '۰'.code)).toChar())
+                in '٠'..'٩' -> sb.append(('0'.code + (ch.code - '٠'.code)).toChar())
+                else -> sb.append(ch)
+            }
+        }
+        return sb.toString()
+            .replace(" ", "")
+            .replace("-", "")
+            .replace(Regex("^\\+98"), "0")
+            .replace(Regex("^0098"), "0")
+    }
+
     fun observeOrgMemberships(session: PortalAuthSession): Flow<List<OrganizationMembershipItem>> {
         if (!session.authenticated) return MutableStateFlow(emptyList())
         return localOrgMemberships.map { list ->
-            if (session.isAdminSession) list else list.filter { it.userId == session.userId }
+            val sessionPhone = normalizePhoneForCompare(session.phone)
+            if (session.isAdminSession) list
+            else list.filter {
+                it.userId == session.userId ||
+                    (sessionPhone.isNotBlank() && normalizePhoneForCompare(it.userPhone) == sessionPhone)
+            }
         }
     }
 
@@ -445,10 +466,12 @@ class BtmoCommunityRepository(
     fun observeSpaceMemberships(session: PortalAuthSession): Flow<List<SpaceSubscriptionMember>> =
         localSpaceMemberships.map { list ->
             val distinct = list.distinctByNormalizedId { it.id }
+            val sessionPhone = normalizePhoneForCompare(session.phone)
             if (session.isAdminSession && !session.isRevoked) distinct
             else if (!session.authenticated) emptyList()
             else distinct.filter {
-                it.userId == session.userId || (session.phone.isNotBlank() && it.phone == session.phone)
+                it.userId == session.userId ||
+                    (sessionPhone.isNotBlank() && normalizePhoneForCompare(it.phone) == sessionPhone)
             }
         }
 

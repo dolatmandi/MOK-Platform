@@ -14,12 +14,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -28,7 +28,9 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Newspaper
@@ -36,11 +38,10 @@ import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -114,24 +115,20 @@ fun NewsScreen(
     onRequireAuth: () -> Unit,
     onOpenInAppUrl: (title: String, url: String) -> Unit,
     onOpenAdminNews: () -> Unit,
-    onOpenContact: () -> Unit
+    onOpenContact: () -> Unit,
+    onSaveNewsPost: ((NewsPost) -> Unit)? = null,
+    onDeleteNewsPost: ((String) -> Unit)? = null
 ) {
     val context = LocalContext.current
-    var selectedCategory by rememberSaveable { mutableStateOf(NewsCategory.ALL.key) }
-    var savedOnly by rememberSaveable { mutableStateOf(false) }
-    var visibleLimit by rememberSaveable { mutableIntStateOf(6) }
+    var visibleLimit by rememberSaveable { mutableIntStateOf(10) }
     var activeCommentNewsId by remember { mutableStateOf<String?>(null) }
+    var showNewsEditDialog by remember { mutableStateOf(false) }
+    var editingNewsPost by remember { mutableStateOf<NewsPost?>(null) }
+    var deletingNewsPost by remember { mutableStateOf<NewsPost?>(null) }
 
-    val filteredPosts = remember(newsPosts.toList(), selectedCategory, savedOnly, bookmarkedNewsIds) {
-        newsPosts.filter { post ->
-            val catMatch = selectedCategory == NewsCategory.ALL.key ||
-                post.category.equals(selectedCategory, ignoreCase = true)
-            val savedMatch = !savedOnly || post.id in bookmarkedNewsIds
-            catMatch && savedMatch
-        }
-    }
-    val visiblePosts = remember(filteredPosts, visibleLimit) {
-        filteredPosts.take(visibleLimit)
+    val canManageNews = isEditor && (session.hasPermission("NEWS") || session.hasPermission("CMS"))
+    val visiblePosts = remember(newsPosts.toList(), visibleLimit) {
+        newsPosts.take(visibleLimit)
     }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -160,11 +157,25 @@ fun NewsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             BetmoAccentBadge(text = "اخبار و اطلاعیه‌های رسمی", accentColor = ClassicalNavy)
-                            if (isEditor) {
-                                TextButton(onClick = onOpenAdminNews) {
+                            if (canManageNews) {
+                                TextButton(
+                                    onClick = {
+                                        if (onSaveNewsPost != null) {
+                                            editingNewsPost = null
+                                            showNewsEditDialog = true
+                                        } else {
+                                            onOpenAdminNews()
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("news_admin_add_btn")
+                                ) {
                                     Icon(Icons.Default.Add, contentDescription = null, tint = GoldLight, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("مدیریت اخبار", color = GoldLight, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = if (onSaveNewsPost != null) "افزودن خبر" else "مدیریت اخبار",
+                                        color = GoldLight,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
                             }
                         }
@@ -180,55 +191,6 @@ fun NewsScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = WarmWhite.copy(alpha = 0.92f)
                         )
-                    }
-                }
-
-                item {
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("news_filter_row")
-                    ) {
-                        items(NewsCategory.entries, key = { it.key }) { cat ->
-                            val selected = selectedCategory == cat.key && !savedOnly
-                            FilterChip(
-                                selected = selected,
-                                onClick = {
-                                    savedOnly = false
-                                    selectedCategory = cat.key
-                                    visibleLimit = 6
-                                },
-                                label = { Text(cat.titleFa) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = DarkBrown,
-                                    selectedLabelColor = GoldLight
-                                ),
-                                modifier = Modifier.testTag("news_filter_${cat.key}")
-                            )
-                        }
-                        item {
-                            FilterChip(
-                                selected = savedOnly,
-                                onClick = {
-                                    savedOnly = !savedOnly
-                                    visibleLimit = 6
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = if (savedOnly) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                },
-                                label = { Text("نشان‌شده‌ها (${bookmarkedNewsIds.size})") },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = DeepGold,
-                                    selectedLabelColor = WarmWhite
-                                ),
-                                modifier = Modifier.testTag("news_filter_BOOKMARKED")
-                            )
-                        }
                     }
                 }
 
@@ -251,7 +213,7 @@ fun NewsScreen(
                                     modifier = Modifier.size(40.dp)
                                 )
                                 Text(
-                                    text = if (savedOnly) "هنوز خبری را نشان نکرده‌اید." else "در این دسته‌بندی هنوز خبری منتشر نشده است.",
+                                    text = "هنوز خبری منتشر نشده است.",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = DarkBrown,
                                     fontWeight = FontWeight.Bold
@@ -261,14 +223,6 @@ fun NewsScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextSecondary
                                 )
-                                if (savedOnly || selectedCategory != NewsCategory.ALL.key) {
-                                    OutlinedButton(onClick = {
-                                        savedOnly = false
-                                        selectedCategory = NewsCategory.ALL.key
-                                    }) {
-                                        Text("نمایش همه اخبار", color = DarkBrown)
-                                    }
-                                }
                             }
                         }
                     }
@@ -535,11 +489,57 @@ fun NewsScreen(
                                         }
                                     }
                                 }
+
+                                if (canManageNews && (onSaveNewsPost != null || onDeleteNewsPost != null)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.End,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (onSaveNewsPost != null) {
+                                            TextButton(
+                                                onClick = {
+                                                    editingNewsPost = post
+                                                    showNewsEditDialog = true
+                                                },
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("news_admin_edit_${post.id}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Edit,
+                                                    contentDescription = "ویرایش خبر",
+                                                    tint = DeepGold,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("ویرایش", color = DarkBrown, fontWeight = FontWeight.SemiBold)
+                                            }
+                                        }
+                                        if (onDeleteNewsPost != null) {
+                                            TextButton(
+                                                onClick = { deletingNewsPost = post },
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("news_admin_delete_${post.id}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Delete,
+                                                    contentDescription = "حذف خبر",
+                                                    tint = ErrorRed,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("حذف", color = ErrorRed, fontWeight = FontWeight.SemiBold)
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
 
-                    if (filteredPosts.size > visiblePosts.size) {
+                    if (newsPosts.size > visiblePosts.size) {
                         item {
                             OutlinedButton(
                                 onClick = { visibleLimit += 6 },
@@ -550,7 +550,7 @@ fun NewsScreen(
                                     .testTag("news_load_more_btn")
                             ) {
                                 Text(
-                                    text = "نمایش بیشتر (${filteredPosts.size - visiblePosts.size} خبر دیگر)",
+                                    text = "نمایش بیشتر (${newsPosts.size - visiblePosts.size} خبر دیگر)",
                                     color = DarkBrown,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -675,5 +675,46 @@ fun NewsScreen(
                 }
             }
         }
+    }
+
+    if (showNewsEditDialog && canManageNews && onSaveNewsPost != null) {
+        NewsPostEditDialog(
+            initial = editingNewsPost,
+            onDismiss = {
+                showNewsEditDialog = false
+                editingNewsPost = null
+            },
+            onSave = { saved ->
+                onSaveNewsPost(saved)
+                showNewsEditDialog = false
+                editingNewsPost = null
+            }
+        )
+    }
+
+    val deleteTarget = deletingNewsPost
+    if (deleteTarget != null && canManageNews && onDeleteNewsPost != null) {
+        AlertDialog(
+            onDismissRequest = { deletingNewsPost = null },
+            containerColor = WarmWhite,
+            title = { Text("حذف خبر", color = DarkBrown, fontWeight = FontWeight.Bold) },
+            text = { Text("آیا از حذف خبر «${deleteTarget.title}» اطمینان دارید؟", color = DarkBrown) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteNewsPost(deleteTarget.id)
+                        deletingNewsPost = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ErrorRed, contentColor = WarmWhite)
+                ) {
+                    Text("حذف")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingNewsPost = null }) {
+                    Text("انصراف", color = DarkBrown)
+                }
+            }
+        )
     }
 }

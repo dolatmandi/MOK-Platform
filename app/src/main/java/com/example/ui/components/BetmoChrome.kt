@@ -26,10 +26,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Apartment
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Language
@@ -107,6 +110,7 @@ import com.example.ui.theme.CinzelFontFamily
 import com.example.ui.theme.CreamBg
 import com.example.ui.theme.DarkBrown
 import com.example.ui.theme.DeepGold
+import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.LuxuryBlack
@@ -288,41 +292,106 @@ fun BackendConnectionStatusBar(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val (bgColor, accentColor, label) = when (syncState.status) {
-        SyncConnectionStatus.SYNCING -> Triple(
-            GoldLight.copy(alpha = 0.22f),
-            DeepGold,
-            "در حال همگام‌سازی با سرور MOK..."
-        )
-        SyncConnectionStatus.ONLINE -> Triple(
-            TraditionalJade.copy(alpha = 0.12f),
-            TraditionalJade,
-            "متصل به سرور MOK • همگام‌سازی‌شده"
-        )
-        SyncConnectionStatus.OFFLINE -> Triple(
-            StageBurgundy.copy(alpha = 0.11f),
-            StageBurgundy,
-            if (syncState.usingCachedData) "حالت آفلاین • نمایش داده‌های ذخیره‌شده"
-            else "حالت آفلاین • داده‌های پیش‌فرض"
-        )
-        SyncConnectionStatus.ERROR -> Triple(
-            StageBurgundy.copy(alpha = 0.12f),
-            StageBurgundy,
-            if (syncState.usingCachedData) "خطا در ارتباط با سرور • نمایش داده‌های ذخیره‌شده"
-            else "خطا در ارتباط با سرور • داده‌های پیش‌فرض"
-        )
+    val isConnected = when (syncState.status) {
+        SyncConnectionStatus.ONLINE -> true
+        SyncConnectionStatus.SYNCING -> syncState.isNetworkAvailable && syncState.lastSyncedEpochMs > 0L
+        SyncConnectionStatus.OFFLINE, SyncConnectionStatus.ERROR -> false
     }
+    val containerColor = if (isConnected) TraditionalJade else ErrorRed
+    val label = if (isConnected) "آنلاین" else "آفلاین"
 
     Surface(
-        color = bgColor,
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("backend_sync_status_bar")
+        onClick = onRetry,
+        shape = RoundedCornerShape(50),
+        color = containerColor,
+        contentColor = WarmWhite,
+        shadowElevation = 2.dp,
+        modifier = modifier.testTag("backend_sync_status_bar")
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(WarmWhite)
+            )
+            if (syncState.status == SyncConnectionStatus.SYNCING && !isConnected) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(11.dp),
+                    strokeWidth = 1.6.dp,
+                    color = WarmWhite
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = WarmWhite,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+fun GlobalAdminStatusPill(
+    roleLabel: String,
+    onOpenAdminPanel: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onOpenAdminPanel,
+        shape = RoundedCornerShape(50),
+        color = LuxuryBlack,
+        contentColor = GoldLight,
+        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.7f)),
+        shadowElevation = 2.dp,
+        modifier = modifier.testTag("global_admin_status_pill")
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.AdminPanelSettings,
+                contentDescription = "حالت مدیریت فعال",
+                tint = GoldAccent,
+                modifier = Modifier.size(13.dp)
+            )
+            Text(
+                text = "حالت مدیریت • $roleLabel",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = GoldLight,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+fun GlobalAdminAddButton(
+    label: String,
+    testTagName: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = LuxuryBlack,
+        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.7f)),
+        modifier = modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -331,112 +400,127 @@ fun BackendConnectionStatusBar(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(accentColor)
-                )
                 Icon(
-                    imageVector = when (syncState.status) {
-                        SyncConnectionStatus.ONLINE -> Icons.Default.CloudDone
-                        SyncConnectionStatus.SYNCING -> Icons.Default.Sync
-                        SyncConnectionStatus.OFFLINE, SyncConnectionStatus.ERROR -> Icons.Default.CloudOff
-                    },
-                    contentDescription = null,
-                    tint = accentColor,
-                    modifier = Modifier.size(16.dp)
+                    imageVector = Icons.Default.AdminPanelSettings,
+                    contentDescription = "مدیریت محتوا",
+                    tint = GoldAccent,
+                    modifier = Modifier.size(18.dp)
                 )
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = DarkBrown,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = GoldLight,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            if (syncState.status == SyncConnectionStatus.SYNCING) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(16.dp),
-                    strokeWidth = 2.dp,
-                    color = DeepGold
-                )
-            } else {
-                TextButton(
-                    onClick = onRetry,
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("backend_sync_retry_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = null,
-                        tint = accentColor,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = "تلاش مجدد",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = accentColor
-                    )
-                }
+            Spacer(Modifier.width(8.dp))
+            Button(
+                onClick = onClick,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = GoldAccent,
+                    contentColor = LuxuryBlack
+                ),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag(testTagName)
+            ) {
+                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("افزودن", fontWeight = FontWeight.Bold)
             }
         }
     }
 }
 
 @Composable
+fun GlobalAdminCardActionsRow(
+    onEdit: () -> Unit,
+    onDelete: (() -> Unit)? = null,
+    editTag: String,
+    deleteTag: String = "",
+    editContentDescription: String = "ویرایش",
+    deleteContentDescription: String = "حذف",
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        TextButton(
+            onClick = onEdit,
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .testTag(editTag)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Edit,
+                contentDescription = editContentDescription,
+                tint = DeepGold,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(4.dp))
+            Text("ویرایش", color = DarkBrown, fontWeight = FontWeight.SemiBold)
+        }
+        if (onDelete != null) {
+            TextButton(
+                onClick = onDelete,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .then(if (deleteTag.isNotBlank()) Modifier.testTag(deleteTag) else Modifier)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Delete,
+                    contentDescription = deleteContentDescription,
+                    tint = ErrorRed,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(4.dp))
+                Text("حذف", color = ErrorRed, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+fun GlobalAdminDeleteConfirmDialog(
+    itemTitle: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    confirmTag: String = "global_admin_delete_confirm_btn"
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = WarmWhite,
+        title = { Text("تأیید حذف", color = DarkBrown, fontWeight = FontWeight.Bold) },
+        text = { Text("آیا از حذف «$itemTitle» اطمینان دارید؟", color = DarkBrown) },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(containerColor = ErrorRed, contentColor = WarmWhite),
+                modifier = Modifier.heightIn(min = 48.dp).testTag(confirmTag)
+            ) { Text("حذف") }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) { Text("انصراف", color = DarkBrown) }
+        }
+    )
+}
+
+@Suppress("UNUSED_PARAMETER")
+@Composable
 fun BtmoBreadcrumbBar(
     breadcrumbs: List<BreadcrumbEntry>,
     onNavigateBreadcrumb: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    if (breadcrumbs.isEmpty()) return
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("breadcrumb_bar"),
-        color = CreamBg,
-        border = BorderStroke(0.5.dp, GoldAccent.copy(alpha = 0.25f))
-    ) {
-        Row(
-            modifier = Modifier
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(
-                text = "مسیر:",
-                style = MaterialTheme.typography.labelSmall,
-                color = DeepGold,
-                fontWeight = FontWeight.Bold
-            )
-            breadcrumbs.forEachIndexed { idx, entry ->
-                val isLast = idx == breadcrumbs.lastIndex
-                Text(
-                    text = entry.label,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (isLast) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isLast) DarkBrown else DeepGold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable(enabled = !isLast) { onNavigateBreadcrumb(entry.routeKey) }
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                )
-                if (!isLast) {
-                    Icon(
-                        imageVector = Icons.Default.ChevronLeft,
-                        contentDescription = null,
-                        tint = DeepGold.copy(alpha = 0.7f),
-                        modifier = Modifier.size(14.dp)
-                    )
-                }
-            }
-        }
-    }
+    // Hidden per UI/UX specification: occupies no visible layout space.
 }
 
 @Composable
@@ -445,33 +529,27 @@ fun PersistentSupportFab(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(20.dp),
+        onClick = onClick,
+        modifier = modifier
+            .size(48.dp)
+            .testTag("persistent_support_fab"),
+        shape = CircleShape,
+        color = LuxuryBlack,
+        contentColor = GoldAccent,
         border = BorderStroke(1.2.dp, MetallicGoldBrush),
-        shadowElevation = 8.dp,
-        color = LuxuryBlack
+        shadowElevation = 6.dp
     ) {
-        ExtendedFloatingActionButton(
-            onClick = onClick,
-            containerColor = LuxuryBlack,
-            contentColor = GoldLight,
-            shape = RoundedCornerShape(20.dp),
-            modifier = Modifier.testTag("persistent_support_fab"),
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.SupportAgent,
-                    contentDescription = "پشتیبانی و راهنمایی",
-                    tint = GoldAccent
-                )
-            },
-            text = {
-                Text(
-                    text = "پشتیبانی و راهنمایی",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        )
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.SupportAgent,
+                contentDescription = "پشتیبانی و راهنمایی",
+                tint = GoldAccent,
+                modifier = Modifier.size(22.dp)
+            )
+        }
     }
 }
 

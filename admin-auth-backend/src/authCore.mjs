@@ -17,6 +17,7 @@ export const ADMIN_PERMISSION_KEYS = [
   "VENUES", "CAMPAIGNS", "REQUESTS", "TIMERS", "CHAIRS", "USERS",
 ];
 export const ANGELS_STATUSES = ["NONE", "PENDING", "APPROVED", "REJECTED"];
+export const USER_POSITIONS = ["PUBLIC", "SPECIALIZED", "ATLAS", "ANGELS"];
 export const MEMBERSHIP_STATUSES = ["PENDING", "APPROVED", "REJECTED", "SUSPENDED"];
 export const REQUEST_STATUSES = [
   "NEW", "REVIEWED", "REVIEWING", "NEEDS_INFO",
@@ -120,8 +121,21 @@ export function verifyPassword(plainText, encodedHash) {
   return false;
 }
 
+export function normalizeDigits(raw) {
+  return String(raw || "")
+    .replace(/[۰-۹]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
+    .replace(/[٠-٩]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+}
+
+export function isValidNationalId(raw) {
+  const clean = normalizeDigits(raw).replace(/[\s\-]/g, "").trim();
+  if (!clean) return { valid: true, normalized: "" };
+  if (!/^\d{10}$/.test(clean)) return { valid: false, normalized: clean };
+  return { valid: true, normalized: clean };
+}
+
 export function normalizePhone(rawPhone) {
-  const digits = String(rawPhone || "")
+  const digits = normalizeDigits(rawPhone)
     .replace(/[\s\-()]/g, "")
     .replace(/^\+98/, "0")
     .replace(/^0098/, "0");
@@ -432,28 +446,225 @@ export class BetmoAuthService {
     };
   }
 
-  updateOwnProfile({ token, firstName, lastName, ageGroup, primaryInstrument, goalSummary, profileMeta }) {
+  updateOwnProfile({
+    token,
+    firstName,
+    lastName,
+    phone,
+    nationalId,
+    position,
+    organizationId,
+    role,
+    angelsStatus,
+    ageGroup,
+    primaryInstrument,
+    goalSummary,
+    profileMeta,
+  }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
+
+    const mergedMetaInput =
+      profileMeta && typeof profileMeta === "object" && !Array.isArray(profileMeta)
+        ? { ...profileMeta }
+        : {};
+    const rawNationalId =
+      nationalId !== undefined
+        ? nationalId
+        : (mergedMetaInput.nationalId ?? mergedMetaInput.national_id);
+    if (rawNationalId !== undefined) {
+      const nidCheck = isValidNationalId(rawNationalId);
+      if (!nidCheck.valid) {
+        return {
+          ok: false,
+          status: 400,
+          code: "INVALID_NATIONAL_ID",
+          message: "کد ملی باید ۱۰ رقم معتبر باشد.",
+        };
+      }
+      if (nidCheck.normalized) {
+        mergedMetaInput.nationalId = nidCheck.normalized;
+      } else {
+        delete mergedMetaInput.nationalId;
+        delete mergedMetaInput.national_id;
+      }
+    }
+
+    if (position !== undefined) {
+      const cleanPos = String(position || "").trim().toUpperCase();
+      if (!USER_POSITIONS.includes(cleanPos)) {
+        return {
+          ok: false,
+          status: 400,
+          code: "INVALID_POSITION",
+          message: "دسته‌بندی عضویت انتخاب‌شده معتبر نیست.",
+        };
+      }
+    }
+
+    if (auth.audience === "admin" && !auth.user) {
+      const admin = auth.admin;
+      if (admin.mustChangePassword) {
+        return {
+          ok: false,
+          status: 403,
+          code: "PASSWORD_CHANGE_REQUIRED",
+          message: "ابتدا باید رمز عبور اولیه را تغییر دهید.",
+        };
+      }
+      const fName = String(firstName ?? admin.firstName ?? admin.displayTitle ?? admin.username).trim().slice(0, 80);
+      const lName = String(lastName ?? admin.lastName ?? "").trim().slice(0, 80);
+      if (fName.length < 2) {
+        return { ok: false, status: 400, code: "INVALID_NAME", message: "نام معتبر وارد کنید." };
+      }
+      if (phone !== undefined && String(phone).trim()) {
+        const normalizedPhone = normalizePhone(phone);
+        if (!normalizedPhone) {
+          return { ok: false, status: 400, code: "INVALID_PHONE", message: "شماره تماس معتبر وارد کنید." };
+        }
+        admin.phone = normalizedPhone;
+      } else if (phone !== undefined) {
+        admin.phone = "";
+      }
+      admin.firstName = fName;
+      admin.lastName = lName;
+      admin.displayTitle = `${fName} ${lName}`.trim().slice(0, 120);
+      if (organizationId !== undefined) {
+        admin.managedOrganizationId = String(organizationId || "").trim().slice(0, 128);
+      }
+      if (position !== undefined) {
+        admin.position = String(position).trim().toUpperCase();
+      }
+      if (ageGroup !== undefined) admin.ageGroup = String(ageGroup || "").trim().slice(0, 60);
+      if (primaryInstrument !== undefined) admin.primaryInstrument = String(primaryInstrument || "").trim().slice(0, 120);
+      if (goalSummary !== undefined) admin.goalSummary = String(goalSummary || "").trim().slice(0, 500);
+      admin.profileMeta = { ...(admin.profileMeta || {}), ...mergedMetaInput };
+      if (rawNationalId !== undefined && !mergedMetaInput.nationalId) {
+        delete admin.profileMeta.nationalId;
+        delete admin.profileMeta.national_id;
+      }
+      admin.updatedAt = new Date(this.nowFn()).toISOString();
+      this._persist();
+      return {
+        ok: true,
+        status: 200,
+        data: {
+          token,
+          authenticated: true,
+          audience: "admin",
+          userId: `admin:${admin.username}`,
+          username: admin.username,
+          firstName: admin.firstName || "",
+          lastName: admin.lastName || "",
+          fullName: admin.displayTitle || admin.username,
+          displayTitle: admin.displayTitle || admin.username,
+          phone: admin.phone || "",
+          phoneVerified: true,
+          role: admin.role,
+          roleLabel: roleToPersianLabel(admin.role),
+          permissions: admin.permissions || [],
+          organizationId: admin.managedOrganizationId || "",
+          managedOrganizationId: admin.managedOrganizationId || "",
+          position: admin.position || "SPECIALIZED",
+          isRevoked: Boolean(admin.isRevoked),
+          mustChangePassword: Boolean(admin.mustChangePassword),
+          tokenVersion: admin.tokenVersion || 1,
+          angelsStatus: "APPROVED",
+          ageGroup: admin.ageGroup || "",
+          primaryInstrument: admin.primaryInstrument || "",
+          goalSummary: admin.goalSummary || "",
+          profileMeta: admin.profileMeta || {},
+        },
+      };
+    }
+
     if (auth.audience !== "user" && !auth.user) {
       return { ok: false, status: 400, code: "USER_REQUIRED", message: "ویرایش پروفایل فقط برای حساب کاربری مجاز است." };
     }
+
     const u = auth.user;
+    const isAdminActor = auth.audience === "admin";
+    if (!isAdminActor) {
+      if (role !== undefined && String(role).trim() && String(role).trim() !== String(u.role || "USER")) {
+        return {
+          ok: false,
+          status: 403,
+          code: "ROLE_ESCALATION_FORBIDDEN",
+          message: "تغییر سطح کاربری فقط توسط مدیر مجاز است.",
+        };
+      }
+      if (angelsStatus !== undefined && String(angelsStatus).trim() && String(angelsStatus).trim().toUpperCase() !== String(u.angelsStatus || "NONE").toUpperCase()) {
+        return {
+          ok: false,
+          status: 403,
+          code: "ANGELS_STATUS_FORBIDDEN",
+          message: "تغییر وضعیت عضویت انجلز فقط توسط مدیر مجاز است.",
+        };
+      }
+    }
+
     const fName = String(firstName ?? u.firstName ?? "").trim().slice(0, 80);
     const lName = String(lastName ?? u.lastName ?? "").trim().slice(0, 80);
     if (fName.length < 2 || lName.length < 2) {
       return { ok: false, status: 400, code: "INVALID_NAME", message: "نام و نام خانوادگی معتبر وارد کنید." };
     }
+
+    let nextToken = token;
+    if (phone !== undefined && String(phone).trim() && String(phone).trim() !== u.phone) {
+      const normalizedPhone = normalizePhone(phone);
+      if (!normalizedPhone) {
+        return { ok: false, status: 400, code: "INVALID_PHONE", message: "شماره تماس معتبر وارد کنید." };
+      }
+      const clash = this.state.users[normalizedPhone];
+      if (clash && clash.userId !== u.userId) {
+        return { ok: false, status: 409, code: "PHONE_EXISTS", message: "این شماره موبایل قبلاً برای حساب دیگری ثبت شده است." };
+      }
+      const oldPhone = u.phone;
+      if (oldPhone !== normalizedPhone) {
+        delete this.state.users[oldPhone];
+        u.phone = normalizedPhone;
+        this.state.users[normalizedPhone] = u;
+        const effectiveRole = (["Owner", "Admin"].includes(u.role) && !u.phoneVerified) ? "USER" : (u.role || "USER");
+        nextToken = this._issueToken({
+          subject: normalizedPhone,
+          audience: "user",
+          role: effectiveRole,
+          tokenVersion: u.tokenVersion || 1,
+        });
+      }
+    }
+
     u.firstName = fName;
     u.lastName = lName;
     u.fullName = `${fName} ${lName}`.trim().slice(0, 160);
     u.ageGroup = String(ageGroup ?? u.ageGroup ?? "").trim().slice(0, 60);
     u.primaryInstrument = String(primaryInstrument ?? u.primaryInstrument ?? "").trim().slice(0, 120);
     u.goalSummary = String(goalSummary ?? u.goalSummary ?? "").trim().slice(0, 500);
-    if (profileMeta && typeof profileMeta === "object" && !Array.isArray(profileMeta)) u.profileMeta = profileMeta;
+    if (organizationId !== undefined) {
+      u.organizationId = String(organizationId || "").trim().slice(0, 128);
+    }
+    if (position !== undefined) {
+      u.position = String(position).trim().toUpperCase();
+    }
+    if (profileMeta !== undefined || rawNationalId !== undefined) {
+      const nextMeta = { ...(u.profileMeta || {}), ...mergedMetaInput };
+      if (rawNationalId !== undefined && !mergedMetaInput.nationalId) {
+        delete nextMeta.nationalId;
+        delete nextMeta.national_id;
+      }
+      u.profileMeta = nextMeta;
+    }
+    if (isAdminActor) {
+      if (role !== undefined && USER_ROLES.includes(String(role).trim())) {
+        u.role = String(role).trim();
+      }
+      if (angelsStatus !== undefined && ANGELS_STATUSES.includes(String(angelsStatus).trim().toUpperCase())) {
+        u.angelsStatus = String(angelsStatus).trim().toUpperCase();
+      }
+    }
     u.updatedAt = new Date(this.nowFn()).toISOString();
     this._persist();
-    return { ok: true, status: 200, data: this._formatUserSessionResponse(u, token) };
+    return { ok: true, status: 200, data: this._formatUserSessionResponse(u, nextToken) };
   }
 
   loginUser({ phone, password, clientIp = "unknown" }) {
@@ -546,28 +757,38 @@ export class BetmoAuthService {
       };
     }
     const admin = auth.admin;
-    return {
-      ok: true,
-      status: 200,
-      data: {
-        token,
-        authenticated: true,
-        audience: "admin",
-        userId: `admin:${admin.username}`,
-        username: admin.username,
-        fullName: admin.displayTitle || admin.username,
-        displayTitle: admin.displayTitle || admin.username,
-        role: admin.role,
-        roleLabel: roleToPersianLabel(admin.role),
-        permissions: admin.permissions || [],
-        managedOrganizationId: admin.managedOrganizationId || "",
-        isRevoked: Boolean(admin.isRevoked),
-        mustChangePassword: Boolean(admin.mustChangePassword),
-        tokenVersion: admin.tokenVersion || 1,
-        angelsStatus: "APPROVED",
-        serverNowMs: this.nowFn(),
-      },
-    };
+      return {
+        ok: true,
+        status: 200,
+        data: {
+          token,
+          authenticated: true,
+          audience: "admin",
+          userId: `admin:${admin.username}`,
+          username: admin.username,
+          firstName: admin.firstName || "",
+          lastName: admin.lastName || "",
+          fullName: admin.displayTitle || admin.username,
+          displayTitle: admin.displayTitle || admin.username,
+          phone: admin.phone || "",
+          phoneVerified: true,
+          role: admin.role,
+          roleLabel: roleToPersianLabel(admin.role),
+          permissions: admin.permissions || [],
+          organizationId: admin.managedOrganizationId || "",
+          managedOrganizationId: admin.managedOrganizationId || "",
+          position: admin.position || "SPECIALIZED",
+          isRevoked: Boolean(admin.isRevoked),
+          mustChangePassword: Boolean(admin.mustChangePassword),
+          tokenVersion: admin.tokenVersion || 1,
+          angelsStatus: "APPROVED",
+          ageGroup: admin.ageGroup || "",
+          primaryInstrument: admin.primaryInstrument || "",
+          goalSummary: admin.goalSummary || "",
+          profileMeta: admin.profileMeta || {},
+          serverNowMs: this.nowFn(),
+        },
+      };
   }
 
   // --- ADMIN AUTH (USERNAME + PASSWORD ONLY, SEPARATE ROUTE) ---
@@ -615,14 +836,24 @@ export class BetmoAuthService {
       data: {
         token,
         username: admin.username,
+        firstName: admin.firstName || "",
+        lastName: admin.lastName || "",
+        phone: admin.phone || "",
+        phoneVerified: true,
         role: admin.role,
         permissions: admin.permissions,
+        organizationId: admin.managedOrganizationId || "",
         managedOrganizationId: admin.managedOrganizationId || "",
+        position: admin.position || "SPECIALIZED",
         displayTitle: admin.displayTitle || "",
         isRevoked: Boolean(admin.isRevoked),
         mustChangePassword: Boolean(admin.mustChangePassword),
         tokenVersion: admin.tokenVersion,
         angelsStatus: "APPROVED",
+        ageGroup: admin.ageGroup || "",
+        primaryInstrument: admin.primaryInstrument || "",
+        goalSummary: admin.goalSummary || "",
+        profileMeta: admin.profileMeta || {},
       },
     };
   }
@@ -735,14 +966,21 @@ export class BetmoAuthService {
       data: {
         token: freshToken,
         username: admin.username,
+        firstName: admin.firstName || "",
+        lastName: admin.lastName || "",
+        phone: admin.phone || "",
+        phoneVerified: true,
         role: admin.role,
         permissions: admin.permissions,
+        organizationId: admin.managedOrganizationId || "",
         managedOrganizationId: admin.managedOrganizationId || "",
+        position: admin.position || "SPECIALIZED",
         displayTitle: admin.displayTitle || "",
         isRevoked: Boolean(admin.isRevoked),
         mustChangePassword: false,
         tokenVersion: admin.tokenVersion,
         angelsStatus: "APPROVED",
+        profileMeta: admin.profileMeta || {},
       },
     };
   }
@@ -958,6 +1196,128 @@ export class BetmoAuthService {
         phone: target.phone,
         angelsStatus: target.angelsStatus,
       },
+    };
+  }
+
+  adminUpdateUserProfile({
+    token,
+    phoneOrUserId,
+    firstName,
+    lastName,
+    phone,
+    nationalId,
+    position,
+    organizationId,
+    role,
+    angelsStatus,
+    isRevoked,
+    ageGroup,
+    primaryInstrument,
+    goalSummary,
+    profileMeta,
+  }) {
+    const auth = this.requireActiveAdmin(token, { requiredPermission: "USERS" });
+    if (!auth.ok) return auth;
+    const target = this._findUser(phoneOrUserId);
+    if (!target) {
+      return { ok: false, status: 404, code: "USER_NOT_FOUND", message: "کاربر مورد نظر یافت نشد." };
+    }
+    if (target.role === "Owner" && auth.admin.role !== "Owner") {
+      return { ok: false, status: 403, code: "OWNER_PROTECTED", message: "ویرایش حساب مالک فقط توسط مالک مجاز است." };
+    }
+    if (role !== undefined) {
+      const cleanRole = String(role || "").trim();
+      if (!USER_ROLES.includes(cleanRole)) {
+        return { ok: false, status: 400, code: "INVALID_USER_ROLE", message: "سطح کاربری انتخاب‌شده معتبر نیست." };
+      }
+      if (target.role === "Owner" && cleanRole !== "Owner") {
+        return { ok: false, status: 403, code: "OWNER_PROTECTED", message: "امکان کاهش سطح مالک وجود ندارد." };
+      }
+      if (["Owner", "Admin", "ORG_MANAGER"].includes(cleanRole) && auth.admin.role !== "Owner") {
+        return { ok: false, status: 403, code: "INSUFFICIENT_ROLE", message: "تخصیص نقش‌های مدیریتی فقط توسط مالک انجام می‌شود." };
+      }
+    }
+    if (angelsStatus !== undefined) {
+      const cleanAngels = String(angelsStatus || "").trim().toUpperCase();
+      if (!ANGELS_STATUSES.includes(cleanAngels)) {
+        return { ok: false, status: 400, code: "INVALID_ANGELS_STATUS", message: "وضعیت عضویت انتخاب‌شده معتبر نیست." };
+      }
+    }
+    if (position !== undefined) {
+      const cleanPos = String(position || "").trim().toUpperCase();
+      if (!USER_POSITIONS.includes(cleanPos)) {
+        return { ok: false, status: 400, code: "INVALID_POSITION", message: "دسته‌بندی عضویت انتخاب‌شده معتبر نیست." };
+      }
+    }
+    const mergedMeta = {
+      ...(target.profileMeta || {}),
+      ...(profileMeta && typeof profileMeta === "object" && !Array.isArray(profileMeta) ? profileMeta : {}),
+    };
+    const rawNationalId = nationalId !== undefined ? nationalId : (mergedMeta.nationalId ?? mergedMeta.national_id);
+    if (rawNationalId !== undefined) {
+      const nidCheck = isValidNationalId(rawNationalId);
+      if (!nidCheck.valid) {
+        return { ok: false, status: 400, code: "INVALID_NATIONAL_ID", message: "کد ملی باید ۱۰ رقم معتبر باشد." };
+      }
+      if (nidCheck.normalized) mergedMeta.nationalId = nidCheck.normalized;
+      else {
+        delete mergedMeta.nationalId;
+        delete mergedMeta.national_id;
+      }
+    }
+
+    const fName = String(firstName ?? target.firstName ?? "").trim().slice(0, 80);
+    const lName = String(lastName ?? target.lastName ?? "").trim().slice(0, 80);
+    if (fName.length < 2 || lName.length < 2) {
+      return { ok: false, status: 400, code: "INVALID_NAME", message: "نام و نام خانوادگی معتبر وارد کنید." };
+    }
+    if (phone !== undefined && String(phone).trim() && String(phone).trim() !== target.phone) {
+      const normalizedPhone = normalizePhone(phone);
+      if (!normalizedPhone) {
+        return { ok: false, status: 400, code: "INVALID_PHONE", message: "شماره تماس معتبر وارد کنید." };
+      }
+      const clash = this.state.users[normalizedPhone];
+      if (clash && clash.userId !== target.userId) {
+        return { ok: false, status: 409, code: "PHONE_EXISTS", message: "این شماره موبایل قبلاً برای حساب دیگری ثبت شده است." };
+      }
+      const oldPhone = target.phone;
+      if (oldPhone !== normalizedPhone) {
+        delete this.state.users[oldPhone];
+        target.phone = normalizedPhone;
+        this.state.users[normalizedPhone] = target;
+      }
+    }
+
+    target.firstName = fName;
+    target.lastName = lName;
+    target.fullName = `${fName} ${lName}`.trim().slice(0, 160);
+    if (position !== undefined) target.position = String(position).trim().toUpperCase();
+    if (organizationId !== undefined) target.organizationId = String(organizationId || "").trim().slice(0, 128);
+    if (role !== undefined) target.role = String(role).trim();
+    if (angelsStatus !== undefined) target.angelsStatus = String(angelsStatus).trim().toUpperCase();
+    if (typeof isRevoked === "boolean" && target.role !== "Owner") {
+      target.isRevoked = isRevoked;
+      if (isRevoked) target.tokenVersion = (target.tokenVersion || 1) + 1;
+    }
+    if (ageGroup !== undefined) target.ageGroup = String(ageGroup || "").trim().slice(0, 60);
+    if (primaryInstrument !== undefined) target.primaryInstrument = String(primaryInstrument || "").trim().slice(0, 120);
+    if (goalSummary !== undefined) target.goalSummary = String(goalSummary || "").trim().slice(0, 500);
+    target.profileMeta = mergedMeta;
+    target.updatedAt = new Date(this.nowFn()).toISOString();
+
+    this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "USER_PROFILE_ADMIN_UPDATE",
+      targetType: "USER",
+      targetId: target.userId,
+      summary: `ویرایش مشخصات کاربر ${target.fullName} (${target.phone}) توسط ${auth.admin.username}`,
+    });
+    this._persist();
+    return {
+      ok: true,
+      status: 200,
+      data: this._formatUserSessionResponse(target, ""),
     };
   }
 

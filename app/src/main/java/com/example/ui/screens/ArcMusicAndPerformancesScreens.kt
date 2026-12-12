@@ -99,6 +99,9 @@ import com.example.ui.components.BetmoEmptyStateCard
 import com.example.ui.components.BetmoLinkActionCard
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoSectionHeroCard
+import com.example.ui.components.GlobalAdminAddButton
+import com.example.ui.components.GlobalAdminCardActionsRow
+import com.example.ui.components.GlobalAdminDeleteConfirmDialog
 import com.example.ui.components.InternalBannerStrip
 import com.example.ui.components.LuxuryGoldButton
 import com.example.ui.components.MetallicGoldBrush
@@ -622,9 +625,18 @@ fun PerformancesScreen(
         val desc = "درخواست عضویت در $clubTitle | نام: $firstName | نام خانوادگی: $lastName | شماره تماس: $phone | دسته‌بندی باشگاه: $clubCategory | وضعیت اولیه: $CLUB_MEMBERSHIP_INITIAL_STATUS_FA"
         onSubmitClubMembership(fullName, phone, clubTitle, desc)
         onResult(Result.success(Unit))
-    }
+    },
+    portalSession: PortalAuthSession = PortalAuthSession(),
+    onSaveVenue: ((Venue) -> Unit)? = null,
+    onDeleteVenue: ((String) -> Unit)? = null,
+    onSaveHouse: ((InstrumentHouse) -> Unit)? = null
 ) {
     val venueTypes = SeedData.venueTypes
+    var editingVenueDialog by remember { mutableStateOf<Pair<Boolean, Venue?>>(false to null) }
+    var deletingVenueTarget by remember { mutableStateOf<Venue?>(null) }
+    var editingHouseDialog by remember { mutableStateOf<Pair<Boolean, InstrumentHouse?>>(false to null) }
+    val canManageVenues = portalSession.isAdminSession && portalSession.hasPermission("VENUES")
+    val canManageHouses = portalSession.isAdminSession && portalSession.hasPermission("ARTISTS")
     val initialTabIndex = remember(initialTabCode, venueTypes) {
         venueTypes.indexOfFirst { it.first.equals(initialTabCode, ignoreCase = true) }
             .let { if (it >= 0) it else 0 }
@@ -777,75 +789,95 @@ fun PerformancesScreen(
                         }
                     }
 
+                    if (canManageVenues && onSaveVenue != null) {
+                        item(key = "perf_admin_add_hall_banner") {
+                            GlobalAdminAddButton(
+                                label = "مدیریت سریع تالارها و مکان‌های اجرا",
+                                testTagName = "performances_admin_add_hall_btn",
+                                onClick = { editingVenueDialog = true to Venue(venueType = "HALL") }
+                            )
+                        }
+                    }
+
                     val activeHalls = venues.filter { it.venueType == "HALL" && it.active }
                     if (activeHalls.isNotEmpty()) {
                         itemsIndexed(activeHalls, key = { _, v -> "hall_${v.id}" }) { idx, hall ->
                             StaggeredLuxuryReveal(index = idx) {
-                                BetmoLuxuryGlassCard(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("venue_card_${hall.id}"),
-                                    shape = RoundedCornerShape(18.dp),
-                                    borderStroke = BorderStroke(1.dp, stageAccent.copy(alpha = 0.42f)),
-                                    onClick = { onOpenVenue(hall.id) }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(14.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    BetmoLuxuryGlassCard(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("venue_card_${hall.id}"),
+                                        shape = RoundedCornerShape(18.dp),
+                                        borderStroke = BorderStroke(1.dp, stageAccent.copy(alpha = 0.42f)),
+                                        onClick = { onOpenVenue(hall.id) }
                                     ) {
-                                        Surface(
-                                            modifier = Modifier.size(60.dp),
-                                            shape = RoundedCornerShape(14.dp),
-                                            color = MokMidnight,
-                                            border = BorderStroke(1.dp, GoldLight.copy(alpha = 0.55f))
+                                        Row(
+                                            modifier = Modifier.padding(14.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                                         ) {
-                                            Box(modifier = Modifier.fillMaxSize()) {
-                                                if (hall.imageUrl.isNotBlank()) {
-                                                    AsyncImage(
-                                                        model = hall.imageUrl,
-                                                        contentDescription = hall.name,
-                                                        contentScale = ContentScale.Crop,
-                                                        modifier = Modifier.fillMaxSize()
+                                            Surface(
+                                                modifier = Modifier.size(60.dp),
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = MokMidnight,
+                                                border = BorderStroke(1.dp, GoldLight.copy(alpha = 0.55f))
+                                            ) {
+                                                Box(modifier = Modifier.fillMaxSize()) {
+                                                    if (hall.imageUrl.isNotBlank()) {
+                                                        AsyncImage(
+                                                            model = hall.imageUrl,
+                                                            contentDescription = hall.name,
+                                                            contentScale = ContentScale.Crop,
+                                                            modifier = Modifier.fillMaxSize()
+                                                        )
+                                                    } else {
+                                                        Image(
+                                                            painter = painterResource(id = R.drawable.img_venue_hall_stage),
+                                                            contentDescription = hall.name,
+                                                            contentScale = ContentScale.Crop,
+                                                            modifier = Modifier.fillMaxSize()
+                                                        )
+                                                    }
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .fillMaxSize()
+                                                            .background(
+                                                                Brush.verticalGradient(
+                                                                    listOf(Color.Transparent, MokMidnight.copy(alpha = 0.65f))
+                                                                )
+                                                            )
                                                     )
-                                                } else {
-                                                    Image(
-                                                        painter = painterResource(id = R.drawable.img_venue_hall_stage),
-                                                        contentDescription = hall.name,
-                                                        contentScale = ContentScale.Crop,
-                                                        modifier = Modifier.fillMaxSize()
+                                                    Icon(
+                                                        imageVector = Icons.Default.Stadium,
+                                                        contentDescription = null,
+                                                        tint = GoldLight,
+                                                        modifier = Modifier
+                                                            .align(Alignment.BottomStart)
+                                                            .padding(4.dp)
+                                                            .size(16.dp)
                                                     )
                                                 }
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxSize()
-                                                        .background(
-                                                            Brush.verticalGradient(
-                                                                listOf(Color.Transparent, MokMidnight.copy(alpha = 0.65f))
-                                                            )
-                                                        )
-                                                )
-                                                Icon(
-                                                    imageVector = Icons.Default.Stadium,
-                                                    contentDescription = null,
-                                                    tint = GoldLight,
-                                                    modifier = Modifier
-                                                        .align(Alignment.BottomStart)
-                                                        .padding(4.dp)
-                                                        .size(16.dp)
-                                                )
                                             }
-                                        }
-                                        Column(
-                                            modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                                        ) {
-                                            Text(hall.name, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
-                                            if (hall.address.isNotBlank()) {
-                                                Text(hall.address, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                                            ) {
+                                                Text(hall.name, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                                                if (hall.address.isNotBlank()) {
+                                                    Text(hall.address, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                }
                                             }
+                                            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = DeepGold)
                                         }
-                                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = DeepGold)
+                                    }
+                                    if (canManageVenues && onSaveVenue != null) {
+                                        GlobalAdminCardActionsRow(
+                                            onEdit = { editingVenueDialog = true to hall },
+                                            onDelete = onDeleteVenue?.let { { deletingVenueTarget = hall } },
+                                            editTag = "performances_admin_edit_venue_${hall.id}",
+                                            deleteTag = "performances_admin_delete_venue_${hall.id}"
+                                        )
                                     }
                                 }
                             }
@@ -854,6 +886,15 @@ fun PerformancesScreen(
                 }
 
                 "CLUB" -> {
+                    if (canManageVenues && onSaveVenue != null) {
+                        item(key = "perf_admin_add_club_banner") {
+                            GlobalAdminAddButton(
+                                label = "مدیریت سریع کلوب‌های اجرا",
+                                testTagName = "performances_admin_add_club_btn",
+                                onClick = { editingVenueDialog = true to Venue(venueType = "CLUB") }
+                            )
+                        }
+                    }
                     item {
                         LuxuryGoldButton(
                             onClick = { showClubMembershipDialog = true },
@@ -878,90 +919,100 @@ fun PerformancesScreen(
                     } else {
                         itemsIndexed(filteredVenues, key = { _, v -> "club_${v.id}" }) { idx, venue ->
                             StaggeredLuxuryReveal(index = idx) {
-                                BetmoLuxuryGlassCard(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("venue_card_${venue.id}"),
-                                    shape = RoundedCornerShape(18.dp),
-                                    borderStroke = BorderStroke(1.dp, stageAccent.copy(alpha = 0.42f)),
-                                    onClick = { onOpenVenue(venue.id) }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(14.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    BetmoLuxuryGlassCard(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("venue_card_${venue.id}"),
+                                        shape = RoundedCornerShape(18.dp),
+                                        borderStroke = BorderStroke(1.dp, stageAccent.copy(alpha = 0.42f)),
+                                        onClick = { onOpenVenue(venue.id) }
                                     ) {
-                                        Surface(
-                                            modifier = Modifier.size(60.dp),
-                                            shape = RoundedCornerShape(14.dp),
-                                            color = MokMidnight,
-                                            border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.65f))
+                                        Row(
+                                            modifier = Modifier.padding(14.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                                         ) {
-                                            Box(modifier = Modifier.fillMaxSize()) {
-                                                if (venue.imageUrl.isNotBlank()) {
-                                                    AsyncImage(
-                                                        model = venue.imageUrl,
-                                                        contentDescription = venue.name,
-                                                        contentScale = ContentScale.Crop,
-                                                        modifier = Modifier.fillMaxSize()
+                                            Surface(
+                                                modifier = Modifier.size(60.dp),
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = MokMidnight,
+                                                border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.65f))
+                                            ) {
+                                                Box(modifier = Modifier.fillMaxSize()) {
+                                                    if (venue.imageUrl.isNotBlank()) {
+                                                        AsyncImage(
+                                                            model = venue.imageUrl,
+                                                            contentDescription = venue.name,
+                                                            contentScale = ContentScale.Crop,
+                                                            modifier = Modifier.fillMaxSize()
+                                                        )
+                                                    } else {
+                                                        Image(
+                                                            painter = painterResource(
+                                                                id = clubDrawableForGenre(venue.genreKey.ifBlank { venue.id })
+                                                            ),
+                                                            contentDescription = venue.name,
+                                                            contentScale = ContentScale.Crop,
+                                                            modifier = Modifier.fillMaxSize()
+                                                        )
+                                                    }
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .fillMaxSize()
+                                                            .background(
+                                                                Brush.verticalGradient(
+                                                                    listOf(Color.Transparent, MokMidnight.copy(alpha = 0.65f))
+                                                                )
+                                                            )
                                                     )
-                                                } else {
-                                                    Image(
-                                                        painter = painterResource(
-                                                            id = clubDrawableForGenre(venue.genreKey.ifBlank { venue.id })
-                                                        ),
-                                                        contentDescription = venue.name,
-                                                        contentScale = ContentScale.Crop,
-                                                        modifier = Modifier.fillMaxSize()
+                                                    Icon(
+                                                        imageVector = Icons.Default.GraphicEq,
+                                                        contentDescription = null,
+                                                        tint = GoldLight,
+                                                        modifier = Modifier
+                                                            .align(Alignment.BottomStart)
+                                                            .padding(4.dp)
+                                                            .size(16.dp)
                                                     )
                                                 }
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxSize()
-                                                        .background(
-                                                            Brush.verticalGradient(
-                                                                listOf(Color.Transparent, MokMidnight.copy(alpha = 0.65f))
-                                                            )
-                                                        )
-                                                )
-                                                Icon(
-                                                    imageVector = Icons.Default.GraphicEq,
-                                                    contentDescription = null,
-                                                    tint = GoldLight,
-                                                    modifier = Modifier
-                                                        .align(Alignment.BottomStart)
-                                                        .padding(4.dp)
-                                                        .size(16.dp)
-                                                )
                                             }
-                                        }
-                                        Column(
-                                            modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                                        ) {
-                                            Text(
-                                                text = venue.name,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = DarkBrown,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            if (venue.styles.isNotBlank()) {
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                                            ) {
                                                 Text(
-                                                    text = venue.styles,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = stageAccent,
-                                                    fontWeight = FontWeight.SemiBold
+                                                    text = venue.name,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    color = DarkBrown,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                if (venue.styles.isNotBlank()) {
+                                                    Text(
+                                                        text = venue.styles,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = stageAccent,
+                                                        fontWeight = FontWeight.SemiBold
+                                                    )
+                                                }
+                                                Text(
+                                                    text = "عضویت اشتراکی، گفت‌وگوی تخصصی و ثبت درخواست اجرا",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = DarkBrown.copy(alpha = 0.78f),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
                                                 )
                                             }
-                                            Text(
-                                                text = "عضویت اشتراکی، گفت‌وگوی تخصصی و ثبت درخواست اجرا",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = DarkBrown.copy(alpha = 0.78f),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                                            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = DeepGold)
                                         }
-                                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = DeepGold)
+                                    }
+                                    if (canManageVenues && onSaveVenue != null) {
+                                        GlobalAdminCardActionsRow(
+                                            onEdit = { editingVenueDialog = true to venue },
+                                            onDelete = onDeleteVenue?.let { { deletingVenueTarget = venue } },
+                                            editTag = "performances_admin_edit_venue_${venue.id}",
+                                            deleteTag = "performances_admin_delete_venue_${venue.id}"
+                                        )
                                     }
                                 }
                             }
@@ -1003,11 +1054,20 @@ fun PerformancesScreen(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     pair.forEach { house ->
-                                        PerfSarayeHousePhotoCard(
-                                            house = house,
-                                            onClick = { onOpenHouse(house.id) },
-                                            modifier = Modifier.weight(1f)
-                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            PerfSarayeHousePhotoCard(
+                                                house = house,
+                                                onClick = { onOpenHouse(house.id) },
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                            if (canManageHouses && onSaveHouse != null) {
+                                                GlobalAdminCardActionsRow(
+                                                    onEdit = { editingHouseDialog = true to house },
+                                                    onDelete = null,
+                                                    editTag = "performances_admin_edit_house_${house.id}"
+                                                )
+                                            }
+                                        }
                                     }
                                     if (pair.size == 1) {
                                         Spacer(modifier = Modifier.weight(1f))
@@ -1077,6 +1137,45 @@ fun PerformancesScreen(
             defaultPhone = defaultPhone,
             onDismiss = { activeClubMembershipTarget = null },
             onSubmitRequest = onSubmitClubMembershipRequest
+        )
+    }
+
+    if (editingVenueDialog.first && canManageVenues && onSaveVenue != null) {
+        VenueEditDialog(
+            initial = editingVenueDialog.second,
+            onDismiss = { editingVenueDialog = false to null },
+            onSave = { venue ->
+                onSaveVenue(venue)
+                editingVenueDialog = false to null
+            }
+        )
+    }
+
+    deletingVenueTarget?.let { target ->
+        if (canManageVenues && onDeleteVenue != null) {
+            GlobalAdminDeleteConfirmDialog(
+                itemTitle = target.name,
+                confirmTag = "performances_admin_confirm_delete_venue_btn",
+                onConfirm = {
+                    onDeleteVenue(target.id)
+                    deletingVenueTarget = null
+                },
+                onDismiss = { deletingVenueTarget = null }
+            )
+        }
+    }
+
+    if (editingHouseDialog.first && canManageHouses && onSaveHouse != null) {
+        HouseOrClubEditDialog(
+            initialHouse = editingHouseDialog.second,
+            initialClub = null,
+            isHouse = true,
+            onDismiss = { editingHouseDialog = false to null },
+            onSaveHouse = { house ->
+                onSaveHouse(house)
+                editingHouseDialog = false to null
+            },
+            onSaveClub = {}
         )
     }
 }

@@ -3,6 +3,7 @@ package com.example.auth
 import com.example.BuildConfig
 import com.example.data.model.AdminAuditLog
 import com.example.data.model.AdminDashboardStats
+import com.example.data.model.AngelsColorGroup
 import com.example.data.model.AngelsStatus
 import com.example.data.model.AppNotification
 import com.example.data.model.AppUser
@@ -116,6 +117,12 @@ object AdminAuthClient {
         primaryInstrument: String,
         goalSummary: String,
         profileMeta: Map<String, String> = emptyMap(),
+        phone: String? = null,
+        nationalId: String? = null,
+        position: String? = null,
+        organizationId: String? = null,
+        role: String? = null,
+        angelsStatus: String? = null,
         overrideBaseUrl: String? = null
     ): Result<PortalAuthSession> = withContext(Dispatchers.IO) {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
@@ -127,8 +134,65 @@ object AdminAuthClient {
             put("primaryInstrument", primaryInstrument.trim())
             put("goalSummary", goalSummary.trim())
             put("profileMeta", JSONObject(profileMeta))
+            if (phone != null) put("phone", phone.trim())
+            if (nationalId != null) put("nationalId", nationalId.trim())
+            if (position != null) put("position", position.trim())
+            if (organizationId != null) put("organizationId", organizationId.trim())
+            if (role != null) put("role", role.trim())
+            if (angelsStatus != null) put("angelsStatus", angelsStatus.trim())
         }
         requestJson("PATCH", "$baseUrl/api/users/me/profile", body, token = token).map { json ->
+            if (json.optString("audience").equals("admin", ignoreCase = true) ||
+                (json.optString("username").isNotBlank() && json.optString("id").isBlank())
+            ) {
+                parseAdminSession(json, fallbackUsername = json.optString("username", "")).let { parsed ->
+                    if (parsed.token.isBlank()) parsed.copy(token = token) else parsed
+                }
+            } else {
+                parseUserSession(json, fallbackToken = token)
+            }
+        }
+    }
+
+    suspend fun adminUpdateUserProfile(
+        token: String,
+        targetUserIdOrPhone: String,
+        firstName: String,
+        lastName: String,
+        phone: String? = null,
+        nationalId: String? = null,
+        position: String? = null,
+        organizationId: String? = null,
+        role: String? = null,
+        angelsStatus: String? = null,
+        ageGroup: String? = null,
+        primaryInstrument: String? = null,
+        goalSummary: String? = null,
+        profileMeta: Map<String, String> = emptyMap(),
+        overrideBaseUrl: String? = null
+    ): Result<PortalAuthSession> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            put("firstName", firstName.trim())
+            put("lastName", lastName.trim())
+            if (phone != null) put("phone", phone.trim())
+            if (nationalId != null) put("nationalId", nationalId.trim())
+            if (position != null) put("position", position.trim())
+            if (organizationId != null) put("organizationId", organizationId.trim())
+            if (role != null) put("role", role.trim())
+            if (angelsStatus != null) put("angelsStatus", angelsStatus.trim())
+            if (ageGroup != null) put("ageGroup", ageGroup.trim())
+            if (primaryInstrument != null) put("primaryInstrument", primaryInstrument.trim())
+            if (goalSummary != null) put("goalSummary", goalSummary.trim())
+            if (profileMeta.isNotEmpty()) put("profileMeta", JSONObject(profileMeta))
+        }
+        requestJson(
+            "PATCH",
+            "$baseUrl/api/admin/users/${URLEncoder.encode(targetUserIdOrPhone.trim(), "UTF-8")}/profile",
+            body,
+            token = token
+        ).map { json ->
             parseUserSession(json)
         }
     }
@@ -680,6 +744,8 @@ object AdminAuthClient {
                         OrganizationMembershipItem(
                             id = obj.optString("id"),
                             userId = obj.optString("userId", obj.optString("user_id", "")),
+                            userName = obj.optString("userName", obj.optString("user_name", "")),
+                            userPhone = obj.optString("userPhone", obj.optString("user_phone", "")),
                             organizationId = obj.optString("organizationId", obj.optString("organization_id", "")),
                             trackKey = obj.optString("trackKey", obj.optString("track_key", "PUBLIC")),
                             subUnit = obj.optString("subUnit", obj.optString("sub_unit", "")),
@@ -772,7 +838,9 @@ object AdminAuthClient {
             ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
         requestJson("GET", "$baseUrl/api/auth/session", payload = null, token = token).map { json ->
             if (json.optString("audience").equals("admin", ignoreCase = true)) {
-                parseAdminSession(json, fallbackUsername = json.optString("username", json.optString("phone", "")))
+                parseAdminSession(json, fallbackUsername = json.optString("username", json.optString("phone", ""))).let { parsed ->
+                    if (parsed.token.isBlank()) parsed.copy(token = token) else parsed
+                }
             } else {
                 parseUserSession(json, fallbackToken = token)
             }
@@ -786,6 +854,22 @@ object AdminAuthClient {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
             ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
         requestJson("GET", "$baseUrl/api/portal/sync", payload = null, token = token?.takeIf { it.isNotBlank() })
+    }
+
+    private fun parseProfileMeta(vararg sources: JSONObject?): Map<String, String> {
+        val metaObj = sources.firstNotNullOfOrNull { src ->
+            src?.optJSONObject("profileMeta") ?: src?.optJSONObject("profile_meta")
+        } ?: return emptyMap()
+        return buildMap {
+            val keys = metaObj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val v = metaObj.optString(k, "")
+                if (v.isNotBlank() && !v.equals("null", ignoreCase = true)) {
+                    put(k, v)
+                }
+            }
+        }
     }
 
     private fun parseUserSession(json: JSONObject, fallbackToken: String = ""): PortalAuthSession {
@@ -823,10 +907,12 @@ object AdminAuthClient {
             emptyList()
         }
         val angelsStatus = AngelsStatus.fromRaw(userObj.optString("angelsStatus", json.optString("angelsStatus", "NONE")))
+        val angelsColor = AngelsColorGroup.fromRaw(userObj.optString("angelsColorGroup", json.optString("angelsColorGroup", "NONE")))
         val position = UserPosition.fromRaw(userObj.optString("position", json.optString("position", "PUBLIC")))
         val phone = userObj.optString("phone", json.optString("phone", ""))
         val managedOrgId = userObj.optString("managedOrganizationId", json.optString("managedOrganizationId", ""))
         val displayTitle = userObj.optString("displayTitle", json.optString("displayTitle", ""))
+        val profileMeta = parseProfileMeta(userObj, json)
         return PortalAuthSession(
             authenticated = true,
             audience = effectiveAudience,
@@ -840,6 +926,9 @@ object AdminAuthClient {
             role = effectiveRole,
             roleLabel = effectiveRole.persianLabel,
             angelsStatus = angelsStatus,
+            angelsColorGroup = angelsColor,
+            studentVerified = userObj.optBoolean("studentVerified", json.optBoolean("studentVerified", effectiveRole == UserRole.STUDENT)),
+            membershipApplied = userObj.optBoolean("membershipApplied", json.optBoolean("membershipApplied", false)),
             organizationId = userObj.optString("organizationId", managedOrgId),
             position = position,
             chatRulesAccepted = userObj.optBoolean("chatRulesAccepted", grantedAdminAudience),
@@ -853,7 +942,8 @@ object AdminAuthClient {
             isRevoked = isRevoked,
             ageGroup = userObj.optString("ageGroup", json.optString("ageGroup", "")),
             primaryInstrument = userObj.optString("primaryInstrument", json.optString("primaryInstrument", "")),
-            goalSummary = userObj.optString("goalSummary", json.optString("goalSummary", ""))
+            goalSummary = userObj.optString("goalSummary", json.optString("goalSummary", "")),
+            profileMeta = profileMeta
         )
     }
 
@@ -1214,25 +1304,38 @@ object AdminAuthClient {
         }
         val username = json.optString("username", fallbackUsername).ifBlank { fallbackUsername }
         val managedOrgId = json.optString("managedOrganizationId", json.optString("managed_organization_id", ""))
+        val organizationId = json.optString("organizationId", managedOrgId).ifBlank { managedOrgId }
         val displayTitle = json.optString("displayTitle", json.optString("display_title", ""))
+        val firstName = json.optString("firstName", "")
+        val lastName = json.optString("lastName", "")
+        val phone = json.optString("phone", "")
         val isRevoked = json.optBoolean("isRevoked", json.optBoolean("is_revoked", false))
+        val phoneVerified = json.optBoolean("phoneVerified", !isRevoked)
         return PortalAuthSession(
             authenticated = true,
             audience = AuthAudience.ADMIN,
             userId = "admin:$username",
             displayName = displayTitle.ifBlank { username },
+            firstName = firstName,
+            lastName = lastName,
+            phone = phone,
+            phoneVerified = phoneVerified,
             username = username,
             role = parsedRole,
             roleLabel = parsedRole.persianLabel,
             angelsStatus = AngelsStatus.APPROVED,
-            organizationId = managedOrgId,
-            position = UserPosition.SPECIALIZED,
+            organizationId = organizationId,
+            position = UserPosition.fromRaw(json.optString("position", "SPECIALIZED")),
             chatRulesAccepted = true,
             permissions = perms,
             mustChangePassword = json.optBoolean("mustChangePassword", false),
             token = json.optString("token", ""),
             tokenVersion = json.optLong("tokenVersion", 1L),
             supabaseJwt = json.optString("supabaseJwt", ""),
+            ageGroup = json.optString("ageGroup", ""),
+            primaryInstrument = json.optString("primaryInstrument", ""),
+            goalSummary = json.optString("goalSummary", ""),
+            profileMeta = parseProfileMeta(json),
             managedOrganizationId = managedOrgId,
             displayTitle = displayTitle,
             isRevoked = isRevoked

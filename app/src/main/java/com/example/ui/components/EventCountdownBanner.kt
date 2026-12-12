@@ -97,6 +97,12 @@ fun resolveVisibleCountdownTimers(
     }
     val eventsById = events.associateBy { it.id }
     val filtered = timers.filter { timer ->
+        if (timer.id.equals("timer_band_showcase", ignoreCase = true) ||
+            timer.title.contains("همایش گروه‌نوازی پاییزه و باشگاهی") ||
+            timer.displayTitle.contains("همایش گروه‌نوازی پاییزه و باشگاهی")
+        ) {
+            return@filter false
+        }
         val linked = if (timer.eventId.isNotBlank()) eventsById[timer.eventId] else null
         if (linked == null && timer.eventId.isNotBlank() && events.isNotEmpty() && isHomePlacement) {
             return@filter false

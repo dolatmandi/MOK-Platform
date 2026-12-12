@@ -38,6 +38,7 @@ import com.example.data.model.ContactSettings
 import com.example.data.model.MediaItem
 import com.example.data.model.MusicEvent
 import com.example.data.model.NotableMember
+import com.example.data.model.OrgIntroVideoCategory
 import com.example.data.model.OrganizationItem
 import com.example.data.model.OrganizationMembershipItem
 import com.example.data.model.PortalAuthSession
@@ -51,6 +52,7 @@ import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoSectionHeroCard
 import com.example.ui.components.LuxuryGoldButton
 import com.example.ui.components.OrganizationAtlasAngelsSection
+import com.example.ui.components.OrganizationIntroVideoCard
 import com.example.ui.theme.ClassicalNavy
 import com.example.ui.theme.CreamBg
 import com.example.ui.theme.DarkBrown
@@ -111,12 +113,23 @@ fun MusiciansSectorScreen(
     isAuthenticated: Boolean = session.authenticated,
     onOpenAuth: (Boolean) -> Unit = {},
     onOpenProfile: () -> Unit = {},
-    onOpenSmartMembership: (() -> Unit)? = null
+    onOpenSmartMembership: (() -> Unit)? = null,
+    introVideoUrl: String = "",
+    introVideoCoverUrl: String = "",
+    isEditor: Boolean = false,
+    onOpenInAppUrl: (String, String) -> Unit = { _, _ -> },
+    onUploadIntroMedia: (
+        folder: String,
+        fileName: String,
+        bytes: ByteArray,
+        mimeType: String,
+        onUploaded: (String) -> Unit
+    ) -> Unit = { _, _, _, _, _ -> },
+    onSaveIntroVideo: (newVideoUrl: String, newCoverUrl: String) -> Unit = { _, _ -> }
 ) {
     val musiciansOrg = organizations.firstOrNull { it.active && it.resolvedSectorKey() == "MUSICIANS" }
     val targetOrgId = musiciansOrg?.id ?: "org_musicians"
     val myMemberships = memberships.filter { it.organizationId == targetOrgId }
-    val specMembership = myMemberships.firstOrNull { it.trackKey.equals("SPECIALIZED", ignoreCase = true) }
 
     Box(
         modifier = Modifier
@@ -173,6 +186,19 @@ fun MusiciansSectorScreen(
             }
 
             item {
+                OrganizationIntroVideoCard(
+                    category = OrgIntroVideoCategory.MUSICIANS,
+                    videoUrl = introVideoUrl,
+                    coverUrl = introVideoCoverUrl,
+                    accent = StageBurgundy,
+                    isEditor = isEditor,
+                    onOpenInAppUrl = onOpenInAppUrl,
+                    onUploadMediaFile = onUploadIntroMedia,
+                    onSaveVideoSlot = onSaveIntroVideo
+                )
+            }
+
+            item {
                 BetmoLuxuryGlassCard(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -205,7 +231,7 @@ fun MusiciansSectorScreen(
                         ) {
                             Icon(Icons.Default.Layers, contentDescription = null, tint = GoldLight)
                             Spacer(Modifier.width(8.dp))
-                            Text("۱. ورود به گروه‌نوازی (و پویش اون با من)", fontWeight = FontWeight.Bold)
+                            Text("۱. ورود به گروه‌نوازی", fontWeight = FontWeight.Bold)
                         }
                         OutlinedButton(
                             onClick = onOpenClubs,
@@ -233,22 +259,6 @@ fun MusiciansSectorScreen(
                         }
                     }
                 }
-            }
-
-            item {
-                SectorIntroGuideCard(
-                    title = "معرفی تشکل نوازندگان و موزیسین‌ها",
-                    accent = StageBurgundy,
-                    tag = "musicians_sector_intro_card",
-                    details = SectorIntroDetails(
-                        suitableFor = "نوازندگان، خوانندگان، آهنگسازان، تنظیم‌کنندگان و مدرسان موسیقی استان",
-                        whoCanJoin = "تمامی موزیسین‌ها و هنرمندان موسیقی در دو سطح عضویت عمومی و عضویت تخصصی",
-                        activities = "تشکیل گروه‌ها در ساختار گروه‌نوازی، هم‌اندیشی در کلوب‌ها و تولید اثر در سراهای نوازندگان",
-                        memberBenefits = "دسترسی به ۹ خانه تخصصی ساز، ۶ کلوب سبک‌محور، رویدادهای تالاری و انتشار آثار در برگ\u200Cریزان",
-                        difference = "تنها تشکلی است که هر سه مسیر گروه‌نوازی، کلوب و سراهای نوازندگان را یکجا در اختیار موزیسین‌ها می‌گذارد",
-                        howToJoin = "از کارت زیر عضویت عمومی یا تخصصی خود را ثبت کنید تا پرونده هنری شما بررسی شود"
-                    )
-                )
             }
 
             item {
@@ -284,52 +294,6 @@ fun MusiciansSectorScreen(
                         }
                     }
                 }
-            }
-
-            item {
-                SpecializedVerificationCard(
-                    title = "احراز عضویت تخصصی نوازندگان و موزیسین‌ها",
-                    accent = StageBurgundy,
-                    session = session,
-                    hasVerifiedSpecializedAccess = hasVerifiedSpecializedAccess,
-                    specMembership = specMembership,
-                    whoCanEnter = "نوازندگان و موزیسین‌های دارای سابقه عملی، مهارت سازی/آوازی یا فعالیت اجرایی.",
-                    howReviewed = "پس از ثبت درخواست تخصصی، پرونده توسط مدیریت و شورای تخصصی تشکل بررسی می‌شود.",
-                    availableSpaces = "گفتگوی تخصصی سراهای نوازندگان، پروژه‌های گروهی، اتاق کلوب‌ها و اولویت اجرا در تالارها.",
-                    onRequestSpecialized = { onRequestMembership(targetOrgId, "SPECIALIZED", "نوازندگان و موزیسین‌ها") },
-                    onRequireAuth = onRequireAuth,
-                    onOpenSpecializedSpace = onOpenSaraye,
-                    buttonTag = "musicians_spec_verify_btn"
-                )
-            }
-
-            item {
-                CentralCatalogFeedCard(
-                    title = "برنامه‌ها، اجراها و فضاهای متصل به نوازندگان",
-                    accent = StageBurgundy,
-                    events = events,
-                    workshops = workshops,
-                    stores = stores,
-                    venues = venues,
-                    mediaItems = mediaItems,
-                    onOpenPrograms = onOpenPrograms,
-                    onOpenPerformances = onOpenPerformances,
-                    onOpenStores = onOpenStores,
-                    onOpenVideo = onOpenVideo
-                )
-            }
-
-            item {
-                CrossSectorLinksCard(
-                    accent = StageBurgundy,
-                    currentSectorKey = "MUSICIANS",
-                    onOpenStudentSector = onOpenStudentSector,
-                    onOpenUniversitySector = onOpenUniversitySector,
-                    onOpenCivicSector = onOpenCivicSector,
-                    onOpenIndependentSector = onOpenIndependentSector,
-                    onOpenPosition = onOpenPosition,
-                    onOpenAboutBtmo = onOpenAboutBtmo
-                )
             }
 
             item {

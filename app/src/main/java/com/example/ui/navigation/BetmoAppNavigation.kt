@@ -157,6 +157,7 @@ import com.example.data.model.PositionConfig
 import com.example.data.model.ProductItem
 import com.example.data.model.RegistrationFormConfig
 import com.example.data.model.SeedData
+import com.example.data.model.OrgIntroVideoCategory
 import com.example.data.model.Store
 import com.example.data.model.UserPosition
 import com.example.data.model.UserRole
@@ -165,10 +166,8 @@ import com.example.data.model.Workshop
 import com.example.data.repository.BetmoRepository
 import com.example.data.repository.PreferencesRepository
 import com.example.data.supabase.SupabaseConfig
-import com.example.ui.components.BackendConnectionStatusBar
 import com.example.ui.components.BetmoTopBar
 import com.example.ui.components.CrispChatDialog
-import com.example.ui.components.GlobalAdminStatusPill
 import com.example.ui.components.GuestAuthPromptDialog
 import com.example.ui.components.InAppBrowserDialog
 import com.example.ui.components.LocalOpenNewsAction
@@ -217,7 +216,6 @@ import com.example.ui.screens.IndependentSectorScreen
 import com.example.ui.screens.InstrumentCategoryScreen
 import com.example.ui.screens.KermanshahLandingScreen
 import com.example.ui.screens.MusicClinicContent
-import com.example.ui.screens.MusicEducationGatewayScreen
 import com.example.ui.screens.MusicNightsEventScreen
 import com.example.ui.screens.MusiciansSectorScreen
 import com.example.ui.screens.NewsScreen
@@ -258,8 +256,11 @@ import com.example.ui.theme.DeepGold
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldHairline
 import com.example.ui.theme.GoldLight
+import com.example.ui.theme.LocalMokCardThemeConfig
+import com.example.ui.theme.LocalMokSectionId
 import com.example.ui.theme.LocalReduceMotion
 import com.example.ui.theme.LuxuryBlack
+import com.example.ui.theme.MokThemeSections
 import com.example.ui.theme.WarmWhite
 import com.example.ui.viewmodel.BetmoViewModel
 import com.example.util.UrlUtils
@@ -309,7 +310,6 @@ private object BetmoRoutes {
     const val NOTABLE_MEMBERS = "notable_members"
     const val PROFILE = "profile"
     const val PAYKARHA = "paykarha"
-    const val MUSIC_EDUCATION = "music_education"
     const val CLINIC_MUSIC = "clinic_music"
     const val STUDENT_ONBOARDING = "student_onboarding"
     const val SMART_MEMBERSHIP = "smart_membership"
@@ -613,6 +613,7 @@ private fun BetmoMainPortal(
     val ounBaManNeeds by viewModel.ounBaManNeeds.collectAsStateWithLifecycle()
     val eventRegistrations by viewModel.eventRegistrations.collectAsStateWithLifecycle()
     val smartMembershipProfile by viewModel.smartMembershipProfile.collectAsStateWithLifecycle()
+    val cardThemeConfig by viewModel.cardThemeConfig.collectAsStateWithLifecycle()
     val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
 
     LaunchedEffect(portalSession) {
@@ -730,10 +731,6 @@ private fun BetmoMainPortal(
         }
     }
 
-    val topLevelRoutes = remember { setOf(BetmoRoutes.ACCESS) }
-
-    val canNavigateBack = currentRoute !in topLevelRoutes && navController.previousBackStackEntry != null
-
     val mainMenuItems = remember(categories) {
         val fromRepo = categories.filter {
             it.sectionType == "MAIN_MENU" &&
@@ -794,7 +791,7 @@ private fun BetmoMainPortal(
             "CONTACT" -> navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
             "PROFILE" -> navController.navigate(BetmoRoutes.PROFILE) { launchSingleTop = true }
             "PAYKARHA" -> navController.navigate(BetmoRoutes.PAYKARHA) { launchSingleTop = true }
-            "MUSIC_EDUCATION" -> navController.navigate(BetmoRoutes.MUSIC_EDUCATION) { launchSingleTop = true }
+            "MUSIC_EDUCATION" -> navController.navigate(BetmoRoutes.ABOUT_BTMO) { launchSingleTop = true }
             "CLINIC_MUSIC" -> navController.navigate(BetmoRoutes.CLINIC_MUSIC) { launchSingleTop = true }
             "STUDENT_ONBOARDING" -> navController.navigate(BetmoRoutes.STUDENT_ONBOARDING) { launchSingleTop = true }
             "CHAIRS" -> navController.navigate(BetmoRoutes.CHAIRS) { launchSingleTop = true }
@@ -825,7 +822,7 @@ private fun BetmoMainPortal(
                     BetmoRoutes.COMMUNITY,
                     BetmoRoutes.STORES,
                     BetmoRoutes.PAYKARHA,
-                    BetmoRoutes.MUSIC_EDUCATION,
+                    BetmoRoutes.ABOUT_BTMO,
                     BetmoRoutes.ARC_MUSIC,
                     BetmoRoutes.CLINIC_MUSIC,
                     BetmoRoutes.STUDENT_ONBOARDING,
@@ -917,10 +914,16 @@ private fun BetmoMainPortal(
         viewModel.pushBreadcrumb(bcKey, screenTitle)
     }
 
+    val activeSectionId = remember(currentRoute) {
+        MokThemeSections.sectionIdForRoute(currentRoute)
+    }
+
     CompositionLocalProvider(
         LocalOpenNewsAction provides {
             navController.navigate(BetmoRoutes.NEWS) { launchSingleTop = true }
-        }
+        },
+        LocalMokCardThemeConfig provides cardThemeConfig,
+        LocalMokSectionId provides activeSectionId
     ) {
     ModalNavigationDrawer(
         drawerState = drawerState,
@@ -1023,11 +1026,11 @@ private fun BetmoMainPortal(
                     )
 
                     NavigationDrawerItem(
-                        label = { Text("آموزش موسیقی") },
-                        selected = currentRoute == BetmoRoutes.MUSIC_EDUCATION,
+                        label = { Text("آموزش موسیقی BTMO") },
+                        selected = currentRoute == BetmoRoutes.ABOUT_BTMO,
                         onClick = {
                             scope.launch { drawerState.close() }
-                            navController.navigate(BetmoRoutes.MUSIC_EDUCATION) { launchSingleTop = true }
+                            navController.navigate(BetmoRoutes.ABOUT_BTMO) { launchSingleTop = true }
                         },
                         icon = { Icon(Icons.Default.School, contentDescription = null) },
                         colors = NavigationDrawerItemDefaults.colors(
@@ -1250,7 +1253,7 @@ private fun BetmoMainPortal(
                     )
 
                     NavigationDrawerItem(
-                        label = { Text("گروه‌نوازی و پویش اون با من") },
+                        label = { Text("گروه‌نوازی") },
                         selected = currentRoute == BetmoRoutes.BAND,
                         onClick = {
                             scope.launch { drawerState.close() }
@@ -1564,21 +1567,10 @@ private fun BetmoMainPortal(
                         Column {
                             BetmoTopBar(
                                 title = screenTitle,
-                                canNavigateBack = canNavigateBack,
-                                isEditor = isEditor,
-                                onNavigateBack = { navController.popBackStack() },
                                 onOpenDrawer = { scope.launch { drawerState.open() } },
                                 onOpenElevator = { showElevatorModal = true },
                                 onOpenSearch = {
                                     navController.navigate(BetmoRoutes.SEARCH) { launchSingleTop = true }
-                                },
-                                onOpenAdmin = openAdminPanelOrAuth,
-                                onShare = {
-                                    UrlUtils.shareContent(
-                                        context = context,
-                                        title = "جامعه موسیقی کرمانشاه - $screenTitle",
-                                        description = contactSettings.aboutText
-                                    )
                                 },
                                 showBtmoAccent = currentRoute in setOf(
                                     BetmoRoutes.ABOUT_BTMO,
@@ -1593,26 +1585,9 @@ private fun BetmoMainPortal(
                                 onOpenNotifications = {
                                     navController.navigate(BetmoRoutes.NOTIFICATIONS) { launchSingleTop = true }
                                 },
-                                showAdminShortcut = !portalSession.authenticated || isEditor
+                                syncState = syncState,
+                                onRetrySync = { viewModel.retryBackendSync() }
                             )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                BackendConnectionStatusBar(
-                                    syncState = syncState,
-                                    onRetry = { viewModel.retryBackendSync() }
-                                )
-                                if (isEditor && currentRoute != BetmoRoutes.ADMIN) {
-                                    GlobalAdminStatusPill(
-                                        roleLabel = portalSession.roleLabel,
-                                        onOpenAdminPanel = openAdminPanelOrAuth
-                                    )
-                                }
-                            }
                             if (currentRoute !in setOf(BetmoRoutes.ADMIN, BetmoRoutes.CHAT_HUB)) {
                                 SlimCampaignCountdownStrip(
                                     timers = eventTimers,
@@ -2067,13 +2042,20 @@ private fun BetmoMainPortal(
                                             viewModel.registerOrgMemberInGazette(f, l, inst, desc, orgName, trackType, photo, onDone)
                                         }
                                     },
-                                    onOpenStudentOnboarding = {
-                                        navController.navigate(BetmoRoutes.STUDENT_ONBOARDING) { launchSingleTop = true }
-                                    },
                                     onOpenSmartMembership = {
                                         navController.navigate(
                                             BetmoRoutes.smartMembership(SmartMembershipCategory.STUDENT.key)
                                         ) { launchSingleTop = true }
+                                    },
+                                    introVideoUrl = btmoShowcaseConfig.orgVideoUrl(OrgIntroVideoCategory.STUDENT_SCHOOL),
+                                    introVideoCoverUrl = btmoShowcaseConfig.orgCoverUrl(OrgIntroVideoCategory.STUDENT_SCHOOL),
+                                    isEditor = isEditor,
+                                    onOpenInAppUrl = openInAppUrl,
+                                    onUploadIntroMedia = viewModel::uploadSpaceMediaFile,
+                                    onSaveIntroVideo = { videoUrl, coverUrl ->
+                                        viewModel.saveBtmoShowcaseConfig(
+                                            btmoShowcaseConfig.withOrgVideo(OrgIntroVideoCategory.STUDENT_SCHOOL, videoUrl, coverUrl)
+                                        )
                                     }
                                 )
                             }
@@ -2139,6 +2121,16 @@ private fun BetmoMainPortal(
                                         navController.navigate(
                                             BetmoRoutes.smartMembership(SmartMembershipCategory.UNIVERSITY.key)
                                         ) { launchSingleTop = true }
+                                    },
+                                    introVideoUrl = btmoShowcaseConfig.orgVideoUrl(OrgIntroVideoCategory.UNIVERSITY),
+                                    introVideoCoverUrl = btmoShowcaseConfig.orgCoverUrl(OrgIntroVideoCategory.UNIVERSITY),
+                                    isEditor = isEditor,
+                                    onOpenInAppUrl = openInAppUrl,
+                                    onUploadIntroMedia = viewModel::uploadSpaceMediaFile,
+                                    onSaveIntroVideo = { videoUrl, coverUrl ->
+                                        viewModel.saveBtmoShowcaseConfig(
+                                            btmoShowcaseConfig.withOrgVideo(OrgIntroVideoCategory.UNIVERSITY, videoUrl, coverUrl)
+                                        )
                                     }
                                 )
                             }
@@ -2246,6 +2238,16 @@ private fun BetmoMainPortal(
                                         navController.navigate(
                                             BetmoRoutes.smartMembership(SmartMembershipCategory.FREE_CITIZEN.key)
                                         ) { launchSingleTop = true }
+                                    },
+                                    introVideoUrl = btmoShowcaseConfig.orgVideoUrl(OrgIntroVideoCategory.CIVIC),
+                                    introVideoCoverUrl = btmoShowcaseConfig.orgCoverUrl(OrgIntroVideoCategory.CIVIC),
+                                    isEditor = isEditor,
+                                    onOpenInAppUrl = openInAppUrl,
+                                    onUploadIntroMedia = viewModel::uploadSpaceMediaFile,
+                                    onSaveIntroVideo = { videoUrl, coverUrl ->
+                                        viewModel.saveBtmoShowcaseConfig(
+                                            btmoShowcaseConfig.withOrgVideo(OrgIntroVideoCategory.CIVIC, videoUrl, coverUrl)
+                                        )
                                     }
                                 )
                             }
@@ -2332,6 +2334,16 @@ private fun BetmoMainPortal(
                                         navController.navigate(
                                             BetmoRoutes.smartMembership(SmartMembershipCategory.EXTERNAL_MUSICIAN.key)
                                         ) { launchSingleTop = true }
+                                    },
+                                    introVideoUrl = btmoShowcaseConfig.orgVideoUrl(OrgIntroVideoCategory.MUSICIANS),
+                                    introVideoCoverUrl = btmoShowcaseConfig.orgCoverUrl(OrgIntroVideoCategory.MUSICIANS),
+                                    isEditor = isEditor,
+                                    onOpenInAppUrl = openInAppUrl,
+                                    onUploadIntroMedia = viewModel::uploadSpaceMediaFile,
+                                    onSaveIntroVideo = { videoUrl, coverUrl ->
+                                        viewModel.saveBtmoShowcaseConfig(
+                                            btmoShowcaseConfig.withOrgVideo(OrgIntroVideoCategory.MUSICIANS, videoUrl, coverUrl)
+                                        )
                                     }
                                 )
                             }
@@ -2364,6 +2376,16 @@ private fun BetmoMainPortal(
                                         requireAuthOr(BetmoRoutes.SECTOR_INDEPENDENT) {
                                             viewModel.registerOrgMemberInGazette(f, l, inst, desc, orgName, trackType, photo, onDone)
                                         }
+                                    },
+                                    introVideoUrl = btmoShowcaseConfig.orgVideoUrl(OrgIntroVideoCategory.INDEPENDENT),
+                                    introVideoCoverUrl = btmoShowcaseConfig.orgCoverUrl(OrgIntroVideoCategory.INDEPENDENT),
+                                    isEditor = isEditor,
+                                    onOpenInAppUrl = openInAppUrl,
+                                    onUploadIntroMedia = viewModel::uploadSpaceMediaFile,
+                                    onSaveIntroVideo = { videoUrl, coverUrl ->
+                                        viewModel.saveBtmoShowcaseConfig(
+                                            btmoShowcaseConfig.withOrgVideo(OrgIntroVideoCategory.INDEPENDENT, videoUrl, coverUrl)
+                                        )
                                     }
                                 )
                             }
@@ -2927,21 +2949,6 @@ private fun BetmoMainPortal(
                                 )
                             }
 
-                            composable(BetmoRoutes.MUSIC_EDUCATION) {
-                                MusicEducationGatewayScreen(
-                                    contactSettings = contactSettings,
-                                    onOpenArcMusic = {
-                                        navController.navigate(BetmoRoutes.ARC_MUSIC) { launchSingleTop = true }
-                                    },
-                                    onOpenWorkshops = {
-                                        navController.navigate(BetmoRoutes.programs(1)) { launchSingleTop = true }
-                                    },
-                                    onOpenContact = {
-                                        navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
-                                    }
-                                )
-                            }
-
                             composable(BetmoRoutes.CLINIC_MUSIC) {
                                 Column(
                                     modifier = Modifier
@@ -3088,6 +3095,9 @@ private fun BetmoMainPortal(
                                     },
                                     onOpenMusiciansSector = {
                                         navController.navigate(BetmoRoutes.SECTOR_MUSICIANS) { launchSingleTop = true }
+                                    },
+                                    onOpenIndependentSector = {
+                                        navController.navigate(BetmoRoutes.SECTOR_INDEPENDENT) { launchSingleTop = true }
                                     },
                                     isAuthenticated = portalSession.authenticated,
                                     onOpenAuth = { registerMode ->
@@ -3253,7 +3263,7 @@ private fun BetmoMainPortal(
                                     },
                                     events = events,
                                     onOpenMusicEducation = {
-                                        navController.navigate(BetmoRoutes.MUSIC_EDUCATION) { launchSingleTop = true }
+                                        navController.navigate(BetmoRoutes.ABOUT_BTMO) { launchSingleTop = true }
                                     },
                                     onOpenMusicNights = {
                                         navController.navigate(BetmoRoutes.eventHub(MokEventKey.MUSIC_NIGHTS.key)) {
@@ -3688,7 +3698,7 @@ private fun BetmoMainPortal(
                                         showGuestAuthDialog = true
                                     },
                                     onOpenMusicEducation = {
-                                        navController.navigate(BetmoRoutes.MUSIC_EDUCATION) { launchSingleTop = true }
+                                        navController.navigate(BetmoRoutes.ABOUT_BTMO) { launchSingleTop = true }
                                     },
                                     eventTimers = eventTimers,
                                     onOpenChairs = {
@@ -4072,15 +4082,8 @@ private fun BetmoMainPortal(
                                     onOpenContact = {
                                         navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
                                     },
-                                    ounBaManConfig = ounBaManConfig,
-                                    campaigns = campaigns,
-                                    venues = venues,
-                                    onOpenCampaign = { cid ->
-                                        navController.navigate(BetmoRoutes.campaign(cid)) { launchSingleTop = true }
-                                    },
-                                    onOpenVenue = { vid ->
-                                        navController.navigate(BetmoRoutes.venue(vid)) { launchSingleTop = true }
-                                    }
+                                    eventTimers = eventTimers,
+                                    onOpenInAppUrl = openInAppUrl
                                 )
                             }
 
@@ -4279,15 +4282,6 @@ private fun BetmoMainPortal(
                                     onOpenContact = {
                                         navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
                                     },
-                                    ounBaManConfig = ounBaManConfig,
-                                    campaigns = campaigns,
-                                    venues = venues,
-                                    onOpenCampaign = { cid ->
-                                        navController.navigate(BetmoRoutes.campaign(cid)) { launchSingleTop = true }
-                                    },
-                                    onOpenVenue = { vid ->
-                                        navController.navigate(BetmoRoutes.venue(vid)) { launchSingleTop = true }
-                                    },
                                     eventTimers = eventTimers,
                                     onOpenInAppUrl = openInAppUrl
                                 )
@@ -4418,7 +4412,7 @@ private fun BetmoMainPortal(
                                         navController.navigate(BetmoRoutes.CLUBS) { launchSingleTop = true }
                                     },
                                     onOpenMusicEducation = {
-                                        navController.navigate(BetmoRoutes.MUSIC_EDUCATION) { launchSingleTop = true }
+                                        navController.navigate(BetmoRoutes.ABOUT_BTMO) { launchSingleTop = true }
                                     },
                                     onOpenAmbassadorPortal = {
                                         navController.navigate(BetmoRoutes.AMBASSADOR_PORTAL) { launchSingleTop = true }
@@ -4847,7 +4841,7 @@ private fun resolveScreenTitle(
         BetmoRoutes.AZAD_KANOON -> "کانون هنری دانشگاه آزاد"
         BetmoRoutes.SECTOR_CIVIC -> "تشکل‌های شهروندی"
         BetmoRoutes.SECTOR_MUSICIANS -> "تشکل نوازندگان و موزیسین‌ها"
-        BetmoRoutes.SECTOR_INDEPENDENT -> "تشکل‌های آزاد"
+        BetmoRoutes.SECTOR_INDEPENDENT -> "تشکل موزیسین‌های خارج از مجموعه"
         BetmoRoutes.ACCESS -> "صفحه دسترسی‌ها"
         BetmoRoutes.COMMUNITY -> "تشکل‌های موسیقی کرمانشاه"
         BetmoRoutes.STORES -> "فروشگاه‌های موسیقی"
@@ -4859,10 +4853,9 @@ private fun resolveScreenTitle(
         BetmoRoutes.NEWS -> "اخبار MOK"
         BetmoRoutes.SUGGESTIONS -> "انتقادات، پیشنهادات و پشتیبانی"
         BetmoRoutes.NOTABLE_MEMBERS -> "اعضای شاخص MOK"
-        BetmoRoutes.BAND, BetmoRoutes.OUN_BA_MAN -> "گروه‌نوازی و پویش اون با من"
+        BetmoRoutes.BAND, BetmoRoutes.OUN_BA_MAN -> "گروه‌نوازی"
         BetmoRoutes.PROFILE -> "پروفایل کاربری"
         BetmoRoutes.PAYKARHA -> "پای‌کارها"
-        BetmoRoutes.MUSIC_EDUCATION -> "آموزش موسیقی BTMO"
         BetmoRoutes.CLINIC_MUSIC -> "CLINIC MUSIC"
         BetmoRoutes.STUDENT_ONBOARDING -> "ثبت‌نام هوشمند دانش‌آموزی"
         BetmoRoutes.SMART_MEMBERSHIP, BetmoRoutes.SMART_MEMBERSHIP_PATTERN -> "پروفایل هوشمند عضویت در تشکل‌های MOK"
@@ -4876,7 +4869,7 @@ private fun resolveScreenTitle(
         BetmoRoutes.SUPPORT_TICKETS -> "تیکت‌ها و پیگیری پشتیبانی"
         BetmoRoutes.NOTIFICATIONS -> "اعلان‌ها و اطلاعیه‌ها"
         BetmoRoutes.POSITIONS -> "۴ دسته‌بندی و انجلس"
-        BetmoRoutes.ABOUT_BTMO -> "آشنایی با BTMO"
+        BetmoRoutes.ABOUT_BTMO -> "آموزش موسیقی BTMO"
         BetmoRoutes.ANGELS_SKILL_CENTER -> "مرکز مهارت‌آموزی انجلس"
         BetmoRoutes.SARAYE_NAVAZANDEGAN -> "سرای نوازندگان"
         BetmoRoutes.CLUBS -> "کلوب‌ها و باشگاه‌های موسیقی"
@@ -5009,7 +5002,6 @@ private fun routeToElevatorKey(route: String): String = when (route) {
     BetmoRoutes.CONTACT -> "CONTACT"
     BetmoRoutes.PROFILE -> "PROFILE"
     BetmoRoutes.PAYKARHA -> "PAYKARHA"
-    BetmoRoutes.MUSIC_EDUCATION -> "MUSIC_EDUCATION"
     BetmoRoutes.CLINIC_MUSIC -> "CLINIC_MUSIC"
     BetmoRoutes.STUDENT_ONBOARDING -> "STUDENT_ONBOARDING"
     BetmoRoutes.CHAIRS -> "CHAIRS"

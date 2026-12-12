@@ -242,6 +242,7 @@ fun NewsScreen(
                                 .fillMaxWidth()
                                 .testTag("news_card_${post.id}"),
                             shape = RoundedCornerShape(20.dp),
+                            cardId = if (post.pinned) "news_featured_card" else "news_card_${post.id}",
                             borderStroke = BorderStroke(
                                 width = if (post.pinned) 1.4.dp else 1.dp,
                                 color = if (post.pinned) GoldAccent else GoldHairline

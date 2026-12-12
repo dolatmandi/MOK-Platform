@@ -6,7 +6,7 @@ import bcrypt from "bcryptjs";
 const BCRYPT_ROUNDS = 10;
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_MS = 15 * 60 * 1000;
-const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+const SESSION_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 
 export const ADMIN_ROLES = ["Owner", "Admin", "Content Manager", "Org Manager"];
 export const USER_ROLES = ["USER", "STUDENT", "AMBASSADOR", "ORG_MANAGER", "Admin", "Owner"];
@@ -148,13 +148,21 @@ export function normalizePhone(rawPhone) {
 export class BetmoAuthService {
   constructor({ storePath = null, tokenSecret, recoveryWebhookUrl = null, nowFn = () => Date.now() } = {}) {
     this.storePath = storePath ? path.resolve(storePath) : null;
-    this.tokenSecret = tokenSecret && tokenSecret.length >= 16
-      ? tokenSecret
-      : crypto.randomBytes(32).toString("hex");
     this.recoveryWebhookUrl = (recoveryWebhookUrl || process.env.RECOVERY_WEBHOOK_URL || "").trim() || null;
     this.nowFn = nowFn;
     this.attempts = new Map();
     this.state = this._loadState();
+    if (tokenSecret && tokenSecret.length >= 16) {
+      this.tokenSecret = tokenSecret;
+    } else if (this.state.internalTokenSecret && this.state.internalTokenSecret.length >= 32) {
+      this.tokenSecret = this.state.internalTokenSecret;
+    } else {
+      this.tokenSecret = crypto.randomBytes(32).toString("hex");
+      if (this.storePath) {
+        this.state.internalTokenSecret = this.tokenSecret;
+        this._persist();
+      }
+    }
   }
 
   _loadState() {
@@ -177,6 +185,7 @@ export class BetmoAuthService {
         portalConfig: parsed.portalConfig || {},
         auditLogs: parsed.auditLogs || [],
         chairRegistrations: parsed.chairRegistrations || [],
+        internalTokenSecret: typeof parsed.internalTokenSecret === "string" ? parsed.internalTokenSecret : "",
       };
     }
     return {
@@ -2373,7 +2382,7 @@ export class BetmoAuthService {
       isOwnerOnlyKey ? { requiredRoles: ["Owner"] } : { requiredPermission: perm }
     );
     if (!auth.ok) return auth;
-    if (!["oun_ba_man_config", "registration_form_config", "mok_events_display_config", "mok_event_categories", "mok_notable_members", "mok_suggestions_public", "mok_club_public_programs", "mok_clinic_problems", "mok_house_subscriptions", "mok_club_subscriptions", "mok_space_memberships", "mok_club_executive_requests", "mok_managed_halls", "mok_btmo_showcase", "mok_barg_rizan_videos"].includes(key)) {
+    if (!["oun_ba_man_config", "registration_form_config", "mok_events_display_config", "mok_event_categories", "mok_notable_members", "mok_suggestions_public", "mok_club_public_programs", "mok_clinic_problems", "mok_house_subscriptions", "mok_club_subscriptions", "mok_space_memberships", "mok_club_executive_requests", "mok_managed_halls", "mok_btmo_showcase", "mok_barg_rizan_videos", "mok_card_theme_config"].includes(key)) {
       return { ok: false, status: 400, code: "INVALID_CONFIG_KEY", message: "کلید تنظیمات معتبر نیست." };
     }
     this.state.portalConfig[key] = value || {};

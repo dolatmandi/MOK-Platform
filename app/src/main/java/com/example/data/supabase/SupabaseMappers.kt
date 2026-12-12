@@ -1498,6 +1498,16 @@ object SupabaseMappers {
             colorfulAngelsCoverUrl = obj.str("colorfulAngelsCoverUrl", "colorful_angels_cover_url"),
             departureVideoUrl = obj.str("departureVideoUrl", "departure_video_url"),
             departureCoverUrl = obj.str("departureCoverUrl", "departure_cover_url"),
+            orgStudentVideoUrl = obj.str("orgStudentVideoUrl", "org_student_video_url"),
+            orgStudentCoverUrl = obj.str("orgStudentCoverUrl", "org_student_cover_url"),
+            orgUniversityVideoUrl = obj.str("orgUniversityVideoUrl", "org_university_video_url"),
+            orgUniversityCoverUrl = obj.str("orgUniversityCoverUrl", "org_university_cover_url"),
+            orgCivicVideoUrl = obj.str("orgCivicVideoUrl", "org_civic_video_url"),
+            orgCivicCoverUrl = obj.str("orgCivicCoverUrl", "org_civic_cover_url"),
+            orgMusiciansVideoUrl = obj.str("orgMusiciansVideoUrl", "org_musicians_video_url"),
+            orgMusiciansCoverUrl = obj.str("orgMusiciansCoverUrl", "org_musicians_cover_url"),
+            orgIndependentVideoUrl = obj.str("orgIndependentVideoUrl", "org_independent_video_url"),
+            orgIndependentCoverUrl = obj.str("orgIndependentCoverUrl", "org_independent_cover_url"),
             updatedAtText = obj.str("updatedAtText", "updated_at_text")
         )
     }
@@ -1519,6 +1529,16 @@ object SupabaseMappers {
             put("colorfulAngelsCoverUrl", cfg.colorfulAngelsCoverUrl)
             put("departureVideoUrl", cfg.departureVideoUrl)
             put("departureCoverUrl", cfg.departureCoverUrl)
+            put("orgStudentVideoUrl", cfg.orgStudentVideoUrl)
+            put("orgStudentCoverUrl", cfg.orgStudentCoverUrl)
+            put("orgUniversityVideoUrl", cfg.orgUniversityVideoUrl)
+            put("orgUniversityCoverUrl", cfg.orgUniversityCoverUrl)
+            put("orgCivicVideoUrl", cfg.orgCivicVideoUrl)
+            put("orgCivicCoverUrl", cfg.orgCivicCoverUrl)
+            put("orgMusiciansVideoUrl", cfg.orgMusiciansVideoUrl)
+            put("orgMusiciansCoverUrl", cfg.orgMusiciansCoverUrl)
+            put("orgIndependentVideoUrl", cfg.orgIndependentVideoUrl)
+            put("orgIndependentCoverUrl", cfg.orgIndependentCoverUrl)
             put("updatedAtText", cfg.updatedAtText)
         }
 

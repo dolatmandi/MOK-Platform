@@ -23,7 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
@@ -41,7 +40,6 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
@@ -85,6 +83,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Close
@@ -123,21 +122,17 @@ import com.example.util.UrlUtils
 @Composable
 fun BetmoTopBar(
     title: String,
-    canNavigateBack: Boolean,
-    isEditor: Boolean,
-    onNavigateBack: () -> Unit,
     onOpenDrawer: () -> Unit,
     onOpenElevator: () -> Unit,
     onOpenSearch: () -> Unit,
-    onOpenAdmin: () -> Unit,
-    onShare: (() -> Unit)? = null,
     showBtmoAccent: Boolean = false,
     unreadNotificationsCount: Int = 0,
     onOpenNotifications: (() -> Unit)? = null,
-    showAdminShortcut: Boolean = true
+    syncState: BackendSyncState? = null,
+    onRetrySync: (() -> Unit)? = null
 ) {
     BoxWithConstraints {
-        val isWideBar = maxWidth >= 380.dp
+        val isCompactBar = maxWidth < 380.dp
         Column {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -147,49 +142,28 @@ fun BetmoTopBar(
                     actionIconContentColor = GoldLight
                 ),
                 navigationIcon = {
-                    if (canNavigateBack) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(
-                                onClick = onNavigateBack,
-                                modifier = Modifier.testTag("top_bar_back")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "بازگشت"
-                                )
-                            }
-                            IconButton(
-                                onClick = onOpenDrawer,
-                                modifier = Modifier.testTag("top_bar_menu")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Menu,
-                                    contentDescription = "منوی اصلی"
-                                )
-                            }
-                        }
-                    } else {
-                        IconButton(
-                            onClick = onOpenDrawer,
-                            modifier = Modifier.testTag("top_bar_menu")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Menu,
-                                contentDescription = "منوی اصلی"
-                            )
-                        }
+                    IconButton(
+                        onClick = onOpenDrawer,
+                        modifier = Modifier.testTag("top_bar_menu")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Menu,
+                            contentDescription = "منوی اصلی"
+                        )
                     }
                 },
                 title = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(if (isCompactBar) 6.dp else 10.dp)
                     ) {
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             border = BorderStroke(1.2.dp, MetallicGoldBrush),
                             color = LuxuryBlack,
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier
+                                .size(34.dp)
+                                .testTag("top_bar_logo")
                         ) {
                             Image(
                                 painter = painterResource(id = R.drawable.mok_logo),
@@ -201,7 +175,7 @@ fun BetmoTopBar(
                                     .clip(RoundedCornerShape(8.dp))
                             )
                         }
-                        Column {
+                        Column(modifier = Modifier.weight(1f, fill = false)) {
                             Text(
                                 text = title,
                                 style = MaterialTheme.typography.titleMedium,
@@ -220,22 +194,55 @@ fun BetmoTopBar(
                     }
                 },
                 actions = {
-                    IconButton(
-                        onClick = onOpenElevator,
-                        modifier = Modifier.testTag("top_bar_elevator")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Apartment,
-                            contentDescription = "راهنمای طبقات",
-                            tint = GoldLight
+                    if (syncState != null && onRetrySync != null) {
+                        BackendConnectionStatusBar(
+                            syncState = syncState,
+                            onRetry = onRetrySync,
+                            modifier = Modifier.padding(end = 2.dp)
                         )
                     }
-                    if (isWideBar && onShare != null) {
-                        IconButton(
-                            onClick = onShare,
-                            modifier = Modifier.testTag("top_bar_share")
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(onClick = onOpenElevator)
+                            .padding(horizontal = 2.dp)
+                            .testTag("top_bar_elevator"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = GoldAccent.copy(alpha = 0.14f),
+                            border = BorderStroke(0.9.dp, GoldAccent.copy(alpha = 0.45f))
                         ) {
-                            Icon(Icons.Default.Share, contentDescription = "اشتراک‌گذاری")
+                            Row(
+                                modifier = Modifier.padding(
+                                    horizontal = if (isCompactBar) 7.dp else 9.dp,
+                                    vertical = 5.dp
+                                ),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Apartment,
+                                    contentDescription = null,
+                                    tint = GoldLight,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.top_bar_floors_elevator),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = if (isCompactBar) 10.5.sp else 11.5.sp,
+                                        lineHeight = 14.sp
+                                    ),
+                                    fontWeight = FontWeight.Bold,
+                                    color = GoldLight,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("top_bar_elevator_label")
+                                )
+                            }
                         }
                     }
                     if (onOpenNotifications != null) {
@@ -261,18 +268,6 @@ fun BetmoTopBar(
                         modifier = Modifier.testTag("top_bar_search")
                     ) {
                         Icon(Icons.Default.Search, contentDescription = "جستجو")
-                    }
-                    if (showAdminShortcut) {
-                        IconButton(
-                            onClick = onOpenAdmin,
-                            modifier = Modifier.testTag("top_bar_admin")
-                        ) {
-                            Icon(
-                                Icons.Default.AdminPanelSettings,
-                                contentDescription = "پنل مدیریت",
-                                tint = if (isEditor) GoldAccent else GoldLight
-                            )
-                        }
                     }
                 }
             )
@@ -305,35 +300,17 @@ fun BackendConnectionStatusBar(
         shape = RoundedCornerShape(50),
         color = containerColor,
         contentColor = WarmWhite,
-        shadowElevation = 2.dp,
+        shadowElevation = 0.dp,
         modifier = modifier.testTag("backend_sync_status_bar")
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(WarmWhite)
-            )
-            if (syncState.status == SyncConnectionStatus.SYNCING && !isConnected) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(11.dp),
-                    strokeWidth = 1.6.dp,
-                    color = WarmWhite
-                )
-            }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = WarmWhite,
-                maxLines = 1
-            )
-        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = WarmWhite,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+        )
     }
 }
 

@@ -230,7 +230,7 @@ fun GoldenElevatorModal(
                     title = "طبقه ۳: برنامه‌ها",
                     sectionName = "برنامه‌ها",
                     intro = "رویدادها، کارگاه‌ها، پویش‌ها، ارک موسیقی، گروه‌نوازی و اخبار MOK",
-                    services = "ثبت‌نام رویدادها، گروه‌نوازی و پویش اون با من",
+                    services = "ثبت‌نام رویدادها، کارگاه‌ها و گروه‌نوازی",
                     audience = "عموم علاقه‌مندان و هنرجویان",
                     routeKey = "PROGRAMS",
                     sortOrder = 3
@@ -239,7 +239,7 @@ fun GoldenElevatorModal(
                     ArchitecturalCorridor("PROGRAMS", "رویدادها و کارگاه‌ها", "PROGRAMS"),
                     ArchitecturalCorridor("CAMPAIGNS", "پویش‌های رنگی و فراخوان‌ها", "CAMPAIGNS"),
                     ArchitecturalCorridor("TALENT_PLAN", "ارک موسیقی", "TALENT_PLAN"),
-                    ArchitecturalCorridor("BAND", "گروه‌نوازی و پویش اون با من", "BAND"),
+                    ArchitecturalCorridor("BAND", "گروه‌نوازی", "BAND"),
                     ArchitecturalCorridor("NEWS", "اخبار MOK", "NEWS")
                 )
             ),

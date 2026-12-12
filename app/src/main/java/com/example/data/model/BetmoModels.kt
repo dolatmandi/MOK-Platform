@@ -1978,6 +1978,17 @@ data class ManagedHallBanner(
     val sortOrder: Long = 0L
 )
 
+enum class OrgIntroVideoCategory(
+    val key: String,
+    val titleFa: String
+) {
+    STUDENT_SCHOOL("student_school", "تشکل‌های دانش‌آموزی"),
+    UNIVERSITY("university", "تشکل‌های دانشجویی"),
+    CIVIC("civic", "تشکل‌های شهروندان آزاد"),
+    MUSICIANS("musicians", "تشکل نوازندگان"),
+    INDEPENDENT("independent", "تشکل موزیسین‌های خارج از مجموعه")
+}
+
 data class BtmoShowcaseConfig(
     val conceptText: String = "",
     val goldenAngelsText: String = "",
@@ -1994,8 +2005,61 @@ data class BtmoShowcaseConfig(
     val colorfulAngelsCoverUrl: String = "",
     val departureVideoUrl: String = "",
     val departureCoverUrl: String = "",
+    val orgStudentVideoUrl: String = "",
+    val orgStudentCoverUrl: String = "",
+    val orgUniversityVideoUrl: String = "",
+    val orgUniversityCoverUrl: String = "",
+    val orgCivicVideoUrl: String = "",
+    val orgCivicCoverUrl: String = "",
+    val orgMusiciansVideoUrl: String = "",
+    val orgMusiciansCoverUrl: String = "",
+    val orgIndependentVideoUrl: String = "",
+    val orgIndependentCoverUrl: String = "",
     val updatedAtText: String = ""
-)
+) {
+    fun orgVideoUrl(category: OrgIntroVideoCategory): String = when (category) {
+        OrgIntroVideoCategory.STUDENT_SCHOOL -> orgStudentVideoUrl
+        OrgIntroVideoCategory.UNIVERSITY -> orgUniversityVideoUrl
+        OrgIntroVideoCategory.CIVIC -> orgCivicVideoUrl
+        OrgIntroVideoCategory.MUSICIANS -> orgMusiciansVideoUrl
+        OrgIntroVideoCategory.INDEPENDENT -> orgIndependentVideoUrl
+    }
+
+    fun orgCoverUrl(category: OrgIntroVideoCategory): String = when (category) {
+        OrgIntroVideoCategory.STUDENT_SCHOOL -> orgStudentCoverUrl
+        OrgIntroVideoCategory.UNIVERSITY -> orgUniversityCoverUrl
+        OrgIntroVideoCategory.CIVIC -> orgCivicCoverUrl
+        OrgIntroVideoCategory.MUSICIANS -> orgMusiciansCoverUrl
+        OrgIntroVideoCategory.INDEPENDENT -> orgIndependentCoverUrl
+    }
+
+    fun withOrgVideo(
+        category: OrgIntroVideoCategory,
+        videoUrl: String,
+        coverUrl: String
+    ): BtmoShowcaseConfig = when (category) {
+        OrgIntroVideoCategory.STUDENT_SCHOOL -> copy(
+            orgStudentVideoUrl = videoUrl,
+            orgStudentCoverUrl = coverUrl
+        )
+        OrgIntroVideoCategory.UNIVERSITY -> copy(
+            orgUniversityVideoUrl = videoUrl,
+            orgUniversityCoverUrl = coverUrl
+        )
+        OrgIntroVideoCategory.CIVIC -> copy(
+            orgCivicVideoUrl = videoUrl,
+            orgCivicCoverUrl = coverUrl
+        )
+        OrgIntroVideoCategory.MUSICIANS -> copy(
+            orgMusiciansVideoUrl = videoUrl,
+            orgMusiciansCoverUrl = coverUrl
+        )
+        OrgIntroVideoCategory.INDEPENDENT -> copy(
+            orgIndependentVideoUrl = videoUrl,
+            orgIndependentCoverUrl = coverUrl
+        )
+    }
+}
 
 data class BargRizanArchiveVideo(
     val id: String = "",

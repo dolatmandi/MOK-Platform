@@ -131,6 +131,7 @@ fun CommunityScreen(
     onOpenUniversitySector: () -> Unit = {},
     onOpenCivicSector: () -> Unit = {},
     onOpenMusiciansSector: () -> Unit = {},
+    onOpenIndependentSector: () -> Unit = {},
     isAuthenticated: Boolean = false,
     onOpenAuth: (Boolean) -> Unit = {},
     onOpenProfile: () -> Unit = {},
@@ -174,13 +175,15 @@ fun CommunityScreen(
         onOpenStudentSector,
         onOpenUniversitySector,
         onOpenCivicSector,
-        onOpenMusiciansSector
+        onOpenMusiciansSector,
+        onOpenIndependentSector
     ) {
         listOf(
-            Triple("community_sector_student_btn", "دانش‌آموزان", Pair(Icons.Default.School, onOpenStudentSector)),
-            Triple("community_sector_university_btn", "دانشجویان", Pair(Icons.Default.AccountBalance, onOpenUniversitySector)),
-            Triple("community_sector_civic_btn", "شهروندان آزاد", Pair(Icons.Default.Groups, onOpenCivicSector)),
-            Triple("community_sector_musicians_btn", "نوازندگان و موزیسین‌های خارج از مجموعه", Pair(Icons.Default.MusicNote, onOpenMusiciansSector))
+            Triple("community_sector_student_btn", "تشکل‌های دانش‌آموزی", Pair(Icons.Default.School, onOpenStudentSector)),
+            Triple("community_sector_university_btn", "تشکل‌های دانشجویی", Pair(Icons.Default.AccountBalance, onOpenUniversitySector)),
+            Triple("community_sector_civic_btn", "تشکل‌های شهروندان آزاد", Pair(Icons.Default.Groups, onOpenCivicSector)),
+            Triple("community_sector_musicians_btn", "تشکل نوازندگان", Pair(Icons.Default.MusicNote, onOpenMusiciansSector)),
+            Triple("community_sector_independent_btn", "تشکل موزیسین‌های خارج از مجموعه", Pair(Icons.Default.WorkspacePremium, onOpenIndependentSector))
         )
     }
 

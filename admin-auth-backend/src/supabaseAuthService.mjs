@@ -20,7 +20,7 @@ import { SupabaseAdminRest } from "./supabaseRest.mjs";
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_MS = 15 * 60 * 1000;
-const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+const SESSION_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 
 function hasEffectivePermission(perms, requiredPermission) {
   if (!requiredPermission) return true;
@@ -2764,7 +2764,7 @@ export class SupabaseBtmoAuthService {
   async getPortalConfig() {
     const rows = await this.db.selectAll(
       "btmo_system_state",
-      { key: "in.(oun_ba_man_config,registration_form_config,mok_events_display_config,mok_event_categories,mok_notable_members,mok_suggestions_public,mok_club_public_programs,mok_clinic_problems,mok_house_subscriptions,mok_club_subscriptions,mok_space_memberships,mok_club_executive_requests,mok_managed_halls,mok_btmo_showcase,mok_barg_rizan_videos)" }
+      { key: "in.(oun_ba_man_config,registration_form_config,mok_events_display_config,mok_event_categories,mok_notable_members,mok_suggestions_public,mok_club_public_programs,mok_clinic_problems,mok_house_subscriptions,mok_club_subscriptions,mok_space_memberships,mok_club_executive_requests,mok_managed_halls,mok_btmo_showcase,mok_barg_rizan_videos,mok_card_theme_config)" }
     );
     const out = {};
     for (const r of rows) out[r.key] = r.value;
@@ -2815,7 +2815,7 @@ export class SupabaseBtmoAuthService {
       isOwnerOnlyKey ? { requiredRoles: ["Owner"] } : { requiredPermission: perm }
     );
     if (!auth.ok) return auth;
-    if (!["oun_ba_man_config", "registration_form_config", "mok_events_display_config", "mok_event_categories", "mok_notable_members", "mok_suggestions_public", "mok_club_public_programs", "mok_clinic_problems", "mok_house_subscriptions", "mok_club_subscriptions", "mok_space_memberships", "mok_club_executive_requests", "mok_managed_halls", "mok_btmo_showcase", "mok_barg_rizan_videos"].includes(key)) {
+    if (!["oun_ba_man_config", "registration_form_config", "mok_events_display_config", "mok_event_categories", "mok_notable_members", "mok_suggestions_public", "mok_club_public_programs", "mok_clinic_problems", "mok_house_subscriptions", "mok_club_subscriptions", "mok_space_memberships", "mok_club_executive_requests", "mok_managed_halls", "mok_btmo_showcase", "mok_barg_rizan_videos", "mok_card_theme_config"].includes(key)) {
       return { ok: false, status: 400, code: "INVALID_CONFIG_KEY", message: "کلید تنظیمات معتبر نیست." };
     }
     const saved = await this.db.upsertOne("btmo_system_state", { key, value: value || {} }, "key");

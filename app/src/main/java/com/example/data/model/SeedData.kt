@@ -196,7 +196,7 @@ object SeedData {
         ElevatorFloor(id = "floor_5", floorNumber = 5, title = "۴ دسته‌بندی و پورتال‌های ویژه", sectionName = "دسته‌بندی‌ها", intro = "جامعه عمومی، جامعه اختصاصی، اطلس هنرمندان و انجلسها", services = "تعیین دسته‌بندی، پورتال سفیران، اطلس و Golden Angels", audience = "تمامی کاربران", routeKey = "POSITIONS", sortOrder = 5, active = true),
         ElevatorFloor(id = "floor_6", floorNumber = 6, title = "برگ‌ریزان — اجراهای برتر ماه", sectionName = "برگ‌ریزان", intro = "نمایش برگزیدگان ماهانه، آرشیو ماه‌های گذشته و واکنش‌های مخاطبان", services = "مشاهده آثار برگزیده ماهانه و شرکت در رقابت ماهانه", audience = "عموم مخاطبان", routeKey = "BARG_RIZAN", sortOrder = 6, active = true),
         ElevatorFloor(id = "floor_7", floorNumber = 7, title = "برنامه‌ها: رویدادها، کارگاه‌ها، طرح‌ها و پویش‌ها", sectionName = "برنامه‌ها", intro = "شب‌های موسیقی کرمانشاه، کارگاه‌های رایگان و غیررایگان، ارک موسیقی و پویش‌ها", services = "ثبت‌نام شرکت‌کنندگان، تماشاگران، کارگاه‌ها و طرح‌ها", audience = "شرکت‌کنندگان و تماشاگران", routeKey = "PROGRAMS", sortOrder = 7, active = true),
-        ElevatorFloor(id = "floor_8", floorNumber = 8, title = "گروه‌نوازی و پویش اون با من", sectionName = "گروه‌نوازی", intro = "ساختار چهارلایه گروه‌نوازی (Water، Crust، Mantle، Core) و پویش محوری «اون با من»", services = "انتخاب مسیر گروه‌نوازی و مشارکت در پویش‌های موسیقی", audience = "تمامی علاقه‌مندان و نوازندگان", routeKey = "BAND", sortOrder = 8, active = true),
+        ElevatorFloor(id = "floor_8", floorNumber = 8, title = "گروه‌نوازی", sectionName = "گروه‌نوازی", intro = "ساختار چهارلایه گروه‌نوازی (Water، Crust، Mantle، Core) و مرکز رویداد شب‌های موسیقی کرمانشاه", services = "انتخاب مسیر گروه‌نوازی و پیگیری رویدادها", audience = "تمامی علاقه‌مندان و نوازندگان", routeKey = "BAND", sortOrder = 8, active = true),
         ElevatorFloor(id = "floor_9", floorNumber = 9, title = "فروشگاه‌ها و خدمات ساز", sectionName = "فروشگاه‌ها", intro = "معرفی مراکز تأمین ساز، تعمیرات و خدمات موسیقی", services = "آدرس، معرفی محصولات و ارتباط با فروشگاه‌ها", audience = "هنرجویان و نوازندگان", routeKey = "STORES", sortOrder = 9, active = true),
         ElevatorFloor(id = "floor_10", floorNumber = 10, title = "ARC MUSIC و مراکز همکار", sectionName = "ARC MUSIC", intro = "ساختار مستقل ARC MUSIC، مراکز همکار و مدارک موسیقی", services = "بخش‌های تخصصی ARC MUSIC و معرفی مراکز همکار", audience = "متقاضیان ویژه و سفیران", routeKey = "ARC_MUSIC", sortOrder = 10, active = true)
     )
@@ -785,22 +785,6 @@ object SeedData {
         Triple("arc_branding", "Branding — برند BTMO و ارک موسیقی", "مسیر کشف استعداد و ارک موسیقی با هویت و برند حرفه‌ای BTMO")
     )
 
-    data class OunBaManDarkGenre(
-        val key: String,
-        val title: String,
-        val description: String,
-        val subLevels: List<String> = emptyList()
-    )
-
-    val ounBaManDarkGenres: List<OunBaManDarkGenre> = listOf(
-        OunBaManDarkGenre("traditional", "سنتی", "ردیف‌نوازی، سازهای اصیل ایرانی و هم‌نوازی مقامی"),
-        OunBaManDarkGenre("pop", "پاپ", "ملودی‌پردازی، تنظیم معاصر، ترانه و اجرای صحنه‌ای"),
-        OunBaManDarkGenre("rock", "راک", "گروه‌نوازی الکتریک، آلترناتیو و تنظیم گروه‌های مستقل"),
-        OunBaManDarkGenre("folk", "محلی", "موسیقی بومی و کردی کرمانشاه در رده‌های سنی مستقل", listOf("کودک", "نوجوان", "بزرگسال")),
-        OunBaManDarkGenre("classic", "کلاسیک", "رپرتوار کلاسیک از تک‌نوازی تا اجرای ارکسترال", listOf("رسیتال", "دوئت", "ارکستر فیلارمونیک", "ارکستر سمفونیک")),
-        OunBaManDarkGenre("fusion", "تلفیقی", "ترکیب خلاقانه موسیقی ایرانی، محلی و سبک‌های معاصر")
-    )
-
     val defaultEventCountdownTimers: List<EventCountdownTimer> = listOf(
         EventCountdownTimer(
             id = "timer_kermanshah_nights",
@@ -819,29 +803,6 @@ object SeedData {
             eventId = "event_kermanshah_nights",
             displayTitle = "جشنواره شب‌های موسیقی کرمانشاه",
             subText = "شمارش معکوس رسمی تا آغاز شب‌های موسیقی کرمانشاه",
-            showDays = true,
-            showHours = true,
-            showMinutes = true,
-            showSeconds = true,
-            displayPlacement = TimerDisplayPlacement.HOME_AND_EVENT.key
-        ),
-        EventCountdownTimer(
-            id = "timer_band_showcase",
-            title = "همایش گروه‌نوازی پاییزه و باشگاهی",
-            eventDateText = "جمعه ۳۰ خرداد",
-            eventTimeText = "۱۸:۰۰",
-            targetEpochMs = System.currentTimeMillis() + 22L * 86_400_000L,
-            description = "اجرای گروه‌های چهار لایه و سبک‌های تخصصی در تالار علامه امینی.",
-            location = "تالار علامه امینی کرمانشاه",
-            contactPhone = "+989183596901",
-            ticketUrl = "",
-            categoryScope = CountdownScope.BAND.key,
-            active = true,
-            createdBy = "owner",
-            sortOrder = 2L,
-            eventId = "",
-            displayTitle = "همایش گروه‌نوازی پاییزه و باشگاهی",
-            subText = "ثبت‌نام گروه‌های چهارلایه در جریان است",
             showDays = true,
             showHours = true,
             showMinutes = true,

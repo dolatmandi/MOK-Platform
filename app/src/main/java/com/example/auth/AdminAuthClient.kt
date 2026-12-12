@@ -837,7 +837,13 @@ object AdminAuthClient {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
             ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
         requestJson("GET", "$baseUrl/api/auth/session", payload = null, token = token).map { json ->
-            if (json.optString("audience").equals("admin", ignoreCase = true)) {
+            val userObj = json.optJSONObject("user")
+            val rawUserId = userObj?.optString("id", "").orEmpty().ifBlank { json.optString("userId", "") }
+            val hasPhoneIdentity = userObj?.optString("phone", "").orEmpty().isNotBlank() ||
+                json.optString("phone", "").isNotBlank()
+            val isUsernameOnlyAdmin = json.optString("audience").equals("admin", ignoreCase = true) &&
+                (rawUserId.startsWith("admin:") || (!hasPhoneIdentity && userObj == null))
+            if (isUsernameOnlyAdmin) {
                 parseAdminSession(json, fallbackUsername = json.optString("username", json.optString("phone", ""))).let { parsed ->
                     if (parsed.token.isBlank()) parsed.copy(token = token) else parsed
                 }
@@ -968,7 +974,8 @@ object AdminAuthClient {
         val debateParticipants: List<com.example.data.model.DebateParticipantRecord>? = null,
         val ounBaManViewpoints: List<com.example.data.model.OunBaManViewpoint>? = null,
         val ounBaManNeeds: List<com.example.data.model.OunBaManNeedItem>? = null,
-        val eventRegistrations: List<com.example.data.model.EventRegistrationApplication>? = null
+        val eventRegistrations: List<com.example.data.model.EventRegistrationApplication>? = null,
+        val cardThemeConfig: com.example.ui.theme.MokCardThemeConfig? = null
     )
 
     suspend fun fetchServerTime(overrideBaseUrl: String? = null): Result<Long> =
@@ -1038,6 +1045,20 @@ object AdminAuthClient {
             },
             eventRegistrations = obj.optJSONObject("mok_event_registrations")?.let {
                 SupabaseMappers.mapEventRegistrations(it)
+            },
+            cardThemeConfig = run {
+                val dedicated = com.example.ui.theme.MokCardThemeConfig.fromJson(
+                    obj.optJSONObject("mok_card_theme_config")
+                )
+                val embedded = com.example.ui.theme.MokCardThemeConfig.fromJson(
+                    obj.optJSONObject("mok_btmo_showcase")?.optJSONObject("cardThemeConfig")
+                )
+                when {
+                    dedicated == null -> embedded
+                    embedded == null -> dedicated
+                    dedicated.updatedAtEpochMs >= embedded.updatedAtEpochMs -> dedicated
+                    else -> embedded
+                }
             }
         )
     }
@@ -1389,9 +1410,14 @@ object AdminAuthClient {
                 }
                 Result.success(json)
             } else {
-                val code = json.optString("code", "")
-                val msg = json.optString("error").ifBlank {
-                    json.optString("message").ifBlank {
+                val rawErrorField = json.optString("error", "").trim()
+                val rawMessageField = json.optString("message", "").trim()
+                val rawCodeField = json.optString("code", "").trim()
+                val code = rawCodeField.ifBlank {
+                    if (rawErrorField.matches(Regex("^[A-Z0-9_]{3,64}$"))) rawErrorField else ""
+                }
+                val msg = rawMessageField.ifBlank {
+                    rawErrorField.ifBlank {
                         "خطای سرور احراز هویت (کد $statusCode)"
                     }
                 }

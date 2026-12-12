@@ -371,7 +371,8 @@ fun ProfileScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("profile_memberships_card"),
-                        shape = RoundedCornerShape(20.dp)
+                        shape = RoundedCornerShape(20.dp),
+                        cardId = "profile_memberships_card"
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),

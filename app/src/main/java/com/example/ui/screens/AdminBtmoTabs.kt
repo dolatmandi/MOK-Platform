@@ -61,6 +61,7 @@ import com.example.data.model.ElevatorFloor
 import com.example.data.model.GenreClub
 import com.example.data.model.GroupProductionRequest
 import com.example.data.model.InstrumentHouse
+import com.example.data.model.OrgIntroVideoCategory
 import com.example.data.model.OrganizationItem
 import com.example.data.model.PositionConfig
 import com.example.data.model.SocialLinkItem
@@ -68,6 +69,7 @@ import com.example.data.model.UserRole
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.theme.DarkBrown
 import com.example.ui.theme.DeepGold
+import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.NavyBlue
@@ -103,6 +105,13 @@ fun LazyListScope.adminOrganizationsFloorsPositionsSocialSection(
 ) {
     item {
         BtmoShowcaseAdminCard(
+            current = showcaseConfig,
+            onSave = onSaveShowcase,
+            onUploadMediaFile = onUploadMediaFile
+        )
+    }
+    item {
+        OrgIntroVideosAdminCard(
             current = showcaseConfig,
             onSave = onSaveShowcase,
             onUploadMediaFile = onUploadMediaFile
@@ -459,6 +468,175 @@ private fun BtmoShowcaseAdminCard(
 }
 
 @Composable
+private fun OrgIntroVideosAdminCard(
+    current: BtmoShowcaseConfig,
+    onSave: (BtmoShowcaseConfig) -> Unit,
+    onUploadMediaFile: (
+        folder: String,
+        fileName: String,
+        bytes: ByteArray,
+        mimeType: String,
+        onUploaded: (String) -> Unit
+    ) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var videoUrls by remember(current) {
+        mutableStateOf(OrgIntroVideoCategory.entries.associateWith { current.orgVideoUrl(it) })
+    }
+    var coverUrls by remember(current) {
+        mutableStateOf(OrgIntroVideoCategory.entries.associateWith { current.orgCoverUrl(it) })
+    }
+    var activeCategory by remember { mutableStateOf(OrgIntroVideoCategory.STUDENT_SCHOOL) }
+    var uploadFeedback by remember { mutableStateOf("") }
+
+    fun buildUpdatedConfig(
+        vMap: Map<OrgIntroVideoCategory, String> = videoUrls,
+        cMap: Map<OrgIntroVideoCategory, String> = coverUrls
+    ): BtmoShowcaseConfig {
+        var updated = current
+        OrgIntroVideoCategory.entries.forEach { cat ->
+            updated = updated.withOrgVideo(
+                category = cat,
+                videoUrl = vMap[cat].orEmpty().trim(),
+                coverUrl = cMap[cat].orEmpty().trim()
+            )
+        }
+        return updated
+    }
+
+    fun readUriBytes(uri: Uri, defaultExt: String, defaultMime: String): Triple<String, ByteArray, String>? {
+        val mime = context.contentResolver.getType(uri) ?: defaultMime
+        val name = runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        }.getOrNull().orEmpty().ifBlank { "org_intro_${System.currentTimeMillis()}.$defaultExt" }
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+        return Triple(name, bytes, mime)
+    }
+
+    val coverPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            val targetCat = activeCategory
+            scope.launch {
+                val loaded = withContext(Dispatchers.IO) { readUriBytes(uri, "jpg", "image/jpeg") }
+                if (loaded != null) {
+                    val (fname, bytes, mime) = loaded
+                    if (bytes.size > 10 * 1024 * 1024) {
+                        uploadFeedback = "حجم تصویر کاور نباید بیشتر از ۱۰ مگابایت باشد."
+                    } else {
+                        onUploadMediaFile("org_intro_${targetCat.key}", fname, bytes, mime) { url ->
+                            val nextCovers = coverUrls.toMutableMap().apply { put(targetCat, url) }
+                            coverUrls = nextCovers
+                            onSave(buildUpdatedConfig(videoUrls, nextCovers))
+                            uploadFeedback = "کاور «${targetCat.titleFa}» بارگذاری و ذخیره شد."
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val videoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            val targetCat = activeCategory
+            scope.launch {
+                val loaded = withContext(Dispatchers.IO) { readUriBytes(uri, "mp4", "video/mp4") }
+                if (loaded != null) {
+                    val (fname, bytes, mime) = loaded
+                    if (bytes.size > 50 * 1024 * 1024) {
+                        uploadFeedback = "حجم ویدیو نباید بیشتر از ۵۰ مگابایت باشد."
+                    } else {
+                        onUploadMediaFile("org_intro_${targetCat.key}", fname, bytes, mime) { url ->
+                            val nextVideos = videoUrls.toMutableMap().apply { put(targetCat, url) }
+                            videoUrls = nextVideos
+                            onSave(buildUpdatedConfig(nextVideos, coverUrls))
+                            uploadFeedback = "ویدیوی معرفی «${targetCat.titleFa}» بارگذاری و ذخیره شد."
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    BetmoLuxuryGlassCard(
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.testTag("admin_org_intro_videos_card")
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = "مدیریت ویدیوهای معرفی ۵ دسته تشکل‌ها",
+                style = MaterialTheme.typography.titleMedium,
+                color = DarkBrown,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "هر یک از ۵ دسته‌بندی تشکل‌ها دارای ویدیو و تصویر کاور کاملاً مستقل است؛ بارگذاری، جایگزینی یا حذف هر دسته بدون اثر بر سایر دسته‌ها ذخیره می‌شود.",
+                style = MaterialTheme.typography.bodySmall,
+                color = DeepGold
+            )
+            OrgIntroVideoCategory.entries.forEach { category ->
+                val vUrl = videoUrls[category].orEmpty()
+                val cUrl = coverUrls[category].orEmpty()
+                BtmoVideoSlotEditor(
+                    title = category.titleFa,
+                    videoUrlValue = vUrl,
+                    onVideoUrlChange = { next ->
+                        videoUrls = videoUrls.toMutableMap().apply { put(category, next) }
+                    },
+                    coverUrlValue = cUrl,
+                    onCoverUrlChange = { next ->
+                        coverUrls = coverUrls.toMutableMap().apply { put(category, next) }
+                    },
+                    onUploadVideoClick = {
+                        activeCategory = category
+                        videoPicker.launch("video/*")
+                    },
+                    onUploadCoverClick = {
+                        activeCategory = category
+                        coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    },
+                    onDeleteClick = if (vUrl.isNotBlank() || cUrl.isNotBlank()) {
+                        {
+                            val nextVideos = videoUrls.toMutableMap().apply { put(category, "") }
+                            val nextCovers = coverUrls.toMutableMap().apply { put(category, "") }
+                            videoUrls = nextVideos
+                            coverUrls = nextCovers
+                            onSave(buildUpdatedConfig(nextVideos, nextCovers))
+                            uploadFeedback = "ویدیوی معرفی «${category.titleFa}» حذف شد."
+                        }
+                    } else {
+                        null
+                    },
+                    testTagPrefix = "admin_org_video_${category.key}"
+                )
+            }
+            if (uploadFeedback.isNotBlank()) {
+                Text(uploadFeedback, style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
+            }
+            Button(
+                onClick = {
+                    onSave(buildUpdatedConfig())
+                    uploadFeedback = "تنظیمات ویدیوهای معرفی تشکل‌ها ذخیره شد."
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("admin_org_intro_videos_save_btn")
+            ) {
+                Text("ذخیره ویدیوهای معرفی تشکل‌ها", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
 private fun BtmoVideoSlotEditor(
     title: String,
     videoUrlValue: String,
@@ -466,44 +644,80 @@ private fun BtmoVideoSlotEditor(
     coverUrlValue: String,
     onCoverUrlChange: (String) -> Unit,
     onUploadVideoClick: () -> Unit,
-    onUploadCoverClick: () -> Unit
+    onUploadCoverClick: () -> Unit,
+    onDeleteClick: (() -> Unit)? = null,
+    testTagPrefix: String? = null
 ) {
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = WarmWhite,
         border = BorderStroke(1.dp, DeepGold.copy(alpha = 0.4f)),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (testTagPrefix != null) Modifier.testTag("${testTagPrefix}_slot") else Modifier)
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = DarkBrown,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                if (onDeleteClick != null) {
+                    TextButton(
+                        onClick = onDeleteClick,
+                        modifier = if (testTagPrefix != null) Modifier.testTag("${testTagPrefix}_delete_btn") else Modifier
+                    ) {
+                        Icon(Icons.Default.Delete, contentDescription = "حذف ویدیو", tint = ErrorRed)
+                        Spacer(Modifier.width(4.dp))
+                        Text("حذف ویدیو", color = ErrorRed, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
             OutlinedTextField(
                 value = videoUrlValue,
                 onValueChange = onVideoUrlChange,
                 label = { Text("نشانی ویدئو ($title)") },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (testTagPrefix != null) Modifier.testTag("${testTagPrefix}_url_input") else Modifier)
             )
             OutlinedTextField(
                 value = coverUrlValue,
                 onValueChange = onCoverUrlChange,
                 label = { Text("نشانی تصویر کاور ($title)") },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (testTagPrefix != null) Modifier.testTag("${testTagPrefix}_cover_input") else Modifier)
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(
                     onClick = onUploadVideoClick,
                     border = BorderStroke(1.dp, DeepGold),
-                    modifier = Modifier.weight(1f).height(46.dp)
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .then(if (testTagPrefix != null) Modifier.testTag("${testTagPrefix}_upload_btn") else Modifier)
                 ) {
                     Icon(Icons.Default.VideoFile, contentDescription = null, tint = DarkBrown)
                     Spacer(Modifier.width(4.dp))
-                    Text("آپلود ویدئو", color = DarkBrown)
+                    Text(if (videoUrlValue.isBlank()) "آپلود ویدئو" else "جایگزینی ویدئو", color = DarkBrown)
                 }
                 OutlinedButton(
                     onClick = onUploadCoverClick,
                     border = BorderStroke(1.dp, DeepGold),
-                    modifier = Modifier.weight(1f).height(46.dp)
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .then(if (testTagPrefix != null) Modifier.testTag("${testTagPrefix}_cover_upload_btn") else Modifier)
                 ) {
                     Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = DarkBrown)
                     Spacer(Modifier.width(4.dp))

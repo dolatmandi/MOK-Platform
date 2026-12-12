@@ -143,13 +143,11 @@ import com.example.ui.screens.adminEventsModuleSection
 import com.example.util.JalaliCalendar
 import com.example.ui.screens.MediaEditDialog
 import com.example.ui.screens.MusicClinicContent
-import com.example.ui.screens.MusicEducationGatewayScreen
 import com.example.ui.screens.MusiciansSectorScreen
 import com.example.ui.screens.NewsScreen
 import com.example.ui.screens.NotableMembersGazetteScreen
 import com.example.ui.screens.NotificationsScreen
 import com.example.ui.screens.OrganizationCategoryHubScreen
-import com.example.ui.screens.OunBaManScreen
 import com.example.ui.screens.PaykarhaHubScreen
 import com.example.ui.screens.PerformancesScreen
 import com.example.ui.screens.PositionDetailScreen
@@ -1031,8 +1029,7 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun universitySectorScreen_rendersAzadKanoonCardAndNavigates() {
-    var openedAzadKanoon = false
+  fun universitySectorScreen_preservesSpecializedVerificationAndIntroVideoWithoutRemovedCards() {
     composeRule.setContent {
       BetmoTheme {
         UniversitySectorScreen(
@@ -1044,7 +1041,7 @@ class ExampleRobolectricTest {
           venues = emptyList(),
           mediaItems = SeedData.defaultMediaItems,
           contactSettings = SeedData.defaultContactSettings,
-          onOpenAzadKanoon = { openedAzadKanoon = true },
+          onOpenAzadKanoon = {},
           onOpenOrganization = {},
           onRequestMembership = { _, _, _ -> },
           onRequireAuth = {},
@@ -1057,9 +1054,12 @@ class ExampleRobolectricTest {
       }
     }
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("university_sector_list").performScrollToNode(hasTestTag("open_azad_kanoon_btn"))
-    composeRule.onNodeWithTag("open_azad_kanoon_btn").performClick()
-    assertTrue(openedAzadKanoon)
+    composeRule.onNodeWithTag("university_sector_list").performScrollToNode(hasTestTag("org_intro_video_card_university"))
+    composeRule.onNodeWithTag("org_intro_video_card_university").assertIsDisplayed()
+    composeRule.onNodeWithTag("university_sector_list").performScrollToNode(hasTestTag("uni_spec_verify_btn"))
+    composeRule.onNodeWithTag("uni_spec_verify_btn").assertIsDisplayed()
+    assertEquals(0, composeRule.onAllNodesWithTag("open_azad_kanoon_btn").fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithTag("uni_tab_AZAD").fetchSemanticsNodes().size)
   }
 
   @Test
@@ -1197,7 +1197,7 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun sectorScreens_renderSixPointIntroAndBackButton() {
+  fun sectorScreens_renderIntroVideoAndBackButtonWithoutRemovedIntroGuide() {
     var backCount = 0
     composeRule.setContent {
       BetmoTheme {
@@ -1223,8 +1223,9 @@ class ExampleRobolectricTest {
       }
     }
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("civic_sector_list").performScrollToNode(hasTestTag("civic_sector_intro_card"))
-    composeRule.onNodeWithTag("civic_sector_intro_card").assertIsDisplayed()
+    composeRule.onNodeWithTag("civic_sector_list").performScrollToNode(hasTestTag("org_intro_video_card_civic"))
+    composeRule.onNodeWithTag("org_intro_video_card_civic").assertIsDisplayed()
+    assertEquals(0, composeRule.onAllNodesWithTag("civic_sector_intro_card").fetchSemanticsNodes().size)
     composeRule.onNodeWithTag("civic_sector_list").performScrollToNode(hasTestTag("back_to_org_tracks_btn"))
     composeRule.onNodeWithTag("back_to_org_tracks_btn").performClick()
     assertEquals(1, backCount)
@@ -1460,34 +1461,27 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun ounBaManScreen_rendersThreeLayersFourColorsAndFolkClassicSubLevels() {
+  fun bandExplorerScreen_removesOunBaManBranchesAndPreservesKermanshahMusicNightsBanner() {
     composeRule.setContent {
       BetmoTheme {
-        OunBaManScreen(
-          config = SeedData.defaultOunBaManConfig,
-          campaigns = emptyList(),
+        BandExplorerScreen(
+          selectedPath = null,
           contactSettings = SeedData.defaultContactSettings,
-          onOpenCampaign = {},
-          onOpenContact = {}
+          onSelectPath = {},
+          onOpenPathDetail = {},
+          onOpenContact = {},
+          eventTimers = SeedData.defaultEventCountdownTimers
         )
       }
     }
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("oun_ba_man_screen").performScrollToNode(hasTestTag("oun_layer_MANTLE"))
-    composeRule.onNodeWithTag("oun_layer_MANTLE").assertIsDisplayed()
-    composeRule.onNodeWithTag("oun_layer_CRUST").assertIsDisplayed()
-    composeRule.onNodeWithTag("oun_layer_WATER").assertIsDisplayed()
-
-    composeRule.onNodeWithTag("oun_ba_man_screen").performScrollToNode(hasTestTag("oun_branch_DARK"))
-    composeRule.onNodeWithTag("oun_branch_DARK").assertIsDisplayed()
-    composeRule.onNodeWithTag("oun_branch_RED").assertIsDisplayed()
-    composeRule.onNodeWithTag("oun_branch_GREEN").assertIsDisplayed()
-    composeRule.onNodeWithTag("oun_branch_BLUE").assertIsDisplayed()
-
-    composeRule.onNodeWithTag("oun_ba_man_screen").performScrollToNode(hasTestTag("oun_dark_genre_folk"))
-    composeRule.onNodeWithTag("oun_dark_genre_folk").assertIsDisplayed()
-    composeRule.onNodeWithTag("oun_ba_man_screen").performScrollToNode(hasTestTag("oun_dark_genre_classic"))
-    composeRule.onNodeWithTag("oun_dark_genre_classic").assertIsDisplayed()
+    composeRule.onNodeWithTag("band_header_banner").assertIsDisplayed()
+    composeRule.onNodeWithTag("band_explorer_list").performScrollToNode(hasTestTag("event_countdown_card_timer_kermanshah_nights"))
+    composeRule.onNodeWithTag("event_countdown_card_timer_kermanshah_nights").assertIsDisplayed()
+    assertEquals(0, composeRule.onAllNodesWithTag("event_countdown_card_timer_band_showcase").fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithTag("band_oun_ba_man_section").fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithTag("oun_branch_DARK").fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithTag("oun_dark_genre_folk").fetchSemanticsNodes().size)
   }
 
   @Test
@@ -1734,13 +1728,9 @@ class ExampleRobolectricTest {
           )
           4 -> BetmoTopBar(
             title = "خانه MOK",
-            canNavigateBack = false,
-            isEditor = false,
-            onNavigateBack = {},
             onOpenDrawer = {},
             onOpenElevator = {},
             onOpenSearch = {},
-            onOpenAdmin = {},
             showBtmoAccent = true
           )
           else -> BetmoContactFooter(
@@ -2048,7 +2038,8 @@ class ExampleRobolectricTest {
             onOpenOrganization = {},
             onOpenPrograms = {},
             onOpenBargRizan = {},
-            onOpenContact = {}
+            onOpenContact = {},
+            onOpenSmartMembership = {}
           )
         } else {
           StoresScreen(
@@ -2064,9 +2055,9 @@ class ExampleRobolectricTest {
     }
     composeRule.waitForIdle()
 
-    composeRule.onNodeWithTag("student_grade_chip_کانون امام").performScrollTo().performClick()
-    composeRule.waitForIdle()
-    composeRule.onNodeWithTag("student_grade_empty_notice").assertIsDisplayed()
+    composeRule.onNodeWithTag("student_sector_list").performScrollToNode(hasTestTag("student_sector_smart_profile_btn"))
+    composeRule.onNodeWithTag("student_sector_smart_profile_btn").assertIsDisplayed()
+    assertEquals(0, composeRule.onAllNodesWithTag("student_grade_chip_کانون امام").fetchSemanticsNodes().size)
 
     showStores.value = true
     composeRule.waitForIdle()
@@ -3259,28 +3250,6 @@ class ExampleRobolectricTest {
 
     val ounCfg = SupabaseMappers.mapOunBaManConfig(org.json.JSONObject().put("heroTitle", "پویش آن با من"))
     assertEquals("پویش اون با من", ounCfg?.heroTitle)
-
-    composeRule.setContent {
-      BetmoTheme(reduceMotion = true) {
-        OunBaManScreen(
-          config = OunBaManConfig(heroTitle = "پویش آن با من"),
-          campaigns = listOf(
-            Campaign(id = "c1", title = "فراخوان پویش اون با من", ounBaMan = true, colorCategory = "DARK", status = "ACTIVE"),
-            Campaign(id = "c1", title = "فراخوان پویش اون با من", ounBaMan = true, colorCategory = "DARK", status = "ACTIVE")
-          ),
-          venues = SeedData.defaultVenues,
-          contactSettings = SeedData.defaultContactSettings,
-          onOpenCampaign = {},
-          onOpenVenue = {},
-          onOpenBandPath = {},
-          onOpenContact = {}
-        )
-      }
-    }
-    composeRule.waitForIdle()
-
-    composeRule.onNodeWithText("پویش اون با من").assertIsDisplayed()
-    assertEquals(0, composeRule.onAllNodesWithText("آن با من", substring = true).fetchSemanticsNodes().size)
   }
 
   @Test
@@ -3386,26 +3355,26 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun musicEducationGatewayScreen_linksToArcMusicAndWorkshopsWithoutFakeBetmo() {
-    var openedArc = false
-    var openedWorkshops = false
+  fun aboutBtmoScreen_servesAsCentralizedMusicEducationDestination() {
     composeRule.setContent {
       BetmoTheme(reduceMotion = true) {
-        MusicEducationGatewayScreen(
+        AboutBtmoScreen(
           contactSettings = SeedData.defaultContactSettings,
-          onOpenArcMusic = { openedArc = true },
-          onOpenWorkshops = { openedWorkshops = true },
+          onOpenOrgTracks = {},
+          onOpenPositions = {},
+          onOpenHouses = {},
+          onOpenClubs = {},
+          onOpenAmbassadorPortal = {},
+          onOpenChatHub = {},
           onOpenContact = {}
         )
       }
     }
     composeRule.waitForIdle()
 
-    composeRule.onNodeWithTag("betmo_integration_status_card").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithTag("education_open_arc_music_btn").performScrollTo().performClick()
-    assertTrue(openedArc)
-    composeRule.onNodeWithTag("education_open_workshops_btn").performScrollTo().performClick()
-    assertTrue(openedWorkshops)
+    composeRule.onNodeWithTag("about_btmo_list").assertIsDisplayed()
+    assertEquals(0, composeRule.onAllNodesWithTag("education_language_selector").fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithTag("flute_sheet_pending_card").fetchSemanticsNodes().size)
   }
 
   @Test
@@ -3421,7 +3390,7 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun bandExplorerScreen_embedsOunBaManCampaignSectionAndPreservesPillars() {
+  fun bandExplorerScreen_preservesPillarsAndRemovesOunBaManSection() {
     composeRule.setContent {
       BetmoTheme(reduceMotion = true) {
         BandExplorerScreen(
@@ -3430,20 +3399,16 @@ class ExampleRobolectricTest {
           onSelectPath = {},
           onOpenPathDetail = {},
           onOpenContact = {},
-          ounBaManConfig = SeedData.defaultOunBaManConfig,
-          campaigns = listOf(Campaign(id = "camp_oun", title = "پویش اون با من", ounBaMan = true, colorCategory = "DARK", status = "ACTIVE")),
-          venues = SeedData.defaultVenues
+          eventTimers = SeedData.defaultEventCountdownTimers
         )
       }
     }
     composeRule.waitForIdle()
 
-    composeRule.onNodeWithTag("band_explorer_list").performScrollToNode(hasTestTag("band_oun_ba_man_section"))
-    composeRule.onNodeWithTag("band_oun_ba_man_section").assertIsDisplayed()
-    composeRule.onNodeWithTag("band_explorer_list").performScrollToNode(hasTestTag("oun_branch_DARK"))
-    composeRule.onNodeWithTag("oun_branch_DARK").assertIsDisplayed()
-    composeRule.onNodeWithTag("band_explorer_list").performScrollToNode(hasTestTag("oun_dark_genre_folk"))
-    composeRule.onNodeWithTag("oun_dark_genre_folk").assertIsDisplayed()
+    composeRule.onNodeWithTag("band_header_banner").assertIsDisplayed()
+    assertEquals(0, composeRule.onAllNodesWithTag("band_oun_ba_man_section").fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithTag("oun_branch_DARK").fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithTag("oun_dark_genre_folk").fetchSemanticsNodes().size)
   }
 
   @Test
@@ -3646,10 +3611,14 @@ class ExampleRobolectricTest {
     composeRule.setContent {
       BetmoTheme(reduceMotion = true) {
         when (stage.intValue) {
-          0 -> MusicEducationGatewayScreen(
+          0 -> AboutBtmoScreen(
             contactSettings = SeedData.defaultContactSettings,
-            onOpenArcMusic = {},
-            onOpenWorkshops = {},
+            onOpenOrgTracks = {},
+            onOpenPositions = {},
+            onOpenHouses = {},
+            onOpenClubs = {},
+            onOpenAmbassadorPortal = {},
+            onOpenChatHub = {},
             onOpenContact = {}
           )
           1 -> ArcMusicScreen(
@@ -3678,11 +3647,8 @@ class ExampleRobolectricTest {
     }
     composeRule.waitForIdle()
 
-    composeRule.onNodeWithTag("music_education_gateway_list").performScrollToNode(hasTestTag("betmo_integration_status_card"))
-    composeRule.onNodeWithTag("betmo_integration_status_card").assertIsDisplayed()
+    composeRule.onNodeWithTag("about_btmo_list").assertIsDisplayed()
     assertEquals(0, composeRule.onAllNodesWithText("BETMO", substring = true).fetchSemanticsNodes().size)
-    composeRule.onNodeWithTag("music_education_gateway_list").performScrollToNode(hasTestTag("flute_sheet_pending_card"))
-    composeRule.onNodeWithTag("flute_sheet_pending_card").assertIsDisplayed()
 
     stage.intValue = 1
     composeRule.waitForIdle()
@@ -3788,8 +3754,9 @@ class ExampleRobolectricTest {
 
     composeRule.onNodeWithTag("programs_tab_1").performScrollTo().performClick()
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("workshops_open_education_btn").performScrollTo().performClick()
-    assertTrue(openedEducation)
+    composeRule.onNodeWithText("کارگاه‌های موسیقی (رایگان و غیررایگان)").assertIsDisplayed()
+    assertEquals(0, composeRule.onAllNodesWithTag("workshops_open_education_btn").fetchSemanticsNodes().size)
+    assertFalse(openedEducation)
   }
 
   @Test
@@ -3910,18 +3877,24 @@ class ExampleRobolectricTest {
     var updatedMeta: Map<String, String> = emptyMap()
     val step = mutableIntStateOf(0)
 
+    var splashBtmoTarget = ""
     composeRule.setContent {
       BetmoTheme(reduceMotion = true) {
         when (step.intValue) {
           0 -> SplashScreen(
             onEnterApp = {},
             onRegisterClick = { splashRegisterClicked = true },
-            onGuestEnterClick = { splashGuestClicked = true }
+            onGuestEnterClick = { splashGuestClicked = true },
+            onNavigateQuickTarget = { splashBtmoTarget = it }
           )
-          1 -> MusicEducationGatewayScreen(
+          1 -> AboutBtmoScreen(
             contactSettings = SeedData.defaultContactSettings,
-            onOpenArcMusic = {},
-            onOpenWorkshops = {},
+            onOpenOrgTracks = {},
+            onOpenPositions = {},
+            onOpenHouses = {},
+            onOpenClubs = {},
+            onOpenAmbassadorPortal = {},
+            onOpenChatHub = {},
             onOpenContact = {}
           )
           2 -> ArcMusicScreen(
@@ -3981,18 +3954,19 @@ class ExampleRobolectricTest {
     }
     composeRule.waitForIdle()
 
-    // 0: Splash omits register button and preserves guest entry
+    // 0: Splash omits register button, preserves guest entry, and routes BTMO directly to ABOUT_BTMO
     assertEquals(0, composeRule.onAllNodesWithTag("splash_register_button").fetchSemanticsNodes().size)
     assertFalse(splashRegisterClicked)
+    composeRule.onNodeWithTag("splash_quick_ABOUT_BTMO").performScrollTo().performClick()
+    assertEquals("ABOUT_BTMO", splashBtmoTarget)
     composeRule.onNodeWithTag("splash_enter_button").performScrollTo().performClick()
     assertTrue(splashGuestClicked)
 
-    // 1: Education 6-language switcher
+    // 1: Centralized BTMO Music Education screen renders without removed 6-language selector
     step.intValue = 1
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("education_lang_chip_en").performScrollTo().performClick()
-    composeRule.waitForIdle()
-    composeRule.onNodeWithTag("education_lang_preview").assertIsDisplayed()
+    composeRule.onNodeWithTag("about_btmo_list").assertIsDisplayed()
+    assertEquals(0, composeRule.onAllNodesWithTag("education_language_selector").fetchSemanticsNodes().size)
 
     // 2: Arc Music renders talent pillars cleanly without removed discovery form
     step.intValue = 2
@@ -4054,7 +4028,8 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithTag("bottom_nav_bar").assertIsDisplayed()
     composeRule.onNodeWithTag("bottom_tab_access").assertIsDisplayed()
     assertEquals(0, composeRule.onAllNodesWithTag("bottom_tab_home").fetchSemanticsNodes().size)
-    composeRule.onNodeWithTag("top_bar_back").performClick()
+    assertEquals(0, composeRule.onAllNodesWithTag("top_bar_back").fetchSemanticsNodes().size)
+    composeRule.onNodeWithTag("bottom_tab_access").performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("splash_clubs_card").performScrollTo().assertIsDisplayed()
 
@@ -4397,8 +4372,11 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun topBarAndDrawer_alwaysExposeAdminPanelButtonForGuestAndNonEditors() {
-    var topBarAdminClicked = false
+  fun topBarAndDrawer_removesThreeHeaderIconsShowsElevatorLabelAndKeepsDrawerAdminEntry() {
+    var elevatorClicked = false
+    var searchClicked = false
+    var notificationsClicked = false
+    var drawerClicked = false
     val showRoot = mutableStateOf(false)
 
     composeRule.setContent {
@@ -4406,13 +4384,11 @@ class ExampleRobolectricTest {
         if (!showRoot.value) {
           BetmoTopBar(
             title = "خانه",
-            canNavigateBack = false,
-            isEditor = false,
-            onNavigateBack = {},
-            onOpenDrawer = {},
-            onOpenElevator = {},
-            onOpenSearch = {},
-            onOpenAdmin = { topBarAdminClicked = true }
+            onOpenDrawer = { drawerClicked = true },
+            onOpenElevator = { elevatorClicked = true },
+            onOpenSearch = { searchClicked = true },
+            onOpenNotifications = { notificationsClicked = true },
+            unreadNotificationsCount = 2
           )
         } else {
           BetmoRootApp()
@@ -4421,15 +4397,35 @@ class ExampleRobolectricTest {
     }
     composeRule.waitForIdle()
 
-    composeRule.onNodeWithTag("top_bar_admin").assertIsDisplayed().performClick()
-    assertTrue(topBarAdminClicked)
+    // Removed icons MUST NOT exist in the top toolbar
+    assertEquals(0, composeRule.onAllNodesWithTag("top_bar_admin").fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithTag("top_bar_share").fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithTag("top_bar_back").fetchSemanticsNodes().size)
+
+    // Unified Building icon + "آسانسور طبقات" label works as a single clickable item
+    composeRule.onNodeWithTag("top_bar_elevator").assertIsDisplayed().performClick()
+    assertTrue(elevatorClicked)
+    composeRule.onNodeWithText("آسانسور طبقات").assertIsDisplayed()
+
+    // Preserved toolbar elements: logo, menu, search, notifications
+    composeRule.onNodeWithTag("top_bar_logo").assertIsDisplayed()
+    composeRule.onNodeWithTag("top_bar_menu").assertIsDisplayed().performClick()
+    assertTrue(drawerClicked)
+    composeRule.onNodeWithTag("top_bar_search").assertIsDisplayed().performClick()
+    assertTrue(searchClicked)
+    composeRule.onNodeWithTag("top_bar_notifications").assertIsDisplayed().performClick()
+    assertTrue(notificationsClicked)
 
     showRoot.value = true
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("splash_enter_button").performScrollTo().performClick()
     composeRule.waitForIdle()
 
-    composeRule.onNodeWithTag("top_bar_admin").assertIsDisplayed()
+    assertEquals(0, composeRule.onAllNodesWithTag("top_bar_admin").fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithTag("top_bar_share").fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithTag("top_bar_back").fetchSemanticsNodes().size)
+    composeRule.onNodeWithTag("top_bar_elevator").assertIsDisplayed()
+    composeRule.onNodeWithText("آسانسور طبقات").assertIsDisplayed()
     composeRule.onNodeWithTag("top_bar_menu").performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("drawer_item_student_onboarding").performScrollTo().assertIsDisplayed()

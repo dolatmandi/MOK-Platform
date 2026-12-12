@@ -64,7 +64,6 @@ import com.example.data.model.BandCategoryNode
 import com.example.data.model.BandPillarId
 import com.example.data.model.BandPillarNode
 import com.example.data.model.BandSelectionPath
-import com.example.data.model.Campaign
 import com.example.data.model.ContactSettings
 import com.example.data.model.CountdownScope
 import com.example.data.model.EventCountdownTimer
@@ -72,9 +71,7 @@ import com.example.data.model.GenreClub
 import com.example.data.model.MediaItem
 import com.example.data.model.MusicEvent
 import com.example.data.model.OrganizationItem
-import com.example.data.model.OunBaManConfig
 import com.example.data.model.PortalAuthSession
-import com.example.data.model.SeedData
 import com.example.data.model.Venue
 import com.example.data.model.Workshop
 import com.example.ui.components.BandAgeGroupChipRow
@@ -85,7 +82,6 @@ import com.example.ui.components.BandSubCategoryRowBar
 import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.EventCountdownBanner
-import com.example.ui.components.MusicalRhythmDivider
 import com.example.ui.components.RequestSubmissionDialog
 import com.example.ui.components.bandAgeGroupColor
 import com.example.ui.components.bandPaletteFor
@@ -104,11 +100,6 @@ fun BandExplorerScreen(
     onSelectPath: (BandSelectionPath) -> Unit,
     onOpenPathDetail: (BandSelectionPath) -> Unit,
     onOpenContact: () -> Unit,
-    ounBaManConfig: OunBaManConfig = SeedData.defaultOunBaManConfig,
-    campaigns: List<Campaign> = emptyList(),
-    venues: List<Venue> = emptyList(),
-    onOpenCampaign: (String) -> Unit = {},
-    onOpenVenue: (String) -> Unit = {},
     eventTimers: List<EventCountdownTimer> = emptyList(),
     onOpenInAppUrl: (String, String) -> Unit = { _, _ -> }
 ) {
@@ -126,7 +117,6 @@ fun BandExplorerScreen(
     }
     val expandedCategories = remember { mutableStateMapOf<String, Boolean>() }
     val expandedSubCategories = remember { mutableStateMapOf<String, Boolean>() }
-    val ounBaManState = rememberOunBaManSectionState()
 
     val cleanQuery = searchQuery.trim()
     val filteredPillars = remember(cleanQuery) {
@@ -293,35 +283,6 @@ fun BandExplorerScreen(
                         )
                     }
                 }
-
-                item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("band_oun_ba_man_section"),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        MusicalRhythmDivider(accentColor = DeepGold)
-                        Text(
-                            text = "پویش «اون با من» (منتقل‌شده به بخش گروه‌نوازی)",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-                ounBaManItems(
-                    state = ounBaManState,
-                    config = ounBaManConfig,
-                    campaigns = campaigns,
-                    onOpenCampaign = onOpenCampaign,
-                    venues = venues,
-                    onOpenVenue = onOpenVenue,
-                    onOpenBandPath = { path ->
-                        onSelectPath(path)
-                        onOpenPathDetail(path)
-                    }
-                )
 
                 item {
                     BetmoContactFooter(

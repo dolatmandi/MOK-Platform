@@ -40,6 +40,7 @@ import com.example.data.model.ContactSettings
 import com.example.data.model.MediaItem
 import com.example.data.model.MusicEvent
 import com.example.data.model.NotableMember
+import com.example.data.model.OrgIntroVideoCategory
 import com.example.data.model.OrganizationItem
 import com.example.data.model.OrganizationMembershipItem
 import com.example.data.model.PortalAuthSession
@@ -53,6 +54,7 @@ import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoSectionHeroCard
 import com.example.ui.components.LuxuryGoldButton
 import com.example.ui.components.OrganizationAtlasAngelsSection
+import com.example.ui.components.OrganizationIntroVideoCard
 import com.example.ui.theme.ClassicalNavy
 import com.example.ui.theme.CreamBg
 import com.example.ui.theme.DarkBrown
@@ -109,13 +111,24 @@ fun UniversitySectorScreen(
         photoUrl: String,
         onSuccess: () -> Unit
     ) -> Unit = { _, _, _, _, _, _, _, onDone -> onDone() },
-    onOpenSmartMembership: (() -> Unit)? = null
+    onOpenSmartMembership: (() -> Unit)? = null,
+    introVideoUrl: String = "",
+    introVideoCoverUrl: String = "",
+    isEditor: Boolean = false,
+    onOpenInAppUrl: (String, String) -> Unit = { _, _ -> },
+    onUploadIntroMedia: (
+        folder: String,
+        fileName: String,
+        bytes: ByteArray,
+        mimeType: String,
+        onUploaded: (String) -> Unit
+    ) -> Unit = { _, _, _, _, _ -> },
+    onSaveIntroVideo: (newVideoUrl: String, newCoverUrl: String) -> Unit = { _, _ -> }
 ) {
     val universityOrgs = organizations.filter { it.active && it.resolvedSectorKey() == "UNIVERSITY" }
     val uniOrgIds = universityOrgs.map { it.id }.toSet() + setOf("org_azad_kanoon_honari", "org_azad_university", "org_applied_science")
     val myUniMemberships = memberships.filter { it.organizationId in uniOrgIds }
     val specMembership = myUniMemberships.firstOrNull { it.trackKey.equals("SPECIALIZED", ignoreCase = true) }
-    var selectedUnit by remember { mutableStateOf("AZAD") }
 
     Box(
         modifier = Modifier
@@ -170,150 +183,16 @@ fun UniversitySectorScreen(
             }
 
             item {
-                SectorIntroGuideCard(
-                    title = "معرفی تشکل‌های دانشجویی",
+                OrganizationIntroVideoCard(
+                    category = OrgIntroVideoCategory.UNIVERSITY,
+                    videoUrl = introVideoUrl,
+                    coverUrl = introVideoCoverUrl,
                     accent = ClassicalNavy,
-                    tag = "university_sector_intro_card",
-                    details = SectorIntroDetails(
-                        suitableFor = "دانشجویان، اعضای کانون‌های هنری دانشگاه‌ها، خانواده‌ها، دوستان و علاقه‌مندان",
-                        whoCanJoin = "هم به‌صورت عضویت عمومی (علاقه‌مندان و خانواده‌ها) و هم عضویت تخصصی در کانون‌های دانشگاهی",
-                        activities = "برگزاری جشنواره‌های دانشجویی، هم‌نوازی، کارگاه‌ها و تعامل میان دانشگاه‌ها",
-                        memberBenefits = "دسترسی به رویدادها، تالارها، فروشگاه‌ها و فضاهای تخصصی تولید اثر",
-                        difference = "ساختار مستقل دانشگاهی شامل کانون هنری دانشگاه آزاد، علمی‌کاربردی و سایر دانشگاه‌ها",
-                        howToJoin = "واحد دانشگاهی خود را انتخاب کرده و گزینه عضویت عمومی یا تخصصی را بزنید"
-                    )
+                    isEditor = isEditor,
+                    onOpenInAppUrl = onOpenInAppUrl,
+                    onUploadMediaFile = onUploadIntroMedia,
+                    onSaveVideoSlot = onSaveIntroVideo
                 )
-            }
-
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    FilterChip(
-                        selected = selectedUnit == "AZAD",
-                        onClick = { selectedUnit = "AZAD" },
-                        label = { Text("دانشگاه آزاد اسلامی") },
-                        modifier = Modifier.testTag("uni_filter_azad")
-                    )
-                    FilterChip(
-                        selected = selectedUnit == "APPLIED",
-                        onClick = { selectedUnit = "APPLIED" },
-                        label = { Text("علمی‌کاربردی") },
-                        modifier = Modifier.testTag("uni_filter_applied")
-                    )
-                    FilterChip(
-                        selected = selectedUnit == "OTHER",
-                        onClick = { selectedUnit = "OTHER" },
-                        label = { Text("سایر دانشگاه‌ها") },
-                        modifier = Modifier.testTag("uni_filter_other")
-                    )
-                }
-            }
-
-            when (selectedUnit) {
-                "AZAD" -> {
-                    item {
-                        BetmoLuxuryGlassCard(
-                            modifier = Modifier.fillMaxWidth().testTag("azad_kanoon_card"),
-                            shape = RoundedCornerShape(20.dp),
-                            borderStroke = BorderStroke(1.4.dp, ClassicalNavy.copy(alpha = 0.5f))
-                        ) {
-                            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                BetmoAccentBadge(text = "بخش ویژه دانشگاه آزاد", accentColor = ClassicalNavy)
-                                Text("کانون هنری دانشگاه آزاد", style = MaterialTheme.typography.titleLarge, color = DarkBrown, fontWeight = FontWeight.Bold)
-                                Text(
-                                    text = "زیرمجموعه رسمی موسیقی و هنر در دانشگاه آزاد اسلامی با مسیر عضویت عمومی و تخصصی، معرفی آثار و همکاری در رویدادها.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = DarkBrown
-                                )
-                                LuxuryGoldButton(
-                                    onClick = onOpenAzadKanoon,
-                                    darkStyle = true,
-                                    modifier = Modifier.fillMaxWidth().testTag("open_azad_kanoon_btn")
-                                ) {
-                                    Text("ورود به صفحه کانون هنری دانشگاه آزاد", fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                    }
-                }
-                "APPLIED" -> {
-                    val appliedOrg = universityOrgs.firstOrNull { it.id == "org_applied_science" || it.name.contains("علمی") }
-                    val appliedId = appliedOrg?.id ?: "org_applied_science"
-                    val appliedMemberships = memberships.filter { it.organizationId == appliedId }
-                    item {
-                        BetmoLuxuryGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
-                            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(appliedOrg?.name ?: "تشکل موسیقی دانشگاه علمی‌کاربردی", style = MaterialTheme.typography.titleLarge, color = DarkBrown, fontWeight = FontWeight.Bold)
-                                Text(appliedOrg?.description ?: "مرکز آموزش‌های کاربردی موسیقی و کانون دانشجویان علمی‌کاربردی", style = MaterialTheme.typography.bodyMedium, color = DarkBrown)
-                                if (appliedMemberships.isNotEmpty()) {
-                                    Text(
-                                        text = "عضویت‌های ثبت‌شده شما: ${appliedMemberships.joinToString(" • ") { "${trackTitleFa(it.trackKey)} (${membershipStatusFa(it.status)})" }}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = TraditionalJade,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                    Button(
-                                        onClick = {
-                                            if (!session.authenticated) onRequireAuth()
-                                            else onRequestMembership(appliedId, "PUBLIC", "علمی‌کاربردی")
-                                        },
-                                        colors = ButtonDefaults.buttonColors(containerColor = ClassicalNavy, contentColor = WarmWhite),
-                                        modifier = Modifier.weight(1f).height(48.dp).testTag("applied_join_public_btn")
-                                    ) { Text("عضویت عمومی") }
-                                    OutlinedButton(
-                                        onClick = {
-                                            if (!session.authenticated) onRequireAuth()
-                                            else onRequestMembership(appliedId, "SPECIALIZED", "علمی‌کاربردی")
-                                        },
-                                        border = BorderStroke(1.dp, DeepGold),
-                                        modifier = Modifier.weight(1f).height(48.dp).testTag("applied_join_spec_btn")
-                                    ) { Text("عضویت تخصصی", color = DarkBrown) }
-                                }
-                            }
-                        }
-                    }
-                }
-                else -> {
-                    val otherUniversities = universityOrgs.filterNot {
-                        it.id == "org_azad_kanoon_honari" || it.id == "org_azad_university" || it.id == "org_applied_science"
-                    }
-                    if (otherUniversities.isEmpty()) {
-                        item {
-                            BetmoLuxuryGlassCard(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("سایر دانشگاهها و مراکز آموزشی", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
-                                    Text(
-                                        text = "هر دانشگاه یا مرکز جدیدی که توسط مدیریت در بخش تشکل‌های دانشجویی ثبت شود، به‌صورت خودکار در این صفحه نمایش داده می‌شود.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = TextSecondary
-                                    )
-                                }
-                            }
-                        }
-                    } else {
-                        items(otherUniversities, key = { it.id }) { uni ->
-                            val uniMems = memberships.filter { it.organizationId == uni.id }
-                            BetmoLuxuryGlassCard(modifier = Modifier.fillMaxWidth(), onClick = { onOpenOrganization(uni.id) }) {
-                                Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(uni.name, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
-                                        Text(uni.description, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 2)
-                                        if (uniMems.isNotEmpty()) {
-                                            Text(
-                                                text = "عضویت شما: ${uniMems.joinToString(" • ") { "${trackTitleFa(it.trackKey)} (${membershipStatusFa(it.status)})" }}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = TraditionalJade,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                    }
-                                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = DeepGold)
-                                }
-                            }
-                        }
-                    }
-                }
             }
 
             item {
@@ -330,35 +209,6 @@ fun UniversitySectorScreen(
                     onRequireAuth = onRequireAuth,
                     onOpenSpecializedSpace = onOpenHouses,
                     buttonTag = "uni_spec_verify_btn"
-                )
-            }
-
-            item {
-                CentralCatalogFeedCard(
-                    title = "اتصال مستقیم به رویدادها، کارگاه‌ها، فروشگاه‌ها و تالارها",
-                    accent = ClassicalNavy,
-                    events = events,
-                    workshops = workshops,
-                    stores = stores,
-                    venues = venues,
-                    mediaItems = mediaItems,
-                    onOpenPrograms = onOpenPrograms,
-                    onOpenPerformances = onOpenPerformances,
-                    onOpenStores = onOpenStores,
-                    onOpenVideo = onOpenVideo
-                )
-            }
-
-            item {
-                CrossSectorLinksCard(
-                    accent = ClassicalNavy,
-                    currentSectorKey = "UNIVERSITY",
-                    onOpenStudentSector = onOpenStudentSector,
-                    onOpenCivicSector = onOpenCivicSector,
-                    onOpenMusiciansSector = onOpenMusiciansSector,
-                    onOpenIndependentSector = onOpenIndependentSector,
-                    onOpenPosition = onOpenPosition,
-                    onOpenAboutBtmo = onOpenAboutBtmo
                 )
             }
 

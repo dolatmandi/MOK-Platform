@@ -389,16 +389,6 @@ fun ProgramsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = WarmWhite.copy(alpha = 0.90f)
                             )
-                            OutlinedButton(
-                                onClick = onOpenMusicEducation,
-                                border = BorderStroke(1.dp, GoldLight),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(44.dp)
-                                    .testTag("workshops_open_education_btn")
-                            ) {
-                                Text("بازگشت به درگاه آموزش موسیقی و ARC Learning", color = GoldLight, fontWeight = FontWeight.SemiBold)
-                            }
                         }
                     }
                     item {

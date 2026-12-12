@@ -14,6 +14,7 @@ import com.example.data.model.AuthAudience
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.UserPosition
 import com.example.data.model.UserRole
+import com.example.ui.theme.MokCardThemeConfig
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
@@ -57,9 +58,14 @@ class PreferencesRepository(private val context: Context) {
     private val chairPollVotesKey = stringSetPreferencesKey("free_chair_poll_votes")
     private val smartMembershipRecordsKey = stringSetPreferencesKey("smart_membership_records")
     private val authSessionJsonKey = stringPreferencesKey("auth_session_json")
+    private val cardThemeConfigJsonKey = stringPreferencesKey("mok_card_theme_config_json")
 
     val savedSessionJson: Flow<String> = context.betmoDataStore.data.map { prefs ->
         prefs[authSessionJsonKey] ?: ""
+    }
+
+    val savedCardThemeConfigJson: Flow<String> = context.betmoDataStore.data.map { prefs ->
+        prefs[cardThemeConfigJsonKey] ?: ""
     }
 
     val skipWelcome: Flow<Boolean> = context.betmoDataStore.data.map { prefs ->
@@ -241,6 +247,19 @@ class PreferencesRepository(private val context: Context) {
     suspend fun clearSessionJson() {
         context.betmoDataStore.edit { prefs ->
             prefs.remove(authSessionJsonKey)
+        }
+    }
+
+    suspend fun saveCardThemeConfig(config: MokCardThemeConfig) {
+        val raw = config.toJson().toString()
+        context.betmoDataStore.edit { prefs ->
+            prefs[cardThemeConfigJsonKey] = raw
+        }
+    }
+
+    suspend fun clearCardThemeConfig() {
+        context.betmoDataStore.edit { prefs ->
+            prefs.remove(cardThemeConfigJsonKey)
         }
     }
 

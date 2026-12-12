@@ -1,11 +1,8 @@
-import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
-
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
   alias(libs.plugins.google.devtools.ksp)
   alias(libs.plugins.secrets)
-  alias(libs.plugins.google.services)
 }
 
 android {
@@ -20,6 +17,10 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    buildConfigField("String", "ADMIN_AUTH_URL", "\"\"")
+    buildConfigField("String", "SUPABASE_URL", "\"\"")
+    buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"\"")
+    buildConfigField("String", "CRISP_WEBSITE_ID", "\"\"")
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -85,8 +86,6 @@ secrets {
   ignoreList.add("DATABASE_URL")
   ignoreList.add("RECOVERY_WEBHOOK_URL")
 }
-
-googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
 
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.

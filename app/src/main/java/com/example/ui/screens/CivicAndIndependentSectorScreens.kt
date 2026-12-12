@@ -42,6 +42,7 @@ import com.example.data.model.ContactSettings
 import com.example.data.model.MediaItem
 import com.example.data.model.MusicEvent
 import com.example.data.model.NotableMember
+import com.example.data.model.OrgIntroVideoCategory
 import com.example.data.model.OrganizationItem
 import com.example.data.model.OrganizationMembershipItem
 import com.example.data.model.PortalAuthSession
@@ -55,6 +56,7 @@ import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoSectionHeroCard
 import com.example.ui.components.LuxuryGoldButton
 import com.example.ui.components.OrganizationAtlasAngelsSection
+import com.example.ui.components.OrganizationIntroVideoCard
 import com.example.ui.theme.ContemporaryTeal
 import com.example.ui.theme.CreamBg
 import com.example.ui.theme.DarkBrown
@@ -113,7 +115,19 @@ fun CivicSectorScreen(
         photoUrl: String,
         onSuccess: () -> Unit
     ) -> Unit = { _, _, _, _, _, _, _, onDone -> onDone() },
-    onOpenSmartMembership: (() -> Unit)? = null
+    onOpenSmartMembership: (() -> Unit)? = null,
+    introVideoUrl: String = "",
+    introVideoCoverUrl: String = "",
+    isEditor: Boolean = false,
+    onOpenInAppUrl: (String, String) -> Unit = { _, _ -> },
+    onUploadIntroMedia: (
+        folder: String,
+        fileName: String,
+        bytes: ByteArray,
+        mimeType: String,
+        onUploaded: (String) -> Unit
+    ) -> Unit = { _, _, _, _, _ -> },
+    onSaveIntroVideo: (newVideoUrl: String, newCoverUrl: String) -> Unit = { _, _ -> }
 ) {
     val civicOrg = organizations.firstOrNull { it.active && it.resolvedSectorKey() == "CIVIC" }
     val targetOrgId = civicOrg?.id ?: "org_civic"
@@ -175,18 +189,15 @@ fun CivicSectorScreen(
             }
 
             item {
-                SectorIntroGuideCard(
-                    title = "معرفی تشکل‌های شهروندی",
+                OrganizationIntroVideoCard(
+                    category = OrgIntroVideoCategory.CIVIC,
+                    videoUrl = introVideoUrl,
+                    coverUrl = introVideoCoverUrl,
                     accent = ContemporaryTeal,
-                    tag = "civic_sector_intro_card",
-                    details = SectorIntroDetails(
-                        suitableFor = "عموم شهروندان کرمانشاه، علاقه‌مندان کنسرت، مخاطبان فرهنگ و فعالان شهری",
-                        whoCanJoin = "همه علاقه‌مندان در عضویت عمومی و فعالان واجد شرایط در عضویت تخصصی",
-                        activities = "هماهنگی اجراها، معرفی تالارها، فروشگاه‌ها، برنامه‌ها، پویش‌های اجتماعی و برگ\u200Cریزان",
-                        memberBenefits = "اطلاع‌رسانی منظم کنسرت‌ها، مشارکت در پویش‌ها و حضور در کلوب‌ها",
-                        difference = "نقطه اتصال مستقیم زندگی فرهنگی شهر با تمامی تالارها و رویدادهای عمومی",
-                        howToJoin = "از بخش زیر عضویت عمومی یا تخصصی (یا هر دو هم‌زمان) را ثبت کنید"
-                    )
+                    isEditor = isEditor,
+                    onOpenInAppUrl = onOpenInAppUrl,
+                    onUploadMediaFile = onUploadIntroMedia,
+                    onSaveVideoSlot = onSaveIntroVideo
                 )
             }
 
@@ -230,80 +241,6 @@ fun CivicSectorScreen(
                     onRequireAuth = onRequireAuth,
                     onOpenSpecializedSpace = onOpenHouses,
                     buttonTag = "civic_spec_verify_btn"
-                )
-            }
-
-            item {
-                CentralCatalogFeedCard(
-                    title = "شبکه شهری و داده‌های مرکزی تشکل‌های شهروندی",
-                    accent = ContemporaryTeal,
-                    events = events,
-                    workshops = workshops,
-                    stores = stores,
-                    venues = venues,
-                    mediaItems = mediaItems,
-                    onOpenPrograms = onOpenPrograms,
-                    onOpenPerformances = onOpenPerformances,
-                    onOpenStores = onOpenStores,
-                    onOpenVideo = onOpenVideo
-                )
-            }
-
-            item {
-                BetmoLuxuryGlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("مسیرهای سریع شهروندی", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
-                        Text(
-                            text = "تالارها و فضاها: ${venues.size} | فروشگاه‌ها: ${stores.size} | برنامه‌ها: ${events.size} | پویش‌ها: ${campaigns.size}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = DeepGold
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            OutlinedButton(onClick = onOpenPerformances, modifier = Modifier.weight(1f).height(48.dp)) {
-                                Icon(Icons.Default.Stadium, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("اجراها و فضاها", maxLines = 1)
-                            }
-                            OutlinedButton(onClick = onOpenStores, modifier = Modifier.weight(1f).height(48.dp)) {
-                                Icon(Icons.Default.Storefront, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("فروشگاه‌ها", maxLines = 1)
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            OutlinedButton(onClick = onOpenPrograms, modifier = Modifier.weight(1f).height(48.dp)) {
-                                Text("برنامه‌ها", maxLines = 1)
-                            }
-                            OutlinedButton(onClick = onOpenCampaigns, modifier = Modifier.weight(1f).height(48.dp)) {
-                                Text("پویش‌ها", maxLines = 1)
-                            }
-                            OutlinedButton(onClick = onOpenBargRizan, modifier = Modifier.weight(1f).height(48.dp)) {
-                                Text("برگ\u200Cریزان", maxLines = 1)
-                            }
-                        }
-                        OutlinedButton(
-                            onClick = { onOpenPosition(UserPosition.ANGELS) },
-                            border = BorderStroke(1.dp, StageBurgundy.copy(alpha = 0.55f)),
-                            modifier = Modifier.fillMaxWidth().height(48.dp)
-                        ) {
-                            Icon(Icons.Default.WorkspacePremium, contentDescription = null, tint = StageBurgundy, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("تمایل به حمایت و مشارکت در برنامه‌ها دارید؟ بخش انجلز را ببینید", color = StageBurgundy, maxLines = 1)
-                        }
-                    }
-                }
-            }
-
-            item {
-                CrossSectorLinksCard(
-                    accent = ContemporaryTeal,
-                    currentSectorKey = "CIVIC",
-                    onOpenStudentSector = onOpenStudentSector,
-                    onOpenUniversitySector = onOpenUniversitySector,
-                    onOpenMusiciansSector = onOpenMusiciansSector,
-                    onOpenIndependentSector = onOpenIndependentSector,
-                    onOpenPosition = onOpenPosition,
-                    onOpenAboutBtmo = onOpenAboutBtmo
                 )
             }
 
@@ -365,7 +302,19 @@ fun IndependentSectorScreen(
         trackType: String,
         photoUrl: String,
         onSuccess: () -> Unit
-    ) -> Unit = { _, _, _, _, _, _, _, onDone -> onDone() }
+    ) -> Unit = { _, _, _, _, _, _, _, onDone -> onDone() },
+    introVideoUrl: String = "",
+    introVideoCoverUrl: String = "",
+    isEditor: Boolean = false,
+    onOpenInAppUrl: (String, String) -> Unit = { _, _ -> },
+    onUploadIntroMedia: (
+        folder: String,
+        fileName: String,
+        bytes: ByteArray,
+        mimeType: String,
+        onUploaded: (String) -> Unit
+    ) -> Unit = { _, _, _, _, _ -> },
+    onSaveIntroVideo: (newVideoUrl: String, newCoverUrl: String) -> Unit = { _, _ -> }
 ) {
     val independentOrgs = organizations.filter { it.active && it.resolvedSectorKey() == "INDEPENDENT" }
 
@@ -390,17 +339,30 @@ fun IndependentSectorScreen(
                 ) {
                     BetmoAccentBadge(text = "فهرست پویای تشکل‌های مستقل", accentColor = StageBurgundy)
                     Text(
-                        text = "تشکلهای آزاد موسیقی کرمانشاه",
+                        text = "تشکل موزیسین‌های خارج از مجموعه",
                         style = MaterialTheme.typography.headlineSmall,
                         color = GoldLight,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "تمامی انجمن‌ها، آموزشگاه‌ها و کانون‌های مستقل ثبت‌شده توسط مدیریت در این صفحه نمایش داده می‌شوند و هرکدام صفحه و هویت مستقل خود را دارند.",
+                        text = "تمامی موزیسین‌های مستقل، انجمن‌ها، آموزشگاه‌ها و کانون‌های خارج از مجموعه ثبت‌شده توسط مدیریت در این صفحه نمایش داده می‌شوند و هرکدام صفحه و هویت مستقل خود را دارند.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = WarmWhite.copy(alpha = 0.92f)
                     )
                 }
+            }
+
+            item {
+                OrganizationIntroVideoCard(
+                    category = OrgIntroVideoCategory.INDEPENDENT,
+                    videoUrl = introVideoUrl,
+                    coverUrl = introVideoCoverUrl,
+                    accent = StageBurgundy,
+                    isEditor = isEditor,
+                    onOpenInAppUrl = onOpenInAppUrl,
+                    onUploadMediaFile = onUploadIntroMedia,
+                    onSaveVideoSlot = onSaveIntroVideo
+                )
             }
 
             item {

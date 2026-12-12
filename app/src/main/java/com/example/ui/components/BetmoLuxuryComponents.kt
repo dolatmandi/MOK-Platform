@@ -34,10 +34,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -65,10 +67,15 @@ import com.example.ui.theme.DeepGold
 import com.example.ui.theme.GlassCream
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
+import com.example.ui.theme.LocalMokCardThemeConfig
+import com.example.ui.theme.LocalMokResolvedCardColors
+import com.example.ui.theme.LocalMokSectionId
 import com.example.ui.theme.LocalReduceMotion
 import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.resolveMokCardColors
+import com.example.ui.theme.wcagContrastRatio
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
@@ -235,9 +242,28 @@ fun BetmoLuxuryGlassCard(
     shadowElevation: Dp = 6.dp,
     enableShimmer: Boolean = false,
     onClick: (() -> Unit)? = null,
+    cardId: String? = null,
+    sectionId: String? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     val reduceMotion = LocalReduceMotion.current
+    val themeConfig = LocalMokCardThemeConfig.current
+    val effectiveSectionId = sectionId ?: LocalMokSectionId.current
+    val resolved = remember(themeConfig, effectiveSectionId, cardId, containerColor) {
+        resolveMokCardColors(
+            config = themeConfig,
+            sectionId = effectiveSectionId,
+            cardId = cardId,
+            defaultContainerColor = containerColor
+        )
+    }
+    val effectiveContainerColor = if (resolved.isCustomized) resolved.containerColor else containerColor
+    val effectiveBorderStroke = if (resolved.isCustomized) {
+        BorderStroke(1.3.dp, resolved.borderColor)
+    } else {
+        borderStroke
+    }
+
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -264,20 +290,47 @@ fun BetmoLuxuryGlassCard(
                 if (onClick != null) {
                     Modifier.clickable(
                         interactionSource = interactionSource,
-                        indication = androidx.compose.material3.ripple(color = GoldAccent),
+                        indication = androidx.compose.material3.ripple(
+                            color = if (resolved.isCustomized) resolved.accentColor else GoldAccent
+                        ),
                         onClick = onClick
                     )
                 } else Modifier
             ),
         shape = shape,
-        color = containerColor,
-        border = borderStroke,
+        color = effectiveContainerColor,
+        contentColor = if (resolved.isCustomized) resolved.primaryTextColor else MaterialTheme.colorScheme.onSurface,
+        border = effectiveBorderStroke,
         shadowElevation = shadowElevation
     ) {
-        Box(
-            modifier = if (enableShimmer) Modifier.goldShimmerSweep() else Modifier,
-            content = content
-        )
+        if (resolved.isCustomized) {
+            val adaptedScheme = MaterialTheme.colorScheme.copy(
+                surface = resolved.containerColor,
+                surfaceVariant = resolved.containerSecondaryColor,
+                onSurface = resolved.primaryTextColor,
+                onSurfaceVariant = resolved.secondaryTextColor,
+                onBackground = resolved.primaryTextColor,
+                outline = resolved.borderColor
+            )
+            MaterialTheme(colorScheme = adaptedScheme) {
+                CompositionLocalProvider(
+                    LocalContentColor provides resolved.primaryTextColor,
+                    LocalMokResolvedCardColors provides resolved
+                ) {
+                    Box(
+                        modifier = if (enableShimmer) Modifier.goldShimmerSweep() else Modifier,
+                        content = content
+                    )
+                }
+            }
+        } else {
+            CompositionLocalProvider(LocalMokResolvedCardColors provides resolved) {
+                Box(
+                    modifier = if (enableShimmer) Modifier.goldShimmerSweep() else Modifier,
+                    content = content
+                )
+            }
+        }
     }
 }
 
@@ -287,13 +340,34 @@ fun BetmoSectionHeroCard(
     accentColor: Color = StageBurgundy,
     @DrawableRes backgroundImageRes: Int? = null,
     shape: Shape = RoundedCornerShape(24.dp),
+    cardId: String = "hero_banner",
+    sectionId: String? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val themeConfig = LocalMokCardThemeConfig.current
+    val effectiveSectionId = sectionId ?: LocalMokSectionId.current
+    val resolved = remember(themeConfig, effectiveSectionId, cardId, accentColor) {
+        resolveMokCardColors(
+            config = themeConfig,
+            sectionId = effectiveSectionId,
+            cardId = cardId,
+            defaultContainerColor = LuxuryBlack,
+            defaultAccentColor = accentColor
+        )
+    }
+    val heroContainer = if (resolved.isCustomized) resolved.containerColor else LuxuryBlack
+    val heroBorder = if (resolved.isCustomized) {
+        BorderStroke(1.4.dp, resolved.borderColor)
+    } else {
+        BorderStroke(1.4.dp, MetallicGoldBrush)
+    }
+
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = shape,
-        color = LuxuryBlack,
-        border = BorderStroke(1.4.dp, MetallicGoldBrush),
+        color = heroContainer,
+        contentColor = if (resolved.isCustomized) resolved.primaryTextColor else WarmWhite,
+        border = heroBorder,
         shadowElevation = 8.dp
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
@@ -304,38 +378,75 @@ fun BetmoSectionHeroCard(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .matchParentSize()
-                        .alpha(0.38f)
+                        .alpha(if (resolved.isCustomized && !resolved.isDarkSurface) 0.16f else 0.38f)
                 )
             }
             Box(
                 modifier = Modifier
                     .matchParentSize()
                     .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                accentColor.copy(alpha = 0.80f),
-                                LuxuryBlack.copy(alpha = 0.88f),
-                                LuxuryBlack.copy(alpha = 0.96f)
+                        if (resolved.isCustomized) {
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    resolved.containerColor.copy(alpha = 0.94f),
+                                    resolved.containerSecondaryColor.copy(alpha = 0.96f),
+                                    resolved.containerColor.copy(alpha = 0.98f)
+                                )
                             )
-                        )
+                        } else {
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    accentColor.copy(alpha = 0.80f),
+                                    LuxuryBlack.copy(alpha = 0.88f),
+                                    LuxuryBlack.copy(alpha = 0.96f)
+                                )
+                            )
+                        }
                     )
             )
             StageSpotlightBackdrop(
                 modifier = Modifier.matchParentSize(),
-                primarySpotlight = GoldLight,
-                secondarySpotlight = accentColor
+                primarySpotlight = if (resolved.isCustomized) resolved.accentColor else GoldLight,
+                secondarySpotlight = if (resolved.isCustomized) resolved.borderColor else accentColor
             )
             AcousticWaveBannerOverlay(
                 modifier = Modifier.matchParentSize(),
-                accentColor = GoldLight
+                accentColor = if (resolved.isCustomized) resolved.accentColor else GoldLight
             )
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                content = content
-            )
+            if (resolved.isCustomized) {
+                val adaptedScheme = MaterialTheme.colorScheme.copy(
+                    surface = resolved.containerColor,
+                    surfaceVariant = resolved.containerSecondaryColor,
+                    onSurface = resolved.primaryTextColor,
+                    onSurfaceVariant = resolved.secondaryTextColor,
+                    onBackground = resolved.primaryTextColor,
+                    outline = resolved.borderColor
+                )
+                MaterialTheme(colorScheme = adaptedScheme) {
+                    CompositionLocalProvider(
+                        LocalContentColor provides resolved.primaryTextColor,
+                        LocalMokResolvedCardColors provides resolved
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            content = content
+                        )
+                    }
+                }
+            } else {
+                CompositionLocalProvider(LocalMokResolvedCardColors provides resolved) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        content = content
+                    )
+                }
+            }
         }
     }
 }
@@ -458,6 +569,14 @@ fun BetmoAccentBadge(
     modifier: Modifier = Modifier,
     lightText: Boolean = true
 ) {
+    val autoLight = remember(accentColor) {
+        wcagContrastRatio(WarmWhite, accentColor) >= wcagContrastRatio(LuxuryBlack, accentColor)
+    }
+    val textColor = if (wcagContrastRatio(if (lightText) WarmWhite else LuxuryBlack, accentColor) >= 4.2) {
+        if (lightText) WarmWhite else LuxuryBlack
+    } else {
+        if (autoLight) WarmWhite else LuxuryBlack
+    }
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(10.dp),
@@ -467,7 +586,7 @@ fun BetmoAccentBadge(
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall,
-            color = if (lightText) WarmWhite else LuxuryBlack,
+            color = textColor,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
         )

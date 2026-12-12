@@ -107,6 +107,7 @@ import com.example.data.supabase.SupabaseRealtimeClient
 import com.example.data.supabase.SupabaseRestClient
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -163,6 +164,9 @@ class BetmoViewModel(
     val backendAdmins: StateFlow<List<BackendAdminAccount>> = _backendAdmins.asStateFlow()
 
     private val syncMutex = Mutex()
+    private val sessionRestoreDeferred = CompletableDeferred<Unit>()
+    @Volatile
+    private var sessionMutationEpoch: Long = 0L
     private val _syncState = MutableStateFlow(BackendSyncState())
     val syncState: StateFlow<BackendSyncState> = _syncState.asStateFlow()
     private var connectivityManagerRef: ConnectivityManager? = null
@@ -550,6 +554,14 @@ class BetmoViewModel(
         repository.community.observeBtmoShowcaseConfig()
             .safeState(SeedData.defaultBtmoShowcaseConfig, "محتوای بخش BTMO")
 
+    val cardThemeConfig: StateFlow<com.example.ui.theme.MokCardThemeConfig> =
+        repository.community.observeCardThemeConfig()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.Eagerly,
+                initialValue = com.example.ui.theme.MokCardThemeConfig()
+            )
+
     val bargRizanVideos: StateFlow<List<BargRizanArchiveVideo>> = isEditorFlow.flatMapLatest { editor ->
         repository.community.observeBargRizanArchiveVideos(editor)
     }.safeState(SeedData.defaultBargRizanVideos, "ویدئوهای برگ‌ریزان")
@@ -658,24 +670,33 @@ class BetmoViewModel(
         if (preferencesRepository != null) {
             val prefs = preferencesRepository
             viewModelScope.launch {
-                if (!initialSession.authenticated) {
-                    val savedRaw = prefs.savedSessionJson.firstOrNull().orEmpty()
-                    val decoded = PreferencesRepository.decodePortalSession(savedRaw)
-                    if (decoded != null && decoded.authenticated && !decoded.isRevoked) {
-                        _portalSession.value = decoded
-                        _activePosition.value = decoded.position
-                        if (decoded.organizationId.isNotBlank()) {
-                            _activeOrganizationId.value = decoded.organizationId
-                        }
-                        repository.community.seedUserSnapshotForOfflineManagement(decoded)
-                        syncRealtimeSubscription(decoded)
-                        if (decoded.isAdminSession && !decoded.mustChangePassword) {
-                            if (decoded.isOwner) {
-                                refreshBackendAdmins()
+                try {
+                    val savedThemeRaw = prefs.savedCardThemeConfigJson.firstOrNull().orEmpty()
+                    com.example.ui.theme.MokCardThemeConfig.fromRawJson(savedThemeRaw)?.let { savedTheme ->
+                        repository.community.applyLocalCardThemeConfig(savedTheme)
+                    }
+                    if (!initialSession.authenticated && !_portalSession.value.authenticated) {
+                        val savedRaw = prefs.savedSessionJson.firstOrNull().orEmpty()
+                        val decoded = PreferencesRepository.decodePortalSession(savedRaw)
+                        if (decoded != null && decoded.authenticated && !decoded.isRevoked) {
+                            sessionMutationEpoch++
+                            _portalSession.value = decoded
+                            _activePosition.value = decoded.position
+                            if (decoded.organizationId.isNotBlank()) {
+                                _activeOrganizationId.value = decoded.organizationId
                             }
-                            refreshAdminStats()
+                            repository.community.seedUserSnapshotForOfflineManagement(decoded)
+                            syncRealtimeSubscription(decoded)
+                            if (decoded.isAdminSession && !decoded.mustChangePassword) {
+                                if (decoded.isOwner) {
+                                    refreshBackendAdmins()
+                                }
+                                refreshAdminStats()
+                            }
                         }
                     }
+                } finally {
+                    sessionRestoreDeferred.complete(Unit)
                 }
                 performSyncWithBackend(force = true, overrideBaseUrl = null, silent = false)
             }
@@ -722,6 +743,7 @@ class BetmoViewModel(
                 }
             }
         } else {
+            sessionRestoreDeferred.complete(Unit)
             syncWithBackend(force = true)
         }
     }
@@ -779,6 +801,7 @@ class BetmoViewModel(
         if (autoSyncJob?.isActive == true) return
         val intervalMs = autoSyncIntervalMs.coerceAtLeast(100L)
         autoSyncJob = viewModelScope.launch {
+            sessionRestoreDeferred.await()
             while (isActive && isAppInForeground) {
                 val now = System.currentTimeMillis()
                 val shouldPollNow = _syncState.value.status == SyncConnectionStatus.OFFLINE ||
@@ -835,32 +858,48 @@ class BetmoViewModel(
                 )
             }
 
+            val sessionEpochAtStart = sessionMutationEpoch
             val currentSession = _portalSession.value
             val result = repository.synchronizeWithBackend(currentSession, overrideBaseUrl)
 
-            if (result.sessionInvalidated) {
-                _portalSession.value = PortalAuthSession()
-                _backendAdmins.value = emptyList()
-                _remoteAdminStats.value = null
-                preferencesRepository?.clearSessionJson()
-                syncRealtimeSubscription(PortalAuthSession())
-                _toastMessage.tryEmit("نشست حساب شما منقضی یا لغو شده است. لطفاً مجدداً وارد شوید.")
-            } else if (result.refreshedSession != null && result.refreshedSession != _portalSession.value) {
-                val fresh = result.refreshedSession
-                _portalSession.value = fresh
-                _activePosition.value = fresh.position
-                if (fresh.organizationId.isNotBlank()) {
-                    _activeOrganizationId.value = fresh.organizationId
-                }
-                preferencesRepository?.saveSessionJson(fresh)
-                syncRealtimeSubscription(fresh)
-                if (fresh.isOwner && !fresh.mustChangePassword) {
-                    refreshBackendAdmins(overrideBaseUrl)
-                } else if (!fresh.isOwner) {
+            // Guard against race conditions: if the user logged in/out while sync was in flight,
+            // never overwrite or invalidate the newer session with a stale sync response.
+            if (sessionMutationEpoch == sessionEpochAtStart) {
+                if (result.sessionInvalidated) {
+                    sessionMutationEpoch++
+                    _portalSession.value = PortalAuthSession()
                     _backendAdmins.value = emptyList()
+                    _remoteAdminStats.value = null
+                    preferencesRepository?.clearSessionJson()
+                    syncRealtimeSubscription(PortalAuthSession())
+                    _toastMessage.tryEmit("نشست حساب شما توسط سرور لغو شده است. لطفاً مجدداً وارد شوید.")
+                } else if (result.refreshedSession != null &&
+                    result.refreshedSession.authenticated &&
+                    !result.refreshedSession.isRevoked &&
+                    result.refreshedSession != _portalSession.value
+                ) {
+                    val fresh = result.refreshedSession
+                    _portalSession.value = fresh
+                    _activePosition.value = fresh.position
+                    if (fresh.organizationId.isNotBlank()) {
+                        _activeOrganizationId.value = fresh.organizationId
+                    }
+                    preferencesRepository?.saveSessionJson(fresh)
+                    syncRealtimeSubscription(fresh)
+                    if (fresh.isOwner && !fresh.mustChangePassword) {
+                        refreshBackendAdmins(overrideBaseUrl)
+                    } else if (!fresh.isOwner) {
+                        _backendAdmins.value = emptyList()
+                    }
+                    if (fresh.isAdminSession && !fresh.mustChangePassword) {
+                        refreshAdminStats(overrideBaseUrl)
+                    }
                 }
-                if (fresh.isAdminSession && !fresh.mustChangePassword) {
-                    refreshAdminStats(overrideBaseUrl)
+            }
+            if (result.synced) {
+                val latestTheme = cardThemeConfig.value
+                if (latestTheme.hasAnyCustomization || latestTheme.updatedAtEpochMs > 0L) {
+                    preferencesRepository?.saveCardThemeConfig(latestTheme)
                 }
             }
 
@@ -1030,6 +1069,7 @@ class BetmoViewModel(
 
     fun updateSession(newSession: PortalAuthSession) {
         val sanitized = if (newSession.isRevoked) PortalAuthSession() else newSession
+        sessionMutationEpoch++
         _portalSession.value = sanitized
         _activePosition.value = sanitized.position
         if (sanitized.organizationId.isNotBlank()) _activeOrganizationId.value = sanitized.organizationId
@@ -2269,6 +2309,45 @@ class BetmoViewModel(
         runMutation("محتوای بخش آشنایی با BTMO ذخیره شد.") {
             repository.community.saveBtmoShowcaseConfig(_portalSession.value, config)
         }
+
+    fun saveCardThemeConfig(config: com.example.ui.theme.MokCardThemeConfig) {
+        val session = _portalSession.value
+        if (!session.isAdminSession || (session.role != UserRole.OWNER && session.role != UserRole.ADMIN)) {
+            _toastMessage.tryEmit("فقط مالک یا مدیر ارشد مجاز به تغییر رنگ‌بندی کادرها است.")
+            return
+        }
+        val stamped = config.copy(
+            updatedAtEpochMs = maxOf(config.updatedAtEpochMs, System.currentTimeMillis()),
+            updatedBy = session.displayName.ifBlank { session.username.ifBlank { session.phone } }
+        )
+        // Apply immediately so the UI updates with zero latency even before remote sync finishes
+        repository.community.applyLocalCardThemeConfig(stamped)
+        viewModelScope.launch {
+            preferencesRepository?.saveCardThemeConfig(stamped)
+            repository.community.saveCardThemeConfig(session, stamped).fold(
+                onSuccess = {
+                    _toastMessage.tryEmit("تنظیمات رنگ کادرها و پالت‌ها ذخیره و اعمال شد.")
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "خطا در ذخیره تنظیمات رنگ")
+                }
+            )
+        }
+    }
+
+    fun resetCardThemeConfig() {
+        val session = _portalSession.value
+        if (!session.isAdminSession || (session.role != UserRole.OWNER && session.role != UserRole.ADMIN)) {
+            _toastMessage.tryEmit("فقط مالک یا مدیر ارشد مجاز به بازنشانی رنگ‌بندی است.")
+            return
+        }
+        saveCardThemeConfig(
+            com.example.ui.theme.MokCardThemeConfig(
+                updatedAtEpochMs = System.currentTimeMillis(),
+                updatedBy = session.displayName.ifBlank { session.username.ifBlank { session.phone } }
+            )
+        )
+    }
 
     fun saveBargRizanArchiveVideo(video: BargRizanArchiveVideo) =
         runMutation("ویدئوی برگ‌ریزان ذخیره و منتشر شد.") {

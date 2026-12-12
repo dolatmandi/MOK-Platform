@@ -5,8 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,16 +20,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -42,6 +35,7 @@ import com.example.data.model.ContactSettings
 import com.example.data.model.MediaItem
 import com.example.data.model.MusicEvent
 import com.example.data.model.NotableMember
+import com.example.data.model.OrgIntroVideoCategory
 import com.example.data.model.OrganizationItem
 import com.example.data.model.OrganizationMembershipItem
 import com.example.data.model.PortalAuthSession
@@ -55,17 +49,16 @@ import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoSectionHeroCard
 import com.example.ui.components.MusicalRhythmDivider
 import com.example.ui.components.OrganizationAtlasAngelsSection
+import com.example.ui.components.OrganizationIntroVideoCard
 import com.example.ui.theme.CreamBg
 import com.example.ui.theme.DarkBrown
 import com.example.ui.theme.DeepGold
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
-import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StudentSchoolSectorScreen(
     session: PortalAuthSession,
@@ -113,16 +106,23 @@ fun StudentSchoolSectorScreen(
         photoUrl: String,
         onSuccess: () -> Unit
     ) -> Unit = { _, _, _, _, _, _, _, onDone -> onDone() },
-    onOpenStudentOnboarding: (() -> Unit)? = null,
-    onOpenSmartMembership: (() -> Unit)? = null
+    onOpenSmartMembership: (() -> Unit)? = null,
+    introVideoUrl: String = "",
+    introVideoCoverUrl: String = "",
+    isEditor: Boolean = false,
+    onOpenInAppUrl: (String, String) -> Unit = { _, _ -> },
+    onUploadIntroMedia: (
+        folder: String,
+        fileName: String,
+        bytes: ByteArray,
+        mimeType: String,
+        onUploaded: (String) -> Unit
+    ) -> Unit = { _, _, _, _, _ -> },
+    onSaveIntroVideo: (newVideoUrl: String, newCoverUrl: String) -> Unit = { _, _ -> }
 ) {
     val studentOrg = organizations.firstOrNull { it.active && it.resolvedSectorKey() == "STUDENT_SCHOOL" }
     val targetOrgId = studentOrg?.id ?: "org_student_school"
     val myStudentMemberships = memberships.filter { it.organizationId == targetOrgId }
-    val specMembership = myStudentMemberships.firstOrNull { it.trackKey.equals("SPECIALIZED", ignoreCase = true) }
-
-    val gradeOptions = remember { listOf("همه", "ابتدایی", "متوسطه اول", "متوسطه دوم", "کانون امام") }
-    var selectedGrade by remember { mutableStateOf("همه") }
 
     val studentTracks = listOf(
         Triple(
@@ -181,23 +181,6 @@ fun StudentSchoolSectorScreen(
                         color = WarmWhite.copy(alpha = 0.92f)
                     )
                     MembershipBadgesSummary(memberships = myStudentMemberships, accent = TraditionalJade)
-                    if (onOpenStudentOnboarding != null) {
-                        Spacer(Modifier.height(6.dp))
-                        Button(
-                            onClick = onOpenStudentOnboarding,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = GoldAccent,
-                                contentColor = com.example.ui.theme.LuxuryBlack
-                            ),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("student_sector_wizard_btn")
-                        ) {
-                            Text("ثبت‌نام هوشمند و مرحله‌ای دانش‌آموزان", fontWeight = FontWeight.Bold)
-                        }
-                    }
                     if (onOpenSmartMembership != null) {
                         Spacer(Modifier.height(6.dp))
                         OutlinedButton(
@@ -216,63 +199,15 @@ fun StudentSchoolSectorScreen(
             }
 
             item {
-                BetmoLuxuryGlassCard(
-                    modifier = Modifier.fillMaxWidth().testTag("student_grade_tracks_card"),
-                    shape = RoundedCornerShape(18.dp),
-                    borderStroke = BorderStroke(1.dp, TraditionalJade.copy(alpha = 0.40f))
-                ) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            text = "مقاطع و کانون‌های دانش‌آموزی",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Bold
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            gradeOptions.forEach { grade ->
-                                FilterChip(
-                                    selected = selectedGrade == grade,
-                                    onClick = { selectedGrade = grade },
-                                    label = { Text(grade) },
-                                    modifier = Modifier.testTag("student_grade_chip_$grade")
-                                )
-                            }
-                        }
-                        val filteredSchoolOrgs = organizations.filter {
-                            it.active &&
-                                it.resolvedSectorKey() == "STUDENT_SCHOOL" &&
-                                (selectedGrade == "همه" ||
-                                    it.name.contains(selectedGrade, ignoreCase = true) ||
-                                    it.description.contains(selectedGrade, ignoreCase = true))
-                        }
-                        if (selectedGrade != "همه" && filteredSchoolOrgs.isEmpty()) {
-                            Text(
-                                text = "زیرساخت مقطع «$selectedGrade» آماده است و مدارس و کانون‌های تأییدشده این مقطع پس از ثبت توسط مدیریت نمایش داده می‌شوند.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary,
-                                modifier = Modifier.testTag("student_grade_empty_notice")
-                            )
-                        }
-                    }
-                }
-            }
-
-            item {
-                SectorIntroGuideCard(
-                    title = "معرفی تشکل‌های دانش‌آموزی",
+                OrganizationIntroVideoCard(
+                    category = OrgIntroVideoCategory.STUDENT_SCHOOL,
+                    videoUrl = introVideoUrl,
+                    coverUrl = introVideoCoverUrl,
                     accent = TraditionalJade,
-                    tag = "student_sector_intro_card",
-                    details = SectorIntroDetails(
-                        suitableFor = "دانش‌آموزان مدارس، هنرجویان، والدین، دوستان و علاقه‌مندان موسیقی",
-                        whoCanJoin = "هر فرد با توجه به نقش خود می‌تواند عضو عمومی، تخصصی، اطلس یا انجلز (یا چند بخش هم‌زمان) شود",
-                        activities = "اجراهای دانش‌آموزی، استعدادیابی، آموزش و برنامه‌های فرهنگی مدارس",
-                        memberBenefits = "مشاهده اجراها، تالارها، فروشگاه‌ها، برنامه‌ها، کارگاه‌ها و هدایت به مسیر تخصصی",
-                        difference = "ساختار چهارمسیره متناسب با والدین، هنرجویان مدارس و استعدادهای ویژه",
-                        howToJoin = "از میان ۴ بخش زیر مسیر مناسب را انتخاب و عضویت خود را ثبت کنید"
-                    )
+                    isEditor = isEditor,
+                    onOpenInAppUrl = onOpenInAppUrl,
+                    onUploadMediaFile = onUploadIntroMedia,
+                    onSaveVideoSlot = onSaveIntroVideo
                 )
             }
 
@@ -304,10 +239,7 @@ fun StudentSchoolSectorScreen(
                             Button(
                                 onClick = {
                                     if (!session.authenticated) onRequireAuth()
-                                    else {
-                                        val unit = if (selectedGrade == "همه") "دانش‌آموزی" else "دانش‌آموزی - $selectedGrade"
-                                        onRequestMembership(targetOrgId, key, unit)
-                                    }
+                                    else onRequestMembership(targetOrgId, key, "دانش‌آموزی")
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
                                 modifier = Modifier
@@ -339,79 +271,13 @@ fun StudentSchoolSectorScreen(
                 }
             }
 
-            item {
-                SpecializedVerificationCard(
-                    title = "مسیر تخصصی دانش‌آموزی و وضعیت تأیید",
-                    accent = TraditionalJade,
-                    session = session,
-                    hasVerifiedSpecializedAccess = hasVerifiedSpecializedAccess,
-                    specMembership = specMembership,
-                    whoCanEnter = "هنرجویان مدارس، هنرستان‌ها و علاقه‌مندان واجد شرایط برای فعالیت تخصصی.",
-                    howReviewed = "پس از ثبت درخواست عضویت تخصصی، وضعیت در پنل مدیریت بررسی و تأیید می‌شود.",
-                    availableSpaces = "سرای نوازندگان (خانه‌های تخصصی ساز)، کلوب‌ها و باشگاه‌ها و تولید آثار گروهی.",
-                    onRequestSpecialized = { onRequestMembership(targetOrgId, "SPECIALIZED", "دانش‌آموزی") },
-                    onRequireAuth = onRequireAuth,
-                    onOpenSpecializedSpace = onOpenHouses,
-                    buttonTag = "student_spec_verify_btn"
-                )
+            val otherStudentOrgs = organizations.filter {
+                it.active &&
+                    it.resolvedSectorKey() == "STUDENT_SCHOOL" &&
+                    it.id != "org_student_school" &&
+                    !it.name.contains("انجمن موسیقی دانش‌آموزی") &&
+                    !it.name.contains("انجمن موسیقی دانشآموزی")
             }
-
-            if (events.isNotEmpty() || workshops.isNotEmpty() || stores.isNotEmpty() || venues.isNotEmpty() || mediaItems.isNotEmpty()) {
-                item {
-                    CentralCatalogFeedCard(
-                        title = "اجراها، کارگاه‌ها و فروشگاه‌های متصل به بخش دانش‌آموزی",
-                        accent = TraditionalJade,
-                        events = events,
-                        workshops = workshops,
-                        stores = stores,
-                        venues = venues,
-                        mediaItems = mediaItems,
-                        onOpenPrograms = onOpenPrograms,
-                        onOpenPerformances = onOpenPerformances,
-                        onOpenStores = onOpenStores,
-                        onOpenVideo = onOpenVideo
-                    )
-                }
-            } else {
-                item {
-                    BetmoLuxuryGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = "مشاهده آزاد بخش‌های مرتبط (بدون نیاز به ثبت‌نام)",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                OutlinedButton(
-                                    onClick = onOpenPerformances,
-                                    border = BorderStroke(1.dp, DeepGold),
-                                    modifier = Modifier.weight(1f).height(48.dp)
-                                ) { Text("اجراها و فضاها", color = DarkBrown, maxLines = 1) }
-                                OutlinedButton(
-                                    onClick = onOpenStores,
-                                    border = BorderStroke(1.dp, DeepGold),
-                                    modifier = Modifier.weight(1f).height(48.dp)
-                                ) { Text("فروشگاه‌ها", color = DarkBrown, maxLines = 1) }
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                OutlinedButton(
-                                    onClick = onOpenPrograms,
-                                    border = BorderStroke(1.dp, DeepGold),
-                                    modifier = Modifier.weight(1f).height(48.dp)
-                                ) { Text("برنامه‌ها و کارگاه‌ها", color = DarkBrown, maxLines = 1) }
-                                OutlinedButton(
-                                    onClick = onOpenBargRizan,
-                                    border = BorderStroke(1.dp, StageBurgundy),
-                                    modifier = Modifier.weight(1f).height(48.dp)
-                                ) { Text("برگ\u200Cریزان", color = StageBurgundy, maxLines = 1) }
-                            }
-                        }
-                    }
-                }
-            }
-
-            val otherStudentOrgs = organizations.filter { it.active && it.resolvedSectorKey() == "STUDENT_SCHOOL" }
             if (otherStudentOrgs.isNotEmpty()) {
                 item {
                     MusicalRhythmDivider(accentColor = TraditionalJade)
@@ -431,21 +297,8 @@ fun StudentSchoolSectorScreen(
             }
 
             item {
-                CrossSectorLinksCard(
-                    accent = TraditionalJade,
-                    currentSectorKey = "STUDENT_SCHOOL",
-                    onOpenUniversitySector = onOpenUniversitySector,
-                    onOpenCivicSector = onOpenCivicSector,
-                    onOpenMusiciansSector = onOpenMusiciansSector,
-                    onOpenIndependentSector = onOpenIndependentSector,
-                    onOpenPosition = onOpenPosition,
-                    onOpenAboutBtmo = onOpenAboutBtmo
-                )
-            }
-
-            item {
                 OrganizationAtlasAngelsSection(
-                    organizationName = studentOrg?.name ?: "تشکلهای دانشآموزی موسیقی کرمانشاه",
+                    organizationName = "تشکل‌های دانش‌آموزی موسیقی کرمانشاه",
                     notableMembers = notableMembers,
                     currentUserName = session.displayName,
                     onUploadPhoto = onUploadMemberPhoto,

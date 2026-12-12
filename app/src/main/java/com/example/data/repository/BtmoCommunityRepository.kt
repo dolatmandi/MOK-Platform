@@ -155,6 +155,7 @@ class BtmoCommunityRepository(
     private val localOunBaManViewpoints = MutableStateFlow(EventsRedesignSeedData.defaultOunBaManViewpoints)
     private val localOunBaManNeeds = MutableStateFlow(EventsRedesignSeedData.defaultOunBaManNeeds)
     private val localEventRegistrations = MutableStateFlow<List<EventRegistrationApplication>>(emptyList())
+    private val localCardThemeConfig = MutableStateFlow(com.example.ui.theme.MokCardThemeConfig())
 
     private fun <T> observeWithFallback(
         path: String,
@@ -493,6 +494,14 @@ class BtmoCommunityRepository(
         }
 
     fun observeBtmoShowcaseConfig(): Flow<BtmoShowcaseConfig> = localBtmoShowcaseConfig
+
+    fun observeCardThemeConfig(): Flow<com.example.ui.theme.MokCardThemeConfig> = localCardThemeConfig
+
+    fun applyLocalCardThemeConfig(config: com.example.ui.theme.MokCardThemeConfig) {
+        if (config.updatedAtEpochMs >= localCardThemeConfig.value.updatedAtEpochMs) {
+            localCardThemeConfig.value = config
+        }
+    }
 
     fun observeBargRizanArchiveVideos(isEditor: Boolean): Flow<List<BargRizanArchiveVideo>> =
         localBargRizanVideos.map { list ->
@@ -895,6 +904,12 @@ class BtmoCommunityRepository(
         }
         bundle.eventRegistrations?.let { regs ->
             localEventRegistrations.value = regs.distinctByNormalizedId { it.id }
+        }
+        bundle.cardThemeConfig?.let { remoteTheme ->
+            val currentLocal = localCardThemeConfig.value
+            if (remoteTheme.updatedAtEpochMs >= currentLocal.updatedAtEpochMs) {
+                localCardThemeConfig.value = remoteTheme
+            }
         }
     }
 
@@ -3976,15 +3991,66 @@ class BtmoCommunityRepository(
             colorfulAngelsCoverUrl = config.colorfulAngelsCoverUrl.trim().take(1000),
             departureVideoUrl = config.departureVideoUrl.trim().take(1000),
             departureCoverUrl = config.departureCoverUrl.trim().take(1000),
+            orgStudentVideoUrl = config.orgStudentVideoUrl.trim().take(1000),
+            orgStudentCoverUrl = config.orgStudentCoverUrl.trim().take(1000),
+            orgUniversityVideoUrl = config.orgUniversityVideoUrl.trim().take(1000),
+            orgUniversityCoverUrl = config.orgUniversityCoverUrl.trim().take(1000),
+            orgCivicVideoUrl = config.orgCivicVideoUrl.trim().take(1000),
+            orgCivicCoverUrl = config.orgCivicCoverUrl.trim().take(1000),
+            orgMusiciansVideoUrl = config.orgMusiciansVideoUrl.trim().take(1000),
+            orgMusiciansCoverUrl = config.orgMusiciansCoverUrl.trim().take(1000),
+            orgIndependentVideoUrl = config.orgIndependentVideoUrl.trim().take(1000),
+            orgIndependentCoverUrl = config.orgIndependentCoverUrl.trim().take(1000),
             updatedAtText = JalaliCalendar.formatEpochJalaliDate(nowMs)
         )
         localBtmoShowcaseConfig.value = clean
+        val encodedShowcase = SupabaseMappers.encodeBtmoShowcaseConfig(clean).apply {
+            val themeCfg = localCardThemeConfig.value
+            if (themeCfg.hasAnyCustomization || themeCfg.updatedAtEpochMs > 0L) {
+                put("cardThemeConfig", themeCfg.toJson())
+            }
+        }
         persistPortalConfigList(
             session,
             "mok_btmo_showcase",
-            SupabaseMappers.encodeBtmoShowcaseConfig(clean)
+            encodedShowcase
         )
-        recordLocalAudit(session, "SAVE_BTMO_SHOWCASE", "btmo_system_state", "mok_btmo_showcase", "به‌روزرسانی محتوا و ویدئوی معرفی BTMO")
+        recordLocalAudit(session, "SAVE_BTMO_SHOWCASE", "btmo_system_state", "mok_btmo_showcase", "به‌روزرسانی محتوا و ویدئوهای معرفی BTMO و تشکل‌ها")
+    }
+
+    suspend fun saveCardThemeConfig(
+        session: PortalAuthSession,
+        config: com.example.ui.theme.MokCardThemeConfig
+    ): Result<Unit> = runCatching {
+        requireAdminSession(session)
+        check(session.role == UserRole.OWNER || session.role == UserRole.ADMIN) {
+            "فقط مالک یا مدیر ارشد مجاز به تغییر رنگ‌بندی و پالت کادرها است."
+        }
+        val nowMs = ServerClock.nowMs().takeIf { it > 0L } ?: System.currentTimeMillis()
+        val actorLabel = session.displayName.ifBlank { session.username.ifBlank { session.phone } }
+        val clean = config.copy(
+            updatedAtEpochMs = maxOf(config.updatedAtEpochMs, nowMs),
+            updatedBy = actorLabel.take(120)
+        )
+        localCardThemeConfig.value = clean
+        val encodedTheme = clean.toJson()
+        // Persist to dedicated key AND mirror inside mok_btmo_showcase so existing live server allowlists persist immediately.
+        runCatching {
+            persistPortalConfigList(session, "mok_card_theme_config", encodedTheme)
+        }
+        val showcaseWithTheme = SupabaseMappers.encodeBtmoShowcaseConfig(localBtmoShowcaseConfig.value).apply {
+            put("cardThemeConfig", encodedTheme)
+        }
+        runCatching {
+            persistPortalConfigList(session, "mok_btmo_showcase", showcaseWithTheme)
+        }
+        recordLocalAudit(
+            session,
+            "SAVE_CARD_THEME_CONFIG",
+            "btmo_system_state",
+            "mok_card_theme_config",
+            "به‌روزرسانی پالت و رنگ‌بندی کادرها و بخش‌های MOK"
+        )
     }
 
     suspend fun saveBargRizanArchiveVideo(

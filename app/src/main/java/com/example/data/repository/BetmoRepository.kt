@@ -191,14 +191,52 @@ class BetmoRepository(
         if (session.authenticated && session.token.isNotBlank() && AdminAuthClient.isConfigured(overrideBaseUrl)) {
             val sessionRes = AdminAuthClient.fetchCurrentSession(session.token, overrideBaseUrl)
             sessionRes.onSuccess { fresh ->
-                refreshedSession = fresh
                 if (fresh.isRevoked) {
                     sessionInvalidated = true
+                } else {
+                    // Merge defensively so partial or older backend responses never downgrade
+                    // an active user/admin/owner session or strip its persisted token/profile.
+                    val mergedToken = fresh.token.ifBlank { session.token }
+                    val mergedSupabaseJwt = fresh.supabaseJwt.ifBlank { session.supabaseJwt }
+                    val preserveStaffPrivileges = session.isAdminSession &&
+                        session.phoneVerified &&
+                        !fresh.isRevoked &&
+                        fresh.role == UserRole.USER &&
+                        fresh.phone.isNotBlank() &&
+                        fresh.phone == session.phone
+                    refreshedSession = fresh.copy(
+                        authenticated = true,
+                        userId = fresh.userId.ifBlank { session.userId },
+                        phone = fresh.phone.ifBlank { session.phone },
+                        phoneVerified = fresh.phoneVerified || session.phoneVerified,
+                        firstName = fresh.firstName.ifBlank { session.firstName },
+                        lastName = fresh.lastName.ifBlank { session.lastName },
+                        displayName = fresh.displayName.ifBlank { session.displayName },
+                        username = fresh.username.ifBlank { session.username },
+                        audience = if (preserveStaffPrivileges) session.audience else fresh.audience,
+                        role = if (preserveStaffPrivileges) session.role else fresh.role,
+                        roleLabel = if (preserveStaffPrivileges) session.roleLabel else fresh.roleLabel,
+                        permissions = if (preserveStaffPrivileges) session.permissions else fresh.permissions.ifEmpty { session.permissions },
+                        managedOrganizationId = fresh.managedOrganizationId.ifBlank { session.managedOrganizationId },
+                        organizationId = fresh.organizationId.ifBlank { session.organizationId },
+                        token = mergedToken,
+                        supabaseJwt = mergedSupabaseJwt,
+                        isRevoked = false
+                    )
                 }
             }.onFailure { err ->
+                // NEVER log out users/admins/owners on network errors, timeouts, 5xx, 404,
+                // or non-revocation errors during periodic background sync.
+                // Only invalidate when the server explicitly confirms session/account revocation.
+                val explicitRevocationCodes = setOf(
+                    "SESSION_REVOKED",
+                    "ADMIN_REVOKED",
+                    "ACCOUNT_REVOKED",
+                    "USER_REVOKED"
+                )
                 if (err is BackendHttpException &&
-                    (err.statusCode == 401 ||
-                        (err.statusCode == 403 && err.errorCode in setOf("SESSION_REVOKED", "ADMIN_REVOKED", "ACCOUNT_REVOKED")))
+                    (err.statusCode == 401 || err.statusCode == 403) &&
+                    err.errorCode.uppercase() in explicitRevocationCodes
                 ) {
                     sessionInvalidated = true
                 }

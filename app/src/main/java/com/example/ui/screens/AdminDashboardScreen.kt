@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Newspaper
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.RecordVoiceOver
@@ -233,6 +234,8 @@ fun AdminDashboardScreen(
     val ounBaManViewpoints by viewModel.ounBaManViewpoints.collectAsStateWithLifecycle()
     val ounBaManNeeds by viewModel.ounBaManNeeds.collectAsStateWithLifecycle()
     val eventRegistrations by viewModel.eventRegistrations.collectAsStateWithLifecycle()
+    val cardThemeConfig by viewModel.cardThemeConfig.collectAsStateWithLifecycle()
+    val cardColorThemeState = rememberCardColorThemeEditorState(cardThemeConfig)
     val spaceSubsState = rememberAdminSpaceSubscriptionsState()
 
     val context = LocalContext.current
@@ -306,6 +309,7 @@ fun AdminDashboardScreen(
             add(AdminGridTileSpec("REQUESTS", "درخواست‌ها ($newReqCount)", Icons.AutoMirrored.Filled.ListAlt, TraditionalJade, newReqCount))
         }
         if (isOwnerOrAdmin) {
+            add(AdminGridTileSpec("CARD_COLOR_THEME", "رنگ کادرها و پالت‌ها", Icons.Default.Palette, DeepGold))
             add(AdminGridTileSpec("CONTACT", "تنظیمات تماس", Icons.Default.ContactPhone, DeepGold))
         }
         if (isOwner) {
@@ -536,6 +540,11 @@ fun AdminDashboardScreen(
                             }
                         },
                         onRefreshStats = { viewModel.refreshAdminStats() }
+                    )
+                    "CARD_COLOR_THEME" -> adminCardColorThemeSection(
+                        state = cardColorThemeState,
+                        onSaveConfig = { updated -> viewModel.saveCardThemeConfig(updated) },
+                        onResetAll = { viewModel.resetCardThemeConfig() }
                     )
                 "SPACE_SUBSCRIPTIONS" -> adminSpaceSubscriptionsSection(
                     state = spaceSubsState,

@@ -81,6 +81,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.model.AudioRoomAccessLevel
+import com.example.data.model.AudioRoomItem
 import com.example.data.model.ContactSettings
 import com.example.data.model.ElevatorFloor
 import com.example.data.model.MediaItem
@@ -89,17 +91,22 @@ import com.example.data.model.NotableMember
 import com.example.data.model.OrganizationItem
 import com.example.data.model.OrganizationMembershipItem
 import com.example.data.model.PortalAuthSession
+import com.example.data.model.SectionMembershipItem
+import com.example.data.model.SectionMembershipStatus
+import com.example.data.model.SectionType
 import com.example.ui.components.AcousticWaveBannerOverlay
 import com.example.ui.components.BetmoAccentBadge
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoSectionHeroCard
 import com.example.ui.components.FloatingMusicalAtmosphere
+import com.example.ui.components.LiveAudioRoomsSection
 import com.example.ui.components.LoopingVideoBackground
 import com.example.ui.components.LuxuryGoldButton
 import com.example.ui.components.MetallicGoldBrush
 import com.example.ui.components.MusicalRhythmDivider
 import com.example.ui.components.OrganizationAtlasAngelsSection
 import com.example.ui.components.RequestSubmissionDialog
+import com.example.ui.components.SectionMembershipUserCard
 import com.example.ui.components.StageSpotlightBackdrop
 import com.example.ui.components.StaggeredLuxuryReveal
 import com.example.ui.components.goldShimmerSweep
@@ -804,7 +811,12 @@ fun OrganizationDetailScreen(
         trackType: String,
         photoUrl: String,
         onSuccess: () -> Unit
-    ) -> Unit = { _, _, _, _, _, _, _, onDone -> onDone() }
+    ) -> Unit = { _, _, _, _, _, _, _, onDone -> onDone() },
+    sectionMembership: SectionMembershipItem? = null,
+    audioRooms: List<AudioRoomItem> = emptyList(),
+    onRequestSectionMembership: (note: String) -> Unit = {},
+    onJoinAudioRoom: (roomId: String) -> Unit = {},
+    onCreateAudioRoom: (title: String, description: String, accessLevel: AudioRoomAccessLevel) -> Unit = { _, _, _ -> }
 ) {
     var showMembershipDialog by remember { mutableStateOf(false) }
 
@@ -1001,6 +1013,33 @@ fun OrganizationDetailScreen(
                     Text("بازگشت به صفحه انتخاب تشکل", color = TraditionalJade, fontWeight = FontWeight.Bold)
                 }
             }
+        }
+
+        item {
+            SectionMembershipUserCard(
+                sectionType = SectionType.ORGANIZATION,
+                sectionId = organization.id,
+                sectionTitle = organization.name,
+                portalSession = session,
+                membership = sectionMembership,
+                onRequireAuth = { onRequireAuth?.invoke() },
+                onRequestMembership = onRequestSectionMembership
+            )
+        }
+
+        item {
+            LiveAudioRoomsSection(
+                sectionType = SectionType.ORGANIZATION,
+                sectionId = organization.id,
+                sectionTitle = organization.name,
+                portalSession = session,
+                rooms = audioRooms,
+                currentSectionStatus = sectionMembership?.status,
+                legacySectionActive = orgMemberships.any { it.status.equals("APPROVED", ignoreCase = true) },
+                onRequireAuth = { onRequireAuth?.invoke() },
+                onJoinRoom = onJoinAudioRoom,
+                onCreateRoom = onCreateAudioRoom
+            )
         }
 
         item { Spacer(Modifier.height(72.dp)) }

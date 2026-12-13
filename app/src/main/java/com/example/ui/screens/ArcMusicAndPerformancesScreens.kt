@@ -76,6 +76,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.model.AudioRoomAccessLevel
+import com.example.data.model.AudioRoomItem
 import com.example.data.model.CategoryNode
 import com.example.data.model.ChatMessage
 import com.example.data.model.ClubExecutiveRequest
@@ -92,8 +94,12 @@ import com.example.data.model.InstrumentHouse
 import com.example.data.model.InternalBanner
 import com.example.data.model.MusicEvent
 import com.example.ui.components.HallInteractiveRoomSection
+import com.example.ui.components.LiveAudioRoomsSection
+import com.example.ui.components.SectionMembershipUserCard
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.ProductItem
+import com.example.data.model.SectionMembershipItem
+import com.example.data.model.SectionType
 import com.example.data.model.SeedData
 import com.example.data.model.SpaceSubscriptionMember
 import com.example.data.model.Venue
@@ -1585,7 +1591,12 @@ fun VenueDetailScreen(
     onToggleHallMessageReaction: (roomId: String, messageId: String, emoji: String) -> Unit = { _, _, _ -> },
     onRecordHallAudienceReaction: (HallAudienceReactionType) -> Unit = {},
     onSaveHallMediaConfig: (HallMediaConfig) -> Unit = {},
-    onUploadHallMediaBytes: ((folder: String, fileName: String, bytes: ByteArray, mimeType: String, fallbackDataUri: String, onComplete: (String) -> Unit) -> Unit)? = null
+    onUploadHallMediaBytes: ((folder: String, fileName: String, bytes: ByteArray, mimeType: String, fallbackDataUri: String, onComplete: (String) -> Unit) -> Unit)? = null,
+    sectionMembership: SectionMembershipItem? = null,
+    audioRooms: List<AudioRoomItem> = emptyList(),
+    onRequestSectionMembership: (SectionType, String) -> Unit = { _, _ -> },
+    onJoinAudioRoom: (String) -> Unit = {},
+    onCreateAudioRoom: (SectionType, String, String, AudioRoomAccessLevel) -> Unit = { _, _, _, _ -> }
 ) {
     val context = LocalContext.current
     if (venue == null) {
@@ -1608,7 +1619,14 @@ fun VenueDetailScreen(
             onSubmitSubscriptionRequest = onSubmitClubSubscription,
             onSubmitExecutiveRequest = onSubmitClubExecutiveRequest,
             onOpenEvent = onOpenEvent,
-            onOpenContact = onOpenContact
+            onOpenContact = onOpenContact,
+            sectionMembership = sectionMembership,
+            audioRooms = audioRooms,
+            onRequestSectionMembership = { note -> onRequestSectionMembership(SectionType.CLUB, note) },
+            onJoinAudioRoom = onJoinAudioRoom,
+            onCreateAudioRoom = { title, desc, access ->
+                onCreateAudioRoom(SectionType.CLUB, title, desc, access)
+            }
         )
         return
     }
@@ -1803,6 +1821,34 @@ fun VenueDetailScreen(
                     }
                 }
             }
+        }
+        val hallSectionType = if (venue.venueType.equals("SOCIETY", ignoreCase = true)) SectionType.CLUB else SectionType.HALL
+        item {
+            SectionMembershipUserCard(
+                sectionType = hallSectionType,
+                sectionId = venue.id,
+                sectionTitle = venue.name,
+                portalSession = portalSession,
+                membership = sectionMembership,
+                onRequireAuth = onRequireAuth,
+                onRequestMembership = { note -> onRequestSectionMembership(hallSectionType, note) }
+            )
+        }
+        item {
+            LiveAudioRoomsSection(
+                sectionType = hallSectionType,
+                sectionId = venue.id,
+                sectionTitle = venue.name,
+                portalSession = portalSession,
+                rooms = audioRooms,
+                currentSectionStatus = sectionMembership?.status,
+                legacySectionActive = false,
+                onRequireAuth = onRequireAuth,
+                onJoinRoom = onJoinAudioRoom,
+                onCreateRoom = { title, desc, access ->
+                    onCreateAudioRoom(hallSectionType, title, desc, access)
+                }
+            )
         }
         item {
             BetmoContactFooter(contactSettings = contactSettings, onOpenContactPage = onOpenContact)

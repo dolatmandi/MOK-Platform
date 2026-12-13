@@ -68,7 +68,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -110,6 +112,7 @@ import com.example.data.model.OrganizationItem
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.PositionConfig
 import com.example.data.model.ProductItem
+import com.example.data.model.SectionType
 import com.example.data.model.SeedData
 import com.example.data.model.distinctByNormalizedId
 import com.example.data.model.SocialLinkItem
@@ -122,6 +125,7 @@ import com.example.data.model.Venue
 import com.example.data.model.Workshop
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.MetallicGoldBrush
+import com.example.ui.components.sectionMembershipManagementSection
 import com.example.ui.theme.ClassicalNavy
 import com.example.ui.theme.ContemporaryTeal
 import com.example.ui.theme.CreamBg
@@ -243,6 +247,11 @@ fun AdminDashboardScreen(
     val onlinePresenceUsers by viewModel.onlinePresenceUsers.collectAsStateWithLifecycle()
     val teamForumAuthorizedUserIds by viewModel.teamForumAuthorizedUserIds.collectAsStateWithLifecycle()
     val ticketVoiceUploading by viewModel.ticketVoiceUploading.collectAsStateWithLifecycle()
+    val identityChangeRequests by viewModel.identityChangeRequests.collectAsStateWithLifecycle()
+    val recoveryAuditLogs by viewModel.recoveryAuditLogs.collectAsStateWithLifecycle()
+    val sectionMemberships by viewModel.sectionMemberships.collectAsStateWithLifecycle()
+    val sectionMembershipCounts by viewModel.sectionMembershipCounts.collectAsStateWithLifecycle()
+    val sectionMembershipAuditLogs by viewModel.sectionMembershipAuditLogs.collectAsStateWithLifecycle()
     val cardColorThemeState = rememberCardColorThemeEditorState(cardThemeConfig)
     val spaceSubsState = rememberAdminSpaceSubscriptionsState()
     val chatOversightState = rememberAdminChatOversightUiState()
@@ -321,15 +330,41 @@ fun AdminDashboardScreen(
             val openReportsCount = chatReports.count { it.status.equals("OPEN", true) || it.status.equals("PENDING", true) }
             add(AdminGridTileSpec("CHAT_OVERSIGHT", "اتاق‌های گفتگو و نظارت", Icons.Default.Forum, StageBurgundy, openReportsCount))
         }
+        if (isOwnerOrAdmin || hasPerm("REQUESTS") || hasPerm("PAGES")) {
+            add(
+                AdminGridTileSpec(
+                    key = "SECTION_MEMBERSHIPS",
+                    title = "تأیید عضویت ۴ بخش",
+                    icon = Icons.Default.VerifiedUser,
+                    accentColor = TraditionalJade,
+                    badgeCount = sectionMembershipCounts.pending
+                )
+            )
+        }
         if (isOwnerOrAdmin) {
             add(AdminGridTileSpec("CARD_COLOR_THEME", "رنگ کادرها و پالت‌ها", Icons.Default.Palette, DeepGold))
             add(AdminGridTileSpec("CONTACT", "تنظیمات تماس", Icons.Default.ContactPhone, DeepGold))
-        }
-        if (isOwner) {
-            add(AdminGridTileSpec("SECURITY_USERS", "امنیت و مدیران", Icons.Default.Security, LuxuryBlack))
+            val pendingIdChangeCount = identityChangeRequests.count { it.status.equals("PENDING", true) }
+            add(AdminGridTileSpec("SECURITY_USERS", "امنیت و مدیران", Icons.Default.Security, LuxuryBlack, pendingIdChangeCount))
         }
     }
     var selectedSectionKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var sectionFilter by remember { mutableStateOf<SectionType?>(null) }
+    var sectionSearchQuery by rememberSaveable { mutableStateOf("") }
+    var sectionSubTab by rememberSaveable { mutableStateOf("LISTS") }
+    var showSuspendedSections by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(selectedSectionKey) {
+        when (selectedSectionKey) {
+            "SECTION_MEMBERSHIPS" -> {
+                viewModel.refreshSectionMemberships()
+                viewModel.refreshSectionMembershipAuditLogs()
+            }
+            "SECURITY_USERS" -> {
+                viewModel.refreshRecoveryAdminData()
+            }
+        }
+    }
     val activeTile = remember(visibleTiles, selectedSectionKey) {
         val key = selectedSectionKey
         if (key.isNullOrBlank()) null else visibleTiles.firstOrNull { it.key == key }
@@ -1175,6 +1210,32 @@ fun AdminDashboardScreen(
                         }
                     }
                 }
+                "SECTION_MEMBERSHIPS" -> if (isOwnerOrAdmin || hasPerm("REQUESTS") || hasPerm("PAGES")) {
+                    sectionMembershipManagementSection(
+                        memberships = sectionMemberships,
+                        counts = sectionMembershipCounts,
+                        auditLogs = sectionMembershipAuditLogs,
+                        selectedSectionFilter = sectionFilter,
+                        onSelectSectionFilter = { sectionFilter = it },
+                        searchQuery = sectionSearchQuery,
+                        onSearchQueryChange = { sectionSearchQuery = it },
+                        activeSubTab = sectionSubTab,
+                        onSelectSubTab = { sectionSubTab = it },
+                        showSuspendedList = showSuspendedSections,
+                        onToggleSuspendedList = { showSuspendedSections = !showSuspendedSections },
+                        onRefresh = {
+                            viewModel.refreshSectionMemberships()
+                            viewModel.refreshSectionMembershipAuditLogs()
+                        },
+                        onPerformAction = { item, action, note ->
+                            viewModel.performSectionMembershipAction(
+                                membershipId = item.id,
+                                action = action,
+                                adminNote = note
+                            )
+                        }
+                    )
+                }
                 "CONTACT" -> if (isOwnerOrAdmin) {
                     item { ContactSettingsEditorCard(current = contactSettings, onSave = { viewModel.saveContactSettings(it) }) }
                 }
@@ -1220,7 +1281,13 @@ fun AdminDashboardScreen(
                                 isRevoked = isRevoked
                             )
                         },
-                        onRefreshAuditLogs = { viewModel.refreshAdminAuditLogs() }
+                        onRefreshAuditLogs = { viewModel.refreshAdminAuditLogs() },
+                        identityChangeRequests = identityChangeRequests,
+                        recoveryAuditLogs = recoveryAuditLogs,
+                        onReviewIdentityChangeRequest = { reqId, approve, note ->
+                            viewModel.reviewIdentityChangeRequest(reqId, approve, note)
+                        },
+                        onRefreshRecoveryAdminData = { viewModel.refreshRecoveryAdminData() }
                     )
                 }
             }

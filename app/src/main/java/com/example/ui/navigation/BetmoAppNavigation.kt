@@ -156,7 +156,9 @@ import com.example.data.model.OrganizationItem
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.PositionConfig
 import com.example.data.model.ProductItem
+import com.example.data.model.RecoveryVerificationBundle
 import com.example.data.model.RegistrationFormConfig
+import com.example.data.model.SectionType
 import com.example.data.model.SeedData
 import com.example.data.model.OrgIntroVideoCategory
 import com.example.data.model.Store
@@ -208,6 +210,7 @@ import com.example.ui.screens.ContactUsScreen
 import com.example.ui.screens.CreateOrganizationDialog
 import com.example.ui.screens.EventDetailScreen
 import com.example.ui.screens.ForceChangePasswordScreen
+import com.example.ui.screens.LiveAudioRoomScreen
 import com.example.ui.screens.FreeThinkingChairsScreen
 import com.example.ui.screens.FreeThinkingDebateEventScreen
 import com.example.ui.screens.GlobalSearchScreen
@@ -406,6 +409,7 @@ fun BetmoRootApp(
     var portalSession by remember { mutableStateOf(defaultVisitorSession()) }
     var explicitSessionNonce by remember { mutableIntStateOf(0) }
     var pendingExplicitSession by remember { mutableStateOf<PortalAuthSession?>(null) }
+    var pendingRecoveryBundle by remember { mutableStateOf<RecoveryVerificationBundle?>(null) }
     var cachedRegFormConfig by remember { mutableStateOf(SeedData.defaultRegistrationFormConfig) }
 
     CompositionLocalProvider(LocalReduceMotion provides reduceMotion) {
@@ -414,7 +418,9 @@ fun BetmoRootApp(
                 initialExternalSession = portalSession,
                 explicitSessionNonce = explicitSessionNonce,
                 pendingExplicitSession = pendingExplicitSession,
+                pendingRecoveryBundle = pendingRecoveryBundle,
                 onConsumeExplicitSession = { pendingExplicitSession = null },
+                onConsumeRecoveryBundle = { pendingRecoveryBundle = null },
                 preferencesRepository = preferencesRepo,
                 reduceMotion = reduceMotion,
                 initialPendingRoute = pendingRouteAfterAuth,
@@ -470,6 +476,14 @@ fun BetmoRootApp(
                             explicitSessionNonce++
                             showAuthScreen = false
                         },
+                        onRecoveredBundle = { bundle ->
+                            val sanitized = bundle.session.copy(nationalId = "")
+                            portalSession = sanitized
+                            pendingRecoveryBundle = bundle
+                            pendingExplicitSession = sanitized
+                            explicitSessionNonce++
+                            showAuthScreen = false
+                        },
                         onContinueAsVisitor = {
                             if (!portalSession.authenticated) {
                                 portalSession = defaultVisitorSession()
@@ -494,7 +508,9 @@ private fun BetmoMainPortal(
     initialExternalSession: PortalAuthSession,
     explicitSessionNonce: Int = 0,
     pendingExplicitSession: PortalAuthSession? = null,
+    pendingRecoveryBundle: RecoveryVerificationBundle? = null,
     onConsumeExplicitSession: () -> Unit = {},
+    onConsumeRecoveryBundle: () -> Unit = {},
     preferencesRepository: PreferencesRepository? = null,
     reduceMotion: Boolean = false,
     initialPendingRoute: String? = null,
@@ -545,9 +561,16 @@ private fun BetmoMainPortal(
     }
 
     LaunchedEffect(explicitSessionNonce) {
-        if (explicitSessionNonce > 0 && pendingExplicitSession != null) {
-            viewModel.updateSession(pendingExplicitSession)
-            onConsumeExplicitSession()
+        if (explicitSessionNonce > 0) {
+            val recoveryBundle = pendingRecoveryBundle
+            if (recoveryBundle != null) {
+                viewModel.applyRecoveredBundle(recoveryBundle)
+                onConsumeRecoveryBundle()
+                onConsumeExplicitSession()
+            } else if (pendingExplicitSession != null) {
+                viewModel.updateSession(pendingExplicitSession)
+                onConsumeExplicitSession()
+            }
         }
     }
 
@@ -640,6 +663,12 @@ private fun BetmoMainPortal(
     val chatRoomHasMore by viewModel.chatRoomHasMore.collectAsStateWithLifecycle()
     val hallMediaConfigs by viewModel.hallMediaConfigs.collectAsStateWithLifecycle()
     val profilePhotoUploadState by viewModel.profilePhotoUploadState.collectAsStateWithLifecycle()
+    val sectionMemberships by viewModel.sectionMemberships.collectAsStateWithLifecycle()
+    val audioRooms by viewModel.audioRooms.collectAsStateWithLifecycle()
+    val activeAudioRoom by viewModel.activeAudioRoom.collectAsStateWithLifecycle()
+    val audioConnectionState by viewModel.audioRoomConnectionState.collectAsStateWithLifecycle()
+    val audioSpeakerphoneOn by viewModel.audioSpeakerphoneOn.collectAsStateWithLifecycle()
+    val audioServerWarning by viewModel.audioServerWarning.collectAsStateWithLifecycle()
     val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
 
     LaunchedEffect(portalSession) {
@@ -2603,6 +2632,39 @@ private fun BetmoMainPortal(
                                         requireAuthOr(BetmoRoutes.orgDetail(orgId)) {
                                             viewModel.registerOrgMemberInGazette(f, l, inst, desc, orgName, trackType, photo, onDone)
                                         }
+                                    },
+                                    sectionMembership = sectionMemberships.firstOrNull {
+                                        it.userId == portalSession.userId &&
+                                            it.sectionType == SectionType.ORGANIZATION &&
+                                            it.sectionId == orgId
+                                    },
+                                    audioRooms = audioRooms,
+                                    onRequestSectionMembership = { note ->
+                                        requireAuthOr(BetmoRoutes.orgDetail(orgId)) {
+                                            viewModel.requestSectionMembership(
+                                                sectionType = SectionType.ORGANIZATION,
+                                                sectionId = orgId,
+                                                sectionTitle = org?.name.orEmpty(),
+                                                requestNote = note
+                                            )
+                                        }
+                                    },
+                                    onJoinAudioRoom = { roomId ->
+                                        requireAuthOr(BetmoRoutes.orgDetail(orgId)) {
+                                            viewModel.joinAudioRoom(roomId)
+                                        }
+                                    },
+                                    onCreateAudioRoom = { title, desc, access ->
+                                        requireAuthOr(BetmoRoutes.orgDetail(orgId)) {
+                                            viewModel.createAudioRoom(
+                                                title = title,
+                                                description = desc,
+                                                sectionType = SectionType.ORGANIZATION,
+                                                sectionId = orgId,
+                                                sectionTitle = org?.name.orEmpty(),
+                                                accessLevel = access
+                                            )
+                                        }
                                     }
                                 )
                             }
@@ -3858,6 +3920,45 @@ private fun BetmoMainPortal(
                                     },
                                     onUploadHallMediaBytes = { folder, fName, bytes, mime, fallback, cb ->
                                         viewModel.uploadPortalMediaBytes(folder, fName, bytes, mime, fallback, cb)
+                                    },
+                                    sectionMembership = run {
+                                        val expectedType = when {
+                                            venue?.venueType.equals("CLUB", true) || venue?.venueType.equals("SOCIETY", true) -> SectionType.CLUB
+                                            else -> SectionType.HALL
+                                        }
+                                        sectionMemberships.firstOrNull {
+                                            it.userId == portalSession.userId &&
+                                                it.sectionType == expectedType &&
+                                                it.sectionId == venueId
+                                        }
+                                    },
+                                    audioRooms = audioRooms,
+                                    onRequestSectionMembership = { secType, note ->
+                                        requireAuthOr(BetmoRoutes.venue(venueId)) {
+                                            viewModel.requestSectionMembership(
+                                                sectionType = secType,
+                                                sectionId = venueId,
+                                                sectionTitle = venue?.name.orEmpty(),
+                                                requestNote = note
+                                            )
+                                        }
+                                    },
+                                    onJoinAudioRoom = { roomId ->
+                                        requireAuthOr(BetmoRoutes.venue(venueId)) {
+                                            viewModel.joinAudioRoom(roomId)
+                                        }
+                                    },
+                                    onCreateAudioRoom = { secType, title, desc, access ->
+                                        requireAuthOr(BetmoRoutes.venue(venueId)) {
+                                            viewModel.createAudioRoom(
+                                                title = title,
+                                                description = desc,
+                                                sectionType = secType,
+                                                sectionId = venueId,
+                                                sectionTitle = venue?.name.orEmpty(),
+                                                accessLevel = access
+                                            )
+                                        }
                                     }
                                 )
                             }
@@ -4463,7 +4564,40 @@ private fun BetmoMainPortal(
                                         }?.id ?: chatRooms.firstOrNull { it.roomType == "HOUSE" }?.id.orEmpty()
                                         navController.navigate(BetmoRoutes.chatHub(roomId)) { launchSingleTop = true }
                                     },
-                                    onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true } }
+                                    onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true } },
+                                    sectionMembership = sectionMemberships.firstOrNull {
+                                        it.userId == portalSession.userId &&
+                                            it.sectionType == SectionType.HOUSE &&
+                                            it.sectionId == houseId
+                                    },
+                                    audioRooms = audioRooms,
+                                    onRequestSectionMembership = { note ->
+                                        requireAuthOr(BetmoRoutes.house(houseId)) {
+                                            viewModel.requestSectionMembership(
+                                                sectionType = SectionType.HOUSE,
+                                                sectionId = houseId,
+                                                sectionTitle = house?.name.orEmpty(),
+                                                requestNote = note
+                                            )
+                                        }
+                                    },
+                                    onJoinAudioRoom = { roomId ->
+                                        requireAuthOr(BetmoRoutes.house(houseId)) {
+                                            viewModel.joinAudioRoom(roomId)
+                                        }
+                                    },
+                                    onCreateAudioRoom = { title, desc, access ->
+                                        requireAuthOr(BetmoRoutes.house(houseId)) {
+                                            viewModel.createAudioRoom(
+                                                title = title,
+                                                description = desc,
+                                                sectionType = SectionType.HOUSE,
+                                                sectionId = houseId,
+                                                sectionTitle = house?.name.orEmpty(),
+                                                accessLevel = access
+                                            )
+                                        }
+                                    }
                                 )
                             }
 
@@ -5035,16 +5169,34 @@ private fun BetmoMainPortal(
             initialName = portalSession.displayName.takeIf { it != "مهمان MOK" }.orEmpty(),
             initialPhone = portalSession.phone,
             onDismiss = { showCreateOrgDialog = false },
-            onSubmit = { userName, phone, orgName, orgCategory, targetAudience, description ->
-                viewModel.submitCreateOrganizationRequest(
-                    userName = userName,
-                    phone = phone,
-                    orgName = orgName,
-                    orgCategory = orgCategory,
-                    targetAudience = targetAudience,
-                    description = description
-                )
-            }
+                onSubmit = { userName, phone, orgName, orgCategory, targetAudience, description ->
+                    viewModel.submitCreateOrganizationRequest(
+                        userName = userName,
+                        phone = phone,
+                        orgName = orgName,
+                        orgCategory = orgCategory,
+                        targetAudience = targetAudience,
+                        description = description
+                    )
+                }
+            )
+        }
+
+    activeAudioRoom?.let { activeRoom ->
+        LiveAudioRoomScreen(
+            room = activeRoom,
+            portalSession = portalSession,
+            connectionState = audioConnectionState,
+            speakerphoneOn = audioSpeakerphoneOn,
+            serverWarning = audioServerWarning,
+            onDismissWarning = { viewModel.clearAudioServerWarning() },
+            onToggleHandRaise = { viewModel.toggleAudioHandRaise() },
+            onToggleMic = { viewModel.toggleAudioMic() },
+            onToggleSpeakerphone = { viewModel.toggleAudioSpeakerphone() },
+            onModerateParticipant = { targetUid, action ->
+                viewModel.moderateAudioParticipant(targetUserId = targetUid, action = action)
+            },
+            onLeaveRoom = { viewModel.leaveAudioRoom() }
         )
     }
 }

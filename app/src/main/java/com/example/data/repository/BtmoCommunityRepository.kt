@@ -5558,6 +5558,22 @@ class BtmoCommunityRepository(
             AdminAuthClient.ChatMessagesPage(messages = roomMsgs, hasMore = false, nextBeforeId = "")
         }
     }
+
+    fun applyRecoveredMemberships(
+        orgMemberships: List<OrganizationMembershipItem>,
+        spaceMemberships: List<SpaceSubscriptionMember>
+    ) {
+        if (orgMemberships.isNotEmpty()) {
+            val mergedOrg = (orgMemberships + localOrgMemberships.value)
+                .distinctByNormalizedId { it.id }
+            localOrgMemberships.value = mergedOrg
+        }
+        if (spaceMemberships.isNotEmpty()) {
+            val mergedSpace = (spaceMemberships + localSpaceMemberships.value)
+                .distinctByNormalizedId { it.id }
+            localSpaceMemberships.value = mergedSpace
+        }
+    }
 }
 
 

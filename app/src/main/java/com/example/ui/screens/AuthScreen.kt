@@ -70,8 +70,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.auth.AdminAuthClient
+import com.example.auth.BackendHttpException
 import com.example.data.model.OrganizationItem
 import com.example.data.model.PortalAuthSession
+import com.example.data.model.RecoveryVerificationBundle
 import com.example.data.model.RegistrationFormConfig
 import com.example.data.model.SeedData
 import com.example.data.model.UserPosition
@@ -91,6 +93,7 @@ import com.example.ui.theme.DeepGold
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.LuxuryBlack
+import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
 import com.example.util.IdentityValidators
 import kotlinx.coroutines.launch
@@ -105,7 +108,8 @@ fun AuthScreen(
     onAuthenticated: (PortalAuthSession) -> Unit,
     onContinueAsVisitor: () -> Unit,
     focusAdminSection: Boolean = false,
-    onOpenStudentOnboarding: (() -> Unit)? = null
+    onOpenStudentOnboarding: (() -> Unit)? = null,
+    onRecoveredBundle: ((RecoveryVerificationBundle) -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
     val authScrollState = rememberScrollState()
@@ -136,12 +140,32 @@ fun AuthScreen(
     var userLoading by remember { mutableStateOf(false) }
     var userError by remember { mutableStateOf<String?>(null) }
 
-    // Password Recovery Dialog State
+    // Passwordless Identity Account Recovery Dialog State
     var showRecoveryDialog by remember { mutableStateOf(false) }
+    var recoveryTab by remember { mutableStateOf("IDENTITY") } // "IDENTITY" | "CHANGE"
     var recoveryPhone by remember { mutableStateOf("") }
+    var recoveryNationalId by remember { mutableStateOf("") }
+    var recoverySetNewPassword by remember { mutableStateOf(false) }
+    var recoveryNewPassword by remember { mutableStateOf("") }
+    var recoveryConfirmPassword by remember { mutableStateOf("") }
+    var recoveryRequiresStepUp by remember { mutableStateOf(false) }
+    var recoveryStepUpFullName by remember { mutableStateOf("") }
+    var recoveryRetryAfterSeconds by remember { mutableStateOf(0) }
     var recoveryLoading by remember { mutableStateOf(false) }
     var recoveryResultText by remember { mutableStateOf<String?>(null) }
     var recoveryIsError by remember { mutableStateOf(false) }
+
+    // Identity-Change Request State (for changed phone/identity info)
+    var changeOldPhone by remember { mutableStateOf("") }
+    var changeNewPhone by remember { mutableStateOf("") }
+    var changeFirstName by remember { mutableStateOf("") }
+    var changeLastName by remember { mutableStateOf("") }
+    var changeNationalId by remember { mutableStateOf("") }
+    var changeReason by remember { mutableStateOf("") }
+    var changeNote by remember { mutableStateOf("") }
+    var changeLoading by remember { mutableStateOf(false) }
+    var changeResultText by remember { mutableStateOf<String?>(null) }
+    var changeIsError by remember { mutableStateOf(false) }
 
     // Admin Card State (Separated Username + Password)
     var adminUsername by remember { mutableStateOf("") }
@@ -416,13 +440,27 @@ fun AuthScreen(
                             TextButton(
                                 onClick = {
                                     recoveryPhone = userPhone
+                                    recoveryNationalId = ""
+                                    recoveryStepUpFullName = ""
+                                    recoveryRequiresStepUp = false
+                                    recoveryRetryAfterSeconds = 0
+                                    recoverySetNewPassword = false
+                                    recoveryNewPassword = ""
+                                    recoveryConfirmPassword = ""
                                     recoveryResultText = null
                                     recoveryIsError = false
+                                    changeResultText = null
+                                    changeIsError = false
+                                    recoveryTab = "IDENTITY"
                                     showRecoveryDialog = true
                                 },
                                 modifier = Modifier.testTag("forgot_password_button")
                             ) {
-                                Text("بازیابی رمز عبور", color = DeepGold, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    text = "بازیابی حساب / فراموشی رمز (بدون پیامک)",
+                                    color = DeepGold,
+                                    fontWeight = FontWeight.SemiBold
+                                )
                             }
                         }
                     }
@@ -938,87 +976,459 @@ fun AuthScreen(
 
     if (showRecoveryDialog) {
         AlertDialog(
-            onDismissRequest = { showRecoveryDialog = false },
+            onDismissRequest = {
+                if (!recoveryLoading && !changeLoading) showRecoveryDialog = false
+            },
             containerColor = WarmWhite,
             title = {
                 Text(
-                    text = "بازیابی رمز عبور",
+                    text = "بازیابی حساب اصلی MOK",
                     style = MaterialTheme.typography.titleLarge,
                     color = DarkBrown,
                     fontWeight = FontWeight.Bold
                 )
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "شماره موبایل ثبت‌شده خود را وارد کنید تا وضعیت بازیابی از سرور بررسی شود.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = DarkBrown
-                    )
-                    OutlinedTextField(
-                        value = recoveryPhone,
-                        onValueChange = { recoveryPhone = it; recoveryResultText = null },
-                        label = { Text("شماره موبایل") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("recovery_phone_input")
-                    )
-                    if (!recoveryResultText.isNullOrBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (recoveryIsError) MaterialTheme.colorScheme.errorContainer else GoldLight.copy(alpha = 0.30f),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = recoveryResultText!!,
-                                color = if (recoveryIsError) MaterialTheme.colorScheme.onErrorContainer else DarkBrown,
-                                style = MaterialTheme.typography.bodySmall,
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = recoveryTab == "IDENTITY",
+                            onClick = { recoveryTab = "IDENTITY" },
+                            label = {
+                                Text(
+                                    text = "شماره و کد ملی",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = DarkBrown,
+                                selectedLabelColor = GoldLight
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("recovery_tab_identity")
+                        )
+                        FilterChip(
+                            selected = recoveryTab == "CHANGE",
+                            onClick = { recoveryTab = "CHANGE" },
+                            label = {
+                                Text(
+                                    text = "تغییر اطلاعات هویتی",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = DarkBrown,
+                                selectedLabelColor = GoldLight
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("recovery_tab_identity_change")
+                        )
+                    }
+
+                    if (recoveryTab == "IDENTITY") {
+                        Text(
+                            text = "برای بازیابی حساب پس از نصب مجدد یا تغییر گوشی (بدون نیاز به کد پیامکی)، شماره موبایل و کد ملی ثبت‌شده را وارد کنید. تمام سوابق و عضویت‌های قبلی شما روی حساب اصلی‌تان بازگردانی می‌شود.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DarkBrown
+                        )
+                        OutlinedTextField(
+                            value = recoveryPhone,
+                            onValueChange = {
+                                recoveryPhone = it
+                                recoveryResultText = null
+                                recoveryIsError = false
+                            },
+                            label = { Text("شماره موبایل ثبت‌شده") },
+                            placeholder = { Text("09123456789") },
+                            singleLine = true,
+                            enabled = !recoveryLoading,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("recovery_phone_input")
+                        )
+                        OutlinedTextField(
+                            value = recoveryNationalId,
+                            onValueChange = { raw ->
+                                recoveryNationalId = raw.filter { it.isDigit() || it in '۰'..'۹' }.take(10)
+                                recoveryResultText = null
+                                recoveryIsError = false
+                            },
+                            label = { Text("کد ملی ثبت‌شده (۱۰ رقمی)") },
+                            singleLine = true,
+                            enabled = !recoveryLoading,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("recovery_national_id_input")
+                        )
+
+                        if (recoveryRequiresStepUp) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = GoldLight.copy(alpha = 0.28f),
+                                border = BorderStroke(1.dp, GoldAccent),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "برای محافظت بیشتر، نام و نام خانوادگی ثبت‌شده در حساب کاربری را نیز وارد کنید.",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = DarkBrown,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
+                            OutlinedTextField(
+                                value = recoveryStepUpFullName,
+                                onValueChange = { recoveryStepUpFullName = it; recoveryResultText = null },
+                                label = { Text("نام و نام خانوادگی کامل ثبت‌شده") },
+                                singleLine = true,
+                                enabled = !recoveryLoading,
                                 modifier = Modifier
-                                    .padding(10.dp)
-                                    .testTag("recovery_result_text")
+                                    .fillMaxWidth()
+                                    .testTag("recovery_step_up_input")
                             )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = recoverySetNewPassword,
+                                onClick = { recoverySetNewPassword = !recoverySetNewPassword },
+                                label = { Text("تنظیم رمز عبور جدید (اختیاری)") },
+                                modifier = Modifier.testTag("recovery_set_password_toggle")
+                            )
+                        }
+
+                        if (recoverySetNewPassword) {
+                            OutlinedTextField(
+                                value = recoveryNewPassword,
+                                onValueChange = { recoveryNewPassword = it; recoveryResultText = null },
+                                label = { Text("رمز عبور جدید (حداقل ۸ کاراکتر)") },
+                                singleLine = true,
+                                enabled = !recoveryLoading,
+                                visualTransformation = PasswordVisualTransformation(),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("recovery_new_password_input")
+                            )
+                            OutlinedTextField(
+                                value = recoveryConfirmPassword,
+                                onValueChange = { recoveryConfirmPassword = it; recoveryResultText = null },
+                                label = { Text("تکرار رمز عبور جدید") },
+                                singleLine = true,
+                                enabled = !recoveryLoading,
+                                visualTransformation = PasswordVisualTransformation(),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("recovery_confirm_password_input")
+                            )
+                        }
+
+                        if (recoveryRetryAfterSeconds > 0) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.errorContainer,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("recovery_lockout_banner")
+                            ) {
+                                Text(
+                                    text = "به دلیل تلاش‌های ناموفق متعدد، این بخش موقتاً مسدود شده است (حدود $recoveryRetryAfterSeconds ثانیه دیگر تلاش کنید).",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
+                        }
+
+                        if (!recoveryResultText.isNullOrBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (recoveryIsError) MaterialTheme.colorScheme.errorContainer else TraditionalJade.copy(alpha = 0.14f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = recoveryResultText!!,
+                                    color = if (recoveryIsError) MaterialTheme.colorScheme.onErrorContainer else DarkBrown,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier
+                                        .padding(10.dp)
+                                        .testTag("recovery_result_text")
+                                )
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = "اگر شماره موبایل یا مشخصات هویتی شما تغییر کرده است، فرم زیر را ثبت کنید تا تیم امنیت پس از تطبیق، دسترسی حساب اصلی شما را بدون ایجاد حساب تکراری منتقل کند.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DarkBrown
+                        )
+                        OutlinedTextField(
+                            value = changeOldPhone,
+                            onValueChange = { changeOldPhone = it; changeResultText = null },
+                            label = { Text("شماره موبایل قبلی (اختیاری)") },
+                            singleLine = true,
+                            enabled = !changeLoading,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("identity_change_old_phone_input")
+                        )
+                        OutlinedTextField(
+                            value = changeNewPhone,
+                            onValueChange = { changeNewPhone = it; changeResultText = null },
+                            label = { Text("شماره موبایل جدید (۱۱ رقمی با 09)") },
+                            singleLine = true,
+                            enabled = !changeLoading,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("identity_change_new_phone_input")
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = changeFirstName,
+                                onValueChange = { changeFirstName = it; changeResultText = null },
+                                label = { Text("نام") },
+                                singleLine = true,
+                                enabled = !changeLoading,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("identity_change_first_name_input")
+                            )
+                            OutlinedTextField(
+                                value = changeLastName,
+                                onValueChange = { changeLastName = it; changeResultText = null },
+                                label = { Text("نام خانوادگی") },
+                                singleLine = true,
+                                enabled = !changeLoading,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("identity_change_last_name_input")
+                            )
+                        }
+                        OutlinedTextField(
+                            value = changeNationalId,
+                            onValueChange = { raw ->
+                                changeNationalId = raw.filter { it.isDigit() || it in '۰'..'۹' }.take(10)
+                                changeResultText = null
+                            },
+                            label = { Text("کد ملی (۱۰ رقمی)") },
+                            singleLine = true,
+                            enabled = !changeLoading,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("identity_change_national_id_input")
+                        )
+                        OutlinedTextField(
+                            value = changeReason,
+                            onValueChange = { changeReason = it; changeResultText = null },
+                            label = { Text("علت درخواست (مثلاً تغییر شماره موبایل)") },
+                            singleLine = true,
+                            enabled = !changeLoading,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("identity_change_reason_input")
+                        )
+                        OutlinedTextField(
+                            value = changeNote,
+                            onValueChange = { changeNote = it },
+                            label = { Text("توضیحات تکمیلی (اختیاری)") },
+                            minLines = 2,
+                            enabled = !changeLoading,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("identity_change_note_input")
+                        )
+                        if (!changeResultText.isNullOrBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (changeIsError) MaterialTheme.colorScheme.errorContainer else TraditionalJade.copy(alpha = 0.14f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = changeResultText!!,
+                                    color = if (changeIsError) MaterialTheme.colorScheme.onErrorContainer else DarkBrown,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier
+                                        .padding(10.dp)
+                                        .testTag("identity_change_result_text")
+                                )
+                            }
                         }
                     }
                 }
             },
             confirmButton = {
-                Button(
-                    onClick = {
-                        if (recoveryPhone.trim().length < 10) {
-                            recoveryIsError = true
-                            recoveryResultText = "لطفاً شماره موبایل معتبر وارد کنید."
-                        } else if (!AdminAuthClient.isConfigured(overrideBaseUrl)) {
-                            recoveryIsError = false
-                            recoveryResultText = "بازیابی خودکار پیامکی مستلزم راه‌اندازی سرویس admin-auth-backend است؛ برای بازنشانی رمز لطفاً با شماره پشتیبانی MOK (+989183596901) تماس بگیرید."
-                        } else {
-                            recoveryLoading = true
-                            scope.launch {
-                                AdminAuthClient.requestPasswordRecovery(recoveryPhone, overrideBaseUrl).fold(
-                                    onSuccess = { msg ->
-                                        recoveryLoading = false
-                                        recoveryIsError = false
-                                        recoveryResultText = msg
-                                    },
-                                    onFailure = { err ->
-                                        recoveryLoading = false
-                                        recoveryIsError = true
-                                        recoveryResultText = err.localizedMessage ?: "امکان بازیابی خودکار در دسترس نیست؛ با پشتیبانی تماس بگیرید."
+                if (recoveryTab == "IDENTITY") {
+                    Button(
+                        onClick = {
+                            val normPhone = IdentityValidators.normalizeIranianMobile(recoveryPhone)
+                            val normNid = IdentityValidators.normalizeNationalId(recoveryNationalId)
+                            when {
+                                normPhone == null -> {
+                                    recoveryIsError = true
+                                    recoveryResultText = "شماره موبایل معتبر ۱۱ رقمی (شروع با 09) وارد کنید."
+                                }
+                                !IdentityValidators.isValidIranianNationalId(normNid) -> {
+                                    recoveryIsError = true
+                                    recoveryResultText = "کد ملی معتبر ۱۰ رقمی وارد کنید."
+                                }
+                                recoverySetNewPassword && recoveryNewPassword.length < 8 -> {
+                                    recoveryIsError = true
+                                    recoveryResultText = "رمز عبور جدید باید حداقل ۸ کاراکتر باشد."
+                                }
+                                recoverySetNewPassword && recoveryNewPassword != recoveryConfirmPassword -> {
+                                    recoveryIsError = true
+                                    recoveryResultText = "رمز عبور جدید و تکرار آن مطابقت ندارند."
+                                }
+                                recoveryRequiresStepUp && recoveryStepUpFullName.trim().length < 3 -> {
+                                    recoveryIsError = true
+                                    recoveryResultText = "برای تکمیل تأیید امنیتی، نام و نام خانوادگی ثبت‌شده در حساب را وارد کنید."
+                                }
+                                !AdminAuthClient.isConfigured(overrideBaseUrl) -> {
+                                    recoveryIsError = true
+                                    recoveryResultText = "سرویس بازیابی هویت (admin-auth-backend) متصل نیست؛ با پشتیبانی تماس بگیرید."
+                                }
+                                else -> {
+                                    recoveryLoading = true
+                                    recoveryResultText = null
+                                    recoveryIsError = false
+                                    scope.launch {
+                                        AdminAuthClient.verifyIdentityRecovery(
+                                            phone = normPhone,
+                                            nationalId = normNid,
+                                            newPassword = if (recoverySetNewPassword) recoveryNewPassword else "",
+                                            confirmPassword = if (recoverySetNewPassword) recoveryConfirmPassword else "",
+                                            stepUpFullName = if (recoveryRequiresStepUp) recoveryStepUpFullName else "",
+                                            overrideBaseUrl = overrideBaseUrl
+                                        ).fold(
+                                            onSuccess = { bundle ->
+                                                recoveryLoading = false
+                                                recoveryRequiresStepUp = false
+                                                recoveryRetryAfterSeconds = 0
+                                                recoveryIsError = false
+                                                val restoredSession = bundle.session.copy(nationalId = "")
+                                                val restoredCount = bundle.restoredSectionMemberships.size +
+                                                    bundle.restoredMemberships.size +
+                                                    bundle.restoredSpaceMemberships.size
+                                                recoveryResultText = "حساب اصلی «${restoredSession.displayName.ifBlank { restoredSession.phone }}» با $restoredCount سابقه عضویت با موفقیت بازیابی شد."
+                                                onRecoveredBundle?.invoke(bundle)
+                                                showRecoveryDialog = false
+                                                onAuthenticated(restoredSession)
+                                            },
+                                            onFailure = { err ->
+                                                recoveryLoading = false
+                                                recoveryIsError = true
+                                                val httpErr = err as? BackendHttpException
+                                                if (httpErr?.requiresStepUp == true || httpErr?.errorCode == "STEP_UP_REQUIRED") {
+                                                    recoveryRequiresStepUp = true
+                                                }
+                                                if (httpErr != null && httpErr.retryAfterSeconds > 0) {
+                                                    recoveryRetryAfterSeconds = httpErr.retryAfterSeconds
+                                                }
+                                                recoveryResultText = err.localizedMessage
+                                                    ?: "اطلاعات واردشده با سوابق حساب تطابق نداشت."
+                                            }
+                                        )
                                     }
-                                )
+                                }
                             }
-                        }
-                    },
-                    enabled = !recoveryLoading,
-                    colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
-                    modifier = Modifier.testTag("recovery_submit_button")
-                ) {
-                    Text(if (recoveryLoading) "در حال ارسال..." else "ارسال درخواست بازیابی")
+                        },
+                        enabled = !recoveryLoading,
+                        colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
+                        modifier = Modifier.testTag("recovery_submit_button")
+                    ) {
+                        Text(if (recoveryLoading) "در حال تطبیق هویت..." else "تأیید هویت و بازیابی حساب")
+                    }
+                } else {
+                    Button(
+                        onClick = {
+                            val normNewPhone = IdentityValidators.normalizeIranianMobile(changeNewPhone)
+                            val normNid = IdentityValidators.normalizeNationalId(changeNationalId)
+                            when {
+                                normNewPhone == null -> {
+                                    changeIsError = true
+                                    changeResultText = "شماره موبایل جدید معتبر (۱۱ رقم با 09) وارد کنید."
+                                }
+                                changeFirstName.trim().length < 2 || changeLastName.trim().length < 2 -> {
+                                    changeIsError = true
+                                    changeResultText = "نام و نام خانوادگی معتبر الزامی است."
+                                }
+                                !IdentityValidators.isValidIranianNationalId(normNid) -> {
+                                    changeIsError = true
+                                    changeResultText = "کد ملی ۱۰ رقمی معتبر وارد کنید."
+                                }
+                                changeReason.trim().length < 3 -> {
+                                    changeIsError = true
+                                    changeResultText = "علت تغییر اطلاعات را کوتاه بنویسید."
+                                }
+                                !AdminAuthClient.isConfigured(overrideBaseUrl) -> {
+                                    changeIsError = true
+                                    changeResultText = "سرویس بررسی هویت متصل نیست."
+                                }
+                                else -> {
+                                    changeLoading = true
+                                    changeResultText = null
+                                    changeIsError = false
+                                    scope.launch {
+                                        AdminAuthClient.submitIdentityChangeRequest(
+                                            oldPhone = changeOldPhone.trim(),
+                                            newPhone = normNewPhone,
+                                            firstName = changeFirstName.trim(),
+                                            lastName = changeLastName.trim(),
+                                            nationalId = normNid,
+                                            reason = changeReason.trim(),
+                                            note = changeNote.trim(),
+                                            overrideBaseUrl = overrideBaseUrl
+                                        ).fold(
+                                            onSuccess = { item ->
+                                                changeLoading = false
+                                                changeIsError = false
+                                                changeResultText = "درخواست بررسی تغییر اطلاعات هویتی با کد پیگیری ${item.id} ثبت شد. پس از تأیید مدیریت، حساب اصلی شما منتقل خواهد شد."
+                                            },
+                                            onFailure = { err ->
+                                                changeLoading = false
+                                                changeIsError = true
+                                                changeResultText = err.localizedMessage ?: "ثبت درخواست ناموفق بود."
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                        enabled = !changeLoading,
+                        colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
+                        modifier = Modifier.testTag("identity_change_submit_button")
+                    ) {
+                        Text(if (changeLoading) "در حال ثبت..." else "ثبت درخواست تغییر هویت")
+                    }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showRecoveryDialog = false }) {
+                TextButton(
+                    onClick = { showRecoveryDialog = false },
+                    enabled = !recoveryLoading && !changeLoading
+                ) {
                     Text("بستن", color = DeepGold)
                 }
             }

@@ -2752,6 +2752,13 @@ class BetmoRepository(
         return Result.success(updatedSession to normalizedSubmission)
     }
 
+    fun applyRecoveredRequests(restored: List<UserRequest>) {
+        if (restored.isNotEmpty()) {
+            localRequests.value = (restored + localRequests.value)
+                .distinctByNormalizedId { it.id }
+        }
+    }
+
     companion object {
         private fun resolveFirestoreOrNull(context: Context): FirebaseFirestore? {
             val appCtx = context.applicationContext

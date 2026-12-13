@@ -50,18 +50,25 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.model.AudioRoomAccessLevel
+import com.example.data.model.AudioRoomItem
 import com.example.data.model.ClubExecutiveRequest
 import com.example.data.model.ClubSubscriptionConfig
 import com.example.data.model.ContactSettings
 import com.example.data.model.MusicEvent
 import com.example.data.model.PortalAuthSession
+import com.example.data.model.SectionMembershipItem
+import com.example.data.model.SectionMembershipStatus
+import com.example.data.model.SectionType
 import com.example.data.model.SpaceSubscriptionMember
 import com.example.data.model.Venue
 import com.example.ui.components.BetmoAccentBadge
 import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoSectionHeroCard
+import com.example.ui.components.LiveAudioRoomsSection
 import com.example.ui.components.LuxuryGoldButton
+import com.example.ui.components.SectionMembershipUserCard
 import com.example.ui.components.clubDrawableForGenre
 import com.example.ui.components.venueAccentForType
 import com.example.ui.theme.CreamBg
@@ -95,13 +102,22 @@ fun ClubSubscriptionDetailScreen(
         description: String
     ) -> Unit = { _, _, _, _, _, _ -> },
     onOpenEvent: (String) -> Unit = {},
-    onOpenContact: () -> Unit = {}
+    onOpenContact: () -> Unit = {},
+    sectionMembership: SectionMembershipItem? = null,
+    audioRooms: List<AudioRoomItem> = emptyList(),
+    onRequestSectionMembership: (note: String) -> Unit = {},
+    onJoinAudioRoom: (roomId: String) -> Unit = {},
+    onCreateAudioRoom: (title: String, description: String, accessLevel: AudioRoomAccessLevel) -> Unit = { _, _, _ -> }
 ) {
     var showPaymentDialog by remember { mutableStateOf(false) }
     var requestDialogKind by remember { mutableStateOf<String?>(null) } // "EXECUTION" or "MUSIC_IDEA"
 
     val effectiveStatus = currentMembership?.effectiveStatus() ?: "NONE"
-    val isActiveMember = currentMembership?.isSubscriptionActive() == true
+    val sectionRestricted = sectionMembership?.status == SectionMembershipStatus.SUSPENDED ||
+        sectionMembership?.status == SectionMembershipStatus.REVOKED ||
+        sectionMembership?.status == SectionMembershipStatus.REJECTED
+    val isActiveMember = !sectionRestricted &&
+        (currentMembership?.isSubscriptionActive() == true || sectionMembership?.status == SectionMembershipStatus.ACTIVE)
     val isPending = effectiveStatus == "PENDING_APPROVAL" || effectiveStatus == "PENDING_PAYMENT"
     val isExpired = effectiveStatus == "EXPIRED"
     val canAccessChat = isActiveMember || portalSession.isAdminSession
@@ -656,6 +672,35 @@ fun ClubSubscriptionDetailScreen(
                     }
                 }
             }
+        }
+
+        item {
+            SectionMembershipUserCard(
+                sectionType = SectionType.CLUB,
+                sectionId = venue.id,
+                sectionTitle = venue.name,
+                portalSession = portalSession,
+                membership = sectionMembership,
+                onRequireAuth = onRequireAuth,
+                onRequestMembership = onRequestSectionMembership,
+                modifier = Modifier.widthIn(max = 760.dp)
+            )
+        }
+
+        item {
+            LiveAudioRoomsSection(
+                sectionType = SectionType.CLUB,
+                sectionId = venue.id,
+                sectionTitle = venue.name,
+                portalSession = portalSession,
+                rooms = audioRooms,
+                currentSectionStatus = sectionMembership?.status,
+                legacySectionActive = currentMembership?.isSubscriptionActive() == true,
+                onRequireAuth = onRequireAuth,
+                onJoinRoom = onJoinAudioRoom,
+                onCreateRoom = onCreateAudioRoom,
+                modifier = Modifier.widthIn(max = 760.dp)
+            )
         }
 
         item {

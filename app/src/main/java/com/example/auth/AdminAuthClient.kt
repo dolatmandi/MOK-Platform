@@ -7,6 +7,13 @@ import com.example.data.model.AngelsColorGroup
 import com.example.data.model.AngelsStatus
 import com.example.data.model.AppNotification
 import com.example.data.model.AppUser
+import com.example.data.model.AudioModerationAction
+import com.example.data.model.AudioParticipantRole
+import com.example.data.model.AudioRoomAccessLevel
+import com.example.data.model.AudioRoomItem
+import com.example.data.model.AudioRoomJoinBundle
+import com.example.data.model.AudioRoomParticipant
+import com.example.data.model.AudioRoomStatus
 import com.example.data.model.AuthAudience
 import com.example.data.model.BackendAdminAccount
 import com.example.data.model.ChairRegistration
@@ -14,11 +21,24 @@ import com.example.data.model.ChatMessage
 import com.example.data.model.ChatRoom
 import com.example.data.model.EventCategory
 import com.example.data.model.HomeEventsDisplayConfig
+import com.example.data.model.IdentityChangeRequestItem
 import com.example.data.model.OrganizationMembershipItem
 import com.example.data.model.OunBaManConfig
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.ProfilePhotoItem
+import com.example.data.model.RecoveryAuditLogItem
+import com.example.data.model.RecoveryVerificationBundle
 import com.example.data.model.RegistrationFormConfig
+import com.example.data.model.SectionManagementAction
+import com.example.data.model.SectionMembershipAuditLog
+import com.example.data.model.SectionMembershipBundle
+import com.example.data.model.SectionMembershipCounts
+import com.example.data.model.SectionMembershipItem
+import com.example.data.model.SectionMembershipStatus
+import com.example.data.model.SectionType
+import com.example.data.model.SfuIceServerConfig
+import com.example.data.model.SfuJoinCredentials
+import com.example.data.model.SpaceSubscriptionMember
 import com.example.data.model.SupportTicket
 import com.example.data.model.SupportTicketMessage
 import com.example.data.model.UserPosition
@@ -42,7 +62,10 @@ import java.net.URLEncoder
 class BackendHttpException(
     val statusCode: Int,
     val errorCode: String = "",
-    message: String
+    message: String,
+    val requiresStepUp: Boolean = false,
+    val challengeType: String = "",
+    val retryAfterSeconds: Int = 0
 ) : IllegalStateException(message)
 
 object AdminAuthClient {
@@ -2230,7 +2253,16 @@ object AdminAuthClient {
                         "خطای سرور احراز هویت (کد $statusCode)"
                     }
                 }
-                Result.failure(BackendHttpException(statusCode = statusCode, errorCode = code, message = msg))
+                Result.failure(
+                    BackendHttpException(
+                        statusCode = statusCode,
+                        errorCode = code,
+                        message = msg,
+                        requiresStepUp = json.optBoolean("requiresStepUp", false),
+                        challengeType = json.optString("challengeType", ""),
+                        retryAfterSeconds = json.optInt("retryAfterSeconds", 0)
+                    )
+                )
             }
         } catch (e: Exception) {
             Result.failure(
@@ -2241,5 +2273,626 @@ object AdminAuthClient {
         } finally {
             connection?.disconnect()
         }
+    }
+
+    // --- SECTION 2: PASSWORDLESS IDENTITY-BASED ACCOUNT RECOVERY ---
+
+    suspend fun verifyIdentityRecovery(
+        phone: String,
+        nationalId: String,
+        newPassword: String = "",
+        confirmPassword: String = "",
+        stepUpFullName: String = "",
+        deviceHint: String = "android",
+        overrideBaseUrl: String? = null
+    ): Result<RecoveryVerificationBundle> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val normalizedPhone = IdentityValidators.normalizeIranianMobile(phone) ?: phone.trim()
+        val normalizedNid = IdentityValidators.normalizeNationalId(nationalId)
+        val body = JSONObject().apply {
+            put("phone", normalizedPhone)
+            put("nationalId", normalizedNid)
+            if (newPassword.isNotBlank()) {
+                put("newPassword", newPassword)
+                put("confirmPassword", confirmPassword)
+            }
+            if (stepUpFullName.isNotBlank()) put("stepUpFullName", stepUpFullName.trim())
+            if (deviceHint.isNotBlank()) put("deviceHint", deviceHint.trim())
+        }
+        requestJson("POST", "$baseUrl/api/auth/recovery/verify-identity", body, token = null).map { obj ->
+            val sessionJson = obj.optJSONObject("session") ?: obj
+            // Never retain sensitive nationalId returned or echoed during recovery payload parsing
+            val parsedSession = parseUserSession(sessionJson, baseUrl = baseUrl).copy(nationalId = "")
+            val orgArr = obj.optJSONArray("restoredMemberships") ?: JSONArray()
+            val restoredOrg = buildList {
+                for (i in 0 until orgArr.length()) {
+                    val m = orgArr.optJSONObject(i) ?: continue
+                    add(
+                        OrganizationMembershipItem(
+                            id = m.optString("id"),
+                            userId = m.optString("userId", m.optString("user_id", parsedSession.userId)),
+                            userName = m.optString("userName", m.optString("user_name", "")),
+                            userPhone = m.optString("userPhone", m.optString("user_phone", "")),
+                            organizationId = m.optString("organizationId", m.optString("organization_id", "")),
+                            trackKey = m.optString("trackKey", m.optString("track_key", "PUBLIC")),
+                            subUnit = m.optString("subUnit", m.optString("sub_unit", "")),
+                            status = m.optString("status", "PENDING")
+                        )
+                    )
+                }
+            }
+            val secArr = obj.optJSONArray("restoredSectionMemberships") ?: JSONArray()
+            val restoredSec = buildList {
+                for (i in 0 until secArr.length()) {
+                    secArr.optJSONObject(i)?.let { add(parseSectionMembershipItem(it)) }
+                }
+            }
+            val spaceArr = obj.optJSONArray("restoredSpaceMemberships") ?: JSONArray()
+            val restoredSpace = SupabaseMappers.mapSpaceMemberships(JSONObject().put("items", spaceArr))
+            val reqArr = obj.optJSONArray("restoredRequests") ?: JSONArray()
+            val restoredReqs = buildList {
+                for (i in 0 until reqArr.length()) {
+                    reqArr.optJSONObject(i)?.let { add(SupabaseMappers.mapUserRequest(it)) }
+                }
+            }
+            RecoveryVerificationBundle(
+                session = parsedSession,
+                restoredMemberships = restoredOrg,
+                restoredSectionMemberships = restoredSec,
+                restoredSpaceMemberships = restoredSpace,
+                restoredRequests = restoredReqs,
+                passwordUpdated = obj.optBoolean("passwordUpdated", false)
+            )
+        }
+    }
+
+    suspend fun submitIdentityChangeRequest(
+        oldPhone: String = "",
+        newPhone: String,
+        firstName: String,
+        lastName: String,
+        nationalId: String,
+        reason: String,
+        note: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<IdentityChangeRequestItem> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            if (oldPhone.isNotBlank()) put("oldPhone", IdentityValidators.normalizeIranianMobile(oldPhone) ?: oldPhone.trim())
+            put("newPhone", IdentityValidators.normalizeIranianMobile(newPhone) ?: newPhone.trim())
+            put("firstName", firstName.trim())
+            put("lastName", lastName.trim())
+            put("nationalId", IdentityValidators.normalizeNationalId(nationalId))
+            put("reason", reason.trim())
+            if (note.isNotBlank()) put("note", note.trim())
+        }
+        requestJson("POST", "$baseUrl/api/auth/recovery/identity-change-request", body, token = null).map {
+            parseIdentityChangeRequest(it)
+        }
+    }
+
+    suspend fun listIdentityChangeRequests(
+        token: String,
+        status: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<List<IdentityChangeRequestItem>> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val q = if (status.isNotBlank()) "?status=${URLEncoder.encode(status.trim(), "UTF-8")}" else ""
+        requestJson("GET", "$baseUrl/api/admin/recovery/identity-change-requests$q", null, token = token).map { obj ->
+            val arr = obj.optJSONArray("requests") ?: JSONArray()
+            buildList {
+                for (i in 0 until arr.length()) {
+                    arr.optJSONObject(i)?.let { add(parseIdentityChangeRequest(it)) }
+                }
+            }
+        }
+    }
+
+    suspend fun reviewIdentityChangeRequest(
+        token: String,
+        requestId: String,
+        status: String,
+        adminNote: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<IdentityChangeRequestItem> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            put("status", status.trim().uppercase())
+            if (adminNote.isNotBlank()) put("adminNote", adminNote.trim())
+        }
+        val path = "/api/admin/recovery/identity-change-requests/${URLEncoder.encode(requestId.trim(), "UTF-8")}"
+        requestJson("PATCH", "$baseUrl$path", body, token = token).map { parseIdentityChangeRequest(it) }
+    }
+
+    suspend fun listRecoveryAuditLogs(
+        token: String,
+        limit: Int = 100,
+        overrideBaseUrl: String? = null
+    ): Result<List<RecoveryAuditLogItem>> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJson("GET", "$baseUrl/api/admin/recovery/audit-logs?limit=$limit", null, token = token).map { obj ->
+            val arr = obj.optJSONArray("logs") ?: JSONArray()
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    add(
+                        RecoveryAuditLogItem(
+                            id = item.optString("id"),
+                            userId = item.optString("userId", item.optString("user_id", "")),
+                            phone = item.optString("phone", ""),
+                            eventType = item.optString("eventType", item.optString("event_type", "")),
+                            clientIp = item.optString("clientIp", item.optString("client_ip", "")),
+                            deviceHint = item.optString("deviceHint", item.optString("device_hint", "")),
+                            createdAt = item.optString("createdAt", item.optString("created_at", ""))
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    // --- SECTION 3: INDEPENDENT SECTION MEMBERSHIP APPROVAL SYSTEM ---
+
+    suspend fun listSectionMemberships(
+        token: String,
+        sectionType: SectionType? = null,
+        sectionId: String = "",
+        status: SectionMembershipStatus? = null,
+        overrideBaseUrl: String? = null
+    ): Result<SectionMembershipBundle> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val params = buildList {
+            if (sectionType != null) add("sectionType=${URLEncoder.encode(sectionType.wireValue, "UTF-8")}")
+            if (sectionId.isNotBlank()) add("sectionId=${URLEncoder.encode(sectionId.trim(), "UTF-8")}")
+            if (status != null) add("status=${URLEncoder.encode(status.wireValue, "UTF-8")}")
+        }.joinToString("&")
+        val q = if (params.isNotBlank()) "?$params" else ""
+        requestJson("GET", "$baseUrl/api/portal/section-memberships$q", null, token = token).map { obj ->
+            parseSectionMembershipBundle(obj)
+        }
+    }
+
+    suspend fun requestSectionMembership(
+        token: String,
+        sectionType: SectionType,
+        sectionId: String,
+        sectionTitle: String = "",
+        trackKey: String = "PUBLIC",
+        subUnit: String = "",
+        requestNote: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<SectionMembershipItem> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            put("sectionType", sectionType.wireValue)
+            put("sectionId", sectionId.trim())
+            if (sectionTitle.isNotBlank()) put("sectionTitle", sectionTitle.trim())
+            put("trackKey", trackKey.trim().ifBlank { "PUBLIC" })
+            if (subUnit.isNotBlank()) put("subUnit", subUnit.trim())
+            if (requestNote.isNotBlank()) put("requestNote", requestNote.trim())
+        }
+        requestJson("POST", "$baseUrl/api/portal/section-memberships", body, token = token).map {
+            parseSectionMembershipItem(it)
+        }
+    }
+
+    suspend fun updateSectionMembershipAction(
+        token: String,
+        membershipId: String,
+        action: SectionManagementAction,
+        adminNote: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<SectionMembershipItem> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            put("action", action.wireValue)
+            if (adminNote.isNotBlank()) put("adminNote", adminNote.trim())
+        }
+        val path = "/api/admin/section-memberships/${URLEncoder.encode(membershipId.trim(), "UTF-8")}"
+        requestJson("PATCH", "$baseUrl$path", body, token = token).map { obj ->
+            val mObj = obj.optJSONObject("membership") ?: obj
+            parseSectionMembershipItem(mObj)
+        }
+    }
+
+    suspend fun listSectionMembershipAuditLogs(
+        token: String,
+        sectionType: SectionType? = null,
+        sectionId: String = "",
+        limit: Int = 100,
+        overrideBaseUrl: String? = null
+    ): Result<List<SectionMembershipAuditLog>> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val params = buildList {
+            if (sectionType != null) add("sectionType=${URLEncoder.encode(sectionType.wireValue, "UTF-8")}")
+            if (sectionId.isNotBlank()) add("sectionId=${URLEncoder.encode(sectionId.trim(), "UTF-8")}")
+            add("limit=$limit")
+        }.joinToString("&")
+        requestJson("GET", "$baseUrl/api/admin/section-memberships/audit-logs?$params", null, token = token).map { obj ->
+            val arr = obj.optJSONArray("logs") ?: JSONArray()
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val l = arr.optJSONObject(i) ?: continue
+                    add(
+                        SectionMembershipAuditLog(
+                            id = l.optString("id"),
+                            membershipId = l.optString("membershipId", l.optString("membership_id", "")),
+                            userId = l.optString("userId", l.optString("user_id", "")),
+                            sectionType = SectionType.fromRaw(l.optString("sectionType", l.optString("section_type", ""))),
+                            sectionId = l.optString("sectionId", l.optString("section_id", "")),
+                            actorUsername = l.optString("actorUsername", l.optString("actor_username", "")),
+                            actorRole = l.optString("actorRole", l.optString("actor_role", "")),
+                            action = l.optString("action"),
+                            previousStatus = l.optString("previousStatus", l.optString("previous_status", "")),
+                            newStatus = l.optString("newStatus", l.optString("new_status", "")),
+                            note = l.optString("note", ""),
+                            createdAt = l.optString("createdAt", l.optString("created_at", ""))
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    // --- SECTION 4: LIVE AUDIO CONFERENCE ROOMS (WEBRTC + SFU) ---
+
+    suspend fun listAudioRooms(
+        token: String,
+        sectionType: SectionType? = null,
+        sectionId: String = "",
+        includeEnded: Boolean = false,
+        overrideBaseUrl: String? = null
+    ): Result<List<AudioRoomItem>> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val params = buildList {
+            if (sectionType != null) add("sectionType=${URLEncoder.encode(sectionType.wireValue, "UTF-8")}")
+            if (sectionId.isNotBlank()) add("sectionId=${URLEncoder.encode(sectionId.trim(), "UTF-8")}")
+            if (includeEnded) add("includeEnded=true")
+        }.joinToString("&")
+        val q = if (params.isNotBlank()) "?$params" else ""
+        requestJson("GET", "$baseUrl/api/audio-rooms$q", null, token = token).map { obj ->
+            val arr = obj.optJSONArray("rooms") ?: JSONArray()
+            buildList {
+                for (i in 0 until arr.length()) {
+                    arr.optJSONObject(i)?.let { add(parseAudioRoom(it)) }
+                }
+            }
+        }
+    }
+
+    suspend fun getAudioRoomDetails(
+        token: String,
+        roomId: String,
+        overrideBaseUrl: String? = null
+    ): Result<AudioRoomItem> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJson(
+            "GET",
+            "$baseUrl/api/audio-rooms/${URLEncoder.encode(roomId.trim(), "UTF-8")}",
+            null,
+            token = token
+        ).map { obj ->
+            parseAudioRoom(obj.optJSONObject("room") ?: obj)
+        }
+    }
+
+    suspend fun createAudioRoom(
+        token: String,
+        title: String,
+        description: String = "",
+        sectionType: SectionType,
+        sectionId: String = "",
+        sectionTitle: String = "",
+        accessLevel: AudioRoomAccessLevel = AudioRoomAccessLevel.PUBLIC,
+        overrideBaseUrl: String? = null
+    ): Result<AudioRoomJoinBundle> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            put("title", title.trim())
+            if (description.isNotBlank()) put("description", description.trim())
+            put("sectionType", sectionType.wireValue)
+            if (sectionId.isNotBlank()) put("sectionId", sectionId.trim())
+            if (sectionTitle.isNotBlank()) put("sectionTitle", sectionTitle.trim())
+            put("accessLevel", accessLevel.wireValue)
+        }
+        requestJson("POST", "$baseUrl/api/audio-rooms", body, token = token).map { parseAudioRoomJoinBundle(it) }
+    }
+
+    suspend fun joinAudioRoom(
+        token: String,
+        roomId: String,
+        overrideBaseUrl: String? = null
+    ): Result<AudioRoomJoinBundle> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJson(
+            "POST",
+            "$baseUrl/api/audio-rooms/${URLEncoder.encode(roomId.trim(), "UTF-8")}/join",
+            JSONObject(),
+            token = token
+        ).map { parseAudioRoomJoinBundle(it) }
+    }
+
+    suspend fun leaveAudioRoom(
+        token: String,
+        roomId: String,
+        overrideBaseUrl: String? = null
+    ): Result<AudioRoomItem> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJson(
+            "POST",
+            "$baseUrl/api/audio-rooms/${URLEncoder.encode(roomId.trim(), "UTF-8")}/leave",
+            JSONObject(),
+            token = token
+        ).map { obj ->
+            parseAudioRoom(obj.optJSONObject("room") ?: obj)
+        }
+    }
+
+    suspend fun requestToSpeakInAudioRoom(
+        token: String,
+        roomId: String,
+        raised: Boolean = true,
+        overrideBaseUrl: String? = null
+    ): Result<AudioRoomItem> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().put("raised", raised)
+        requestJson(
+            "POST",
+            "$baseUrl/api/audio-rooms/${URLEncoder.encode(roomId.trim(), "UTF-8")}/hand-raise",
+            body,
+            token = token
+        ).map { obj -> parseAudioRoom(obj.optJSONObject("room") ?: obj) }
+    }
+
+    suspend fun updateAudioRoomMicState(
+        token: String,
+        roomId: String,
+        micOn: Boolean,
+        overrideBaseUrl: String? = null
+    ): Result<AudioRoomItem> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().put("micOn", micOn)
+        requestJson(
+            "POST",
+            "$baseUrl/api/audio-rooms/${URLEncoder.encode(roomId.trim(), "UTF-8")}/mic-state",
+            body,
+            token = token
+        ).map { obj -> parseAudioRoom(obj.optJSONObject("room") ?: obj) }
+    }
+
+    suspend fun moderateAudioRoomParticipant(
+        token: String,
+        roomId: String,
+        targetUserId: String = "",
+        action: AudioModerationAction,
+        overrideBaseUrl: String? = null
+    ): Result<AudioRoomItem> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            if (targetUserId.isNotBlank()) put("targetUserId", targetUserId.trim())
+            put("action", action.wireValue)
+        }
+        requestJson(
+            "POST",
+            "$baseUrl/api/audio-rooms/${URLEncoder.encode(roomId.trim(), "UTF-8")}/moderate",
+            body,
+            token = token
+        ).map { obj -> parseAudioRoom(obj.optJSONObject("room") ?: obj) }
+    }
+
+    private fun parseIdentityChangeRequest(obj: JSONObject): IdentityChangeRequestItem {
+        return IdentityChangeRequestItem(
+            id = obj.optString("id"),
+            userId = obj.optString("userId", obj.optString("resolvedUserId", "")),
+            oldPhone = obj.optString("oldPhone", obj.optString("current_phone", "")),
+            newPhone = obj.optString("newPhone", obj.optString("new_phone", "")),
+            requestedFirstName = obj.optString("requestedFirstName", ""),
+            requestedLastName = obj.optString("requestedLastName", ""),
+            claimedFullName = obj.optString("claimedFullName", obj.optString("claimed_full_name", "")),
+            reason = obj.optString("reason", ""),
+            evidenceNote = obj.optString("evidenceNote", obj.optString("evidence_note", "")),
+            status = obj.optString("status", "PENDING").uppercase(),
+            reviewedBy = obj.optString("reviewedBy", obj.optString("reviewed_by", "")),
+            adminNote = obj.optString("adminNote", obj.optString("admin_note", "")),
+            reviewedAt = obj.optString("reviewedAt", obj.optString("reviewed_at", "")),
+            createdAt = obj.optString("createdAt", obj.optString("created_at", ""))
+        )
+    }
+
+    fun parseSectionMembershipItem(obj: JSONObject): SectionMembershipItem {
+        return SectionMembershipItem(
+            id = obj.optString("id"),
+            userId = obj.optString("userId", obj.optString("user_id", "")),
+            userName = obj.optString("userName", obj.optString("user_name", "")),
+            userPhone = obj.optString("userPhone", obj.optString("user_phone", "")),
+            sectionType = SectionType.fromRaw(obj.optString("sectionType", obj.optString("section_type", ""))),
+            sectionId = obj.optString("sectionId", obj.optString("section_id", "")),
+            sectionTitle = obj.optString("sectionTitle", obj.optString("section_title", "")),
+            trackKey = obj.optString("trackKey", obj.optString("track_key", "PUBLIC")),
+            subUnit = obj.optString("subUnit", obj.optString("sub_unit", "")),
+            status = SectionMembershipStatus.fromRaw(obj.optString("status", "PENDING")),
+            requestNote = obj.optString("requestNote", obj.optString("request_note", "")),
+            adminNote = obj.optString("adminNote", obj.optString("admin_note", "")),
+            reviewedBy = obj.optString("reviewedBy", obj.optString("reviewed_by", "")),
+            reviewedAt = obj.optString("reviewedAt", obj.optString("reviewed_at", "")),
+            createdAt = obj.optString("createdAt", obj.optString("created_at", "")),
+            updatedAt = obj.optString("updatedAt", obj.optString("updated_at", ""))
+        )
+    }
+
+    private fun parseSectionMembershipList(arr: JSONArray?): List<SectionMembershipItem> {
+        if (arr == null) return emptyList()
+        return buildList {
+            for (i in 0 until arr.length()) {
+                arr.optJSONObject(i)?.let { add(parseSectionMembershipItem(it)) }
+            }
+        }
+    }
+
+    private fun parseSectionMembershipBundle(obj: JSONObject): SectionMembershipBundle {
+        val all = parseSectionMembershipList(obj.optJSONArray("memberships"))
+        val pending = if (obj.has("pendingRequests")) {
+            parseSectionMembershipList(obj.optJSONArray("pendingRequests"))
+        } else {
+            all.filter { it.status.isPendingBucket }
+        }
+        val active = if (obj.has("activeMembers")) {
+            parseSectionMembershipList(obj.optJSONArray("activeMembers"))
+        } else {
+            all.filter { it.status == SectionMembershipStatus.ACTIVE }
+        }
+        val suspended = if (obj.has("suspendedMembers")) {
+            parseSectionMembershipList(obj.optJSONArray("suspendedMembers"))
+        } else {
+            all.filter { it.status == SectionMembershipStatus.SUSPENDED }
+        }
+        val revoked = if (obj.has("revokedOrRejected")) {
+            parseSectionMembershipList(obj.optJSONArray("revokedOrRejected"))
+        } else {
+            all.filter { it.status == SectionMembershipStatus.REJECTED || it.status == SectionMembershipStatus.REVOKED }
+        }
+        val cObj = obj.optJSONObject("counts")
+        val counts = if (cObj != null) {
+            SectionMembershipCounts(
+                total = cObj.optInt("total", all.size),
+                pending = cObj.optInt("pending", pending.size),
+                pendingOnly = cObj.optInt("pendingOnly", all.count { it.status == SectionMembershipStatus.PENDING }),
+                underReview = cObj.optInt("underReview", all.count { it.status == SectionMembershipStatus.UNDER_REVIEW }),
+                active = cObj.optInt("active", active.size),
+                suspended = cObj.optInt("suspended", suspended.size),
+                rejected = cObj.optInt("rejected", all.count { it.status == SectionMembershipStatus.REJECTED }),
+                revoked = cObj.optInt("revoked", all.count { it.status == SectionMembershipStatus.REVOKED })
+            )
+        } else {
+            SectionMembershipCounts(
+                total = all.size,
+                pending = pending.size,
+                pendingOnly = all.count { it.status == SectionMembershipStatus.PENDING },
+                underReview = all.count { it.status == SectionMembershipStatus.UNDER_REVIEW },
+                active = active.size,
+                suspended = suspended.size,
+                rejected = all.count { it.status == SectionMembershipStatus.REJECTED },
+                revoked = all.count { it.status == SectionMembershipStatus.REVOKED }
+            )
+        }
+        return SectionMembershipBundle(
+            memberships = all,
+            pendingRequests = pending,
+            activeMembers = active,
+            suspendedMembers = suspended,
+            revokedOrRejected = revoked,
+            counts = counts
+        )
+    }
+
+    fun parseAudioParticipant(obj: JSONObject): AudioRoomParticipant {
+        val canSpeak = obj.optBoolean("canSpeak", obj.optBoolean("can_speak", false))
+        val isServerMuted = obj.optBoolean("isServerMuted", obj.optBoolean("is_server_muted", false))
+        val rawMicOn = obj.optBoolean("isMicOn", obj.optBoolean("is_mic_on", false))
+        return AudioRoomParticipant(
+            id = obj.optString("id"),
+            roomId = obj.optString("roomId", obj.optString("room_id", "")),
+            userId = obj.optString("userId", obj.optString("user_id", "")),
+            displayName = obj.optString("displayName", obj.optString("display_name", "")),
+            userRole = obj.optString("userRole", obj.optString("user_role", "USER")),
+            roomRole = AudioParticipantRole.fromRaw(obj.optString("roomRole", obj.optString("room_role", "LISTENER"))),
+            canSpeak = canSpeak,
+            isMicOn = canSpeak && !isServerMuted && rawMicOn,
+            isServerMuted = isServerMuted,
+            handRaised = obj.optBoolean("handRaised", obj.optBoolean("hand_raised", false)),
+            handRaisedAt = obj.optString("handRaisedAt", obj.optString("hand_raised_at", "")),
+            isKicked = obj.optBoolean("isKicked", obj.optBoolean("is_kicked", false)),
+            connectionState = obj.optString("connectionState", obj.optString("connection_state", "CONNECTED")),
+            joinedAt = obj.optString("joinedAt", obj.optString("joined_at", ""))
+        )
+    }
+
+    fun parseAudioRoom(obj: JSONObject): AudioRoomItem {
+        val pArr = obj.optJSONArray("participants") ?: JSONArray()
+        val participants = buildList {
+            for (i in 0 until pArr.length()) {
+                pArr.optJSONObject(i)?.let { add(parseAudioParticipant(it)) }
+            }
+        }
+        return AudioRoomItem(
+            id = obj.optString("id"),
+            title = obj.optString("title"),
+            description = obj.optString("description", ""),
+            sectionType = SectionType.fromRaw(obj.optString("sectionType", obj.optString("section_type", "HALL"))),
+            sectionId = obj.optString("sectionId", obj.optString("section_id", "")),
+            sectionTitle = obj.optString("sectionTitle", obj.optString("section_title", "")),
+            accessLevel = AudioRoomAccessLevel.fromRaw(obj.optString("accessLevel", obj.optString("access_level", "PUBLIC"))),
+            status = AudioRoomStatus.fromRaw(obj.optString("status", "ACTIVE")),
+            ownerUserId = obj.optString("ownerUserId", obj.optString("owner_user_id", "")),
+            ownerName = obj.optString("ownerName", obj.optString("owner_name", "")),
+            sfuRoomName = obj.optString("sfuRoomName", obj.optString("sfu_room_name", obj.optString("id"))),
+            createdAt = obj.optString("createdAt", obj.optString("created_at", "")),
+            endedAt = obj.optString("endedAt", obj.optString("ended_at", "")),
+            participants = participants,
+            speakersCount = obj.optInt("speakersCount", participants.count { it.canSpeak && !it.isKicked }),
+            listenersCount = obj.optInt("listenersCount", participants.count { !it.canSpeak && !it.isKicked }),
+            speakQueueCount = obj.optInt("speakQueueCount", participants.count { it.handRaised && !it.canSpeak && !it.isKicked })
+        )
+    }
+
+    private fun parseAudioRoomJoinBundle(obj: JSONObject): AudioRoomJoinBundle {
+        val roomObj = obj.optJSONObject("room") ?: JSONObject()
+        val participantObj = obj.optJSONObject("participant") ?: JSONObject()
+        val sfuObj = obj.optJSONObject("sfu") ?: JSONObject()
+        val iceArr = sfuObj.optJSONArray("iceServers") ?: JSONArray()
+        val iceServers = buildList {
+            for (i in 0 until iceArr.length()) {
+                val s = iceArr.optJSONObject(i) ?: continue
+                val urlsArr = s.optJSONArray("urls")
+                val urls = buildList {
+                    if (urlsArr != null) {
+                        for (j in 0 until urlsArr.length()) {
+                            urlsArr.optString(j).takeIf { it.isNotBlank() }?.let(::add)
+                        }
+                    } else {
+                        s.optString("url").takeIf { it.isNotBlank() }?.let(::add)
+                    }
+                }
+                if (urls.isNotEmpty()) {
+                    add(
+                        SfuIceServerConfig(
+                            urls = urls,
+                            username = s.optString("username", ""),
+                            credential = s.optString("credential", "")
+                        )
+                    )
+                }
+            }
+        }
+        return AudioRoomJoinBundle(
+            room = parseAudioRoom(roomObj),
+            participant = parseAudioParticipant(participantObj),
+            sfu = SfuJoinCredentials(
+                sfuMode = sfuObj.optString("sfuMode", "WEBRTC_SFU_SIGNALING"),
+                sfuUrl = sfuObj.optString("sfuUrl", ""),
+                sfuRoomName = sfuObj.optString("sfuRoomName", roomObj.optString("id")),
+                sfuToken = sfuObj.optString("sfuToken", ""),
+                canPublish = sfuObj.optBoolean("canPublish", false),
+                iceServers = iceServers,
+                signalingPath = sfuObj.optString("signalingPath", "/ws/audio-rooms")
+            )
+        )
     }
 }

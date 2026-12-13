@@ -21,6 +21,31 @@ import {
 } from "./authCore.mjs";
 import { extractMediaIdFromUrl } from "./mediaStore.mjs";
 import { SupabaseAdminRest } from "./supabaseRest.mjs";
+import {
+  stripSensitiveIdentityFields,
+  verifyIdentityRecoveryFlow,
+} from "./recoveryModule.mjs";
+import {
+  buildSectionAuditEntry,
+  canAdminManageSection,
+  formatSectionMembershipRecord,
+  mapActionToStatus,
+  normalizeSectionStatus,
+  normalizeSectionType,
+  partitionSectionMemberships,
+} from "./sectionMembershipModule.mjs";
+import {
+  AUDIO_MODERATION_ACTIONS,
+  AUDIO_ROOM_ACCESS_LEVELS,
+  buildActorInfo,
+  buildSfuSessionCredentials,
+  canManageAudioRoom,
+  evaluateRoomJoinAuthorization,
+  formatAudioParticipant,
+  formatAudioRoom,
+  resolveIceServersFromEnv,
+  syncLiveKitParticipantPermissions,
+} from "./audioRoomModule.mjs";
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_MS = 15 * 60 * 1000;
@@ -598,6 +623,7 @@ export class SupabaseBtmoAuthService {
       : null;
     this.nowFn = nowFn;
     this.attempts = new Map();
+    this._audioRoomBroadcaster = null;
   }
 
   _issueToken({ subject, audience, role, tokenVersion, mustChangePassword = false, userId = null }) {
@@ -4896,6 +4922,1180 @@ export class SupabaseBtmoAuthService {
         moderation: modRow?.value || { disabledRoomIds: [], bans: [], deletedMessageIds: [], messageReactions: {} },
         onlineUsers: presence.data?.users || [],
         teamForumAuthorizedUserIds: teamForumIds,
+      },
+    };
+  }
+
+  // --- SECTION 2: PASSWORDLESS IDENTITY-BASED ACCOUNT RECOVERY ---
+
+  async verifyIdentityRecovery({
+    phone,
+    nationalId,
+    newPassword = "",
+    confirmPassword = "",
+    stepUpFullName = "",
+    deviceHint = "",
+    clientIp = "unknown",
+  }) {
+    const adapter = {
+      getAttemptState: async (key) => {
+        const row = await this.db.selectOne("recovery_attempts", { attempt_key: `eq.${key}` }).catch(() => null);
+        if (row) {
+          return {
+            failedCount: Number(row.failed_count || 0),
+            suspiciousScore: Number(row.suspicious_score || 0),
+            lockedUntilMs: Number(row.locked_until_ms || 0),
+            lastAttemptMs: Number(row.last_attempt_ms || 0),
+          };
+        }
+        const mem = this.attempts.get(key);
+        return mem || { failedCount: 0, suspiciousScore: 0, lockedUntilMs: 0, lastAttemptMs: 0 };
+      },
+      saveAttemptState: async (key, state) => {
+        this.attempts.set(key, state);
+        await this.db.upsertOne(
+          "recovery_attempts",
+          {
+            id: `ra_${crypto.createHash("sha256").update(key).digest("hex").slice(0, 20)}`,
+            attempt_key: key,
+            phone_hash: String(state.phoneHash || ""),
+            client_ip: String(state.clientIp || ""),
+            failed_count: Number(state.failedCount || 0),
+            suspicious_score: Number(state.suspiciousScore || 0),
+            locked_until_ms: Number(state.lockedUntilMs || 0),
+            last_attempt_ms: Number(state.lastAttemptMs || 0),
+            updated_at: new Date(this.nowFn()).toISOString(),
+          },
+          "attempt_key"
+        ).catch(() => null);
+      },
+      clearAttemptState: async (key) => {
+        this.attempts.delete(key);
+        await this.db.deleteWhere("recovery_attempts", { attempt_key: `eq.${key}` }).catch(() => null);
+      },
+      findUserByPhone: async (normalizedPhone) =>
+        this.db.selectOne("btmo_users", { phone: `eq.${normalizedPhone}` }).catch(() => null),
+      extractNationalId: (user) =>
+        String(user.national_id || user.profile_meta?.nationalId || user.profile_meta?.national_id || "").trim(),
+      isUserRevoked: (user) => Boolean(user.is_revoked),
+      getUserId: (user) => user.id,
+      getUserFullName: (user) => user.full_name || "",
+      getUserFirstName: (user) => user.first_name || "",
+      getUserLastName: (user) => user.last_name || "",
+      updateRecoveredPassword: async (user, passwordHash) => {
+        await this.db.updateWhere(
+          "btmo_user_credentials",
+          { user_id: `eq.${user.id}` },
+          { password_hash: passwordHash, updated_at: new Date(this.nowFn()).toISOString() }
+        ).catch(() => null);
+        return user;
+      },
+      buildRestoredSessionBundle: async (user) => {
+        const creds = await this.db.selectOne("btmo_user_credentials", { user_id: `eq.${user.id}` }).catch(() => null);
+        const phoneVerified = Boolean(user.phone_verified ?? user.phoneVerified);
+        const effectiveRole = (["Owner", "Admin"].includes(user.role) && !phoneVerified)
+          ? "USER"
+          : (user.role || "USER");
+        const token = this._issueToken({
+          subject: user.phone,
+          audience: "user",
+          role: effectiveRole,
+          tokenVersion: creds?.token_version || 1,
+          userId: user.id,
+        });
+        const supabaseJwt = this._issueSupabaseRlsJwt({
+          actorId: user.id,
+          btmoRole: effectiveRole,
+          managedOrgId: user.managed_organization_id || "",
+        });
+        const photos = await this._loadUserProfilePhotos(user.id);
+        const session = this._formatUserSessionResponse(user, token, supabaseJwt, null, photos);
+        // Never leak national ID in recovery responses
+        session.nationalId = "";
+
+        const [orgMemberships, secMemberships, userRequests, spaceRow] = await Promise.all([
+          this.db.selectAll("user_organization_memberships", { user_id: `eq.${user.id}` }).catch(() => []),
+          this.db.selectAll("section_memberships", { user_id: `eq.${user.id}` }).catch(() => []),
+          this.db.selectAll("user_requests", { user_id: `eq.${user.id}` }).catch(() => []),
+          this.db.selectOne("btmo_system_state", { key: "eq.mok_space_memberships" }).catch(() => null),
+        ]);
+
+        const restoredSectionMemberships = (Array.isArray(secMemberships) ? secMemberships : [])
+          .map((m) => formatSectionMembershipRecord(m));
+        const spaceItems = Array.isArray(spaceRow?.value?.items) ? spaceRow.value.items : [];
+        const restoredSpaceMemberships = spaceItems.filter(
+          (m) => m.userId === user.id || (user.phone && m.phone === user.phone)
+        );
+        return {
+          ...session,
+          session,
+          restoredMemberships: Array.isArray(orgMemberships) ? orgMemberships : [],
+          restoredSectionMemberships,
+          restoredSpaceMemberships,
+          restoredRequests: Array.isArray(userRequests) ? userRequests : [],
+        };
+      },
+      recordRecoveryAudit: async ({ userId, phone: p, eventType, clientIp: ip, deviceHint: dh, details }) => {
+        const cleanDetails = stripSensitiveIdentityFields(details || {});
+        await this.db.insertOne("recovery_audit_logs", {
+          id: `recaudit_${crypto.randomBytes(6).toString("hex")}`,
+          user_id: String(userId || ""),
+          phone: String(p || ""),
+          event_type: String(eventType || "VERIFY_FAILED"),
+          client_ip: String(ip || ""),
+          device_hint: String(dh || "").slice(0, 120),
+          details: cleanDetails,
+          created_at: new Date(this.nowFn()).toISOString(),
+        }).catch(() => null);
+        await this._recordAuditLog({
+          actorUsername: p || userId || "anonymous",
+          actorRole: "RECOVERY",
+          action: `RECOVERY_${eventType}`,
+          targetType: "btmo_users",
+          targetId: userId || p || "",
+          summary: `عملیات بازیابی حساب (${eventType}) برای ${p || userId || "کاربر"}`,
+          metadata: cleanDetails,
+        });
+      },
+    };
+
+    return verifyIdentityRecoveryFlow({
+      adapter,
+      normalizePhoneFn: normalizePhone,
+      isStrictMobileFn: isStrictIranianMobile,
+      isValidNationalIdFn: isValidNationalId,
+      hashPasswordFn: hashPassword,
+      phone,
+      nationalId,
+      newPassword,
+      confirmPassword,
+      stepUpFullName,
+      deviceHint,
+      clientIp,
+      nowMs: this.nowFn(),
+    });
+  }
+
+  _formatIdentityChangeRow(row) {
+    if (!row) return null;
+    const full = String(row.claimed_full_name || row.claimedFullName || "").trim();
+    const parts = full.split(/\s+/);
+    return stripSensitiveIdentityFields({
+      id: row.id,
+      userId: row.resolved_user_id || row.resolvedUserId || row.userId || "",
+      oldPhone: row.current_phone || row.oldPhone || "",
+      newPhone: row.new_phone || row.newPhone || "",
+      claimedFullName: full,
+      requestedFirstName: parts[0] || "",
+      requestedLastName: parts.slice(1).join(" ") || "",
+      reason: row.reason || "",
+      evidenceNote: row.evidence_note || row.evidenceNote || "",
+      status: String(row.status || "PENDING").toUpperCase(),
+      reviewedBy: row.reviewed_by || row.reviewedBy || "",
+      adminNote: row.admin_note || row.adminNote || "",
+      reviewedAt: row.reviewed_at || row.reviewedAt || "",
+      createdAt: row.created_at || row.createdAt || "",
+      updatedAt: row.updated_at || row.updatedAt || "",
+    });
+  }
+
+  async submitIdentityChangeRequest({
+    oldPhone = "",
+    newPhone,
+    firstName,
+    lastName,
+    nationalId,
+    reason = "",
+    note = "",
+    clientIp = "unknown",
+  }) {
+    const cleanNewPhone = isStrictIranianMobile(newPhone);
+    if (!cleanNewPhone) {
+      return { ok: false, status: 400, code: "INVALID_NEW_PHONE", message: "شماره موبایل جدید معتبر وارد کنید." };
+    }
+    const cleanOldPhone = normalizePhone(oldPhone) || String(oldPhone || "").trim() || cleanNewPhone;
+    const fName = String(firstName || "").trim();
+    const lName = String(lastName || "").trim();
+    if (fName.length < 2 || lName.length < 2) {
+      return { ok: false, status: 400, code: "INVALID_NAME", message: "نام و نام خانوادگی معتبر وارد کنید." };
+    }
+    const nidCheck = isValidNationalId(nationalId, { required: true });
+    if (!nidCheck.valid) {
+      return { ok: false, status: 400, code: "INVALID_NATIONAL_ID", message: "کد ملی ۱۰ رقمی معتبر وارد کنید." };
+    }
+
+    const matchedByOld = await this.db.selectOne("btmo_users", { phone: `eq.${cleanOldPhone}` }).catch(() => null);
+    const matchedByNid = matchedByOld ? null : await this._findUserByNationalId(nidCheck.normalized);
+    const targetUser = matchedByOld || matchedByNid || null;
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const cleanReason = String(reason || "تغییر شماره یا اطلاعات هویتی").trim();
+    const paddedReason = cleanReason.length >= 5 ? cleanReason.slice(0, 2000) : "تغییر شماره موبایل یا مشخصات هویتی";
+
+    const row = await this.db.insertOne("identity_change_requests", {
+      id: `idchg_${crypto.randomBytes(6).toString("hex")}`,
+      current_phone: (matchedByOld ? cleanOldPhone : targetUser?.phone) || cleanOldPhone,
+      new_phone: cleanNewPhone,
+      claimed_full_name: `${fName} ${lName}`.trim().slice(0, 160),
+      reason: paddedReason,
+      evidence_note: String(note || "").trim().slice(0, 1000),
+      status: "PENDING",
+      resolved_user_id: targetUser?.id || "",
+      reviewed_by: "",
+      reviewed_at: null,
+      admin_note: "",
+      created_at: nowIso,
+      updated_at: nowIso,
+    });
+
+    await this.db.insertOne("recovery_audit_logs", {
+      id: `recaudit_${crypto.randomBytes(6).toString("hex")}`,
+      user_id: targetUser?.id || "",
+      phone: cleanNewPhone,
+      event_type: "IDENTITY_CHANGE_REQUESTED",
+      client_ip: String(clientIp || ""),
+      device_hint: "",
+      details: { requestId: row.id, matchedExistingUser: Boolean(targetUser) },
+      created_at: nowIso,
+    }).catch(() => null);
+
+    return {
+      ok: true,
+      status: 201,
+      data: {
+        ...this._formatIdentityChangeRow(row),
+        message: "درخواست بازیابی با اطلاعات هویتی جدید ثبت شد و پس از بررسی مدیر تأیید خواهد شد.",
+      },
+    };
+  }
+
+  async listIdentityChangeRequests({ token, status = "" }) {
+    const auth = await this.requireActiveAdmin(token, { requiredPermission: "USERS" });
+    if (!auth.ok) return auth;
+    const cleanStatus = String(status || "").trim().toUpperCase();
+    const rows = await this.db.selectAll("identity_change_requests", { order: "created_at.desc" }).catch(() => []);
+    const items = (Array.isArray(rows) ? rows : [])
+      .filter((r) => !cleanStatus || String(r.status || "").toUpperCase() === cleanStatus)
+      .map((r) => this._formatIdentityChangeRow(r));
+    return { ok: true, status: 200, data: { requests: items } };
+  }
+
+  async reviewIdentityChangeRequest({ token, requestId, status, adminNote = "" }) {
+    const auth = await this.requireActiveAdmin(token, { requiredPermission: "USERS" });
+    if (!auth.ok) return auth;
+    const rawStatus = String(status || "").trim().toUpperCase();
+    const dbStatus = rawStatus === "REVIEWING" ? "NEEDS_VERIFICATION" : rawStatus;
+    if (!["APPROVED", "REJECTED", "NEEDS_VERIFICATION"].includes(dbStatus)) {
+      return { ok: false, status: 400, code: "INVALID_STATUS", message: "وضعیت بررسی معتبر نیست." };
+    }
+    const existing = await this.db.selectOne("identity_change_requests", { id: `eq.${String(requestId || "").trim()}` });
+    if (!existing) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "درخواست تغییر هویت یافت نشد." };
+    }
+
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const cleanNote = String(adminNote || "").trim().slice(0, 1000);
+
+    if (dbStatus === "APPROVED") {
+      const targetUser =
+        (existing.resolved_user_id && (await this._findUser(existing.resolved_user_id))) ||
+        (existing.current_phone && (await this.db.selectOne("btmo_users", { phone: `eq.${existing.current_phone}` }).catch(() => null))) ||
+        null;
+      if (targetUser) {
+        const clash = await this.db.selectOne("btmo_users", { phone: `eq.${existing.new_phone}` }).catch(() => null);
+        if (clash && clash.id !== targetUser.id) {
+          return { ok: false, status: 409, code: "DUPLICATE_PHONE", message: "شماره موبایل جدید به حساب دیگری تعلق دارد." };
+        }
+        const parts = String(existing.claimed_full_name || "").trim().split(/\s+/);
+        const fName = parts[0] || targetUser.first_name;
+        const lName = parts.slice(1).join(" ") || targetUser.last_name;
+        await this.db.updateWhere(
+          "btmo_users",
+          { id: `eq.${targetUser.id}` },
+          {
+            phone: existing.new_phone,
+            first_name: fName,
+            last_name: lName,
+            full_name: `${fName} ${lName}`.trim(),
+            updated_at: nowIso,
+          }
+        );
+      }
+    }
+
+    const updatedRows = await this.db.updateWhere(
+      "identity_change_requests",
+      { id: `eq.${existing.id}` },
+      {
+        status: dbStatus,
+        reviewed_by: auth.admin.username,
+        reviewed_at: nowIso,
+        admin_note: cleanNote,
+        updated_at: nowIso,
+      }
+    );
+    const updated = (Array.isArray(updatedRows) && updatedRows[0]) || {
+      ...existing,
+      status: dbStatus,
+      reviewed_by: auth.admin.username,
+      reviewed_at: nowIso,
+      admin_note: cleanNote,
+      updated_at: nowIso,
+    };
+
+    if (dbStatus === "APPROVED" || dbStatus === "REJECTED") {
+      await this.db.insertOne("recovery_audit_logs", {
+        id: `recaudit_${crypto.randomBytes(6).toString("hex")}`,
+        user_id: existing.resolved_user_id || "",
+        phone: existing.new_phone,
+        event_type: dbStatus === "APPROVED" ? "IDENTITY_CHANGE_APPROVED" : "IDENTITY_CHANGE_REJECTED",
+        client_ip: "",
+        device_hint: auth.admin.username,
+        details: { requestId: existing.id },
+        created_at: nowIso,
+      }).catch(() => null);
+    }
+
+    await this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: `IDENTITY_CHANGE_${dbStatus}`,
+      targetType: "identity_change_requests",
+      targetId: existing.id,
+      summary: `${dbStatus === "APPROVED" ? "تأیید" : "بررسی"} درخواست بازیابی هویت ${existing.new_phone}`,
+    });
+    return {
+      ok: true,
+      status: 200,
+      data: this._formatIdentityChangeRow(updated),
+    };
+  }
+
+  async listRecoveryAuditLogs({ token, limit = 100 }) {
+    const auth = await this.requireActiveAdmin(token, { requiredPermission: "USERS" });
+    if (!auth.ok) return auth;
+    const safeLimit = Math.max(1, Math.min(300, Number(limit) || 100));
+    const rows = await this.db.selectAll("recovery_audit_logs", { order: "created_at.desc", limit: String(safeLimit) }).catch(() => []);
+    const logs = (Array.isArray(rows) ? rows : []).map((r) =>
+      stripSensitiveIdentityFields({
+        id: r.id,
+        userId: r.user_id || r.userId || "",
+        phone: r.phone || "",
+        eventType: r.event_type || r.eventType || "",
+        clientIp: r.client_ip || r.clientIp || "",
+        deviceHint: r.device_hint || r.deviceHint || "",
+        details: r.details || {},
+        createdAt: r.created_at || r.createdAt || "",
+      })
+    );
+    return { ok: true, status: 200, data: { logs } };
+  }
+
+  // --- SECTION 3: INDEPENDENT SECTION MEMBERSHIP APPROVAL SYSTEM ---
+
+  async _syncSectionToLegacySpaces(record, actorUsername = "system") {
+    const cleanType = normalizeSectionType(record.section_type ?? record.sectionType);
+    const cleanStatus = normalizeSectionStatus(record.status);
+    const sectionId = String(record.section_id ?? record.sectionId ?? "").trim();
+    const userId = String(record.user_id ?? record.userId ?? "").trim();
+    const nowMs = this.nowFn();
+    const nowIso = new Date(nowMs).toISOString();
+    const user = await this._findUser(userId);
+    const userPhone = user?.phone || "";
+    const userName = user?.full_name || "";
+
+    if (cleanType === "HOUSE" || cleanType === "CLUB") {
+      const existingRow = await this.db.selectOne("btmo_system_state", { key: "eq.mok_space_memberships" }).catch(() => null);
+      const existingVal = existingRow?.value || { items: [] };
+      const items = Array.isArray(existingVal.items) ? [...existingVal.items] : [];
+      const idx = items.findIndex(
+        (m) =>
+          String(m?.targetType || "").toUpperCase() === cleanType &&
+          String(m?.targetId || "").trim() === sectionId &&
+          (m.userId === userId || (userPhone && m.phone === userPhone))
+      );
+      const legacyStatus =
+        cleanStatus === "ACTIVE"
+          ? "ACTIVE"
+          : cleanStatus === "SUSPENDED"
+            ? "SUSPENDED"
+            : cleanStatus === "REJECTED"
+              ? "REJECTED"
+              : cleanStatus === "REVOKED"
+                ? "REVOKED"
+                : "PENDING";
+      const nextEntry = {
+        ...(idx >= 0 ? items[idx] : {}),
+        id: idx >= 0 ? items[idx].id : `sm_sync_${record.id}`,
+        userId,
+        userName,
+        phone: userPhone,
+        targetType: cleanType,
+        targetId: sectionId,
+        targetTitle: record.section_title || record.sectionTitle || sectionId,
+        status: legacyStatus,
+        expiresAtEpochMs: cleanStatus === "ACTIVE" ? nowMs + 365 * 24 * 60 * 60 * 1000 : 0,
+        updatedBy: actorUsername,
+        updatedAtEpochMs: nowMs,
+      };
+      if (idx >= 0) items[idx] = nextEntry;
+      else items.push(nextEntry);
+      await this.db.upsertOne(
+        "btmo_system_state",
+        { key: "mok_space_memberships", value: { ...existingVal, items, updatedAtMs: nowMs } },
+        "key"
+      ).catch(() => null);
+    } else if (cleanType === "ORGANIZATION") {
+      const legacyOrgStatus =
+        cleanStatus === "ACTIVE"
+          ? "APPROVED"
+          : cleanStatus === "SUSPENDED"
+            ? "SUSPENDED"
+            : cleanStatus === "REJECTED" || cleanStatus === "REVOKED"
+              ? "REJECTED"
+              : "PENDING";
+      await this.db.updateWhere(
+        "user_organization_memberships",
+        { user_id: `eq.${userId}`, organization_id: `eq.${sectionId}` },
+        {
+          status: legacyOrgStatus,
+          reviewed_by: actorUsername,
+          reviewed_at: nowIso,
+          updated_at: nowIso,
+        }
+      ).catch(() => null);
+    }
+  }
+
+  async listSectionMemberships({ token, sectionType = "", sectionId = "", status = "" }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const filterType = sectionType ? normalizeSectionType(sectionType) : "";
+    const filterId = String(sectionId || "").trim();
+    const filterStatus = status ? normalizeSectionStatus(status) : "";
+
+    const isAdmin = auth.audience === "admin";
+    if (isAdmin && filterType && filterId && !canAdminManageSection(auth, filterType, filterId)) {
+      return { ok: false, status: 403, code: "SECTION_FORBIDDEN", message: "شما مجوز مدیریت این بخش را ندارید." };
+    }
+
+    const filters = { order: "updated_at.desc" };
+    if (!isAdmin) filters.user_id = `eq.${auth.user.id}`;
+    if (filterType) filters.section_type = `eq.${filterType}`;
+    if (filterId) filters.section_id = `eq.${filterId}`;
+    if (filterStatus) filters.status = `eq.${filterStatus}`;
+
+    const [rows, users] = await Promise.all([
+      this.db.selectAll("section_memberships", filters).catch(() => []),
+      this.db.selectAll("btmo_users", {}, "id,full_name,phone").catch(() => []),
+    ]);
+    const userMap = new Map((Array.isArray(users) ? users : []).map((u) => [u.id, u]));
+    let list = (Array.isArray(rows) ? rows : []).map((r) => formatSectionMembershipRecord(r, userMap));
+    if (isAdmin && auth.admin?.role === "Org Manager") {
+      list = list.filter((m) => canAdminManageSection(auth, m.sectionType, m.sectionId));
+    }
+
+    return {
+      ok: true,
+      status: 200,
+      data: partitionSectionMemberships(list),
+    };
+  }
+
+  async requestSectionMembership({
+    token,
+    sectionType,
+    sectionId,
+    sectionTitle = "",
+    trackKey = "PUBLIC",
+    subUnit = "",
+    requestNote = "",
+  }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (!auth.user) {
+      return { ok: false, status: 403, code: "USER_ACCOUNT_REQUIRED", message: "ثبت درخواست عضویت تنها با حساب کاربری امکان‌پذیر است." };
+    }
+    const cleanType = normalizeSectionType(sectionType);
+    if (!cleanType) {
+      return { ok: false, status: 400, code: "INVALID_SECTION_TYPE", message: "نوع بخش معتبر نیست." };
+    }
+    const cleanId = String(sectionId || "").trim().slice(0, 128);
+    if (!cleanId) {
+      return { ok: false, status: 400, code: "SECTION_ID_REQUIRED", message: "شناسه بخش الزامی است." };
+    }
+
+    const uid = auth.user.id;
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const cleanTitle = String(sectionTitle || cleanId).trim().slice(0, 200);
+    const cleanNote = String(requestNote || "").trim().slice(0, 1000);
+    const cleanTrack = String(trackKey || "PUBLIC").trim().toUpperCase().slice(0, 40);
+    const cleanSubUnit = String(subUnit || "").trim().slice(0, 120);
+
+    const existing = await this.db.selectOne("section_memberships", {
+      user_id: `eq.${uid}`,
+      section_type: `eq.${cleanType}`,
+      section_id: `eq.${cleanId}`,
+    }).catch(() => null);
+
+    if (existing) {
+      const curStatus = normalizeSectionStatus(existing.status);
+      if (curStatus === "SUSPENDED" || curStatus === "REVOKED") {
+        return {
+          ok: false,
+          status: 403,
+          code: "MEMBERSHIP_RESTRICTED",
+          message: "عضویت شما در این بخش معلق یا لغو شده است. برای رفع محدودیت با مدیر بخش تماس بگیرید.",
+        };
+      }
+      if (curStatus === "ACTIVE") {
+        return { ok: true, status: 200, data: formatSectionMembershipRecord(existing) };
+      }
+      const patch = {
+        status: "PENDING",
+        updated_at: nowIso,
+      };
+      if (cleanNote) patch.request_note = cleanNote;
+      if (cleanTitle) patch.section_title = cleanTitle;
+      const updatedRows = await this.db.updateWhere("section_memberships", { id: `eq.${existing.id}` }, patch);
+      const updated = (Array.isArray(updatedRows) && updatedRows[0]) || { ...existing, ...patch };
+      await this._syncSectionToLegacySpaces(updated, auth.user.phone);
+      return {
+        ok: true,
+        status: 200,
+        data: formatSectionMembershipRecord({
+          ...updated,
+          user_name: auth.user.full_name || "",
+          user_phone: auth.user.phone || "",
+        }),
+      };
+    }
+
+    const inserted = await this.db.insertOne("section_memberships", {
+      id: `sm_${crypto.randomBytes(6).toString("hex")}`,
+      user_id: uid,
+      section_type: cleanType,
+      section_id: cleanId,
+      section_title: cleanTitle,
+      track_key: cleanTrack,
+      sub_unit: cleanSubUnit,
+      status: "PENDING",
+      request_note: cleanNote,
+      admin_note: "",
+      reviewed_by: "",
+      reviewed_at: null,
+      created_at: nowIso,
+      updated_at: nowIso,
+    });
+
+    await this.db.insertOne("section_membership_audit_logs", {
+      id: `smaudit_${crypto.randomBytes(6).toString("hex")}`,
+      membership_id: inserted.id,
+      user_id: uid,
+      section_type: cleanType,
+      section_id: cleanId,
+      actor_username: auth.user.phone || uid,
+      actor_role: auth.user.role || "USER",
+      action: "REQUEST",
+      previous_status: "",
+      new_status: "PENDING",
+      note: cleanNote,
+      created_at: nowIso,
+    }).catch(() => null);
+
+    await this._syncSectionToLegacySpaces(inserted, auth.user.phone);
+    return {
+      ok: true,
+      status: 201,
+      data: formatSectionMembershipRecord({
+        ...inserted,
+        user_name: auth.user.full_name || "",
+        user_phone: auth.user.phone || "",
+      }),
+    };
+  }
+
+  async updateSectionMembershipAction({ token, membershipId, action, adminNote = "" }) {
+    const auth = await this.requireActiveAdmin(token, { allowWhenPasswordChangeRequired: false });
+    if (!auth.ok) return auth;
+    const existing = await this.db.selectOne("section_memberships", { id: `eq.${String(membershipId || "").trim()}` });
+    if (!existing) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "درخواست یا عضویت بخش یافت نشد." };
+    }
+    if (!canAdminManageSection(auth, existing.section_type, existing.section_id)) {
+      return { ok: false, status: 403, code: "SECTION_FORBIDDEN", message: "شما مجوز مدیریت این بخش را ندارید." };
+    }
+
+    const prevStatus = normalizeSectionStatus(existing.status) || "PENDING";
+    const transition = mapActionToStatus(action, prevStatus);
+    if (!transition.ok) {
+      return { ok: false, status: 400, code: "INVALID_ACTION", message: transition.message };
+    }
+
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const cleanNote = String(adminNote || "").trim().slice(0, 1000);
+    const patch = {
+      status: transition.status,
+      reviewed_by: auth.admin.username,
+      reviewed_at: nowIso,
+      updated_at: nowIso,
+    };
+    if (cleanNote) patch.admin_note = cleanNote;
+
+    const updatedRows = await this.db.updateWhere("section_memberships", { id: `eq.${existing.id}` }, patch);
+    const updated = (Array.isArray(updatedRows) && updatedRows[0]) || { ...existing, ...patch };
+    const ownerUser = await this._findUser(updated.user_id);
+
+    const auditEntry = buildSectionAuditEntry({
+      membershipId: updated.id,
+      userId: updated.user_id,
+      sectionType: updated.section_type,
+      sectionId: updated.section_id,
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: transition.action,
+      previousStatus: prevStatus,
+      newStatus: transition.status,
+      note: cleanNote,
+      nowIso,
+    });
+    await this.db.insertOne("section_membership_audit_logs", {
+      id: auditEntry.id,
+      membership_id: auditEntry.membershipId,
+      user_id: auditEntry.userId,
+      section_type: auditEntry.sectionType,
+      section_id: auditEntry.sectionId,
+      actor_username: auditEntry.actorUsername,
+      actor_role: auditEntry.actorRole,
+      action: auditEntry.action,
+      previous_status: auditEntry.previousStatus,
+      new_status: auditEntry.newStatus,
+      note: auditEntry.note,
+      created_at: nowIso,
+    }).catch(() => null);
+
+    await this._syncSectionToLegacySpaces(updated, auth.admin.username);
+    await this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: `SECTION_MEMBERSHIP_${transition.action}`,
+      targetType: `section:${updated.section_type}`,
+      targetId: updated.section_id,
+      summary: `${transition.action} عضویت ${ownerUser?.full_name || updated.user_id} در ${updated.section_type}:${updated.section_title || updated.section_id}`,
+    });
+
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        membership: formatSectionMembershipRecord({
+          ...updated,
+          user_name: ownerUser?.full_name || "",
+          user_phone: ownerUser?.phone || "",
+        }),
+        auditEntry,
+      },
+    };
+  }
+
+  async listSectionMembershipAuditLogs({ token, sectionType = "", sectionId = "", limit = 100 }) {
+    const auth = await this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    const filterType = sectionType ? normalizeSectionType(sectionType) : "";
+    const filterId = String(sectionId || "").trim();
+    if (filterType && filterId && !canAdminManageSection(auth, filterType, filterId)) {
+      return { ok: false, status: 403, code: "SECTION_FORBIDDEN", message: "دسترسی به تاریخچه این بخش مجاز نیست." };
+    }
+    const safeLimit = Math.max(1, Math.min(300, Number(limit) || 100));
+    const filters = { order: "created_at.desc", limit: String(safeLimit) };
+    if (filterType) filters.section_type = `eq.${filterType}`;
+    if (filterId) filters.section_id = `eq.${filterId}`;
+    const rows = await this.db.selectAll("section_membership_audit_logs", filters).catch(() => []);
+    let logs = (Array.isArray(rows) ? rows : []).map((l) => ({
+      id: l.id,
+      membershipId: l.membership_id || l.membershipId || "",
+      userId: l.user_id || l.userId || "",
+      sectionType: l.section_type || l.sectionType || "",
+      sectionId: l.section_id || l.sectionId || "",
+      actorUsername: l.actor_username || l.actorUsername || "",
+      actorRole: l.actor_role || l.actorRole || "",
+      action: l.action || "",
+      previousStatus: l.previous_status || l.previousStatus || "",
+      newStatus: l.new_status || l.newStatus || "",
+      note: l.note || "",
+      createdAt: l.created_at || l.createdAt || "",
+    }));
+    if (auth.admin?.role === "Org Manager") {
+      logs = logs.filter((l) => canAdminManageSection(auth, l.sectionType, l.sectionId));
+    }
+    return { ok: true, status: 200, data: { logs } };
+  }
+
+  // --- SECTION 4: LIVE AUDIO CONFERENCE ROOMS (WEBRTC + SFU) ---
+
+  setAudioRoomBroadcaster(fn) {
+    this._audioRoomBroadcaster = typeof fn === "function" ? fn : null;
+  }
+
+  _emitAudioRoomEvent(roomId, event) {
+    if (typeof this._audioRoomBroadcaster === "function") {
+      try {
+        this._audioRoomBroadcaster(roomId, event);
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  async getAudioRoomIceConfig({ token }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        iceServers: resolveIceServersFromEnv(process.env),
+      },
+    };
+  }
+
+  async listAudioRooms({ token, sectionType = "", sectionId = "", includeEnded = false }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const actor = buildActorInfo(auth);
+    const filterType = sectionType ? normalizeSectionType(sectionType) : "";
+    const filterId = String(sectionId || "").trim();
+    const filters = { order: "created_at.desc" };
+    if (filterType) filters.section_type = `eq.${filterType}`;
+    if (filterId) filters.section_id = `eq.${filterId}`;
+    const [rooms, allParticipants] = await Promise.all([
+      this.db.selectAll("audio_rooms", filters).catch(() => []),
+      this.db.selectAll("audio_room_participants", {}).catch(() => []),
+    ]);
+    const filtered = (Array.isArray(rooms) ? rooms : []).filter((r) => {
+      if (!includeEnded && String(r.status || "ACTIVE").toUpperCase() === "ENDED") return false;
+      const access = String(r.access_level || r.accessLevel || "PUBLIC").toUpperCase();
+      if (access === "ADMINISTRATIVE" && !canManageAudioRoom(actor, formatAudioRoom(r, []))) {
+        return false;
+      }
+      return true;
+    });
+    const partArr = Array.isArray(allParticipants) ? allParticipants : [];
+    const formatted = filtered.map((r) =>
+      formatAudioRoom(r, partArr.filter((p) => (p.room_id || p.roomId) === r.id))
+    );
+    return { ok: true, status: 200, data: { rooms: formatted } };
+  }
+
+  async getAudioRoomDetails({ token, roomId }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const cleanRoomId = String(roomId || "").trim();
+    const room = await this.db.selectOne("audio_rooms", { id: `eq.${cleanRoomId}` }).catch(() => null);
+    if (!room) {
+      return { ok: false, status: 404, code: "ROOM_NOT_FOUND", message: "اتاق کنفرانس صوتی یافت نشد." };
+    }
+    const actor = buildActorInfo(auth);
+    const baseRoom = formatAudioRoom(room, []);
+    if (baseRoom.status === "ACTIVE") {
+      const [secMems, orgMems] = await Promise.all([
+        this.db.selectAll("section_memberships", { user_id: `eq.${actor.userId}` }).catch(() => []),
+        this.db.selectAll("user_organization_memberships", { user_id: `eq.${actor.userId}` }).catch(() => []),
+      ]);
+      const check = evaluateRoomJoinAuthorization({
+        actor,
+        room: baseRoom,
+        sectionMemberships: secMems,
+        legacyOrgMemberships: orgMems,
+      });
+      if (!check.ok) return check;
+    }
+    const participants = await this.db.selectAll("audio_room_participants", { room_id: `eq.${room.id}` }).catch(() => []);
+    return {
+      ok: true,
+      status: 200,
+      data: { room: formatAudioRoom(room, participants) },
+    };
+  }
+
+  async createAudioRoom({
+    token,
+    title,
+    description = "",
+    sectionType = "HALL",
+    sectionId = "",
+    sectionTitle = "",
+    accessLevel = "PUBLIC",
+  }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const actor = buildActorInfo(auth);
+    if (!actor || !actor.isAdmin) {
+      return {
+        ok: false,
+        status: 403,
+        code: "FORBIDDEN",
+        message: "فقط مالک یا مدیران مجاز امکان ایجاد اتاق کنفرانس صوتی زنده را دارند.",
+      };
+    }
+    const cleanType = normalizeSectionType(sectionType) || "GENERAL";
+    const cleanId = String(sectionId || "").trim().slice(0, 128);
+    if (auth.audience === "admin" && cleanType && cleanId && !canAdminManageSection(auth, cleanType, cleanId)) {
+      return { ok: false, status: 403, code: "SECTION_FORBIDDEN", message: "شما مدیر مجاز این بخش نیستید." };
+    }
+    const cleanTitle = String(title || "").trim().slice(0, 180);
+    if (cleanTitle.length < 2) {
+      return { ok: false, status: 400, code: "INVALID_TITLE", message: "عنوان اتاق کنفرانس صوتی معتبر وارد کنید." };
+    }
+    const cleanAccess = AUDIO_ROOM_ACCESS_LEVELS.includes(String(accessLevel || "").trim().toUpperCase())
+      ? String(accessLevel || "").trim().toUpperCase()
+      : "PUBLIC";
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const roomId = `aroom_${crypto.randomBytes(6).toString("hex")}`;
+
+    const room = await this.db.insertOne("audio_rooms", {
+      id: roomId,
+      title: cleanTitle,
+      description: String(description || "").trim().slice(0, 1000),
+      section_type: cleanType,
+      section_id: cleanId,
+      section_title: String(sectionTitle || cleanId).trim().slice(0, 200),
+      access_level: cleanAccess,
+      status: "ACTIVE",
+      owner_user_id: actor.userId,
+      owner_name: actor.displayName,
+      sfu_room_name: roomId,
+      created_at: nowIso,
+      ended_at: null,
+      updated_at: nowIso,
+    });
+
+    const ownerParticipant = await this.db.insertOne("audio_room_participants", {
+      id: `ap_${crypto.randomBytes(6).toString("hex")}`,
+      room_id: roomId,
+      user_id: actor.userId,
+      display_name: actor.displayName,
+      user_role: actor.userRole,
+      room_role: "OWNER",
+      can_speak: true,
+      is_mic_on: false,
+      is_server_muted: false,
+      hand_raised: false,
+      hand_raised_at: null,
+      is_kicked: false,
+      connection_state: "CONNECTED",
+      joined_at: nowIso,
+      updated_at: nowIso,
+    });
+
+    await this._recordAuditLog({
+      actorUsername: actor.userId,
+      actorRole: actor.userRole,
+      action: "CREATE_AUDIO_ROOM",
+      targetType: `audio_room:${cleanType}`,
+      targetId: roomId,
+      summary: `ایجاد اتاق کنفرانس صوتی «${cleanTitle}» (${cleanAccess})`,
+    });
+
+    const formattedRoom = formatAudioRoom(room, [ownerParticipant]);
+    const formattedParticipant = formatAudioParticipant(ownerParticipant);
+    return {
+      ok: true,
+      status: 201,
+      data: {
+        room: formattedRoom,
+        participant: formattedParticipant,
+        sfu: buildSfuSessionCredentials({ room: formattedRoom, participant: formattedParticipant, tokenSecret: this.tokenSecret, nowMs: this.nowFn() }),
+      },
+    };
+  }
+
+  async joinAudioRoom({ token, roomId }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const actor = buildActorInfo(auth);
+    const cleanRoomId = String(roomId || "").trim();
+    const room = await this.db.selectOne("audio_rooms", { id: `eq.${cleanRoomId}` }).catch(() => null);
+    const baseRoom = formatAudioRoom(room, []);
+    const [secMems, orgMems] = await Promise.all([
+      this.db.selectAll("section_memberships", { user_id: `eq.${actor.userId}` }).catch(() => []),
+      this.db.selectAll("user_organization_memberships", { user_id: `eq.${actor.userId}` }).catch(() => []),
+    ]);
+    const check = evaluateRoomJoinAuthorization({
+      actor,
+      room: baseRoom,
+      sectionMemberships: secMems,
+      legacyOrgMemberships: orgMems,
+    });
+    if (!check.ok) return check;
+
+    let participant = await this.db.selectOne("audio_room_participants", {
+      room_id: `eq.${room.id}`,
+      user_id: `eq.${actor.userId}`,
+    }).catch(() => null);
+    if (participant && (participant.is_kicked || participant.isKicked)) {
+      return { ok: false, status: 403, code: "ROOM_KICKED", message: "شما توسط مدیر از این اتاق صوتی خارج شده‌اید." };
+    }
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const isOwner = baseRoom.ownerUserId === actor.userId;
+    const isMod = isOwner || check.isModerator;
+
+    if (!participant) {
+      participant = await this.db.upsertOne(
+        "audio_room_participants",
+        {
+          id: `ap_${crypto.randomBytes(6).toString("hex")}`,
+          room_id: room.id,
+          user_id: actor.userId,
+          display_name: actor.displayName,
+          user_role: actor.userRole,
+          room_role: isOwner ? "OWNER" : isMod ? "MODERATOR" : "LISTENER",
+          can_speak: Boolean(isMod),
+          is_mic_on: false,
+          is_server_muted: false,
+          hand_raised: false,
+          hand_raised_at: null,
+          is_kicked: false,
+          connection_state: "CONNECTED",
+          joined_at: nowIso,
+          updated_at: nowIso,
+        },
+        "room_id,user_id"
+      );
+    } else {
+      const updatedRows = await this.db.updateWhere(
+        "audio_room_participants",
+        { room_id: `eq.${room.id}`, user_id: `eq.${actor.userId}` },
+        { connection_state: "CONNECTED", updated_at: nowIso }
+      );
+      if (Array.isArray(updatedRows) && updatedRows[0]) participant = updatedRows[0];
+    }
+
+    const participants = await this.db.selectAll("audio_room_participants", { room_id: `eq.${room.id}` }).catch(() => [participant]);
+    const formattedRoom = formatAudioRoom(room, participants);
+    const formattedParticipant = formatAudioParticipant(participant);
+    this._emitAudioRoomEvent(room.id, { type: "PARTICIPANT_JOINED", room: formattedRoom, participant: formattedParticipant });
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        room: formattedRoom,
+        participant: formattedParticipant,
+        sfu: buildSfuSessionCredentials({ room: formattedRoom, participant: formattedParticipant, tokenSecret: this.tokenSecret, nowMs: this.nowFn() }),
+      },
+    };
+  }
+
+  async leaveAudioRoom({ token, roomId }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const actor = buildActorInfo(auth);
+    const cleanRoomId = String(roomId || "").trim();
+    const room = await this.db.selectOne("audio_rooms", { id: `eq.${cleanRoomId}` }).catch(() => null);
+    if (!room) {
+      return { ok: false, status: 404, code: "ROOM_NOT_FOUND", message: "اتاق صوتی یافت نشد." };
+    }
+    const existing = await this.db.selectOne("audio_room_participants", {
+      room_id: `eq.${room.id}`,
+      user_id: `eq.${actor.userId}`,
+    }).catch(() => null);
+    if (existing && !existing.is_kicked) {
+      await this.db.deleteWhere("audio_room_participants", {
+        room_id: `eq.${room.id}`,
+        user_id: `eq.${actor.userId}`,
+      }).catch(() => null);
+    }
+    const participants = await this.db.selectAll("audio_room_participants", { room_id: `eq.${room.id}` }).catch(() => []);
+    const formattedRoom = formatAudioRoom(room, participants);
+    this._emitAudioRoomEvent(room.id, { type: "PARTICIPANT_LEFT", userId: actor.userId, room: formattedRoom });
+    return { ok: true, status: 200, data: { left: true, room: formattedRoom } };
+  }
+
+  async requestToSpeakInAudioRoom({ token, roomId, raised = true }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const actor = buildActorInfo(auth);
+    const cleanRoomId = String(roomId || "").trim();
+    const room = await this.db.selectOne("audio_rooms", { id: `eq.${cleanRoomId}` }).catch(() => null);
+    if (!room || String(room.status || "ACTIVE").toUpperCase() === "ENDED") {
+      return { ok: false, status: 404, code: "ROOM_NOT_ACTIVE", message: "این اتاق صوتی فعال نیست." };
+    }
+    const participant = await this.db.selectOne("audio_room_participants", {
+      room_id: `eq.${room.id}`,
+      user_id: `eq.${actor.userId}`,
+    }).catch(() => null);
+    if (!participant || participant.is_kicked) {
+      return { ok: false, status: 403, code: "NOT_IN_ROOM", message: "ابتدا وارد اتاق صوتی شوید." };
+    }
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const updatedRows = await this.db.updateWhere(
+      "audio_room_participants",
+      { id: `eq.${participant.id}` },
+      {
+        hand_raised: Boolean(raised),
+        hand_raised_at: raised ? nowIso : null,
+        updated_at: nowIso,
+      }
+    );
+    const updated = (Array.isArray(updatedRows) && updatedRows[0]) || { ...participant, hand_raised: Boolean(raised) };
+    const participants = await this.db.selectAll("audio_room_participants", { room_id: `eq.${room.id}` }).catch(() => [updated]);
+    const formattedRoom = formatAudioRoom(room, participants);
+    this._emitAudioRoomEvent(room.id, {
+      type: "HAND_RAISED_UPDATED",
+      userId: actor.userId,
+      handRaised: Boolean(raised),
+      room: formattedRoom,
+    });
+    return { ok: true, status: 200, data: { room: formattedRoom, participant: formatAudioParticipant(updated) } };
+  }
+
+  async updateAudioRoomMicState({ token, roomId, micOn = false }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const actor = buildActorInfo(auth);
+    const cleanRoomId = String(roomId || "").trim();
+    const room = await this.db.selectOne("audio_rooms", { id: `eq.${cleanRoomId}` }).catch(() => null);
+    if (!room || String(room.status || "ACTIVE").toUpperCase() === "ENDED") {
+      return { ok: false, status: 404, code: "ROOM_NOT_ACTIVE", message: "این اتاق صوتی فعال نیست." };
+    }
+    const participant = await this.db.selectOne("audio_room_participants", {
+      room_id: `eq.${room.id}`,
+      user_id: `eq.${actor.userId}`,
+    }).catch(() => null);
+    if (!participant || participant.is_kicked) {
+      return { ok: false, status: 403, code: "NOT_IN_ROOM", message: "ابتدا وارد اتاق صوتی شوید." };
+    }
+    const canSpeak = Boolean(participant.can_speak ?? participant.canSpeak);
+    const isServerMuted = Boolean(participant.is_server_muted ?? participant.isServerMuted);
+    if (Boolean(micOn) && (!canSpeak || isServerMuted)) {
+      return {
+        ok: false,
+        status: 403,
+        code: "MIC_RESTRICTED",
+        message: isServerMuted
+          ? "میکروفون شما توسط مدیر اتاق بسته شده است."
+          : "شما در حالت شنونده هستید و برای صحبت باید اجازه صحبت دریافت کنید.",
+      };
+    }
+    const nextMicOn = Boolean(micOn) && canSpeak && !isServerMuted;
+    const updatedRows = await this.db.updateWhere(
+      "audio_room_participants",
+      { id: `eq.${participant.id}` },
+      { is_mic_on: nextMicOn, updated_at: new Date(this.nowFn()).toISOString() }
+    );
+    const updated = (Array.isArray(updatedRows) && updatedRows[0]) || { ...participant, is_mic_on: nextMicOn };
+    const participants = await this.db.selectAll("audio_room_participants", { room_id: `eq.${room.id}` }).catch(() => [updated]);
+    const formattedRoom = formatAudioRoom(room, participants);
+    const formattedParticipant = formatAudioParticipant(updated);
+    this._emitAudioRoomEvent(room.id, {
+      type: "MIC_STATE_UPDATED",
+      userId: actor.userId,
+      isMicOn: formattedParticipant.isMicOn,
+      room: formattedRoom,
+    });
+    return { ok: true, status: 200, data: { room: formattedRoom, participant: formattedParticipant } };
+  }
+
+  async moderateAudioRoomParticipant({ token, roomId, targetUserId = "", action }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const actor = buildActorInfo(auth);
+    const cleanRoomId = String(roomId || "").trim();
+    const room = await this.db.selectOne("audio_rooms", { id: `eq.${cleanRoomId}` }).catch(() => null);
+    if (!room) {
+      return { ok: false, status: 404, code: "ROOM_NOT_FOUND", message: "اتاق صوتی یافت نشد." };
+    }
+    const baseRoom = formatAudioRoom(room, []);
+    if (!canManageAudioRoom(actor, baseRoom)) {
+      return { ok: false, status: 403, code: "MODERATOR_REQUIRED", message: "تنها مالک یا مدیر اتاق مجاز به مدیریت شرکت‌کنندگان است." };
+    }
+    const cleanAction = String(action || "").trim().toUpperCase();
+    if (!AUDIO_MODERATION_ACTIONS.includes(cleanAction)) {
+      return { ok: false, status: 400, code: "INVALID_ACTION", message: "عملیات مدیریتی اتاق صوتی معتبر نیست." };
+    }
+    const nowIso = new Date(this.nowFn()).toISOString();
+
+    if (cleanAction === "END_ROOM") {
+      await this.db.updateWhere(
+        "audio_rooms",
+        { id: `eq.${room.id}` },
+        { status: "ENDED", ended_at: nowIso, updated_at: nowIso }
+      );
+      await this.db.updateWhere(
+        "audio_room_participants",
+        { room_id: `eq.${room.id}` },
+        { is_mic_on: false, updated_at: nowIso }
+      ).catch(() => null);
+      await syncLiveKitParticipantPermissions({ roomName: baseRoom.sfuRoomName, endRoom: true });
+      const participants = await this.db.selectAll("audio_room_participants", { room_id: `eq.${room.id}` }).catch(() => []);
+      const formattedRoom = formatAudioRoom({ ...room, status: "ENDED", ended_at: nowIso }, participants);
+      this._emitAudioRoomEvent(room.id, { type: "ROOM_ENDED", room: formattedRoom });
+      return { ok: true, status: 200, data: { room: formattedRoom } };
+    }
+
+    const cleanTargetId = String(targetUserId || "").trim();
+    const target = await this.db.selectOne("audio_room_participants", {
+      room_id: `eq.${room.id}`,
+      user_id: `eq.${cleanTargetId}`,
+    }).catch(() => null);
+    if (!target || target.is_kicked) {
+      return { ok: false, status: 404, code: "PARTICIPANT_NOT_FOUND", message: "شرکت‌کننده در اتاق یافت نشد." };
+    }
+
+    const patch = { updated_at: nowIso };
+    if (cleanAction === "APPROVE_SPEAK") {
+      patch.can_speak = true;
+      patch.is_server_muted = false;
+      patch.hand_raised = false;
+      patch.hand_raised_at = null;
+      if (target.room_role === "LISTENER") patch.room_role = "SPEAKER";
+      await syncLiveKitParticipantPermissions({ roomName: baseRoom.sfuRoomName, identity: cleanTargetId, canPublish: true });
+    } else if (cleanAction === "DENY_SPEAK") {
+      patch.hand_raised = false;
+      patch.hand_raised_at = null;
+      patch.can_speak = false;
+      patch.is_mic_on = false;
+      if (target.room_role === "SPEAKER") patch.room_role = "LISTENER";
+      await syncLiveKitParticipantPermissions({ roomName: baseRoom.sfuRoomName, identity: cleanTargetId, canPublish: false });
+    } else if (cleanAction === "MUTE") {
+      patch.is_server_muted = true;
+      patch.is_mic_on = false;
+      await syncLiveKitParticipantPermissions({ roomName: baseRoom.sfuRoomName, identity: cleanTargetId, canPublish: false });
+    } else if (cleanAction === "UNMUTE") {
+      patch.is_server_muted = false;
+      await syncLiveKitParticipantPermissions({ roomName: baseRoom.sfuRoomName, identity: cleanTargetId, canPublish: Boolean(target.can_speak) });
+    } else if (cleanAction === "REVOKE_SPEAK") {
+      patch.can_speak = false;
+      patch.is_mic_on = false;
+      patch.hand_raised = false;
+      patch.hand_raised_at = null;
+      if (target.room_role === "SPEAKER") patch.room_role = "LISTENER";
+      await syncLiveKitParticipantPermissions({ roomName: baseRoom.sfuRoomName, identity: cleanTargetId, canPublish: false });
+    } else if (cleanAction === "KICK") {
+      patch.is_kicked = true;
+      patch.can_speak = false;
+      patch.is_mic_on = false;
+      patch.hand_raised = false;
+      await syncLiveKitParticipantPermissions({ roomName: baseRoom.sfuRoomName, identity: cleanTargetId, kick: true });
+    }
+
+    const updatedRows = await this.db.updateWhere("audio_room_participants", { id: `eq.${target.id}` }, patch);
+    const updatedTarget = (Array.isArray(updatedRows) && updatedRows[0]) || { ...target, ...patch };
+    const participants = await this.db.selectAll("audio_room_participants", { room_id: `eq.${room.id}` }).catch(() => [updatedTarget]);
+    const formattedRoom = formatAudioRoom(room, participants);
+    const formattedTarget = formatAudioParticipant(updatedTarget);
+    this._emitAudioRoomEvent(room.id, {
+      type: cleanAction === "KICK" ? "PARTICIPANT_KICKED" : "PARTICIPANT_UPDATED",
+      action: cleanAction,
+      targetUserId: cleanTargetId,
+      participant: formattedTarget,
+      room: formattedRoom,
+    });
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        room: formattedRoom,
+        participant: formattedTarget,
       },
     };
   }

@@ -2,6 +2,7 @@ import http from "node:http";
 import { BtmoAuthService } from "./authCore.mjs";
 import { SupabaseBtmoAuthService } from "./supabaseAuthService.mjs";
 import { createPortalMediaStore } from "./mediaStore.mjs";
+import { AudioRoomSfuCoordinator } from "./audioSfuServer.mjs";
 
 const PORT = Number(process.env.PORT || 8080);
 
@@ -69,7 +70,11 @@ function extractBearer(req) {
 
 export function createBetmoHttpServer(authService = defaultService, storageMode = defaultMode, mediaStore = defaultMediaStore) {
   const nowMs = () => (typeof authService?.nowFn === "function" ? authService.nowFn() : Date.now());
-  return http.createServer(async (req, res) => {
+  const sfuCoordinator = new AudioRoomSfuCoordinator(authService);
+  if (typeof authService?.setAudioRoomBroadcaster === "function") {
+    authService.setAudioRoomBroadcaster((roomId, event) => sfuCoordinator.broadcastRoomEvent(roomId, event));
+  }
+  const server = http.createServer(async (req, res) => {
     const overrideHeader = String(req.headers["x-http-method-override"] || "").trim().toUpperCase();
     if (req.method === "POST" && (overrideHeader === "PATCH" || overrideHeader === "DELETE")) {
       req.method = overrideHeader;
@@ -1340,11 +1345,301 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         );
       }
 
+      // --- SECTION 2: PASSWORDLESS IDENTITY-BASED ACCOUNT RECOVERY ROUTES ---
+      if (req.method === "POST" && url.pathname === "/api/auth/recovery/verify-identity") {
+        const body = await readJsonBody(req);
+        const result = await authService.verifyIdentityRecovery({
+          phone: body.phone,
+          nationalId: body.nationalId,
+          newPassword: body.newPassword,
+          confirmPassword: body.confirmPassword,
+          stepUpFullName: body.stepUpFullName,
+          deviceHint: body.deviceHint || req.headers["user-agent"] || "",
+          clientIp,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok
+            ? result.data
+            : {
+                error: result.code,
+                message: result.message,
+                requiresStepUp: Boolean(result.requiresStepUp),
+                challengeType: result.challengeType || "",
+                retryAfterSeconds: result.retryAfterSeconds || 0,
+              }
+        );
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/auth/recovery/identity-change-request") {
+        const body = await readJsonBody(req);
+        const result = await authService.submitIdentityChangeRequest({
+          oldPhone: body.oldPhone,
+          newPhone: body.newPhone,
+          firstName: body.firstName,
+          lastName: body.lastName,
+          nationalId: body.nationalId,
+          reason: body.reason,
+          note: body.note,
+          clientIp,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/admin/recovery/identity-change-requests") {
+        const status = url.searchParams.get("status") || "";
+        const result = await authService.listIdentityChangeRequests({
+          token: extractBearer(req),
+          status,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "PATCH" && url.pathname.startsWith("/api/admin/recovery/identity-change-requests/")) {
+        const requestId = decodeURIComponent(
+          url.pathname.replace("/api/admin/recovery/identity-change-requests/", "")
+        );
+        const body = await readJsonBody(req);
+        const result = await authService.reviewIdentityChangeRequest({
+          token: extractBearer(req),
+          requestId,
+          status: body.status,
+          adminNote: body.adminNote,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/admin/recovery/audit-logs") {
+        const limit = Number(url.searchParams.get("limit") || 100);
+        const result = await authService.listRecoveryAuditLogs({
+          token: extractBearer(req),
+          limit,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      // --- SECTION 3: INDEPENDENT SECTION MEMBERSHIP APPROVAL ROUTES ---
+      if (req.method === "GET" && url.pathname === "/api/portal/section-memberships") {
+        const result = await authService.listSectionMemberships({
+          token: extractBearer(req),
+          sectionType: url.searchParams.get("sectionType") || "",
+          sectionId: url.searchParams.get("sectionId") || "",
+          status: url.searchParams.get("status") || "",
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/portal/section-memberships") {
+        const body = await readJsonBody(req);
+        const result = await authService.requestSectionMembership({
+          token: extractBearer(req),
+          sectionType: body.sectionType,
+          sectionId: body.sectionId,
+          sectionTitle: body.sectionTitle,
+          trackKey: body.trackKey,
+          subUnit: body.subUnit,
+          requestNote: body.requestNote,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "PATCH" && url.pathname.startsWith("/api/admin/section-memberships/")) {
+        const membershipId = decodeURIComponent(
+          url.pathname.replace("/api/admin/section-memberships/", "")
+        );
+        const body = await readJsonBody(req);
+        const result = await authService.updateSectionMembershipAction({
+          token: extractBearer(req),
+          membershipId,
+          action: body.action || body.status,
+          adminNote: body.adminNote,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/admin/section-memberships/audit-logs") {
+        const result = await authService.listSectionMembershipAuditLogs({
+          token: extractBearer(req),
+          sectionType: url.searchParams.get("sectionType") || "",
+          sectionId: url.searchParams.get("sectionId") || "",
+          limit: Number(url.searchParams.get("limit") || 100),
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      // --- SECTION 4: LIVE AUDIO CONFERENCE ROOM ROUTES ---
+      if (req.method === "GET" && url.pathname === "/api/audio-rooms") {
+        const result = await authService.listAudioRooms({
+          token: extractBearer(req),
+          sectionType: url.searchParams.get("sectionType") || "",
+          sectionId: url.searchParams.get("sectionId") || "",
+          includeEnded: url.searchParams.get("includeEnded") === "true",
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/audio-rooms") {
+        const body = await readJsonBody(req);
+        const result = await authService.createAudioRoom({
+          token: extractBearer(req),
+          title: body.title,
+          description: body.description,
+          sectionType: body.sectionType,
+          sectionId: body.sectionId,
+          sectionTitle: body.sectionTitle,
+          accessLevel: body.accessLevel,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/audio-rooms/ice-config") {
+        const result = await authService.getAudioRoomIceConfig({
+          token: extractBearer(req),
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (url.pathname.startsWith("/api/audio-rooms/")) {
+        const segments = url.pathname.replace("/api/audio-rooms/", "").split("/");
+        const roomId = decodeURIComponent(segments[0] || "");
+        const actionSegment = segments[1] || "";
+
+        if (req.method === "GET" && !actionSegment) {
+          const result = await authService.getAudioRoomDetails({
+            token: extractBearer(req),
+            roomId,
+          });
+          return sendJson(
+            res,
+            result.status,
+            result.ok ? result.data : { error: result.code, message: result.message }
+          );
+        }
+
+        if (req.method === "POST" && actionSegment === "join") {
+          const result = await authService.joinAudioRoom({
+            token: extractBearer(req),
+            roomId,
+          });
+          return sendJson(
+            res,
+            result.status,
+            result.ok ? result.data : { error: result.code, message: result.message }
+          );
+        }
+
+        if (req.method === "POST" && actionSegment === "leave") {
+          const result = await authService.leaveAudioRoom({
+            token: extractBearer(req),
+            roomId,
+          });
+          return sendJson(
+            res,
+            result.status,
+            result.ok ? result.data : { error: result.code, message: result.message }
+          );
+        }
+
+        if (req.method === "POST" && actionSegment === "hand-raise") {
+          const body = await readJsonBody(req).catch(() => ({}));
+          const result = await authService.requestToSpeakInAudioRoom({
+            token: extractBearer(req),
+            roomId,
+            raised: body.raised !== undefined ? Boolean(body.raised) : true,
+          });
+          return sendJson(
+            res,
+            result.status,
+            result.ok ? result.data : { error: result.code, message: result.message }
+          );
+        }
+
+        if (req.method === "POST" && actionSegment === "mic-state") {
+          const body = await readJsonBody(req).catch(() => ({}));
+          const result = await authService.updateAudioRoomMicState({
+            token: extractBearer(req),
+            roomId,
+            micOn: Boolean(body.micOn),
+          });
+          return sendJson(
+            res,
+            result.status,
+            result.ok ? result.data : { error: result.code, message: result.message }
+          );
+        }
+
+        if (req.method === "POST" && actionSegment === "moderate") {
+          const body = await readJsonBody(req);
+          const result = await authService.moderateAudioRoomParticipant({
+            token: extractBearer(req),
+            roomId,
+            targetUserId: body.targetUserId,
+            action: body.action,
+          });
+          return sendJson(
+            res,
+            result.status,
+            result.ok ? result.data : { error: result.code, message: result.message }
+          );
+        }
+      }
+
       return sendJson(res, 404, { error: "NOT_FOUND" });
     } catch (err) {
       return sendJson(res, 400, { error: "BAD_REQUEST", message: err.message });
     }
   });
+
+  server.on("upgrade", (req, socket) => {
+    sfuCoordinator.handleUpgrade(req, socket);
+  });
+
+  return server;
 }
 
 export { createBetmoHttpServer as createBtmoHttpServer };

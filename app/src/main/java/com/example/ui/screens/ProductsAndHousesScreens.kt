@@ -57,6 +57,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.model.AudioRoomAccessLevel
+import com.example.data.model.AudioRoomItem
 import com.example.data.model.ContactSettings
 import com.example.data.model.GenreClub
 import com.example.data.model.HouseSubscriptionConfig
@@ -65,6 +67,9 @@ import com.example.data.model.MusicEvent
 import com.example.data.model.OrganizationItem
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.ProductItem
+import com.example.data.model.SectionMembershipItem
+import com.example.data.model.SectionMembershipStatus
+import com.example.data.model.SectionType
 import com.example.data.model.SpaceSubscriptionMember
 import com.example.data.model.Store
 import com.example.data.model.Venue
@@ -72,7 +77,9 @@ import com.example.ui.components.BetmoAccentBadge
 import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoSectionHeroCard
+import com.example.ui.components.LiveAudioRoomsSection
 import com.example.ui.components.LuxuryGoldButton
+import com.example.ui.components.SectionMembershipUserCard
 import com.example.ui.components.instrumentDrawableForKey
 import com.example.ui.theme.CreamBg
 import com.example.ui.theme.DarkBrown
@@ -413,7 +420,12 @@ fun HouseDetailScreen(
     onRequireAuth: () -> Unit = {},
     onSubmitSubscriptionRequest: (paymentReference: String, notes: String) -> Unit = { _, _ -> },
     onOpenInternalChat: (InstrumentHouse) -> Unit = {},
-    onOpenContact: () -> Unit = {}
+    onOpenContact: () -> Unit = {},
+    sectionMembership: SectionMembershipItem? = null,
+    audioRooms: List<AudioRoomItem> = emptyList(),
+    onRequestSectionMembership: (note: String) -> Unit = {},
+    onJoinAudioRoom: (roomId: String) -> Unit = {},
+    onCreateAudioRoom: (title: String, description: String, accessLevel: AudioRoomAccessLevel) -> Unit = { _, _, _ -> }
 ) {
     if (house == null) {
         Column(
@@ -432,7 +444,11 @@ fun HouseDetailScreen(
     var showPaymentDialog by remember { mutableStateOf(false) }
 
     val effectiveStatus = currentMembership?.effectiveStatus() ?: "NONE"
-    val isActiveMember = currentMembership?.isSubscriptionActive() == true
+    val sectionRestricted = sectionMembership?.status == SectionMembershipStatus.SUSPENDED ||
+        sectionMembership?.status == SectionMembershipStatus.REVOKED ||
+        sectionMembership?.status == SectionMembershipStatus.REJECTED
+    val isActiveMember = !sectionRestricted &&
+        (currentMembership?.isSubscriptionActive() == true || sectionMembership?.status == SectionMembershipStatus.ACTIVE)
     val isPending = effectiveStatus == "PENDING_APPROVAL" || effectiveStatus == "PENDING_PAYMENT"
     val isExpired = effectiveStatus == "EXPIRED"
     val canAccessChat = isActiveMember || portalSession.isAdminSession
@@ -702,6 +718,35 @@ fun HouseDetailScreen(
                     }
                 }
             }
+        }
+
+        item {
+            SectionMembershipUserCard(
+                sectionType = SectionType.HOUSE,
+                sectionId = house.id,
+                sectionTitle = house.name,
+                portalSession = portalSession,
+                membership = sectionMembership,
+                onRequireAuth = onRequireAuth,
+                onRequestMembership = onRequestSectionMembership,
+                modifier = Modifier.widthIn(max = 760.dp)
+            )
+        }
+
+        item {
+            LiveAudioRoomsSection(
+                sectionType = SectionType.HOUSE,
+                sectionId = house.id,
+                sectionTitle = house.name,
+                portalSession = portalSession,
+                rooms = audioRooms,
+                currentSectionStatus = sectionMembership?.status,
+                legacySectionActive = currentMembership?.isSubscriptionActive() == true,
+                onRequireAuth = onRequireAuth,
+                onJoinRoom = onJoinAudioRoom,
+                onCreateRoom = onCreateAudioRoom,
+                modifier = Modifier.widthIn(max = 760.dp)
+            )
         }
 
         item {

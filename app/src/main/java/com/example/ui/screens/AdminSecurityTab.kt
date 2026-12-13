@@ -55,12 +55,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 import com.example.data.model.AdminAuditLog
 import com.example.data.model.AdminSecuritySession
 import com.example.data.model.AppUser
 import com.example.data.model.BackendAdminAccount
+import com.example.data.model.IdentityChangeRequestItem
 import com.example.data.model.OrganizationItem
 import com.example.data.model.PortalAuthSession
+import com.example.data.model.RecoveryAuditLogItem
 import com.example.data.model.SeedData
 import com.example.data.model.UserRole
 import com.example.ui.components.BetmoLuxuryGlassCard
@@ -115,9 +118,14 @@ fun LazyListScope.adminSecurityAndUsersSection(
         managedOrgId: String,
         isRevoked: Boolean
     ) -> Unit = { _, _, _, _ -> },
-    onRefreshAuditLogs: () -> Unit = {}
+    onRefreshAuditLogs: () -> Unit = {},
+    identityChangeRequests: List<IdentityChangeRequestItem> = emptyList(),
+    recoveryAuditLogs: List<RecoveryAuditLogItem> = emptyList(),
+    onReviewIdentityChangeRequest: (requestId: String, approve: Boolean, adminNote: String) -> Unit = { _, _, _ -> },
+    onRefreshRecoveryAdminData: () -> Unit = {}
 ) {
     val isOwner = portalSession.role == UserRole.OWNER
+    val isOwnerOrAdmin = isOwner || portalSession.role == UserRole.ADMIN
 
     item {
         Surface(
@@ -198,7 +206,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
         item {
             BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
                 Text(
-                    text = "شما مجوز دسترسی به این بخش را ندارید.\nمدیریت مدیران، سطوح دسترسی و گزارش‌های امنیتی فقط توسط مالک (Owner) قابل انجام است.",
+                    text = "مدیریت سلسله‌مراتب مدیران و سطوح دسترسی ۶گانه فقط توسط مالک (Owner) قابل انجام است.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = DarkBrown,
                     fontWeight = FontWeight.SemiBold,
@@ -206,8 +214,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                 )
             }
         }
-        return
-    }
+    } else {
 
     item {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -695,6 +702,262 @@ fun LazyListScope.adminSecurityAndUsersSection(
                         }
                         Text(
                             text = "توسط: ${log.actorUsername} (${log.actorRole}) • ${log.createdAt}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = DeepGold
+                        )
+                    }
+                }
+            }
+        }
+    }
+    }
+
+    if (isOwnerOrAdmin) {
+        val pendingChangeCount = identityChangeRequests.count { it.status.equals("PENDING", true) }
+        item {
+            HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), color = GoldAccent.copy(alpha = 0.4f))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "درخواست‌های تغییر اطلاعات هویتی و بازیابی استثنایی ($pendingChangeCount در انتظار)",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = DarkBrown,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "بررسی و تأیید درخواست کاربرانی که شماره تماس یا اطلاعات هویتی ثبت‌شده آن‌ها تغییر کرده است.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DeepGold
+                    )
+                }
+                IconButton(
+                    onClick = onRefreshRecoveryAdminData,
+                    modifier = Modifier.testTag("refresh_recovery_admin_data_btn")
+                ) {
+                    Icon(Icons.Default.Refresh, contentDescription = "بروزرسانی درخواست‌های هویتی", tint = DarkBrown)
+                }
+            }
+        }
+        if (identityChangeRequests.isEmpty()) {
+            item {
+                BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
+                    Text(
+                        text = "درخواست تغییر اطلاعات هویتی برای بررسی ثبت نشده است.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DarkBrown,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
+            }
+        } else {
+            items(identityChangeRequests, key = { "id_chg_${it.id}" }) { req ->
+                var showReviewDialog by remember(req.id) { mutableStateOf<Boolean?>(null) }
+                var adminNoteInput by remember(req.id) { mutableStateOf(req.adminNote) }
+                val isPending = req.status.equals("PENDING", true)
+                val statusLabel = when (req.status.uppercase()) {
+                    "APPROVED" -> "تأیید و اعمال‌شده"
+                    "REJECTED" -> "رد شده"
+                    else -> "در انتظار بررسی"
+                }
+                val statusColor = when (req.status.uppercase()) {
+                    "APPROVED" -> Color(0xFF1B8E3E)
+                    "REJECTED" -> Color(0xFFC62828)
+                    else -> Color(0xFF1565C0)
+                }
+                BetmoLuxuryGlassCard(
+                    shape = RoundedCornerShape(14.dp),
+                    borderStroke = BorderStroke(1.dp, statusColor.copy(alpha = 0.4f))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${req.requestedFirstName} ${req.requestedLastName}".trim()
+                                    .ifBlank { req.claimedFullName }
+                                    .ifBlank { "درخواست ${req.id}" },
+                                style = MaterialTheme.typography.titleSmall,
+                                color = DarkBrown,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Surface(
+                                color = statusColor.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = statusLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = statusColor,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                        if (req.oldPhone.isNotBlank() || req.newPhone.isNotBlank()) {
+                            Text(
+                                text = "شماره قبلی: ${req.oldPhone.ifBlank { "—" }}  ←  شماره جدید: ${req.newPhone.ifBlank { "—" }}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = DarkBrown
+                            )
+                        }
+                        if (req.reason.isNotBlank()) {
+                            Text(
+                                text = "دلیل تغییر: ${req.reason}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = DeepGold
+                            )
+                        }
+                        if (req.evidenceNote.isNotBlank()) {
+                            Text(
+                                text = "توضیحات کاربر: ${req.evidenceNote}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = DarkBrown
+                            )
+                        }
+                        if (req.adminNote.isNotBlank()) {
+                            Text(
+                                text = "یادداشت مدیر: ${req.adminNote}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = statusColor
+                            )
+                        }
+                        if (isPending) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = { showReviewDialog = true },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Color(0xFF1B8E3E),
+                                        contentColor = Color.White
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("id_change_approve_btn_${req.id}")
+                                ) {
+                                    Text("تأیید و اعمال", fontWeight = FontWeight.Bold)
+                                }
+                                Button(
+                                    onClick = { showReviewDialog = false },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Color(0xFFC62828),
+                                        contentColor = Color.White
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("id_change_reject_btn_${req.id}")
+                                ) {
+                                    Text("رد درخواست", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+                showReviewDialog?.let { approve ->
+                    AlertDialog(
+                        onDismissRequest = { showReviewDialog = null },
+                        containerColor = WarmWhite,
+                        title = {
+                            Text(
+                                text = if (approve) "تأیید تغییر اطلاعات هویتی" else "رد درخواست تغییر هویت",
+                                color = DarkBrown,
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = if (approve) {
+                                        "با تأیید این درخواست، شماره تماس جدید بر روی حساب اصلی کاربر اعمال می‌شود و امکان بازیابی برای کاربر فعال خواهد شد."
+                                    } else {
+                                        "آیا از رد کردن این درخواست مطمئن هستید؟"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = DarkBrown
+                                )
+                                OutlinedTextField(
+                                    value = adminNoteInput,
+                                    onValueChange = { adminNoteInput = it },
+                                    label = { Text("یادداشت مدیریتی (اختیاری)") },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    onReviewIdentityChangeRequest(req.id, approve, adminNoteInput)
+                                    showReviewDialog = null
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (approve) Color(0xFF1B8E3E) else Color(0xFFC62828),
+                                    contentColor = Color.White
+                                )
+                            ) {
+                                Text(if (approve) "تأیید نهایی" else "رد نهایی")
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showReviewDialog = null }) {
+                                Text("انصراف", color = DarkBrown)
+                            }
+                        }
+                    )
+                }
+            }
+        }
+
+        item {
+            HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), color = GoldAccent.copy(alpha = 0.4f))
+            Text(
+                text = "گزارش امنیتی عملیات بازیابی (${recoveryAuditLogs.size})",
+                style = MaterialTheme.typography.titleMedium,
+                color = DarkBrown,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "تمامی تلاش‌ها، خطاها، مسدودسازی‌های موقت و بازیابی‌های موفق بدون افشای کد ملی ثبت می‌شوند.",
+                style = MaterialTheme.typography.bodySmall,
+                color = DeepGold
+            )
+        }
+        if (recoveryAuditLogs.isEmpty()) {
+            item {
+                BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
+                    Text(
+                        text = "هنوز رویدادی در گزارش بازیابی ثبت نشده است.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DarkBrown,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
+            }
+        } else {
+            items(recoveryAuditLogs.take(40), key = { "rec_audit_${it.id}" }) { log ->
+                BetmoLuxuryGlassCard(shape = RoundedCornerShape(12.dp)) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            text = "${log.eventType} • ${log.phone.ifBlank { log.userId }}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = DarkBrown,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "IP: ${log.clientIp.ifBlank { "—" }} • دستگاه: ${log.deviceHint.ifBlank { "—" }} • ${log.createdAt}",
                             style = MaterialTheme.typography.labelSmall,
                             color = DeepGold
                         )

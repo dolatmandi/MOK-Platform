@@ -2125,4 +2125,198 @@ CREATE POLICY btmo_support_files_delete ON storage.objects
     AND public.btmo_is_admin()
   );
 
+-- 14. Account Recovery Security, Section Memberships & Live Audio Rooms --------
+
+CREATE TABLE IF NOT EXISTS public.recovery_attempts (
+  id text PRIMARY KEY,
+  attempt_key text NOT NULL UNIQUE,
+  phone_hash text NOT NULL DEFAULT '',
+  client_ip text NOT NULL DEFAULT '',
+  failed_count integer NOT NULL DEFAULT 0 CHECK (failed_count >= 0),
+  suspicious_score integer NOT NULL DEFAULT 0 CHECK (suspicious_score >= 0),
+  locked_until_ms bigint NOT NULL DEFAULT 0,
+  last_attempt_ms bigint NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.recovery_audit_logs (
+  id text PRIMARY KEY,
+  user_id text NOT NULL DEFAULT '',
+  phone text NOT NULL DEFAULT '',
+  event_type text NOT NULL CHECK (event_type IN (
+    'VERIFY_SUCCESS', 'VERIFY_FAILED', 'STEP_UP_REQUIRED', 'STEP_UP_FAILED',
+    'TEMP_BLOCKED', 'IDENTITY_CHANGE_REQUESTED', 'IDENTITY_CHANGE_APPROVED', 'IDENTITY_CHANGE_REJECTED'
+  )),
+  client_ip text NOT NULL DEFAULT '',
+  device_hint text NOT NULL DEFAULT '',
+  details jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.identity_change_requests (
+  id text PRIMARY KEY,
+  current_phone text NOT NULL CHECK (char_length(current_phone) BETWEEN 3 AND 40),
+  new_phone text NOT NULL CHECK (char_length(new_phone) BETWEEN 3 AND 40),
+  claimed_full_name text NOT NULL CHECK (char_length(claimed_full_name) BETWEEN 2 AND 160),
+  reason text NOT NULL CHECK (char_length(reason) BETWEEN 5 AND 2000),
+  evidence_note text NOT NULL DEFAULT '',
+  status text NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED', 'NEEDS_VERIFICATION')),
+  resolved_user_id text NOT NULL DEFAULT '',
+  reviewed_by text NOT NULL DEFAULT '',
+  reviewed_at timestamptz,
+  admin_note text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.section_memberships (
+  id text PRIMARY KEY,
+  user_id text NOT NULL REFERENCES public.btmo_users(id) ON DELETE CASCADE,
+  section_type text NOT NULL CHECK (section_type IN ('HALL', 'CLUB', 'HOUSE', 'ORGANIZATION')),
+  section_id text NOT NULL CHECK (char_length(section_id) BETWEEN 1 AND 128),
+  section_title text NOT NULL DEFAULT '',
+  track_key text NOT NULL DEFAULT 'PUBLIC',
+  sub_unit text NOT NULL DEFAULT '',
+  status text NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'UNDER_REVIEW', 'ACTIVE', 'SUSPENDED', 'REJECTED', 'REVOKED')),
+  request_note text NOT NULL DEFAULT '',
+  admin_note text NOT NULL DEFAULT '',
+  reviewed_by text NOT NULL DEFAULT '',
+  reviewed_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (user_id, section_type, section_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_section_memberships_section
+  ON public.section_memberships(section_type, section_id, status, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_section_memberships_user
+  ON public.section_memberships(user_id, section_type, status);
+
+CREATE TABLE IF NOT EXISTS public.section_membership_audit_logs (
+  id text PRIMARY KEY,
+  membership_id text NOT NULL,
+  user_id text NOT NULL,
+  section_type text NOT NULL CHECK (section_type IN ('HALL', 'CLUB', 'HOUSE', 'ORGANIZATION')),
+  section_id text NOT NULL,
+  actor_username text NOT NULL,
+  actor_role text NOT NULL DEFAULT '',
+  action text NOT NULL CHECK (action IN ('REQUEST', 'APPROVE', 'REJECT', 'REVOKE', 'REVIEW', 'SUSPEND')),
+  previous_status text NOT NULL DEFAULT '',
+  new_status text NOT NULL,
+  note text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_section_membership_audit_section
+  ON public.section_membership_audit_logs(section_type, section_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS public.audio_rooms (
+  id text PRIMARY KEY,
+  title text NOT NULL CHECK (char_length(title) BETWEEN 1 AND 180),
+  description text NOT NULL DEFAULT '',
+  section_type text NOT NULL CHECK (section_type IN ('HALL', 'CLUB', 'HOUSE', 'ORGANIZATION', 'GENERAL')),
+  section_id text NOT NULL DEFAULT '',
+  section_title text NOT NULL DEFAULT '',
+  access_level text NOT NULL DEFAULT 'PUBLIC' CHECK (access_level IN ('PUBLIC', 'PRIVATE', 'ADMINISTRATIVE')),
+  status text NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'ENDED')),
+  owner_user_id text NOT NULL,
+  owner_name text NOT NULL DEFAULT '',
+  sfu_room_name text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  ended_at timestamptz,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_audio_rooms_section
+  ON public.audio_rooms(section_type, section_id, status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS public.audio_room_participants (
+  id text PRIMARY KEY,
+  room_id text NOT NULL REFERENCES public.audio_rooms(id) ON DELETE CASCADE,
+  user_id text NOT NULL,
+  display_name text NOT NULL DEFAULT '',
+  user_role text NOT NULL DEFAULT 'USER',
+  room_role text NOT NULL DEFAULT 'LISTENER' CHECK (room_role IN ('OWNER', 'MODERATOR', 'SPEAKER', 'LISTENER')),
+  can_speak boolean NOT NULL DEFAULT false,
+  is_mic_on boolean NOT NULL DEFAULT false,
+  is_server_muted boolean NOT NULL DEFAULT false,
+  hand_raised boolean NOT NULL DEFAULT false,
+  hand_raised_at timestamptz,
+  is_kicked boolean NOT NULL DEFAULT false,
+  connection_state text NOT NULL DEFAULT 'CONNECTED',
+  joined_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (room_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_audio_room_participants_room
+  ON public.audio_room_participants(room_id, is_kicked, can_speak, joined_at);
+
+ALTER TABLE public.recovery_attempts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.recovery_audit_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.identity_change_requests ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.section_memberships ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.section_membership_audit_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.audio_rooms ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.audio_room_participants ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS section_memberships_select ON public.section_memberships;
+CREATE POLICY section_memberships_select ON public.section_memberships
+  FOR SELECT TO authenticated
+  USING (user_id = public.btmo_actor_id() OR public.btmo_is_editor());
+
+DROP POLICY IF EXISTS section_memberships_insert_own ON public.section_memberships;
+CREATE POLICY section_memberships_insert_own ON public.section_memberships
+  FOR INSERT TO authenticated
+  WITH CHECK (user_id = public.btmo_actor_id() AND status = 'PENDING');
+
+DROP POLICY IF EXISTS section_memberships_update_editor ON public.section_memberships;
+CREATE POLICY section_memberships_update_editor ON public.section_memberships
+  FOR UPDATE TO authenticated
+  USING (public.btmo_is_editor()) WITH CHECK (public.btmo_is_editor());
+
+DROP POLICY IF EXISTS section_membership_audit_select ON public.section_membership_audit_logs;
+CREATE POLICY section_membership_audit_select ON public.section_membership_audit_logs
+  FOR SELECT TO authenticated
+  USING (user_id = public.btmo_actor_id() OR public.btmo_is_editor());
+
+DROP POLICY IF EXISTS audio_rooms_select ON public.audio_rooms;
+CREATE POLICY audio_rooms_select ON public.audio_rooms
+  FOR SELECT TO anon, authenticated
+  USING (access_level = 'PUBLIC' OR public.btmo_is_editor() OR owner_user_id = public.btmo_actor_id());
+
+DROP POLICY IF EXISTS audio_rooms_write_editor ON public.audio_rooms;
+CREATE POLICY audio_rooms_write_editor ON public.audio_rooms
+  FOR ALL TO authenticated
+  USING (public.btmo_is_editor()) WITH CHECK (public.btmo_is_editor());
+
+DROP POLICY IF EXISTS audio_room_participants_select ON public.audio_room_participants;
+CREATE POLICY audio_room_participants_select ON public.audio_room_participants
+  FOR SELECT TO authenticated
+  USING (true);
+
+DO $$
+DECLARE tbl text;
+BEGIN
+  FOREACH tbl IN ARRAY ARRAY['recovery_attempts', 'identity_change_requests', 'section_memberships', 'audio_rooms', 'audio_room_participants'] LOOP
+    EXECUTE format('DROP TRIGGER IF EXISTS trg_%I_updated_at ON public.%I;', tbl, tbl);
+    EXECUTE format('CREATE TRIGGER trg_%I_updated_at BEFORE UPDATE ON public.%I FOR EACH ROW EXECUTE FUNCTION public.btmo_set_updated_at();', tbl, tbl);
+  END LOOP;
+END $$;
+
+DO $$
+DECLARE rt_table text;
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime') THEN
+    FOREACH rt_table IN ARRAY ARRAY['section_memberships', 'audio_rooms', 'audio_room_participants'] LOOP
+      BEGIN
+        EXECUTE format('ALTER PUBLICATION supabase_realtime ADD TABLE public.%I;', rt_table);
+      EXCEPTION WHEN duplicate_object THEN
+        NULL;
+      END;
+    END LOOP;
+  END IF;
+END $$;
+
 COMMIT;

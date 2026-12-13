@@ -9,8 +9,16 @@ import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.audio.LiveAudioRoomManager
+import com.example.audio.LiveAudioTransport
 import com.example.auth.AdminAuthClient
+import com.example.auth.BackendHttpException
 import com.example.data.model.AccessCheckResult
+import com.example.data.model.AudioModerationAction
+import com.example.data.model.AudioRoomAccessLevel
+import com.example.data.model.AudioRoomConnectionState
+import com.example.data.model.AudioRoomItem
+import com.example.data.model.AudioRoomStatus
 import com.example.data.model.AdminAuditLog
 import com.example.data.model.AdminDashboardStats
 import com.example.data.model.AdminSecuritySession
@@ -90,6 +98,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.example.data.model.IdentityChangeRequestItem
+import com.example.data.model.RecoveryAuditLogItem
+import com.example.data.model.RecoveryVerificationBundle
+import com.example.data.model.SectionManagementAction
+import com.example.data.model.SectionMembershipAuditLog
+import com.example.data.model.SectionMembershipCounts
+import com.example.data.model.SectionMembershipItem
+import com.example.data.model.SectionMembershipStatus
+import com.example.data.model.SectionType
 import com.example.data.model.SeedData
 import com.example.data.model.SmartAccessEngine
 import com.example.data.model.SmartAccessSection
@@ -687,6 +704,53 @@ class BetmoViewModel(
     private var chatUploadJob: Job? = null
     private val realtimeClient = SupabaseRealtimeClient()
 
+    // --- SECTION 2: PASSWORDLESS IDENTITY ACCOUNT RECOVERY STATE ---
+    private val _recoveryLoading = MutableStateFlow(false)
+    val recoveryLoading: StateFlow<Boolean> = _recoveryLoading.asStateFlow()
+    private val _recoveryError = MutableStateFlow<String?>(null)
+    val recoveryError: StateFlow<String?> = _recoveryError.asStateFlow()
+    private val _recoveryRequiresStepUp = MutableStateFlow(false)
+    val recoveryRequiresStepUp: StateFlow<Boolean> = _recoveryRequiresStepUp.asStateFlow()
+    private val _recoveryRetryAfterSeconds = MutableStateFlow(0)
+    val recoveryRetryAfterSeconds: StateFlow<Int> = _recoveryRetryAfterSeconds.asStateFlow()
+
+    private val _identityChangeLoading = MutableStateFlow(false)
+    val identityChangeLoading: StateFlow<Boolean> = _identityChangeLoading.asStateFlow()
+    private val _identityChangeMessage = MutableStateFlow<String?>(null)
+    val identityChangeMessage: StateFlow<String?> = _identityChangeMessage.asStateFlow()
+    private val _identityChangeRequests = MutableStateFlow<List<IdentityChangeRequestItem>>(emptyList())
+    val identityChangeRequests: StateFlow<List<IdentityChangeRequestItem>> = _identityChangeRequests.asStateFlow()
+    private val _recoveryAuditLogs = MutableStateFlow<List<RecoveryAuditLogItem>>(emptyList())
+    val recoveryAuditLogs: StateFlow<List<RecoveryAuditLogItem>> = _recoveryAuditLogs.asStateFlow()
+
+    // --- SECTION 3: INDEPENDENT 4-SECTION MEMBERSHIP APPROVAL SYSTEM ---
+    private val _sectionMemberships = MutableStateFlow<List<SectionMembershipItem>>(emptyList())
+    val sectionMemberships: StateFlow<List<SectionMembershipItem>> = _sectionMemberships.asStateFlow()
+    private val _sectionMembershipCounts = MutableStateFlow(SectionMembershipCounts())
+    val sectionMembershipCounts: StateFlow<SectionMembershipCounts> = _sectionMembershipCounts.asStateFlow()
+    private val _sectionMembershipAuditLogs = MutableStateFlow<List<SectionMembershipAuditLog>>(emptyList())
+    val sectionMembershipAuditLogs: StateFlow<List<SectionMembershipAuditLog>> = _sectionMembershipAuditLogs.asStateFlow()
+
+    // --- SECTION 4: LIVE AUDIO CONFERENCE ROOMS ---
+    private var customAudioTransportFactory: ((Context) -> LiveAudioTransport)? = null
+    private val liveAudioRoomManager: LiveAudioRoomManager? by lazy {
+        appContext?.let { ctx ->
+            val factory = customAudioTransportFactory
+            if (factory != null) LiveAudioRoomManager(ctx, factory)
+            else LiveAudioRoomManager(ctx)
+        }
+    }
+    private val _audioRooms = MutableStateFlow<List<AudioRoomItem>>(emptyList())
+    val audioRooms: StateFlow<List<AudioRoomItem>> = _audioRooms.asStateFlow()
+    private val _activeAudioRoom = MutableStateFlow<AudioRoomItem?>(null)
+    val activeAudioRoom: StateFlow<AudioRoomItem?> = _activeAudioRoom.asStateFlow()
+    private val _audioConnectionState = MutableStateFlow(AudioRoomConnectionState.DISCONNECTED)
+    val audioRoomConnectionState: StateFlow<AudioRoomConnectionState> = _audioConnectionState.asStateFlow()
+    private val _audioSpeakerphoneOn = MutableStateFlow(true)
+    val audioSpeakerphoneOn: StateFlow<Boolean> = _audioSpeakerphoneOn.asStateFlow()
+    private val _audioServerWarning = MutableStateFlow<String?>(null)
+    val audioServerWarning: StateFlow<String?> = _audioServerWarning.asStateFlow()
+
     init {
         viewModelScope.launch {
             realtimeClient.events.collect { event ->
@@ -710,8 +774,21 @@ class BetmoViewModel(
         if (initialSession.isAdminSession && !initialSession.mustChangePassword) {
             if (initialSession.isOwner) {
                 refreshBackendAdmins()
+                refreshRecoveryAdminData()
             }
             refreshAdminStats()
+            refreshSectionMemberships()
+            refreshSectionMembershipAuditLogs()
+        } else if (initialSession.authenticated) {
+            refreshSectionMemberships()
+        }
+        if (AdminAuthClient.isConfigured() && initialSession.token.isNotBlank()) {
+            refreshAudioRooms()
+        }
+        liveAudioRoomManager?.let { mgr ->
+            viewModelScope.launch { mgr.connectionState.collect { _audioConnectionState.value = it } }
+            viewModelScope.launch { mgr.speakerphoneOn.collect { _audioSpeakerphoneOn.value = it } }
+            viewModelScope.launch { mgr.serverWarning.collect { _audioServerWarning.value = it } }
         }
         registerNetworkConnectivityObserver()
         if (preferencesRepository != null) {
@@ -1027,6 +1104,12 @@ class BetmoViewModel(
                 }
             }
             runCatching { repository.community.refreshPortalExpansionData(session) }
+            refreshSectionMemberships()
+            refreshAudioRooms()
+            if (session.isAdminSession && !session.mustChangePassword) {
+                refreshSectionMembershipAuditLogs()
+                if (session.isOwner || session.isAdmin) refreshRecoveryAdminData()
+            }
         }
     }
 
@@ -1131,14 +1214,27 @@ class BetmoViewModel(
         if (sanitized.authenticated) {
             repository.community.seedUserSnapshotForOfflineManagement(sanitized)
             refreshProfilePhotos()
+            refreshSectionMemberships()
+            refreshAudioRooms()
+        } else {
+            liveAudioRoomManager?.stopSession()
+            _activeAudioRoom.value = null
+            _sectionMemberships.value = emptyList()
+            _sectionMembershipCounts.value = SectionMembershipCounts()
+            _sectionMembershipAuditLogs.value = emptyList()
+            _identityChangeRequests.value = emptyList()
+            _recoveryAuditLogs.value = emptyList()
         }
         if (sanitized.isAdminSession && !sanitized.mustChangePassword) {
             if (sanitized.isOwner) {
                 refreshBackendAdmins()
+                refreshRecoveryAdminData()
             } else {
                 _backendAdmins.value = emptyList()
+                if (sanitized.isAdmin) refreshRecoveryAdminData()
             }
             refreshAdminStats()
+            refreshSectionMembershipAuditLogs()
         } else {
             _backendAdmins.value = emptyList()
             _remoteAdminStats.value = null
@@ -3609,10 +3705,623 @@ class BetmoViewModel(
         }
     }
 
+    // =========================================================================
+    // SECTION 2: PASSWORDLESS IDENTITY ACCOUNT RECOVERY
+    // =========================================================================
+
+    fun resetRecoveryState() {
+        _recoveryLoading.value = false
+        _recoveryError.value = null
+        _recoveryRequiresStepUp.value = false
+        _recoveryRetryAfterSeconds.value = 0
+        _identityChangeMessage.value = null
+    }
+
+    fun applyRecoveredBundle(bundle: RecoveryVerificationBundle) {
+        val restored = bundle.session.copy(nationalId = "")
+        repository.community.applyRecoveredMemberships(
+            orgMemberships = bundle.restoredMemberships,
+            spaceMemberships = bundle.restoredSpaceMemberships
+        )
+        repository.applyRecoveredRequests(bundle.restoredRequests)
+        if (bundle.restoredSectionMemberships.isNotEmpty()) {
+            applySectionMembershipListUpdate(bundle.restoredSectionMemberships)
+        }
+        val activeHouseId = bundle.restoredSectionMemberships
+            .firstOrNull { it.sectionType == SectionType.HOUSE && it.status == SectionMembershipStatus.ACTIVE }
+            ?.sectionId
+        if (!activeHouseId.isNullOrBlank()) {
+            _selectedHouseId.value = activeHouseId
+        }
+        val restoredClubs = bundle.restoredSectionMemberships
+            .filter { it.sectionType == SectionType.CLUB && it.status == SectionMembershipStatus.ACTIVE }
+            .map { it.sectionId }
+            .toSet()
+        val mergedClubs = if (restoredClubs.isNotEmpty()) _joinedClubIds.value + restoredClubs else null
+        if (mergedClubs != null) {
+            _joinedClubIds.value = mergedClubs
+        }
+        if (!activeHouseId.isNullOrBlank() || mergedClubs != null) {
+            viewModelScope.launch {
+                if (!activeHouseId.isNullOrBlank()) {
+                    preferencesRepository?.setSelectedHouseId(activeHouseId)
+                }
+                if (mergedClubs != null) {
+                    preferencesRepository?.setJoinedClubIds(mergedClubs)
+                }
+            }
+        }
+        updateSession(restored)
+        _toastMessage.tryEmit("حساب اصلی شما (${restored.displayName.ifBlank { restored.phone }}) با تمام سوابق و عضویت‌ها بازیابی شد.")
+    }
+
+    fun verifyIdentityRecovery(
+        phone: String,
+        nationalId: String,
+        newPassword: String = "",
+        confirmPassword: String = "",
+        stepUpFullName: String = "",
+        overrideBaseUrl: String? = null,
+        onRecovered: (RecoveryVerificationBundle) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _recoveryLoading.value = true
+            _recoveryError.value = null
+            AdminAuthClient.verifyIdentityRecovery(
+                phone = phone,
+                nationalId = nationalId,
+                newPassword = newPassword,
+                confirmPassword = confirmPassword,
+                stepUpFullName = stepUpFullName,
+                deviceHint = "android",
+                overrideBaseUrl = overrideBaseUrl
+            ).fold(
+                onSuccess = { bundle ->
+                    _recoveryLoading.value = false
+                    _recoveryRequiresStepUp.value = false
+                    _recoveryRetryAfterSeconds.value = 0
+                    applyRecoveredBundle(bundle)
+                    onRecovered(bundle)
+                },
+                onFailure = { err ->
+                    _recoveryLoading.value = false
+                    val httpErr = err as? BackendHttpException
+                    if (httpErr?.requiresStepUp == true || httpErr?.errorCode == "STEP_UP_REQUIRED") {
+                        _recoveryRequiresStepUp.value = true
+                    }
+                    if (httpErr != null && httpErr.retryAfterSeconds > 0) {
+                        _recoveryRetryAfterSeconds.value = httpErr.retryAfterSeconds
+                    }
+                    _recoveryError.value = err.localizedMessage ?: "بازیابی حساب ناموفق بود؛ لطفاً اطلاعات را بررسی کنید."
+                }
+            )
+        }
+    }
+
+    fun submitIdentityChangeRequest(
+        oldPhone: String = "",
+        newPhone: String,
+        firstName: String,
+        lastName: String,
+        nationalId: String,
+        reason: String,
+        note: String = "",
+        overrideBaseUrl: String? = null,
+        onSubmitted: (IdentityChangeRequestItem) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _identityChangeLoading.value = true
+            _identityChangeMessage.value = null
+            AdminAuthClient.submitIdentityChangeRequest(
+                oldPhone = oldPhone,
+                newPhone = newPhone,
+                firstName = firstName,
+                lastName = lastName,
+                nationalId = nationalId,
+                reason = reason,
+                note = note,
+                overrideBaseUrl = overrideBaseUrl
+            ).fold(
+                onSuccess = { item ->
+                    _identityChangeLoading.value = false
+                    _identityChangeMessage.value = "درخواست تغییر اطلاعات هویتی با کد پیگیری ${item.id} ثبت شد و در انتظار بررسی مدیریت است."
+                    _toastMessage.tryEmit("درخواست تغییر اطلاعات هویتی ثبت شد.")
+                    onSubmitted(item)
+                },
+                onFailure = { err ->
+                    _identityChangeLoading.value = false
+                    _identityChangeMessage.value = err.localizedMessage ?: "ثبت درخواست تغییر هویت ناموفق بود."
+                }
+            )
+        }
+    }
+
+    fun refreshRecoveryAdminData(overrideBaseUrl: String? = null) {
+        val session = _portalSession.value
+        if (!session.isAdminSession || session.mustChangePassword || session.token.isBlank()) return
+        if (!AdminAuthClient.isConfigured(overrideBaseUrl)) return
+        viewModelScope.launch {
+            AdminAuthClient.listIdentityChangeRequests(session.token, overrideBaseUrl = overrideBaseUrl).onSuccess {
+                _identityChangeRequests.value = it
+            }
+            AdminAuthClient.listRecoveryAuditLogs(session.token, overrideBaseUrl = overrideBaseUrl).onSuccess {
+                _recoveryAuditLogs.value = it
+            }
+        }
+    }
+
+    fun reviewIdentityChangeRequest(
+        requestId: String,
+        approve: Boolean,
+        adminNote: String = "",
+        overrideBaseUrl: String? = null
+    ) {
+        val session = _portalSession.value
+        if (!session.isAdminSession || session.token.isBlank()) return
+        viewModelScope.launch {
+            AdminAuthClient.reviewIdentityChangeRequest(
+                token = session.token,
+                requestId = requestId,
+                status = if (approve) "APPROVED" else "REJECTED",
+                adminNote = adminNote,
+                overrideBaseUrl = overrideBaseUrl
+            ).fold(
+                onSuccess = { updated ->
+                    _identityChangeRequests.value = _identityChangeRequests.value.map {
+                        if (it.id == updated.id) updated else it
+                    }
+                    refreshRecoveryAdminData(overrideBaseUrl)
+                    refreshAdminAuditLogs()
+                    _toastMessage.tryEmit(if (approve) "درخواست تغییر هویت تأیید و اعمال شد." else "درخواست تغییر هویت رد شد.")
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "خطا در بررسی درخواست تغییر هویت")
+                }
+            )
+        }
+    }
+
+    // =========================================================================
+    // SECTION 3: INDEPENDENT 4-SECTION MEMBERSHIP APPROVAL SYSTEM
+    // =========================================================================
+
+    private fun applySectionMembershipListUpdate(list: List<SectionMembershipItem>) {
+        val distinct = list.distinctByNormalizedId { it.id }
+        _sectionMemberships.value = distinct
+        _sectionMembershipCounts.value = SectionMembershipCounts(
+            total = distinct.size,
+            pending = distinct.count { it.status.isPendingBucket },
+            pendingOnly = distinct.count { it.status == SectionMembershipStatus.PENDING },
+            underReview = distinct.count { it.status == SectionMembershipStatus.UNDER_REVIEW },
+            active = distinct.count { it.status == SectionMembershipStatus.ACTIVE },
+            suspended = distinct.count { it.status == SectionMembershipStatus.SUSPENDED },
+            rejected = distinct.count { it.status == SectionMembershipStatus.REJECTED },
+            revoked = distinct.count { it.status == SectionMembershipStatus.REVOKED }
+        )
+    }
+
+    fun refreshSectionMemberships(
+        sectionType: SectionType? = null,
+        sectionId: String = "",
+        overrideBaseUrl: String? = null
+    ) {
+        val session = _portalSession.value
+        if (!session.authenticated || session.token.isBlank()) return
+        if (!AdminAuthClient.isConfigured(overrideBaseUrl)) return
+        viewModelScope.launch {
+            AdminAuthClient.listSectionMemberships(
+                token = session.token,
+                sectionType = sectionType,
+                sectionId = sectionId,
+                overrideBaseUrl = overrideBaseUrl
+            ).onSuccess { bundle ->
+                if (sectionType == null && sectionId.isBlank()) {
+                    _sectionMemberships.value = bundle.memberships
+                    _sectionMembershipCounts.value = bundle.counts
+                } else {
+                    val preserved = _sectionMemberships.value.filterNot { item ->
+                        (sectionType == null || item.sectionType == sectionType) &&
+                            (sectionId.isBlank() || item.sectionId == sectionId)
+                    }
+                    applySectionMembershipListUpdate(bundle.memberships + preserved)
+                }
+            }
+        }
+    }
+
+    fun refreshSectionMembershipAuditLogs(
+        sectionType: SectionType? = null,
+        sectionId: String = "",
+        overrideBaseUrl: String? = null
+    ) {
+        val session = _portalSession.value
+        if (!session.isAdminSession || session.mustChangePassword || session.token.isBlank()) return
+        if (!AdminAuthClient.isConfigured(overrideBaseUrl)) return
+        viewModelScope.launch {
+            AdminAuthClient.listSectionMembershipAuditLogs(
+                token = session.token,
+                sectionType = sectionType,
+                sectionId = sectionId,
+                overrideBaseUrl = overrideBaseUrl
+            ).onSuccess { logs ->
+                _sectionMembershipAuditLogs.value = logs
+            }
+        }
+    }
+
+    fun requestSectionMembership(
+        sectionType: SectionType,
+        sectionId: String,
+        sectionTitle: String = "",
+        trackKey: String = "PUBLIC",
+        subUnit: String = "",
+        requestNote: String = "",
+        overrideBaseUrl: String? = null,
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        if (!session.authenticated || session.isRevoked) {
+            _toastMessage.tryEmit("برای ثبت درخواست عضویت ابتدا وارد حساب کاربری خود شوید.")
+            onComplete(false)
+            return
+        }
+        viewModelScope.launch {
+            if (AdminAuthClient.isConfigured(overrideBaseUrl) && session.token.isNotBlank()) {
+                AdminAuthClient.requestSectionMembership(
+                    token = session.token,
+                    sectionType = sectionType,
+                    sectionId = sectionId,
+                    sectionTitle = sectionTitle,
+                    trackKey = trackKey,
+                    subUnit = subUnit,
+                    requestNote = requestNote,
+                    overrideBaseUrl = overrideBaseUrl
+                ).fold(
+                    onSuccess = { item ->
+                        val next = (listOf(item) + _sectionMemberships.value.filterNot { it.id == item.id })
+                        applySectionMembershipListUpdate(next)
+                        _toastMessage.tryEmit("درخواست عضویت شما در ${sectionTitle.ifBlank { sectionType.persianLabel }} ثبت شد و در انتظار تأیید است.")
+                        onComplete(true)
+                    },
+                    onFailure = { err ->
+                        _toastMessage.tryEmit(err.localizedMessage ?: "ثبت درخواست عضویت ناموفق بود.")
+                        onComplete(false)
+                    }
+                )
+            } else {
+                val created = SectionMembershipItem(
+                    id = "secmem_${System.currentTimeMillis()}",
+                    userId = session.userId,
+                    userName = session.displayName.ifBlank { session.phone },
+                    userPhone = session.phone,
+                    sectionType = sectionType,
+                    sectionId = sectionId,
+                    sectionTitle = sectionTitle,
+                    trackKey = trackKey,
+                    subUnit = subUnit,
+                    status = SectionMembershipStatus.PENDING,
+                    requestNote = requestNote
+                )
+                applySectionMembershipListUpdate(listOf(created) + _sectionMemberships.value)
+                _toastMessage.tryEmit("درخواست عضویت در لیست انتظار ثبت شد.")
+                onComplete(true)
+            }
+        }
+    }
+
+    fun performSectionMembershipAction(
+        membershipId: String,
+        action: SectionManagementAction,
+        adminNote: String = "",
+        overrideBaseUrl: String? = null,
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        if (!session.isAdminSession || session.isRevoked) {
+            _toastMessage.tryEmit("فقط مدیران مجاز قادر به تغییر وضعیت عضویت هستند.")
+            onComplete(false)
+            return
+        }
+        viewModelScope.launch {
+            if (AdminAuthClient.isConfigured(overrideBaseUrl) && session.token.isNotBlank()) {
+                AdminAuthClient.updateSectionMembershipAction(
+                    token = session.token,
+                    membershipId = membershipId,
+                    action = action,
+                    adminNote = adminNote,
+                    overrideBaseUrl = overrideBaseUrl
+                ).fold(
+                    onSuccess = { updated ->
+                        val next = _sectionMemberships.value.map { if (it.id == updated.id) updated else it }
+                        applySectionMembershipListUpdate(next)
+                        refreshSectionMembershipAuditLogs(overrideBaseUrl = overrideBaseUrl)
+                        refreshMemberships()
+                        _toastMessage.tryEmit("عملیات «${action.buttonLabel}» با موفقیت انجام شد.")
+                        onComplete(true)
+                    },
+                    onFailure = { err ->
+                        _toastMessage.tryEmit(err.localizedMessage ?: "تغییر وضعیت عضویت ناموفق بود.")
+                        onComplete(false)
+                    }
+                )
+            } else {
+                val nextStatus = when (action) {
+                    SectionManagementAction.APPROVE -> SectionMembershipStatus.ACTIVE
+                    SectionManagementAction.REJECT -> SectionMembershipStatus.REJECTED
+                    SectionManagementAction.REVOKE -> SectionMembershipStatus.REVOKED
+                    SectionManagementAction.REVIEW -> SectionMembershipStatus.UNDER_REVIEW
+                    SectionManagementAction.SUSPEND -> SectionMembershipStatus.SUSPENDED
+                }
+                val next = _sectionMemberships.value.map {
+                    if (it.id == membershipId) it.copy(status = nextStatus, adminNote = adminNote, reviewedBy = session.username)
+                    else it
+                }
+                applySectionMembershipListUpdate(next)
+                _toastMessage.tryEmit("وضعیت عضویت به «${nextStatus.persianLabel}» تغییر یافت.")
+                onComplete(true)
+            }
+        }
+    }
+
+    fun sectionMembershipForCurrentUser(sectionType: SectionType, sectionId: String): SectionMembershipItem? {
+        val uid = _portalSession.value.userId
+        if (uid.isBlank()) return null
+        return _sectionMemberships.value.firstOrNull {
+            it.userId == uid && it.sectionType == sectionType && it.sectionId == sectionId
+        }
+    }
+
+    // =========================================================================
+    // SECTION 4: LIVE AUDIO CONFERENCE ROOMS (WEBRTC + SFU)
+    // =========================================================================
+
+    fun refreshAudioRooms(
+        sectionType: SectionType? = null,
+        sectionId: String = "",
+        includeEnded: Boolean = false,
+        overrideBaseUrl: String? = null
+    ) {
+        val session = _portalSession.value
+        if (!session.authenticated || session.token.isBlank()) return
+        if (!AdminAuthClient.isConfigured(overrideBaseUrl)) return
+        viewModelScope.launch {
+            AdminAuthClient.listAudioRooms(
+                token = session.token,
+                sectionType = sectionType,
+                sectionId = sectionId,
+                includeEnded = includeEnded,
+                overrideBaseUrl = overrideBaseUrl
+            ).onSuccess { list ->
+                if (sectionType == null && sectionId.isBlank()) {
+                    _audioRooms.value = list
+                } else {
+                    val others = _audioRooms.value.filterNot { item ->
+                        (sectionType == null || item.sectionType == sectionType) &&
+                            (sectionId.isBlank() || item.sectionId == sectionId)
+                    }
+                    _audioRooms.value = (list + others).distinctByNormalizedId { it.id }
+                }
+                val activeId = _activeAudioRoom.value?.id
+                if (!activeId.isNullOrBlank()) {
+                    list.firstOrNull { it.id == activeId }?.let { updated ->
+                        _activeAudioRoom.value = updated
+                    }
+                }
+            }
+        }
+    }
+
+    fun createAudioRoom(
+        title: String,
+        description: String = "",
+        sectionType: SectionType,
+        sectionId: String = "",
+        sectionTitle: String = "",
+        accessLevel: AudioRoomAccessLevel = AudioRoomAccessLevel.PUBLIC,
+        overrideBaseUrl: String? = null,
+        onCreated: (AudioRoomItem) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        if (!session.authenticated || session.token.isBlank()) {
+            _toastMessage.tryEmit("برای ایجاد اتاق صوتی زنده ابتدا وارد شوید.")
+            return
+        }
+        viewModelScope.launch {
+            AdminAuthClient.createAudioRoom(
+                token = session.token,
+                title = title,
+                description = description,
+                sectionType = sectionType,
+                sectionId = sectionId,
+                sectionTitle = sectionTitle,
+                accessLevel = accessLevel,
+                overrideBaseUrl = overrideBaseUrl
+            ).fold(
+                onSuccess = { bundle ->
+                    val room = bundle.room
+                    _audioRooms.value = (listOf(room) + _audioRooms.value).distinctByNormalizedId { it.id }
+                    _activeAudioRoom.value = room
+                    startLiveAudioTransport(bundle, overrideBaseUrl)
+                    _toastMessage.tryEmit("اتاق صوتی «${room.title}» با موفقیت راه‌اندازی شد.")
+                    onCreated(room)
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "ایجاد اتاق صوتی ناموفق بود.")
+                }
+            )
+        }
+    }
+
+    fun joinAudioRoom(
+        roomId: String,
+        overrideBaseUrl: String? = null,
+        onJoined: () -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        if (!session.authenticated || session.token.isBlank()) {
+            _toastMessage.tryEmit("برای ورود به اتاق صوتی ابتدا وارد حساب کاربری خود شوید.")
+            return
+        }
+        viewModelScope.launch {
+            AdminAuthClient.joinAudioRoom(
+                token = session.token,
+                roomId = roomId,
+                overrideBaseUrl = overrideBaseUrl
+            ).fold(
+                onSuccess = { bundle ->
+                    _activeAudioRoom.value = bundle.room
+                    _audioRooms.value = (_audioRooms.value.map {
+                        if (it.id == bundle.room.id) bundle.room else it
+                    }).ifEmpty { listOf(bundle.room) }
+                    startLiveAudioTransport(bundle, overrideBaseUrl)
+                    onJoined()
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "ورود به اتاق صوتی مجاز نیست یا با خطا مواجه شد.")
+                }
+            )
+        }
+    }
+
+    private fun startLiveAudioTransport(
+        bundle: com.example.data.model.AudioRoomJoinBundle,
+        overrideBaseUrl: String? = null
+    ) {
+        val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl) ?: return
+        val session = _portalSession.value
+        liveAudioRoomManager?.startSession(
+            baseUrl = baseUrl,
+            token = session.token,
+            joinBundle = bundle,
+            currentUserId = session.userId,
+            onRoomUpdated = { updatedRoom ->
+                _activeAudioRoom.value = updatedRoom
+                _audioRooms.value = _audioRooms.value.map { if (it.id == updatedRoom.id) updatedRoom else it }
+            },
+            onRoomEndedOrKicked = { reason ->
+                _activeAudioRoom.value = null
+                refreshAudioRooms(overrideBaseUrl = overrideBaseUrl)
+                _toastMessage.tryEmit(reason)
+            }
+        )
+    }
+
+    fun leaveAudioRoom(overrideBaseUrl: String? = null) {
+        val roomId = _activeAudioRoom.value?.id ?: return
+        val session = _portalSession.value
+        liveAudioRoomManager?.stopSession()
+        _activeAudioRoom.value = null
+        if (session.authenticated && session.token.isNotBlank() && AdminAuthClient.isConfigured(overrideBaseUrl)) {
+            viewModelScope.launch {
+                AdminAuthClient.leaveAudioRoom(session.token, roomId, overrideBaseUrl)
+                refreshAudioRooms(overrideBaseUrl = overrideBaseUrl)
+            }
+        }
+    }
+
+    fun toggleAudioHandRaise(overrideBaseUrl: String? = null) {
+        val room = _activeAudioRoom.value ?: return
+        val session = _portalSession.value
+        if (!session.authenticated || session.token.isBlank()) return
+        val me = room.participants.firstOrNull { it.userId == session.userId } ?: return
+        val nextRaised = !me.handRaised
+        viewModelScope.launch {
+            AdminAuthClient.requestToSpeakInAudioRoom(
+                token = session.token,
+                roomId = room.id,
+                raised = nextRaised,
+                overrideBaseUrl = overrideBaseUrl
+            ).fold(
+                onSuccess = { updated ->
+                    _activeAudioRoom.value = updated
+                    _toastMessage.tryEmit(if (nextRaised) "درخواست صحبت (دست بالا) ارسال شد." else "درخواست صحبت لغو شد.")
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "تغییر وضعیت دست بالا ناموفق بود.")
+                }
+            )
+        }
+    }
+
+    fun toggleAudioMic(overrideBaseUrl: String? = null) {
+        val room = _activeAudioRoom.value ?: return
+        val session = _portalSession.value
+        val me = room.participants.firstOrNull { it.userId == session.userId } ?: return
+        if (!me.canSpeak || me.isServerMuted) {
+            _toastMessage.tryEmit(
+                if (me.isServerMuted) "میکروفون شما توسط مدیر اتاق بسته شده است."
+                else "ابتدا باید توسط مدیر اتاق به‌عنوان سخنران تأیید شوید."
+            )
+            return
+        }
+        val nextMicOn = !me.isMicOn
+        liveAudioRoomManager?.updateMicState(nextMicOn, me.canSpeak, me.isServerMuted)
+        viewModelScope.launch {
+            AdminAuthClient.updateAudioRoomMicState(
+                token = session.token,
+                roomId = room.id,
+                micOn = nextMicOn,
+                overrideBaseUrl = overrideBaseUrl
+            ).fold(
+                onSuccess = { updated ->
+                    _activeAudioRoom.value = updated
+                },
+                onFailure = { err ->
+                    liveAudioRoomManager?.updateMicState(false, me.canSpeak, me.isServerMuted)
+                    _toastMessage.tryEmit(err.localizedMessage ?: "تغییر وضعیت میکروفون مجاز نیست.")
+                }
+            )
+        }
+    }
+
+    fun toggleAudioSpeakerphone() {
+        liveAudioRoomManager?.toggleSpeakerphone()
+    }
+
+    fun clearAudioServerWarning() {
+        liveAudioRoomManager?.clearWarning()
+        _audioServerWarning.value = null
+    }
+
+    fun moderateAudioParticipant(
+        targetUserId: String = "",
+        action: AudioModerationAction,
+        overrideBaseUrl: String? = null
+    ) {
+        val room = _activeAudioRoom.value ?: return
+        val session = _portalSession.value
+        if (!session.authenticated || session.token.isBlank()) return
+        viewModelScope.launch {
+            AdminAuthClient.moderateAudioRoomParticipant(
+                token = session.token,
+                roomId = room.id,
+                targetUserId = targetUserId,
+                action = action,
+                overrideBaseUrl = overrideBaseUrl
+            ).fold(
+                onSuccess = { updated ->
+                    if (action == AudioModerationAction.END_ROOM || updated.status == AudioRoomStatus.ENDED) {
+                        liveAudioRoomManager?.stopSession()
+                        _activeAudioRoom.value = null
+                        refreshAudioRooms(overrideBaseUrl = overrideBaseUrl)
+                        _toastMessage.tryEmit("جلسه صوتی زنده پایان یافت.")
+                    } else {
+                        _activeAudioRoom.value = updated
+                        _toastMessage.tryEmit("عملیات «${action.persianLabel}» انجام شد.")
+                    }
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "اجرای دستور مدیریتی اتاق ناموفق بود.")
+                }
+            )
+        }
+    }
+
     override fun onCleared() {
         isAppInForeground = false
         autoSyncJob?.cancel()
         autoSyncJob = null
+        liveAudioRoomManager?.stopSession()
         runCatching {
             val cm = connectivityManagerRef
             val cb = networkCallbackRef

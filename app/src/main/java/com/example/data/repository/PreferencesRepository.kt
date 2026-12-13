@@ -62,6 +62,7 @@ class PreferencesRepository(private val context: Context) {
     private val readNotificationIdsKey = stringSetPreferencesKey("mok_read_notification_ids")
     private val shownOsNotificationIdsKey = stringSetPreferencesKey("mok_shown_os_notification_ids")
     private val pushDeviceTokenKey = stringPreferencesKey("mok_push_device_token")
+    private val notificationsEnabledKey = booleanPreferencesKey("mok_notifications_enabled")
 
     val savedSessionJson: Flow<String> = context.betmoDataStore.data.map { prefs ->
         prefs[authSessionJsonKey] ?: ""
@@ -81,6 +82,10 @@ class PreferencesRepository(private val context: Context) {
 
     val pushDeviceToken: Flow<String> = context.betmoDataStore.data.map { prefs ->
         prefs[pushDeviceTokenKey] ?: ""
+    }
+
+    val notificationsEnabled: Flow<Boolean> = context.betmoDataStore.data.map { prefs ->
+        prefs[notificationsEnabledKey] ?: true
     }
 
     val skipWelcome: Flow<Boolean> = context.betmoDataStore.data.map { prefs ->
@@ -307,6 +312,12 @@ class PreferencesRepository(private val context: Context) {
     suspend fun savePushDeviceToken(token: String) {
         context.betmoDataStore.edit { prefs ->
             prefs[pushDeviceTokenKey] = token
+        }
+    }
+
+    suspend fun setNotificationsEnabled(enabled: Boolean) {
+        context.betmoDataStore.edit { prefs ->
+            prefs[notificationsEnabledKey] = enabled
         }
     }
 

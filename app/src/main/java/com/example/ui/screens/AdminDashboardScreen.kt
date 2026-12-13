@@ -320,11 +320,22 @@ fun AdminDashboardScreen(
         if (hasPerm("REQUESTS")) {
             val pendingSugCount = suggestions.count { it.status == SuggestionStatus.PENDING.key }
             val newReqCount = scopedRequests.count { it.status == "NEW" }
-            val openTickets = supportTickets.count { it.status != "CLOSED" && it.status != "RESOLVED" }
             add(AdminGridTileSpec("SUGGESTIONS", "پیشنهادات", Icons.Default.Lightbulb, FestivalAmber, pendingSugCount))
-            add(AdminGridTileSpec("SUPPORT_NOTIFS", "تیکت‌ها و اعلان‌ها", Icons.Default.SupportAgent, ClassicalNavy, openTickets))
             add(AdminGridTileSpec("MODERATION", "گزارش‌ها و تولید گروهی", Icons.Default.ReportProblem, StageBurgundy))
             add(AdminGridTileSpec("REQUESTS", "درخواست‌ها ($newReqCount)", Icons.AutoMirrored.Filled.ListAlt, TraditionalJade, newReqCount))
+        }
+        if (hasPerm("REQUESTS") || hasPerm("PAGES")) {
+            val openTickets = if (hasPerm("REQUESTS")) {
+                supportTickets.count { it.status != "CLOSED" && it.status != "RESOLVED" }
+            } else {
+                0
+            }
+            val tileTitle = when {
+                hasPerm("REQUESTS") && hasPerm("PAGES") -> "تیکت‌ها و اعلان‌ها"
+                hasPerm("PAGES") -> "اعلان‌ها و به‌روزرسانی"
+                else -> "تیکت‌های پشتیبانی"
+            }
+            add(AdminGridTileSpec("SUPPORT_NOTIFS", tileTitle, Icons.Default.SupportAgent, ClassicalNavy, openTickets))
         }
         if (isOwnerOrAdmin || hasPerm("REQUESTS")) {
             val openReportsCount = chatReports.count { it.status.equals("OPEN", true) || it.status.equals("PENDING", true) }
@@ -675,7 +686,46 @@ fun AdminDashboardScreen(
                     },
                     authToken = portalSession.token,
                     editingNotification = editingNotification,
-                    onSelectEditNotification = { editingNotification = it }
+                    onSelectEditNotification = { editingNotification = it },
+                    canManageNotifications = isOwnerOrAdmin || hasPerm("PAGES"),
+                    canManageTickets = isOwnerOrAdmin || hasPerm("REQUESTS"),
+                    onSendNotificationWithUpdate = { title, body, category, routeKey, targetUserId, targetRole, targetOrganizationId, imageUrl, status, scheduledAt, targetVersionCode, targetVersionName, downloadUrl, actionLabel ->
+                        viewModel.sendNotification(
+                            title = title,
+                            body = body,
+                            category = category,
+                            routeKey = routeKey,
+                            targetUserId = targetUserId,
+                            targetRole = targetRole,
+                            targetOrganizationId = targetOrganizationId,
+                            imageUrl = imageUrl,
+                            status = status,
+                            scheduledAt = scheduledAt,
+                            targetVersionCode = targetVersionCode,
+                            targetVersionName = targetVersionName,
+                            downloadUrl = downloadUrl,
+                            actionLabel = actionLabel
+                        )
+                    },
+                    onUpdateNotificationWithUpdate = { nid, title, body, category, routeKey, targetUserId, targetRole, targetOrganizationId, imageUrl, status, scheduledAt, targetVersionCode, targetVersionName, downloadUrl, actionLabel ->
+                        viewModel.updateNotification(
+                            notificationId = nid,
+                            title = title,
+                            body = body,
+                            category = category,
+                            routeKey = routeKey,
+                            targetUserId = targetUserId,
+                            targetRole = targetRole,
+                            targetOrganizationId = targetOrganizationId,
+                            imageUrl = imageUrl,
+                            status = status,
+                            scheduledAt = scheduledAt,
+                            targetVersionCode = targetVersionCode,
+                            targetVersionName = targetVersionName,
+                            downloadUrl = downloadUrl,
+                            actionLabel = actionLabel
+                        )
+                    }
                 )
                 "BTMO_STRUCTURE" -> adminOrganizationsFloorsPositionsSocialSection(
                     organizations = scopedOrganizations,

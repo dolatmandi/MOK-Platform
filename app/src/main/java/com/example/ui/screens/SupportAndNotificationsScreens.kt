@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.SupportAgent
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -47,6 +48,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -64,6 +66,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.BuildConfig
 import com.example.data.model.AppNotification
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.SupportTicket
@@ -86,6 +89,7 @@ import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
 import com.example.util.JalaliCalendar
+import com.example.util.UrlUtils
 
 @Composable
 fun SupportTicketsScreen(
@@ -423,13 +427,25 @@ fun NotificationsScreen(
     onOpenRoute: (String) -> Unit,
     onMarkAllRead: () -> Unit = {},
     hasMore: Boolean = false,
-    onLoadMore: () -> Unit = {}
+    onLoadMore: () -> Unit = {},
+    notificationsEnabled: Boolean = true,
+    onToggleNotificationsEnabled: (Boolean) -> Unit = {},
+    onOpenUpdateDetails: ((AppNotification) -> Unit)? = null
 ) {
     val context = LocalContext.current
     var pushPermissionGranted by remember {
         mutableStateOf(MokPushNotificationManager.hasNotificationPermission(context))
     }
     var selectedCategoryFilter by remember { mutableStateOf("ALL") }
+    var internalUpdateDetails by remember { mutableStateOf<AppNotification?>(null) }
+
+    val openUpdateDetails: (AppNotification) -> Unit = { notif ->
+        if (onOpenUpdateDetails != null) {
+            onOpenUpdateDetails(notif)
+        } else {
+            internalUpdateDetails = notif
+        }
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -442,6 +458,7 @@ fun NotificationsScreen(
     }
     val filteredNotifications = remember(notifications, selectedCategoryFilter) {
         if (selectedCategoryFilter == "ALL") notifications
+        else if (selectedCategoryFilter == "APP_UPDATE") notifications.filter { it.isAppUpdate }
         else notifications.filter { it.category.equals(selectedCategoryFilter, ignoreCase = true) }
     }
 
@@ -544,6 +561,39 @@ fun NotificationsScreen(
         }
 
         item {
+            BetmoLuxuryGlassCard(
+                modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "دریافت اعلان‌های نوار گوشی و هشدارهای نسخه جدید",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = DarkBrown,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (notificationsEnabled) "اعلان‌های فوری و اطلاعیه‌های به‌روزرسانی فعال است." else "اعلان‌های نوار وضعیت غیرفعال شده است (اعلان‌ها همچنان در این لیست قابل مشاهده‌اند).",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = DarkBrown.copy(alpha = 0.72f)
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Switch(
+                        checked = notificationsEnabled,
+                        onCheckedChange = onToggleNotificationsEnabled,
+                        modifier = Modifier.testTag("notifications_enabled_switch")
+                    )
+                }
+            }
+        }
+
+        item {
             FlowRow(
                 modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -551,6 +601,7 @@ fun NotificationsScreen(
             ) {
                 val filterChoices = listOf(
                     "ALL" to "همه",
+                    "APP_UPDATE" to "به‌روزرسانی برنامه",
                     "NEWS" to "اخبار",
                     "ANNOUNCEMENT" to "اطلاعیه‌های رسمی",
                     "EVENT" to "رویدادها",
@@ -577,7 +628,7 @@ fun NotificationsScreen(
                 ) {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("اعلان جدیدی در این بخش ثبت نشده است.", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
-                        Text("اطلاعیه‌های رسمی، اخبار، رویدادها، فراخوان‌ها، برنامه‌های اجرایی و پیام‌های مهم مدیریتی MOK در این بخش نمایش داده می‌شوند.", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                        Text("اطلاعیه‌های رسمی، اخبار، رویدادها، فراخوان‌ها، برنامه‌های اجرایی، به‌روزرسانی‌های برنامه و پیام‌های مهم مدیریتی MOK در این بخش نمایش داده می‌شوند.", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
                     }
                 }
             }
@@ -586,6 +637,7 @@ fun NotificationsScreen(
                 val isRead = notif.isRead || (portalSession.userId.isNotBlank() && portalSession.userId in notif.readBy)
                 val catLabel = MokPushNotificationManager.notificationCategoryPersian(notif.category)
                 val catColor = when (notif.category.uppercase()) {
+                    "APP_UPDATE", "UPDATE" -> TraditionalJade
                     "NEWS" -> ClassicalNavy
                     "EVENT", "EVENTS" -> StageBurgundy
                     "PROGRAM", "PROGRAMS" -> TraditionalJade
@@ -602,11 +654,15 @@ fun NotificationsScreen(
                     shape = RoundedCornerShape(16.dp),
                     borderStroke = BorderStroke(
                         width = if (isRead) 0.9.dp else 1.4.dp,
-                        color = if (isRead) GoldAccent.copy(alpha = 0.35f) else ErrorRed.copy(alpha = 0.65f)
+                        color = if (isRead) GoldAccent.copy(alpha = 0.35f) else if (notif.isAppUpdate) TraditionalJade else ErrorRed.copy(alpha = 0.65f)
                     ),
                     onClick = {
                         if (!isRead) onMarkRead(notif.id)
-                        if (notif.routeKey.isNotBlank()) onOpenRoute(notif.routeKey)
+                        if (notif.isAppUpdate) {
+                            openUpdateDetails(notif)
+                        } else if (notif.routeKey.isNotBlank()) {
+                            onOpenRoute(notif.routeKey)
+                        }
                     }
                 ) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -640,7 +696,12 @@ fun NotificationsScreen(
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                     )
                                 }
-                                val notifTime = notif.createdAtText.ifBlank { notif.createdAt?.let { JalaliCalendar.formatTimestamp(it) }.orEmpty() }
+                                val rawTime = notif.publishedAtText.ifBlank { notif.createdAtText }
+                                val notifTime = if (rawTime.isNotBlank()) {
+                                    JalaliCalendar.formatIsoDateTimeJalali(rawTime, rawTime)
+                                } else {
+                                    notif.createdAt?.let { JalaliCalendar.formatTimestamp(it) }.orEmpty()
+                                }
                                 if (notifTime.isNotBlank()) {
                                     Text(
                                         text = notifTime,
@@ -659,6 +720,25 @@ fun NotificationsScreen(
                                     color = if (isRead) DarkBrown else WarmWhite,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+
+                        if (notif.isAppUpdate && (notif.targetVersionName.isNotBlank() || notif.targetVersionCode > 0)) {
+                            val verParts = buildList {
+                                if (notif.targetVersionName.isNotBlank()) add("نسخه ${JalaliCalendar.toPersianDigits(notif.targetVersionName)}")
+                                if (notif.targetVersionCode > 0) add("کد انتشار ${JalaliCalendar.toPersianDigits(notif.targetVersionCode.toString())}")
+                            }.joinToString(" • ")
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = TraditionalJade.copy(alpha = 0.12f)
+                            ) {
+                                Text(
+                                    text = verParts,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TraditionalJade,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
                             }
                         }
@@ -699,7 +779,23 @@ fun NotificationsScreen(
                                     Text("خوانده شد", color = DarkBrown)
                                 }
                             }
-                            if (notif.routeKey.isNotBlank()) {
+                            if (notif.isAppUpdate) {
+                                Button(
+                                    onClick = {
+                                        if (!isRead) onMarkRead(notif.id)
+                                        openUpdateDetails(notif)
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade, contentColor = WarmWhite),
+                                    modifier = Modifier.heightIn(min = 48.dp).testTag("notif_update_details_btn_${notif.id}")
+                                ) {
+                                    Icon(Icons.Default.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = notif.actionLabel.ifBlank { "مشاهده جزئیات به‌روزرسانی" },
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            } else if (notif.routeKey.isNotBlank()) {
                                 TextButton(
                                     onClick = {
                                         if (!isRead) onMarkRead(notif.id)
@@ -735,6 +831,222 @@ fun NotificationsScreen(
         }
         item { Spacer(Modifier.height(72.dp)) }
     }
+
+    internalUpdateDetails?.let { selected ->
+        AppUpdateDetailsDialog(
+            notification = selected,
+            onDismiss = { internalUpdateDetails = null },
+            onOpenRoute = { rKey ->
+                internalUpdateDetails = null
+                onOpenRoute(rKey)
+            }
+        )
+    }
+}
+
+@Composable
+fun AppUpdateDetailsDialog(
+    notification: AppNotification,
+    onDismiss: () -> Unit,
+    onOpenRoute: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val installedVersionName = BuildConfig.VERSION_NAME
+    val installedVersionCode = BuildConfig.VERSION_CODE
+    val hasDownloadUrl = notification.downloadUrl.isNotBlank() &&
+        UrlUtils.isSafeUpdateDownloadUrl(notification.downloadUrl)
+    val hasExtraRoute = notification.routeKey.isNotBlank() &&
+        !notification.routeKey.equals("APP_UPDATE", ignoreCase = true) &&
+        !notification.routeKey.equals("HOME", ignoreCase = true) &&
+        !notification.routeKey.equals("NOTIFICATIONS", ignoreCase = true)
+
+    val rawPublished = notification.publishedAtText.ifBlank { notification.createdAtText }
+    val formattedPublished = if (rawPublished.isNotBlank()) {
+        JalaliCalendar.formatIsoDateTimeJalali(rawPublished, rawPublished)
+    } else {
+        notification.createdAt?.let { JalaliCalendar.formatTimestamp(it) }.orEmpty()
+    }
+
+    val isNewerAvailable = notification.targetVersionCode > installedVersionCode
+    val isUpToDate = notification.targetVersionCode in 1..installedVersionCode
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = WarmWhite,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.testTag("app_update_details_dialog")
+            ) {
+                Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = TraditionalJade)
+                Column {
+                    Text(
+                        text = notification.title.ifBlank { "اطلاعیه به‌روزرسانی MOK" },
+                        style = MaterialTheme.typography.titleMedium,
+                        color = DarkBrown,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "به‌روزرسانی رسمی پلتفرم MOK",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TraditionalJade,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = TraditionalJade.copy(alpha = 0.08f),
+                    border = BorderStroke(1.dp, TraditionalJade.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "نسخه نصب‌شده فعلی: ${JalaliCalendar.toPersianDigits(installedVersionName)} (کد ${JalaliCalendar.toPersianDigits(installedVersionCode.toString())})",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = DarkBrown
+                        )
+                        if (notification.targetVersionName.isNotBlank() || notification.targetVersionCode > 0) {
+                            val targetNameDisplay = notification.targetVersionName.ifBlank { "جدید" }
+                            val targetCodeDisplay = if (notification.targetVersionCode > 0) {
+                                " (کد ${JalaliCalendar.toPersianDigits(notification.targetVersionCode.toString())})"
+                            } else {
+                                ""
+                            }
+                            Text(
+                                text = "نسخه معرفی‌شده: ${JalaliCalendar.toPersianDigits(targetNameDisplay)}$targetCodeDisplay",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TraditionalJade,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        if (isNewerAvailable) {
+                            Text(
+                                text = "نسخه جدیدتر برای دریافت و نصب روی نسخه فعلی آماده است (اطلاعات و حساب شما حفظ می‌شود).",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ClassicalNavy,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        } else if (isUpToDate) {
+                            Text(
+                                text = "شما هم‌اکنون از آخرین نسخه معرفی‌شده استفاده می‌کنید.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TraditionalJade,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        if (formattedPublished.isNotBlank()) {
+                            Text(
+                                text = "زمان انتشار: $formattedPublished",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = DarkBrown.copy(alpha = 0.72f)
+                            )
+                        }
+                    }
+                }
+
+                if (notification.imageUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = notification.imageUrl,
+                        contentDescription = notification.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(150.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                    )
+                }
+
+                Text(
+                    text = notification.body,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = DarkBrown
+                )
+
+                if (hasDownloadUrl) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = GoldLight.copy(alpha = 0.2f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "برای نصب ایمن روی نسخه فعلی، فایل APK جدید را دانلود کرده و پس از پایان دانلود از نوار اعلان یا پوشه Downloads باز و نصب را تأیید کنید.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = DarkBrown,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (hasDownloadUrl) {
+                Button(
+                    onClick = {
+                        UrlUtils.downloadAppUpdate(
+                            context = context,
+                            rawUrl = notification.downloadUrl,
+                            title = notification.title,
+                            versionName = notification.targetVersionName
+                        )
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade, contentColor = WarmWhite),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("app_update_download_btn")
+                ) {
+                    Icon(Icons.Default.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(notification.actionLabel.ifBlank { "دریافت نسخه جدید" }, fontWeight = FontWeight.Bold)
+                }
+            } else if (hasExtraRoute) {
+                Button(
+                    onClick = { onOpenRoute(notification.routeKey) },
+                    colors = ButtonDefaults.buttonColors(containerColor = ClassicalNavy, contentColor = WarmWhite),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("app_update_route_btn")
+                ) {
+                    Text(notification.actionLabel.ifBlank { "مشاهده بخش مرتبط" }, fontWeight = FontWeight.Bold)
+                }
+            } else {
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("متوجه شدم", color = DarkBrown, fontWeight = FontWeight.Bold)
+                }
+            }
+        },
+        dismissButton = {
+            if (hasDownloadUrl && hasExtraRoute) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(
+                        onClick = { onOpenRoute(notification.routeKey) },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("app_update_route_btn")
+                    ) {
+                        Text("صفحه مرتبط", color = ClassicalNavy)
+                    }
+                    TextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text("بستن", color = DarkBrown)
+                    }
+                }
+            } else if (hasDownloadUrl || hasExtraRoute) {
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("بستن", color = DarkBrown)
+                }
+            }
+        }
+    )
 }
 
 fun ticketStatusPersian(status: String): String = when (status.uppercase()) {

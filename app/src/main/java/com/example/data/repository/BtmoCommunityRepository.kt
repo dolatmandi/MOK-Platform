@@ -444,9 +444,7 @@ class BtmoCommunityRepository(
                 if (session.isAdminSession) return@filter true
                 if (n.status.equals("DRAFT", ignoreCase = true)) return@filter false
                 if (n.scheduledAt.isNotBlank()) {
-                    val scheduledMs = runCatching {
-                        java.time.Instant.parse(n.scheduledAt).toEpochMilli()
-                    }.getOrNull()
+                    val scheduledMs = com.example.util.JalaliCalendar.parseIsoEpochMs(n.scheduledAt)
                     if (scheduledMs != null && scheduledMs > nowMs) return@filter false
                 }
                 val userOk = n.targetUserId.isBlank() || n.targetUserId == session.userId || n.targetUserId == actorId
@@ -2616,24 +2614,44 @@ class BtmoCommunityRepository(
         imageUrl: String = "",
         status: String = "PUBLISHED",
         scheduledAt: String = "",
-        dedupKey: String = ""
+        dedupKey: String = "",
+        targetVersionCode: Int = 0,
+        targetVersionName: String = "",
+        downloadUrl: String = "",
+        actionLabel: String = ""
     ): Result<Unit> = runCatching {
         requireAdminSession(session)
         require(title.trim().isNotEmpty() && body.trim().isNotEmpty()) { "عنوان و متن اعلان الزامی است." }
+        val cleanDownload = downloadUrl.trim()
+        if (cleanDownload.isNotBlank() && !com.example.util.UrlUtils.isSafeUpdateDownloadUrl(cleanDownload)) {
+            throw IllegalArgumentException("نشانی دانلود نسخه جدید معتبر نیست (فقط HTTPS یا سرور رسمی موک مجاز است).")
+        }
+        val normalizedCategory = if (category.equals("UPDATE", ignoreCase = true) || category.equals("APP_UPDATE", ignoreCase = true)) {
+            "APP_UPDATE"
+        } else {
+            category.ifBlank { "ANNOUNCEMENT" }
+        }
+        val resolvedRoute = routeKey.trim().ifBlank {
+            if (normalizedCategory == "APP_UPDATE") "APP_UPDATE" else "HOME"
+        }
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             val n = AdminAuthClient.sendNotification(
                 token = session.token,
                 title = title,
                 bodyText = body,
-                category = category,
-                routeKey = routeKey,
+                category = normalizedCategory,
+                routeKey = resolvedRoute,
                 targetUserId = targetUserId,
                 targetRole = targetRole,
                 targetOrganizationId = targetOrganizationId,
                 imageUrl = imageUrl,
                 status = status,
                 scheduledAt = scheduledAt,
-                dedupKey = dedupKey
+                dedupKey = dedupKey,
+                targetVersionCode = targetVersionCode,
+                targetVersionName = targetVersionName,
+                downloadUrl = cleanDownload,
+                actionLabel = actionLabel
             ).getOrThrow()
             localNotifications.upsertLocal(n.id, { it.id }, n)
         } else {
@@ -2645,9 +2663,14 @@ class BtmoCommunityRepository(
                 targetOrganizationId = targetOrganizationId.trim(),
                 title = title.trim().take(160),
                 body = body.trim().take(1500),
-                category = category.ifBlank { "ANNOUNCEMENT" },
-                routeKey = routeKey.ifBlank { "HOME" },
+                category = normalizedCategory,
+                routeKey = resolvedRoute,
                 imageUrl = imageUrl.trim(),
+                targetVersionCode = targetVersionCode.coerceAtLeast(0),
+                targetVersionName = targetVersionName.trim(),
+                downloadUrl = cleanDownload,
+                actionLabel = actionLabel.trim(),
+                publishedAtText = if (status.equals("PUBLISHED", ignoreCase = true)) com.example.util.JalaliCalendar.formatTimestamp(Timestamp.now()) else "",
                 status = status.ifBlank { "PUBLISHED" },
                 scheduledAt = scheduledAt.trim(),
                 deliveryStatus = if (status.equals("PUBLISHED", ignoreCase = true)) "DISPATCHED_PULL_READY" else status,
@@ -2687,25 +2710,45 @@ class BtmoCommunityRepository(
         targetOrganizationId: String = "",
         imageUrl: String = "",
         status: String = "PUBLISHED",
-        scheduledAt: String = ""
+        scheduledAt: String = "",
+        targetVersionCode: Int = 0,
+        targetVersionName: String = "",
+        downloadUrl: String = "",
+        actionLabel: String = ""
     ): Result<Unit> = runCatching {
         requireAdminSession(session)
         require(notificationId.isNotBlank())
         require(title.trim().isNotEmpty() && body.trim().isNotEmpty()) { "عنوان و متن اعلان الزامی است." }
+        val cleanDownload = downloadUrl.trim()
+        if (cleanDownload.isNotBlank() && !com.example.util.UrlUtils.isSafeUpdateDownloadUrl(cleanDownload)) {
+            throw IllegalArgumentException("نشانی دانلود نسخه جدید معتبر نیست (فقط HTTPS یا سرور رسمی موک مجاز است).")
+        }
+        val normalizedCategory = if (category.equals("UPDATE", ignoreCase = true) || category.equals("APP_UPDATE", ignoreCase = true)) {
+            "APP_UPDATE"
+        } else {
+            category.ifBlank { "ANNOUNCEMENT" }
+        }
+        val resolvedRoute = routeKey.trim().ifBlank {
+            if (normalizedCategory == "APP_UPDATE") "APP_UPDATE" else "HOME"
+        }
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             val updated = AdminAuthClient.updateNotification(
                 token = session.token,
                 notificationId = notificationId,
                 title = title,
                 bodyText = body,
-                category = category,
-                routeKey = routeKey,
+                category = normalizedCategory,
+                routeKey = resolvedRoute,
                 targetUserId = targetUserId,
                 targetRole = targetRole,
                 targetOrganizationId = targetOrganizationId,
                 imageUrl = imageUrl,
                 status = status,
-                scheduledAt = scheduledAt
+                scheduledAt = scheduledAt,
+                targetVersionCode = targetVersionCode,
+                targetVersionName = targetVersionName,
+                downloadUrl = cleanDownload,
+                actionLabel = actionLabel
             ).getOrThrow()
             localNotifications.upsertLocal(updated.id, { it.id }, updated)
         } else {
@@ -2713,12 +2756,16 @@ class BtmoCommunityRepository(
             val next = prev.copy(
                 title = title.trim().take(160),
                 body = body.trim().take(1500),
-                category = category.ifBlank { "ANNOUNCEMENT" },
-                routeKey = routeKey.ifBlank { "HOME" },
+                category = normalizedCategory,
+                routeKey = resolvedRoute,
                 targetUserId = targetUserId.trim(),
                 targetRole = targetRole.trim(),
                 targetOrganizationId = targetOrganizationId.trim(),
                 imageUrl = imageUrl.trim(),
+                targetVersionCode = targetVersionCode.coerceAtLeast(0),
+                targetVersionName = targetVersionName.trim(),
+                downloadUrl = cleanDownload,
+                actionLabel = actionLabel.trim(),
                 status = status.ifBlank { "PUBLISHED" },
                 scheduledAt = scheduledAt.trim()
             )

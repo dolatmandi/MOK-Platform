@@ -13,8 +13,8 @@ android {
         applicationId = "com.aistudio.betmo.mqrxpk"
         minSdk 24
         targetSdk 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "ADMIN_AUTH_URL", "\"\"")
@@ -121,3 +121,48 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
+
+def releaseKeystorePathProvider = providers.environmentVariable("KEYSTORE_PATH")
+def releaseStorePasswordProvider = providers.environmentVariable("STORE_PASSWORD")
+def releaseKeyPasswordProvider = providers.environmentVariable("KEY_PASSWORD")
+def defaultReleaseKeystorePath = "${rootDir.absolutePath}/my-upload-key.jks"
+
+def verifyReleaseSigningCredentials = tasks.register("verifyReleaseSigningCredentials") {
+    group = "verification"
+    description = "Validates that persistent release keystore and signing credentials are present before generating release APK/AAB."
+    doLast {
+        def customPath = releaseKeystorePathProvider.getOrNull()?.trim()
+        def keystorePath = customPath ?: defaultReleaseKeystorePath
+        def keystoreFile = new File(keystorePath)
+        def missing = []
+        if (!keystoreFile.exists() || !keystoreFile.isFile()) {
+            missing << "Release keystore file not found at '${keystorePath}' (set KEYSTORE_PATH or restore my-upload-key.jks)"
+        }
+        if (!releaseStorePasswordProvider.getOrNull()?.trim()) {
+            missing << "STORE_PASSWORD environment variable is missing"
+        }
+        if (!releaseKeyPasswordProvider.getOrNull()?.trim()) {
+            missing << "KEY_PASSWORD environment variable is missing"
+        }
+        if (!missing.isEmpty()) {
+            throw new GradleException(
+                "Release build aborted to protect permanent MOK signing identity:\n - " +
+                missing.join("\n - ")
+            )
+        }
+    }
+}
+
+tasks.configureEach { task ->
+    if (task.name in [
+        "assembleRelease",
+        "bundleRelease",
+        "packageRelease",
+        "signReleaseBundle",
+        "packageReleaseUniversalApk",
+        "validateSigningRelease"
+    ]) {
+        task.dependsOn(verifyReleaseSigningCredentials)
+    }
+}
+

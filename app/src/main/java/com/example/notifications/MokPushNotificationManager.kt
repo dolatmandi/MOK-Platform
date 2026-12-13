@@ -22,16 +22,31 @@ import com.example.auth.AdminAuthClient
 import com.example.data.model.AppNotification
 import com.example.data.model.PortalAuthSession
 import com.example.data.repository.PreferencesRepository
+import com.example.util.JalaliCalendar
 import kotlinx.coroutines.flow.first
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
+data class NotificationLaunchPayload(
+    val routeKey: String,
+    val notificationId: String = "",
+    val fallbackNotification: AppNotification? = null
+)
+
 object MokPushNotificationManager {
     const val CHANNEL_ID = "mok_general_notifications"
     const val CHANNEL_NAME = "اعلان‌های MOK"
-    const val CHANNEL_DESCRIPTION = "اطلاعیه‌ها، اخبار، رویدادها، فراخوان‌ها و پیام‌های مهم مدیریتی MOK"
+    const val CHANNEL_DESCRIPTION = "اطلاعیه‌ها، اخبار، رویدادها، فراخوان‌ها، به‌روزرسانی‌های برنامه و پیام‌های مدیریتی MOK"
     const val EXTRA_NOTIFICATION_ROUTE_KEY = "mok_route_key"
     const val EXTRA_NOTIFICATION_ID = "mok_notification_id"
+    const val EXTRA_NOTIFICATION_CATEGORY = "mok_notification_category"
+    const val EXTRA_NOTIFICATION_TITLE = "mok_notification_title"
+    const val EXTRA_NOTIFICATION_BODY = "mok_notification_body"
+    const val EXTRA_UPDATE_VERSION_CODE = "mok_update_version_code"
+    const val EXTRA_UPDATE_VERSION_NAME = "mok_update_version_name"
+    const val EXTRA_UPDATE_DOWNLOAD_URL = "mok_update_download_url"
+    const val EXTRA_UPDATE_ACTION_LABEL = "mok_update_action_label"
+    const val EXTRA_UPDATE_PUBLISHED_AT = "mok_update_published_at"
     private const val SYNC_WORK_NAME = "mok_notification_periodic_sync"
 
     fun ensureChannel(context: Context) {
@@ -63,6 +78,16 @@ object MokPushNotificationManager {
         } else {
             NotificationManagerCompat.from(context).areNotificationsEnabled()
         }
+    }
+
+    fun isDeliverableNotification(notif: AppNotification, nowMs: Long = System.currentTimeMillis()): Boolean {
+        if (notif.id.isBlank() || notif.title.isBlank()) return false
+        if (notif.status.equals("DRAFT", ignoreCase = true)) return false
+        if (notif.status.equals("SCHEDULED", ignoreCase = true) || notif.scheduledAt.isNotBlank()) {
+            val scheduledMs = JalaliCalendar.parseIsoEpochMs(notif.scheduledAt)
+            if (scheduledMs == null || scheduledMs > nowMs) return false
+        }
+        return true
     }
 
     suspend fun ensureDevicePushToken(prefs: PreferencesRepository): String {
@@ -144,13 +169,16 @@ object MokPushNotificationManager {
         userId: String
     ) {
         if (notifications.isEmpty()) return
+        val enabled = runCatching { prefs.notificationsEnabled.first() }.getOrDefault(true)
+        if (!enabled) return
         if (!hasNotificationPermission(context)) return
         ensureChannel(context)
 
         val shownIds = prefs.shownOsNotificationIds.first()
         val readIds = prefs.readNotificationIds.first()
+        val nowMs = System.currentTimeMillis()
         val freshUnread = notifications.filter { notif ->
-            notif.id.isNotBlank() &&
+            isDeliverableNotification(notif, nowMs) &&
                 notif.id !in shownIds &&
                 notif.id !in readIds &&
                 !notif.isRead &&
@@ -171,15 +199,71 @@ object MokPushNotificationManager {
         }
     }
 
+    fun buildLaunchIntent(context: Context, notification: AppNotification): Intent {
+        val defaultRoute = if (notification.isAppUpdate) "APP_UPDATE" else "NOTIFICATIONS"
+        val resolvedRoute = notification.routeKey.ifBlank { defaultRoute }
+        return Intent(context.applicationContext, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_NOTIFICATION_ROUTE_KEY, resolvedRoute)
+            putExtra(EXTRA_NOTIFICATION_ID, notification.id)
+            putExtra(EXTRA_NOTIFICATION_CATEGORY, notification.category)
+            putExtra(EXTRA_NOTIFICATION_TITLE, notification.title)
+            putExtra(EXTRA_NOTIFICATION_BODY, notification.body)
+            putExtra(EXTRA_UPDATE_VERSION_CODE, notification.targetVersionCode)
+            putExtra(EXTRA_UPDATE_VERSION_NAME, notification.targetVersionName)
+            putExtra(EXTRA_UPDATE_DOWNLOAD_URL, notification.downloadUrl)
+            putExtra(EXTRA_UPDATE_ACTION_LABEL, notification.actionLabel)
+            putExtra(
+                EXTRA_UPDATE_PUBLISHED_AT,
+                notification.publishedAtText.ifBlank { notification.createdAtText }
+            )
+        }
+    }
+
+    fun extractLaunchPayload(intent: Intent?): NotificationLaunchPayload? {
+        if (intent == null) return null
+        val routeKey = intent.getStringExtra(EXTRA_NOTIFICATION_ROUTE_KEY)?.trim().orEmpty()
+        val notificationId = intent.getStringExtra(EXTRA_NOTIFICATION_ID)?.trim().orEmpty()
+        if (routeKey.isBlank() && notificationId.isBlank()) return null
+
+        val category = intent.getStringExtra(EXTRA_NOTIFICATION_CATEGORY)?.trim().orEmpty()
+        val title = intent.getStringExtra(EXTRA_NOTIFICATION_TITLE)?.trim().orEmpty()
+        val body = intent.getStringExtra(EXTRA_NOTIFICATION_BODY)?.trim().orEmpty()
+        val versionCode = intent.getIntExtra(EXTRA_UPDATE_VERSION_CODE, 0).coerceAtLeast(0)
+        val versionName = intent.getStringExtra(EXTRA_UPDATE_VERSION_NAME)?.trim().orEmpty()
+        val downloadUrl = intent.getStringExtra(EXTRA_UPDATE_DOWNLOAD_URL)?.trim().orEmpty()
+        val actionLabel = intent.getStringExtra(EXTRA_UPDATE_ACTION_LABEL)?.trim().orEmpty()
+        val publishedAt = intent.getStringExtra(EXTRA_UPDATE_PUBLISHED_AT)?.trim().orEmpty()
+
+        val fallback = if (title.isNotBlank() || notificationId.isNotBlank()) {
+            AppNotification(
+                id = notificationId,
+                title = title.ifBlank { "اطلاعیه نسخه جدید MOK" },
+                body = body,
+                category = category.ifBlank { if (routeKey.equals("APP_UPDATE", true)) "APP_UPDATE" else "ANNOUNCEMENT" },
+                routeKey = routeKey.ifBlank { "NOTIFICATIONS" },
+                targetVersionCode = versionCode,
+                targetVersionName = versionName,
+                downloadUrl = downloadUrl,
+                actionLabel = actionLabel,
+                publishedAtText = publishedAt,
+                createdAtText = publishedAt
+            )
+        } else {
+            null
+        }
+        return NotificationLaunchPayload(
+            routeKey = routeKey.ifBlank { "NOTIFICATIONS" },
+            notificationId = notificationId,
+            fallbackNotification = fallback
+        )
+    }
+
     fun postSystemNotification(context: Context, notification: AppNotification): Boolean {
         if (!hasNotificationPermission(context)) return false
         ensureChannel(context)
 
-        val intent = Intent(context.applicationContext, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra(EXTRA_NOTIFICATION_ROUTE_KEY, notification.routeKey.ifBlank { "NOTIFICATIONS" })
-            putExtra(EXTRA_NOTIFICATION_ID, notification.id)
-        }
+        val intent = buildLaunchIntent(context, notification)
         val requestCode = notification.id.hashCode()
         val pendingIntent = PendingIntent.getActivity(
             context.applicationContext,
@@ -213,6 +297,7 @@ object MokPushNotificationManager {
     }
 
     fun notificationCategoryPersian(category: String): String = when (category.trim().uppercase()) {
+        "APP_UPDATE", "UPDATE" -> "به‌روزرسانی برنامه"
         "NEWS" -> "اخبار"
         "ANNOUNCEMENT", "OFFICIAL" -> "اطلاعیه رسمی"
         "EVENT", "EVENTS" -> "رویدادها"
@@ -222,3 +307,4 @@ object MokPushNotificationManager {
         else -> "اطلاعیه"
     }
 }
+

@@ -1830,10 +1830,18 @@ object AdminAuthClient {
         status: String = "PUBLISHED",
         scheduledAt: String = "",
         dedupKey: String = "",
+        targetVersionCode: Int = 0,
+        targetVersionName: String = "",
+        downloadUrl: String = "",
+        actionLabel: String = "",
         overrideBaseUrl: String? = null
     ): Result<AppNotification> = withContext(Dispatchers.IO) {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
             ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val cleanDownload = downloadUrl.trim()
+        if (cleanDownload.isNotBlank() && !com.example.util.UrlUtils.isSafeUpdateDownloadUrl(cleanDownload)) {
+            return@withContext Result.failure(IllegalArgumentException("نشانی دانلود نسخه جدید معتبر نیست (فقط HTTPS یا سرور رسمی موک مجاز است)."))
+        }
         val body = JSONObject().apply {
             put("title", title.trim())
             put("body", bodyText.trim())
@@ -1846,10 +1854,23 @@ object AdminAuthClient {
             if (status.isNotBlank()) put("status", status.trim())
             if (scheduledAt.isNotBlank()) put("scheduledAt", scheduledAt.trim())
             if (dedupKey.isNotBlank()) put("dedupKey", dedupKey.trim())
+            if (targetVersionCode > 0) put("targetVersionCode", targetVersionCode)
+            if (targetVersionName.isNotBlank()) put("targetVersionName", targetVersionName.trim())
+            if (cleanDownload.isNotBlank()) put("downloadUrl", cleanDownload)
+            if (actionLabel.isNotBlank()) put("actionLabel", actionLabel.trim())
         }
         requestJson("POST", "$baseUrl/api/admin/notifications", body, token = token).map { obj ->
             SupabaseMappers.mapNotifications(JSONArray().put(obj)).firstOrNull()
-                ?: AppNotification(title = title, body = bodyText, category = category, routeKey = routeKey)
+                ?: AppNotification(
+                    title = title,
+                    body = bodyText,
+                    category = category,
+                    routeKey = routeKey,
+                    targetVersionCode = targetVersionCode,
+                    targetVersionName = targetVersionName.trim(),
+                    downloadUrl = cleanDownload,
+                    actionLabel = actionLabel.trim()
+                )
         }
     }
 
@@ -1866,10 +1887,18 @@ object AdminAuthClient {
         imageUrl: String = "",
         status: String = "PUBLISHED",
         scheduledAt: String = "",
+        targetVersionCode: Int = 0,
+        targetVersionName: String = "",
+        downloadUrl: String = "",
+        actionLabel: String = "",
         overrideBaseUrl: String? = null
     ): Result<AppNotification> = withContext(Dispatchers.IO) {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
             ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val cleanDownload = downloadUrl.trim()
+        if (cleanDownload.isNotBlank() && !com.example.util.UrlUtils.isSafeUpdateDownloadUrl(cleanDownload)) {
+            return@withContext Result.failure(IllegalArgumentException("نشانی دانلود نسخه جدید معتبر نیست (فقط HTTPS یا سرور رسمی موک مجاز است)."))
+        }
         val body = JSONObject().apply {
             put("title", title.trim())
             put("body", bodyText.trim())
@@ -1881,6 +1910,10 @@ object AdminAuthClient {
             put("imageUrl", imageUrl.trim())
             put("status", status.trim())
             put("scheduledAt", scheduledAt.trim())
+            put("targetVersionCode", targetVersionCode.coerceAtLeast(0))
+            put("targetVersionName", targetVersionName.trim())
+            put("downloadUrl", cleanDownload)
+            put("actionLabel", actionLabel.trim())
         }
         requestJson(
             "PATCH",
@@ -1889,7 +1922,16 @@ object AdminAuthClient {
             token = token
         ).map { obj ->
             SupabaseMappers.mapNotifications(JSONArray().put(obj)).firstOrNull()
-                ?: AppNotification(id = notificationId, title = title, body = bodyText, category = category)
+                ?: AppNotification(
+                    id = notificationId,
+                    title = title,
+                    body = bodyText,
+                    category = category,
+                    targetVersionCode = targetVersionCode.coerceAtLeast(0),
+                    targetVersionName = targetVersionName.trim(),
+                    downloadUrl = cleanDownload,
+                    actionLabel = actionLabel.trim()
+                )
         }
     }
 

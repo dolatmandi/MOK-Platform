@@ -12,8 +12,10 @@ import {
   isSafeHttpUrl,
   isSafeInternalOrHttpUrl,
   isSafePosterImageUrl,
+  isSafeUpdateDownloadUrl,
   isStrictIranianMobile,
   isValidNationalId,
+  normalizeNotificationCategory,
   normalizePhone,
   roleToPersianLabel,
   sanitizePublicProfileMeta,
@@ -4085,6 +4087,12 @@ export class SupabaseBtmoAuthService {
       deliveredCount: Number(meta.deliveredCount || 0),
       failedCount: Number(meta.failedCount || 0),
       targetedTokensCount: Number(meta.targetedTokensCount || 0),
+      dispatchedAt: meta.dispatchedAt || "",
+      publishedAt: meta.publishedAt || meta.dispatchedAt || row.created_at || "",
+      targetVersionCode: Math.max(0, Number(meta.targetVersionCode || 0) || 0),
+      targetVersionName: meta.targetVersionName || "",
+      downloadUrl: meta.downloadUrl || "",
+      actionLabel: meta.actionLabel || "",
     };
   }
 
@@ -4202,8 +4210,13 @@ export class SupabaseBtmoAuthService {
                 data: {
                   notificationId: notif.id,
                   category: notif.category,
-                  routeKey: notif.route_key || notif.routeKey || "NOTIFICATIONS",
+                  routeKey: notif.route_key || notif.routeKey || (notif.category === "APP_UPDATE" ? "APP_UPDATE" : "NOTIFICATIONS"),
                   imageUrl: notif.imageUrl || "",
+                  targetVersionCode: String(notif.targetVersionCode || 0),
+                  targetVersionName: notif.targetVersionName || "",
+                  downloadUrl: notif.downloadUrl || "",
+                  actionLabel: notif.actionLabel || "",
+                  publishedAt: notif.publishedAt || notif.dispatchedAt || notif.created_at || "",
                 },
               }),
             });
@@ -4293,6 +4306,10 @@ export class SupabaseBtmoAuthService {
     status = "PUBLISHED",
     scheduledAt = "",
     dedupKey = "",
+    targetVersionCode = 0,
+    targetVersionName = "",
+    downloadUrl = "",
+    actionLabel = "",
   }) {
     const auth = await this.requireActiveAdmin(token, { requiredPermission: "PAGES" });
     if (!auth.ok) return auth;
@@ -4305,6 +4322,15 @@ export class SupabaseBtmoAuthService {
     if (cleanImage && !isSafePosterImageUrl(cleanImage)) {
       return { ok: false, status: 400, code: "INVALID_IMAGE_URL", message: "نشانی تصویر اعلان معتبر نیست." };
     }
+    const cleanDownloadUrl = String(downloadUrl || "").trim().slice(0, 500);
+    if (cleanDownloadUrl && !isSafeUpdateDownloadUrl(cleanDownloadUrl)) {
+      return {
+        ok: false,
+        status: 400,
+        code: "INVALID_DOWNLOAD_URL",
+        message: "نشانی دانلود نسخه جدید معتبر نیست (فقط HTTPS یا سرور رسمی موک مجاز است).",
+      };
+    }
     const metaMap = await this._readSystemStateMap("mok_notification_meta");
     const cleanDedup = String(dedupKey || "").trim().slice(0, 120);
     if (cleanDedup) {
@@ -4315,6 +4341,7 @@ export class SupabaseBtmoAuthService {
       }
     }
     const nowMs = this.nowFn();
+    const nowIso = new Date(nowMs).toISOString();
     const cleanScheduled = String(scheduledAt || "").trim().slice(0, 64);
     const scheduledMs = cleanScheduled ? Date.parse(cleanScheduled) : NaN;
     let resolvedStatus = ["DRAFT", "SCHEDULED", "PUBLISHED"].includes(String(status || "").toUpperCase())
@@ -4323,6 +4350,12 @@ export class SupabaseBtmoAuthService {
     if (resolvedStatus === "PUBLISHED" && !Number.isNaN(scheduledMs) && scheduledMs > nowMs) {
       resolvedStatus = "SCHEDULED";
     }
+    const resolvedCategory = normalizeNotificationCategory(category);
+    const cleanRouteKey = String(routeKey || "").trim().slice(0, 120)
+      || (resolvedCategory === "APP_UPDATE" ? "APP_UPDATE" : "HOME");
+    const parsedVersionCode = Math.max(0, Number.parseInt(String(targetVersionCode ?? 0), 10) || 0);
+    const cleanVersionName = String(targetVersionName || "").trim().slice(0, 40);
+    const cleanActionLabel = String(actionLabel || "").trim().slice(0, 80);
     const id = `notif_${crypto.randomBytes(6).toString("hex")}`;
     const saved = await this.db.insertOne("notifications", {
       id,
@@ -4330,8 +4363,8 @@ export class SupabaseBtmoAuthService {
       target_role: String(targetRole || "").trim(),
       title: cleanTitle,
       body: cleanBody,
-      category: String(category || "ANNOUNCEMENT").trim().toUpperCase().slice(0, 60),
-      route_key: String(routeKey || "HOME").trim().slice(0, 120),
+      category: resolvedCategory,
+      route_key: cleanRouteKey,
       read_by: [],
       is_read: false,
     });
@@ -4345,6 +4378,11 @@ export class SupabaseBtmoAuthService {
       deliveredCount: 0,
       failedCount: 0,
       targetedTokensCount: 0,
+      targetVersionCode: parsedVersionCode,
+      targetVersionName: cleanVersionName,
+      downloadUrl: cleanDownloadUrl,
+      actionLabel: cleanActionLabel,
+      publishedAt: resolvedStatus === "PUBLISHED" ? nowIso : "",
     };
     const merged = { ...saved, ...baseMeta };
     if (resolvedStatus === "PUBLISHED") {
@@ -4378,6 +4416,10 @@ export class SupabaseBtmoAuthService {
     imageUrl,
     status,
     scheduledAt,
+    targetVersionCode,
+    targetVersionName,
+    downloadUrl,
+    actionLabel,
   }) {
     const auth = await this.requireActiveAdmin(token, { requiredPermission: "PAGES" });
     if (!auth.ok) return auth;
@@ -4390,7 +4432,7 @@ export class SupabaseBtmoAuthService {
     const patch = {};
     if (typeof title === "string" && title.trim()) patch.title = title.trim().slice(0, 160);
     if (typeof body === "string" && body.trim()) patch.body = body.trim().slice(0, 1500);
-    if (typeof category === "string" && category.trim()) patch.category = category.trim().toUpperCase().slice(0, 60);
+    if (typeof category === "string" && category.trim()) patch.category = normalizeNotificationCategory(category);
     if (typeof routeKey === "string" && routeKey.trim()) patch.route_key = routeKey.trim().slice(0, 120);
     if (typeof targetUserId === "string") patch.target_user_id = targetUserId.trim() || null;
     if (typeof targetRole === "string") patch.target_role = targetRole.trim().slice(0, 60);
@@ -4401,6 +4443,27 @@ export class SupabaseBtmoAuthService {
         return { ok: false, status: 400, code: "INVALID_IMAGE_URL", message: "نشانی تصویر اعلان معتبر نیست." };
       }
       prevMeta.imageUrl = cleanImage;
+    }
+    if (typeof downloadUrl === "string") {
+      const cleanDownloadUrl = downloadUrl.trim().slice(0, 500);
+      if (cleanDownloadUrl && !isSafeUpdateDownloadUrl(cleanDownloadUrl)) {
+        return {
+          ok: false,
+          status: 400,
+          code: "INVALID_DOWNLOAD_URL",
+          message: "نشانی دانلود نسخه جدید معتبر نیست (فقط HTTPS یا سرور رسمی موک مجاز است).",
+        };
+      }
+      prevMeta.downloadUrl = cleanDownloadUrl;
+    }
+    if (targetVersionCode !== undefined && targetVersionCode !== null) {
+      prevMeta.targetVersionCode = Math.max(0, Number.parseInt(String(targetVersionCode), 10) || 0);
+    }
+    if (typeof targetVersionName === "string") {
+      prevMeta.targetVersionName = targetVersionName.trim().slice(0, 40);
+    }
+    if (typeof actionLabel === "string") {
+      prevMeta.actionLabel = actionLabel.trim().slice(0, 80);
     }
     if (typeof targetOrganizationId === "string") prevMeta.targetOrganizationId = targetOrganizationId.trim().slice(0, 128);
     if (typeof scheduledAt === "string") prevMeta.scheduledAt = scheduledAt.trim().slice(0, 64);
@@ -4413,6 +4476,11 @@ export class SupabaseBtmoAuthService {
       : existing;
     const merged = { ...(updated || existing), ...prevMeta };
     if (prevStatus !== "PUBLISHED" && prevMeta.status === "PUBLISHED") {
+      if (!prevMeta.publishedAt) {
+        const nowIso = new Date(this.nowFn()).toISOString();
+        prevMeta.publishedAt = nowIso;
+        merged.publishedAt = nowIso;
+      }
       const dispatch = await this._dispatchMobilePushNotification(merged);
       Object.assign(prevMeta, dispatch);
       Object.assign(merged, dispatch);

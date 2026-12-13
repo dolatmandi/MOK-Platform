@@ -655,6 +655,7 @@ object SupabaseMappers {
     }
 
     fun mapNotifications(arr: JSONArray): List<AppNotification> = mapArray(arr) { o ->
+        val createdAtText = o.str("created_at", "createdAt")
         AppNotification(
             id = o.str("id"),
             targetUserId = o.str("target_user_id", "targetUserId"),
@@ -665,6 +666,12 @@ object SupabaseMappers {
             category = o.str("category", default = "ANNOUNCEMENT").ifBlank { "ANNOUNCEMENT" },
             routeKey = o.str("route_key", "routeKey", default = "HOME"),
             imageUrl = o.str("image_url", "imageUrl"),
+            targetVersionCode = o.num("target_version_code", "targetVersionCode").toInt().coerceAtLeast(0),
+            targetVersionName = o.str("target_version_name", "targetVersionName"),
+            downloadUrl = o.str("download_url", "downloadUrl"),
+            actionLabel = o.str("action_label", "actionLabel"),
+            publishedAtText = o.str("published_at", "publishedAt", "dispatched_at", "dispatchedAt", default = createdAtText)
+                .ifBlank { createdAtText },
             status = o.str("status", default = "PUBLISHED").ifBlank { "PUBLISHED" },
             scheduledAt = o.str("scheduled_at", "scheduledAt"),
             deliveryStatus = o.str("delivery_status", "deliveryStatus", default = "DISPATCHED_PULL_READY"),
@@ -672,7 +679,7 @@ object SupabaseMappers {
             failedCount = o.num("failed_count", "failedCount").toInt(),
             readBy = o.strList("read_by", "readBy"),
             isRead = o.bool("is_read", "isRead", default = false),
-            createdAtText = o.str("created_at", "createdAt")
+            createdAtText = createdAtText
         )
     }
 

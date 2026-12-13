@@ -1209,9 +1209,14 @@ data class AppNotification(
     val targetOrganizationId: String = "",
     val title: String = "",
     val body: String = "",
-    val category: String = "ANNOUNCEMENT", // NEWS, ANNOUNCEMENT, EVENT, PROGRAM, CALL, MANAGEMENT
+    val category: String = "ANNOUNCEMENT", // NEWS, ANNOUNCEMENT, EVENT, PROGRAM, CALL, MANAGEMENT, APP_UPDATE
     val routeKey: String = "HOME",
     val imageUrl: String = "",
+    val targetVersionCode: Int = 0,
+    val targetVersionName: String = "",
+    val downloadUrl: String = "",
+    val actionLabel: String = "",
+    val publishedAtText: String = "",
     val status: String = "PUBLISHED", // DRAFT, SCHEDULED, PUBLISHED
     val scheduledAt: String = "",
     val deliveryStatus: String = "DISPATCHED_PULL_READY",
@@ -1221,7 +1226,12 @@ data class AppNotification(
     val isRead: Boolean = false,
     val createdAtText: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null
-)
+) {
+    val isAppUpdate: Boolean
+        get() = category.equals("APP_UPDATE", ignoreCase = true) ||
+            category.equals("UPDATE", ignoreCase = true) ||
+            routeKey.equals("APP_UPDATE", ignoreCase = true)
+}
 
 data class OunBaManBranchConfig(
     val key: String = "DARK",

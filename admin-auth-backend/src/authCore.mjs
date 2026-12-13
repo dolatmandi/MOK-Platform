@@ -121,6 +121,20 @@ export function isSafePosterImageUrl(raw) {
   return /^https?:\/\/.+/i.test(s) || /^content:\/\/.+/.test(s) || /^file:\/\/.+\.(jpe?g|png|webp)$/i.test(s);
 }
 
+export function isSafeUpdateDownloadUrl(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return true;
+  if (/^(javascript|data|vbscript|file|content|intent):/i.test(s)) return false;
+  if (/^https:\/\/.+/i.test(s)) return true;
+  return /^http:\/\/(5\.160\.203\.192(:\d+)?|localhost(:\d+)?|127\.0\.0\.1(:\d+)?|10\.0\.2\.2(:\d+)?)(\/.*)?$/i.test(s);
+}
+
+export function normalizeNotificationCategory(raw) {
+  const clean = String(raw || "ANNOUNCEMENT").trim().toUpperCase().slice(0, 60);
+  if (clean === "UPDATE" || clean === "APP_UPDATE") return "APP_UPDATE";
+  return clean || "ANNOUNCEMENT";
+}
+
 function hasEffectivePermission(perms, requiredPermission) {
   if (!requiredPermission) return true;
   if (perms.includes("ALL")) return true;
@@ -3533,8 +3547,13 @@ export class BetmoAuthService {
                 data: {
                   notificationId: notif.id,
                   category: notif.category,
-                  routeKey: notif.routeKey || "NOTIFICATIONS",
+                  routeKey: notif.routeKey || (notif.category === "APP_UPDATE" ? "APP_UPDATE" : "NOTIFICATIONS"),
                   imageUrl: notif.imageUrl || "",
+                  targetVersionCode: String(notif.targetVersionCode || 0),
+                  targetVersionName: notif.targetVersionName || "",
+                  downloadUrl: notif.downloadUrl || "",
+                  actionLabel: notif.actionLabel || "",
+                  publishedAt: notif.publishedAt || notif.dispatchedAt || notif.createdAt || "",
                 },
               }),
             });
@@ -3632,6 +3651,10 @@ export class BetmoAuthService {
     status = "PUBLISHED",
     scheduledAt = "",
     dedupKey = "",
+    targetVersionCode = 0,
+    targetVersionName = "",
+    downloadUrl = "",
+    actionLabel = "",
   }) {
     const auth = this.requireActiveAdmin(token, { requiredPermission: "PAGES" });
     if (!auth.ok) return auth;
@@ -3644,6 +3667,15 @@ export class BetmoAuthService {
     if (cleanImage && !isSafePosterImageUrl(cleanImage)) {
       return { ok: false, status: 400, code: "INVALID_IMAGE_URL", message: "نشانی تصویر اعلان معتبر نیست." };
     }
+    const cleanDownloadUrl = String(downloadUrl || "").trim().slice(0, 500);
+    if (cleanDownloadUrl && !isSafeUpdateDownloadUrl(cleanDownloadUrl)) {
+      return {
+        ok: false,
+        status: 400,
+        code: "INVALID_DOWNLOAD_URL",
+        message: "نشانی دانلود نسخه جدید معتبر نیست (فقط HTTPS یا سرور رسمی موک مجاز است).",
+      };
+    }
     const cleanDedup = String(dedupKey || "").trim().slice(0, 120);
     if (cleanDedup) {
       const duplicate = (this.state.notifications || []).find((n) => n.dedupKey === cleanDedup);
@@ -3652,6 +3684,7 @@ export class BetmoAuthService {
       }
     }
     const nowMs = this.nowFn();
+    const nowIso = new Date(nowMs).toISOString();
     const cleanScheduled = String(scheduledAt || "").trim().slice(0, 64);
     const scheduledMs = cleanScheduled ? Date.parse(cleanScheduled) : NaN;
     let resolvedStatus = ["DRAFT", "SCHEDULED", "PUBLISHED"].includes(String(status || "").toUpperCase())
@@ -3660,6 +3693,12 @@ export class BetmoAuthService {
     if (resolvedStatus === "PUBLISHED" && !Number.isNaN(scheduledMs) && scheduledMs > nowMs) {
       resolvedStatus = "SCHEDULED";
     }
+    const resolvedCategory = normalizeNotificationCategory(category);
+    const cleanRouteKey = String(routeKey || "").trim().slice(0, 120)
+      || (resolvedCategory === "APP_UPDATE" ? "APP_UPDATE" : "HOME");
+    const parsedVersionCode = Math.max(0, Number.parseInt(String(targetVersionCode ?? 0), 10) || 0);
+    const cleanVersionName = String(targetVersionName || "").trim().slice(0, 40);
+    const cleanActionLabel = String(actionLabel || "").trim().slice(0, 80);
     const notif = {
       id: `notif_${crypto.randomBytes(6).toString("hex")}`,
       targetUserId: String(targetUserId || "").trim().slice(0, 128),
@@ -3667,9 +3706,14 @@ export class BetmoAuthService {
       targetOrganizationId: String(targetOrganizationId || "").trim().slice(0, 128),
       title: cleanTitle,
       body: cleanBody,
-      category: String(category || "ANNOUNCEMENT").trim().toUpperCase().slice(0, 60),
-      routeKey: String(routeKey || "HOME").trim().slice(0, 120),
+      category: resolvedCategory,
+      routeKey: cleanRouteKey,
       imageUrl: cleanImage,
+      targetVersionCode: parsedVersionCode,
+      targetVersionName: cleanVersionName,
+      downloadUrl: cleanDownloadUrl,
+      actionLabel: cleanActionLabel,
+      publishedAt: resolvedStatus === "PUBLISHED" ? nowIso : "",
       status: resolvedStatus,
       scheduledAt: cleanScheduled,
       dedupKey: cleanDedup,
@@ -3680,7 +3724,7 @@ export class BetmoAuthService {
       createdBy: auth.admin.username,
       readBy: [],
       isRead: false,
-      createdAt: new Date(nowMs).toISOString(),
+      createdAt: nowIso,
     };
     this.state.notifications.unshift(notif);
     if (resolvedStatus === "PUBLISHED") {
@@ -3711,6 +3755,10 @@ export class BetmoAuthService {
     imageUrl,
     status,
     scheduledAt,
+    targetVersionCode,
+    targetVersionName,
+    downloadUrl,
+    actionLabel,
   }) {
     const auth = this.requireActiveAdmin(token, { requiredPermission: "PAGES" });
     if (!auth.ok) return auth;
@@ -3719,7 +3767,7 @@ export class BetmoAuthService {
     const prevStatus = notif.status || "PUBLISHED";
     if (typeof title === "string" && title.trim()) notif.title = title.trim().slice(0, 160);
     if (typeof body === "string" && body.trim()) notif.body = body.trim().slice(0, 1500);
-    if (typeof category === "string" && category.trim()) notif.category = category.trim().toUpperCase().slice(0, 60);
+    if (typeof category === "string" && category.trim()) notif.category = normalizeNotificationCategory(category);
     if (typeof routeKey === "string" && routeKey.trim()) notif.routeKey = routeKey.trim().slice(0, 120);
     if (typeof targetUserId === "string") notif.targetUserId = targetUserId.trim().slice(0, 128);
     if (typeof targetRole === "string") notif.targetRole = targetRole.trim().slice(0, 60);
@@ -3731,12 +3779,35 @@ export class BetmoAuthService {
       }
       notif.imageUrl = cleanImage;
     }
+    if (typeof downloadUrl === "string") {
+      const cleanDownloadUrl = downloadUrl.trim().slice(0, 500);
+      if (cleanDownloadUrl && !isSafeUpdateDownloadUrl(cleanDownloadUrl)) {
+        return {
+          ok: false,
+          status: 400,
+          code: "INVALID_DOWNLOAD_URL",
+          message: "نشانی دانلود نسخه جدید معتبر نیست (فقط HTTPS یا سرور رسمی موک مجاز است).",
+        };
+      }
+      notif.downloadUrl = cleanDownloadUrl;
+    }
+    if (targetVersionCode !== undefined && targetVersionCode !== null) {
+      notif.targetVersionCode = Math.max(0, Number.parseInt(String(targetVersionCode), 10) || 0);
+    }
+    if (typeof targetVersionName === "string") {
+      notif.targetVersionName = targetVersionName.trim().slice(0, 40);
+    }
+    if (typeof actionLabel === "string") {
+      notif.actionLabel = actionLabel.trim().slice(0, 80);
+    }
     if (typeof scheduledAt === "string") notif.scheduledAt = scheduledAt.trim().slice(0, 64);
     if (typeof status === "string" && ["DRAFT", "SCHEDULED", "PUBLISHED"].includes(status.toUpperCase())) {
       notif.status = status.toUpperCase();
     }
-    notif.updatedAt = new Date(this.nowFn()).toISOString();
+    const nowIso = new Date(this.nowFn()).toISOString();
+    notif.updatedAt = nowIso;
     if (prevStatus !== "PUBLISHED" && notif.status === "PUBLISHED") {
+      if (!notif.publishedAt) notif.publishedAt = nowIso;
       await this._dispatchMobilePushNotification(notif);
     }
     this._recordAuditLog({

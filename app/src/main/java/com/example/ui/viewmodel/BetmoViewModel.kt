@@ -554,6 +554,18 @@ class BetmoViewModel(
         (preferencesRepository?.readNotificationIds ?: kotlinx.coroutines.flow.flowOf(emptySet()))
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptySet())
 
+    val notificationsEnabled: StateFlow<Boolean> =
+        (preferencesRepository?.notificationsEnabled ?: kotlinx.coroutines.flow.flowOf(true))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), true)
+
+    fun setNotificationsEnabled(enabled: Boolean) {
+        preferencesRepository?.let { prefs ->
+            viewModelScope.launch {
+                prefs.setNotificationsEnabled(enabled)
+            }
+        }
+    }
+
     val notifications: StateFlow<List<AppNotification>> = combine(
         _portalSession.flatMapLatest { session ->
             repository.community.observeNotifications(session)
@@ -571,7 +583,15 @@ class BetmoViewModel(
         persistedReadNotificationIds
     ) { session, list, localReadIds ->
         val actorKey = if (session.isAdminSession && session.username.isNotBlank()) "admin:${session.username}" else session.userId
-        val activeList = list.filter { !it.status.equals("DRAFT", ignoreCase = true) }
+        val nowMs = System.currentTimeMillis()
+        val activeList = list.filter { n ->
+            if (n.status.equals("DRAFT", ignoreCase = true)) return@filter false
+            if (n.status.equals("SCHEDULED", ignoreCase = true) && n.scheduledAt.isNotBlank()) {
+                val schedMs = com.example.util.JalaliCalendar.parseIsoEpochMs(n.scheduledAt)
+                if (schedMs == null || schedMs > nowMs) return@filter false
+            }
+            true
+        }
         if (!session.authenticated || session.userId.isBlank()) {
             activeList.count { !it.isRead && it.id !in localReadIds }
         } else {
@@ -2840,7 +2860,11 @@ class BetmoViewModel(
         targetOrganizationId: String = "",
         imageUrl: String = "",
         status: String = "PUBLISHED",
-        scheduledAt: String = ""
+        scheduledAt: String = "",
+        targetVersionCode: Int = 0,
+        targetVersionName: String = "",
+        downloadUrl: String = "",
+        actionLabel: String = ""
     ) = runMutation(
         if (status.equals("DRAFT", ignoreCase = true)) "پیش‌نویس اعلان ذخیره شد."
         else if (status.equals("SCHEDULED", ignoreCase = true)) "اعلان برای ارسال زمان‌بندی شد."
@@ -2858,7 +2882,11 @@ class BetmoViewModel(
             imageUrl = imageUrl,
             status = status,
             scheduledAt = scheduledAt,
-            dedupKey = "adm_${System.currentTimeMillis() / 3000}_${title.hashCode()}"
+            dedupKey = "adm_${System.currentTimeMillis() / 3000}_${title.hashCode()}_${targetVersionCode}",
+            targetVersionCode = targetVersionCode,
+            targetVersionName = targetVersionName,
+            downloadUrl = downloadUrl,
+            actionLabel = actionLabel
         )
     }
 
@@ -2873,7 +2901,11 @@ class BetmoViewModel(
         targetOrganizationId: String = "",
         imageUrl: String = "",
         status: String = "PUBLISHED",
-        scheduledAt: String = ""
+        scheduledAt: String = "",
+        targetVersionCode: Int = 0,
+        targetVersionName: String = "",
+        downloadUrl: String = "",
+        actionLabel: String = ""
     ) = runMutation("اعلان با موفقیت به‌روزرسانی شد.") {
         repository.community.updateNotification(
             session = _portalSession.value,
@@ -2887,7 +2919,11 @@ class BetmoViewModel(
             targetOrganizationId = targetOrganizationId,
             imageUrl = imageUrl,
             status = status,
-            scheduledAt = scheduledAt
+            scheduledAt = scheduledAt,
+            targetVersionCode = targetVersionCode,
+            targetVersionName = targetVersionName,
+            downloadUrl = downloadUrl,
+            actionLabel = actionLabel
         )
     }
 

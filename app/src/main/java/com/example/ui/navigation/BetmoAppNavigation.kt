@@ -140,6 +140,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.R
 import com.example.data.model.AccessCheckResult
+import com.example.data.model.AppNotification
 import com.example.data.model.Artist
 import com.example.data.model.AuthAudience
 import com.example.data.model.BargRizanEmoji
@@ -227,6 +228,7 @@ import com.example.ui.screens.NewsScreen
 import com.example.ui.screens.NoWinnerContestScreen
 import com.example.ui.screens.NotableMembersGazetteScreen
 import com.example.ui.screens.NotificationsScreen
+import com.example.ui.screens.AppUpdateDetailsDialog
 import com.example.ui.screens.OrgMusicEventsScreen
 import com.example.ui.screens.OrganizationCategoryHubScreen
 import com.example.ui.screens.OrganizationDetailScreen
@@ -250,6 +252,7 @@ import com.example.ui.screens.StoresScreen
 import com.example.ui.screens.StudentOnboardingScreen
 import com.example.ui.screens.StudentSchoolSectorScreen
 import com.example.notifications.MokPushNotificationManager
+import com.example.notifications.NotificationLaunchPayload
 import com.example.ui.screens.SupportTicketsScreen
 import com.example.ui.screens.TalentPlanScreen
 import com.example.ui.screens.UniversitySectorScreen
@@ -396,7 +399,9 @@ private fun defaultVisitorSession(): PortalAuthSession = PortalAuthSession(
 @Composable
 fun BetmoRootApp(
     initialNotificationRouteKey: String? = null,
-    onConsumeNotificationRouteKey: () -> Unit = {}
+    onConsumeNotificationRouteKey: () -> Unit = {},
+    initialNotificationPayload: NotificationLaunchPayload? = null,
+    onConsumeNotificationPayload: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -427,6 +432,8 @@ fun BetmoRootApp(
                 onConsumePendingRoute = { pendingRouteAfterAuth = null },
                 initialNotificationRouteKey = initialNotificationRouteKey,
                 onConsumeNotificationRouteKey = onConsumeNotificationRouteKey,
+                initialNotificationPayload = initialNotificationPayload,
+                onConsumeNotificationPayload = onConsumeNotificationPayload,
                 onToggleReduceMotion = { enabled ->
                     scope.launch { preferencesRepo.setReduceMotion(enabled) }
                 },
@@ -517,6 +524,8 @@ private fun BetmoMainPortal(
     onConsumePendingRoute: () -> Unit = {},
     initialNotificationRouteKey: String? = null,
     onConsumeNotificationRouteKey: () -> Unit = {},
+    initialNotificationPayload: NotificationLaunchPayload? = null,
+    onConsumeNotificationPayload: () -> Unit = {},
     onToggleReduceMotion: (Boolean) -> Unit = {},
     onSessionUpdated: (PortalAuthSession) -> Unit,
     onRegistrationFormConfigLoaded: (RegistrationFormConfig) -> Unit = {},
@@ -616,6 +625,9 @@ private fun BetmoMainPortal(
     val notifications by viewModel.notifications.collectAsStateWithLifecycle()
     val unreadNotificationCount by viewModel.unreadNotificationCount.collectAsStateWithLifecycle()
     val hasMoreNotifications by viewModel.hasMoreNotifications.collectAsStateWithLifecycle()
+    val notificationsEnabled by viewModel.notificationsEnabled.collectAsStateWithLifecycle()
+    var selectedUpdateNotification by remember { mutableStateOf<AppNotification?>(null) }
+    var pendingLaunchNotificationId by remember { mutableStateOf<String?>(null) }
     val newsPosts by viewModel.newsPosts.collectAsStateWithLifecycle()
     val newsComments by viewModel.newsComments.collectAsStateWithLifecycle()
     val likedNewsIds by viewModel.likedNewsIds.collectAsStateWithLifecycle()
@@ -912,11 +924,40 @@ private fun BetmoMainPortal(
         }
     }
 
-    LaunchedEffect(initialNotificationRouteKey) {
-        val target = initialNotificationRouteKey
-        if (!target.isNullOrBlank()) {
-            navigateToElevatorFloorKey(target)
-            onConsumeNotificationRouteKey()
+    LaunchedEffect(initialNotificationPayload, initialNotificationRouteKey) {
+        val payload = initialNotificationPayload ?: initialNotificationRouteKey?.takeIf { it.isNotBlank() }?.let {
+            NotificationLaunchPayload(routeKey = it)
+        }
+        if (payload != null) {
+            if (payload.notificationId.isNotBlank()) {
+                viewModel.markNotificationRead(payload.notificationId)
+                pendingLaunchNotificationId = payload.notificationId
+            }
+            val matched = notifications.firstOrNull { it.id == payload.notificationId }
+                ?: payload.fallbackNotification
+            if (matched?.isAppUpdate == true || payload.routeKey.equals("APP_UPDATE", ignoreCase = true)) {
+                navigateToElevatorFloorKey("NOTIFICATIONS")
+                if (matched != null) {
+                    selectedUpdateNotification = matched
+                }
+            } else {
+                navigateToElevatorFloorKey(payload.routeKey)
+            }
+            if (initialNotificationPayload != null) onConsumeNotificationPayload()
+            if (initialNotificationRouteKey != null) onConsumeNotificationRouteKey()
+        }
+    }
+
+    LaunchedEffect(notifications, pendingLaunchNotificationId) {
+        val targetId = pendingLaunchNotificationId
+        if (!targetId.isNullOrBlank()) {
+            val matched = notifications.firstOrNull { it.id == targetId }
+            if (matched != null) {
+                if (matched.isAppUpdate) {
+                    selectedUpdateNotification = matched
+                }
+                pendingLaunchNotificationId = null
+            }
         }
     }
 
@@ -4642,7 +4683,10 @@ private fun BetmoMainPortal(
                                     onOpenRoute = { rKey -> navigateToElevatorFloorKey(rKey) },
                                     onMarkAllRead = { viewModel.markAllNotificationsRead() },
                                     hasMore = hasMoreNotifications,
-                                    onLoadMore = { viewModel.loadMoreNotifications() }
+                                    onLoadMore = { viewModel.loadMoreNotifications() },
+                                    notificationsEnabled = notificationsEnabled,
+                                    onToggleNotificationsEnabled = { enabled -> viewModel.setNotificationsEnabled(enabled) },
+                                    onOpenUpdateDetails = { notif -> selectedUpdateNotification = notif }
                                 )
                             }
 
@@ -5197,6 +5241,17 @@ private fun BetmoMainPortal(
                 viewModel.moderateAudioParticipant(targetUserId = targetUid, action = action)
             },
             onLeaveRoom = { viewModel.leaveAudioRoom() }
+        )
+    }
+
+    selectedUpdateNotification?.let { updateNotif ->
+        AppUpdateDetailsDialog(
+            notification = updateNotif,
+            onDismiss = { selectedUpdateNotification = null },
+            onOpenRoute = { rKey ->
+                selectedUpdateNotification = null
+                navigateToElevatorFloorKey(rKey)
+            }
         )
     }
 }

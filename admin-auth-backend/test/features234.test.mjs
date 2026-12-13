@@ -598,3 +598,138 @@ test("Section 3 & 4: Independent membership isolation across 4 sections + WebRTC
     pgServer.close();
   }
 });
+
+test("App update announcements: RBAC, safe URL validation, version metadata, single push dispatch on publish/edit, and Supabase hydration", async () => {
+  const { server: pgServer, tables } = createFakePostgrestServer();
+  await new Promise((resolve) => pgServer.listen(0, "127.0.0.1", resolve));
+  const supaUrl = `http://127.0.0.1:${pgServer.address().port}`;
+  const authService = new SupabaseBtmoAuthService({
+    supabaseUrl: supaUrl,
+    secretKey: "test-service-role-key",
+    tokenSecret: "test-secret-key-minimum-32-chars-long",
+  });
+  await authService.bootstrapOwnerIfNeeded({ username: "admin", initialPassword: "admin" });
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "btmo-update-"));
+  const mediaStore = createPortalMediaStore(path.join(tmpDir, "media"));
+  const server = createBtmoHttpServer(authService, "supabase-rest", mediaStore);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const apiBase = `http://127.0.0.1:${server.address().port}`;
+
+  try {
+    const admLogin = await fetch(`${apiBase}/api/admin/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "admin", password: "admin" }),
+    }).then((r) => r.json());
+    const adm = await fetch(`${apiBase}/api/admin/change-password`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${admLogin.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ newPassword: "OwnerStrongPassword#2026", confirmPassword: "OwnerStrongPassword#2026" }),
+    }).then((r) => r.json());
+
+    const reg = await fetch(`${apiBase}/api/auth/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        firstName: "مهدی",
+        lastName: "کرمی",
+        phone: "09123334455",
+        nationalId: "1234567891",
+        password: "UserPass#2026",
+        confirmPassword: "UserPass#2026",
+      }),
+    }).then((r) => r.json());
+
+    // Normal user cannot publish update announcement
+    const deniedResp = await fetch(`${apiBase}/api/admin/notifications`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${reg.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: "نسخه جدید",
+        body: "توضیح",
+        category: "APP_UPDATE",
+        targetVersionCode: 2,
+        targetVersionName: "1.1",
+      }),
+    });
+    assert.equal(deniedResp.status, 403);
+
+    // Unsafe javascript: downloadUrl is rejected
+    const badUrlResp = await fetch(`${apiBase}/api/admin/notifications`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${adm.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: "به‌روزرسانی امنیتی",
+        body: "تست لینک غیرمجاز",
+        category: "APP_UPDATE",
+        downloadUrl: "javascript:alert(1)",
+      }),
+    });
+    assert.equal(badUrlResp.status, 400);
+
+    // Register push token for user
+    await fetch(`${apiBase}/api/portal/push-tokens`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${reg.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ deviceToken: "mok-device-token-12345678", platform: "ANDROID", deviceId: "dev_1" }),
+    });
+
+    // Publish valid APP_UPDATE announcement
+    const createResp = await fetch(`${apiBase}/api/admin/notifications`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${adm.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: "نسخه جدید ۱.۱ منتشر شد",
+        body: "بهبود پایداری تالارهای صوتی و به‌روزرسانی امنیتی",
+        category: "APP_UPDATE",
+        routeKey: "APP_UPDATE",
+        targetVersionCode: 2,
+        targetVersionName: "1.1",
+        downloadUrl: "https://example.org/releases/mok-1.1.apk",
+        actionLabel: "دریافت نسخه ۱.۱",
+        status: "PUBLISHED",
+      }),
+    });
+    assert.equal(createResp.status, 201);
+    const created = await createResp.json();
+    assert.equal(created.category, "APP_UPDATE");
+    assert.equal(created.targetVersionCode, 2);
+    assert.equal(created.targetVersionName, "1.1");
+    assert.equal(created.downloadUrl, "https://example.org/releases/mok-1.1.apk");
+    assert.equal(created.actionLabel, "دریافت نسخه ۱.۱");
+    assert.ok(created.publishedAt);
+    const initialDispatchedAt = created.dispatchedAt;
+
+    // Editing an already-published update announcement updates fields without re-dispatching push
+    const editResp = await fetch(`${apiBase}/api/admin/notifications/${created.id}`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${adm.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        body: "بهبود پایداری تالارهای صوتی، رفع خطاها و به‌روزرسانی امنیتی",
+        targetVersionName: "1.1.1",
+      }),
+    });
+    assert.equal(editResp.status, 200);
+    const edited = await editResp.json();
+    assert.equal(edited.targetVersionName, "1.1.1");
+    assert.equal(edited.dispatchedAt, initialDispatchedAt);
+
+    // User fetches notifications and sees hydrated update metadata + unreadCount=1
+    const listResp = await fetch(`${apiBase}/api/portal/notifications`, {
+      headers: { Authorization: `Bearer ${reg.token}` },
+    }).then((r) => r.json());
+    assert.equal(listResp.unreadCount, 1);
+    assert.equal(listResp.notifications[0].category, "APP_UPDATE");
+    assert.equal(listResp.notifications[0].targetVersionCode, 2);
+    assert.equal(listResp.notifications[0].targetVersionName, "1.1.1");
+    assert.equal(listResp.notifications[0].downloadUrl, "https://example.org/releases/mok-1.1.apk");
+    assert.ok(tables.notifications.length >= 1);
+  } finally {
+    server.closeAllConnections?.();
+    server.close();
+    pgServer.closeAllConnections?.();
+    pgServer.close();
+  }
+});
+

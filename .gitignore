@@ -16,6 +16,15 @@
 local.properties
 .env
 debug.keystore
+*.keystore
+*.jks
+*.p12
+*.pk8
+*.pem
+.signing/
+keystore-backup/
+*signing*.env
 *-debug.log
 admin-auth-backend/node_modules/
 admin-auth-backend/data/
+

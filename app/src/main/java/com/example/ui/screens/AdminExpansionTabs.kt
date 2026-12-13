@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -77,6 +78,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -120,6 +122,7 @@ import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
 import com.example.util.JalaliCalendar
+import com.example.util.UrlUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1290,167 +1293,242 @@ fun LazyListScope.adminSupportAndNotifsSection(
     ) -> Unit = { _, _, _, _, _ -> },
     editingNotification: AppNotification? = null,
     onSelectEditNotification: (AppNotification?) -> Unit = {},
-    authToken: String = ""
+    authToken: String = "",
+    canManageNotifications: Boolean = true,
+    canManageTickets: Boolean = true,
+    onSendNotificationWithUpdate: ((
+        title: String,
+        body: String,
+        category: String,
+        routeKey: String,
+        targetUserId: String,
+        targetRole: String,
+        targetOrganizationId: String,
+        imageUrl: String,
+        status: String,
+        scheduledAt: String,
+        targetVersionCode: Int,
+        targetVersionName: String,
+        downloadUrl: String,
+        actionLabel: String
+    ) -> Unit)? = null,
+    onUpdateNotificationWithUpdate: ((
+        notificationId: String,
+        title: String,
+        body: String,
+        category: String,
+        routeKey: String,
+        targetUserId: String,
+        targetRole: String,
+        targetOrganizationId: String,
+        imageUrl: String,
+        status: String,
+        scheduledAt: String,
+        targetVersionCode: Int,
+        targetVersionName: String,
+        downloadUrl: String,
+        actionLabel: String
+    ) -> Unit)? = null
 ) {
-    item {
-        NotificationComposerCard(
-            organizations = organizations,
-            editingNotification = editingNotification,
-            onClearEdit = { onSelectEditNotification(null) },
-            onUploadImage = { fname, bytes, mime, onUploaded ->
-                onUploadMediaFile("notifications", fname, bytes, mime, onUploaded)
-            },
-            onSendFull = { title, body, category, routeKey, targetUserId, targetRole, targetOrganizationId, imageUrl, status, scheduledAt ->
-                if (editingNotification != null && onUpdateNotification != null) {
-                    onUpdateNotification(
-                        editingNotification.id,
-                        title,
-                        body,
-                        category,
-                        routeKey,
-                        targetUserId,
-                        targetRole,
-                        targetOrganizationId,
-                        imageUrl,
-                        status,
-                        scheduledAt
-                    )
-                    onSelectEditNotification(null)
-                } else if (onSendNotificationFull != null) {
-                    onSendNotificationFull(
-                        title,
-                        body,
-                        category,
-                        routeKey,
-                        targetUserId,
-                        targetRole,
-                        targetOrganizationId,
-                        imageUrl,
-                        status,
-                        scheduledAt
-                    )
-                } else {
-                    onSendNotification(title, body, category, routeKey)
-                }
-            }
-        )
-    }
-    item {
-        Text(
-            "تیکت‌های پشتیبانی کاربران (${tickets.size})",
-            style = MaterialTheme.typography.titleMedium,
-            color = DarkBrown,
-            fontWeight = FontWeight.Bold
-        )
-    }
-    if (tickets.isEmpty()) {
-        item { Text("تیکت پشتیبانی ثبت نشده است.", style = MaterialTheme.typography.bodySmall) }
-    } else {
-        items(tickets, key = { "adm_tkt_${it.id}" }) { ticket ->
-            var adminReply by remember(ticket.id) { mutableStateOf("") }
-            val msgs = ticketMessages.filter { it.ticketId == ticket.id }
-            BetmoLuxuryGlassCard(
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.testTag("admin_ticket_card_${ticket.id}")
-            ) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(ticket.subject, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
-                            Text("${ticket.userName} (${ticket.phone}) • ${ticket.category}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
-                        }
-                        Surface(shape = RoundedCornerShape(8.dp), color = TraditionalJade.copy(alpha = 0.16f)) {
-                            Text(ticketStatusPersian(ticket.status), style = MaterialTheme.typography.labelSmall, color = TraditionalJade, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
-                        }
+    if (canManageNotifications) {
+        item {
+            NotificationComposerCard(
+                organizations = organizations,
+                editingNotification = editingNotification,
+                onClearEdit = { onSelectEditNotification(null) },
+                onUploadImage = { fname, bytes, mime, onUploaded ->
+                    onUploadMediaFile("notifications", fname, bytes, mime, onUploaded)
+                },
+                onSendFull = { title, body, category, routeKey, targetUserId, targetRole, targetOrganizationId, imageUrl, status, scheduledAt, targetVersionCode, targetVersionName, downloadUrl, actionLabel ->
+                    if (editingNotification != null && onUpdateNotificationWithUpdate != null) {
+                        onUpdateNotificationWithUpdate(
+                            editingNotification.id,
+                            title,
+                            body,
+                            category,
+                            routeKey,
+                            targetUserId,
+                            targetRole,
+                            targetOrganizationId,
+                            imageUrl,
+                            status,
+                            scheduledAt,
+                            targetVersionCode,
+                            targetVersionName,
+                            downloadUrl,
+                            actionLabel
+                        )
+                        onSelectEditNotification(null)
+                    } else if (editingNotification != null && onUpdateNotification != null) {
+                        onUpdateNotification(
+                            editingNotification.id,
+                            title,
+                            body,
+                            category,
+                            routeKey,
+                            targetUserId,
+                            targetRole,
+                            targetOrganizationId,
+                            imageUrl,
+                            status,
+                            scheduledAt
+                        )
+                        onSelectEditNotification(null)
+                    } else if (onSendNotificationWithUpdate != null) {
+                        onSendNotificationWithUpdate(
+                            title,
+                            body,
+                            category,
+                            routeKey,
+                            targetUserId,
+                            targetRole,
+                            targetOrganizationId,
+                            imageUrl,
+                            status,
+                            scheduledAt,
+                            targetVersionCode,
+                            targetVersionName,
+                            downloadUrl,
+                            actionLabel
+                        )
+                    } else if (onSendNotificationFull != null) {
+                        onSendNotificationFull(
+                            title,
+                            body,
+                            category,
+                            routeKey,
+                            targetUserId,
+                            targetRole,
+                            targetOrganizationId,
+                            imageUrl,
+                            status,
+                            scheduledAt
+                        )
+                    } else {
+                        onSendNotification(title, body, category, routeKey)
                     }
-                    msgs.takeLast(6).forEach { m ->
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (m.isAdmin) TraditionalJade.copy(alpha = 0.10f) else GoldLight.copy(alpha = 0.18f),
-                            border = BorderStroke(0.7.dp, if (m.isAdmin) TraditionalJade.copy(alpha = 0.5f) else DeepGold.copy(alpha = 0.45f)),
-                            modifier = Modifier.fillMaxWidth()
+                }
+            )
+        }
+    }
+    if (canManageTickets) {
+        item {
+            Text(
+                "تیکت‌های پشتیبانی کاربران (${tickets.size})",
+                style = MaterialTheme.typography.titleMedium,
+                color = DarkBrown,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        if (tickets.isEmpty()) {
+            item { Text("تیکت پشتیبانی ثبت نشده است.", style = MaterialTheme.typography.bodySmall) }
+        } else {
+            items(tickets, key = { "adm_tkt_${it.id}" }) { ticket ->
+                var adminReply by remember(ticket.id) { mutableStateOf("") }
+                val msgs = ticketMessages.filter { it.ticketId == ticket.id }
+                BetmoLuxuryGlassCard(
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.testTag("admin_ticket_card_${ticket.id}")
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = if (m.isAdmin) "پشتیبانی (${m.senderName})" else m.senderName,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (m.isAdmin) TraditionalJade else DeepGold,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    val msgTime = m.createdAtText.ifBlank { m.createdAt?.let { JalaliCalendar.formatTimestamp(it) }.orEmpty() }
-                                    if (msgTime.isNotBlank()) {
+                            Column(Modifier.weight(1f)) {
+                                Text(ticket.subject, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                                Text("${ticket.userName} (${ticket.phone}) • ${ticket.category}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                            }
+                            Surface(shape = RoundedCornerShape(8.dp), color = TraditionalJade.copy(alpha = 0.16f)) {
+                                Text(ticketStatusPersian(ticket.status), style = MaterialTheme.typography.labelSmall, color = TraditionalJade, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+                            }
+                        }
+                        msgs.takeLast(6).forEach { m ->
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (m.isAdmin) TraditionalJade.copy(alpha = 0.10f) else GoldLight.copy(alpha = 0.18f),
+                                border = BorderStroke(0.7.dp, if (m.isAdmin) TraditionalJade.copy(alpha = 0.5f) else DeepGold.copy(alpha = 0.45f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
                                         Text(
-                                            text = msgTime,
+                                            text = if (m.isAdmin) "پشتیبانی (${m.senderName})" else m.senderName,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = DarkBrown.copy(alpha = 0.65f)
+                                            color = if (m.isAdmin) TraditionalJade else DeepGold,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        val msgTime = m.createdAtText.ifBlank { m.createdAt?.let { JalaliCalendar.formatTimestamp(it) }.orEmpty() }
+                                        if (msgTime.isNotBlank()) {
+                                            Text(
+                                                text = msgTime,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = DarkBrown.copy(alpha = 0.65f)
+                                            )
+                                        }
+                                    }
+                                    if (m.isVoiceMessage && m.audioUrl.isNotBlank()) {
+                                        VoiceMessagePlayerRow(
+                                            audioUrl = m.audioUrl,
+                                            durationSec = m.durationSec,
+                                            title = if (m.isAdmin) "پاسخ صوتی پشتیبانی" else "پیام صوتی کاربر",
+                                            authToken = authToken,
+                                            modifier = Modifier.testTag("admin_ticket_voice_player_${m.id}")
                                         )
                                     }
-                                }
-                                if (m.isVoiceMessage && m.audioUrl.isNotBlank()) {
-                                    VoiceMessagePlayerRow(
-                                        audioUrl = m.audioUrl,
-                                        durationSec = m.durationSec,
-                                        title = if (m.isAdmin) "پاسخ صوتی پشتیبانی" else "پیام صوتی کاربر",
-                                        authToken = authToken,
-                                        modifier = Modifier.testTag("admin_ticket_voice_player_${m.id}")
-                                    )
-                                }
-                                if (m.body.isNotBlank() && (!m.isVoiceMessage || m.body != "پیام صوتی")) {
-                                    Text(m.body, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                                    if (m.body.isNotBlank() && (!m.isVoiceMessage || m.body != "پیام صوتی")) {
+                                        Text(m.body, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                                    }
                                 }
                             }
                         }
-                    }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        listOf("OPEN", "IN_PROGRESS", "ANSWERED", "CLOSED").forEach { st ->
-                            FilterChip(
-                                selected = ticket.status == st,
-                                onClick = { onUpdateTicketStatus(ticket.id, st) },
-                                label = { Text(ticketStatusPersian(st), style = MaterialTheme.typography.labelSmall) }
-                            )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            listOf("OPEN", "IN_PROGRESS", "ANSWERED", "CLOSED").forEach { st ->
+                                FilterChip(
+                                    selected = ticket.status == st,
+                                    onClick = { onUpdateTicketStatus(ticket.id, st) },
+                                    label = { Text(ticketStatusPersian(st), style = MaterialTheme.typography.labelSmall) }
+                                )
+                            }
                         }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = adminReply,
-                            onValueChange = { adminReply = it },
-                            label = { Text("پاسخ متنی پشتیبانی") },
-                            modifier = Modifier.weight(1f)
-                        )
-                        Button(
-                            onClick = {
-                                if (adminReply.isNotBlank()) {
-                                    onReplyTicket(ticket.id, adminReply)
-                                    adminReply = ""
-                                }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                value = adminReply,
+                                onValueChange = { adminReply = it },
+                                label = { Text("پاسخ متنی پشتیبانی") },
+                                modifier = Modifier.weight(1f)
+                            )
+                            Button(
+                                onClick = {
+                                    if (adminReply.isNotBlank()) {
+                                        onReplyTicket(ticket.id, adminReply)
+                                        adminReply = ""
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
+                                modifier = Modifier.height(48.dp)
+                            ) { Text("ارسال") }
+                        }
+                        VoiceMessageRecorderBar(
+                            enabled = true,
+                            requirePreviewBeforeSend = true,
+                            isUploading = isVoiceUploading,
+                            buttonLabel = "ضبط و ارسال پاسخ صوتی",
+                            onVoiceRecorded = { fname, bytes, _, dur ->
+                                onReplyTicketVoice(ticket.id, bytes, dur, fname)
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
-                            modifier = Modifier.height(48.dp)
-                        ) { Text("ارسال") }
+                            modifier = Modifier.fillMaxWidth().testTag("admin_ticket_voice_recorder_${ticket.id}")
+                        )
                     }
-                    VoiceMessageRecorderBar(
-                        enabled = true,
-                        requirePreviewBeforeSend = true,
-                        isUploading = isVoiceUploading,
-                        buttonLabel = "ضبط و ارسال پاسخ صوتی",
-                        onVoiceRecorded = { fname, bytes, _, dur ->
-                            onReplyTicketVoice(ticket.id, bytes, dur, fname)
-                        },
-                        modifier = Modifier.fillMaxWidth().testTag("admin_ticket_voice_recorder_${ticket.id}")
-                    )
                 }
             }
         }
     }
-    if (notifications.isNotEmpty()) {
+    if (canManageNotifications && notifications.isNotEmpty()) {
         item {
             Text(
                 "اعلان‌ها، پیش‌نویس‌ها و وضعیت ارسال (${notifications.size})",
@@ -1484,7 +1562,7 @@ fun LazyListScope.adminSupportAndNotifsSection(
                                 color = DeepGold
                             )
                         }
-                        if (onUpdateNotification != null) {
+                        if (onUpdateNotification != null || onUpdateNotificationWithUpdate != null) {
                             IconButton(
                                 onClick = { onSelectEditNotification(n) },
                                 modifier = Modifier.testTag("admin_edit_notif_btn_${n.id}")
@@ -1494,6 +1572,16 @@ fun LazyListScope.adminSupportAndNotifsSection(
                         }
                     }
                     Text(n.body, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                    if (n.isAppUpdate && (n.targetVersionName.isNotBlank() || n.targetVersionCode > 0)) {
+                        val verSummary = buildString {
+                            if (n.targetVersionName.isNotBlank()) append("نسخه ${JalaliCalendar.toPersianDigits(n.targetVersionName)}")
+                            if (n.targetVersionCode > 0) {
+                                if (isNotEmpty()) append(" ")
+                                append("(کد ${JalaliCalendar.toPersianDigits(n.targetVersionCode.toString())})")
+                            }
+                        }
+                        Text("مشخصات نسخه: $verSummary", style = MaterialTheme.typography.labelSmall, color = TraditionalJade, fontWeight = FontWeight.SemiBold)
+                    }
                     if (n.scheduledAt.isNotBlank()) {
                         Text("زمان انتشار: ${n.scheduledAt}", style = MaterialTheme.typography.labelSmall, color = ClassicalNavy)
                     }
@@ -1520,7 +1608,11 @@ private fun NotificationComposerCard(
         targetOrganizationId: String,
         imageUrl: String,
         status: String,
-        scheduledAt: String
+        scheduledAt: String,
+        targetVersionCode: Int,
+        targetVersionName: String,
+        downloadUrl: String,
+        actionLabel: String
     ) -> Unit
 ) {
     val context = LocalContext.current
@@ -1546,6 +1638,12 @@ private fun NotificationComposerCard(
     var imageUrl by remember(editingNotification) { mutableStateOf(editingNotification?.imageUrl.orEmpty()) }
     var publishStatus by remember(editingNotification) { mutableStateOf(editingNotification?.status?.ifBlank { "PUBLISHED" } ?: "PUBLISHED") }
     var scheduledAt by remember(editingNotification) { mutableStateOf(editingNotification?.scheduledAt.orEmpty()) }
+    var targetVersionCodeText by remember(editingNotification) {
+        mutableStateOf(editingNotification?.targetVersionCode?.takeIf { it > 0 }?.toString().orEmpty())
+    }
+    var targetVersionName by remember(editingNotification) { mutableStateOf(editingNotification?.targetVersionName.orEmpty()) }
+    var downloadUrl by remember(editingNotification) { mutableStateOf(editingNotification?.downloadUrl.orEmpty()) }
+    var actionLabel by remember(editingNotification) { mutableStateOf(editingNotification?.actionLabel.orEmpty()) }
     var isUploadingImage by remember { mutableStateOf(false) }
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
@@ -1580,7 +1678,8 @@ private fun NotificationComposerCard(
         "EVENT" to "رویدادها",
         "PROGRAM" to "برنامه‌های اجرایی",
         "CALL" to "فراخوان‌ها",
-        "MANAGEMENT" to "پیام‌های مهم مدیریتی"
+        "MANAGEMENT" to "پیام‌های مهم مدیریتی",
+        "APP_UPDATE" to "به‌روزرسانی برنامه"
     )
     val audienceModes = listOf(
         "ALL" to "همه کاربران",
@@ -1601,8 +1700,11 @@ private fun NotificationComposerCard(
         "EVENTS" to "رویدادها",
         "BARG_RIZAN" to "برگ\u200Cریزان",
         "OUN_BA_MAN" to "اون با من",
-        "NOTIFICATIONS" to "مرکز اعلان‌ها"
+        "NOTIFICATIONS" to "مرکز اعلان‌ها",
+        "APP_UPDATE" to "جزئیات نسخه جدید"
     )
+    val isAppUpdateCategory = category.equals("APP_UPDATE", ignoreCase = true) || category.equals("UPDATE", ignoreCase = true)
+    val isDownloadUrlValid = downloadUrl.isBlank() || UrlUtils.isSafeUpdateDownloadUrl(downloadUrl.trim())
 
     BetmoLuxuryGlassCard(
         shape = RoundedCornerShape(18.dp),
@@ -1638,7 +1740,7 @@ private fun NotificationComposerCard(
             OutlinedTextField(
                 value = body,
                 onValueChange = { body = it },
-                label = { Text("متن اطلاعیه / پیام") },
+                label = { Text("متن اطلاعیه / یادداشت نسخه") },
                 minLines = 2,
                 modifier = Modifier.fillMaxWidth().testTag("admin_notif_body_input")
             )
@@ -1648,10 +1750,74 @@ private fun NotificationComposerCard(
                 categories.forEach { (key, label) ->
                     FilterChip(
                         selected = category == key,
-                        onClick = { category = key },
+                        onClick = {
+                            category = key
+                            if (key == "APP_UPDATE" && (routeKey == "HOME" || routeKey == "PROGRAMS")) {
+                                routeKey = "APP_UPDATE"
+                            }
+                        },
                         label = { Text(label, style = MaterialTheme.typography.labelSmall) },
                         modifier = Modifier.testTag("admin_notif_cat_$key")
                     )
+                }
+            }
+
+            if (isAppUpdateCategory) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = TraditionalJade.copy(alpha = 0.08f),
+                    border = BorderStroke(1.dp, TraditionalJade.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "مشخصات انتشار نسخه جدید",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = TraditionalJade,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = targetVersionName,
+                                onValueChange = { targetVersionName = it },
+                                label = { Text("نام نسخه (مثلاً 1.2)") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f).testTag("admin_notif_version_name_input")
+                            )
+                            OutlinedTextField(
+                                value = targetVersionCodeText,
+                                onValueChange = { input ->
+                                    targetVersionCodeText = input.filter { it.isDigit() }.take(8)
+                                },
+                                label = { Text("کد نسخه (مثلاً 3)") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                modifier = Modifier.weight(1f).testTag("admin_notif_version_code_input")
+                            )
+                        }
+                        OutlinedTextField(
+                            value = downloadUrl,
+                            onValueChange = { downloadUrl = it },
+                            label = { Text("لینک امن دانلود یا صفحه انتشار (HTTPS)") },
+                            singleLine = true,
+                            isError = !isDownloadUrlValid,
+                            modifier = Modifier.fillMaxWidth().testTag("admin_notif_download_url_input")
+                        )
+                        if (!isDownloadUrlValid) {
+                            Text(
+                                text = "لینک دانلود باید با https:// یا آدرس سرور رسمی آغاز شود.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ErrorRed
+                            )
+                        }
+                        OutlinedTextField(
+                            value = actionLabel,
+                            onValueChange = { actionLabel = it },
+                            label = { Text("متن دکمه اقدام (اختیاری، مثلاً دریافت نسخه جدید)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("admin_notif_action_label_input")
+                        )
+                    }
                 }
             }
 
@@ -1767,7 +1933,9 @@ private fun NotificationComposerCard(
 
             Button(
                 onClick = {
-                    if (title.isNotBlank() && body.isNotBlank()) {
+                    val trimmedUrl = downloadUrl.trim()
+                    if (title.isNotBlank() && body.isNotBlank() && (!isAppUpdateCategory || isDownloadUrlValid)) {
+                        val verCode = if (isAppUpdateCategory) (targetVersionCodeText.toIntOrNull() ?: 0) else 0
                         onSendFull(
                             title.trim(),
                             body.trim(),
@@ -1778,16 +1946,25 @@ private fun NotificationComposerCard(
                             if (audienceMode == "ORG") targetOrgId.trim() else "",
                             imageUrl.trim(),
                             publishStatus,
-                            if (publishStatus == "SCHEDULED") scheduledAt.trim() else ""
+                            if (publishStatus == "SCHEDULED") scheduledAt.trim() else "",
+                            verCode,
+                            if (isAppUpdateCategory) targetVersionName.trim() else "",
+                            if (isAppUpdateCategory) trimmedUrl else "",
+                            if (isAppUpdateCategory) actionLabel.trim() else ""
                         )
                         if (editingNotification == null) {
                             title = ""
                             body = ""
                             imageUrl = ""
                             scheduledAt = ""
+                            targetVersionCodeText = ""
+                            targetVersionName = ""
+                            downloadUrl = ""
+                            actionLabel = ""
                         }
                     }
                 },
+                enabled = title.isNotBlank() && body.isNotBlank() && (!isAppUpdateCategory || isDownloadUrlValid),
                 colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
                 modifier = Modifier.fillMaxWidth().height(48.dp).testTag("admin_send_notification_btn")
             ) {
@@ -1796,6 +1973,7 @@ private fun NotificationComposerCard(
                         editingNotification != null -> "ذخیره تغییرات اعلان"
                         publishStatus == "DRAFT" -> "ذخیره پیش‌نویس اعلان"
                         publishStatus == "SCHEDULED" -> "ثبت اعلان زمان‌بندی‌شده"
+                        isAppUpdateCategory -> "انتشار اطلاعیه به‌روزرسانی"
                         else -> "انتشار و ارسال اعلان فوری"
                     },
                     fontWeight = FontWeight.Bold

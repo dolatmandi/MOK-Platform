@@ -197,4 +197,36 @@ object JalaliCalendar {
             timeZoneId = safeTz
         )
     }
+
+    fun parseIsoEpochMs(raw: String): Long? {
+        val clean = raw.trim()
+        if (clean.isBlank()) return null
+        val normalized = clean
+            .replace(Regex("(\\.\\d{3})\\d+"), "$1")
+            .replace(Regex("([+-]\\d{2}):(\\d{2})$"), "$1$2")
+        val patterns = listOf(
+            "yyyy-MM-dd'T'HH:mm:ss.SSSX",
+            "yyyy-MM-dd'T'HH:mm:ssX",
+            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+            "yyyy-MM-dd'T'HH:mm:ss'Z'",
+            "yyyy-MM-dd'T'HH:mm:ss.SSS",
+            "yyyy-MM-dd'T'HH:mm:ss"
+        )
+        for (pattern in patterns) {
+            val parsed = runCatching {
+                java.text.SimpleDateFormat(pattern, java.util.Locale.US).apply {
+                    timeZone = TimeZone.getTimeZone("UTC")
+                }.parse(normalized)?.time
+            }.getOrNull()
+            if (parsed != null && parsed > 0L) return parsed
+        }
+        return null
+    }
+
+    fun formatIsoDateTimeJalali(raw: String, fallback: String = ""): String {
+        val ms = parseIsoEpochMs(raw) ?: return fallback.ifBlank { raw }
+        val parts = epochMsToJalaliParts(ms, "Asia/Tehran")
+        return "${parts.formattedDate()} • ${parts.formattedTime()}"
+    }
 }
+

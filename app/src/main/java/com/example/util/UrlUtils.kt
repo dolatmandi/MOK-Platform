@@ -16,6 +16,24 @@ object UrlUtils {
         return trimmed.startsWith("https://") || trimmed.startsWith("http://")
     }
 
+    fun isSafeUpdateDownloadUrl(url: String): Boolean {
+        val trimmed = url.trim()
+        if (trimmed.isBlank()) return false
+        val lower = trimmed.lowercase()
+        if (lower.startsWith("javascript:") ||
+            lower.startsWith("data:") ||
+            lower.startsWith("vbscript:") ||
+            lower.startsWith("file:") ||
+            lower.startsWith("content:") ||
+            lower.startsWith("intent:")
+        ) {
+            return false
+        }
+        if (lower.startsWith("https://")) return trimmed.length > "https://".length
+        return Regex("^http://(5\\.160\\.203\\.192(:\\d+)?|localhost(:\\d+)?|127\\.0\\.0\\.1(:\\d+)?|10\\.0\\.2\\.2(:\\d+)?)(/.*)?$", RegexOption.IGNORE_CASE)
+            .matches(trimmed)
+    }
+
     /**
      * Converts standard Aparat URLs (e.g., https://www.aparat.com/v/abc123)
      * into valid Aparat iframe embed URLs.
@@ -107,6 +125,55 @@ object UrlUtils {
             }
             dm.enqueue(request)
             Toast.makeText(context, "دانلود در پوشه Downloads دستگاه آغاز شد.", Toast.LENGTH_SHORT).show()
+        } catch (_: Exception) {
+            openExternalBrowser(context, url)
+        }
+    }
+
+    fun downloadAppUpdate(
+        context: Context,
+        rawUrl: String,
+        title: String,
+        versionName: String = ""
+    ) {
+        val url = rawUrl.trim()
+        if (!isSafeUpdateDownloadUrl(url)) {
+            Toast.makeText(
+                context,
+                "نشانی دریافت نسخه جدید معتبر یا ایمن نیست.",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+        try {
+            val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
+            if (dm == null) {
+                openExternalBrowser(context, url)
+                return
+            }
+            val safeVer = versionName.trim()
+                .replace(Regex("[^A-Za-z0-9._\\-]"), "_")
+                .take(24)
+                .ifBlank { "latest" }
+            val ext = url.substringBefore('?').substringAfterLast('.', "")
+                .lowercase()
+                .takeIf { it in setOf("apk", "zip") }
+                ?: "apk"
+            val request = DownloadManager.Request(Uri.parse(url)).apply {
+                setTitle(title.ifBlank { "به‌روزرسانی برنامه موک $safeVer" })
+                setDescription("در حال دریافت نسخه جدید برنامه MOK")
+                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                setDestinationInExternalPublicDir(
+                    Environment.DIRECTORY_DOWNLOADS,
+                    "MOK_${safeVer}_${System.currentTimeMillis()}.$ext"
+                )
+            }
+            dm.enqueue(request)
+            Toast.makeText(
+                context,
+                "دانلود نسخه جدید در پوشه Downloads آغاز شد. پس از تکمیل دانلود، فایل را از بخش دانلودها باز و نصب را تأیید کنید.",
+                Toast.LENGTH_LONG
+            ).show()
         } catch (_: Exception) {
             openExternalBrowser(context, url)
         }

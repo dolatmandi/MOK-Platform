@@ -9,11 +9,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.example.notifications.MokPushNotificationManager
+import com.example.notifications.NotificationLaunchPayload
 import com.example.ui.navigation.BetmoRootApp
 import com.example.ui.theme.BetmoTheme
 
 class MainActivity : ComponentActivity() {
-  private var pendingNotificationRouteKey by mutableStateOf<String?>(null)
+  private var pendingNotificationPayload by mutableStateOf<NotificationLaunchPayload?>(null)
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -23,8 +24,8 @@ class MainActivity : ComponentActivity() {
     setContent {
       BetmoTheme {
         BetmoRootApp(
-          initialNotificationRouteKey = pendingNotificationRouteKey,
-          onConsumeNotificationRouteKey = { pendingNotificationRouteKey = null }
+          initialNotificationPayload = pendingNotificationPayload,
+          onConsumeNotificationPayload = { pendingNotificationPayload = null }
         )
       }
     }
@@ -37,9 +38,10 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun extractNotificationRoute(intent: Intent?) {
-    val routeKey = intent?.getStringExtra(MokPushNotificationManager.EXTRA_NOTIFICATION_ROUTE_KEY)
-    if (!routeKey.isNullOrBlank()) {
-      pendingNotificationRouteKey = routeKey
+    val payload = MokPushNotificationManager.extractLaunchPayload(intent)
+    if (payload != null) {
+      pendingNotificationPayload = payload
     }
   }
 }
+

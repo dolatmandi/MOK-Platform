@@ -387,6 +387,7 @@ fun VoiceMessagePlayerRow(
     audioUrl: String,
     durationSec: Int = 0,
     title: String = "پیام صوتی",
+    authToken: String = "",
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -454,6 +455,12 @@ fun VoiceMessagePlayerRow(
                 mp.setDataSource(tmp.absolutePath)
             } else if (audioUrl.startsWith("content://") || audioUrl.startsWith("file://")) {
                 mp.setDataSource(context, Uri.parse(audioUrl))
+            } else if (authToken.isNotBlank() && (audioUrl.startsWith("http://") || audioUrl.startsWith("https://"))) {
+                mp.setDataSource(
+                    context,
+                    Uri.parse(audioUrl),
+                    mapOf("Authorization" to "Bearer $authToken")
+                )
             } else {
                 mp.setDataSource(audioUrl)
             }

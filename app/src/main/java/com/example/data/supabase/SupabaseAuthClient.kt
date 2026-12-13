@@ -5,6 +5,7 @@ import com.example.data.model.AuthAudience
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.UserPosition
 import com.example.data.model.UserRole
+import com.example.util.IdentityValidators
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -92,6 +93,7 @@ object SupabaseAuthClient {
         goalSummary: String = "",
         profileMeta: Map<String, String> = emptyMap(),
         role: String = "USER",
+        nationalId: String = "",
         overrideBaseUrl: String? = null,
         overridePublishableKey: String? = null
     ): Result<PortalAuthSession> = withContext(Dispatchers.IO) {
@@ -101,17 +103,27 @@ object SupabaseAuthClient {
         if (cleanFirst.length < 2 || cleanLast.length < 2) {
             return@withContext Result.failure(IllegalArgumentException("نام و نام خانوادگی معتبر وارد کنید."))
         }
+        val normalizedMobile = IdentityValidators.normalizeIranianMobile(phone)
+        if (normalizedMobile == null) {
+            return@withContext Result.failure(IllegalArgumentException("شماره موبایل معتبر وارد کنید (مثال: 09123456789)."))
+        }
+        val cleanNationalId = IdentityValidators.normalizeNationalId(
+            nationalId.ifBlank { profileMeta["nationalId"].orEmpty() }
+        )
+        if (!IdentityValidators.isValidIranianNationalId(cleanNationalId)) {
+            return@withContext Result.failure(IllegalArgumentException("کد ملی معتبر ۱۰ رقمی الزامی است."))
+        }
         if (password.length < 8) {
             return@withContext Result.failure(IllegalArgumentException("رمز عبور باید حداقل ۸ کاراکتر باشد."))
         }
         if (password != confirmPassword) {
             return@withContext Result.failure(IllegalArgumentException("رمز عبور و تکرار آن مطابقت ندارند."))
         }
-        val email = phoneToSyntheticEmail(phone)
+        val email = phoneToSyntheticEmail(normalizedMobile)
         if (email.isBlank()) {
             return@withContext Result.failure(IllegalArgumentException("شماره موبایل یا ایمیل معتبر وارد کنید."))
         }
-        val phoneDigits = normalizePhoneDigits(phone).ifBlank { phone.trim() }.take(20)
+        val phoneDigits = normalizePhoneDigits(normalizedMobile).ifBlank { normalizedMobile }.take(20)
         if (phoneDigits.length < 10) {
             return@withContext Result.failure(IllegalArgumentException("شماره موبایل باید حداقل ۱۰ رقم باشد."))
         }
@@ -151,12 +163,16 @@ object SupabaseAuthClient {
         }
 
         val selfAssignedRole = if (role.trim().equals("STUDENT", ignoreCase = true)) UserRole.STUDENT else UserRole.USER
+        val sanitizedMeta = profileMeta.filterKeys {
+            !it.equals("nationalId", ignoreCase = true) && !it.equals("national_id", ignoreCase = true)
+        }
         val userRow = JSONObject().apply {
             put("id", uid)
             put("first_name", cleanFirst.take(80))
             put("last_name", cleanLast.take(80))
             put("full_name", fullName.take(160))
-            put("phone", phoneDigits)
+            put("phone", normalizedMobile)
+            put("national_id", cleanNationalId)
             put("role", selfAssignedRole.backendValue)
             put("student_verified", selfAssignedRole == UserRole.STUDENT)
             put("angels_status", "NONE")
@@ -166,7 +182,7 @@ object SupabaseAuthClient {
             put("age_group", ageGroup.trim().take(80))
             put("primary_instrument", primaryInstrument.trim().take(120))
             put("goal_summary", goalSummary.trim().take(400))
-            put("profile_meta", JSONObject(profileMeta))
+            put("profile_meta", JSONObject(sanitizedMeta))
         }
 
         SupabaseRestClient.insertRow(
@@ -209,7 +225,7 @@ object SupabaseAuthClient {
                 displayName = fullName,
                 firstName = cleanFirst,
                 lastName = cleanLast,
-                phone = phoneDigits,
+                phone = normalizedMobile,
                 phoneVerified = false,
                 username = "",
                 role = selfAssignedRole,
@@ -227,7 +243,9 @@ object SupabaseAuthClient {
                 ageGroup = ageGroup.trim(),
                 primaryInstrument = primaryInstrument.trim(),
                 goalSummary = goalSummary.trim(),
-                profileMeta = profileMeta
+                profileMeta = sanitizedMeta,
+                nationalId = cleanNationalId,
+                identityComplete = true
             )
         )
     }
@@ -422,12 +440,21 @@ object SupabaseAuthClient {
         val cleanFull = "$cleanFirst $cleanLast".trim().ifBlank { session.displayName }.take(160)
         val cleanMeta = session.profileMeta.toMutableMap().apply {
             putAll(profileMeta)
-            if (nationalId != null) {
-                val nid = nationalId.trim()
-                if (nid.isNotBlank()) put("nationalId", nid) else remove("nationalId")
-            }
+            remove("nationalId")
+            remove("national_id")
         }
-        val cleanPhone = phone?.trim()?.takeIf { it.isNotBlank() } ?: session.phone
+        val cleanNationalId = IdentityValidators.normalizeNationalId(
+            nationalId ?: session.resolvedNationalId
+        )
+        if (!session.isAdminSession && !IdentityValidators.isValidIranianNationalId(cleanNationalId)) {
+            return Result.failure(IllegalArgumentException("کد ملی معتبر ۱۰ رقمی الزامی است."))
+        }
+        val cleanPhone = phone?.let { IdentityValidators.normalizeIranianMobile(it) }
+            ?: IdentityValidators.normalizeIranianMobile(session.phone)
+            ?: session.phone
+        if (!session.isAdminSession && IdentityValidators.normalizeIranianMobile(cleanPhone) == null) {
+            return Result.failure(IllegalArgumentException("شماره موبایل معتبر ۱۱ رقمی (با 09) الزامی است."))
+        }
         val cleanPosition = position?.trim()?.uppercase()?.takeIf { it.isNotBlank() }
             ?.let { UserPosition.fromRaw(it) } ?: session.position
         val cleanOrgId = organizationId?.trim() ?: session.organizationId
@@ -435,7 +462,8 @@ object SupabaseAuthClient {
             if (cleanFirst.isNotBlank()) put("first_name", cleanFirst)
             if (cleanLast.isNotBlank()) put("last_name", cleanLast)
             if (cleanFull.isNotBlank()) put("full_name", cleanFull)
-            if (phone != null && cleanPhone.isNotBlank()) put("phone", cleanPhone)
+            if (cleanPhone.isNotBlank()) put("phone", cleanPhone)
+            if (cleanNationalId.isNotBlank()) put("national_id", cleanNationalId)
             if (position != null) put("position", cleanPosition.key)
             if (organizationId != null) put("organization_id", cleanOrgId)
             put("age_group", ageGroup.trim().take(80))
@@ -444,6 +472,13 @@ object SupabaseAuthClient {
             put("profile_meta", JSONObject(cleanMeta))
         }
         val filter = "?id=eq.${URLEncoder.encode(session.userId, "UTF-8")}"
+        val missing = IdentityValidators.computeMissingIdentityFields(
+            firstName = cleanFirst,
+            lastName = cleanLast,
+            phone = cleanPhone,
+            nationalId = cleanNationalId,
+            isAdminSession = session.isAdminSession
+        )
         return SupabaseRestClient.patchRows(
             table = "btmo_users",
             filterQuery = filter,
@@ -462,7 +497,10 @@ object SupabaseAuthClient {
                 ageGroup = ageGroup.trim(),
                 primaryInstrument = primaryInstrument.trim(),
                 goalSummary = goalSummary.trim(),
-                profileMeta = cleanMeta
+                profileMeta = cleanMeta,
+                nationalId = cleanNationalId,
+                identityComplete = missing.isEmpty(),
+                missingIdentityFields = missing
             )
         }
     }
@@ -488,10 +526,22 @@ object SupabaseAuthClient {
                 val keys = metaObj.keys()
                 while (keys.hasNext()) {
                     val k = keys.next()
-                    put(k, metaObj.optString(k, ""))
+                    if (!k.equals("nationalId", ignoreCase = true) && !k.equals("national_id", ignoreCase = true)) {
+                        put(k, metaObj.optString(k, ""))
+                    }
                 }
             }
         }
+        val rawNationalId = profileObj.optString("national_id", profileObj.optString("nationalId", ""))
+            .ifBlank { metaObj?.optString("nationalId", "").orEmpty() }
+        val phone = profileObj.optString("phone", "")
+        val missing = IdentityValidators.computeMissingIdentityFields(
+            firstName = firstName,
+            lastName = lastName,
+            phone = phone,
+            nationalId = rawNationalId,
+            isAdminSession = audience == AuthAudience.ADMIN
+        )
         val permsRaw = profileObj.optString("permissions", "")
         val permsList = permsRaw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
         return PortalAuthSession(
@@ -501,7 +551,7 @@ object SupabaseAuthClient {
             displayName = fullName,
             firstName = firstName,
             lastName = lastName,
-            phone = profileObj.optString("phone", ""),
+            phone = phone,
             phoneVerified = false,
             username = "",
             role = role,
@@ -522,7 +572,11 @@ object SupabaseAuthClient {
             profileMeta = metaMap,
             managedOrganizationId = profileObj.optString("managed_organization_id", ""),
             displayTitle = profileObj.optString("display_title", ""),
-            isRevoked = profileObj.optBoolean("is_revoked", false)
+            isRevoked = profileObj.optBoolean("is_revoked", false),
+            avatarUrl = profileObj.optString("avatar_url", metaMap["avatarUrl"].orEmpty()),
+            nationalId = rawNationalId,
+            identityComplete = missing.isEmpty(),
+            missingIdentityFields = missing
         )
     }
 

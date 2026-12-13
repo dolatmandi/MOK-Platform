@@ -10,12 +10,16 @@ import {
   generateSixDigitCode,
   hashPassword,
   isSafeHttpUrl,
+  isSafeInternalOrHttpUrl,
   isSafePosterImageUrl,
+  isStrictIranianMobile,
   isValidNationalId,
   normalizePhone,
   roleToPersianLabel,
+  sanitizePublicProfileMeta,
   verifyPassword,
 } from "./authCore.mjs";
+import { extractMediaIdFromUrl } from "./mediaStore.mjs";
 import { SupabaseAdminRest } from "./supabaseRest.mjs";
 
 const MAX_FAILED_ATTEMPTS = 5;
@@ -771,10 +775,78 @@ export class SupabaseBtmoAuthService {
     return { created: true, username: normalized };
   }
 
+  async _findUserByNationalId(normalizedNationalId, excludeUserId = "") {
+    if (!normalizedNationalId) return null;
+    const direct = await this.db.selectOne("btmo_users", { national_id: `eq.${normalizedNationalId}` }).catch(() => null);
+    if (direct && (!excludeUserId || direct.id !== excludeUserId)) {
+      return direct;
+    }
+    const allUsers = await this.db.selectAll("btmo_users", {}).catch(() => []);
+    return (Array.isArray(allUsers) ? allUsers : []).find((u) => {
+      if (excludeUserId && u.id === excludeUserId) return false;
+      const cand = String(u.national_id || u.profile_meta?.nationalId || u.profile_meta?.national_id || "").trim();
+      return cand === normalizedNationalId;
+    }) || null;
+  }
+
+  _mapDbProfilePhotoRow(row) {
+    if (!row) return null;
+    const imageUrl = String(row.image_url || row.imageUrl || "");
+    const thumbnailUrl = String(row.thumbnail_url || row.thumbnailUrl || imageUrl);
+    return {
+      id: row.id,
+      userId: row.user_id || row.userId || "",
+      imageUrl,
+      thumbnailUrl,
+      mediaId: row.media_id || extractMediaIdFromUrl(imageUrl),
+      thumbMediaId: row.thumb_media_id || (thumbnailUrl && thumbnailUrl !== imageUrl ? extractMediaIdFromUrl(thumbnailUrl) : ""),
+      mimeType: row.mime_type || row.mimeType || "image/jpeg",
+      width: Number(row.width || 0),
+      height: Number(row.height || 0),
+      sizeBytes: Number(row.size_bytes ?? row.sizeBytes ?? 0),
+      thumbSizeBytes: Number(row.thumb_size_bytes ?? row.thumbSizeBytes ?? 0),
+      sortOrder: Number(row.sort_order ?? row.sortOrder ?? 0),
+      isPrimary: Boolean(row.is_primary ?? row.isPrimary),
+      createdAt: row.created_at || row.createdAt || "",
+      updatedAt: row.updated_at || row.updatedAt || "",
+    };
+  }
+
+  async _loadUserProfilePhotos(userId) {
+    if (!userId) return [];
+    const rows = await this.db
+      .selectAll("user_profile_photos", { user_id: `eq.${userId}` })
+      .catch(() => []);
+    return (Array.isArray(rows) ? rows : [])
+      .map((r) => this._mapDbProfilePhotoRow(r))
+      .filter(Boolean)
+      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+  }
+
+  async _resolvePhotoOwner(auth, requestedUserId = "me") {
+    const isAdmin = auth.audience === "admin";
+    const actorId = isAdmin && !auth.user ? `admin:${auth.admin.username}` : auth.user.id;
+    const cleanTarget = String(requestedUserId || "me").trim();
+    if (!cleanTarget || cleanTarget === "me" || cleanTarget === actorId) {
+      if (auth.user) return { ok: true, kind: "user", user: auth.user, ownerId: auth.user.id };
+      return { ok: true, kind: "admin", admin: auth.admin, ownerId: `admin:${auth.admin.username}` };
+    }
+    if (cleanTarget.startsWith("admin:")) {
+      const uname = cleanTarget.slice(6).toLowerCase();
+      const adm = await this.db.selectOne("btmo_admins", { username: `eq.${uname}` });
+      if (!adm) return { ok: false, status: 404, code: "USER_NOT_FOUND", message: "کاربر یافت نشد." };
+      return { ok: true, kind: "admin", admin: adm, ownerId: `admin:${adm.username}` };
+    }
+    const targetUser = await this._findUser(cleanTarget);
+    if (!targetUser) return { ok: false, status: 404, code: "USER_NOT_FOUND", message: "کاربر یافت نشد." };
+    return { ok: true, kind: "user", user: targetUser, ownerId: targetUser.id };
+  }
+
   async registerUser({
     firstName,
     lastName,
     phone,
+    nationalId,
     password,
     confirmPassword,
     role = "USER",
@@ -790,9 +862,20 @@ export class SupabaseBtmoAuthService {
     if (fName.length < 2 || lName.length < 2) {
       return { ok: false, status: 400, code: "INVALID_NAME", message: "نام و نام خانوادگی معتبر وارد کنید." };
     }
-    const normalizedPhone = normalizePhone(phone);
+    const normalizedPhone = isStrictIranianMobile(phone);
     if (!normalizedPhone) {
       return { ok: false, status: 400, code: "INVALID_PHONE", message: "شماره موبایل معتبر وارد کنید (مثال: 09123456789)." };
+    }
+    const rawMeta = profileMeta && typeof profileMeta === "object" && !Array.isArray(profileMeta) ? profileMeta : {};
+    const nidInput = nationalId !== undefined ? nationalId : (rawMeta.nationalId ?? rawMeta.national_id ?? "");
+    const nidCheck = isValidNationalId(nidInput, { required: true });
+    if (!nidCheck.valid) {
+      return {
+        ok: false,
+        status: 400,
+        code: nidCheck.reason === "REQUIRED" ? "MISSING_NATIONAL_ID" : "INVALID_NATIONAL_ID",
+        message: nidCheck.reason === "REQUIRED" ? "وارد کردن کد ملی ۱۰ رقمی الزامی است." : "کد ملی باید ۱۰ رقم معتبر باشد.",
+      };
     }
     if (typeof password !== "string" || password.length < 8) {
       return { ok: false, status: 400, code: "WEAK_PASSWORD", message: "رمز عبور باید حداقل ۸ کاراکتر باشد." };
@@ -805,12 +888,16 @@ export class SupabaseBtmoAuthService {
     if (existing) {
       return { ok: false, status: 409, code: "DUPLICATE_PHONE", message: "این شماره موبایل قبلاً ثبت شده است." };
     }
+    const dupNational = await this._findUserByNationalId(nidCheck.normalized);
+    if (dupNational) {
+      return { ok: false, status: 409, code: "DUPLICATE_NATIONAL_ID", message: "این کد ملی قبلاً در سامانه ثبت شده است." };
+    }
 
     const safeRole = role === "STUDENT" ? "STUDENT" : "USER";
     const userId = `u_${crypto.randomBytes(8).toString("hex")}`;
     const orgIdClean = organizationId && String(organizationId).trim() ? String(organizationId).trim().slice(0, 128) : null;
     const validPosition = ["PUBLIC", "SPECIALIZED", "ATLAS", "ANGELS"].includes(position) ? position : "PUBLIC";
-    const safeMeta = profileMeta && typeof profileMeta === "object" && !Array.isArray(profileMeta) ? profileMeta : {};
+    const safeMeta = sanitizePublicProfileMeta(rawMeta);
 
     const insertedUser = await this.db.insertOne("btmo_users", {
       id: userId,
@@ -818,6 +905,8 @@ export class SupabaseBtmoAuthService {
       last_name: lName.slice(0, 80),
       full_name: `${fName} ${lName}`.trim().slice(0, 160),
       phone: normalizedPhone,
+      national_id: nidCheck.normalized,
+      avatar_url: "",
       role: safeRole,
       angels_status: "NONE",
       organization_id: orgIdClean,
@@ -847,7 +936,7 @@ export class SupabaseBtmoAuthService {
     return {
       ok: true,
       status: 201,
-      data: this._formatUserSessionResponse(insertedUser, token, supabaseJwt),
+      data: this._formatUserSessionResponse(insertedUser, token, supabaseJwt, null, []),
     };
   }
 
@@ -877,23 +966,6 @@ export class SupabaseBtmoAuthService {
       nationalId !== undefined
         ? nationalId
         : (mergedMetaInput.nationalId ?? mergedMetaInput.national_id);
-    if (rawNationalId !== undefined) {
-      const nidCheck = isValidNationalId(rawNationalId);
-      if (!nidCheck.valid) {
-        return {
-          ok: false,
-          status: 400,
-          code: "INVALID_NATIONAL_ID",
-          message: "کد ملی باید ۱۰ رقم معتبر باشد.",
-        };
-      }
-      if (nidCheck.normalized) {
-        mergedMetaInput.nationalId = nidCheck.normalized;
-      } else {
-        delete mergedMetaInput.nationalId;
-        delete mergedMetaInput.national_id;
-      }
-    }
 
     if (position !== undefined) {
       const cleanPos = String(position || "").trim().toUpperCase();
@@ -917,6 +989,12 @@ export class SupabaseBtmoAuthService {
           message: "ابتدا باید رمز عبور اولیه را تغییر دهید.",
         };
       }
+      if (rawNationalId !== undefined) {
+        const adminNidCheck = isValidNationalId(rawNationalId, { required: false });
+        if (!adminNidCheck.valid) {
+          return { ok: false, status: 400, code: "INVALID_NATIONAL_ID", message: "کد ملی باید ۱۰ رقم معتبر باشد." };
+        }
+      }
       const fName = String(firstName ?? admin.display_title ?? admin.username).trim().slice(0, 80);
       const lName = String(lastName ?? "").trim().slice(0, 80);
       if (fName.length < 2) {
@@ -924,7 +1002,7 @@ export class SupabaseBtmoAuthService {
       }
       let nextPhone = "";
       if (phone !== undefined && String(phone).trim()) {
-        const normalizedPhone = normalizePhone(phone);
+        const normalizedPhone = isStrictIranianMobile(phone);
         if (!normalizedPhone) {
           return { ok: false, status: 400, code: "INVALID_PHONE", message: "شماره تماس معتبر وارد کنید." };
         }
@@ -960,19 +1038,22 @@ export class SupabaseBtmoAuthService {
           admin.role = nextRole;
         }
       }
-      const mergedProfileMeta = {
+      const mergedProfileMeta = sanitizePublicProfileMeta({
         ...(existingExtra?.value?.profileMeta || {}),
         ...mergedMetaInput,
-      };
-      if (rawNationalId !== undefined && !mergedMetaInput.nationalId) {
-        delete mergedProfileMeta.nationalId;
-        delete mergedProfileMeta.national_id;
-      }
+      });
       if (profileMeta?.avatarUrl !== undefined) {
         const cleanAv = String(profileMeta.avatarUrl || "").trim().slice(0, 350000);
         if (cleanAv) mergedProfileMeta.avatarUrl = cleanAv;
         else delete mergedProfileMeta.avatarUrl;
       }
+      const existingPhotos = Array.isArray(existingExtra?.value?.profilePhotos) ? existingExtra.value.profilePhotos : [];
+      const primaryPhoto = existingPhotos.find((p) => p.isPrimary) || existingPhotos[0] || null;
+      const resolvedAvatarUrl = primaryPhoto?.imageUrl || mergedProfileMeta.avatarUrl || existingExtra?.value?.avatarUrl || "";
+      if (resolvedAvatarUrl) mergedProfileMeta.avatarUrl = resolvedAvatarUrl;
+      const resolvedAdminNid = rawNationalId !== undefined
+        ? isValidNationalId(rawNationalId, { required: false }).normalized
+        : (existingExtra?.value?.nationalId || "");
       const nextAngels = (angelsStatus !== undefined && ANGELS_STATUSES.includes(String(angelsStatus).trim().toUpperCase()))
         ? String(angelsStatus).trim().toUpperCase()
         : (existingExtra?.value?.angelsStatus || "APPROVED");
@@ -981,12 +1062,14 @@ export class SupabaseBtmoAuthService {
         firstName: fName,
         lastName: lName,
         phone: phone !== undefined ? nextPhone : (existingExtra?.value?.phone || ""),
+        nationalId: resolvedAdminNid,
         position: position !== undefined ? String(position).trim().toUpperCase() : (existingExtra?.value?.position || "SPECIALIZED"),
         angelsStatus: nextAngels,
         ageGroup: ageGroup !== undefined ? String(ageGroup || "").trim().slice(0, 60) : (existingExtra?.value?.ageGroup || ""),
         primaryInstrument: primaryInstrument !== undefined ? String(primaryInstrument || "").trim().slice(0, 120) : (existingExtra?.value?.primaryInstrument || ""),
         goalSummary: goalSummary !== undefined ? String(goalSummary || "").trim().slice(0, 500) : (existingExtra?.value?.goalSummary || ""),
-        avatarUrl: mergedProfileMeta.avatarUrl || "",
+        avatarUrl: resolvedAvatarUrl,
+        profilePhotos: existingPhotos,
         profileMeta: mergedProfileMeta,
       };
       await this.db.upsertOne("btmo_system_state", { key: stateKey, value: extraVal }, "key");
@@ -1010,6 +1093,9 @@ export class SupabaseBtmoAuthService {
           fullName: nextDisplayTitle || admin.username,
           displayTitle: nextDisplayTitle || admin.username,
           phone: extraVal.phone || "",
+          nationalId: resolvedAdminNid,
+          identityComplete: true,
+          missingIdentityFields: [],
           phoneVerified: true,
           role: admin.role,
           roleLabel: roleToPersianLabel(admin.role),
@@ -1024,7 +1110,8 @@ export class SupabaseBtmoAuthService {
           ageGroup: extraVal.ageGroup || "",
           primaryInstrument: extraVal.primaryInstrument || "",
           goalSummary: extraVal.goalSummary || "",
-          avatarUrl: extraVal.avatarUrl || "",
+          avatarUrl: resolvedAvatarUrl,
+          profilePhotos: existingPhotos,
           profileMeta: extraVal.profileMeta || {},
         },
       };
@@ -1060,51 +1147,74 @@ export class SupabaseBtmoAuthService {
       return { ok: false, status: 400, code: "INVALID_NAME", message: "نام و نام خانوادگی معتبر وارد کنید." };
     }
 
+    const effectiveRawNid = rawNationalId !== undefined
+      ? rawNationalId
+      : (auth.user.national_id || auth.user.profile_meta?.nationalId || auth.user.profile_meta?.national_id || "");
+    const userNidCheck = isValidNationalId(effectiveRawNid, { required: true });
+    if (!userNidCheck.valid) {
+      return {
+        ok: false,
+        status: 400,
+        code: userNidCheck.reason === "REQUIRED" ? "MISSING_NATIONAL_ID" : "INVALID_NATIONAL_ID",
+        message: userNidCheck.reason === "REQUIRED" ? "وارد کردن کد ملی ۱۰ رقمی الزامی است." : "کد ملی واردشده معتبر نیست.",
+      };
+    }
+    const nidOwner = await this._findUserByNationalId(userNidCheck.normalized, auth.user.id);
+    if (nidOwner) {
+      return {
+        ok: false,
+        status: 409,
+        code: "DUPLICATE_NATIONAL_ID",
+        message: "این کد ملی قبلاً برای حساب دیگری ثبت شده است.",
+      };
+    }
+
     let nextPhone = auth.user.phone;
     let nextToken = token;
-    if (phone !== undefined && String(phone).trim() && String(phone).trim() !== auth.user.phone) {
-      const normalizedPhone = normalizePhone(phone);
-      if (!normalizedPhone) {
-        return { ok: false, status: 400, code: "INVALID_PHONE", message: "شماره تماس معتبر وارد کنید." };
+    const effectivePhoneInput = phone !== undefined ? phone : auth.user.phone;
+    const normalizedPhone = isStrictIranianMobile(effectivePhoneInput);
+    if (!normalizedPhone) {
+      return { ok: false, status: 400, code: "INVALID_PHONE", message: "شماره موبایل معتبر وارد کنید (مثال: 09123456789)." };
+    }
+    if (normalizedPhone !== auth.user.phone) {
+      const clash = await this.db.selectOne("btmo_users", { phone: `eq.${normalizedPhone}` });
+      if (clash && clash.id !== auth.user.id) {
+        return { ok: false, status: 409, code: "DUPLICATE_PHONE", message: "این شماره موبایل قبلاً برای حساب دیگری ثبت شده است." };
       }
-      if (normalizedPhone !== auth.user.phone) {
-        const clash = await this.db.selectOne("btmo_users", { phone: `eq.${normalizedPhone}` });
-        if (clash && clash.id !== auth.user.id) {
-          return { ok: false, status: 409, code: "PHONE_EXISTS", message: "این شماره موبایل قبلاً برای حساب دیگری ثبت شده است." };
-        }
-        nextPhone = normalizedPhone;
-        const phoneVerified = Boolean(auth.user.phone_verified ?? auth.user.phoneVerified);
-        const effectiveRole = (["Owner", "Admin"].includes(auth.user.role) && !phoneVerified)
-          ? "USER"
-          : (auth.user.role || "USER");
-        nextToken = this._issueToken({
-          subject: nextPhone,
-          audience: "user",
-          role: effectiveRole,
-          tokenVersion: auth.creds?.token_version || 1,
-          userId: auth.user.id,
-        });
-      }
+      nextPhone = normalizedPhone;
+      const phoneVerified = Boolean(auth.user.phone_verified ?? auth.user.phoneVerified);
+      const effectiveRole = (["Owner", "Admin"].includes(auth.user.role) && !phoneVerified)
+        ? "USER"
+        : (auth.user.role || "USER");
+      nextToken = this._issueToken({
+        subject: nextPhone,
+        audience: "user",
+        role: effectiveRole,
+        tokenVersion: auth.creds?.token_version || 1,
+        userId: auth.user.id,
+      });
     }
 
     const existingMeta = (auth.user.profile_meta && typeof auth.user.profile_meta === "object")
       ? auth.user.profile_meta
       : {};
-    const nextMeta = { ...existingMeta, ...mergedMetaInput };
-    if (rawNationalId !== undefined && !mergedMetaInput.nationalId) {
-      delete nextMeta.nationalId;
-      delete nextMeta.national_id;
-    }
+    const nextMeta = sanitizePublicProfileMeta({ ...existingMeta, ...mergedMetaInput });
+    const photos = await this._loadUserProfilePhotos(auth.user.id);
+    const primaryPhoto = photos.find((p) => p.isPrimary) || photos[0] || null;
+    const nextAvatarUrl = primaryPhoto?.imageUrl || nextMeta.avatarUrl || auth.user.avatar_url || "";
+    if (nextAvatarUrl) nextMeta.avatarUrl = nextAvatarUrl;
 
     const patch = {
       first_name: fName,
       last_name: lName,
       full_name: `${fName} ${lName}`.trim().slice(0, 160),
       phone: nextPhone,
+      national_id: userNidCheck.normalized,
+      avatar_url: nextAvatarUrl,
       age_group: String(ageGroup ?? auth.user.age_group ?? "").trim().slice(0, 60),
       primary_instrument: String(primaryInstrument ?? auth.user.primary_instrument ?? "").trim().slice(0, 120),
       goal_summary: String(goalSummary ?? auth.user.goal_summary ?? "").trim().slice(0, 500),
-      profile_meta: (profileMeta !== undefined || rawNationalId !== undefined) ? nextMeta : existingMeta,
+      profile_meta: nextMeta,
       updated_at: new Date(this.nowFn()).toISOString(),
     };
     if (organizationId !== undefined) {
@@ -1131,7 +1241,7 @@ export class SupabaseBtmoAuthService {
     return {
       ok: true,
       status: 200,
-      data: this._formatUserSessionResponse(updated || { ...auth.user, ...patch }, nextToken, supabaseJwt),
+      data: this._formatUserSessionResponse(updated || { ...auth.user, ...patch }, nextToken, supabaseJwt, null, photos),
     };
   }
 
@@ -1176,14 +1286,15 @@ export class SupabaseBtmoAuthService {
       btmoRole: effectiveRole,
       managedOrgId: user.managed_organization_id || "",
     });
+    const photos = await this._loadUserProfilePhotos(user.id);
     return {
       ok: true,
       status: 200,
-      data: this._formatUserSessionResponse(user, token, supabaseJwt),
+      data: this._formatUserSessionResponse(user, token, supabaseJwt, null, photos),
     };
   }
 
-  _formatUserSessionResponse(user, token, supabaseJwt = "", specializedApproved = null) {
+  _formatUserSessionResponse(user, token, supabaseJwt = "", specializedApproved = null, photos = null) {
     const phoneVerified = Boolean(user.phone_verified ?? user.phoneVerified);
     const isVerifiedStaff = phoneVerified && ["Owner", "Admin"].includes(user.role) && !user.is_revoked;
     const effectiveRole = (["Owner", "Admin"].includes(user.role) && !phoneVerified)
@@ -1195,6 +1306,17 @@ export class SupabaseBtmoAuthService {
     const derivedSpecialized = typeof specializedApproved === "boolean"
       ? specializedApproved
       : (effectiveRole === "AMBASSADOR" || isVerifiedStaff || user.angels_status === "APPROVED" || ["SPECIALIZED", "ATLAS", "ANGELS"].includes(user.position));
+    const resolvedNid = String(user.national_id || user.profile_meta?.nationalId || user.profile_meta?.national_id || "").trim();
+    const missingIdentityFields = [];
+    if (String(user.first_name || "").trim().length < 2) missingIdentityFields.push("firstName");
+    if (String(user.last_name || "").trim().length < 2) missingIdentityFields.push("lastName");
+    if (!isStrictIranianMobile(user.phone)) missingIdentityFields.push("phone");
+    if (!isValidNationalId(resolvedNid, { required: true }).valid) missingIdentityFields.push("nationalId");
+    const safePhotos = Array.isArray(photos) ? photos : [];
+    const primaryPhoto = safePhotos.find((p) => p.isPrimary) || safePhotos[0] || null;
+    const cleanMeta = sanitizePublicProfileMeta(user.profile_meta || {});
+    const avatarUrl = primaryPhoto?.imageUrl || user.avatar_url || cleanMeta.avatarUrl || "";
+    if (avatarUrl) cleanMeta.avatarUrl = avatarUrl;
     return {
       token,
       supabaseJwt,
@@ -1207,6 +1329,9 @@ export class SupabaseBtmoAuthService {
       fullName: user.full_name,
       displayTitle: isVerifiedStaff ? (user.full_name || "") : "",
       phone: user.phone,
+      nationalId: resolvedNid,
+      identityComplete: missingIdentityFields.length === 0,
+      missingIdentityFields,
       phoneVerified,
       role: effectiveRole,
       roleLabel: roleToPersianLabel(effectiveRole),
@@ -1223,7 +1348,9 @@ export class SupabaseBtmoAuthService {
       ageGroup: user.age_group || "",
       primaryInstrument: user.primary_instrument || "",
       goalSummary: user.goal_summary || "",
-      profileMeta: user.profile_meta || {},
+      avatarUrl,
+      profilePhotos: safePhotos,
+      profileMeta: cleanMeta,
     };
   }
 
@@ -1239,11 +1366,12 @@ export class SupabaseBtmoAuthService {
         btmoRole: effectiveRole,
         managedOrgId: auth.user.managed_organization_id || "",
       });
+      const photos = await this._loadUserProfilePhotos(auth.user.id);
       return {
         ok: true,
         status: 200,
         data: {
-          ...this._formatUserSessionResponse(auth.user, token, supabaseJwt),
+          ...this._formatUserSessionResponse(auth.user, token, supabaseJwt, null, photos),
           serverNowMs: this.nowFn(),
         },
       };
@@ -1251,6 +1379,11 @@ export class SupabaseBtmoAuthService {
     const admin = auth.admin;
     const extraState = await this.db.selectOne("btmo_system_state", { key: `eq.admin_profile_${admin.username}` });
     const extra = extraState?.value || {};
+    const photos = Array.isArray(extra.profilePhotos) ? extra.profilePhotos : [];
+    const primaryPhoto = photos.find((p) => p.isPrimary) || photos[0] || null;
+    const cleanMeta = sanitizePublicProfileMeta(extra.profileMeta || {});
+    const avatarUrl = primaryPhoto?.imageUrl || extra.avatarUrl || cleanMeta.avatarUrl || "";
+    if (avatarUrl) cleanMeta.avatarUrl = avatarUrl;
     return {
       ok: true,
       status: 200,
@@ -1265,6 +1398,9 @@ export class SupabaseBtmoAuthService {
         fullName: admin.display_title || admin.username,
         displayTitle: admin.display_title || admin.username,
         phone: extra.phone || "",
+        nationalId: extra.nationalId || "",
+        identityComplete: true,
+        missingIdentityFields: [],
         phoneVerified: true,
         role: admin.role,
         roleLabel: roleToPersianLabel(admin.role),
@@ -1279,7 +1415,9 @@ export class SupabaseBtmoAuthService {
         ageGroup: extra.ageGroup || "",
         primaryInstrument: extra.primaryInstrument || "",
         goalSummary: extra.goalSummary || "",
-        profileMeta: extra.profileMeta || {},
+        avatarUrl,
+        profilePhotos: photos,
+        profileMeta: cleanMeta,
         serverNowMs: this.nowFn(),
       },
     };
@@ -1322,6 +1460,11 @@ export class SupabaseBtmoAuthService {
         });
     const extraState = await this.db.selectOne("btmo_system_state", { key: `eq.admin_profile_${admin.username}` });
     const extra = extraState?.value || {};
+    const photos = Array.isArray(extra.profilePhotos) ? extra.profilePhotos : [];
+    const primaryPhoto = photos.find((p) => p.isPrimary) || photos[0] || null;
+    const cleanMeta = sanitizePublicProfileMeta(extra.profileMeta || {});
+    const avatarUrl = primaryPhoto?.imageUrl || extra.avatarUrl || cleanMeta.avatarUrl || "";
+    if (avatarUrl) cleanMeta.avatarUrl = avatarUrl;
     await this._recordAuditLog({
       actorUsername: admin.username,
       actorRole: admin.role,
@@ -1341,6 +1484,9 @@ export class SupabaseBtmoAuthService {
         firstName: extra.firstName || "",
         lastName: extra.lastName || "",
         phone: extra.phone || "",
+        nationalId: extra.nationalId || "",
+        identityComplete: true,
+        missingIdentityFields: [],
         phoneVerified: true,
         role: admin.role,
         permissions: admin.permissions || [],
@@ -1355,9 +1501,420 @@ export class SupabaseBtmoAuthService {
         ageGroup: extra.ageGroup || "",
         primaryInstrument: extra.primaryInstrument || "",
         goalSummary: extra.goalSummary || "",
-        profileMeta: extra.profileMeta || {},
+        avatarUrl,
+        profilePhotos: photos,
+        profileMeta: cleanMeta,
       },
     };
+  }
+
+  async listProfilePhotos({ token, userId = "me" }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const target = await this._resolvePhotoOwner(auth, userId);
+    if (!target.ok) return target;
+    if (target.kind === "user") {
+      const photos = await this._loadUserProfilePhotos(target.ownerId);
+      const primary = photos.find((p) => p.isPrimary) || photos[0] || null;
+      return {
+        ok: true,
+        status: 200,
+        data: {
+          userId: target.ownerId,
+          photos,
+          maxPhotos: 5,
+          avatarUrl: primary?.imageUrl || target.user.avatar_url || "",
+        },
+      };
+    }
+    const extraState = await this.db.selectOne("btmo_system_state", { key: `eq.admin_profile_${target.admin.username}` }).catch(() => null);
+    const photos = Array.isArray(extraState?.value?.profilePhotos) ? extraState.value.profilePhotos : [];
+    const primary = photos.find((p) => p.isPrimary) || photos[0] || null;
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        userId: target.ownerId,
+        photos,
+        maxPhotos: 5,
+        avatarUrl: primary?.imageUrl || extraState?.value?.avatarUrl || "",
+      },
+    };
+  }
+
+  async addProfilePhoto({
+    token,
+    mediaStore,
+    fileName = "avatar.jpg",
+    mimeType = "image/jpeg",
+    base64Data = "",
+    thumbBase64Data = "",
+    thumbMimeType = "",
+    width = 0,
+    height = 0,
+    setAsPrimary = false,
+  }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (!mediaStore) {
+      return { ok: false, status: 500, code: "MEDIA_STORE_UNAVAILABLE", message: "سرویس ذخیره تصویر فعال نیست." };
+    }
+    const owner = await this._resolvePhotoOwner(auth, "me");
+    if (!owner.ok) return owner;
+
+    const currentPhotos = owner.kind === "user"
+      ? await this._loadUserProfilePhotos(owner.ownerId)
+      : (Array.isArray((await this.db.selectOne("btmo_system_state", { key: `eq.admin_profile_${owner.admin.username}` }).catch(() => null))?.value?.profilePhotos)
+        ? (await this.db.selectOne("btmo_system_state", { key: `eq.admin_profile_${owner.admin.username}` })).value.profilePhotos
+        : []);
+    if (currentPhotos.length >= 5) {
+      return { ok: false, status: 400, code: "MAX_PROFILE_PHOTOS_REACHED", message: "حداکثر ۵ تصویر پروفایل برای هر کاربر مجاز است." };
+    }
+    const cleanMime = String(mimeType || "image/jpeg").trim().toLowerCase();
+    if (!cleanMime.startsWith("image/")) {
+      return { ok: false, status: 400, code: "UNSUPPORTED_MEDIA_TYPE", message: "فقط فایل تصویری مجاز است." };
+    }
+    const savedFull = mediaStore.saveBase64Media({
+      fileName: fileName || "profile_photo.jpg",
+      mimeType: cleanMime,
+      base64Data,
+      folder: "profile_photos",
+      visibility: "profile_photo",
+      scopeId: owner.ownerId,
+      ownerUserId: owner.ownerId,
+    });
+    if (!savedFull.ok) return savedFull;
+
+    let savedThumbData = savedFull.data;
+    if (String(thumbBase64Data || "").trim()) {
+      const cleanThumbMime = String(thumbMimeType || cleanMime || "image/jpeg").trim().toLowerCase();
+      if (!cleanThumbMime.startsWith("image/")) {
+        mediaStore.deleteMediaById(savedFull.data.id);
+        return { ok: false, status: 400, code: "UNSUPPORTED_MEDIA_TYPE", message: "تصویر بندانگشتی باید فرمت تصویری معتبر داشته باشد." };
+      }
+      const savedThumb = mediaStore.saveBase64Media({
+        fileName: `thumb_${fileName || "profile_photo.jpg"}`,
+        mimeType: cleanThumbMime,
+        base64Data: thumbBase64Data,
+        folder: "profile_thumbs",
+        visibility: "profile_photo",
+        scopeId: owner.ownerId,
+        ownerUserId: owner.ownerId,
+      });
+      if (!savedThumb.ok) {
+        mediaStore.deleteMediaById(savedFull.data.id);
+        return savedThumb;
+      }
+      savedThumbData = savedThumb.data;
+    }
+
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const makePrimary = currentPhotos.length === 0 || Boolean(setAsPrimary);
+    const photoId = `pimg_${crypto.randomBytes(6).toString("hex")}`;
+
+    if (owner.kind === "user") {
+      if (makePrimary && currentPhotos.length > 0) {
+        await this.db.updateWhere("user_profile_photos", { user_id: `eq.${owner.ownerId}` }, { is_primary: false, updated_at: nowIso });
+      }
+      await this.db.insertOne("user_profile_photos", {
+        id: photoId,
+        user_id: owner.ownerId,
+        image_url: savedFull.data.url,
+        thumbnail_url: savedThumbData.url,
+        mime_type: savedFull.data.mimeType,
+        width: Math.max(0, Number(width) || 0),
+        height: Math.max(0, Number(height) || 0),
+        size_bytes: savedFull.data.sizeBytes,
+        sort_order: currentPhotos.length,
+        is_primary: makePrimary,
+        created_at: nowIso,
+        updated_at: nowIso,
+      });
+      const updatedPhotos = await this._loadUserProfilePhotos(owner.ownerId);
+      const primary = updatedPhotos.find((p) => p.isPrimary) || updatedPhotos[0] || null;
+      const avatarUrl = primary?.imageUrl || savedFull.data.url;
+      const nextMeta = sanitizePublicProfileMeta(owner.user.profile_meta || {});
+      nextMeta.avatarUrl = avatarUrl;
+      await this.db.updateWhere("btmo_users", { id: `eq.${owner.ownerId}` }, {
+        avatar_url: avatarUrl,
+        profile_meta: nextMeta,
+        updated_at: nowIso,
+      });
+      const created = updatedPhotos.find((p) => p.id === photoId) || updatedPhotos[updatedPhotos.length - 1];
+      return { ok: true, status: 201, data: { photo: created, photos: updatedPhotos, avatarUrl } };
+    }
+
+    const stateKey = `admin_profile_${owner.admin.username}`;
+    const existingExtra = await this.db.selectOne("btmo_system_state", { key: `eq.${stateKey}` }).catch(() => null);
+    const updatedPhotos = currentPhotos.map((p, idx) => ({
+      ...p,
+      sortOrder: idx,
+      isPrimary: makePrimary ? false : Boolean(p.isPrimary),
+    }));
+    const photoItem = {
+      id: photoId,
+      userId: owner.ownerId,
+      imageUrl: savedFull.data.url,
+      thumbnailUrl: savedThumbData.url,
+      mediaId: savedFull.data.id,
+      thumbMediaId: savedThumbData.id === savedFull.data.id ? "" : savedThumbData.id,
+      mimeType: savedFull.data.mimeType,
+      width: Math.max(0, Number(width) || 0),
+      height: Math.max(0, Number(height) || 0),
+      sizeBytes: savedFull.data.sizeBytes,
+      thumbSizeBytes: savedThumbData.sizeBytes,
+      sortOrder: updatedPhotos.length,
+      isPrimary: makePrimary,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    updatedPhotos.push(photoItem);
+    const primary = updatedPhotos.find((p) => p.isPrimary) || updatedPhotos[0];
+    const avatarUrl = primary?.imageUrl || "";
+    const nextMeta = sanitizePublicProfileMeta({ ...(existingExtra?.value?.profileMeta || {}), avatarUrl });
+    await this.db.upsertOne("btmo_system_state", {
+      key: stateKey,
+      value: { ...(existingExtra?.value || {}), avatarUrl, profilePhotos: updatedPhotos, profileMeta: nextMeta },
+    }, "key");
+    return { ok: true, status: 201, data: { photo: photoItem, photos: updatedPhotos, avatarUrl } };
+  }
+
+  async replaceProfilePhoto({
+    token,
+    photoId,
+    mediaStore,
+    fileName = "avatar.jpg",
+    mimeType = "image/jpeg",
+    base64Data = "",
+    thumbBase64Data = "",
+    thumbMimeType = "",
+    width = 0,
+    height = 0,
+  }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (!mediaStore) {
+      return { ok: false, status: 500, code: "MEDIA_STORE_UNAVAILABLE", message: "سرویس ذخیره تصویر فعال نیست." };
+    }
+    const owner = await this._resolvePhotoOwner(auth, "me");
+    if (!owner.ok) return owner;
+    const isUser = owner.kind === "user";
+    const stateKey = isUser ? "" : `admin_profile_${owner.admin.username}`;
+    const existingExtra = isUser ? null : await this.db.selectOne("btmo_system_state", { key: `eq.${stateKey}` }).catch(() => null);
+    const photos = isUser
+      ? await this._loadUserProfilePhotos(owner.ownerId)
+      : (Array.isArray(existingExtra?.value?.profilePhotos) ? [...existingExtra.value.profilePhotos] : []);
+    const idx = photos.findIndex((p) => p.id === photoId);
+    if (idx < 0) {
+      return { ok: false, status: 404, code: "PHOTO_NOT_FOUND", message: "تصویر مورد نظر یافت نشد." };
+    }
+    const prev = photos[idx];
+    const cleanMime = String(mimeType || "image/jpeg").trim().toLowerCase();
+    if (!cleanMime.startsWith("image/")) {
+      return { ok: false, status: 400, code: "UNSUPPORTED_MEDIA_TYPE", message: "فقط فایل تصویری مجاز است." };
+    }
+    const savedFull = mediaStore.saveBase64Media({
+      fileName: fileName || "profile_photo.jpg",
+      mimeType: cleanMime,
+      base64Data,
+      folder: "profile_photos",
+      visibility: "profile_photo",
+      scopeId: owner.ownerId,
+      ownerUserId: owner.ownerId,
+    });
+    if (!savedFull.ok) return savedFull;
+
+    let savedThumbData = savedFull.data;
+    if (String(thumbBase64Data || "").trim()) {
+      const cleanThumbMime = String(thumbMimeType || cleanMime || "image/jpeg").trim().toLowerCase();
+      if (!cleanThumbMime.startsWith("image/")) {
+        mediaStore.deleteMediaById(savedFull.data.id);
+        return { ok: false, status: 400, code: "UNSUPPORTED_MEDIA_TYPE", message: "تصویر بندانگشتی نامعتبر است." };
+      }
+      const savedThumb = mediaStore.saveBase64Media({
+        fileName: `thumb_${fileName || "profile_photo.jpg"}`,
+        mimeType: cleanThumbMime,
+        base64Data: thumbBase64Data,
+        folder: "profile_thumbs",
+        visibility: "profile_photo",
+        scopeId: owner.ownerId,
+        ownerUserId: owner.ownerId,
+      });
+      if (!savedThumb.ok) {
+        mediaStore.deleteMediaById(savedFull.data.id);
+        return savedThumb;
+      }
+      savedThumbData = savedThumb.data;
+    }
+
+    if (prev.mediaId) mediaStore.deleteMediaById(prev.mediaId);
+    if (prev.thumbMediaId) mediaStore.deleteMediaById(prev.thumbMediaId);
+
+    const nowIso = new Date(this.nowFn()).toISOString();
+    if (isUser) {
+      await this.db.updateWhere("user_profile_photos", { id: `eq.${photoId}`, user_id: `eq.${owner.ownerId}` }, {
+        image_url: savedFull.data.url,
+        thumbnail_url: savedThumbData.url,
+        mime_type: savedFull.data.mimeType,
+        width: Math.max(0, Number(width) || 0),
+        height: Math.max(0, Number(height) || 0),
+        size_bytes: savedFull.data.sizeBytes,
+        updated_at: nowIso,
+      });
+      const updatedPhotos = await this._loadUserProfilePhotos(owner.ownerId);
+      const primary = updatedPhotos.find((p) => p.isPrimary) || updatedPhotos[0] || null;
+      const avatarUrl = primary?.imageUrl || "";
+      const nextMeta = sanitizePublicProfileMeta(owner.user.profile_meta || {});
+      if (avatarUrl) nextMeta.avatarUrl = avatarUrl;
+      await this.db.updateWhere("btmo_users", { id: `eq.${owner.ownerId}` }, {
+        avatar_url: avatarUrl,
+        profile_meta: nextMeta,
+        updated_at: nowIso,
+      });
+      return { ok: true, status: 200, data: { photo: updatedPhotos.find((p) => p.id === photoId), photos: updatedPhotos, avatarUrl } };
+    }
+
+    const updatedPhoto = {
+      ...prev,
+      imageUrl: savedFull.data.url,
+      thumbnailUrl: savedThumbData.url,
+      mediaId: savedFull.data.id,
+      thumbMediaId: savedThumbData.id === savedFull.data.id ? "" : savedThumbData.id,
+      mimeType: savedFull.data.mimeType,
+      width: Math.max(0, Number(width) || 0),
+      height: Math.max(0, Number(height) || 0),
+      sizeBytes: savedFull.data.sizeBytes,
+      thumbSizeBytes: savedThumbData.sizeBytes,
+      updatedAt: nowIso,
+    };
+    photos[idx] = updatedPhoto;
+    const primary = photos.find((p) => p.isPrimary) || photos[0];
+    const avatarUrl = primary?.imageUrl || "";
+    const nextMeta = sanitizePublicProfileMeta({ ...(existingExtra?.value?.profileMeta || {}), avatarUrl });
+    await this.db.upsertOne("btmo_system_state", {
+      key: stateKey,
+      value: { ...(existingExtra?.value || {}), avatarUrl, profilePhotos: photos, profileMeta: nextMeta },
+    }, "key");
+    return { ok: true, status: 200, data: { photo: updatedPhoto, photos, avatarUrl } };
+  }
+
+  async setPrimaryProfilePhoto({ token, photoId }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const owner = await this._resolvePhotoOwner(auth, "me");
+    if (!owner.ok) return owner;
+    const nowIso = new Date(this.nowFn()).toISOString();
+
+    if (owner.kind === "user") {
+      const photos = await this._loadUserProfilePhotos(owner.ownerId);
+      const target = photos.find((p) => p.id === photoId);
+      if (!target) {
+        return { ok: false, status: 404, code: "PHOTO_NOT_FOUND", message: "تصویر مورد نظر یافت نشد." };
+      }
+      await this.db.updateWhere("user_profile_photos", { user_id: `eq.${owner.ownerId}` }, { is_primary: false, updated_at: nowIso });
+      await this.db.updateWhere("user_profile_photos", { id: `eq.${photoId}`, user_id: `eq.${owner.ownerId}` }, { is_primary: true, updated_at: nowIso });
+      const updatedPhotos = await this._loadUserProfilePhotos(owner.ownerId);
+      const updatedTarget = updatedPhotos.find((p) => p.id === photoId) || target;
+      const avatarUrl = updatedTarget.imageUrl;
+      const nextMeta = sanitizePublicProfileMeta(owner.user.profile_meta || {});
+      nextMeta.avatarUrl = avatarUrl;
+      await this.db.updateWhere("btmo_users", { id: `eq.${owner.ownerId}` }, {
+        avatar_url: avatarUrl,
+        profile_meta: nextMeta,
+        updated_at: nowIso,
+      });
+      return { ok: true, status: 200, data: { photo: updatedTarget, photos: updatedPhotos, avatarUrl } };
+    }
+
+    const stateKey = `admin_profile_${owner.admin.username}`;
+    const existingExtra = await this.db.selectOne("btmo_system_state", { key: `eq.${stateKey}` }).catch(() => null);
+    const photos = Array.isArray(existingExtra?.value?.profilePhotos) ? [...existingExtra.value.profilePhotos] : [];
+    const target = photos.find((p) => p.id === photoId);
+    if (!target) {
+      return { ok: false, status: 404, code: "PHOTO_NOT_FOUND", message: "تصویر مورد نظر یافت نشد." };
+    }
+    const updatedPhotos = photos.map((p) => ({
+      ...p,
+      isPrimary: p.id === photoId,
+      updatedAt: p.id === photoId ? nowIso : p.updatedAt,
+    }));
+    const updatedTarget = updatedPhotos.find((p) => p.id === photoId);
+    const avatarUrl = updatedTarget.imageUrl;
+    const nextMeta = sanitizePublicProfileMeta({ ...(existingExtra?.value?.profileMeta || {}), avatarUrl });
+    await this.db.upsertOne("btmo_system_state", {
+      key: stateKey,
+      value: { ...(existingExtra?.value || {}), avatarUrl, profilePhotos: updatedPhotos, profileMeta: nextMeta },
+    }, "key");
+    return { ok: true, status: 200, data: { photo: updatedTarget, photos: updatedPhotos, avatarUrl } };
+  }
+
+  async deleteProfilePhoto({ token, photoId, mediaStore = null }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const owner = await this._resolvePhotoOwner(auth, "me");
+    if (!owner.ok) return owner;
+    const nowIso = new Date(this.nowFn()).toISOString();
+
+    if (owner.kind === "user") {
+      const photos = await this._loadUserProfilePhotos(owner.ownerId);
+      const target = photos.find((p) => p.id === photoId);
+      if (!target) {
+        return { ok: false, status: 404, code: "PHOTO_NOT_FOUND", message: "تصویر مورد نظر یافت نشد." };
+      }
+      if (mediaStore) {
+        if (target.mediaId) mediaStore.deleteMediaById(target.mediaId);
+        if (target.thumbMediaId) mediaStore.deleteMediaById(target.thumbMediaId);
+      }
+      await this.db.deleteWhere("user_profile_photos", { id: `eq.${photoId}`, user_id: `eq.${owner.ownerId}` });
+      const remaining = photos.filter((p) => p.id !== photoId);
+      if (target.isPrimary && remaining.length > 0 && !remaining.some((p) => p.isPrimary)) {
+        await this.db.updateWhere("user_profile_photos", { id: `eq.${remaining[0].id}`, user_id: `eq.${owner.ownerId}` }, { is_primary: true, updated_at: nowIso });
+        remaining[0].isPrimary = true;
+      }
+      for (let i = 0; i < remaining.length; i++) {
+        if (remaining[i].sortOrder !== i) {
+          remaining[i].sortOrder = i;
+          await this.db.updateWhere("user_profile_photos", { id: `eq.${remaining[i].id}`, user_id: `eq.${owner.ownerId}` }, { sort_order: i });
+        }
+      }
+      const primary = remaining.find((p) => p.isPrimary) || remaining[0] || null;
+      const avatarUrl = primary?.imageUrl || "";
+      const nextMeta = sanitizePublicProfileMeta(owner.user.profile_meta || {});
+      if (avatarUrl) nextMeta.avatarUrl = avatarUrl;
+      else delete nextMeta.avatarUrl;
+      await this.db.updateWhere("btmo_users", { id: `eq.${owner.ownerId}` }, {
+        avatar_url: avatarUrl,
+        profile_meta: nextMeta,
+        updated_at: nowIso,
+      });
+      return { ok: true, status: 200, data: { deletedId: photoId, photos: remaining, avatarUrl } };
+    }
+
+    const stateKey = `admin_profile_${owner.admin.username}`;
+    const existingExtra = await this.db.selectOne("btmo_system_state", { key: `eq.${stateKey}` }).catch(() => null);
+    const photos = Array.isArray(existingExtra?.value?.profilePhotos) ? [...existingExtra.value.profilePhotos] : [];
+    const target = photos.find((p) => p.id === photoId);
+    if (!target) {
+      return { ok: false, status: 404, code: "PHOTO_NOT_FOUND", message: "تصویر مورد نظر یافت نشد." };
+    }
+    if (mediaStore) {
+      if (target.mediaId) mediaStore.deleteMediaById(target.mediaId);
+      if (target.thumbMediaId) mediaStore.deleteMediaById(target.thumbMediaId);
+    }
+    const remaining = photos.filter((p) => p.id !== photoId).map((p, idx) => ({ ...p, sortOrder: idx }));
+    if (target.isPrimary && remaining.length > 0 && !remaining.some((p) => p.isPrimary)) {
+      remaining[0].isPrimary = true;
+    }
+    const primary = remaining.find((p) => p.isPrimary) || remaining[0] || null;
+    const avatarUrl = primary?.imageUrl || "";
+    const nextMeta = sanitizePublicProfileMeta(existingExtra?.value?.profileMeta || {});
+    if (avatarUrl) nextMeta.avatarUrl = avatarUrl;
+    else delete nextMeta.avatarUrl;
+    await this.db.upsertOne("btmo_system_state", {
+      key: stateKey,
+      value: { ...(existingExtra?.value || {}), avatarUrl, profilePhotos: remaining, profileMeta: nextMeta },
+    }, "key");
+    return { ok: true, status: 200, data: { deletedId: photoId, photos: remaining, avatarUrl } };
   }
 
   async requireActiveAdmin(token, { allowWhenPasswordChangeRequired = false, requiredRoles = ADMIN_ROLES, requiredPermission = null } = {}) {
@@ -1972,28 +2529,38 @@ export class SupabaseBtmoAuthService {
     const rows = await this.db.selectAll(
       "btmo_users",
       {},
-      "id,full_name,phone,role,angels_status,organization_id,managed_organization_id,assigned_org_title,position,created_at"
+      "id,first_name,last_name,full_name,phone,national_id,role,angels_status,organization_id,managed_organization_id,assigned_org_title,position,created_at"
     );
     return {
       ok: true,
       status: 200,
       data: {
-        users: rows.map((u) => ({
-          id: u.id,
-          userId: u.id,
-          fullName: u.full_name,
-          phone: u.phone,
-          phoneVerified: Boolean(u.phone_verified ?? u.phoneVerified),
-          role: u.role || "USER",
-          roleLabel: roleToPersianLabel(u.role || "USER"),
-          angelsStatus: u.angels_status || "NONE",
-          organizationId: u.organization_id || "",
-          managedOrganizationId: u.managed_organization_id || "",
-          assignedOrgTitle: u.assigned_org_title || "",
-          position: u.position || "PUBLIC",
-          isRevoked: Boolean(u.is_revoked),
-          createdAt: u.created_at || "",
-        })),
+        users: rows.map((u) => {
+          const resolvedNid = u.national_id || u.profile_meta?.nationalId || u.profile_meta?.national_id || "";
+          const missingIdentityFields = [];
+          if (String(u.first_name || "").trim().length < 2) missingIdentityFields.push("firstName");
+          if (String(u.last_name || "").trim().length < 2) missingIdentityFields.push("lastName");
+          if (!isStrictIranianMobile(u.phone)) missingIdentityFields.push("phone");
+          if (!isValidNationalId(resolvedNid, { required: true }).valid) missingIdentityFields.push("nationalId");
+          return {
+            id: u.id,
+            userId: u.id,
+            fullName: u.full_name,
+            phone: u.phone,
+            phoneVerified: Boolean(u.phone_verified ?? u.phoneVerified),
+            identityComplete: missingIdentityFields.length === 0,
+            missingIdentityFields,
+            role: u.role || "USER",
+            roleLabel: roleToPersianLabel(u.role || "USER"),
+            angelsStatus: u.angels_status || "NONE",
+            organizationId: u.organization_id || "",
+            managedOrganizationId: u.managed_organization_id || "",
+            assignedOrgTitle: u.assigned_org_title || "",
+            position: u.position || "PUBLIC",
+            isRevoked: Boolean(u.is_revoked),
+            createdAt: u.created_at || "",
+          };
+        }),
       },
     };
   }
@@ -2178,17 +2745,24 @@ export class SupabaseBtmoAuthService {
       ...existingMeta,
       ...(profileMeta && typeof profileMeta === "object" && !Array.isArray(profileMeta) ? profileMeta : {}),
     };
-    const rawNationalId = nationalId !== undefined ? nationalId : (mergedMeta.nationalId ?? mergedMeta.national_id);
-    if (rawNationalId !== undefined) {
-      const nidCheck = isValidNationalId(rawNationalId);
-      if (!nidCheck.valid) {
-        return { ok: false, status: 400, code: "INVALID_NATIONAL_ID", message: "کد ملی باید ۱۰ رقم معتبر باشد." };
-      }
-      if (nidCheck.normalized) mergedMeta.nationalId = nidCheck.normalized;
-      else {
-        delete mergedMeta.nationalId;
-        delete mergedMeta.national_id;
-      }
+    const rawNationalId = nationalId !== undefined ? nationalId : (mergedMeta.nationalId ?? mergedMeta.national_id ?? target.national_id ?? "");
+    const nidCheck = isValidNationalId(rawNationalId, { required: true });
+    if (!nidCheck.valid) {
+      return {
+        ok: false,
+        status: 400,
+        code: nidCheck.reason === "REQUIRED" ? "MISSING_NATIONAL_ID" : "INVALID_NATIONAL_ID",
+        message: nidCheck.reason === "REQUIRED" ? "وارد کردن کد ملی ۱۰ رقمی الزامی است." : "کد ملی باید ۱۰ رقم معتبر باشد.",
+      };
+    }
+    const nidOwner = await this._findUserByNationalId(nidCheck.normalized, target.id);
+    if (nidOwner) {
+      return {
+        ok: false,
+        status: 409,
+        code: "DUPLICATE_NATIONAL_ID",
+        message: "این کد ملی قبلاً برای حساب دیگری ثبت شده است.",
+      };
     }
 
     const fName = String(firstName ?? target.first_name ?? "").trim().slice(0, 80);
@@ -2196,27 +2770,34 @@ export class SupabaseBtmoAuthService {
     if (fName.length < 2 || lName.length < 2) {
       return { ok: false, status: 400, code: "INVALID_NAME", message: "نام و نام خانوادگی معتبر وارد کنید." };
     }
-    let nextPhone = target.phone;
-    if (phone !== undefined && String(phone).trim() && String(phone).trim() !== target.phone) {
-      const normalizedPhone = normalizePhone(phone);
-      if (!normalizedPhone) {
-        return { ok: false, status: 400, code: "INVALID_PHONE", message: "شماره تماس معتبر وارد کنید." };
-      }
-      if (normalizedPhone !== target.phone) {
-        const clash = await this.db.selectOne("btmo_users", { phone: `eq.${normalizedPhone}` });
-        if (clash && clash.id !== target.id) {
-          return { ok: false, status: 409, code: "PHONE_EXISTS", message: "این شماره موبایل قبلاً برای حساب دیگری ثبت شده است." };
-        }
-        nextPhone = normalizedPhone;
-      }
+    const effectivePhoneInput = phone !== undefined ? phone : target.phone;
+    const normalizedPhone = isStrictIranianMobile(effectivePhoneInput);
+    if (!normalizedPhone) {
+      return { ok: false, status: 400, code: "INVALID_PHONE", message: "شماره تماس معتبر وارد کنید." };
     }
+    let nextPhone = target.phone;
+    if (normalizedPhone !== target.phone) {
+      const clash = await this.db.selectOne("btmo_users", { phone: `eq.${normalizedPhone}` });
+      if (clash && clash.id !== target.id) {
+        return { ok: false, status: 409, code: "DUPLICATE_PHONE", message: "این شماره موبایل قبلاً برای حساب دیگری ثبت شده است." };
+      }
+      nextPhone = normalizedPhone;
+    }
+
+    const cleanMeta = sanitizePublicProfileMeta(mergedMeta);
+    const photos = await this._loadUserProfilePhotos(target.id);
+    const primaryPhoto = photos.find((p) => p.isPrimary) || photos[0] || null;
+    const nextAvatarUrl = primaryPhoto?.imageUrl || cleanMeta.avatarUrl || target.avatar_url || "";
+    if (nextAvatarUrl) cleanMeta.avatarUrl = nextAvatarUrl;
 
     const patch = {
       first_name: fName,
       last_name: lName,
       full_name: `${fName} ${lName}`.trim().slice(0, 160),
       phone: nextPhone,
-      profile_meta: mergedMeta,
+      national_id: nidCheck.normalized,
+      avatar_url: nextAvatarUrl,
+      profile_meta: cleanMeta,
       updated_at: new Date(this.nowFn()).toISOString(),
     };
     if (position !== undefined) patch.position = String(position).trim().toUpperCase();
@@ -2250,7 +2831,7 @@ export class SupabaseBtmoAuthService {
     return {
       ok: true,
       status: 200,
-      data: this._formatUserSessionResponse(updated || { ...target, ...patch }, "", ""),
+      data: this._formatUserSessionResponse(updated || { ...target, ...patch }, "", "", null, photos),
     };
   }
 
@@ -3337,7 +3918,7 @@ export class SupabaseBtmoAuthService {
       return { ok: false, status: 400, code: "INVALID_TICKET", message: "موضوع تیکت باید حداقل ۳ کاراکتر باشد." };
     }
     if (cleanType === "VOICE") {
-      if (!cleanAudioUrl || !isSafeHttpUrl(cleanAudioUrl)) {
+      if (!cleanAudioUrl || !isSafeInternalOrHttpUrl(cleanAudioUrl)) {
         return { ok: false, status: 400, code: "INVALID_AUDIO", message: "فایل صوتی معتبر نیست." };
       }
       if (Number(audioSizeBytes || 0) > 10 * 1024 * 1024) {
@@ -3396,7 +3977,7 @@ export class SupabaseBtmoAuthService {
     const cleanType = String(messageType || "TEXT").trim().toUpperCase() === "VOICE" ? "VOICE" : "TEXT";
     const cleanAudioUrl = String(audioUrl || "").trim();
     if (cleanType === "VOICE") {
-      if (!cleanAudioUrl || !isSafeHttpUrl(cleanAudioUrl)) {
+      if (!cleanAudioUrl || !isSafeInternalOrHttpUrl(cleanAudioUrl)) {
         return { ok: false, status: 400, code: "INVALID_AUDIO", message: "فایل صوتی معتبر نیست." };
       }
       if (Number(audioSizeBytes || 0) > 10 * 1024 * 1024) {
@@ -4202,6 +4783,44 @@ export class SupabaseBtmoAuthService {
         authorizedUserIds: nextIds,
       },
     };
+  }
+
+  async canAccessChatRoom({ token, roomId }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const cleanRoomId = String(roomId || "").trim().slice(0, 128);
+    if (!cleanRoomId) {
+      return { ok: false, status: 400, code: "ROOM_REQUIRED", message: "شناسه اتاق گفتگو الزامی است." };
+    }
+    const actorId = auth.audience === "user" ? auth.user.id : `admin:${auth.admin.username}`;
+    const isMgmtActor = auth.audience === "admin" || ["Owner", "Admin"].includes(auth.user?.role);
+    const room = await this.db.selectOne("chat_rooms", { id: `eq.${cleanRoomId}` }).catch(() => null);
+    const roomType = String(room?.room_type || room?.roomType || "").toUpperCase();
+    if (cleanRoomId === "room_mok_management" || roomType === "MANAGEMENT") {
+      if (!isMgmtActor) {
+        return { ok: false, status: 403, code: "MANAGEMENT_ONLY", message: "دسترسی به چت تیم مدیریت مجاز نیست." };
+      }
+      return { ok: true, status: 200, data: { roomId: cleanRoomId, isPrivate: true, actorId } };
+    }
+    if (cleanRoomId === "room_mok_team_forum" || roomType === "TEAM_FORUM") {
+      if (!(await this._canAccessTeamForum(auth))) {
+        return {
+          ok: false,
+          status: 403,
+          code: "TEAM_FORUM_ONLY",
+          message: "تالار هم‌اندیشی و مدیریت MOK منحصراً ویژه اعضای مجاز تیم اجرایی و سفیران است.",
+        };
+      }
+      return { ok: true, status: 200, data: { roomId: cleanRoomId, isPrivate: true, actorId } };
+    }
+    if (room && (roomType === "GROUP" || roomType === "DIRECT")) {
+      const isMember = isMgmtActor || room.created_by === actorId || (Array.isArray(room.member_ids) && room.member_ids.includes(actorId));
+      if (!isMember) {
+        return { ok: false, status: 403, code: "ROOM_ACCESS_DENIED", message: "شما عضو این گفتگوی خصوصی نیستید." };
+      }
+      return { ok: true, status: 200, data: { roomId: cleanRoomId, isPrivate: true, actorId } };
+    }
+    return { ok: true, status: 200, data: { roomId: cleanRoomId, isPrivate: false, actorId } };
   }
 
   async listChatMessages({ token, roomId, limit = 30, beforeId = "" }) {

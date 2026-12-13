@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { BtmoAuthService } from "../src/authCore.mjs";
 import { createBtmoHttpServer } from "../src/server.mjs";
+import { createPortalMediaStore } from "../src/mediaStore.mjs";
 
 test("Complete User Mobile Registration/Login, Bootstrap Admin Rotation, Ambassador & Angels Workflows, Anti-Escalation", async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "btmo-auth-test-"));
@@ -31,6 +32,7 @@ test("Complete User Mobile Registration/Login, Bootstrap Admin Rotation, Ambassa
     firstName: "سهیل",
     lastName: "دولتمندی",
     phone: "09183596901",
+    nationalId: "1234567891",
     password: "UserPass1234",
     confirmPassword: "UserPass1234",
     organizationId: "org_university_student",
@@ -39,11 +41,14 @@ test("Complete User Mobile Registration/Login, Bootstrap Admin Rotation, Ambassa
   assert.equal(regOk.data.role, "USER");
   assert.equal(regOk.data.angelsStatus, "NONE");
   assert.equal(regOk.data.phoneVerified, false);
+  assert.equal(regOk.data.nationalId, "1234567891");
+  assert.equal(regOk.data.identityComplete, true);
 
   const regDup = service.registerUser({
     firstName: "تست",
     lastName: "تکراری",
     phone: "+989183596901",
+    nationalId: "0012345679",
     password: "UserPass1234",
     confirmPassword: "UserPass1234",
   });
@@ -196,6 +201,7 @@ test("Granular RBAC, Admin Revocation, Org Manager Isolation, Student Onboarding
     firstName: "پارسا",
     lastName: "احمدی",
     phone: "09181119988",
+    nationalId: "0010000003",
     password: "StudentPass#1",
     confirmPassword: "StudentPass#1",
     role: "STUDENT",
@@ -210,6 +216,7 @@ test("Granular RBAC, Admin Revocation, Org Manager Isolation, Student Onboarding
     firstName: "کاربر",
     lastName: "متقلب",
     phone: "09182229988",
+    nationalId: "0010000011",
     password: "StudentPass#1",
     confirmPassword: "StudentPass#1",
     role: "ORG_MANAGER",
@@ -475,6 +482,7 @@ test("Master Prompt: HOUSE & CLUB chat rooms enforce SUBSCRIPTION_REQUIRED until
     firstName: "سهراب",
     lastName: "کرمی",
     phone: "09185550011",
+    nationalId: "0010000021",
     password: "UserPass#2026",
     confirmPassword: "UserPass#2026",
   });
@@ -565,6 +573,7 @@ test("RBAC 3-tier security: unverified designated numbers stay USER; verified Ow
     firstName: "سهیل",
     lastName: "دولتمندی",
     phone: "09189282867",
+    nationalId: "3259876545",
     password: "SoheilUserPass#2026",
     confirmPassword: "SoheilUserPass#2026",
   });
@@ -577,6 +586,7 @@ test("RBAC 3-tier security: unverified designated numbers stay USER; verified Ow
     firstName: "زهرا",
     lastName: "آرام",
     phone: "09183596901",
+    nationalId: "3251234560",
     password: "ZahraUserPass#2026",
     confirmPassword: "ZahraUserPass#2026",
   });
@@ -709,13 +719,14 @@ test("Admin session includes phoneVerified=true, full 7-field profile editing va
     firstName: "مدیر",
     lastName: "کل",
     phone: "۰۹۱۲۱۲۳۴۵۶۷",
-    nationalId: "۱۲۳۴۵۶۷۸۹۰",
+    nationalId: "۱۲۳۴۵۶۷۸۹۱",
     position: "SPECIALIZED",
     organizationId: "org_mok_main",
   });
   assert.equal(adminSelfEdit.ok, true);
   assert.equal(adminSelfEdit.data.phone, "09121234567");
-  assert.equal(adminSelfEdit.data.profileMeta.nationalId, "1234567890");
+  assert.equal(adminSelfEdit.data.nationalId, "1234567891");
+  assert.equal(adminSelfEdit.data.profileMeta.nationalId, undefined);
   assert.equal(adminSelfEdit.data.phoneVerified, true);
 
   // Register two users
@@ -723,6 +734,7 @@ test("Admin session includes phoneVerified=true, full 7-field profile editing va
     firstName: "نگار",
     lastName: "احمدی",
     phone: "09120001122",
+    nationalId: "0020000006",
     password: "UserPass#2026",
     confirmPassword: "UserPass#2026",
   });
@@ -731,6 +743,7 @@ test("Admin session includes phoneVerified=true, full 7-field profile editing va
     firstName: "سارا",
     lastName: "رضایی",
     phone: "09120003344",
+    nationalId: "0010000003",
     password: "UserPass#2026",
     confirmPassword: "UserPass#2026",
   });
@@ -782,7 +795,7 @@ test("Admin session includes phoneVerified=true, full 7-field profile editing va
     firstName: "نگار",
     lastName: "محمدی",
     phone: "۰۹۱۲۹۹۹۸۸۷۷",
-    nationalId: "0012345678",
+    nationalId: "0012345679",
     position: "ATLAS",
     organizationId: "org_artists_atlas",
     primaryInstrument: "کمانچه",
@@ -791,7 +804,8 @@ test("Admin session includes phoneVerified=true, full 7-field profile editing va
   assert.equal(userEdit.data.phone, "09129998877");
   assert.equal(userEdit.data.position, "ATLAS");
   assert.equal(userEdit.data.organizationId, "org_artists_atlas");
-  assert.equal(userEdit.data.profileMeta.nationalId, "0012345678");
+  assert.equal(userEdit.data.nationalId, "0012345679");
+  assert.equal(userEdit.data.profileMeta.nationalId, undefined);
   assert.ok(userEdit.data.token !== u1.data.token);
 
   // Freshly re-issued token validates cleanly on getSession
@@ -818,7 +832,7 @@ test("Admin session includes phoneVerified=true, full 7-field profile editing va
         firstName: "نگار",
         lastName: "محمدی",
         phone: "09129998877",
-        nationalId: "0012345678",
+        nationalId: "0012345679",
         position: "ANGELS",
         organizationId: "org_angels",
         role: "AMBASSADOR",
@@ -831,10 +845,319 @@ test("Admin session includes phoneVerified=true, full 7-field profile editing va
     assert.equal(updatedJson.angelsStatus, "APPROVED");
     assert.equal(updatedJson.position, "ANGELS");
     assert.equal(updatedJson.organizationId, "org_angels");
+    assert.equal(updatedJson.nationalId, "0012345679");
+    assert.equal(updatedJson.profileMeta.nationalId, undefined);
   } finally {
     httpServer.close();
   }
 });
+
+test("Section 1.1 & 1.2: Strict National ID Checksum, Duplicate Guard, Privacy Stripping, 5-Photo Profile Gallery & Private Media Gating", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "mok-identity-photos-"));
+  const storePath = path.join(tmpDir, "store.json");
+  const mediaDir = path.join(tmpDir, "media");
+  const mediaStore = createPortalMediaStore(mediaDir);
+
+  const service = new BtmoAuthService({
+    storePath,
+    tokenSecret: "mok-identity-gallery-secret-at-least-32-chars",
+  });
+  service.bootstrapOwnerIfNeeded({ username: "admin", initialPassword: "AdminInit#2026" });
+  const initAdmin = service.loginAdmin({ username: "admin", password: "AdminInit#2026" });
+  const ownerToken = service.changePassword({
+    token: initAdmin.data.token,
+    newPassword: "OwnerGalleryPass#2026!",
+    confirmPassword: "OwnerGalleryPass#2026!",
+  }).data.token;
+
+  // Checksum & identical-digit rejections on registration
+  assert.equal(
+    service.registerUser({
+      firstName: "علی",
+      lastName: "رضایی",
+      phone: "09181112233",
+      nationalId: "0000000000",
+      password: "Password#2026",
+      confirmPassword: "Password#2026",
+    }).code,
+    "INVALID_NATIONAL_ID"
+  );
+  assert.equal(
+    service.registerUser({
+      firstName: "علی",
+      lastName: "رضایی",
+      phone: "09181112233",
+      nationalId: "1234567890",
+      password: "Password#2026",
+      confirmPassword: "Password#2026",
+    }).code,
+    "INVALID_NATIONAL_ID"
+  );
+  assert.equal(
+    service.registerUser({
+      firstName: "علی",
+      lastName: "رضایی",
+      phone: "09181112233",
+      password: "Password#2026",
+      confirmPassword: "Password#2026",
+    }).code,
+    "MISSING_NATIONAL_ID"
+  );
+
+  // Register user 1 with Persian digits national ID
+  const user1 = service.registerUser({
+    firstName: "نیما",
+    lastName: "شریفی",
+    phone: "09183334455",
+    nationalId: "۱۲۳۴۵۶۷۸۹۱",
+    password: "Password#2026",
+    confirmPassword: "Password#2026",
+  });
+  assert.equal(user1.ok, true);
+  assert.equal(user1.data.nationalId, "1234567891");
+  assert.equal(user1.data.identityComplete, true);
+
+  // Duplicate national ID rejected with 409 DUPLICATE_NATIONAL_ID
+  const dupNid = service.registerUser({
+    firstName: "بهرام",
+    lastName: "کریمی",
+    phone: "09183339988",
+    nationalId: "1234567891",
+    password: "Password#2026",
+    confirmPassword: "Password#2026",
+  });
+  assert.equal(dupNid.ok, false);
+  assert.equal(dupNid.status, 409);
+  assert.equal(dupNid.code, "DUPLICATE_NATIONAL_ID");
+
+  // Register user 2 cleanly
+  const user2 = service.registerUser({
+    firstName: "رویا",
+    lastName: "احمدی",
+    phone: "09187778899",
+    nationalId: "0012345679",
+    password: "Password#2026",
+    confirmPassword: "Password#2026",
+  });
+  assert.equal(user2.ok, true);
+
+  // Privacy guard: National ID must NOT leak in listUsers, portal sync, presence, chat oversight, or audit logs
+  const listedUsers = service.listUsers({ token: ownerToken });
+  assert.equal(listedUsers.ok, true);
+  const serializedUsers = JSON.stringify(listedUsers.data);
+  assert.equal(serializedUsers.includes("1234567891"), false);
+  assert.equal(serializedUsers.includes("0012345679"), false);
+
+  const syncData = service.getPortalSync();
+  assert.equal(JSON.stringify(syncData.data).includes("1234567891"), false);
+
+  const oversight = service.getAdminChatOversight({ token: ownerToken });
+  assert.equal(JSON.stringify(oversight.data).includes("1234567891"), false);
+
+  const audits = service.listAuditLogs({ token: ownerToken });
+  assert.equal(JSON.stringify(audits.data).includes("1234567891"), false);
+
+  // Legacy incomplete user gets identityComplete=false and missingIdentityFields=["nationalId"]
+  service.state.users["legacy_u1"] = {
+    userId: "legacy_u1",
+    firstName: "قدیمی",
+    lastName: "عضو",
+    phone: "09185554433",
+    nationalId: "",
+    role: "USER",
+    profileMeta: { nationalId: "1234567890" },
+  };
+  const legacyListItem = service.listUsers({ token: ownerToken }).data.users.find((u) => u.userId === "legacy_u1");
+  assert.equal(legacyListItem.identityComplete, false);
+  assert.deepEqual(legacyListItem.missingIdentityFields, ["nationalId"]);
+
+  // Valid minimal JPEG bytes (SOI + EOI) for HTTP photo gallery & media signature tests
+  const validJpegBase64 = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0xff, 0xd9]).toString("base64");
+  const validMp3Base64 = Buffer.from([0x49, 0x44, 0x33, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]).toString("base64");
+  const fakeSvgPayload = Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>").toString("base64");
+
+  const httpServer = createBtmoHttpServer(service, "local-json", mediaStore);
+  await new Promise((resolve) => httpServer.listen(0, "127.0.0.1", resolve));
+  const { port } = httpServer.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  try {
+    // Reject spoofed SVG claiming to be image/jpeg
+    const spoofResp = await fetch(`${baseUrl}/api/portal/media/upload`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${user1.data.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fileName: "avatar.jpg",
+        mimeType: "image/jpeg",
+        base64Data: fakeSvgPayload,
+        scope: "PROFILE_PHOTO",
+      }),
+    });
+    assert.equal(spoofResp.status, 400);
+    const spoofJson = await spoofResp.json();
+    assert.equal(spoofJson.error, "INVALID_FILE_SIGNATURE");
+
+    // Upload 5 profile photos via /api/users/me/profile-photos
+    const photoIds = [];
+    for (let i = 1; i <= 5; i += 1) {
+      const addRes = await fetch(`${baseUrl}/api/users/me/profile-photos`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${user1.data.token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fileName: `photo_${i}.jpg`,
+          mimeType: "image/jpeg",
+          base64Data: validJpegBase64,
+          thumbnailBase64Data: validJpegBase64,
+          width: 800,
+          height: 800,
+        }),
+      });
+      assert.equal(addRes.status, 201);
+      const addJson = await addRes.json();
+      assert.equal(addJson.photos.length, i);
+      photoIds.push(addJson.photo.id);
+    }
+
+    // 6th photo rejected with 400 MAX_PROFILE_PHOTOS_REACHED
+    const sixthRes = await fetch(`${baseUrl}/api/users/me/profile-photos`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${user1.data.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fileName: "photo_6.jpg",
+        mimeType: "image/jpeg",
+        base64Data: validJpegBase64,
+      }),
+    });
+    assert.equal(sixthRes.status, 400);
+    assert.equal((await sixthRes.json()).error, "MAX_PROFILE_PHOTOS_REACHED");
+
+    // Switch primary to photo #3 and verify avatarUrl synced on session
+    const setPrimaryRes = await fetch(`${baseUrl}/api/users/me/profile-photos/${photoIds[2]}/primary`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${user1.data.token}` },
+    });
+    assert.equal(setPrimaryRes.status, 200);
+    const primaryJson = await setPrimaryRes.json();
+    const photo3 = primaryJson.photos.find((p) => p.id === photoIds[2]);
+    assert.equal(photo3.isPrimary, true);
+    assert.equal(primaryJson.avatarUrl, photo3.imageUrl);
+
+    // Replace photo #3 preserves slot & primary status
+    const replaceRes = await fetch(`${baseUrl}/api/users/me/profile-photos/${photoIds[2]}/replace`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${user1.data.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fileName: "photo_3_new.jpg",
+        mimeType: "image/jpeg",
+        base64Data: validJpegBase64,
+        thumbnailBase64Data: validJpegBase64,
+      }),
+    });
+    assert.equal(replaceRes.status, 200);
+    const replacedJson = await replaceRes.json();
+    assert.equal(replacedJson.photo.isPrimary, true);
+    assert.notEqual(replacedJson.photo.imageUrl, photo3.imageUrl);
+
+    // Delete primary photo #3 -> auto-promotes remaining first photo
+    const delRes = await fetch(`${baseUrl}/api/users/me/profile-photos/${photoIds[2]}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${user1.data.token}` },
+    });
+    assert.equal(delRes.status, 200);
+    const afterDelJson = await delRes.json();
+    assert.equal(afterDelJson.photos.length, 4);
+    assert.equal(afterDelJson.photos.filter((p) => p.isPrimary).length, 1);
+    assert.equal(afterDelJson.avatarUrl, afterDelJson.photos.find((p) => p.isPrimary).imageUrl);
+
+    // Private Support Ticket voice upload & access control
+    const ticketRes = await fetch(`${baseUrl}/api/portal/tickets`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${user1.data.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        subject: "مشکل فنی",
+        category: "TECHNICAL",
+        initialMessage: "لطفا فایل صوتی را بررسی کنید",
+      }),
+    });
+    assert.equal(ticketRes.status, 201);
+    const ticketJson = await ticketRes.json();
+
+    const voiceRes = await fetch(`${baseUrl}/api/portal/tickets/${encodeURIComponent(ticketJson.ticket.id)}/voice`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${user1.data.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fileName: "ticket_voice.mp3",
+        mimeType: "audio/mpeg",
+        base64Data: validMp3Base64,
+        durationSeconds: 7,
+      }),
+    });
+    assert.equal(voiceRes.status, 201);
+    const voiceJson = await voiceRes.json();
+    const signedVoicePath = new URL(voiceJson.url, baseUrl).pathname + new URL(voiceJson.url, baseUrl).search;
+    const rawVoicePath = new URL(voiceJson.url, baseUrl).pathname;
+
+    // Unsigned direct request without token -> 403
+    const unauthDownload = await fetch(`${baseUrl}${rawVoicePath}`);
+    assert.equal(unauthDownload.status, 403);
+
+    // Other ordinary user with Bearer token on unsigned path -> 403
+    const user2Download = await fetch(`${baseUrl}${rawVoicePath}`, {
+      headers: { Authorization: `Bearer ${user2.data.token}` },
+    });
+    assert.equal(user2Download.status, 403);
+
+    // Ticket owner or Admin with Bearer OR valid signed URL -> 200 with Cache-Control: private, no-store
+    const ownerBearerDownload = await fetch(`${baseUrl}${rawVoicePath}`, {
+      headers: { Authorization: `Bearer ${user1.data.token}` },
+    });
+    assert.equal(ownerBearerDownload.status, 200);
+    assert.equal(ownerBearerDownload.headers.get("cache-control"), "private, no-store");
+
+    const signedDownload = await fetch(`${baseUrl}${signedVoicePath}`);
+    assert.equal(signedDownload.status, 200);
+
+    // Admin cannot delete non-owned unless admin; ordinary user2 cannot delete user1 media
+    const user2DeleteBlocked = await fetch(`${baseUrl}${rawVoicePath}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${user2.data.token}` },
+    });
+    assert.equal(user2DeleteBlocked.status, 403);
+
+    const adminDownload = await fetch(`${baseUrl}${rawVoicePath}`, {
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    });
+    assert.equal(adminDownload.status, 200);
+
+    // Private MOK team forum media gating
+    const forumUpload = await fetch(`${baseUrl}/api/portal/media/upload`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${ownerToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fileName: "forum_photo.jpg",
+        mimeType: "image/jpeg",
+        base64Data: validJpegBase64,
+        scope: "CHAT_IMAGE",
+        roomId: "room_mok_team_forum",
+      }),
+    });
+    assert.equal(forumUpload.status, 201);
+    const forumJson = await forumUpload.json();
+    const rawForumPath = new URL(forumJson.url, baseUrl).pathname;
+
+    const user1ForumBlocked = await fetch(`${baseUrl}${rawForumPath}`, {
+      headers: { Authorization: `Bearer ${user1.data.token}` },
+    });
+    assert.equal(user1ForumBlocked.status, 403);
+
+    const adminForumAllowed = await fetch(`${baseUrl}${rawForumPath}`, {
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    });
+    assert.equal(adminForumAllowed.status, 200);
+  } finally {
+    httpServer.close();
+  }
+});
+
 
 
 

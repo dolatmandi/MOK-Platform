@@ -79,6 +79,26 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
+import android.net.Uri
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.data.model.AngelsColorGroup
 import com.example.data.model.AngelsStatus
 import com.example.data.model.ContactSettings
@@ -88,6 +108,8 @@ import com.example.data.model.OrganizationItem
 import com.example.data.model.OrganizationMembershipItem
 import com.example.data.model.OrganizationMembershipStatus
 import com.example.data.model.PortalAuthSession
+import com.example.data.model.ProfilePhotoItem
+import com.example.data.model.ProfilePhotoUploadState
 import com.example.data.model.SmartMembershipSubmission
 import com.example.data.model.SpaceSubscriptionMember
 import com.example.data.model.UserPosition
@@ -110,6 +132,7 @@ import com.example.ui.theme.MokDeepNavy
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.util.IdentityValidators
 import java.io.ByteArrayOutputStream
 
 data class FullProfileUpdatePayload(
@@ -182,15 +205,42 @@ fun ProfileScreen(
     smartMembershipProfile: SmartMembershipSubmission? = null,
     onOpenSmartMembership: ((showResults: Boolean) -> Unit)? = null,
     onUploadAvatarBytes: ((fileName: String, bytes: ByteArray, mimeType: String, fallbackDataUri: String, onUploaded: (String) -> Unit) -> Unit)? = null,
-    onOpenManagementChat: (() -> Unit)? = null
+    onOpenManagementChat: (() -> Unit)? = null,
+    profilePhotoUploadState: ProfilePhotoUploadState = ProfilePhotoUploadState.Idle,
+    onAddProfilePhotoUri: ((Uri) -> Unit)? = null,
+    onReplaceProfilePhotoUri: ((photoId: String, Uri) -> Unit)? = null,
+    onSetPrimaryProfilePhoto: ((photoId: String) -> Unit)? = null,
+    onDeleteProfilePhoto: ((photoId: String) -> Unit)? = null,
+    onRetryProfilePhotoUpload: (() -> Unit)? = null,
+    onDismissProfilePhotoError: (() -> Unit)? = null
 ) {
     val activeOrgName = remember(portalSession.organizationId, organizations) {
         organizations.firstOrNull { it.id == portalSession.organizationId }?.name
             ?: if (portalSession.organizationId.isNotBlank()) portalSession.organizationId else "ثبت‌نشده"
     }
-    val nationalId = portalSession.profileMeta["nationalId"].orEmpty()
+    val nationalId = portalSession.resolvedNationalId
+    var revealNationalId by remember { mutableStateOf(false) }
 
     var showEditDialog by remember { mutableStateOf(false) }
+    var previewPhotoIndex by remember { mutableStateOf<Int?>(null) }
+    var replacingPhotoId by remember { mutableStateOf<String?>(null) }
+
+    val addGalleryPhotoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            onAddProfilePhotoUri?.invoke(uri)
+        }
+    }
+    val replaceGalleryPhotoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        val targetId = replacingPhotoId
+        replacingPhotoId = null
+        if (uri != null && !targetId.isNullOrBlank()) {
+            onReplaceProfilePhotoUri?.invoke(targetId, uri)
+        }
+    }
 
     val joinedClubNames = remember(joinedClubIds, clubs) {
         clubs.filter { it.id in joinedClubIds }.map { it.name.ifBlank { it.genreName } }
@@ -353,6 +403,58 @@ fun ProfileScreen(
                     }
                 }
             } else {
+                if (!portalSession.hasCompleteIdentity) {
+                    item {
+                        BetmoLuxuryGlassCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("profile_incomplete_identity_banner"),
+                            shape = RoundedCornerShape(18.dp),
+                            borderStroke = BorderStroke(1.3.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.7f))
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.WarningAmber,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                    Text(
+                                        text = "تکمیل مشخصات هویتی اجباری",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Text(
+                                    text = "برای دسترسی به امکانات کامل عضویت، گفتگوها و ثبت درخواست‌ها باید نام، نام خانوادگی، شماره موبایل معتبر و کد ملی ۱۰ رقمی خود را ثبت کنید.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = DarkBrown
+                                )
+                                Button(
+                                    onClick = { showEditDialog = true },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = DarkBrown,
+                                        contentColor = GoldLight
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("profile_complete_identity_btn")
+                                ) {
+                                    Text("تکمیل مشخصات هویتی", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+
                 item {
                     BetmoLuxuryGlassCard(
                         modifier = Modifier
@@ -396,7 +498,49 @@ fun ProfileScreen(
                                 }
                             )
                             ProfileInfoRow("شماره تماس", portalSession.phone.ifBlank { "ثبت‌نشده" })
-                            ProfileInfoRow("کد ملی", nationalId.ifBlank { "ثبت‌نشده" })
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "کد ملی (فقط قابل مشاهده برای مالک)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = DarkBrown.copy(alpha = 0.72f),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = when {
+                                            nationalId.isBlank() -> "ثبت‌نشده"
+                                            revealNationalId -> nationalId
+                                            else -> IdentityValidators.maskNationalId(nationalId)
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = DarkBrown,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.testTag("profile_national_id_value")
+                                    )
+                                    if (nationalId.isNotBlank()) {
+                                        IconButton(
+                                            onClick = { revealNationalId = !revealNationalId },
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("profile_national_id_toggle_btn")
+                                        ) {
+                                            Icon(
+                                                imageVector = if (revealNationalId) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                                contentDescription = if (revealNationalId) "مخفی کردن کد ملی" else "نمایش کد ملی",
+                                                tint = DeepGold,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                             ProfileInfoRow("دسته‌بندی عضویت", portalSession.position.titleFa)
                             ProfileInfoRow("سطح کاربری", portalSession.roleLabel)
                             ProfileInfoRow("تشکل فعال", activeOrgName)
@@ -406,6 +550,30 @@ fun ProfileScreen(
                             }
                         }
                     }
+                }
+
+                item {
+                    ProfilePhotosGalleryCard(
+                        photos = portalSession.profilePhotos,
+                        uploadState = profilePhotoUploadState,
+                        canInteract = onAddProfilePhotoUri != null,
+                        onAddPhoto = {
+                            addGalleryPhotoLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        onPreviewPhoto = { index -> previewPhotoIndex = index },
+                        onSetPrimary = { photoId -> onSetPrimaryProfilePhoto?.invoke(photoId) },
+                        onReplacePhoto = { photoId ->
+                            replacingPhotoId = photoId
+                            replaceGalleryPhotoLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        onDeletePhoto = { photoId -> onDeleteProfilePhoto?.invoke(photoId) },
+                        onRetryUpload = { onRetryProfilePhotoUpload?.invoke() },
+                        onDismissError = { onDismissProfilePhotoError?.invoke() }
+                    )
                 }
 
                 item {
@@ -796,6 +964,22 @@ fun ProfileScreen(
             }
         )
     }
+
+    val activePreviewIdx = previewPhotoIndex
+    if (activePreviewIdx != null && portalSession.profilePhotos.isNotEmpty()) {
+        ProfilePhotoZoomPreviewDialog(
+            photos = portalSession.profilePhotos,
+            initialIndex = activePreviewIdx.coerceIn(0, portalSession.profilePhotos.lastIndex),
+            onSetPrimary = { photoId -> onSetPrimaryProfilePhoto?.invoke(photoId) },
+            onDelete = { photoId ->
+                onDeleteProfilePhoto?.invoke(photoId)
+                if (portalSession.profilePhotos.size <= 1) {
+                    previewPhotoIndex = null
+                }
+            },
+            onDismiss = { previewPhotoIndex = null }
+        )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -824,7 +1008,7 @@ private fun ProfileEditDialog(
         )
     }
     var phone by remember(portalSession) { mutableStateOf(portalSession.phone) }
-    var nationalId by remember(portalSession) { mutableStateOf(portalSession.profileMeta["nationalId"].orEmpty()) }
+    var nationalId by remember(portalSession) { mutableStateOf(portalSession.resolvedNationalId) }
     var position by remember(portalSession) { mutableStateOf(portalSession.position) }
     var role by remember(portalSession) { mutableStateOf(portalSession.role) }
     var organizationId by remember(portalSession) { mutableStateOf(portalSession.organizationId) }
@@ -1215,24 +1399,25 @@ private fun ProfileEditDialog(
                 onClick = {
                     val cleanFirst = firstName.trim()
                     val cleanLast = lastName.trim()
-                    val cleanPhone = normalizeProfileDigits(phone)
-                        .replace(" ", "")
-                        .replace("-", "")
-                        .replace(Regex("^\\+98"), "0")
-                        .replace(Regex("^0098"), "0")
-                    val cleanNationalId = normalizeProfileDigits(nationalId)
-                        .replace(" ", "")
-                        .replace("-", "")
+                    val rawPhoneTrimmed = phone.trim()
+                    val normalizedPhone = IdentityValidators.normalizeIranianMobile(rawPhoneTrimmed)
+                    val cleanNationalId = IdentityValidators.normalizeNationalId(nationalId)
 
                     when {
                         cleanFirst.length < 2 || (!canEditAdminFields && cleanLast.length < 2) -> {
                             validationError = "نام و نام خانوادگی معتبر وارد کنید."
                         }
-                        cleanPhone.isNotEmpty() && !cleanPhone.matches(Regex("^09\\d{9}$")) -> {
+                        !canEditAdminFields && normalizedPhone == null -> {
+                            validationError = "شماره موبایل اجباری است و باید ۱۱ رقم و با 09 شروع شود."
+                        }
+                        canEditAdminFields && rawPhoneTrimmed.isNotEmpty() && normalizedPhone == null -> {
                             validationError = "شماره تماس باید ۱۱ رقم و با 09 شروع شود."
                         }
-                        cleanNationalId.isNotEmpty() && !cleanNationalId.matches(Regex("^\\d{10}$")) -> {
-                            validationError = "کد ملی باید دقیقاً ۱۰ رقم باشد."
+                        !canEditAdminFields && !IdentityValidators.isValidIranianNationalId(cleanNationalId) -> {
+                            validationError = "کد ملی اجباری و نامعتبر است (۱۰ رقم معتبر با رقم کنترل صحیح)."
+                        }
+                        canEditAdminFields && cleanNationalId.isNotEmpty() && !IdentityValidators.isValidIranianNationalId(cleanNationalId) -> {
+                            validationError = "کد ملی باید ۱۰ رقم معتبر با رقم کنترل صحیح باشد."
                         }
                         else -> {
                             saving = true
@@ -1240,7 +1425,7 @@ private fun ProfileEditDialog(
                                 FullProfileUpdatePayload(
                                     firstName = cleanFirst,
                                     lastName = cleanLast,
-                                    phone = cleanPhone,
+                                    phone = normalizedPhone.orEmpty(),
                                     nationalId = cleanNationalId,
                                     position = position,
                                     organizationId = organizationId.trim(),
@@ -1276,7 +1461,9 @@ private fun ProfileEditDialog(
 @Composable
 fun ProfileAvatarImage(
     avatarUrl: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop,
+    applyDefaultTag: Boolean = true
 ) {
     val clean = avatarUrl.trim()
     val decodedBitmap = remember(clean) {
@@ -1288,21 +1475,22 @@ fun ProfileAvatarImage(
             }.getOrNull()
         } else null
     }
+    val imgModifier = if (applyDefaultTag) modifier.testTag("profile_avatar_custom_image") else modifier
     when {
         decodedBitmap != null -> {
             Image(
                 bitmap = decodedBitmap,
                 contentDescription = "تصویر پروفایل کاربری",
-                contentScale = ContentScale.Crop,
-                modifier = modifier.testTag("profile_avatar_custom_image")
+                contentScale = contentScale,
+                modifier = imgModifier
             )
         }
         clean.isNotBlank() -> {
             AsyncImage(
                 model = clean,
                 contentDescription = "تصویر پروفایل کاربری",
-                contentScale = ContentScale.Crop,
-                modifier = modifier.testTag("profile_avatar_custom_image")
+                contentScale = contentScale,
+                modifier = imgModifier
             )
         }
         else -> {
@@ -1325,5 +1513,440 @@ private fun ProfileInfoRow(label: String, value: String) {
     ) {
         Text(text = label, style = MaterialTheme.typography.bodySmall, color = DarkBrown.copy(alpha = 0.72f))
         Text(text = value, style = MaterialTheme.typography.bodyMedium, color = DarkBrown, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun ProfilePhotosGalleryCard(
+    photos: List<ProfilePhotoItem>,
+    uploadState: ProfilePhotoUploadState,
+    canInteract: Boolean,
+    onAddPhoto: () -> Unit,
+    onPreviewPhoto: (Int) -> Unit,
+    onSetPrimary: (String) -> Unit,
+    onReplacePhoto: (String) -> Unit,
+    onDeletePhoto: (String) -> Unit,
+    onRetryUpload: () -> Unit,
+    onDismissError: () -> Unit
+) {
+    val isUploading = uploadState is ProfilePhotoUploadState.Uploading
+    val canAddMore = photos.size < 5 && !isUploading && canInteract
+
+    BetmoLuxuryGlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("profile_photos_gallery_card"),
+        shape = RoundedCornerShape(20.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "گالری تصاویر پروفایل (${photos.size} از ۵)",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = DarkBrown,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.testTag("profile_photos_gallery_title")
+                    )
+                    Text(
+                        text = "تا ۵ تصویر با بهینه‌سازی خودکار. تصویر اصلی به‌عنوان آواتار شما نمایش داده می‌شود.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = DarkBrown.copy(alpha = 0.70f)
+                    )
+                }
+                OutlinedButton(
+                    enabled = canAddMore,
+                    onClick = onAddPhoto,
+                    border = BorderStroke(1.dp, if (canAddMore) DeepGold else GoldHairline),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("profile_photo_add_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AddPhotoAlternate,
+                        contentDescription = null,
+                        tint = if (canAddMore) DeepGold else TextSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = if (photos.size >= 5) "تکمیل (۵)" else "افزودن تصویر",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (canAddMore) DarkBrown else TextSecondary,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            if (uploadState is ProfilePhotoUploadState.Uploading) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("profile_photo_upload_progress")
+                ) {
+                    LinearProgressIndicator(
+                        progress = { uploadState.progress.coerceIn(0f, 1f) },
+                        color = DeepGold,
+                        trackColor = GoldHairline,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                    )
+                    Text(
+                        text = uploadState.message,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = DeepGold,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+
+            if (uploadState is ProfilePhotoUploadState.Error) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("profile_photo_upload_error")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = uploadState.message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (uploadState.canRetry) {
+                                OutlinedButton(
+                                    onClick = onRetryUpload,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("profile_photo_retry_btn")
+                                ) {
+                                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("تلاش مجدد", style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                            TextButton(
+                                onClick = onDismissError,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("profile_photo_error_dismiss_btn")
+                            ) {
+                                Text("بستن", style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (photos.isEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = CreamBg,
+                    border = BorderStroke(1.dp, GoldHairline),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("profile_photos_empty_state")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "هنوز تصویری در گالری پروفایل ثبت نشده است.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DarkBrown.copy(alpha = 0.78f)
+                        )
+                    }
+                }
+            } else {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("profile_photos_row")
+                ) {
+                    itemsIndexed(photos, key = { idx, item -> item.id.ifBlank { "slot_$idx" } }) { idx, photo ->
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = CreamBg,
+                            border = BorderStroke(
+                                width = if (photo.isPrimary) 1.6.dp else 1.dp,
+                                color = if (photo.isPrimary) DeepGold else GoldHairline
+                            ),
+                            modifier = Modifier
+                                .width(152.dp)
+                                .testTag("profile_photo_slot_$idx")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(112.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(MokDeepNavy)
+                                        .clickable { onPreviewPhoto(idx) }
+                                        .testTag("profile_photo_thumb_$idx")
+                                ) {
+                                    ProfileAvatarImage(
+                                        avatarUrl = photo.thumbnailUrl.ifBlank { photo.imageUrl },
+                                        modifier = Modifier.fillMaxSize(),
+                                        applyDefaultTag = false
+                                    )
+                                    if (photo.isPrimary) {
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = MokDeepNavy.copy(alpha = 0.88f),
+                                            border = BorderStroke(1.dp, GoldLight),
+                                            modifier = Modifier
+                                                .align(Alignment.TopStart)
+                                                .padding(6.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Star,
+                                                    contentDescription = null,
+                                                    tint = GoldLight,
+                                                    modifier = Modifier.size(12.dp)
+                                                )
+                                                Text(
+                                                    text = "تصویر اصلی",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = GoldLight,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (!photo.isPrimary) {
+                                        IconButton(
+                                            enabled = !isUploading && canInteract,
+                                            onClick = { onSetPrimary(photo.id) },
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("profile_photo_primary_btn_$idx")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Star,
+                                                contentDescription = "انتخاب به‌عنوان تصویر اصلی",
+                                                tint = DeepGold
+                                            )
+                                        }
+                                    } else {
+                                        Spacer(Modifier.size(48.dp))
+                                    }
+                                    IconButton(
+                                        enabled = !isUploading && canInteract,
+                                        onClick = { onReplacePhoto(photo.id) },
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("profile_photo_replace_btn_$idx")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.SwapHoriz,
+                                            contentDescription = "جایگزینی تصویر",
+                                            tint = ClassicalNavy
+                                        )
+                                    }
+                                    IconButton(
+                                        enabled = !isUploading && canInteract,
+                                        onClick = { onDeletePhoto(photo.id) },
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("profile_photo_delete_btn_$idx")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Delete,
+                                            contentDescription = "حذف تصویر",
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfilePhotoZoomPreviewDialog(
+    photos: List<ProfilePhotoItem>,
+    initialIndex: Int,
+    onSetPrimary: (String) -> Unit,
+    onDelete: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var currentIndex by remember(photos.size, initialIndex) {
+        mutableStateOf(initialIndex.coerceIn(0, (photos.size - 1).coerceAtLeast(0)))
+    }
+    var scale by remember(currentIndex) { mutableStateOf(1f) }
+    var offsetX by remember(currentIndex) { mutableStateOf(0f) }
+    var offsetY by remember(currentIndex) { mutableStateOf(0f) }
+    val photo = photos.getOrNull(currentIndex) ?: return
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            Surface(
+                color = LuxuryBlack,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("profile_photo_preview_dialog")
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "تصویر ${currentIndex + 1} از ${photos.size}" +
+                                if (photo.isPrimary) " • تصویر اصلی" else "",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = GoldLight,
+                            fontWeight = FontWeight.Bold
+                        )
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("profile_photo_preview_close_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "بستن پیش‌نمایش",
+                                tint = WarmWhite
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .pointerInput(currentIndex) {
+                                detectTransformGestures { _, pan, zoom, _ ->
+                                    val newScale = (scale * zoom).coerceIn(1f, 4f)
+                                    scale = newScale
+                                    if (newScale > 1f) {
+                                        offsetX += pan.x
+                                        offsetY += pan.y
+                                    } else {
+                                        offsetX = 0f
+                                        offsetY = 0f
+                                    }
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        ProfileAvatarImage(
+                            avatarUrl = photo.imageUrl.ifBlank { photo.thumbnailUrl },
+                            contentScale = ContentScale.Fit,
+                            applyDefaultTag = false,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer(
+                                    scaleX = scale,
+                                    scaleY = scale,
+                                    translationX = offsetX,
+                                    translationY = offsetY
+                                )
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            IconButton(
+                                enabled = currentIndex > 0,
+                                onClick = { currentIndex = (currentIndex - 1).coerceAtLeast(0) },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("profile_photo_preview_prev_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = "تصویر قبلی",
+                                    tint = if (currentIndex > 0) GoldLight else Color.Gray
+                                )
+                            }
+                            IconButton(
+                                enabled = currentIndex < photos.lastIndex,
+                                onClick = { currentIndex = (currentIndex + 1).coerceAtMost(photos.lastIndex) },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("profile_photo_preview_next_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                    contentDescription = "تصویر بعدی",
+                                    tint = if (currentIndex < photos.lastIndex) GoldLight else Color.Gray
+                                )
+                            }
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (!photo.isPrimary) {
+                                OutlinedButton(
+                                    onClick = { onSetPrimary(photo.id) },
+                                    border = BorderStroke(1.dp, GoldLight),
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) {
+                                    Text("تنظیم اصلی", color = GoldLight)
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = { onDelete(photo.id) },
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Text("حذف", color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

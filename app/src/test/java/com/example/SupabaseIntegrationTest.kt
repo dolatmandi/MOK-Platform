@@ -200,10 +200,23 @@ class SupabaseIntegrationTest {
             assertEquals("989123456789", SupabaseAuthClient.normalizePhoneDigits("۰۹۱۲۳۴۵۶۷۸۹"))
             assertEquals("mok_989123456789@users.mok.ir", SupabaseAuthClient.phoneToSyntheticEmail("۰۹۱۲۳۴۵۶۷۸۹"))
 
+            val invalidNidErr = SupabaseAuthClient.registerUser(
+                firstName = "سارا",
+                lastName = "محمدی",
+                phone = "۰۹۱۲۳۴۵۶۷۸۹",
+                nationalId = "1234567890",
+                password = "StrongPassword123",
+                confirmPassword = "StrongPassword123",
+                overrideBaseUrl = baseUrl,
+                overridePublishableKey = pubKey
+            )
+            assertTrue(invalidNidErr.isFailure)
+
             val regRes = SupabaseAuthClient.registerUser(
                 firstName = "سارا",
                 lastName = "محمدی",
                 phone = "۰۹۱۲۳۴۵۶۷۸۹",
+                nationalId = "1234567891",
                 password = "StrongPassword123",
                 confirmPassword = "StrongPassword123",
                 organizationId = "org_civic",
@@ -219,6 +232,7 @@ class SupabaseIntegrationTest {
             assertEquals("USER", insertedUserRow?.optString("role"))
             assertEquals("NONE", insertedUserRow?.optString("angels_status"))
             assertEquals("PUBLIC", insertedUserRow?.optString("position"))
+            assertEquals("1234567891", insertedUserRow?.optString("national_id"))
             assertEquals("SPECIALIZED", insertedMembershipRow?.optString("track_key"))
 
             signupReturnsToken = false
@@ -226,6 +240,7 @@ class SupabaseIntegrationTest {
                 firstName = "سارا",
                 lastName = "محمدی",
                 phone = "09123456789",
+                nationalId = "0012345679",
                 password = "StrongPassword123",
                 confirmPassword = "StrongPassword123",
                 overrideBaseUrl = baseUrl,

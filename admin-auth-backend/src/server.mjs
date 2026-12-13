@@ -67,7 +67,7 @@ function extractBearer(req) {
   return header.startsWith("Bearer ") ? header.slice(7).trim() : "";
 }
 
-export function createBetmoHttpServer(authService = defaultService, storageMode = defaultMode) {
+export function createBetmoHttpServer(authService = defaultService, storageMode = defaultMode, mediaStore = defaultMediaStore) {
   const nowMs = () => (typeof authService?.nowFn === "function" ? authService.nowFn() : Date.now());
   return http.createServer(async (req, res) => {
     const overrideHeader = String(req.headers["x-http-method-override"] || "").trim().toUpperCase();
@@ -99,6 +99,7 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           firstName: body.firstName,
           lastName: body.lastName,
           phone: body.phone,
+          nationalId: body.nationalId,
           password: body.password,
           confirmPassword: body.confirmPassword,
           role: body.role,
@@ -167,6 +168,115 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           token: extractBearer(req),
           ...body,
         });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/users/me/profile-photos") {
+        const result = typeof authService.listProfilePhotos === "function"
+          ? await authService.listProfilePhotos({ token: extractBearer(req), userId: "me" })
+          : { ok: false, status: 501, code: "NOT_IMPLEMENTED", message: "گالری تصاویر پروفایل فعال نیست." };
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "GET" && url.pathname.startsWith("/api/users/") && url.pathname.endsWith("/profile-photos")) {
+        const userId = decodeURIComponent(
+          url.pathname.replace("/api/users/", "").replace(/\/profile-photos$/, "")
+        );
+        const result = typeof authService.listProfilePhotos === "function"
+          ? await authService.listProfilePhotos({ token: extractBearer(req), userId })
+          : { ok: false, status: 501, code: "NOT_IMPLEMENTED", message: "گالری تصاویر پروفایل فعال نیست." };
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/users/me/profile-photos") {
+        const body = await readJsonBody(req, 18 * 1024 * 1024);
+        const result = typeof authService.addProfilePhoto === "function"
+          ? await authService.addProfilePhoto({
+              token: extractBearer(req),
+              mediaStore,
+              fileName: body.fileName,
+              mimeType: body.mimeType,
+              base64Data: body.base64Data,
+              thumbBase64Data: body.thumbBase64Data || body.thumbnailBase64Data,
+              thumbMimeType: body.thumbMimeType,
+              width: body.width,
+              height: body.height,
+              setAsPrimary: body.setAsPrimary,
+            })
+          : { ok: false, status: 501, code: "NOT_IMPLEMENTED", message: "آپلود تصویر پروفایل فعال نیست." };
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if ((req.method === "PUT" || req.method === "POST" || req.method === "PATCH") && url.pathname.startsWith("/api/users/me/profile-photos/") && url.pathname.endsWith("/replace")) {
+        const photoId = decodeURIComponent(
+          url.pathname.replace("/api/users/me/profile-photos/", "").replace(/\/replace$/, "")
+        );
+        const body = await readJsonBody(req, 18 * 1024 * 1024);
+        const result = typeof authService.replaceProfilePhoto === "function"
+          ? await authService.replaceProfilePhoto({
+              token: extractBearer(req),
+              photoId,
+              mediaStore,
+              fileName: body.fileName,
+              mimeType: body.mimeType,
+              base64Data: body.base64Data,
+              thumbBase64Data: body.thumbBase64Data || body.thumbnailBase64Data,
+              thumbMimeType: body.thumbMimeType,
+              width: body.width,
+              height: body.height,
+            })
+          : { ok: false, status: 501, code: "NOT_IMPLEMENTED", message: "جایگزینی تصویر پروفایل فعال نیست." };
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if ((req.method === "PATCH" || req.method === "POST") && url.pathname.startsWith("/api/users/me/profile-photos/") && url.pathname.endsWith("/primary")) {
+        const photoId = decodeURIComponent(
+          url.pathname.replace("/api/users/me/profile-photos/", "").replace(/\/primary$/, "")
+        );
+        const result = typeof authService.setPrimaryProfilePhoto === "function"
+          ? await authService.setPrimaryProfilePhoto({
+              token: extractBearer(req),
+              photoId,
+            })
+          : { ok: false, status: 501, code: "NOT_IMPLEMENTED", message: "انتخاب تصویر اصلی پروفایل فعال نیست." };
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "DELETE" && url.pathname.startsWith("/api/users/me/profile-photos/")) {
+        const photoId = decodeURIComponent(
+          url.pathname.replace("/api/users/me/profile-photos/", "")
+        );
+        const result = typeof authService.deleteProfilePhoto === "function"
+          ? await authService.deleteProfilePhoto({
+              token: extractBearer(req),
+              photoId,
+              mediaStore,
+            })
+          : { ok: false, status: 501, code: "NOT_IMPLEMENTED", message: "حذف تصویر پروفایل فعال نیست." };
         return sendJson(
           res,
           result.status,
@@ -746,21 +856,54 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
       }
 
       if (req.method === "POST" && url.pathname === "/api/portal/media/upload") {
-        const auth = await authService.verifyToken(extractBearer(req));
+        const token = extractBearer(req);
+        const auth = await authService.verifyToken(token);
         if (!auth.ok) {
           return sendJson(res, auth.status, { error: auth.code, message: auth.message });
         }
         const body = await readJsonBody(req, 72 * 1024 * 1024);
-        const saved = defaultMediaStore.saveBase64Media({
+        const actorId = auth.audience === "user"
+          ? (auth.user?.userId || auth.user?.id || "")
+          : `admin:${auth.admin?.username || ""}`;
+        let visibility = "public";
+        let scopeId = "";
+        let isPrivateMedia = false;
+
+        if (body.ticketId && typeof authService.canAccessSupportTicket === "function") {
+          const ticketAccess = await authService.canAccessSupportTicket({ token, ticketId: body.ticketId });
+          if (!ticketAccess.ok) {
+            return sendJson(res, ticketAccess.status, { error: ticketAccess.code, message: ticketAccess.message });
+          }
+          visibility = "ticket";
+          scopeId = String(body.ticketId).trim();
+          isPrivateMedia = true;
+        } else if (body.roomId && typeof authService.canAccessChatRoom === "function") {
+          const roomAccess = await authService.canAccessChatRoom({ token, roomId: body.roomId });
+          if (!roomAccess.ok) {
+            return sendJson(res, roomAccess.status, { error: roomAccess.code, message: roomAccess.message });
+          }
+          if (roomAccess.data?.isPrivate) {
+            visibility = "room";
+            scopeId = String(body.roomId).trim();
+            isPrivateMedia = true;
+          }
+        }
+
+        const saved = mediaStore.saveBase64Media({
           fileName: body.fileName,
           mimeType: body.mimeType,
           base64Data: body.base64Data,
           folder: body.folder || "cms-media",
+          visibility,
+          scopeId,
+          ownerUserId: actorId,
         });
         return sendJson(
           res,
           saved.status,
-          saved.ok ? saved.data : { error: saved.code, message: saved.message }
+          saved.ok
+            ? (isPrivateMedia ? { ...saved.data, rawUrl: saved.data.url, url: saved.data.signedUrl } : saved.data)
+            : { error: saved.code, message: saved.message }
         );
       }
 
@@ -769,7 +912,12 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         if (!auth.ok) {
           return sendJson(res, auth.status, { error: auth.code, message: auth.message });
         }
-        const actorRole = String(auth.data?.role || "").toUpperCase();
+        const mediaId = decodeURIComponent(url.pathname.replace("/api/portal/media/", ""));
+        const existingMedia = mediaStore.readMediaById(mediaId);
+        const actorId = auth.audience === "user"
+          ? (auth.user?.userId || auth.user?.id || "")
+          : `admin:${auth.admin?.username || ""}`;
+        const actorRole = String(auth.admin?.role || auth.user?.role || "").toUpperCase();
         const isManagement =
           actorRole === "OWNER" ||
           actorRole === "ADMIN" ||
@@ -777,11 +925,11 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           actorRole === "EDITOR" ||
           actorRole === "ORG MANAGER" ||
           actorRole === "ORG_MANAGER";
-        if (!isManagement) {
-          return sendJson(res, 403, { error: "FORBIDDEN", message: "تنها مدیران مجاز می‌توانند فایل‌های رسانه‌ای را حذف کنند." });
+        const isOwner = Boolean(actorId && existingMedia?.meta?.ownerUserId && existingMedia.meta.ownerUserId === actorId);
+        if (!isManagement && !isOwner) {
+          return sendJson(res, 403, { error: "FORBIDDEN", message: "تنها مالک فایل یا مدیران مجاز می‌توانند فایل‌های رسانه‌ای را حذف کنند." });
         }
-        const mediaId = decodeURIComponent(url.pathname.replace("/api/portal/media/", ""));
-        const removed = defaultMediaStore.deleteMediaById(mediaId);
+        const removed = mediaStore.deleteMediaById(mediaId);
         return sendJson(
           res,
           removed.status,
@@ -791,10 +939,39 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
 
       if (req.method === "GET" && url.pathname.startsWith("/api/portal/media/")) {
         const mediaId = decodeURIComponent(url.pathname.replace("/api/portal/media/", ""));
-        const media = defaultMediaStore.readMediaById(mediaId);
+        const media = mediaStore.readMediaById(mediaId);
         if (!media) {
           return sendJson(res, 404, { error: "MEDIA_NOT_FOUND", message: "فایل یافت نشد." });
         }
+        const meta = media.meta || { visibility: "public", scopeId: "" };
+        const isRestricted = meta.visibility === "ticket" || meta.visibility === "room";
+        if (isRestricted) {
+          const accessSig = url.searchParams.get("access") || "";
+          const expParam = url.searchParams.get("exp") || "";
+          const validSignedQuery = mediaStore.verifyMediaQuery(mediaId, accessSig, expParam);
+          if (!validSignedQuery) {
+            const token = extractBearer(req);
+            if (!token) {
+              return sendJson(res, 403, { error: "MEDIA_ACCESS_DENIED", message: "دسترسی به این فایل خصوصی مجاز نیست." });
+            }
+            if (meta.visibility === "ticket") {
+              const ticketAccess = typeof authService.canAccessSupportTicket === "function"
+                ? await authService.canAccessSupportTicket({ token, ticketId: meta.scopeId })
+                : { ok: false };
+              if (!ticketAccess.ok) {
+                return sendJson(res, 403, { error: "MEDIA_ACCESS_DENIED", message: "فقط صاحب تیکت یا تیم پشتیبانی به فایل تیکت دسترسی دارد." });
+              }
+            } else if (meta.visibility === "room") {
+              const roomAccess = typeof authService.canAccessChatRoom === "function"
+                ? await authService.canAccessChatRoom({ token, roomId: meta.scopeId })
+                : { ok: false };
+              if (!roomAccess.ok) {
+                return sendJson(res, 403, { error: "MEDIA_ACCESS_DENIED", message: "دسترسی به فایل اتاق گفتگو مجاز نیست." });
+              }
+            }
+          }
+        }
+        const cacheControl = isRestricted ? "private, no-store" : "public, max-age=86400";
         const total = media.buffer.length;
         const rangeHeader = req.headers.range;
         if (rangeHeader && /^bytes=\d*-\d*$/i.test(rangeHeader)) {
@@ -811,7 +988,7 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
             "Content-Range": `bytes ${start}-${end}/${total}`,
             "Accept-Ranges": "bytes",
             "Content-Length": String(chunk.length),
-            "Cache-Control": "public, max-age=86400",
+            "Cache-Control": cacheControl,
             "X-Content-Type-Options": "nosniff",
           });
           return res.end(chunk);
@@ -820,7 +997,7 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           "Content-Type": media.mimeType,
           "Content-Length": String(total),
           "Accept-Ranges": "bytes",
-          "Cache-Control": "public, max-age=86400",
+          "Cache-Control": cacheControl,
           "X-Content-Type-Options": "nosniff",
         });
         return res.end(media.buffer);
@@ -961,21 +1138,29 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         if (!access.ok) {
           return sendJson(res, access.status, { error: access.code, message: access.message });
         }
+        const actorId = access.data?.auth?.audience === "user"
+          ? (access.data?.auth?.user?.userId || access.data?.auth?.user?.id || "")
+          : `admin:${access.data?.auth?.admin?.username || ""}`;
         const body = await readJsonBody(req, 15 * 1024 * 1024);
         const mime = String(body.mimeType || "audio/mp4").trim().toLowerCase();
         if (!mime.startsWith("audio/")) {
           return sendJson(res, 400, { error: "INVALID_AUDIO_MIME", message: "تنها فایل صوتی مجاز است." });
         }
-        const saved = defaultMediaStore.saveBase64Media({
+        const saved = mediaStore.saveBase64Media({
           fileName: body.fileName || "support_voice.m4a",
           mimeType: mime,
           base64Data: body.base64Data,
           folder: "support_voice",
+          visibility: "ticket",
+          scopeId: ticketId,
+          ownerUserId: actorId,
         });
         return sendJson(
           res,
           saved.status,
-          saved.ok ? saved.data : { error: saved.code, message: saved.message }
+          saved.ok
+            ? { ...saved.data, rawUrl: saved.data.url, url: saved.data.signedUrl }
+            : { error: saved.code, message: saved.message }
         );
       }
 

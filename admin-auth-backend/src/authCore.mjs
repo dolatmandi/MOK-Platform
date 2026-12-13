@@ -127,11 +127,37 @@ export function normalizeDigits(raw) {
     .replace(/[٠-٩]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
 }
 
-export function isValidNationalId(raw) {
+export function isValidNationalId(raw, { required = false } = {}) {
   const clean = normalizeDigits(raw).replace(/[\s\-]/g, "").trim();
-  if (!clean) return { valid: true, normalized: "" };
-  if (!/^\d{10}$/.test(clean)) return { valid: false, normalized: clean };
-  return { valid: true, normalized: clean };
+  if (!clean) {
+    return { valid: !required, normalized: "", reason: required ? "REQUIRED" : "EMPTY" };
+  }
+  if (!/^\d{10}$/.test(clean)) {
+    return { valid: false, normalized: clean, reason: "FORMAT" };
+  }
+  if (/^(\d)\1{9}$/.test(clean)) {
+    return { valid: false, normalized: clean, reason: "REPEATED" };
+  }
+  let sum = 0;
+  for (let i = 0; i < 9; i++) {
+    sum += Number(clean[i]) * (10 - i);
+  }
+  const rem = sum % 11;
+  const checkDigit = Number(clean[9]);
+  const validChecksum = rem < 2 ? checkDigit === rem : checkDigit === 11 - rem;
+  return {
+    valid: validChecksum,
+    normalized: clean,
+    reason: validChecksum ? "OK" : "CHECKSUM",
+  };
+}
+
+export function isStrictIranianMobile(rawPhone) {
+  const digits = normalizeDigits(rawPhone)
+    .replace(/[\s\-()]/g, "")
+    .replace(/^\+98/, "0")
+    .replace(/^0098/, "0");
+  return /^09\d{9}$/.test(digits) ? digits : null;
 }
 
 export function normalizePhone(rawPhone) {
@@ -143,6 +169,21 @@ export function normalizePhone(rawPhone) {
     return null;
   }
   return digits;
+}
+
+export function sanitizePublicProfileMeta(meta) {
+  if (!meta || typeof meta !== "object" || Array.isArray(meta)) return {};
+  const copy = { ...meta };
+  delete copy.nationalId;
+  delete copy.national_id;
+  return copy;
+}
+
+export function isSafeInternalOrHttpUrl(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return false;
+  if (isSafeHttpUrl(s)) return true;
+  return /^\/api\/portal\/media\/[a-zA-Z0-9._%+-]+(\?access=[a-f0-9]+&exp=\d+)?$/i.test(s);
 }
 
 export class BetmoAuthService {
@@ -388,6 +429,7 @@ export class BetmoAuthService {
     firstName,
     lastName,
     phone,
+    nationalId,
     password,
     confirmPassword,
     role = "USER",
@@ -403,9 +445,22 @@ export class BetmoAuthService {
     if (fName.length < 2 || lName.length < 2) {
       return { ok: false, status: 400, code: "INVALID_NAME", message: "نام و نام خانوادگی معتبر وارد کنید." };
     }
-    const normalizedPhone = normalizePhone(phone);
+    const normalizedPhone = isStrictIranianMobile(phone);
     if (!normalizedPhone) {
       return { ok: false, status: 400, code: "INVALID_PHONE", message: "شماره موبایل معتبر وارد کنید (مثال: 09123456789)." };
+    }
+    const rawMeta = profileMeta && typeof profileMeta === "object" && !Array.isArray(profileMeta) ? profileMeta : {};
+    const rawNationalId = nationalId !== undefined ? nationalId : (rawMeta.nationalId ?? rawMeta.national_id ?? "");
+    const nidCheck = isValidNationalId(rawNationalId, { required: true });
+    if (!nidCheck.valid) {
+      return {
+        ok: false,
+        status: 400,
+        code: nidCheck.reason === "REQUIRED" ? "MISSING_NATIONAL_ID" : "INVALID_NATIONAL_ID",
+        message: nidCheck.reason === "REQUIRED"
+          ? "وارد کردن کد ملی ۱۰ رقمی الزامی است."
+          : "کد ملی واردشده معتبر نیست (لطفاً کد ملی ۱۰ رقمی صحیح وارد کنید).",
+      };
     }
     if (typeof password !== "string" || password.length < 8) {
       return { ok: false, status: 400, code: "WEAK_PASSWORD", message: "رمز عبور باید حداقل ۸ کاراکتر باشد." };
@@ -416,15 +471,20 @@ export class BetmoAuthService {
     if (this.state.users[normalizedPhone]) {
       return { ok: false, status: 409, code: "DUPLICATE_PHONE", message: "این شماره موبایل قبلاً ثبت شده است." };
     }
+    if (this._findUserByNationalId(nidCheck.normalized)) {
+      return { ok: false, status: 409, code: "DUPLICATE_NATIONAL_ID", message: "این کد ملی قبلاً در سامانه ثبت شده است." };
+    }
 
     const safeRole = role === "STUDENT" ? "STUDENT" : "USER";
     const userId = `u_${crypto.randomBytes(8).toString("hex")}`;
+    const cleanMeta = sanitizePublicProfileMeta(rawMeta);
     const userRecord = {
       userId,
       firstName: fName.slice(0, 80),
       lastName: lName.slice(0, 80),
       fullName: `${fName} ${lName}`.trim().slice(0, 160),
       phone: normalizedPhone,
+      nationalId: nidCheck.normalized,
       phoneVerified: false, // SMS/OTP disabled in current release
       role: safeRole, // Only USER or STUDENT allowed at self-registration
       angelsStatus: "NONE",
@@ -435,7 +495,9 @@ export class BetmoAuthService {
       ageGroup: String(ageGroup || "").trim().slice(0, 60),
       primaryInstrument: String(primaryInstrument || "").trim().slice(0, 120),
       goalSummary: String(goalSummary || "").trim().slice(0, 500),
-      profileMeta: profileMeta && typeof profileMeta === "object" && !Array.isArray(profileMeta) ? profileMeta : {},
+      avatarUrl: String(cleanMeta.avatarUrl || "").trim().slice(0, 1200),
+      profilePhotos: [],
+      profileMeta: cleanMeta,
       chatRulesAccepted: false,
       blockedUserIds: [],
       passwordHash: hashPassword(password),
@@ -525,6 +587,14 @@ export class BetmoAuthService {
           message: "ابتدا باید رمز عبور اولیه را تغییر دهید.",
         };
       }
+      if (rawNationalId !== undefined && !isValidNationalId(rawNationalId, { required: false }).valid) {
+        return {
+          ok: false,
+          status: 400,
+          code: "INVALID_NATIONAL_ID",
+          message: "کد ملی واردشده معتبر نیست.",
+        };
+      }
       const fName = String(firstName ?? admin.firstName ?? admin.displayTitle ?? admin.username).trim().slice(0, 80);
       const lName = String(lastName ?? admin.lastName ?? "").trim().slice(0, 80);
       if (fName.length < 2) {
@@ -568,10 +638,11 @@ export class BetmoAuthService {
           admin.role = nextRole;
         }
       }
-      const nextMeta = { ...(admin.profileMeta || {}), ...mergedMetaInput };
-      if (rawNationalId !== undefined && !mergedMetaInput.nationalId) {
-        delete nextMeta.nationalId;
-        delete nextMeta.national_id;
+      const nextMeta = sanitizePublicProfileMeta({ ...(admin.profileMeta || {}), ...mergedMetaInput });
+      if (mergedMetaInput.nationalId) {
+        admin.nationalCode = mergedMetaInput.nationalId;
+      } else if (rawNationalId !== undefined) {
+        admin.nationalCode = "";
       }
       if (profileMeta?.avatarUrl !== undefined) {
         const cleanAv = String(profileMeta.avatarUrl || "").trim().slice(0, 350000);
@@ -579,7 +650,9 @@ export class BetmoAuthService {
         else delete nextMeta.avatarUrl;
       }
       admin.profileMeta = nextMeta;
-      admin.avatarUrl = nextMeta.avatarUrl || "";
+      const photos = Array.isArray(admin.profilePhotos) ? admin.profilePhotos : [];
+      const primaryPhoto = photos.find((p) => p.isPrimary) || photos[0] || null;
+      admin.avatarUrl = primaryPhoto?.imageUrl || nextMeta.avatarUrl || "";
       admin.updatedAt = new Date(this.nowFn()).toISOString();
       this._persist();
       return {
@@ -596,6 +669,9 @@ export class BetmoAuthService {
           fullName: admin.displayTitle || admin.username,
           displayTitle: admin.displayTitle || admin.username,
           phone: admin.phone || "",
+          nationalId: admin.nationalCode || "",
+          identityComplete: true,
+          missingIdentityFields: [],
           phoneVerified: true,
           role: admin.role,
           roleLabel: roleToPersianLabel(admin.role),
@@ -611,6 +687,7 @@ export class BetmoAuthService {
           primaryInstrument: admin.primaryInstrument || "",
           goalSummary: admin.goalSummary || "",
           avatarUrl: admin.avatarUrl || "",
+          profilePhotos: photos,
           profileMeta: admin.profileMeta || {},
         },
       };
@@ -647,34 +724,58 @@ export class BetmoAuthService {
       return { ok: false, status: 400, code: "INVALID_NAME", message: "نام و نام خانوادگی معتبر وارد کنید." };
     }
 
+    const effectiveRawNid = rawNationalId !== undefined
+      ? rawNationalId
+      : (u.nationalId || u.profileMeta?.nationalId || u.profileMeta?.national_id || "");
+    const userNidCheck = isValidNationalId(effectiveRawNid, { required: true });
+    if (!userNidCheck.valid) {
+      return {
+        ok: false,
+        status: 400,
+        code: userNidCheck.reason === "REQUIRED" ? "MISSING_NATIONAL_ID" : "INVALID_NATIONAL_ID",
+        message: userNidCheck.reason === "REQUIRED"
+          ? "وارد کردن کد ملی ۱۰ رقمی الزامی است."
+          : "کد ملی واردشده معتبر نیست.",
+      };
+    }
+    const nidOwner = this._findUserByNationalId(userNidCheck.normalized, u.userId);
+    if (nidOwner) {
+      return {
+        ok: false,
+        status: 409,
+        code: "DUPLICATE_NATIONAL_ID",
+        message: "این کد ملی قبلاً برای حساب دیگری ثبت شده است.",
+      };
+    }
+
     let nextToken = token;
-    if (phone !== undefined && String(phone).trim() && String(phone).trim() !== u.phone) {
-      const normalizedPhone = normalizePhone(phone);
-      if (!normalizedPhone) {
-        return { ok: false, status: 400, code: "INVALID_PHONE", message: "شماره تماس معتبر وارد کنید." };
-      }
+    const effectivePhoneInput = phone !== undefined ? phone : u.phone;
+    const normalizedPhone = isStrictIranianMobile(effectivePhoneInput);
+    if (!normalizedPhone) {
+      return { ok: false, status: 400, code: "INVALID_PHONE", message: "شماره موبایل معتبر وارد کنید (مثال: 09123456789)." };
+    }
+    if (normalizedPhone !== u.phone) {
       const clash = this.state.users[normalizedPhone];
       if (clash && clash.userId !== u.userId) {
-        return { ok: false, status: 409, code: "PHONE_EXISTS", message: "این شماره موبایل قبلاً برای حساب دیگری ثبت شده است." };
+        return { ok: false, status: 409, code: "DUPLICATE_PHONE", message: "این شماره موبایل قبلاً برای حساب دیگری ثبت شده است." };
       }
       const oldPhone = u.phone;
-      if (oldPhone !== normalizedPhone) {
-        delete this.state.users[oldPhone];
-        u.phone = normalizedPhone;
-        this.state.users[normalizedPhone] = u;
-        const effectiveRole = (["Owner", "Admin"].includes(u.role) && !u.phoneVerified) ? "USER" : (u.role || "USER");
-        nextToken = this._issueToken({
-          subject: normalizedPhone,
-          audience: "user",
-          role: effectiveRole,
-          tokenVersion: u.tokenVersion || 1,
-        });
-      }
+      delete this.state.users[oldPhone];
+      u.phone = normalizedPhone;
+      this.state.users[normalizedPhone] = u;
+      const effectiveRole = (["Owner", "Admin"].includes(u.role) && !u.phoneVerified) ? "USER" : (u.role || "USER");
+      nextToken = this._issueToken({
+        subject: normalizedPhone,
+        audience: "user",
+        role: effectiveRole,
+        tokenVersion: u.tokenVersion || 1,
+      });
     }
 
     u.firstName = fName;
     u.lastName = lName;
     u.fullName = `${fName} ${lName}`.trim().slice(0, 160);
+    u.nationalId = userNidCheck.normalized;
     u.ageGroup = String(ageGroup ?? u.ageGroup ?? "").trim().slice(0, 60);
     u.primaryInstrument = String(primaryInstrument ?? u.primaryInstrument ?? "").trim().slice(0, 120);
     u.goalSummary = String(goalSummary ?? u.goalSummary ?? "").trim().slice(0, 500);
@@ -684,14 +785,10 @@ export class BetmoAuthService {
     if (position !== undefined) {
       u.position = String(position).trim().toUpperCase();
     }
-    if (profileMeta !== undefined || rawNationalId !== undefined) {
-      const nextMeta = { ...(u.profileMeta || {}), ...mergedMetaInput };
-      if (rawNationalId !== undefined && !mergedMetaInput.nationalId) {
-        delete nextMeta.nationalId;
-        delete nextMeta.national_id;
-      }
-      u.profileMeta = nextMeta;
-    }
+    u.profileMeta = sanitizePublicProfileMeta({ ...(u.profileMeta || {}), ...mergedMetaInput });
+    const photos = Array.isArray(u.profilePhotos) ? u.profilePhotos : [];
+    const primaryPhoto = photos.find((p) => p.isPrimary) || photos[0] || null;
+    u.avatarUrl = primaryPhoto?.imageUrl || u.avatarUrl || u.profileMeta.avatarUrl || "";
     if (isAdminActor) {
       if (role !== undefined && USER_ROLES.includes(String(role).trim())) {
         u.role = String(role).trim();
@@ -750,6 +847,17 @@ export class BetmoAuthService {
     const permissions = isVerifiedStaff
       ? (Array.isArray(user.permissions) && user.permissions.length > 0 ? user.permissions : defaultPermissionsForAdminRole(effectiveRole))
       : [];
+    const resolvedNid = String(user.nationalId || user.profileMeta?.nationalId || user.profileMeta?.national_id || "").trim();
+    const missingIdentityFields = [];
+    if (String(user.firstName || "").trim().length < 2) missingIdentityFields.push("firstName");
+    if (String(user.lastName || "").trim().length < 2) missingIdentityFields.push("lastName");
+    if (!isStrictIranianMobile(user.phone)) missingIdentityFields.push("phone");
+    if (!isValidNationalId(resolvedNid, { required: true }).valid) missingIdentityFields.push("nationalId");
+    const photos = Array.isArray(user.profilePhotos) ? user.profilePhotos : [];
+    const primaryPhoto = photos.find((p) => p.isPrimary) || photos[0] || null;
+    const cleanMeta = sanitizePublicProfileMeta(user.profileMeta);
+    const avatarUrl = primaryPhoto?.imageUrl || user.avatarUrl || cleanMeta.avatarUrl || "";
+    if (avatarUrl) cleanMeta.avatarUrl = avatarUrl;
     return {
       token,
       authenticated: true,
@@ -761,6 +869,9 @@ export class BetmoAuthService {
       fullName: user.fullName,
       displayTitle: isVerifiedStaff ? user.fullName : "",
       phone: user.phone,
+      nationalId: resolvedNid,
+      identityComplete: missingIdentityFields.length === 0,
+      missingIdentityFields,
       phoneVerified: Boolean(user.phoneVerified),
       role: effectiveRole,
       roleLabel: roleToPersianLabel(effectiveRole),
@@ -777,7 +888,9 @@ export class BetmoAuthService {
       ageGroup: user.ageGroup || "",
       primaryInstrument: user.primaryInstrument || "",
       goalSummary: user.goalSummary || "",
-      profileMeta: user.profileMeta || {},
+      avatarUrl,
+      profilePhotos: photos,
+      profileMeta: cleanMeta,
     };
   }
 
@@ -795,38 +908,48 @@ export class BetmoAuthService {
       };
     }
     const admin = auth.admin;
-      return {
-        ok: true,
-        status: 200,
-        data: {
-          token,
-          authenticated: true,
-          audience: "admin",
-          userId: `admin:${admin.username}`,
-          username: admin.username,
-          firstName: admin.firstName || "",
-          lastName: admin.lastName || "",
-          fullName: admin.displayTitle || admin.username,
-          displayTitle: admin.displayTitle || admin.username,
-          phone: admin.phone || "",
-          phoneVerified: true,
-          role: admin.role,
-          roleLabel: roleToPersianLabel(admin.role),
-          permissions: admin.permissions || [],
-          organizationId: admin.managedOrganizationId || "",
-          managedOrganizationId: admin.managedOrganizationId || "",
-          position: admin.position || "SPECIALIZED",
-          isRevoked: Boolean(admin.isRevoked),
-          mustChangePassword: Boolean(admin.mustChangePassword),
-          tokenVersion: admin.tokenVersion || 1,
-          angelsStatus: "APPROVED",
-          ageGroup: admin.ageGroup || "",
-          primaryInstrument: admin.primaryInstrument || "",
-          goalSummary: admin.goalSummary || "",
-          profileMeta: admin.profileMeta || {},
-          serverNowMs: this.nowFn(),
-        },
-      };
+    const photos = Array.isArray(admin.profilePhotos) ? admin.profilePhotos : [];
+    const primaryPhoto = photos.find((p) => p.isPrimary) || photos[0] || null;
+    const cleanMeta = sanitizePublicProfileMeta(admin.profileMeta);
+    const avatarUrl = primaryPhoto?.imageUrl || admin.avatarUrl || cleanMeta.avatarUrl || "";
+    if (avatarUrl) cleanMeta.avatarUrl = avatarUrl;
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        token,
+        authenticated: true,
+        audience: "admin",
+        userId: `admin:${admin.username}`,
+        username: admin.username,
+        firstName: admin.firstName || "",
+        lastName: admin.lastName || "",
+        fullName: admin.displayTitle || admin.username,
+        displayTitle: admin.displayTitle || admin.username,
+        phone: admin.phone || "",
+        nationalId: admin.nationalCode || "",
+        identityComplete: true,
+        missingIdentityFields: [],
+        phoneVerified: true,
+        role: admin.role,
+        roleLabel: roleToPersianLabel(admin.role),
+        permissions: admin.permissions || [],
+        organizationId: admin.managedOrganizationId || "",
+        managedOrganizationId: admin.managedOrganizationId || "",
+        position: admin.position || "SPECIALIZED",
+        isRevoked: Boolean(admin.isRevoked),
+        mustChangePassword: Boolean(admin.mustChangePassword),
+        tokenVersion: admin.tokenVersion || 1,
+        angelsStatus: "APPROVED",
+        ageGroup: admin.ageGroup || "",
+        primaryInstrument: admin.primaryInstrument || "",
+        goalSummary: admin.goalSummary || "",
+        avatarUrl,
+        profilePhotos: photos,
+        profileMeta: cleanMeta,
+        serverNowMs: this.nowFn(),
+      },
+    };
   }
 
   // --- ADMIN AUTH (USERNAME + PASSWORD ONLY, SEPARATE ROUTE) ---
@@ -1121,21 +1244,31 @@ export class BetmoAuthService {
   listUsers({ token }) {
     const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner"] });
     if (!auth.ok) return auth;
-    const users = Object.values(this.state.users).map((u) => ({
-      userId: u.userId,
-      fullName: u.fullName,
-      phone: u.phone,
-      phoneVerified: Boolean(u.phoneVerified),
-      role: u.role || "USER",
-      roleLabel: roleToPersianLabel(u.role || "USER"),
-      angelsStatus: u.angelsStatus || "NONE",
-      organizationId: u.organizationId || "",
-      managedOrganizationId: u.managedOrganizationId || "",
-      assignedOrgTitle: u.assignedOrgTitle || "",
-      position: u.position || "PUBLIC",
-      isRevoked: Boolean(u.isRevoked),
-      createdAt: u.createdAt,
-    }));
+    const users = Object.values(this.state.users).map((u) => {
+      const resolvedNid = u.nationalId || u.profileMeta?.nationalId || u.profileMeta?.national_id || "";
+      const missingIdentityFields = [];
+      if (String(u.firstName || "").trim().length < 2) missingIdentityFields.push("firstName");
+      if (String(u.lastName || "").trim().length < 2) missingIdentityFields.push("lastName");
+      if (!isStrictIranianMobile(u.phone)) missingIdentityFields.push("phone");
+      if (!isValidNationalId(resolvedNid, { required: true }).valid) missingIdentityFields.push("nationalId");
+      return {
+        userId: u.userId,
+        fullName: u.fullName,
+        phone: u.phone,
+        phoneVerified: Boolean(u.phoneVerified),
+        identityComplete: missingIdentityFields.length === 0,
+        missingIdentityFields,
+        role: u.role || "USER",
+        roleLabel: roleToPersianLabel(u.role || "USER"),
+        angelsStatus: u.angelsStatus || "NONE",
+        organizationId: u.organizationId || "",
+        managedOrganizationId: u.managedOrganizationId || "",
+        assignedOrgTitle: u.assignedOrgTitle || "",
+        position: u.position || "PUBLIC",
+        isRevoked: Boolean(u.isRevoked),
+        createdAt: u.createdAt,
+      };
+    });
     return { ok: true, status: 200, data: { users } };
   }
 
@@ -1314,17 +1447,23 @@ export class BetmoAuthService {
       ...(target.profileMeta || {}),
       ...(profileMeta && typeof profileMeta === "object" && !Array.isArray(profileMeta) ? profileMeta : {}),
     };
-    const rawNationalId = nationalId !== undefined ? nationalId : (mergedMeta.nationalId ?? mergedMeta.national_id);
-    if (rawNationalId !== undefined) {
-      const nidCheck = isValidNationalId(rawNationalId);
-      if (!nidCheck.valid) {
-        return { ok: false, status: 400, code: "INVALID_NATIONAL_ID", message: "کد ملی باید ۱۰ رقم معتبر باشد." };
-      }
-      if (nidCheck.normalized) mergedMeta.nationalId = nidCheck.normalized;
-      else {
-        delete mergedMeta.nationalId;
-        delete mergedMeta.national_id;
-      }
+    const rawNationalId = nationalId !== undefined ? nationalId : (mergedMeta.nationalId ?? mergedMeta.national_id ?? target.nationalId ?? "");
+    const nidCheck = isValidNationalId(rawNationalId, { required: true });
+    if (!nidCheck.valid) {
+      return {
+        ok: false,
+        status: 400,
+        code: nidCheck.reason === "REQUIRED" ? "MISSING_NATIONAL_ID" : "INVALID_NATIONAL_ID",
+        message: nidCheck.reason === "REQUIRED" ? "وارد کردن کد ملی ۱۰ رقمی الزامی است." : "کد ملی باید ۱۰ رقم معتبر باشد.",
+      };
+    }
+    if (this._findUserByNationalId(nidCheck.normalized, target.userId)) {
+      return {
+        ok: false,
+        status: 409,
+        code: "DUPLICATE_NATIONAL_ID",
+        message: "این کد ملی قبلاً برای حساب دیگری ثبت شده است.",
+      };
     }
 
     const fName = String(firstName ?? target.firstName ?? "").trim().slice(0, 80);
@@ -1332,26 +1471,26 @@ export class BetmoAuthService {
     if (fName.length < 2 || lName.length < 2) {
       return { ok: false, status: 400, code: "INVALID_NAME", message: "نام و نام خانوادگی معتبر وارد کنید." };
     }
-    if (phone !== undefined && String(phone).trim() && String(phone).trim() !== target.phone) {
-      const normalizedPhone = normalizePhone(phone);
-      if (!normalizedPhone) {
-        return { ok: false, status: 400, code: "INVALID_PHONE", message: "شماره تماس معتبر وارد کنید." };
-      }
+    const effectivePhoneInput = phone !== undefined ? phone : target.phone;
+    const normalizedPhone = isStrictIranianMobile(effectivePhoneInput);
+    if (!normalizedPhone) {
+      return { ok: false, status: 400, code: "INVALID_PHONE", message: "شماره تماس معتبر وارد کنید (مثال: 09123456789)." };
+    }
+    if (normalizedPhone !== target.phone) {
       const clash = this.state.users[normalizedPhone];
       if (clash && clash.userId !== target.userId) {
-        return { ok: false, status: 409, code: "PHONE_EXISTS", message: "این شماره موبایل قبلاً برای حساب دیگری ثبت شده است." };
+        return { ok: false, status: 409, code: "DUPLICATE_PHONE", message: "این شماره موبایل قبلاً برای حساب دیگری ثبت شده است." };
       }
       const oldPhone = target.phone;
-      if (oldPhone !== normalizedPhone) {
-        delete this.state.users[oldPhone];
-        target.phone = normalizedPhone;
-        this.state.users[normalizedPhone] = target;
-      }
+      delete this.state.users[oldPhone];
+      target.phone = normalizedPhone;
+      this.state.users[normalizedPhone] = target;
     }
 
     target.firstName = fName;
     target.lastName = lName;
     target.fullName = `${fName} ${lName}`.trim().slice(0, 160);
+    target.nationalId = nidCheck.normalized;
     if (position !== undefined) target.position = String(position).trim().toUpperCase();
     if (organizationId !== undefined) target.organizationId = String(organizationId || "").trim().slice(0, 128);
     if (role !== undefined) target.role = String(role).trim();
@@ -1363,7 +1502,7 @@ export class BetmoAuthService {
     if (ageGroup !== undefined) target.ageGroup = String(ageGroup || "").trim().slice(0, 60);
     if (primaryInstrument !== undefined) target.primaryInstrument = String(primaryInstrument || "").trim().slice(0, 120);
     if (goalSummary !== undefined) target.goalSummary = String(goalSummary || "").trim().slice(0, 500);
-    target.profileMeta = mergedMeta;
+    target.profileMeta = sanitizePublicProfileMeta(mergedMeta);
     target.updatedAt = new Date(this.nowFn()).toISOString();
 
     this._recordAuditLog({
@@ -1382,6 +1521,15 @@ export class BetmoAuthService {
     };
   }
 
+  _findUserByNationalId(normalizedNationalId, excludeUserId = "") {
+    if (!normalizedNationalId) return null;
+    return Object.values(this.state.users || {}).find((u) => {
+      if (excludeUserId && u.userId === excludeUserId) return false;
+      const candidate = String(u.nationalId || u.profileMeta?.nationalId || u.profileMeta?.national_id || "").trim();
+      return candidate === normalizedNationalId;
+    }) || null;
+  }
+
   _findUser(phoneOrUserId) {
     const normalized = normalizePhone(phoneOrUserId);
     if (normalized && this.state.users[normalized]) {
@@ -1390,6 +1538,325 @@ export class BetmoAuthService {
     return Object.values(this.state.users).find(
       (u) => u.userId === phoneOrUserId || u.phone === phoneOrUserId
     ) || null;
+  }
+
+  _resolvePhotoOwner(auth, requestedUserId = "me") {
+    const isAdmin = auth.audience === "admin";
+    const actorId = isAdmin && !auth.user ? `admin:${auth.admin.username}` : auth.user.userId;
+    const cleanTarget = String(requestedUserId || "me").trim();
+    if (!cleanTarget || cleanTarget === "me" || cleanTarget === actorId) {
+      if (auth.user) return { ok: true, kind: "user", record: auth.user, ownerId: auth.user.userId };
+      const adminObj = this.state.admins[auth.admin.username] || auth.admin;
+      return { ok: true, kind: "admin", record: adminObj, ownerId: `admin:${adminObj.username}` };
+    }
+    if (cleanTarget.startsWith("admin:")) {
+      const uname = cleanTarget.slice(6).toLowerCase();
+      const adm = this.state.admins[uname];
+      if (!adm) return { ok: false, status: 404, code: "USER_NOT_FOUND", message: "کاربر یافت نشد." };
+      return { ok: true, kind: "admin", record: adm, ownerId: `admin:${adm.username}` };
+    }
+    const targetUser = this._findUser(cleanTarget);
+    if (!targetUser) return { ok: false, status: 404, code: "USER_NOT_FOUND", message: "کاربر یافت نشد." };
+    return { ok: true, kind: "user", record: targetUser, ownerId: targetUser.userId };
+  }
+
+  listProfilePhotos({ token, userId = "me" }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const target = this._resolvePhotoOwner(auth, userId);
+    if (!target.ok) return target;
+    const photos = Array.isArray(target.record.profilePhotos) ? [...target.record.profilePhotos] : [];
+    photos.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+    const primary = photos.find((p) => p.isPrimary) || photos[0] || null;
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        userId: target.ownerId,
+        photos,
+        maxPhotos: 5,
+        avatarUrl: primary?.imageUrl || target.record.avatarUrl || "",
+      },
+    };
+  }
+
+  addProfilePhoto({
+    token,
+    mediaStore,
+    fileName = "avatar.jpg",
+    mimeType = "image/jpeg",
+    base64Data = "",
+    thumbBase64Data = "",
+    thumbMimeType = "",
+    width = 0,
+    height = 0,
+    setAsPrimary = false,
+  }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (!mediaStore) {
+      return { ok: false, status: 500, code: "MEDIA_STORE_UNAVAILABLE", message: "سرویس ذخیره تصویر فعال نیست." };
+    }
+    const owner = this._resolvePhotoOwner(auth, "me");
+    if (!owner.ok) return owner;
+    const rec = owner.record;
+    const photos = Array.isArray(rec.profilePhotos) ? [...rec.profilePhotos] : [];
+    if (photos.length >= 5) {
+      return { ok: false, status: 400, code: "MAX_PROFILE_PHOTOS_REACHED", message: "حداکثر ۵ تصویر پروفایل برای هر کاربر مجاز است." };
+    }
+    const cleanMime = String(mimeType || "image/jpeg").trim().toLowerCase();
+    if (!cleanMime.startsWith("image/")) {
+      return { ok: false, status: 400, code: "UNSUPPORTED_MEDIA_TYPE", message: "فقط فایل تصویری مجاز است." };
+    }
+    const savedFull = mediaStore.saveBase64Media({
+      fileName: fileName || "profile_photo.jpg",
+      mimeType: cleanMime,
+      base64Data,
+      folder: "profile_photos",
+      visibility: "profile_photo",
+      scopeId: owner.ownerId,
+      ownerUserId: owner.ownerId,
+    });
+    if (!savedFull.ok) return savedFull;
+
+    let savedThumbData = savedFull.data;
+    if (String(thumbBase64Data || "").trim()) {
+      const cleanThumbMime = String(thumbMimeType || cleanMime || "image/jpeg").trim().toLowerCase();
+      if (!cleanThumbMime.startsWith("image/")) {
+        mediaStore.deleteMediaById(savedFull.data.id);
+        return { ok: false, status: 400, code: "UNSUPPORTED_MEDIA_TYPE", message: "تصویر بندانگشتی باید فرمت تصویری معتبر داشته باشد." };
+      }
+      const savedThumb = mediaStore.saveBase64Media({
+        fileName: `thumb_${fileName || "profile_photo.jpg"}`,
+        mimeType: cleanThumbMime,
+        base64Data: thumbBase64Data,
+        folder: "profile_thumbs",
+        visibility: "profile_photo",
+        scopeId: owner.ownerId,
+        ownerUserId: owner.ownerId,
+      });
+      if (!savedThumb.ok) {
+        mediaStore.deleteMediaById(savedFull.data.id);
+        return savedThumb;
+      }
+      savedThumbData = savedThumb.data;
+    }
+
+    const makePrimary = photos.length === 0 || Boolean(setAsPrimary);
+    const updatedPhotos = photos.map((p, idx) => ({
+      ...p,
+      sortOrder: idx,
+      isPrimary: makePrimary ? false : Boolean(p.isPrimary),
+    }));
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const photoItem = {
+      id: `pimg_${crypto.randomBytes(6).toString("hex")}`,
+      userId: owner.ownerId,
+      imageUrl: savedFull.data.url,
+      thumbnailUrl: savedThumbData.url,
+      mediaId: savedFull.data.id,
+      thumbMediaId: savedThumbData.id === savedFull.data.id ? "" : savedThumbData.id,
+      mimeType: savedFull.data.mimeType,
+      width: Math.max(0, Number(width) || 0),
+      height: Math.max(0, Number(height) || 0),
+      sizeBytes: savedFull.data.sizeBytes,
+      thumbSizeBytes: savedThumbData.sizeBytes,
+      sortOrder: updatedPhotos.length,
+      isPrimary: makePrimary,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    updatedPhotos.push(photoItem);
+    rec.profilePhotos = updatedPhotos;
+    const primary = updatedPhotos.find((p) => p.isPrimary) || updatedPhotos[0];
+    rec.avatarUrl = primary?.imageUrl || "";
+    rec.profileMeta = sanitizePublicProfileMeta({ ...(rec.profileMeta || {}), avatarUrl: rec.avatarUrl });
+    rec.updatedAt = nowIso;
+    this._persist();
+    return {
+      ok: true,
+      status: 201,
+      data: {
+        photo: photoItem,
+        photos: updatedPhotos,
+        avatarUrl: rec.avatarUrl,
+      },
+    };
+  }
+
+  replaceProfilePhoto({
+    token,
+    photoId,
+    mediaStore,
+    fileName = "avatar.jpg",
+    mimeType = "image/jpeg",
+    base64Data = "",
+    thumbBase64Data = "",
+    thumbMimeType = "",
+    width = 0,
+    height = 0,
+  }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (!mediaStore) {
+      return { ok: false, status: 500, code: "MEDIA_STORE_UNAVAILABLE", message: "سرویس ذخیره تصویر فعال نیست." };
+    }
+    const owner = this._resolvePhotoOwner(auth, "me");
+    if (!owner.ok) return owner;
+    const rec = owner.record;
+    const photos = Array.isArray(rec.profilePhotos) ? [...rec.profilePhotos] : [];
+    const idx = photos.findIndex((p) => p.id === photoId);
+    if (idx < 0) {
+      return { ok: false, status: 404, code: "PHOTO_NOT_FOUND", message: "تصویر مورد نظر یافت نشد." };
+    }
+    const prev = photos[idx];
+    const cleanMime = String(mimeType || "image/jpeg").trim().toLowerCase();
+    if (!cleanMime.startsWith("image/")) {
+      return { ok: false, status: 400, code: "UNSUPPORTED_MEDIA_TYPE", message: "فقط فایل تصویری مجاز است." };
+    }
+    const savedFull = mediaStore.saveBase64Media({
+      fileName: fileName || "profile_photo.jpg",
+      mimeType: cleanMime,
+      base64Data,
+      folder: "profile_photos",
+      visibility: "profile_photo",
+      scopeId: owner.ownerId,
+      ownerUserId: owner.ownerId,
+    });
+    if (!savedFull.ok) return savedFull;
+
+    let savedThumbData = savedFull.data;
+    if (String(thumbBase64Data || "").trim()) {
+      const cleanThumbMime = String(thumbMimeType || cleanMime || "image/jpeg").trim().toLowerCase();
+      if (!cleanThumbMime.startsWith("image/")) {
+        mediaStore.deleteMediaById(savedFull.data.id);
+        return { ok: false, status: 400, code: "UNSUPPORTED_MEDIA_TYPE", message: "تصویر بندانگشتی نامعتبر است." };
+      }
+      const savedThumb = mediaStore.saveBase64Media({
+        fileName: `thumb_${fileName || "profile_photo.jpg"}`,
+        mimeType: cleanThumbMime,
+        base64Data: thumbBase64Data,
+        folder: "profile_thumbs",
+        visibility: "profile_photo",
+        scopeId: owner.ownerId,
+        ownerUserId: owner.ownerId,
+      });
+      if (!savedThumb.ok) {
+        mediaStore.deleteMediaById(savedFull.data.id);
+        return savedThumb;
+      }
+      savedThumbData = savedThumb.data;
+    }
+
+    if (prev.mediaId) mediaStore.deleteMediaById(prev.mediaId);
+    if (prev.thumbMediaId) mediaStore.deleteMediaById(prev.thumbMediaId);
+
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const updatedPhoto = {
+      ...prev,
+      imageUrl: savedFull.data.url,
+      thumbnailUrl: savedThumbData.url,
+      mediaId: savedFull.data.id,
+      thumbMediaId: savedThumbData.id === savedFull.data.id ? "" : savedThumbData.id,
+      mimeType: savedFull.data.mimeType,
+      width: Math.max(0, Number(width) || 0),
+      height: Math.max(0, Number(height) || 0),
+      sizeBytes: savedFull.data.sizeBytes,
+      thumbSizeBytes: savedThumbData.sizeBytes,
+      updatedAt: nowIso,
+    };
+    photos[idx] = updatedPhoto;
+    rec.profilePhotos = photos;
+    const primary = photos.find((p) => p.isPrimary) || photos[0];
+    rec.avatarUrl = primary?.imageUrl || "";
+    rec.profileMeta = sanitizePublicProfileMeta({ ...(rec.profileMeta || {}), avatarUrl: rec.avatarUrl });
+    rec.updatedAt = nowIso;
+    this._persist();
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        photo: updatedPhoto,
+        photos,
+        avatarUrl: rec.avatarUrl,
+      },
+    };
+  }
+
+  setPrimaryProfilePhoto({ token, photoId }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const owner = this._resolvePhotoOwner(auth, "me");
+    if (!owner.ok) return owner;
+    const rec = owner.record;
+    const photos = Array.isArray(rec.profilePhotos) ? [...rec.profilePhotos] : [];
+    const target = photos.find((p) => p.id === photoId);
+    if (!target) {
+      return { ok: false, status: 404, code: "PHOTO_NOT_FOUND", message: "تصویر مورد نظر یافت نشد." };
+    }
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const updatedPhotos = photos.map((p) => ({
+      ...p,
+      isPrimary: p.id === photoId,
+      updatedAt: p.id === photoId ? nowIso : p.updatedAt,
+    }));
+    const updatedTarget = updatedPhotos.find((p) => p.id === photoId);
+    rec.profilePhotos = updatedPhotos;
+    rec.avatarUrl = updatedTarget.imageUrl;
+    rec.profileMeta = sanitizePublicProfileMeta({ ...(rec.profileMeta || {}), avatarUrl: rec.avatarUrl });
+    rec.updatedAt = nowIso;
+    this._persist();
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        photo: updatedTarget,
+        photos: updatedPhotos,
+        avatarUrl: rec.avatarUrl,
+      },
+    };
+  }
+
+  deleteProfilePhoto({ token, photoId, mediaStore = null }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const owner = this._resolvePhotoOwner(auth, "me");
+    if (!owner.ok) return owner;
+    const rec = owner.record;
+    const photos = Array.isArray(rec.profilePhotos) ? [...rec.profilePhotos] : [];
+    const target = photos.find((p) => p.id === photoId);
+    if (!target) {
+      return { ok: false, status: 404, code: "PHOTO_NOT_FOUND", message: "تصویر مورد نظر یافت نشد." };
+    }
+    if (mediaStore) {
+      if (target.mediaId) mediaStore.deleteMediaById(target.mediaId);
+      if (target.thumbMediaId) mediaStore.deleteMediaById(target.thumbMediaId);
+    }
+    const remaining = photos
+      .filter((p) => p.id !== photoId)
+      .map((p, idx) => ({ ...p, sortOrder: idx }));
+    if (target.isPrimary && remaining.length > 0 && !remaining.some((p) => p.isPrimary)) {
+      remaining[0].isPrimary = true;
+    }
+    const primary = remaining.find((p) => p.isPrimary) || remaining[0] || null;
+    const nowIso = new Date(this.nowFn()).toISOString();
+    rec.profilePhotos = remaining;
+    rec.avatarUrl = primary?.imageUrl || "";
+    const nextMeta = sanitizePublicProfileMeta(rec.profileMeta || {});
+    if (rec.avatarUrl) nextMeta.avatarUrl = rec.avatarUrl;
+    else delete nextMeta.avatarUrl;
+    rec.profileMeta = nextMeta;
+    rec.updatedAt = nowIso;
+    this._persist();
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        deletedId: photoId,
+        photos: remaining,
+        avatarUrl: rec.avatarUrl,
+      },
+    };
   }
 
   createAdmin({
@@ -2805,7 +3272,7 @@ export class BetmoAuthService {
       return { ok: false, status: 400, code: "INVALID_SUBJECT", message: "موضوع تیکت باید حداقل ۳ کاراکتر باشد." };
     }
     if (cleanType === "VOICE") {
-      if (!cleanAudioUrl || !isSafeHttpUrl(cleanAudioUrl)) {
+      if (!cleanAudioUrl || !isSafeInternalOrHttpUrl(cleanAudioUrl)) {
         return { ok: false, status: 400, code: "INVALID_AUDIO", message: "آدرس فایل صوتی معتبر نیست." };
       }
       if (Number(audioSizeBytes || 0) > 10 * 1024 * 1024) {
@@ -2867,7 +3334,7 @@ export class BetmoAuthService {
     const cleanType = String(messageType || "TEXT").trim().toUpperCase() === "VOICE" ? "VOICE" : "TEXT";
     const cleanAudioUrl = String(audioUrl || "").trim();
     if (cleanType === "VOICE") {
-      if (!cleanAudioUrl || !isSafeHttpUrl(cleanAudioUrl)) {
+      if (!cleanAudioUrl || !isSafeInternalOrHttpUrl(cleanAudioUrl)) {
         return { ok: false, status: 400, code: "INVALID_AUDIO", message: "فایل صوتی معتبر نیست." };
       }
       if (Number(audioSizeBytes || 0) > 10 * 1024 * 1024) {
@@ -3575,6 +4042,44 @@ export class BetmoAuthService {
         authorizedUserIds: nextIds,
       },
     };
+  }
+
+  canAccessChatRoom({ token, roomId }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const cleanRoomId = String(roomId || "").trim().slice(0, 128);
+    if (!cleanRoomId) {
+      return { ok: false, status: 400, code: "ROOM_REQUIRED", message: "شناسه اتاق گفتگو الزامی است." };
+    }
+    const actorId = auth.audience === "user" ? auth.user.userId : `admin:${auth.admin.username}`;
+    const isMgmtActor = auth.audience === "admin" || ["Owner", "Admin"].includes(auth.user?.role);
+    const room = (this.state.chatRooms || []).find((r) => r.id === cleanRoomId);
+    const roomType = String(room?.roomType || "").toUpperCase();
+    if (cleanRoomId === "room_mok_management" || roomType === "MANAGEMENT") {
+      if (!isMgmtActor) {
+        return { ok: false, status: 403, code: "MANAGEMENT_ONLY", message: "دسترسی به چت تیم مدیریت مجاز نیست." };
+      }
+      return { ok: true, status: 200, data: { roomId: cleanRoomId, isPrivate: true, actorId } };
+    }
+    if (cleanRoomId === "room_mok_team_forum" || roomType === "TEAM_FORUM") {
+      if (!this._canAccessTeamForum(auth)) {
+        return {
+          ok: false,
+          status: 403,
+          code: "TEAM_FORUM_ONLY",
+          message: "تالار هم‌اندیشی و مدیریت MOK منحصراً ویژه اعضای مجاز تیم اجرایی و سفیران است.",
+        };
+      }
+      return { ok: true, status: 200, data: { roomId: cleanRoomId, isPrivate: true, actorId } };
+    }
+    if (room && (roomType === "GROUP" || roomType === "DIRECT")) {
+      const isMember = isMgmtActor || room.createdBy === actorId || (Array.isArray(room.memberIds) && room.memberIds.includes(actorId));
+      if (!isMember) {
+        return { ok: false, status: 403, code: "ROOM_ACCESS_DENIED", message: "شما عضو این گفتگوی خصوصی نیستید." };
+      }
+      return { ok: true, status: 200, data: { roomId: cleanRoomId, isPrivate: true, actorId } };
+    }
+    return { ok: true, status: 200, data: { roomId: cleanRoomId, isPrivate: false, actorId } };
   }
 
   listChatMessages({ token, roomId, limit = 30, beforeId = "" }) {

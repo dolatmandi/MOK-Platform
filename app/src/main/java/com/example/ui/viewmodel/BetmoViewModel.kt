@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -80,7 +81,15 @@ import com.example.data.model.OunBaManViewpoint
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.PositionConfig
 import com.example.data.model.ProductItem
+import com.example.data.model.ProfilePhotoItem
+import com.example.data.model.ProfilePhotoUploadState
 import com.example.data.model.RegistrationFormConfig
+import com.example.util.ProcessedProfileImage
+import com.example.util.ProfileImageProcessor
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.example.data.model.SeedData
 import com.example.data.model.SmartAccessEngine
 import com.example.data.model.SmartAccessSection
@@ -106,8 +115,6 @@ import com.example.data.supabase.SupabaseConfig
 import com.example.data.supabase.SupabaseRealtimeClient
 import com.example.data.supabase.SupabaseRestClient
 import com.google.firebase.firestore.FirebaseFirestoreException
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -159,6 +166,10 @@ class BetmoViewModel(
 
     private val _authError = MutableStateFlow<String?>(null)
     val authError: StateFlow<String?> = _authError.asStateFlow()
+
+    private val _profilePhotoUploadState = MutableStateFlow<ProfilePhotoUploadState>(ProfilePhotoUploadState.Idle)
+    val profilePhotoUploadState: StateFlow<ProfilePhotoUploadState> = _profilePhotoUploadState.asStateFlow()
+    private var lastFailedPhotoAction: (() -> Unit)? = null
 
     private val _backendAdmins = MutableStateFlow<List<BackendAdminAccount>>(emptyList())
     val backendAdmins: StateFlow<List<BackendAdminAccount>> = _backendAdmins.asStateFlow()
@@ -1119,6 +1130,7 @@ class BetmoViewModel(
         }
         if (sanitized.authenticated) {
             repository.community.seedUserSnapshotForOfflineManagement(sanitized)
+            refreshProfilePhotos()
         }
         if (sanitized.isAdminSession && !sanitized.mustChangePassword) {
             if (sanitized.isOwner) {
@@ -1133,6 +1145,223 @@ class BetmoViewModel(
         }
         syncWithBackend(force = true)
         syncRealtimeSubscription(sanitized)
+    }
+
+    fun clearProfilePhotoUploadError() {
+        _profilePhotoUploadState.value = ProfilePhotoUploadState.Idle
+        lastFailedPhotoAction = null
+    }
+
+    fun retryLastProfilePhotoAction() {
+        val action = lastFailedPhotoAction
+        if (action != null) {
+            action()
+        } else {
+            clearProfilePhotoUploadError()
+        }
+    }
+
+    fun refreshProfilePhotos() {
+        val session = _portalSession.value
+        if (!session.authenticated || session.token.isBlank()) return
+        viewModelScope.launch {
+            repository.fetchOwnProfilePhotos(session).onSuccess { result ->
+                val cur = _portalSession.value
+                if (cur.userId == session.userId) {
+                    val updated = cur.copy(
+                        profilePhotos = result.photos,
+                        avatarUrl = result.avatarUrl.ifBlank { cur.avatarUrl }
+                    )
+                    _portalSession.value = updated
+                    if (updated.token.isNotBlank() || updated.supabaseJwt.isNotBlank()) {
+                        preferencesRepository?.saveSessionJson(updated)
+                    }
+                }
+            }
+        }
+    }
+
+    fun addProfilePhotoFromUri(uri: Uri, setAsPrimary: Boolean = false) {
+        val ctx = appContext
+        if (ctx == null) {
+            _profilePhotoUploadState.value = ProfilePhotoUploadState.Error("دسترسی به فایل در این حالت فعال نیست.", canRetry = false)
+            return
+        }
+        lastFailedPhotoAction = { addProfilePhotoFromUri(uri, setAsPrimary) }
+        viewModelScope.launch {
+            _profilePhotoUploadState.value = ProfilePhotoUploadState.Uploading(
+                progress = 0.25f,
+                message = "در حال تنظیم جهت و فشرده‌سازی تصویر..."
+            )
+            val processed = withContext(Dispatchers.IO) {
+                ProfileImageProcessor.processFromUri(ctx, uri)
+            }.getOrElse { err ->
+                _profilePhotoUploadState.value = ProfilePhotoUploadState.Error(
+                    message = err.localizedMessage ?: "خطا در پردازش تصویر انتخاب‌شده.",
+                    canRetry = true
+                )
+                return@launch
+            }
+            addProfilePhotoProcessed(
+                fileName = "profile_${System.currentTimeMillis()}.jpg",
+                processed = processed,
+                setAsPrimary = setAsPrimary
+            )
+        }
+    }
+
+    fun addProfilePhotoProcessed(
+        fileName: String,
+        processed: ProcessedProfileImage,
+        setAsPrimary: Boolean = false
+    ) {
+        lastFailedPhotoAction = { addProfilePhotoProcessed(fileName, processed, setAsPrimary) }
+        viewModelScope.launch {
+            _profilePhotoUploadState.value = ProfilePhotoUploadState.Uploading(
+                progress = 0.68f,
+                message = "در حال ارسال تصویر به سرور..."
+            )
+            val cur = _portalSession.value
+            repository.addOwnProfilePhoto(
+                session = cur,
+                fileName = fileName,
+                processed = processed,
+                setAsPrimary = setAsPrimary
+            ).fold(
+                onSuccess = { res ->
+                    val merged = _portalSession.value.copy(
+                        profilePhotos = res.photos,
+                        avatarUrl = res.avatarUrl.ifBlank { _portalSession.value.avatarUrl }
+                    )
+                    _portalSession.value = merged
+                    if (merged.authenticated && (merged.token.isNotBlank() || merged.supabaseJwt.isNotBlank())) {
+                        preferencesRepository?.saveSessionJson(merged)
+                    }
+                    _profilePhotoUploadState.value = ProfilePhotoUploadState.Idle
+                    lastFailedPhotoAction = null
+                    _toastMessage.tryEmit("تصویر جدید به گالری پروفایل اضافه شد.")
+                },
+                onFailure = { err ->
+                    _profilePhotoUploadState.value = ProfilePhotoUploadState.Error(
+                        message = err.localizedMessage ?: "بارگذاری تصویر ناموفق بود.",
+                        canRetry = true
+                    )
+                }
+            )
+        }
+    }
+
+    fun replaceProfilePhotoFromUri(photoId: String, uri: Uri) {
+        val ctx = appContext
+        if (ctx == null) {
+            _profilePhotoUploadState.value = ProfilePhotoUploadState.Error("دسترسی به فایل در این حالت فعال نیست.", canRetry = false)
+            return
+        }
+        lastFailedPhotoAction = { replaceProfilePhotoFromUri(photoId, uri) }
+        viewModelScope.launch {
+            _profilePhotoUploadState.value = ProfilePhotoUploadState.Uploading(
+                progress = 0.28f,
+                message = "در حال آماده‌سازی تصویر جایگزین..."
+            )
+            val processed = withContext(Dispatchers.IO) {
+                ProfileImageProcessor.processFromUri(ctx, uri)
+            }.getOrElse { err ->
+                _profilePhotoUploadState.value = ProfilePhotoUploadState.Error(
+                    message = err.localizedMessage ?: "خطا در پردازش تصویر.",
+                    canRetry = true
+                )
+                return@launch
+            }
+            _profilePhotoUploadState.value = ProfilePhotoUploadState.Uploading(
+                progress = 0.72f,
+                message = "در حال جایگزینی تصویر در پروفایل..."
+            )
+            val cur = _portalSession.value
+            repository.replaceOwnProfilePhoto(
+                session = cur,
+                photoId = photoId,
+                fileName = "profile_${System.currentTimeMillis()}.jpg",
+                processed = processed
+            ).fold(
+                onSuccess = { res ->
+                    val merged = _portalSession.value.copy(
+                        profilePhotos = res.photos,
+                        avatarUrl = res.avatarUrl.ifBlank { _portalSession.value.avatarUrl }
+                    )
+                    _portalSession.value = merged
+                    if (merged.authenticated && (merged.token.isNotBlank() || merged.supabaseJwt.isNotBlank())) {
+                        preferencesRepository?.saveSessionJson(merged)
+                    }
+                    _profilePhotoUploadState.value = ProfilePhotoUploadState.Idle
+                    lastFailedPhotoAction = null
+                    _toastMessage.tryEmit("تصویر پروفایل با موفقیت جایگزین شد.")
+                },
+                onFailure = { err ->
+                    _profilePhotoUploadState.value = ProfilePhotoUploadState.Error(
+                        message = err.localizedMessage ?: "جایگزینی تصویر ناموفق بود.",
+                        canRetry = true
+                    )
+                }
+            )
+        }
+    }
+
+    fun setPrimaryProfilePhoto(photoId: String) {
+        viewModelScope.launch {
+            _profilePhotoUploadState.value = ProfilePhotoUploadState.Uploading(
+                progress = 0.6f,
+                message = "در حال تنظیم تصویر اصلی..."
+            )
+            repository.setPrimaryOwnProfilePhoto(_portalSession.value, photoId).fold(
+                onSuccess = { res ->
+                    val merged = _portalSession.value.copy(
+                        profilePhotos = res.photos,
+                        avatarUrl = res.avatarUrl
+                    )
+                    _portalSession.value = merged
+                    if (merged.authenticated && (merged.token.isNotBlank() || merged.supabaseJwt.isNotBlank())) {
+                        preferencesRepository?.saveSessionJson(merged)
+                    }
+                    _profilePhotoUploadState.value = ProfilePhotoUploadState.Idle
+                    _toastMessage.tryEmit("تصویر اصلی پروفایل تغییر یافت.")
+                },
+                onFailure = { err ->
+                    _profilePhotoUploadState.value = ProfilePhotoUploadState.Error(
+                        message = err.localizedMessage ?: "تغییر تصویر اصلی ناموفق بود.",
+                        canRetry = false
+                    )
+                }
+            )
+        }
+    }
+
+    fun deleteProfilePhoto(photoId: String) {
+        viewModelScope.launch {
+            _profilePhotoUploadState.value = ProfilePhotoUploadState.Uploading(
+                progress = 0.6f,
+                message = "در حال حذف تصویر از گالری..."
+            )
+            repository.deleteOwnProfilePhoto(_portalSession.value, photoId).fold(
+                onSuccess = { res ->
+                    val merged = _portalSession.value.copy(
+                        profilePhotos = res.photos,
+                        avatarUrl = res.avatarUrl
+                    )
+                    _portalSession.value = merged
+                    if (merged.authenticated && (merged.token.isNotBlank() || merged.supabaseJwt.isNotBlank())) {
+                        preferencesRepository?.saveSessionJson(merged)
+                    }
+                    _profilePhotoUploadState.value = ProfilePhotoUploadState.Idle
+                    _toastMessage.tryEmit("تصویر از گالری پروفایل حذف شد.")
+                },
+                onFailure = { err ->
+                    _profilePhotoUploadState.value = ProfilePhotoUploadState.Error(
+                        message = err.localizedMessage ?: "حذف تصویر ناموفق بود.",
+                        canRetry = false
+                    )
+                }
+            )
+        }
     }
 
     fun changeAdminPassword(
@@ -2978,7 +3207,9 @@ class BetmoViewModel(
                 onSuccess = { updated ->
                     val merged = updated.copy(
                         token = updated.token.ifBlank { prev.token },
-                        supabaseJwt = updated.supabaseJwt.ifBlank { prev.supabaseJwt }
+                        supabaseJwt = updated.supabaseJwt.ifBlank { prev.supabaseJwt },
+                        nationalId = updated.resolvedNationalId.ifBlank { prev.resolvedNationalId },
+                        profilePhotos = if (updated.profilePhotos.isNotEmpty()) updated.profilePhotos else prev.profilePhotos
                     )
                     _portalSession.value = merged
                     _activePosition.value = merged.position

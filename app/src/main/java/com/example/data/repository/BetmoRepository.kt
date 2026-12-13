@@ -21,6 +21,7 @@ import com.example.data.model.MediaItem
 import com.example.data.model.MokAccessPolicy
 import com.example.data.model.MusicEvent
 import com.example.data.model.PortalAuthSession
+import com.example.data.model.ProfilePhotoItem
 import com.example.data.model.RequestStatusHistoryEntry
 import com.example.data.model.SeedData
 import com.example.data.model.SmartAccessEngine
@@ -40,8 +41,10 @@ import com.example.data.supabase.SupabaseConfig
 import com.example.data.supabase.SupabaseMappers
 import com.example.data.supabase.SupabaseRealtimeEvent
 import com.example.data.supabase.SupabaseRestClient
+import com.example.util.IdentityValidators
 import com.example.util.JalaliCalendar
 import com.example.util.PosterMediaValidator
+import com.example.util.ProcessedProfileImage
 import com.example.util.ServerClock
 import com.example.util.UrlUtils
 import com.google.firebase.FirebaseApp
@@ -2059,19 +2062,23 @@ class BetmoRepository(
             return Result.failure(IllegalArgumentException("نام و نام خانوادگی معتبر وارد کنید."))
         }
 
-        val cleanNationalId = nationalId?.let { normalizeLatinDigits(it).replace(" ", "").replace("-", "") }
-        if (cleanNationalId != null && cleanNationalId.isNotEmpty() && !cleanNationalId.matches(Regex("^\\d{10}$"))) {
-            return Result.failure(IllegalArgumentException("کد ملی باید دقیقاً ۱۰ رقم معتبر باشد."))
+        val cleanNationalId = IdentityValidators.normalizeNationalId(
+            nationalId ?: profileMeta["nationalId"] ?: session.resolvedNationalId
+        )
+        if (!session.isAdminSession && !IdentityValidators.isValidIranianNationalId(cleanNationalId)) {
+            return Result.failure(IllegalArgumentException("کد ملی معتبر ۱۰ رقمی الزامی است."))
         }
-        val cleanPhone = phone?.let {
-            normalizeLatinDigits(it).replace(" ", "").replace("-", "")
-                .replace(Regex("^\\+98"), "0")
-                .replace(Regex("^0098"), "0")
+        if (cleanNationalId.isNotEmpty() && !IdentityValidators.isValidIranianNationalId(cleanNationalId)) {
+            return Result.failure(IllegalArgumentException("کد ملی واردشده نامعتبر است."))
         }
-        if (cleanPhone != null && cleanPhone.isNotEmpty() &&
-            !cleanPhone.matches(Regex("^09\\d{9}$")) && !cleanPhone.matches(Regex("^\\d{10,15}$"))
-        ) {
-            return Result.failure(IllegalArgumentException("شماره تماس معتبر وارد کنید (مثال: 09123456789)."))
+
+        val rawPhoneCandidate = phone ?: session.phone
+        val cleanPhone = IdentityValidators.normalizeIranianMobile(rawPhoneCandidate)
+        if (!session.isAdminSession && cleanPhone == null) {
+            return Result.failure(IllegalArgumentException("شماره موبایل معتبر ۱۱ رقمی (با 09) الزامی است."))
+        }
+        if (phone != null && phone.isNotBlank() && cleanPhone == null) {
+            return Result.failure(IllegalArgumentException("شماره تماس باید ۱۱ رقم و با 09 شروع شود."))
         }
 
         if (!session.isAdminSession) {
@@ -2087,13 +2094,8 @@ class BetmoRepository(
 
         val mergedMeta = session.profileMeta.toMutableMap().apply {
             putAll(profileMeta)
-            if (cleanNationalId != null) {
-                if (cleanNationalId.isNotEmpty()) put("nationalId", cleanNationalId)
-                else {
-                    remove("nationalId")
-                    remove("national_id")
-                }
-            }
+            remove("nationalId")
+            remove("national_id")
             if (avatarUrl != null) {
                 val cleanAv = avatarUrl.trim()
                 if (cleanAv.isNotEmpty()) put("avatarUrl", cleanAv)
@@ -2104,15 +2106,24 @@ class BetmoRepository(
             }
         }
         val resolvedAvatar = mergedMeta["avatarUrl"].orEmpty()
+            .ifBlank { session.resolvedAvatarUrl }
         val resolvedOrgId = organizationId?.trim() ?: session.organizationId
         val resolvedRole = if (session.isAdminSession && role != null && (session.isOwner || role != UserRole.OWNER)) role else session.role
         val resolvedAngels = if (session.isAdminSession && angelsStatus != null) angelsStatus else session.angelsStatus
+        val finalPhone = cleanPhone ?: session.phone
+        val missing = IdentityValidators.computeMissingIdentityFields(
+            firstName = cleanFirst,
+            lastName = cleanLast,
+            phone = finalPhone,
+            nationalId = cleanNationalId,
+            isAdminSession = session.isAdminSession
+        )
         val localUpdatedSession = session.copy(
             firstName = cleanFirst,
             lastName = cleanLast,
             displayName = "$cleanFirst $cleanLast".trim().ifBlank { session.displayName },
             displayTitle = if (session.isAdminSession) "$cleanFirst $cleanLast".trim().ifBlank { session.displayTitle } else session.displayTitle,
-            phone = cleanPhone?.takeIf { it.isNotBlank() } ?: session.phone,
+            phone = finalPhone,
             position = position ?: session.position,
             organizationId = resolvedOrgId,
             managedOrganizationId = if (session.isAdminSession) resolvedOrgId else session.managedOrganizationId,
@@ -2123,7 +2134,10 @@ class BetmoRepository(
             primaryInstrument = primaryInstrument.trim(),
             goalSummary = goalSummary.trim(),
             profileMeta = mergedMeta,
-            avatarUrl = resolvedAvatar
+            avatarUrl = resolvedAvatar,
+            nationalId = cleanNationalId,
+            identityComplete = missing.isEmpty(),
+            missingIdentityFields = missing
         )
 
         return if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
@@ -2135,8 +2149,8 @@ class BetmoRepository(
                 primaryInstrument = primaryInstrument,
                 goalSummary = goalSummary,
                 profileMeta = mergedMeta,
-                phone = cleanPhone,
-                nationalId = cleanNationalId,
+                phone = finalPhone.takeIf { it.isNotBlank() },
+                nationalId = cleanNationalId.takeIf { it.isNotBlank() },
                 position = position?.key,
                 organizationId = organizationId,
                 role = if (session.isAdminSession) resolvedRole.backendValue else null,
@@ -2147,7 +2161,8 @@ class BetmoRepository(
                     Result.success(
                         updated.copy(
                             avatarUrl = updated.resolvedAvatarUrl.ifBlank { resolvedAvatar },
-                            profileMeta = updated.profileMeta + (if (resolvedAvatar.isNotBlank()) mapOf("avatarUrl" to resolvedAvatar) else emptyMap())
+                            nationalId = updated.resolvedNationalId.ifBlank { cleanNationalId },
+                            profilePhotos = if (updated.profilePhotos.isNotEmpty()) updated.profilePhotos else session.profilePhotos
                         )
                     )
                 },
@@ -2223,14 +2238,13 @@ class BetmoRepository(
     ): Result<PortalAuthSession> {
         return try {
             requireAdminSession(session, "USERS")
-            val cleanNationalId = nationalId?.let { normalizeLatinDigits(it).replace(" ", "").replace("-", "") }
-            if (cleanNationalId != null && cleanNationalId.isNotEmpty() && !cleanNationalId.matches(Regex("^\\d{10}$"))) {
+            val cleanNationalId = nationalId?.let { IdentityValidators.normalizeNationalId(it) }
+            if (cleanNationalId != null && cleanNationalId.isNotEmpty() && !IdentityValidators.isValidIranianNationalId(cleanNationalId)) {
                 return Result.failure(IllegalArgumentException("کد ملی باید دقیقاً ۱۰ رقم معتبر باشد."))
             }
             val cleanPhone = phone?.let {
-                normalizeLatinDigits(it).replace(" ", "").replace("-", "")
-                    .replace(Regex("^\\+98"), "0")
-                    .replace(Regex("^0098"), "0")
+                if (it.isBlank()) "" else IdentityValidators.normalizeIranianMobile(it)
+                    ?: return Result.failure(IllegalArgumentException("شماره تماس باید ۱۱ رقم و با 09 شروع شود."))
             }
             val updatedSession = if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
                 AdminAuthClient.adminUpdateUserProfile(
@@ -2267,7 +2281,8 @@ class BetmoRepository(
                     organizationId = organizationId.orEmpty(),
                     role = role ?: UserRole.USER,
                     roleLabel = (role ?: UserRole.USER).persianLabel,
-                    angelsStatus = angelsStatus ?: AngelsStatus.NONE
+                    angelsStatus = angelsStatus ?: AngelsStatus.NONE,
+                    nationalId = cleanNationalId.orEmpty()
                 )
             }
             community.refreshPortalExpansionData(session)
@@ -2276,6 +2291,167 @@ class BetmoRepository(
             throw e
         } catch (e: Exception) {
             Result.failure(e)
+        }
+    }
+
+    suspend fun fetchOwnProfilePhotos(session: PortalAuthSession): Result<AdminAuthClient.ProfilePhotosResult> {
+        if (!session.authenticated || session.token.isBlank()) {
+            return Result.success(
+                AdminAuthClient.ProfilePhotosResult(
+                    photos = session.profilePhotos,
+                    avatarUrl = session.resolvedAvatarUrl
+                )
+            )
+        }
+        return if (AdminAuthClient.isConfigured()) {
+            AdminAuthClient.fetchProfilePhotos(token = session.token, userIdOrMe = "me")
+        } else {
+            Result.success(
+                AdminAuthClient.ProfilePhotosResult(
+                    photos = session.profilePhotos,
+                    avatarUrl = session.resolvedAvatarUrl
+                )
+            )
+        }
+    }
+
+    suspend fun addOwnProfilePhoto(
+        session: PortalAuthSession,
+        fileName: String,
+        processed: ProcessedProfileImage,
+        setAsPrimary: Boolean
+    ): Result<AdminAuthClient.ProfilePhotosResult> {
+        if (!session.authenticated) {
+            return Result.failure(IllegalStateException("ابتدا وارد حساب کاربری خود شوید."))
+        }
+        if (session.profilePhotos.size >= 5) {
+            return Result.failure(IllegalArgumentException("حداکثر ۵ تصویر پروفایل برای هر حساب مجاز است."))
+        }
+        return if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            AdminAuthClient.addProfilePhoto(
+                token = session.token,
+                fileName = fileName,
+                mimeType = processed.mimeType,
+                fullBase64 = processed.fullBase64,
+                thumbBase64 = processed.thumbBase64,
+                thumbMimeType = processed.thumbMimeType,
+                width = processed.width,
+                height = processed.height,
+                setAsPrimary = setAsPrimary
+            )
+        } else {
+            val shouldBePrimary = setAsPrimary || session.profilePhotos.isEmpty()
+            val newPhoto = ProfilePhotoItem(
+                id = "local_photo_${System.currentTimeMillis()}",
+                userId = session.userId,
+                imageUrl = processed.fullDataUri,
+                thumbnailUrl = "data:image/jpeg;base64,${processed.thumbBase64}",
+                mimeType = processed.mimeType,
+                width = processed.width,
+                height = processed.height,
+                sizeBytes = processed.fullBytes.size.toLong(),
+                sortOrder = session.profilePhotos.size,
+                isPrimary = shouldBePrimary
+            )
+            val updatedList = if (shouldBePrimary) {
+                session.profilePhotos.map { it.copy(isPrimary = false) } + newPhoto
+            } else {
+                session.profilePhotos + newPhoto
+            }
+            Result.success(
+                AdminAuthClient.ProfilePhotosResult(
+                    photos = updatedList,
+                    avatarUrl = updatedList.firstOrNull { it.isPrimary }?.imageUrl ?: newPhoto.imageUrl
+                )
+            )
+        }
+    }
+
+    suspend fun replaceOwnProfilePhoto(
+        session: PortalAuthSession,
+        photoId: String,
+        fileName: String,
+        processed: ProcessedProfileImage
+    ): Result<AdminAuthClient.ProfilePhotosResult> {
+        if (!session.authenticated) {
+            return Result.failure(IllegalStateException("ابتدا وارد حساب کاربری خود شوید."))
+        }
+        return if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            AdminAuthClient.replaceProfilePhoto(
+                token = session.token,
+                photoId = photoId,
+                fileName = fileName,
+                mimeType = processed.mimeType,
+                fullBase64 = processed.fullBase64,
+                thumbBase64 = processed.thumbBase64,
+                thumbMimeType = processed.thumbMimeType,
+                width = processed.width,
+                height = processed.height
+            )
+        } else {
+            val updatedList = session.profilePhotos.map { item ->
+                if (item.id == photoId) {
+                    item.copy(
+                        imageUrl = processed.fullDataUri,
+                        thumbnailUrl = "data:image/jpeg;base64,${processed.thumbBase64}",
+                        width = processed.width,
+                        height = processed.height,
+                        sizeBytes = processed.fullBytes.size.toLong()
+                    )
+                } else item
+            }
+            Result.success(
+                AdminAuthClient.ProfilePhotosResult(
+                    photos = updatedList,
+                    avatarUrl = updatedList.firstOrNull { it.isPrimary }?.imageUrl ?: session.resolvedAvatarUrl
+                )
+            )
+        }
+    }
+
+    suspend fun setPrimaryOwnProfilePhoto(
+        session: PortalAuthSession,
+        photoId: String
+    ): Result<AdminAuthClient.ProfilePhotosResult> {
+        if (!session.authenticated) {
+            return Result.failure(IllegalStateException("ابتدا وارد حساب کاربری خود شوید."))
+        }
+        return if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            AdminAuthClient.setPrimaryProfilePhoto(token = session.token, photoId = photoId)
+        } else {
+            val updatedList = session.profilePhotos.map { it.copy(isPrimary = it.id == photoId) }
+            Result.success(
+                AdminAuthClient.ProfilePhotosResult(
+                    photos = updatedList,
+                    avatarUrl = updatedList.firstOrNull { it.isPrimary }?.imageUrl ?: session.resolvedAvatarUrl
+                )
+            )
+        }
+    }
+
+    suspend fun deleteOwnProfilePhoto(
+        session: PortalAuthSession,
+        photoId: String
+    ): Result<AdminAuthClient.ProfilePhotosResult> {
+        if (!session.authenticated) {
+            return Result.failure(IllegalStateException("ابتدا وارد حساب کاربری خود شوید."))
+        }
+        return if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            AdminAuthClient.deleteProfilePhoto(token = session.token, photoId = photoId)
+        } else {
+            val remaining = session.profilePhotos.filterNot { it.id == photoId }
+                .mapIndexed { idx, item -> item.copy(sortOrder = idx) }
+            val adjusted = if (remaining.isNotEmpty() && remaining.none { it.isPrimary }) {
+                remaining.mapIndexed { idx, item -> item.copy(isPrimary = idx == 0) }
+            } else {
+                remaining
+            }
+            Result.success(
+                AdminAuthClient.ProfilePhotosResult(
+                    photos = adjusted,
+                    avatarUrl = adjusted.firstOrNull { it.isPrimary }?.imageUrl.orEmpty()
+                )
+            )
         }
     }
 

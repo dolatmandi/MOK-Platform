@@ -401,7 +401,7 @@ class MokComprehensivePlatformTest {
                 overrideBaseUrl = baseUrl
             )
             assertTrue(profileRes.isSuccess)
-            assertEquals("/api/portal/media/avatar_123.jpg", profileRes.getOrThrow().avatarUrl)
+            assertTrue(profileRes.getOrThrow().avatarUrl.endsWith("/api/portal/media/avatar_123.jpg"))
 
             val mediaRes = AdminAuthClient.uploadPortalMedia(
                 token = "owner-jwt",

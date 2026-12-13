@@ -3306,6 +3306,8 @@ class ExampleRobolectricTest {
       firstName = "آرش",
       lastName = "مرادی",
       displayName = "آرش مرادی",
+      phone = "09123456789",
+      nationalId = "1234567891",
       role = UserRole.USER,
       position = UserPosition.SPECIALIZED,
       angelsStatus = AngelsStatus.APPROVED,
@@ -3859,7 +3861,7 @@ class ExampleRobolectricTest {
 
     stage.intValue = 1
     composeRule.waitForIdle()
-    composeRule.onNodeWithText("AUDIO").performScrollTo().performClick()
+    composeRule.onNodeWithText("صوت").performScrollTo().performClick()
     composeRule.onNodeWithText("عنوان اثر / ویدئو / صوت").performScrollTo().performTextInput("فایل صوتی کلوب سنتی")
     composeRule.onNodeWithText("ذخیره").performClick()
     assertEquals("AUDIO", savedMediaType)
@@ -3923,7 +3925,8 @@ class ExampleRobolectricTest {
               lastName = "کرمی",
               displayName = "نگار کرمی",
               phone = "09187776655",
-              profileMeta = mapOf("nationalId" to "3251234567")
+              nationalId = "3251234560",
+              profileMeta = mapOf("nationalId" to "3251234560")
             ),
             organizations = SeedData.defaultOrganizations,
             contactSettings = SeedData.defaultContactSettings,
@@ -3998,7 +4001,7 @@ class ExampleRobolectricTest {
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("profile_national_id_input").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("profile_save_btn").performClick()
-    assertEquals("3251234567", updatedMeta["nationalId"])
+    assertEquals("3251234560", updatedMeta["nationalId"])
   }
 
   @Test

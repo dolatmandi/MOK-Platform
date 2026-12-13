@@ -17,6 +17,7 @@ import com.example.data.model.HomeEventsDisplayConfig
 import com.example.data.model.OrganizationMembershipItem
 import com.example.data.model.OunBaManConfig
 import com.example.data.model.PortalAuthSession
+import com.example.data.model.ProfilePhotoItem
 import com.example.data.model.RegistrationFormConfig
 import com.example.data.model.SupportTicket
 import com.example.data.model.SupportTicketMessage
@@ -24,6 +25,7 @@ import com.example.data.model.UserPosition
 import com.example.data.model.UserRequest
 import com.example.data.model.UserRole
 import com.example.data.supabase.SupabaseMappers
+import com.example.util.IdentityValidators
 import com.example.util.ServerClock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -85,16 +87,25 @@ object AdminAuthClient {
         goalSummary: String = "",
         profileMeta: Map<String, String> = emptyMap(),
         role: String = "USER",
+        nationalId: String = "",
         overrideBaseUrl: String? = null
     ): Result<PortalAuthSession> = withContext(Dispatchers.IO) {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
             ?: return@withContext Result.failure(
                 IllegalStateException("نشانی سرور احراز هویت ثبت نشده است. لطفاً ADMIN_AUTH_URL را در Secrets تنظیم کنید.")
             )
+        val normalizedPhone = IdentityValidators.normalizeIranianMobile(phone) ?: phone.trim()
+        val normalizedNid = IdentityValidators.normalizeNationalId(
+            nationalId.ifBlank { profileMeta["nationalId"].orEmpty() }
+        )
+        val cleanMeta = profileMeta.filterKeys {
+            !it.equals("nationalId", ignoreCase = true) && !it.equals("national_id", ignoreCase = true)
+        }
         val body = JSONObject().apply {
             put("firstName", firstName.trim())
             put("lastName", lastName.trim())
-            put("phone", phone.trim())
+            put("phone", normalizedPhone)
+            if (normalizedNid.isNotBlank()) put("nationalId", normalizedNid)
             put("password", password)
             put("confirmPassword", confirmPassword)
             if (role.isNotBlank()) put("role", role.trim())
@@ -103,10 +114,10 @@ object AdminAuthClient {
             if (ageGroup.isNotBlank()) put("ageGroup", ageGroup.trim())
             if (primaryInstrument.isNotBlank()) put("primaryInstrument", primaryInstrument.trim())
             if (goalSummary.isNotBlank()) put("goalSummary", goalSummary.trim())
-            if (profileMeta.isNotEmpty()) put("profileMeta", JSONObject(profileMeta))
+            if (cleanMeta.isNotEmpty()) put("profileMeta", JSONObject(cleanMeta))
         }
         requestJson("POST", "$baseUrl/api/auth/register", body, token = null).map { json ->
-            parseUserSession(json)
+            parseUserSession(json, baseUrl = baseUrl)
         }
     }
 
@@ -146,11 +157,11 @@ object AdminAuthClient {
             if (json.optString("audience").equals("admin", ignoreCase = true) ||
                 (json.optString("username").isNotBlank() && json.optString("id").isBlank())
             ) {
-                parseAdminSession(json, fallbackUsername = json.optString("username", "")).let { parsed ->
+                parseAdminSession(json, fallbackUsername = json.optString("username", ""), baseUrl = baseUrl).let { parsed ->
                     if (parsed.token.isBlank()) parsed.copy(token = token) else parsed
                 }
             } else {
-                parseUserSession(json, fallbackToken = token)
+                parseUserSession(json, fallbackToken = token, baseUrl = baseUrl)
             }
         }
     }
@@ -194,7 +205,7 @@ object AdminAuthClient {
             body,
             token = token
         ).map { json ->
-            parseUserSession(json)
+            parseUserSession(json, baseUrl = baseUrl)
         }
     }
 
@@ -212,7 +223,7 @@ object AdminAuthClient {
             put("password", password)
         }
         requestJson("POST", "$baseUrl/api/auth/login", body, token = null).map { json ->
-            parseUserSession(json)
+            parseUserSession(json, baseUrl = baseUrl)
         }
     }
 
@@ -248,7 +259,7 @@ object AdminAuthClient {
             put("password", password)
         }
         requestJson("POST", "$baseUrl/api/admin/login", body, token = null).map { json ->
-            parseAdminSession(json, fallbackUsername = username.trim())
+            parseAdminSession(json, fallbackUsername = username.trim(), baseUrl = baseUrl)
         }
     }
 
@@ -265,7 +276,7 @@ object AdminAuthClient {
             put("confirmPassword", confirmPassword)
         }
         requestJson("POST", "$baseUrl/api/admin/change-password", body, token = token).map { json ->
-            parseAdminSession(json, fallbackUsername = json.optString("username", ""))
+            parseAdminSession(json, fallbackUsername = json.optString("username", ""), baseUrl = baseUrl)
         }
     }
 
@@ -721,12 +732,185 @@ object AdminAuthClient {
         requestJson("POST", "$baseUrl/api/portal/chat/messages", body, token = token)
     }
 
+    data class ProfilePhotosResult(
+        val photos: List<ProfilePhotoItem>,
+        val avatarUrl: String
+    )
+
+    private fun resolveServerMediaUrl(rawUrl: String, baseUrl: String?): String {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isBlank()) return ""
+        return if (trimmed.startsWith("/") && !baseUrl.isNullOrBlank()) {
+            "${baseUrl.trimEnd('/')}$trimmed"
+        } else {
+            trimmed
+        }
+    }
+
+    private fun parseProfilePhotos(arr: JSONArray?, baseUrl: String? = null): List<ProfilePhotoItem> {
+        if (arr == null) return emptyList()
+        return buildList {
+            for (i in 0 until arr.length()) {
+                val po = arr.optJSONObject(i) ?: continue
+                val imgUrl = resolveServerMediaUrl(po.optString("imageUrl", po.optString("image_url", "")), baseUrl)
+                if (imgUrl.isBlank()) continue
+                val thumbRaw = po.optString("thumbnailUrl", po.optString("thumbnail_url", ""))
+                val thumbUrl = resolveServerMediaUrl(thumbRaw.ifBlank { imgUrl }, baseUrl)
+                add(
+                    ProfilePhotoItem(
+                        id = po.optString("id", ""),
+                        userId = po.optString("userId", po.optString("user_id", "")),
+                        imageUrl = imgUrl,
+                        thumbnailUrl = thumbUrl.ifBlank { imgUrl },
+                        mimeType = po.optString("mimeType", po.optString("mime_type", "image/jpeg")),
+                        width = po.optInt("width", 0),
+                        height = po.optInt("height", 0),
+                        sizeBytes = po.optLong("sizeBytes", po.optLong("size_bytes", 0L)),
+                        sortOrder = po.optInt("sortOrder", po.optInt("sort_order", i)),
+                        isPrimary = po.optBoolean("isPrimary", po.optBoolean("is_primary", false)),
+                        createdAt = po.optString("createdAt", po.optString("created_at", ""))
+                    )
+                )
+            }
+        }.sortedBy { it.sortOrder }
+    }
+
+    suspend fun fetchProfilePhotos(
+        token: String,
+        userIdOrMe: String = "me",
+        overrideBaseUrl: String? = null
+    ): Result<ProfilePhotosResult> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val targetPath = if (userIdOrMe.isBlank() || userIdOrMe == "me") {
+            "$baseUrl/api/users/me/profile-photos"
+        } else {
+            "$baseUrl/api/users/${URLEncoder.encode(userIdOrMe.trim(), "UTF-8")}/profile-photos"
+        }
+        requestJson("GET", targetPath, payload = null, token = token).map { obj ->
+            val photos = parseProfilePhotos(obj.optJSONArray("photos"), baseUrl)
+            val avatar = resolveServerMediaUrl(obj.optString("avatarUrl", ""), baseUrl)
+                .ifBlank { photos.firstOrNull { it.isPrimary }?.imageUrl.orEmpty() }
+            ProfilePhotosResult(photos = photos, avatarUrl = avatar)
+        }
+    }
+
+    suspend fun addProfilePhoto(
+        token: String,
+        fileName: String,
+        mimeType: String,
+        fullBase64: String,
+        thumbBase64: String = "",
+        thumbMimeType: String = mimeType,
+        width: Int = 0,
+        height: Int = 0,
+        setAsPrimary: Boolean = false,
+        overrideBaseUrl: String? = null
+    ): Result<ProfilePhotosResult> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            put("fileName", fileName.trim().ifBlank { "profile_photo.jpg" })
+            put("mimeType", mimeType.trim().ifBlank { "image/jpeg" })
+            put("base64Data", fullBase64)
+            if (thumbBase64.isNotBlank()) put("thumbBase64Data", thumbBase64)
+            if (thumbMimeType.isNotBlank()) put("thumbMimeType", thumbMimeType)
+            if (width > 0) put("width", width)
+            if (height > 0) put("height", height)
+            put("setAsPrimary", setAsPrimary)
+        }
+        requestJson("POST", "$baseUrl/api/users/me/profile-photos", body, token = token).map { obj ->
+            val photos = parseProfilePhotos(obj.optJSONArray("photos"), baseUrl)
+            val avatar = resolveServerMediaUrl(obj.optString("avatarUrl", ""), baseUrl)
+                .ifBlank { photos.firstOrNull { it.isPrimary }?.imageUrl.orEmpty() }
+            ProfilePhotosResult(photos = photos, avatarUrl = avatar)
+        }
+    }
+
+    suspend fun replaceProfilePhoto(
+        token: String,
+        photoId: String,
+        fileName: String,
+        mimeType: String,
+        fullBase64: String,
+        thumbBase64: String = "",
+        thumbMimeType: String = mimeType,
+        width: Int = 0,
+        height: Int = 0,
+        overrideBaseUrl: String? = null
+    ): Result<ProfilePhotosResult> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            put("fileName", fileName.trim().ifBlank { "profile_photo.jpg" })
+            put("mimeType", mimeType.trim().ifBlank { "image/jpeg" })
+            put("base64Data", fullBase64)
+            if (thumbBase64.isNotBlank()) put("thumbBase64Data", thumbBase64)
+            if (thumbMimeType.isNotBlank()) put("thumbMimeType", thumbMimeType)
+            if (width > 0) put("width", width)
+            if (height > 0) put("height", height)
+        }
+        requestJson(
+            "PUT",
+            "$baseUrl/api/users/me/profile-photos/${URLEncoder.encode(photoId.trim(), "UTF-8")}/replace",
+            body,
+            token = token
+        ).map { obj ->
+            val photos = parseProfilePhotos(obj.optJSONArray("photos"), baseUrl)
+            val avatar = resolveServerMediaUrl(obj.optString("avatarUrl", ""), baseUrl)
+                .ifBlank { photos.firstOrNull { it.isPrimary }?.imageUrl.orEmpty() }
+            ProfilePhotosResult(photos = photos, avatarUrl = avatar)
+        }
+    }
+
+    suspend fun setPrimaryProfilePhoto(
+        token: String,
+        photoId: String,
+        overrideBaseUrl: String? = null
+    ): Result<ProfilePhotosResult> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJson(
+            "PATCH",
+            "$baseUrl/api/users/me/profile-photos/${URLEncoder.encode(photoId.trim(), "UTF-8")}/primary",
+            JSONObject(),
+            token = token
+        ).map { obj ->
+            val photos = parseProfilePhotos(obj.optJSONArray("photos"), baseUrl)
+            val avatar = resolveServerMediaUrl(obj.optString("avatarUrl", ""), baseUrl)
+                .ifBlank { photos.firstOrNull { it.isPrimary }?.imageUrl.orEmpty() }
+            ProfilePhotosResult(photos = photos, avatarUrl = avatar)
+        }
+    }
+
+    suspend fun deleteProfilePhoto(
+        token: String,
+        photoId: String,
+        overrideBaseUrl: String? = null
+    ): Result<ProfilePhotosResult> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJson(
+            "DELETE",
+            "$baseUrl/api/users/me/profile-photos/${URLEncoder.encode(photoId.trim(), "UTF-8")}",
+            payload = null,
+            token = token
+        ).map { obj ->
+            val photos = parseProfilePhotos(obj.optJSONArray("photos"), baseUrl)
+            val avatar = resolveServerMediaUrl(obj.optString("avatarUrl", ""), baseUrl)
+                .ifBlank { photos.firstOrNull { it.isPrimary }?.imageUrl.orEmpty() }
+            ProfilePhotosResult(photos = photos, avatarUrl = avatar)
+        }
+    }
+
     suspend fun uploadPortalMedia(
         token: String,
         folder: String,
         fileName: String,
         mimeType: String,
         bytes: ByteArray,
+        roomId: String = "",
+        ticketId: String = "",
         overrideBaseUrl: String? = null
     ): Result<String> = withContext(Dispatchers.IO) {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
@@ -737,10 +921,12 @@ object AdminAuthClient {
             put("fileName", fileName.trim().ifBlank { "media.bin" })
             put("mimeType", mimeType.trim().ifBlank { "application/octet-stream" })
             put("base64Data", encoded)
+            if (roomId.isNotBlank()) put("roomId", roomId.trim())
+            if (ticketId.isNotBlank()) put("ticketId", ticketId.trim())
         }
         requestJson("POST", "$baseUrl/api/portal/media/upload", body, token = token).map { obj ->
             val rawUrl = obj.optString("url", "")
-            if (rawUrl.startsWith("/")) "$baseUrl$rawUrl" else rawUrl
+            resolveServerMediaUrl(rawUrl, baseUrl)
         }
     }
 
@@ -1118,11 +1304,11 @@ object AdminAuthClient {
             val isUsernameOnlyAdmin = json.optString("audience").equals("admin", ignoreCase = true) &&
                 (rawUserId.startsWith("admin:") || (!hasPhoneIdentity && userObj == null))
             if (isUsernameOnlyAdmin) {
-                parseAdminSession(json, fallbackUsername = json.optString("username", json.optString("phone", ""))).let { parsed ->
+                parseAdminSession(json, fallbackUsername = json.optString("username", json.optString("phone", "")), baseUrl = baseUrl).let { parsed ->
                     if (parsed.token.isBlank()) parsed.copy(token = token) else parsed
                 }
             } else {
-                parseUserSession(json, fallbackToken = token)
+                parseUserSession(json, fallbackToken = token, baseUrl = baseUrl)
             }
         }
     }
@@ -1144,6 +1330,9 @@ object AdminAuthClient {
             val keys = metaObj.keys()
             while (keys.hasNext()) {
                 val k = keys.next()
+                if (k.equals("nationalId", ignoreCase = true) || k.equals("national_id", ignoreCase = true)) {
+                    continue
+                }
                 val v = metaObj.optString(k, "")
                 if (v.isNotBlank() && !v.equals("null", ignoreCase = true)) {
                     put(k, v)
@@ -1152,7 +1341,11 @@ object AdminAuthClient {
         }
     }
 
-    private fun parseUserSession(json: JSONObject, fallbackToken: String = ""): PortalAuthSession {
+    private fun parseUserSession(
+        json: JSONObject,
+        fallbackToken: String = "",
+        baseUrl: String? = null
+    ): PortalAuthSession {
         val userObj = json.optJSONObject("user") ?: json
         val firstName = userObj.optString("firstName", json.optString("firstName", ""))
         val lastName = userObj.optString("lastName", json.optString("lastName", ""))
@@ -1193,6 +1386,39 @@ object AdminAuthClient {
         val managedOrgId = userObj.optString("managedOrganizationId", json.optString("managedOrganizationId", ""))
         val displayTitle = userObj.optString("displayTitle", json.optString("displayTitle", ""))
         val profileMeta = parseProfileMeta(userObj, json)
+        val rawNationalId = userObj.optString("nationalId", json.optString("nationalId", ""))
+            .ifBlank { userObj.optString("national_id", json.optString("national_id", "")) }
+            .ifBlank { userObj.optJSONObject("profileMeta")?.optString("nationalId").orEmpty() }
+            .ifBlank { json.optJSONObject("profileMeta")?.optString("nationalId").orEmpty() }
+        val profilePhotos = parseProfilePhotos(
+            userObj.optJSONArray("profilePhotos") ?: json.optJSONArray("profilePhotos"),
+            baseUrl = baseUrl
+        )
+        val rawAvatar = userObj.optString("avatarUrl", json.optString("avatarUrl", profileMeta["avatarUrl"].orEmpty()))
+        val resolvedAvatar = resolveServerMediaUrl(rawAvatar, baseUrl)
+            .ifBlank { profilePhotos.firstOrNull { it.isPrimary }?.imageUrl.orEmpty() }
+            .ifBlank { profilePhotos.firstOrNull()?.imageUrl.orEmpty() }
+        val serverMissingArr = userObj.optJSONArray("missingIdentityFields") ?: json.optJSONArray("missingIdentityFields")
+        val missingFields = if (serverMissingArr != null) {
+            buildList {
+                for (i in 0 until serverMissingArr.length()) {
+                    serverMissingArr.optString(i).takeIf { it.isNotBlank() }?.let(::add)
+                }
+            }
+        } else {
+            IdentityValidators.computeMissingIdentityFields(
+                firstName = firstName,
+                lastName = lastName,
+                phone = phone,
+                nationalId = rawNationalId,
+                isAdminSession = grantedAdminAudience
+            )
+        }
+        val identityComplete = if (userObj.has("identityComplete") || json.has("identityComplete")) {
+            userObj.optBoolean("identityComplete", json.optBoolean("identityComplete", missingFields.isEmpty()))
+        } else {
+            missingFields.isEmpty()
+        }
         return PortalAuthSession(
             authenticated = true,
             audience = effectiveAudience,
@@ -1224,7 +1450,11 @@ object AdminAuthClient {
             primaryInstrument = userObj.optString("primaryInstrument", json.optString("primaryInstrument", "")),
             goalSummary = userObj.optString("goalSummary", json.optString("goalSummary", "")),
             profileMeta = profileMeta,
-            avatarUrl = userObj.optString("avatarUrl", json.optString("avatarUrl", profileMeta["avatarUrl"].orEmpty()))
+            avatarUrl = resolvedAvatar,
+            nationalId = rawNationalId,
+            identityComplete = identityComplete,
+            missingIdentityFields = missingFields,
+            profilePhotos = profilePhotos
         )
     }
 
@@ -1873,7 +2103,11 @@ object AdminAuthClient {
         }
     }
 
-    private fun parseAdminSession(json: JSONObject, fallbackUsername: String): PortalAuthSession {
+    private fun parseAdminSession(
+        json: JSONObject,
+        fallbackUsername: String,
+        baseUrl: String? = null
+    ): PortalAuthSession {
         val rawRole = json.optString("role", "Owner")
         val parsedRole = UserRole.fromRaw(rawRole)
         val permsArr = json.optJSONArray("permissions") ?: JSONArray()
@@ -1889,8 +2123,15 @@ object AdminAuthClient {
         val firstName = json.optString("firstName", "")
         val lastName = json.optString("lastName", "")
         val phone = json.optString("phone", "")
+        val nationalId = json.optString("nationalId", json.optString("nationalCode", ""))
         val isRevoked = json.optBoolean("isRevoked", json.optBoolean("is_revoked", false))
         val phoneVerified = json.optBoolean("phoneVerified", !isRevoked)
+        val meta = parseProfileMeta(json)
+        val profilePhotos = parseProfilePhotos(json.optJSONArray("profilePhotos"), baseUrl = baseUrl)
+        val rawAvatar = json.optString("avatarUrl", meta["avatarUrl"].orEmpty())
+        val resolvedAvatar = resolveServerMediaUrl(rawAvatar, baseUrl)
+            .ifBlank { profilePhotos.firstOrNull { it.isPrimary }?.imageUrl.orEmpty() }
+            .ifBlank { profilePhotos.firstOrNull()?.imageUrl.orEmpty() }
         return PortalAuthSession(
             authenticated = true,
             audience = AuthAudience.ADMIN,
@@ -1915,11 +2156,14 @@ object AdminAuthClient {
             ageGroup = json.optString("ageGroup", ""),
             primaryInstrument = json.optString("primaryInstrument", ""),
             goalSummary = json.optString("goalSummary", ""),
-            profileMeta = parseProfileMeta(json),
+            profileMeta = meta,
             managedOrganizationId = managedOrgId,
             displayTitle = displayTitle,
             isRevoked = isRevoked,
-            avatarUrl = json.optString("avatarUrl", parseProfileMeta(json)["avatarUrl"].orEmpty())
+            avatarUrl = resolvedAvatar,
+            nationalId = nationalId,
+            identityComplete = json.optBoolean("identityComplete", true),
+            profilePhotos = profilePhotos
         )
     }
 

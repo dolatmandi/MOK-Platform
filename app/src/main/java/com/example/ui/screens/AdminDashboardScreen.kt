@@ -638,6 +638,7 @@ fun AdminDashboardScreen(
                     onUploadMediaFile = { folder, fname, bytes, mime, onUploaded ->
                         viewModel.uploadSpaceMediaFile(folder, fname, bytes, mime, onUploaded)
                     },
+                    authToken = portalSession.token,
                     editingNotification = editingNotification,
                     onSelectEditNotification = { editingNotification = it }
                 )

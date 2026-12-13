@@ -639,6 +639,7 @@ private fun BetmoMainPortal(
     val teamForumAuthorizedUserIds by viewModel.teamForumAuthorizedUserIds.collectAsStateWithLifecycle()
     val chatRoomHasMore by viewModel.chatRoomHasMore.collectAsStateWithLifecycle()
     val hallMediaConfigs by viewModel.hallMediaConfigs.collectAsStateWithLifecycle()
+    val profilePhotoUploadState by viewModel.profilePhotoUploadState.collectAsStateWithLifecycle()
     val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
 
     LaunchedEffect(portalSession) {
@@ -1867,11 +1868,24 @@ private fun BetmoMainPortal(
 
                     Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                         val requireAuthOr: (String?, () -> Unit) -> Unit = { targetRoute, action ->
-                            if (portalSession.authenticated) {
-                                action()
-                            } else {
-                                pendingAuthRoute = targetRoute ?: actualRoute
-                                showGuestAuthDialog = true
+                            when {
+                                !portalSession.authenticated -> {
+                                    pendingAuthRoute = targetRoute ?: actualRoute
+                                    showGuestAuthDialog = true
+                                }
+                                !portalSession.isAdminSession &&
+                                    (portalSession.token.isNotBlank() || portalSession.supabaseJwt.isNotBlank()) &&
+                                    !portalSession.hasCompleteIdentity -> {
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            "ابتدا مشخصات هویتی اجباری (نام، نام خانوادگی، موبایل و کد ملی) را تکمیل کنید."
+                                        )
+                                    }
+                                    if (currentRoute != BetmoRoutes.PROFILE) {
+                                        navController.navigate(BetmoRoutes.PROFILE) { launchSingleTop = true }
+                                    }
+                                }
+                                else -> action()
                             }
                         }
 
@@ -3079,7 +3093,7 @@ private fun BetmoMainPortal(
                                             ageGroup = payload.ageGroup,
                                             primaryInstrument = payload.primaryInstrument,
                                             goalSummary = payload.goalSummary,
-                                            profileMeta = mapOf("nationalId" to payload.nationalId),
+                                            profileMeta = emptyMap(),
                                             phone = payload.phone,
                                             nationalId = payload.nationalId,
                                             position = payload.position,
@@ -3104,6 +3118,23 @@ private fun BetmoMainPortal(
                                         navController.navigate(
                                             BetmoRoutes.chatHub(SeedData.MANAGEMENT_CHAT_ROOM_ID)
                                         ) { launchSingleTop = true }
+                                    },
+                                    profilePhotoUploadState = profilePhotoUploadState,
+                                    onAddProfilePhotoUri = { uri -> viewModel.addProfilePhotoFromUri(uri) },
+                                    onReplaceProfilePhotoUri = { photoId, uri ->
+                                        viewModel.replaceProfilePhotoFromUri(photoId, uri)
+                                    },
+                                    onSetPrimaryProfilePhoto = { photoId ->
+                                        viewModel.setPrimaryProfilePhoto(photoId)
+                                    },
+                                    onDeleteProfilePhoto = { photoId ->
+                                        viewModel.deleteProfilePhoto(photoId)
+                                    },
+                                    onRetryProfilePhotoUpload = {
+                                        viewModel.retryLastProfilePhotoAction()
+                                    },
+                                    onDismissProfilePhotoError = {
+                                        viewModel.clearProfilePhotoUploadError()
                                     },
                                     onOpenStudentOnboarding = {
                                         navController.navigate(BetmoRoutes.STUDENT_ONBOARDING) { launchSingleTop = true }

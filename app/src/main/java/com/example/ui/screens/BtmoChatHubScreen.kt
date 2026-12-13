@@ -875,7 +875,8 @@ fun BtmoChatHubScreen(
                                             VoiceMessagePlayerRow(
                                                 audioUrl = msg.attachmentUrl,
                                                 durationSec = msg.durationSec,
-                                                title = msg.attachmentName.ifBlank { "پیام صوتی" }
+                                                title = msg.attachmentName.ifBlank { "پیام صوتی" },
+                                                authToken = portalSession.token
                                             )
                                         }
                                         msg.messageType.uppercase() in setOf("VIDEO", "VIDEO_LINK") -> {

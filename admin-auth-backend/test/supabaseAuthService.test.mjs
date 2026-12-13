@@ -1,8 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { SupabaseBtmoAuthService } from "../src/supabaseAuthService.mjs";
 import { createBtmoHttpServer } from "../src/server.mjs";
+import { createPortalMediaStore } from "../src/mediaStore.mjs";
 
 function createFakePostgrestServer() {
   const tables = {
@@ -10,10 +14,15 @@ function createFakePostgrestServer() {
     btmo_admins: [],
     btmo_users: [],
     btmo_user_credentials: [],
+    user_profile_photos: [],
     user_requests: [],
     user_rule_consents: [],
     user_organization_memberships: [],
     password_recovery_requests: [],
+    notifications: [],
+    support_tickets: [],
+    support_ticket_messages: [],
+    chat_rooms: [],
     chat_messages: [],
     chat_reports: [],
     group_productions: [],
@@ -147,6 +156,7 @@ test("SupabaseBtmoAuthService persists users, isolated credentials, admin bootst
         firstName: "مریم",
         lastName: "کرمی",
         phone: "09183596901",
+        nationalId: "1234567891",
         password: "MusicUser#2026",
         confirmPassword: "MusicUser#2026",
         organizationId: "org_civic",
@@ -155,6 +165,8 @@ test("SupabaseBtmoAuthService persists users, isolated credentials, admin bootst
     assert.equal(regResp.status, 201);
     const regData = await regResp.json();
     assert.equal(regData.role, "USER");
+    assert.equal(regData.nationalId, "1234567891");
+    assert.equal(regData.identityComplete, true);
     assert.ok(regData.supabaseJwt.split(".").length === 3);
     assert.equal(tables.btmo_users.length, 1);
     assert.equal(tables.btmo_user_credentials.length, 1);
@@ -167,6 +179,7 @@ test("SupabaseBtmoAuthService persists users, isolated credentials, admin bootst
         firstName: "مریم",
         lastName: "تکراری",
         phone: "+989183596901",
+        nationalId: "0012345679",
         password: "MusicUser#2026",
         confirmPassword: "MusicUser#2026",
       }),
@@ -295,6 +308,7 @@ test("SupabaseBtmoAuthService persists users, isolated credentials, admin bootst
         firstName: "سارا",
         lastName: "نادری",
         phone: "09184445566",
+        nationalId: "0012345679",
         password: "StudentUser#2026",
         confirmPassword: "StudentUser#2026",
         role: "STUDENT",
@@ -512,14 +526,15 @@ test("SupabaseBtmoAuthService persists users, isolated credentials, admin bootst
       body: JSON.stringify({
         firstName: "دانش‌آموز",
         lastName: "ویرایش‌شده",
-        nationalId: "1234567890",
+        nationalId: "3259876545",
         position: "SPECIALIZED",
         organizationId: "org_civic",
       }),
     });
     assert.equal(userProfileUpdate.status, 200);
     const userProfileJson = await userProfileUpdate.json();
-    assert.equal(userProfileJson.profileMeta.nationalId, "1234567890");
+    assert.equal(userProfileJson.nationalId, "3259876545");
+    assert.equal(userProfileJson.profileMeta.nationalId, undefined);
     assert.equal(userProfileJson.position, "SPECIALIZED");
 
     const userRoleEsc = await fetch(`${apiBase}/api/users/me/profile`, {
@@ -556,6 +571,131 @@ test("SupabaseBtmoAuthService persists users, isolated credentials, admin bootst
     assert.ok(portalSyncJson.collections && typeof portalSyncJson.collections === "object");
 
     assert.ok(seenHeaders.every((h) => h.apikey === "sb_secret_test_only_never_in_apk" && h.auth === null));
+  } finally {
+    httpServer.close();
+    pgServer.close();
+  }
+});
+
+test("SupabaseBtmoAuthService: National ID duplicate/privacy, user_profile_photos 5-photo CRUD & admin gallery, and private media gating", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "supabase-photo-test-"));
+  const mediaStore = createPortalMediaStore(path.join(tmpDir, "media"));
+  const { server: pgServer, tables } = createFakePostgrestServer();
+  await new Promise((resolve) => pgServer.listen(0, "127.0.0.1", resolve));
+  const { port } = pgServer.address();
+
+  const authService = new SupabaseBtmoAuthService({
+    supabaseUrl: `http://127.0.0.1:${port}`,
+    secretKey: "sb_secret_test_only_never_in_apk",
+    tokenSecret: "supabase-photo-test-secret-key-32-chars",
+    supabaseJwtSecret: "supabase-jwt-photo-test-secret-32-chars",
+  });
+  await authService.bootstrapOwnerIfNeeded({ username: "admin", initialPassword: "AdminInit#2026" });
+  const adminInit = await authService.loginAdmin({ username: "admin", password: "AdminInit#2026" });
+  const ownerToken = (
+    await authService.changePassword({
+      token: adminInit.data.token,
+      newPassword: "OwnerSupabasePass#2026!",
+      confirmPassword: "OwnerSupabasePass#2026!",
+    })
+  ).data.token;
+
+  const httpServer = createBtmoHttpServer(authService, "supabase", mediaStore);
+  await new Promise((resolve) => httpServer.listen(0, "127.0.0.1", resolve));
+  const apiBase = `http://127.0.0.1:${httpServer.address().port}`;
+
+  try {
+    // Register user 1 with valid national ID
+    const u1Resp = await fetch(`${apiBase}/api/auth/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        firstName: "کیوان",
+        lastName: "مرادی",
+        phone: "09181234567",
+        nationalId: "3251234560",
+        password: "UserPass#2026",
+        confirmPassword: "UserPass#2026",
+      }),
+    });
+    assert.equal(u1Resp.status, 201);
+    const u1 = await u1Resp.json();
+
+    // Duplicate national ID returns 409 DUPLICATE_NATIONAL_ID
+    const dupNidResp = await fetch(`${apiBase}/api/auth/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        firstName: "فرهاد",
+        lastName: "رستمی",
+        phone: "09181239999",
+        nationalId: "3251234560",
+        password: "UserPass#2026",
+        confirmPassword: "UserPass#2026",
+      }),
+    });
+    assert.equal(dupNidResp.status, 409);
+    assert.equal((await dupNidResp.json()).error, "DUPLICATE_NATIONAL_ID");
+
+    // Privacy check in listUsers & portal sync
+    const usersRes = await fetch(`${apiBase}/api/admin/users`, {
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    });
+    assert.equal(usersRes.status, 200);
+    const usersJson = await usersRes.json();
+    assert.equal(JSON.stringify(usersJson).includes("3251234560"), false);
+
+    const syncJson = await fetch(`${apiBase}/api/portal/sync`).then((r) => r.json());
+    assert.equal(JSON.stringify(syncJson).includes("3251234560"), false);
+
+    // 5-photo profile CRUD backed by user_profile_photos table + admin gallery in btmo_system_state
+    const validPngBase64 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]).toString("base64");
+    const uploadedIds = [];
+    for (let i = 1; i <= 5; i += 1) {
+      const res = await fetch(`${apiBase}/api/users/me/profile-photos`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${u1.token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fileName: `pic_${i}.png`,
+          mimeType: "image/png",
+          base64Data: validPngBase64,
+          thumbnailBase64Data: validPngBase64,
+          width: 600,
+          height: 600,
+        }),
+      });
+      assert.equal(res.status, 201);
+      const data = await res.json();
+      uploadedIds.push(data.photo.id);
+    }
+    assert.equal(tables.user_profile_photos.length, 5);
+
+    const sixth = await fetch(`${apiBase}/api/users/me/profile-photos`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${u1.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fileName: "pic_6.png",
+        mimeType: "image/png",
+        base64Data: validPngBase64,
+      }),
+    });
+    assert.equal(sixth.status, 400);
+
+    // Admin can also maintain up to 5 profile photos in btmo_system_state
+    const adminAddPhoto = await fetch(`${apiBase}/api/users/me/profile-photos`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${ownerToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fileName: "admin_pic.png",
+        mimeType: "image/png",
+        base64Data: validPngBase64,
+        thumbnailBase64Data: validPngBase64,
+      }),
+    });
+    assert.equal(adminAddPhoto.status, 201);
+    const adminPhotoJson = await adminAddPhoto.json();
+    assert.equal(adminPhotoJson.photos.length, 1);
+    assert.equal(adminPhotoJson.photos[0].isPrimary, true);
   } finally {
     httpServer.close();
     pgServer.close();

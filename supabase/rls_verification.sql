@@ -158,4 +158,45 @@ BEGIN
   IF draft_cnt <> 2 THEN RAISE EXCEPTION 'RLS FAILURE: Owner saw % notable_members instead of 2', draft_cnt; END IF;
 END $$;
 
+-- 4. Verify private TEAM_FORUM / MANAGEMENT rooms, notifications isolation, and user_profile_photos max 5 / ownership
+INSERT INTO public.chat_rooms (id, title, room_type, active, created_by, member_ids)
+VALUES
+  ('room_rls_team_forum', 'انجمن خصوصی آزمایشی', 'TEAM_FORUM', true, 'admin:owner', ARRAY[]::text[]),
+  ('room_rls_management', 'اتاق مدیریت آزمایشی', 'MANAGEMENT', true, 'admin:owner', ARRAY[]::text[])
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.notifications (id, target_user_id, title, body, created_by)
+VALUES
+  ('notif_rls_u1', 'u_rls_test_1', 'پیام خصوصی ۱', 'محتوای خصوصی کاربر ۱', 'admin:owner'),
+  ('notif_rls_u2', 'u_rls_test_2', 'پیام خصوصی ۲', 'محتوای خصوصی کاربر ۲', 'admin:owner')
+ON CONFLICT (id) DO NOTHING;
+
+SELECT set_config('request.jwt.claims', '{"sub":"u_rls_test_1","btmo_user_id":"u_rls_test_1","btmo_role":"USER"}', true);
+DO $$
+DECLARE
+  forum_cnt integer;
+  mgmt_cnt integer;
+  other_notif_cnt integer;
+  photo_spoof_blocked boolean := false;
+BEGIN
+  SELECT count(*) INTO forum_cnt FROM public.chat_rooms WHERE id = 'room_rls_team_forum';
+  IF forum_cnt <> 0 THEN RAISE EXCEPTION 'RLS FAILURE: ordinary user saw TEAM_FORUM room'; END IF;
+
+  SELECT count(*) INTO mgmt_cnt FROM public.chat_rooms WHERE id = 'room_rls_management';
+  IF mgmt_cnt <> 0 THEN RAISE EXCEPTION 'RLS FAILURE: ordinary user saw MANAGEMENT room'; END IF;
+
+  SELECT count(*) INTO other_notif_cnt FROM public.notifications WHERE id = 'notif_rls_u2';
+  IF other_notif_cnt <> 0 THEN RAISE EXCEPTION 'RLS FAILURE: user_1 saw user_2 private notification'; END IF;
+
+  BEGIN
+    INSERT INTO public.user_profile_photos (id, user_id, image_url, is_primary)
+    VALUES ('ph_spoof', 'u_rls_test_2', '/api/portal/media/spoof.jpg', true);
+  EXCEPTION WHEN OTHERS THEN
+    photo_spoof_blocked := true;
+  END;
+  IF NOT photo_spoof_blocked THEN
+    RAISE EXCEPTION 'RLS FAILURE: user_1 inserted profile photo for user_2';
+  END IF;
+END $$;
+
 ROLLBACK;

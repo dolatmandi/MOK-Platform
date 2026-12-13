@@ -242,7 +242,8 @@ class MokOnlineCorrectionsTest {
                         position = UserPosition.ANGELS,
                         angelsStatus = AngelsStatus.APPROVED,
                         organizationId = "org_civic",
-                        profileMeta = mapOf("nationalId" to "1234567890")
+                        nationalId = "1234567891",
+                        profileMeta = mapOf("nationalId" to "1234567891")
                     )
                 } else {
                     PortalAuthSession(
@@ -258,7 +259,8 @@ class MokOnlineCorrectionsTest {
                         position = UserPosition.ATLAS,
                         angelsStatus = AngelsStatus.PENDING,
                         organizationId = "org_civic",
-                        profileMeta = mapOf("nationalId" to "1234567890")
+                        nationalId = "1234567891",
+                        profileMeta = mapOf("nationalId" to "1234567891")
                     )
                 }
                 val emptyOrPopulatedOrgMemberships = if (hasMembershipsState.value) {
@@ -343,11 +345,11 @@ class MokOnlineCorrectionsTest {
         composeRule.onNodeWithTag("profile_first_name_input").performScrollTo().performTextClearance()
         composeRule.onNodeWithTag("profile_first_name_input").performTextInput("مهسا")
         composeRule.onNodeWithTag("profile_national_id_input").performScrollTo().performTextClearance()
-        composeRule.onNodeWithTag("profile_national_id_input").performTextInput("3259876543")
+        composeRule.onNodeWithTag("profile_national_id_input").performTextInput("3259876545")
         composeRule.onNodeWithTag("profile_save_btn").performClick()
         composeRule.waitForIdle()
         assertEquals("مهسا", capturedFirst)
-        assertEquals("3259876543", capturedNationalId)
+        assertEquals("3259876545", capturedNationalId)
 
         // Switch to Admin session -> role & membership status chips are editable
         isAdminState.value = true

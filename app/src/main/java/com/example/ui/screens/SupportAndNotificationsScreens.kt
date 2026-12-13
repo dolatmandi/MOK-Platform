@@ -256,6 +256,7 @@ fun SupportTicketsScreen(
                                                     audioUrl = msg.audioUrl,
                                                     durationSec = msg.durationSec,
                                                     title = if (msg.isAdmin) "پاسخ صوتی پشتیبانی" else "پیام صوتی کاربر",
+                                                    authToken = portalSession.token,
                                                     modifier = Modifier.testTag("ticket_voice_player_${msg.id}")
                                                 )
                                             }

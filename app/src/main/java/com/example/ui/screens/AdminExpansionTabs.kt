@@ -1289,7 +1289,8 @@ fun LazyListScope.adminSupportAndNotifsSection(
         onUploaded: (String) -> Unit
     ) -> Unit = { _, _, _, _, _ -> },
     editingNotification: AppNotification? = null,
-    onSelectEditNotification: (AppNotification?) -> Unit = {}
+    onSelectEditNotification: (AppNotification?) -> Unit = {},
+    authToken: String = ""
 ) {
     item {
         NotificationComposerCard(
@@ -1398,6 +1399,7 @@ fun LazyListScope.adminSupportAndNotifsSection(
                                         audioUrl = m.audioUrl,
                                         durationSec = m.durationSec,
                                         title = if (m.isAdmin) "پاسخ صوتی پشتیبانی" else "پیام صوتی کاربر",
+                                        authToken = authToken,
                                         modifier = Modifier.testTag("admin_ticket_voice_player_${m.id}")
                                     )
                                 }

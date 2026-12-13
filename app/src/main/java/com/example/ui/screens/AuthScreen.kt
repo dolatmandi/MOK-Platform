@@ -92,6 +92,7 @@ import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.WarmWhite
+import com.example.util.IdentityValidators
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -119,6 +120,7 @@ fun AuthScreen(
     var firstName by remember { mutableStateOf("") }
     var lastName by remember { mutableStateOf("") }
     var userPhone by remember { mutableStateOf("") }
+    var userNationalId by remember { mutableStateOf("") }
     var userPassword by remember { mutableStateOf("") }
     var userConfirmPassword by remember { mutableStateOf("") }
     var showOptionalOrgStep by remember { mutableStateOf(false) }
@@ -317,7 +319,7 @@ fun AuthScreen(
                             }
                         }
                         Text(
-                            text = "گام ۱ (اجباری): نام، شماره موبایل و رمز عبور | گام ۲ و ۳ (اختیاری)",
+                            text = "گام ۱ (اجباری): نام، نام خانوادگی، شماره موبایل، کد ملی و رمز عبور | گام ۲ و ۳ (اختیاری)",
                             style = MaterialTheme.typography.labelMedium,
                             color = DeepGold,
                             fontWeight = FontWeight.SemiBold
@@ -355,6 +357,35 @@ fun AuthScreen(
                             .fillMaxWidth()
                             .testTag("user_phone_input")
                     )
+
+                    if (userIsRegisterMode) {
+                        val normalizedNidInput = IdentityValidators.normalizeNationalId(userNationalId)
+                        val nidHasLiveError = normalizedNidInput.length >= 10 &&
+                            !IdentityValidators.isValidIranianNationalId(normalizedNidInput)
+                        OutlinedTextField(
+                            value = userNationalId,
+                            onValueChange = {
+                                val filtered = IdentityValidators.normalizeDigits(it).filter { ch -> ch.isDigit() }.take(10)
+                                userNationalId = filtered
+                                userError = null
+                            },
+                            label = { Text("کد ملی (۱۰ رقمی، اجباری)") },
+                            supportingText = {
+                                if (nidHasLiveError) {
+                                    Text("کد ملی واردشده با رقم کنترلی استاندارد ۱۰ رقمی مطابقت ندارد.")
+                                } else {
+                                    Text("برای جلوگیری از ثبت‌نام تکراری، کد ملی معتبر الزامی است.")
+                                }
+                            },
+                            isError = nidHasLiveError,
+                            singleLine = true,
+                            enabled = !userLoading,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("register_national_id_input")
+                        )
+                    }
 
                     OutlinedTextField(
                         value = userPassword,
@@ -572,11 +603,15 @@ fun AuthScreen(
                         onClick = {
                             userError = null
                             if (userIsRegisterMode) {
+                                val normalizedMobile = IdentityValidators.normalizeIranianMobile(userPhone)
+                                val normalizedNid = IdentityValidators.normalizeNationalId(userNationalId)
                                 when {
                                     firstName.trim().length < 2 || lastName.trim().length < 2 ->
                                         userError = "نام و نام خانوادگی معتبر وارد کنید."
-                                    userPhone.trim().length < 10 ->
-                                        userError = "شماره موبایل معتبر وارد کنید."
+                                    normalizedMobile == null ->
+                                        userError = "شماره موبایل معتبر ۱۱ رقمی (شروع با 09) وارد کنید."
+                                    !IdentityValidators.isValidIranianNationalId(normalizedNid) ->
+                                        userError = "کد ملی معتبر ۱۰ رقمی الزامی است."
                                     userPassword.length < 8 ->
                                         userError = "رمز عبور باید حداقل ۸ کاراکتر باشد."
                                     userPassword != userConfirmPassword ->
@@ -588,7 +623,8 @@ fun AuthScreen(
                                                 AdminAuthClient.registerUser(
                                                     firstName = firstName,
                                                     lastName = lastName,
-                                                    phone = userPhone,
+                                                    phone = normalizedMobile,
+                                                    nationalId = normalizedNid,
                                                     password = userPassword,
                                                     confirmPassword = userConfirmPassword,
                                                     organizationId = selectedOrgId,
@@ -603,7 +639,8 @@ fun AuthScreen(
                                                 SupabaseAuthClient.registerUser(
                                                     firstName = firstName,
                                                     lastName = lastName,
-                                                    phone = userPhone,
+                                                    phone = normalizedMobile,
+                                                    nationalId = normalizedNid,
                                                     password = userPassword,
                                                     confirmPassword = userConfirmPassword,
                                                     organizationId = selectedOrgId,

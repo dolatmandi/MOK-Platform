@@ -316,7 +316,33 @@ class PreferencesRepository(private val context: Context) {
                 session.permissions.forEach { put(it) }
             }
             val metaObj = JSONObject().apply {
-                session.profileMeta.forEach { (k, v) -> put(k, v) }
+                session.profileMeta.forEach { (k, v) ->
+                    if (!k.equals("nationalId", ignoreCase = true) && !k.equals("national_id", ignoreCase = true)) {
+                        put(k, v)
+                    }
+                }
+            }
+            val missingArr = JSONArray().apply {
+                session.missingIdentityFields.forEach { put(it) }
+            }
+            val photosArr = JSONArray().apply {
+                session.profilePhotos.forEach { photo ->
+                    put(
+                        JSONObject().apply {
+                            put("id", photo.id)
+                            put("userId", photo.userId)
+                            put("imageUrl", photo.imageUrl)
+                            put("thumbnailUrl", photo.thumbnailUrl)
+                            put("mimeType", photo.mimeType)
+                            put("width", photo.width)
+                            put("height", photo.height)
+                            put("sizeBytes", photo.sizeBytes)
+                            put("sortOrder", photo.sortOrder)
+                            put("isPrimary", photo.isPrimary)
+                            put("createdAt", photo.createdAt)
+                        }
+                    )
+                }
             }
             return JSONObject().apply {
                 put("authenticated", session.authenticated)
@@ -350,6 +376,10 @@ class PreferencesRepository(private val context: Context) {
                 put("displayTitle", session.displayTitle)
                 put("isRevoked", session.isRevoked)
                 put("avatarUrl", session.resolvedAvatarUrl)
+                put("nationalId", session.resolvedNationalId)
+                put("identityComplete", session.identityComplete)
+                put("missingIdentityFields", missingArr)
+                put("profilePhotos", photosArr)
             }.toString()
         }
 
@@ -403,9 +433,58 @@ class PreferencesRepository(private val context: Context) {
                         val keys = metaObj.keys()
                         while (keys.hasNext()) {
                             val k = keys.next()
-                            put(k, metaObj.optString(k, ""))
+                            if (!k.equals("nationalId", ignoreCase = true) && !k.equals("national_id", ignoreCase = true)) {
+                                put(k, metaObj.optString(k, ""))
+                            }
                         }
                     }
+                }
+                val decodedNationalId = o.optString("nationalId", "")
+                    .ifBlank { metaObj?.optString("nationalId", "").orEmpty() }
+                    .ifBlank { metaObj?.optString("national_id", "").orEmpty() }
+                val missingArr = o.optJSONArray("missingIdentityFields") ?: JSONArray()
+                val missingFields = buildList {
+                    for (i in 0 until missingArr.length()) {
+                        missingArr.optString(i).takeIf { it.isNotBlank() }?.let(::add)
+                    }
+                }
+                val photosArr = o.optJSONArray("profilePhotos") ?: JSONArray()
+                val photos = buildList {
+                    for (i in 0 until photosArr.length()) {
+                        val po = photosArr.optJSONObject(i) ?: continue
+                        val imgUrl = po.optString("imageUrl", "")
+                        if (imgUrl.isBlank()) continue
+                        add(
+                            com.example.data.model.ProfilePhotoItem(
+                                id = po.optString("id", ""),
+                                userId = po.optString("userId", ""),
+                                imageUrl = imgUrl,
+                                thumbnailUrl = po.optString("thumbnailUrl", imgUrl),
+                                mimeType = po.optString("mimeType", "image/jpeg"),
+                                width = po.optInt("width", 0),
+                                height = po.optInt("height", 0),
+                                sizeBytes = po.optLong("sizeBytes", 0L),
+                                sortOrder = po.optInt("sortOrder", i),
+                                isPrimary = po.optBoolean("isPrimary", false),
+                                createdAt = po.optString("createdAt", "")
+                            )
+                        )
+                    }
+                }.sortedBy { it.sortOrder }
+
+                val firstName = o.optString("firstName", "")
+                val lastName = o.optString("lastName", "")
+                val phone = o.optString("phone", "")
+                val computedMissing = if (missingFields.isNotEmpty()) {
+                    missingFields
+                } else {
+                    com.example.util.IdentityValidators.computeMissingIdentityFields(
+                        firstName = firstName,
+                        lastName = lastName,
+                        phone = phone,
+                        nationalId = decodedNationalId,
+                        isAdminSession = effectiveAudience == AuthAudience.ADMIN
+                    )
                 }
 
                 PortalAuthSession(
@@ -413,9 +492,9 @@ class PreferencesRepository(private val context: Context) {
                     audience = effectiveAudience,
                     userId = o.optString("userId", ""),
                     displayName = o.optString("displayName", ""),
-                    firstName = o.optString("firstName", ""),
-                    lastName = o.optString("lastName", ""),
-                    phone = o.optString("phone", ""),
+                    firstName = firstName,
+                    lastName = lastName,
+                    phone = phone,
                     phoneVerified = phoneVerified,
                     username = if (effectiveAudience == AuthAudience.ADMIN) o.optString("username", "") else "",
                     role = effectiveRole,
@@ -439,7 +518,11 @@ class PreferencesRepository(private val context: Context) {
                     managedOrganizationId = o.optString("managedOrganizationId", ""),
                     displayTitle = o.optString("displayTitle", ""),
                     isRevoked = false,
-                    avatarUrl = o.optString("avatarUrl", metaMap["avatarUrl"].orEmpty())
+                    avatarUrl = o.optString("avatarUrl", metaMap["avatarUrl"].orEmpty()),
+                    nationalId = decodedNationalId,
+                    identityComplete = o.optBoolean("identityComplete", computedMissing.isEmpty()),
+                    missingIdentityFields = computedMissing,
+                    profilePhotos = photos
                 )
             }.getOrNull()
         }

@@ -140,6 +140,33 @@ data class BreadcrumbEntry(
     val label: String
 )
 
+@Keep
+data class ProfilePhotoItem(
+    val id: String = "",
+    val userId: String = "",
+    val imageUrl: String = "",
+    val thumbnailUrl: String = "",
+    val mimeType: String = "image/jpeg",
+    val width: Int = 0,
+    val height: Int = 0,
+    val sizeBytes: Long = 0L,
+    val sortOrder: Int = 0,
+    val isPrimary: Boolean = false,
+    val createdAt: String = ""
+)
+
+sealed interface ProfilePhotoUploadState {
+    data object Idle : ProfilePhotoUploadState
+    data class Uploading(
+        val progress: Float = 0.2f,
+        val message: String = "در حال پردازش و بارگذاری تصویر..."
+    ) : ProfilePhotoUploadState
+    data class Error(
+        val message: String,
+        val canRetry: Boolean = true
+    ) : ProfilePhotoUploadState
+}
+
 data class PortalAuthSession(
     val authenticated: Boolean = false,
     val audience: AuthAudience = AuthAudience.VISITOR,
@@ -171,13 +198,33 @@ data class PortalAuthSession(
     val managedOrganizationId: String = "",
     val displayTitle: String = "",
     val isRevoked: Boolean = false,
-    val avatarUrl: String = ""
+    val avatarUrl: String = "",
+    val nationalId: String = "",
+    val identityComplete: Boolean = false,
+    val missingIdentityFields: List<String> = emptyList(),
+    val profilePhotos: List<ProfilePhotoItem> = emptyList()
 ) {
-    val resolvedAvatarUrl: String
-        get() = avatarUrl.trim().ifBlank {
-            profileMeta["avatarUrl"]?.trim().orEmpty()
-                .ifBlank { profileMeta["avatar_url"]?.trim().orEmpty() }
+    val resolvedNationalId: String
+        get() = nationalId.trim().ifBlank {
+            profileMeta["nationalId"]?.trim().orEmpty()
+                .ifBlank { profileMeta["national_id"]?.trim().orEmpty() }
         }
+
+    val hasCompleteIdentity: Boolean
+        get() = com.example.util.IdentityValidators.computeMissingIdentityFields(
+            firstName = firstName,
+            lastName = lastName,
+            phone = phone,
+            nationalId = resolvedNationalId,
+            isAdminSession = isAdminSession
+        ).isEmpty()
+
+    val resolvedAvatarUrl: String
+        get() = profilePhotos.firstOrNull { it.isPrimary }?.imageUrl?.trim().orEmpty()
+            .ifBlank { profilePhotos.firstOrNull()?.imageUrl?.trim().orEmpty() }
+            .ifBlank { avatarUrl.trim() }
+            .ifBlank { profileMeta["avatarUrl"]?.trim().orEmpty() }
+            .ifBlank { profileMeta["avatar_url"]?.trim().orEmpty() }
 
     val isAdminSession: Boolean
         get() = authenticated && audience == AuthAudience.ADMIN && role.isManagementRole && !isRevoked

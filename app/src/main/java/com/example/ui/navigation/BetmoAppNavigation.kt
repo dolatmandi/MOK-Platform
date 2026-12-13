@@ -184,6 +184,7 @@ import com.example.ui.components.PublicSpecializedRedirectDialog
 import com.example.ui.components.QuickAccessFloatingButton
 import com.example.ui.components.SupportHelpDialog
 import com.example.ui.screens.AboutBtmoScreen
+import com.example.ui.screens.AboutUsScreen
 import com.example.ui.screens.AdminDashboardScreen
 import com.example.ui.screens.AmbassadorPortalScreen
 import com.example.ui.screens.AngelsSkillCenterScreen
@@ -318,6 +319,7 @@ private object BetmoRoutes {
     const val SUGGESTIONS = "suggestions"
     const val NOTABLE_MEMBERS = "notable_members"
     const val PROFILE = "profile"
+    const val ABOUT_US = "about_us"
     const val PAYKARHA = "paykarha"
     const val CLINIC_MUSIC = "clinic_music"
     const val STUDENT_ONBOARDING = "student_onboarding"
@@ -3250,6 +3252,17 @@ private fun BetmoMainPortal(
                                                 showResults = showResults
                                             )
                                         ) { launchSingleTop = true }
+                                    },
+                                    onOpenAboutUs = {
+                                        navController.navigate(BetmoRoutes.ABOUT_US) { launchSingleTop = true }
+                                    }
+                                )
+                            }
+
+                            composable(BetmoRoutes.ABOUT_US) {
+                                AboutUsScreen(
+                                    onBack = {
+                                        navController.popBackStack()
                                     }
                                 )
                             }
@@ -5355,6 +5368,7 @@ private fun resolveScreenTitle(
         BetmoRoutes.NOTABLE_MEMBERS -> "اعضای شاخص MOK"
         BetmoRoutes.BAND, BetmoRoutes.OUN_BA_MAN -> "گروه‌نوازی"
         BetmoRoutes.PROFILE -> "پروفایل کاربری"
+        BetmoRoutes.ABOUT_US -> "درباره ما"
         BetmoRoutes.PAYKARHA -> "پای‌کارها"
         BetmoRoutes.CLINIC_MUSIC -> "CLINIC MUSIC"
         BetmoRoutes.STUDENT_ONBOARDING -> "ثبت‌نام هوشمند دانش‌آموزی"
@@ -5500,7 +5514,7 @@ private fun routeToElevatorKey(route: String): String = when (route) {
     BetmoRoutes.SUPPORT_TICKETS -> "SUPPORT_TICKETS"
     BetmoRoutes.NOTIFICATIONS -> "NOTIFICATIONS"
     BetmoRoutes.CONTACT -> "CONTACT"
-    BetmoRoutes.PROFILE -> "PROFILE"
+    BetmoRoutes.PROFILE, BetmoRoutes.ABOUT_US -> "PROFILE"
     BetmoRoutes.PAYKARHA -> "PAYKARHA"
     BetmoRoutes.CLINIC_MUSIC -> "CLINIC_MUSIC"
     BetmoRoutes.STUDENT_ONBOARDING -> "STUDENT_ONBOARDING"

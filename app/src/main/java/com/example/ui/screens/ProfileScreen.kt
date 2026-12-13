@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
@@ -212,7 +213,8 @@ fun ProfileScreen(
     onSetPrimaryProfilePhoto: ((photoId: String) -> Unit)? = null,
     onDeleteProfilePhoto: ((photoId: String) -> Unit)? = null,
     onRetryProfilePhotoUpload: (() -> Unit)? = null,
-    onDismissProfilePhotoError: (() -> Unit)? = null
+    onDismissProfilePhotoError: (() -> Unit)? = null,
+    onOpenAboutUs: () -> Unit = {}
 ) {
     val activeOrgName = remember(portalSession.organizationId, organizations) {
         organizations.firstOrNull { it.id == portalSession.organizationId }?.name
@@ -920,6 +922,63 @@ fun ProfileScreen(
                                 Text("ورود", fontWeight = FontWeight.Bold)
                             }
                         }
+                    }
+                }
+            }
+            item {
+                BetmoLuxuryGlassCard(
+                    shape = RoundedCornerShape(18.dp),
+                    onClick = onOpenAboutUs,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 64.dp)
+                        .testTag("profile_about_us_card")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MokDeepNavy,
+                            border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.65f)),
+                            modifier = Modifier.size(42.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Info,
+                                    contentDescription = "درباره ما",
+                                    tint = GoldLight,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "درباره ما",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = DarkBrown,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.testTag("profile_about_us_label")
+                            )
+                            Text(
+                                text = "معرفی رسمی MOK، بنیان‌گذار و چشم‌انداز مجموعه",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = DarkBrown.copy(alpha = 0.72f)
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = DeepGold,
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
                 }
             }

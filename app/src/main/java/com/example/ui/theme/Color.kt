@@ -76,3 +76,9 @@ val BandAgeChild = Color(0xFFFFE500)
 val BandAgeTeen = Color(0xFFF68B18)
 val BandAgeAdult = Color(0xFF929FCB)
 
+// About Us Dark Luxury Editorial Palette
+val AboutUsMidnightNavy = Color(0xFF101827)
+val AboutUsDarkNavy = Color(0xFF1B2638)
+val AboutUsMutedGold = Color(0xFFC6A75E)
+val AboutUsWarmIvory = Color(0xFFF1EBDD)
+val AboutUsSoftWarmGray = Color(0xFFB5B0A4)

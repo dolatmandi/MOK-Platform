@@ -73,6 +73,7 @@ import com.example.ui.theme.DarkBrown
 import com.example.ui.theme.DeepGold
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
+import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.TextSecondary
@@ -441,19 +442,16 @@ internal fun CrossSectorLinksCard(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (currentSectorKey != "STUDENT_SCHOOL" && onOpenStudentSector != null) {
-                    AssistChip(onClick = onOpenStudentSector, label = { Text("تشکل‌های دانش‌آموزی") })
+                    AssistChip(onClick = onOpenStudentSector, label = { Text("تشکل دانش‌آموزی") })
                 }
                 if (currentSectorKey != "UNIVERSITY" && onOpenUniversitySector != null) {
                     AssistChip(onClick = onOpenUniversitySector, label = { Text("تشکل‌های دانشجویی") })
                 }
                 if (currentSectorKey != "CIVIC" && onOpenCivicSector != null) {
-                    AssistChip(onClick = onOpenCivicSector, label = { Text("شهروندان آزاد") })
+                    AssistChip(onClick = onOpenCivicSector, label = { Text("تشکل شهروندان آزاد") })
                 }
                 if (currentSectorKey != "MUSICIANS" && onOpenMusiciansSector != null) {
-                    AssistChip(onClick = onOpenMusiciansSector, label = { Text("نوازندگان و موزیسین‌ها") })
-                }
-                if (currentSectorKey != "INDEPENDENT" && onOpenIndependentSector != null) {
-                    AssistChip(onClick = onOpenIndependentSector, label = { Text("آموزشگاه‌ها و تشکل‌های مستقل") })
+                    AssistChip(onClick = onOpenMusiciansSector, label = { Text("تشکل نوازندگان و موزیسین‌های خارج از مجموعه") })
                 }
                 AssistChip(
                     onClick = { onOpenPosition(UserPosition.ATLAS) },
@@ -480,15 +478,17 @@ fun OrganizationCategoryHubScreen(
     onOpenStudentSector: () -> Unit,
     onOpenUniversitySector: () -> Unit,
     onOpenCivicSector: () -> Unit,
-    onOpenIndependentSector: () -> Unit,
+    onOpenIndependentSector: () -> Unit = {},
     onOpenContact: () -> Unit,
-    onOpenMusiciansSector: () -> Unit = {}
+    onOpenMusiciansSector: () -> Unit = {},
+    canAccessTeamForum: Boolean = false,
+    onOpenTeamForum: (() -> Unit)? = null
 ) {
     val tracks = remember {
         listOf(
             SectorTrackOverview(
                 key = "STUDENT_SCHOOL",
-                title = "۱. دانش‌آموزان (تشکل‌های دانش‌آموزی)",
+                title = "تشکل دانش‌آموزی",
                 audience = "دانش‌آموزان مدارس، هنرستان‌ها، والدین و علاقه‌مندان نوجوان موسیقی",
                 eligibility = "حضور در فعالیت‌های مدارس یا عضویت عمومی/تخصصی با امکان عضویت هم‌زمان",
                 activities = "استعدادیابی، آموزش پایه، اجراهای مدرسه‌ای، اطلس موسیقی و بخش انجلز",
@@ -499,7 +499,7 @@ fun OrganizationCategoryHubScreen(
             ),
             SectorTrackOverview(
                 key = "UNIVERSITY",
-                title = "۲. دانشجویان (تشکل‌های دانشجویی)",
+                title = "تشکل‌های دانشجویی",
                 audience = "دانشجویان دانشگاه آزاد اسلامی، علمی‌کاربردی، سایر دانشگاه‌ها و خانواده‌ها",
                 eligibility = "عضویت عمومی برای علاقه‌مندان و عضویت تخصصی در کانون‌های هنری و دانشگاهی",
                 activities = "کانون هنری دانشگاه آزاد، رویدادهای دانشجویی، آثار و همکاری‌های بین‌دانشگاهی",
@@ -510,7 +510,7 @@ fun OrganizationCategoryHubScreen(
             ),
             SectorTrackOverview(
                 key = "CIVIC",
-                title = "۳. شهروندان آزاد (تشکل‌های شهروندی)",
+                title = "تشکل شهروندان آزاد",
                 audience = "عموم شهروندان کرمانشاه، مخاطبان کنسرت‌ها و هنردوستان شهری",
                 eligibility = "عضویت آزاد عمومی و امکان مشارکت تخصصی در کلوب‌ها و رویدادها",
                 activities = "هماهنگی اجراها، معرفی تالارها، فروشگاه‌ها، برنامه‌ها، پویش‌ها و برگ\u200Cریزان",
@@ -521,12 +521,12 @@ fun OrganizationCategoryHubScreen(
             ),
             SectorTrackOverview(
                 key = "MUSICIANS",
-                title = "۴. نوازندگان و موزیسین‌ها",
-                audience = "نوازندگان، خوانندگان، آهنگسازان و موزیسین‌های فعال استان کرمانشاه",
-                eligibility = "عضویت عمومی و تخصصی موزیسین‌ها با اتصال مستقیم به مسیرهای تخصصی اجرا و تولید",
-                activities = "اتصال مستقیم به گروه‌نوازی، کلوب‌های ۶ سبک و سراهای نوازندگان (۹ خانه ساز)",
-                benefits = "دسترسی یکپارچه به گروه‌نوازی، کلوب‌ها، سراهای نوازندگان و برگ\u200Cریزان",
-                difference = "متصل به سه ستون اصلی فعالیت موزیسین‌ها: گروه‌نوازی، کلوب‌ها و سراهای نوازندگان",
+                title = "تشکل نوازندگان و موزیسین‌های خارج از مجموعه",
+                audience = "نوازندگان، خوانندگان، مدرسان، آموزشگاه‌های آزاد همکار و موزیسین‌های مستقل استان کرمانشاه",
+                eligibility = "عضویت عمومی و تخصصی یکپارچه برای نوازندگان و موزیسین‌های خارج از مجموعه",
+                activities = "اتصال مستقیم به گروه‌نوازی، کلوب‌های ۶ سبک، سراهای نوازندگان (۹ خانه ساز) و آموزشگاه‌های همکار",
+                benefits = "دسترسی یکپارچه به گروه‌نوازی، کلوب‌ها، سراهای نوازندگان، کانون‌های مستقل و برگ\u200Cریزان",
+                difference = "مرکز یکپارچه نوازندگان و موزیسین‌های خارج از مجموعه با اتصال کامل به کل زیست‌بوم MOK",
                 accent = StageBurgundy,
                 icon = Icons.Default.MusicNote
             )
@@ -538,8 +538,7 @@ fun OrganizationCategoryHubScreen(
             "STUDENT_SCHOOL" -> onOpenStudentSector()
             "UNIVERSITY" -> onOpenUniversitySector()
             "CIVIC" -> onOpenCivicSector()
-            "MUSICIANS" -> onOpenMusiciansSector()
-            else -> onOpenIndependentSector()
+            else -> onOpenMusiciansSector()
         }
     }
 
@@ -641,37 +640,47 @@ fun OrganizationCategoryHubScreen(
                 }
             }
 
-            item {
-                val indepCount = organizations.count { it.active && it.resolvedSectorKey() == "INDEPENDENT" }
-                BetmoLuxuryGlassCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("sector_card_INDEPENDENT"),
-                    shape = RoundedCornerShape(18.dp),
-                    borderStroke = BorderStroke(1.dp, DeepGold.copy(alpha = 0.4f)),
-                    onClick = onOpenIndependentSector
-                ) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = "تشکل‌های مستقل و آموزشگاه‌های آزاد همکار ($indepCount مجموعه)",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "دسترسی به فهرست پویا و صفحات اختصاصی آموزشگاه‌ها و کانون‌های مستقل ثبت‌شده در پایگاه داده.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
-                        )
-                        OutlinedButton(
-                            onClick = onOpenIndependentSector,
-                            border = BorderStroke(1.2.dp, DeepGold),
+            if (canAccessTeamForum && onOpenTeamForum != null) {
+                item(key = "org_hub_private_team_forum") {
+                    BetmoLuxuryGlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("org_hub_team_forum_card"),
+                        shape = RoundedCornerShape(20.dp),
+                        borderStroke = BorderStroke(1.4.dp, GoldAccent),
+                        onClick = onOpenTeamForum
+                    ) {
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("open_sector_btn_INDEPENDENT")
+                                .background(LuxuryBlack.copy(alpha = 0.94f))
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("ورود به تشکل‌های آزاد و آموزشگاه‌ها", color = DarkBrown, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "تالار هم‌اندیشی و مدیریت MOK",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = GoldLight,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "فضای اختصاصی تعامل، هم‌اندیشی و هماهنگی تیم اجرایی و سفیران MOK",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = WarmWhite.copy(alpha = 0.92f)
+                            )
+                            Button(
+                                onClick = onOpenTeamForum,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = GoldAccent,
+                                    contentColor = LuxuryBlack
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("org_hub_open_team_forum_btn")
+                            ) {
+                                Text("ورود به تالار هم‌اندیشی و مدیریت MOK", fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }

@@ -173,7 +173,7 @@ fun SplashScreen(
                         .heightIn(min = minViewportHeight)
                         .statusBarsPadding()
                         .navigationBarsPadding()
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                        .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 22.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -182,15 +182,15 @@ fun SplashScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .widthIn(max = 540.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(24.dp),
+                            shape = RoundedCornerShape(20.dp),
                             color = MokDeepNavy,
-                            border = BorderStroke(2.dp, MetallicGoldBrush),
-                            shadowElevation = 10.dp,
+                            border = BorderStroke(1.8.dp, MetallicGoldBrush),
+                            shadowElevation = 8.dp,
                             modifier = Modifier
-                                .size(92.dp)
+                                .size(72.dp)
                                 .graphicsLayer {
                                     scaleX = logoScale.value
                                     scaleY = logoScale.value
@@ -205,40 +205,40 @@ fun SplashScreen(
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(4.dp)
-                                    .clip(RoundedCornerShape(20.dp))
+                                    .padding(3.dp)
+                                    .clip(RoundedCornerShape(17.dp))
                             )
                         }
 
                         Text(
                             text = "MOK",
                             fontFamily = CinzelFontFamily,
-                            style = MaterialTheme.typography.headlineSmall,
+                            style = MaterialTheme.typography.titleLarge,
                             color = GoldLight,
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = androidx.compose.ui.unit.TextUnit(4f, androidx.compose.ui.unit.TextUnitType.Sp)
+                            letterSpacing = androidx.compose.ui.unit.TextUnit(3.5f, androidx.compose.ui.unit.TextUnitType.Sp)
                         )
 
                         Surface(
-                            shape = RoundedCornerShape(26.dp),
+                            shape = RoundedCornerShape(22.dp),
                             color = MokDeepNavy.copy(alpha = 0.92f),
-                            border = BorderStroke(1.5.dp, MetallicGoldBrush),
-                            shadowElevation = 6.dp,
+                            border = BorderStroke(1.3.dp, MetallicGoldBrush),
+                            shadowElevation = 5.dp,
                             modifier = Modifier.goldShimmerSweep(durationMillis = 4000)
                         ) {
                             Text(
                                 text = stringResource(R.string.btmo_persian_title),
-                                style = MaterialTheme.typography.titleLarge,
+                                style = MaterialTheme.typography.titleMedium,
                                 color = WarmWhite,
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(horizontal = 22.dp, vertical = 9.dp)
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp)
                             )
                         }
 
                         Text(
                             text = "تشکل‌ها، گروه‌نوازی، اجراها، آموزش و فعالیت‌های موسیقی استان کرمانشاه",
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.labelSmall,
                             color = WarmWhite.copy(alpha = 0.94f),
                             fontWeight = FontWeight.SemiBold,
                             textAlign = TextAlign.Center
@@ -247,21 +247,21 @@ fun SplashScreen(
                         // Featured independent Clubs Card matching reference screenshot
                         Surface(
                             onClick = { onNavigateQuickTarget("CLUBS") },
-                            shape = RoundedCornerShape(18.dp),
+                            shape = RoundedCornerShape(16.dp),
                             color = MokDeepNavy.copy(alpha = 0.90f),
-                            border = BorderStroke(1.4.dp, MetallicGoldBrush),
-                            shadowElevation = 8.dp,
+                            border = BorderStroke(1.3.dp, MetallicGoldBrush),
+                            shadowElevation = 7.dp,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 76.dp)
+                                .heightIn(min = 66.dp)
                                 .testTag("splash_clubs_card")
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -343,7 +343,7 @@ fun SplashScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("splash_quick_grid"),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
                             SplashQuickRow(tiles = quickRow1, onTileClick = onNavigateQuickTarget)
                             SplashQuickRow(tiles = quickRow2, onTileClick = onNavigateQuickTarget)
@@ -357,26 +357,27 @@ fun SplashScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .widthIn(max = 540.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .widthIn(max = 540.dp)
+                            .padding(bottom = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedButton(
                             onClick = onGuestEnterClick,
                             border = BorderStroke(1.5.dp, GoldLight),
                             colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = MokDeepNavy.copy(alpha = 0.88f),
+                                containerColor = MokDeepNavy.copy(alpha = 0.92f),
                                 contentColor = GoldLight
                             ),
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(52.dp)
+                                .height(48.dp)
                                 .testTag("splash_enter_button")
                         ) {
                             Row(
@@ -411,18 +412,18 @@ private fun SplashQuickRow(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         tiles.forEach { tile ->
             Surface(
                 onClick = { onTileClick(tile.routeKey) },
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(14.dp),
                 color = MokDeepNavy.copy(alpha = 0.88f),
                 border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.58f)),
                 shadowElevation = 4.dp,
                 modifier = Modifier
                     .weight(1f)
-                    .height(92.dp)
+                    .height(82.dp)
                     .testTag("splash_quick_${tile.routeKey}")
             ) {
                 Column(

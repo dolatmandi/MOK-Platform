@@ -1,6 +1,7 @@
 import http from "node:http";
 import { BtmoAuthService } from "./authCore.mjs";
 import { SupabaseBtmoAuthService } from "./supabaseAuthService.mjs";
+import { createPortalMediaStore } from "./mediaStore.mjs";
 
 const PORT = Number(process.env.PORT || 8080);
 
@@ -28,13 +29,14 @@ export function createConfiguredAuthService() {
 }
 
 const { mode: defaultMode, service: defaultService } = createConfiguredAuthService();
+const defaultMediaStore = createPortalMediaStore(process.env.PORTAL_MEDIA_DIR || "./data/media");
 
-function readJsonBody(req) {
+function readJsonBody(req, maxBytes = 512 * 1024) {
   return new Promise((resolve, reject) => {
     let raw = "";
     req.on("data", (chunk) => {
       raw += chunk;
-      if (raw.length > 64 * 1024) {
+      if (raw.length > maxBytes) {
         reject(new Error("Payload too large"));
         req.destroy();
       }
@@ -68,6 +70,10 @@ function extractBearer(req) {
 export function createBetmoHttpServer(authService = defaultService, storageMode = defaultMode) {
   const nowMs = () => (typeof authService?.nowFn === "function" ? authService.nowFn() : Date.now());
   return http.createServer(async (req, res) => {
+    const overrideHeader = String(req.headers["x-http-method-override"] || "").trim().toUpperCase();
+    if (req.method === "POST" && (overrideHeader === "PATCH" || overrideHeader === "DELETE")) {
+      req.method = overrideHeader;
+    }
     const url = new URL(req.url || "/", "http://localhost");
     const clientIp =
       req.headers["x-forwarded-for"]?.toString().split(",")[0].trim() ||
@@ -227,6 +233,32 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           permissions: body.permissions,
           managedOrganizationId: body.managedOrganizationId,
           displayTitle: body.displayTitle,
+          firstName: body.firstName,
+          lastName: body.lastName,
+          phone: body.phone,
+          nationalCode: body.nationalCode,
+          membershipCategory: body.membershipCategory,
+          userLevel: body.userLevel,
+          membershipStatus: body.membershipStatus,
+          notes: body.notes,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "PATCH" && url.pathname === "/api/admin/me/profile") {
+        const body = await readJsonBody(req);
+        const result = await authService.updateOwnAdminProfile({
+          token: extractBearer(req),
+          displayTitle: body.displayTitle,
+          firstName: body.firstName,
+          lastName: body.lastName,
+          phone: body.phone,
+          nationalCode: body.nationalCode,
+          membershipCategory: body.membershipCategory,
         });
         return sendJson(
           res,
@@ -246,6 +278,29 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           isRevoked: body.isRevoked,
           managedOrganizationId: body.managedOrganizationId,
           displayTitle: body.displayTitle,
+          firstName: body.firstName,
+          lastName: body.lastName,
+          phone: body.phone,
+          nationalCode: body.nationalCode,
+          membershipCategory: body.membershipCategory,
+          userLevel: body.userLevel,
+          membershipStatus: body.membershipStatus,
+          notes: body.notes,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "DELETE" && url.pathname.startsWith("/api/admin/admins/")) {
+        const targetUsername = decodeURIComponent(url.pathname.replace("/api/admin/admins/", ""));
+        const preserveUser = url.searchParams.get("preserveUser") !== "false";
+        const result = await authService.removeAdmin({
+          token: extractBearer(req),
+          targetUsername,
+          preserveUserAccount: preserveUser,
         });
         return sendJson(
           res,
@@ -574,9 +629,48 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         );
       }
 
+      if (req.method === "GET" && url.pathname === "/api/portal/chat/messages") {
+        const result = await authService.listChatMessages({
+          token: extractBearer(req),
+          roomId: url.searchParams.get("roomId") || "",
+          limit: Number(url.searchParams.get("limit") || 30),
+          beforeId: url.searchParams.get("beforeId") || "",
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message },
+          nowMs()
+        );
+      }
+
       if (req.method === "POST" && url.pathname === "/api/portal/chat/messages") {
         const body = await readJsonBody(req);
         const result = await authService.postChatMessage({ token: extractBearer(req), ...body });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/portal/team-forum/access") {
+        const result = await authService.getTeamForumAccess({ token: extractBearer(req) });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "PUT" && url.pathname === "/api/admin/team-forum/access") {
+        const body = await readJsonBody(req);
+        const result = await authService.updateTeamForumAccess({
+          token: extractBearer(req),
+          userId: body.userId || "",
+          grant: body.grant !== false,
+          authorizedUserIds: Array.isArray(body.authorizedUserIds) ? body.authorizedUserIds : null,
+        });
         return sendJson(
           res,
           result.status,
@@ -600,6 +694,189 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
       if (req.method === "POST" && url.pathname === "/api/portal/chat/reports") {
         const body = await readJsonBody(req);
         const result = await authService.reportChatViolation({ token: extractBearer(req), ...body });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "POST" && url.pathname.startsWith("/api/portal/chat/messages/") && url.pathname.endsWith("/react")) {
+        const messageId = decodeURIComponent(
+          url.pathname.replace("/api/portal/chat/messages/", "").replace(/\/react$/, "")
+        );
+        const body = await readJsonBody(req);
+        const result = await authService.toggleChatMessageReaction({
+          token: extractBearer(req),
+          messageId,
+          reactionKey: body.reactionKey,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/portal/presence/heartbeat") {
+        const body = await readJsonBody(req);
+        const result = await authService.recordPresenceHeartbeat({
+          token: extractBearer(req),
+          roomId: body.roomId || "",
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message },
+          nowMs()
+        );
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/portal/presence") {
+        const result = await authService.getOnlinePresence({
+          token: extractBearer(req) || undefined,
+          roomId: url.searchParams.get("roomId") || "",
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message },
+          nowMs()
+        );
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/portal/media/upload") {
+        const auth = await authService.verifyToken(extractBearer(req));
+        if (!auth.ok) {
+          return sendJson(res, auth.status, { error: auth.code, message: auth.message });
+        }
+        const body = await readJsonBody(req, 72 * 1024 * 1024);
+        const saved = defaultMediaStore.saveBase64Media({
+          fileName: body.fileName,
+          mimeType: body.mimeType,
+          base64Data: body.base64Data,
+          folder: body.folder || "cms-media",
+        });
+        return sendJson(
+          res,
+          saved.status,
+          saved.ok ? saved.data : { error: saved.code, message: saved.message }
+        );
+      }
+
+      if (req.method === "DELETE" && url.pathname.startsWith("/api/portal/media/")) {
+        const auth = await authService.verifyToken(extractBearer(req));
+        if (!auth.ok) {
+          return sendJson(res, auth.status, { error: auth.code, message: auth.message });
+        }
+        const actorRole = String(auth.data?.role || "").toUpperCase();
+        const isManagement =
+          actorRole === "OWNER" ||
+          actorRole === "ADMIN" ||
+          actorRole === "CONTENT MANAGER" ||
+          actorRole === "EDITOR" ||
+          actorRole === "ORG MANAGER" ||
+          actorRole === "ORG_MANAGER";
+        if (!isManagement) {
+          return sendJson(res, 403, { error: "FORBIDDEN", message: "تنها مدیران مجاز می‌توانند فایل‌های رسانه‌ای را حذف کنند." });
+        }
+        const mediaId = decodeURIComponent(url.pathname.replace("/api/portal/media/", ""));
+        const removed = defaultMediaStore.deleteMediaById(mediaId);
+        return sendJson(
+          res,
+          removed.status,
+          removed.ok ? removed.data : { error: removed.code, message: removed.message }
+        );
+      }
+
+      if (req.method === "GET" && url.pathname.startsWith("/api/portal/media/")) {
+        const mediaId = decodeURIComponent(url.pathname.replace("/api/portal/media/", ""));
+        const media = defaultMediaStore.readMediaById(mediaId);
+        if (!media) {
+          return sendJson(res, 404, { error: "MEDIA_NOT_FOUND", message: "فایل یافت نشد." });
+        }
+        const total = media.buffer.length;
+        const rangeHeader = req.headers.range;
+        if (rangeHeader && /^bytes=\d*-\d*$/i.test(rangeHeader)) {
+          const [startStr, endStr] = rangeHeader.replace(/bytes=/i, "").split("-");
+          const start = startStr ? parseInt(startStr, 10) : 0;
+          const end = endStr ? Math.min(parseInt(endStr, 10), total - 1) : total - 1;
+          if (Number.isNaN(start) || Number.isNaN(end) || start > end || start >= total) {
+            res.writeHead(416, { "Content-Range": `bytes */${total}` });
+            return res.end();
+          }
+          const chunk = media.buffer.subarray(start, end + 1);
+          res.writeHead(206, {
+            "Content-Type": media.mimeType,
+            "Content-Range": `bytes ${start}-${end}/${total}`,
+            "Accept-Ranges": "bytes",
+            "Content-Length": String(chunk.length),
+            "Cache-Control": "public, max-age=86400",
+            "X-Content-Type-Options": "nosniff",
+          });
+          return res.end(chunk);
+        }
+        res.writeHead(200, {
+          "Content-Type": media.mimeType,
+          "Content-Length": String(total),
+          "Accept-Ranges": "bytes",
+          "Cache-Control": "public, max-age=86400",
+          "X-Content-Type-Options": "nosniff",
+        });
+        return res.end(media.buffer);
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/admin/chat/oversight") {
+        const result = await authService.getAdminChatOversight({ token: extractBearer(req) });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "PATCH" && url.pathname.startsWith("/api/admin/chat/rooms/") && !url.pathname.endsWith("/bans")) {
+        const roomId = decodeURIComponent(url.pathname.replace("/api/admin/chat/rooms/", ""));
+        const body = await readJsonBody(req);
+        const result = await authService.adminSetChatRoomStatus({
+          token: extractBearer(req),
+          roomId,
+          active: Boolean(body.active),
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "POST" && url.pathname.startsWith("/api/admin/chat/rooms/") && url.pathname.endsWith("/bans")) {
+        const roomId = decodeURIComponent(
+          url.pathname.replace("/api/admin/chat/rooms/", "").replace(/\/bans$/, "")
+        );
+        const body = await readJsonBody(req);
+        const result = await authService.adminUpsertChatBan({
+          token: extractBearer(req),
+          roomId,
+          userId: body.userId,
+          userName: body.userName || "",
+          banned: Boolean(body.banned),
+          muted: Boolean(body.muted),
+          reason: body.reason || "",
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "DELETE" && url.pathname.startsWith("/api/admin/chat/messages/")) {
+        const messageId = decodeURIComponent(url.pathname.replace("/api/admin/chat/messages/", ""));
+        const result = await authService.adminDeleteChatMessage({
+          token: extractBearer(req),
+          messageId,
+        });
         return sendJson(
           res,
           result.status,
@@ -673,6 +950,35 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         );
       }
 
+      if (req.method === "POST" && url.pathname.startsWith("/api/portal/tickets/") && url.pathname.endsWith("/voice")) {
+        const ticketId = decodeURIComponent(
+          url.pathname.replace("/api/portal/tickets/", "").replace(/\/voice$/, "")
+        );
+        const access = await authService.canAccessSupportTicket({
+          token: extractBearer(req),
+          ticketId,
+        });
+        if (!access.ok) {
+          return sendJson(res, access.status, { error: access.code, message: access.message });
+        }
+        const body = await readJsonBody(req, 15 * 1024 * 1024);
+        const mime = String(body.mimeType || "audio/mp4").trim().toLowerCase();
+        if (!mime.startsWith("audio/")) {
+          return sendJson(res, 400, { error: "INVALID_AUDIO_MIME", message: "تنها فایل صوتی مجاز است." });
+        }
+        const saved = defaultMediaStore.saveBase64Media({
+          fileName: body.fileName || "support_voice.m4a",
+          mimeType: mime,
+          base64Data: body.base64Data,
+          folder: "support_voice",
+        });
+        return sendJson(
+          res,
+          saved.status,
+          saved.ok ? saved.data : { error: saved.code, message: saved.message }
+        );
+      }
+
       if (req.method === "POST" && url.pathname.startsWith("/api/portal/tickets/") && url.pathname.endsWith("/messages")) {
         const ticketId = decodeURIComponent(
           url.pathname.replace("/api/portal/tickets/", "").replace(/\/messages$/, "")
@@ -682,6 +988,12 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           token: extractBearer(req),
           ticketId,
           body: body.body,
+          messageType: body.messageType,
+          audioUrl: body.audioUrl,
+          audioFileName: body.audioFileName,
+          audioMime: body.audioMime,
+          audioSizeBytes: body.audioSizeBytes,
+          durationSec: body.durationSec,
         });
         return sendJson(
           res,
@@ -705,8 +1017,43 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         );
       }
 
+      if (req.method === "POST" && url.pathname === "/api/portal/push-tokens") {
+        const body = await readJsonBody(req);
+        const result = await authService.registerPushToken({
+          token: extractBearer(req),
+          deviceToken: body.deviceToken,
+          platform: body.platform,
+          deviceId: body.deviceId,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "DELETE" && url.pathname === "/api/portal/push-tokens") {
+        const body = await readJsonBody(req).catch(() => ({}));
+        const result = await authService.unregisterPushToken({
+          token: extractBearer(req),
+          deviceToken: body.deviceToken || url.searchParams.get("deviceToken") || "",
+          deviceId: body.deviceId || url.searchParams.get("deviceId") || "",
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
       if (req.method === "GET" && url.pathname === "/api/portal/notifications") {
-        const result = await authService.listNotifications({ token: extractBearer(req) });
+        const limit = Number(url.searchParams.get("limit") || 50);
+        const offset = Number(url.searchParams.get("offset") || 0);
+        const result = await authService.listNotifications({
+          token: extractBearer(req),
+          limit,
+          offset,
+        });
         return sendJson(
           res,
           result.status,
@@ -717,6 +1064,32 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
       if (req.method === "POST" && url.pathname === "/api/admin/notifications") {
         const body = await readJsonBody(req);
         const result = await authService.sendNotification({ token: extractBearer(req), ...body });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "PATCH" && url.pathname.startsWith("/api/admin/notifications/")) {
+        const notificationId = decodeURIComponent(url.pathname.replace("/api/admin/notifications/", ""));
+        const body = await readJsonBody(req);
+        const result = await authService.updateNotification({
+          token: extractBearer(req),
+          notificationId,
+          ...body,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/portal/notifications/read-all") {
+        const result = await authService.markAllNotificationsRead({
+          token: extractBearer(req),
+        });
         return sendJson(
           res,
           result.status,

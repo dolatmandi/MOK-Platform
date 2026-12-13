@@ -10,6 +10,7 @@ import com.example.data.model.AppUser
 import com.example.data.model.AuthAudience
 import com.example.data.model.BackendAdminAccount
 import com.example.data.model.ChairRegistration
+import com.example.data.model.ChatMessage
 import com.example.data.model.ChatRoom
 import com.example.data.model.EventCategory
 import com.example.data.model.HomeEventsDisplayConfig
@@ -309,6 +310,16 @@ object AdminAuthClient {
                             createdAt = obj.optString("createdAt"),
                             managedOrganizationId = obj.optString("managedOrganizationId", obj.optString("managed_organization_id", "")),
                             displayTitle = obj.optString("displayTitle", obj.optString("display_title", "")),
+                            firstName = obj.optString("firstName", ""),
+                            lastName = obj.optString("lastName", ""),
+                            phone = obj.optString("phone", ""),
+                            nationalCode = obj.optString("nationalCode", ""),
+                            membershipCategory = obj.optString("membershipCategory", ""),
+                            userLevel = obj.optString("userLevel", ""),
+                            membershipStatus = obj.optString("membershipStatus", "ACTIVE"),
+                            notes = obj.optString("notes", ""),
+                            linkedUserId = obj.optString("linkedUserId", ""),
+                            accountSource = obj.optString("accountSource", "ADMIN_ACCOUNT"),
                             isRevoked = obj.optBoolean("isRevoked", obj.optBoolean("is_revoked", false))
                         )
                     )
@@ -325,6 +336,14 @@ object AdminAuthClient {
         permissions: List<String>,
         managedOrganizationId: String = "",
         displayTitle: String = "",
+        firstName: String = "",
+        lastName: String = "",
+        phone: String = "",
+        nationalCode: String = "",
+        membershipCategory: String = "",
+        userLevel: String = "",
+        membershipStatus: String = "ACTIVE",
+        notes: String = "",
         overrideBaseUrl: String? = null
     ): Result<BackendAdminAccount> = withContext(Dispatchers.IO) {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
@@ -336,6 +355,14 @@ object AdminAuthClient {
             put("permissions", JSONArray(permissions))
             if (managedOrganizationId.isNotBlank()) put("managedOrganizationId", managedOrganizationId.trim())
             if (displayTitle.isNotBlank()) put("displayTitle", displayTitle.trim())
+            if (firstName.isNotBlank()) put("firstName", firstName.trim())
+            if (lastName.isNotBlank()) put("lastName", lastName.trim())
+            if (phone.isNotBlank()) put("phone", phone.trim())
+            if (nationalCode.isNotBlank()) put("nationalCode", nationalCode.trim())
+            if (membershipCategory.isNotBlank()) put("membershipCategory", membershipCategory.trim())
+            if (userLevel.isNotBlank()) put("userLevel", userLevel.trim())
+            if (membershipStatus.isNotBlank()) put("membershipStatus", membershipStatus.trim())
+            if (notes.isNotBlank()) put("notes", notes.trim())
         }
         requestJson("POST", "$baseUrl/api/admin/admins", body, token = token).map { obj ->
             val permsArr = obj.optJSONArray("permissions") ?: JSONArray()
@@ -351,6 +378,14 @@ object AdminAuthClient {
                 mustChangePassword = obj.optBoolean("mustChangePassword", true),
                 managedOrganizationId = obj.optString("managedOrganizationId", managedOrganizationId),
                 displayTitle = obj.optString("displayTitle", displayTitle),
+                firstName = obj.optString("firstName", firstName),
+                lastName = obj.optString("lastName", lastName),
+                phone = obj.optString("phone", phone),
+                nationalCode = obj.optString("nationalCode", nationalCode),
+                membershipCategory = obj.optString("membershipCategory", membershipCategory),
+                userLevel = obj.optString("userLevel", userLevel),
+                membershipStatus = obj.optString("membershipStatus", membershipStatus),
+                notes = obj.optString("notes", notes),
                 isRevoked = obj.optBoolean("isRevoked", false)
             )
         }
@@ -364,6 +399,14 @@ object AdminAuthClient {
         managedOrganizationId: String? = null,
         displayTitle: String? = null,
         isRevoked: Boolean? = null,
+        firstName: String? = null,
+        lastName: String? = null,
+        phone: String? = null,
+        nationalCode: String? = null,
+        membershipCategory: String? = null,
+        userLevel: String? = null,
+        membershipStatus: String? = null,
+        notes: String? = null,
         overrideBaseUrl: String? = null
     ): Result<BackendAdminAccount> = withContext(Dispatchers.IO) {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
@@ -374,6 +417,14 @@ object AdminAuthClient {
             if (managedOrganizationId != null) put("managedOrganizationId", managedOrganizationId.trim())
             if (displayTitle != null) put("displayTitle", displayTitle.trim())
             if (isRevoked != null) put("isRevoked", isRevoked)
+            if (firstName != null) put("firstName", firstName.trim())
+            if (lastName != null) put("lastName", lastName.trim())
+            if (phone != null) put("phone", phone.trim())
+            if (nationalCode != null) put("nationalCode", nationalCode.trim())
+            if (membershipCategory != null) put("membershipCategory", membershipCategory.trim())
+            if (userLevel != null) put("userLevel", userLevel.trim())
+            if (membershipStatus != null) put("membershipStatus", membershipStatus.trim())
+            if (notes != null) put("notes", notes.trim())
         }
         requestJson(
             "PATCH",
@@ -394,9 +445,57 @@ object AdminAuthClient {
                 mustChangePassword = false,
                 managedOrganizationId = obj.optString("managedOrganizationId", managedOrganizationId.orEmpty()),
                 displayTitle = obj.optString("displayTitle", displayTitle.orEmpty()),
+                firstName = obj.optString("firstName", firstName.orEmpty()),
+                lastName = obj.optString("lastName", lastName.orEmpty()),
+                phone = obj.optString("phone", phone.orEmpty()),
+                nationalCode = obj.optString("nationalCode", nationalCode.orEmpty()),
+                membershipCategory = obj.optString("membershipCategory", membershipCategory.orEmpty()),
+                userLevel = obj.optString("userLevel", userLevel.orEmpty()),
+                membershipStatus = obj.optString("membershipStatus", membershipStatus ?: "ACTIVE"),
+                notes = obj.optString("notes", notes.orEmpty()),
                 isRevoked = obj.optBoolean("isRevoked", isRevoked ?: false)
             )
         }
+    }
+
+    suspend fun removeAdmin(
+        token: String,
+        targetUsername: String,
+        preserveUserAccount: Boolean = true,
+        overrideBaseUrl: String? = null
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور احراز هویت مدیر ثبت نشده است."))
+        val encoded = URLEncoder.encode(targetUsername.trim(), "UTF-8")
+        requestJson(
+            "DELETE",
+            "$baseUrl/api/admin/admins/$encoded?preserveUser=$preserveUserAccount",
+            payload = null,
+            token = token
+        )
+    }
+
+    suspend fun updateOwnAdminProfile(
+        token: String,
+        displayTitle: String,
+        firstName: String,
+        lastName: String,
+        phone: String,
+        nationalCode: String,
+        membershipCategory: String,
+        overrideBaseUrl: String? = null
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور احراز هویت مدیر ثبت نشده است."))
+        val body = JSONObject().apply {
+            put("displayTitle", displayTitle.trim())
+            put("firstName", firstName.trim())
+            put("lastName", lastName.trim())
+            put("phone", phone.trim())
+            put("nationalCode", nationalCode.trim())
+            put("membershipCategory", membershipCategory.trim())
+        }
+        requestJson("PATCH", "$baseUrl/api/admin/me/profile", body, token = token)
     }
 
     suspend fun listUsers(
@@ -602,6 +701,7 @@ object AdminAuthClient {
         attachmentName: String = "",
         attachmentSizeBytes: Long = 0L,
         attachmentMime: String = "",
+        durationSec: Int = 0,
         overrideBaseUrl: String? = null
     ): Result<JSONObject> = withContext(Dispatchers.IO) {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
@@ -616,8 +716,182 @@ object AdminAuthClient {
             if (attachmentName.isNotBlank()) put("attachmentName", attachmentName.trim())
             if (attachmentSizeBytes > 0L) put("attachmentSizeBytes", attachmentSizeBytes)
             if (attachmentMime.isNotBlank()) put("attachmentMime", attachmentMime.trim())
+            if (durationSec > 0) put("durationSec", durationSec)
         }
         requestJson("POST", "$baseUrl/api/portal/chat/messages", body, token = token)
+    }
+
+    suspend fun uploadPortalMedia(
+        token: String,
+        folder: String,
+        fileName: String,
+        mimeType: String,
+        bytes: ByteArray,
+        overrideBaseUrl: String? = null
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val encoded = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+        val body = JSONObject().apply {
+            put("folder", folder.trim().ifBlank { "chat" })
+            put("fileName", fileName.trim().ifBlank { "media.bin" })
+            put("mimeType", mimeType.trim().ifBlank { "application/octet-stream" })
+            put("base64Data", encoded)
+        }
+        requestJson("POST", "$baseUrl/api/portal/media/upload", body, token = token).map { obj ->
+            val rawUrl = obj.optString("url", "")
+            if (rawUrl.startsWith("/")) "$baseUrl$rawUrl" else rawUrl
+        }
+    }
+
+    suspend fun deletePortalMedia(
+        token: String,
+        mediaUrlOrId: String,
+        overrideBaseUrl: String? = null
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val marker = "/api/portal/media/"
+        val rawId = when {
+            mediaUrlOrId.contains(marker) -> mediaUrlOrId.substringAfter(marker).substringBefore("?").substringBefore("#").trim()
+            else -> mediaUrlOrId.trim()
+        }
+        if (rawId.isBlank() || rawId.contains("/") || rawId.contains("..")) {
+            return@withContext Result.failure(IllegalArgumentException("شناسه فایل رسانه معتبر نیست."))
+        }
+        requestJson(
+            "DELETE",
+            "$baseUrl/api/portal/media/${URLEncoder.encode(rawId, "UTF-8")}",
+            payload = null,
+            token = token
+        )
+    }
+
+    suspend fun sendPresenceHeartbeat(
+        token: String,
+        roomId: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<List<com.example.data.model.OnlinePresenceUser>> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().put("roomId", roomId.trim())
+        requestJson("POST", "$baseUrl/api/portal/presence/heartbeat", body, token = token).map { json ->
+            parseOnlineUsers(json.optJSONArray("users") ?: JSONArray())
+        }
+    }
+
+    suspend fun getOnlinePresence(
+        token: String? = null,
+        roomId: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<List<com.example.data.model.OnlinePresenceUser>> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val suffix = if (roomId.isNotBlank()) "?roomId=${URLEncoder.encode(roomId.trim(), "UTF-8")}" else ""
+        requestJson("GET", "$baseUrl/api/portal/presence$suffix", payload = null, token = token).map { json ->
+            parseOnlineUsers(json.optJSONArray("users") ?: JSONArray())
+        }
+    }
+
+    suspend fun toggleChatMessageReaction(
+        token: String,
+        messageId: String,
+        reactionKey: String,
+        overrideBaseUrl: String? = null
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().put("reactionKey", reactionKey.trim().uppercase())
+        requestJson(
+            "POST",
+            "$baseUrl/api/portal/chat/messages/${URLEncoder.encode(messageId.trim(), "UTF-8")}/react",
+            body,
+            token = token
+        )
+    }
+
+    suspend fun adminSetChatRoomStatus(
+        token: String,
+        roomId: String,
+        active: Boolean,
+        overrideBaseUrl: String? = null
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJson(
+            "PATCH",
+            "$baseUrl/api/admin/chat/rooms/${URLEncoder.encode(roomId.trim(), "UTF-8")}",
+            JSONObject().put("active", active),
+            token = token
+        )
+    }
+
+    suspend fun adminUpsertChatBan(
+        token: String,
+        roomId: String,
+        userId: String,
+        userName: String = "",
+        banned: Boolean = false,
+        muted: Boolean = false,
+        reason: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            put("userId", userId.trim())
+            put("userName", userName.trim())
+            put("banned", banned)
+            put("muted", muted)
+            put("reason", reason.trim())
+        }
+        requestJson(
+            "POST",
+            "$baseUrl/api/admin/chat/rooms/${URLEncoder.encode(roomId.trim(), "UTF-8")}/bans",
+            body,
+            token = token
+        )
+    }
+
+    suspend fun adminDeleteChatMessage(
+        token: String,
+        messageId: String,
+        overrideBaseUrl: String? = null
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJson(
+            "DELETE",
+            "$baseUrl/api/admin/chat/messages/${URLEncoder.encode(messageId.trim(), "UTF-8")}",
+            payload = null,
+            token = token
+        )
+    }
+
+    suspend fun getAdminChatOversight(
+        token: String,
+        overrideBaseUrl: String? = null
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJson("GET", "$baseUrl/api/admin/chat/oversight", payload = null, token = token)
+    }
+
+    private fun parseOnlineUsers(arr: JSONArray): List<com.example.data.model.OnlinePresenceUser> = buildList {
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val uid = o.optString("userId", "").trim()
+            if (uid.isBlank()) continue
+            add(
+                com.example.data.model.OnlinePresenceUser(
+                    userId = uid,
+                    displayName = o.optString("displayName", uid),
+                    role = o.optString("role", "USER"),
+                    roomId = o.optString("roomId", ""),
+                    lastSeenMs = o.optLong("lastSeenMs", 0L)
+                )
+            )
+        }
     }
 
     suspend fun createChatRoom(
@@ -949,7 +1223,8 @@ object AdminAuthClient {
             ageGroup = userObj.optString("ageGroup", json.optString("ageGroup", "")),
             primaryInstrument = userObj.optString("primaryInstrument", json.optString("primaryInstrument", "")),
             goalSummary = userObj.optString("goalSummary", json.optString("goalSummary", "")),
-            profileMeta = profileMeta
+            profileMeta = profileMeta,
+            avatarUrl = userObj.optString("avatarUrl", json.optString("avatarUrl", profileMeta["avatarUrl"].orEmpty()))
         )
     }
 
@@ -1109,6 +1384,12 @@ object AdminAuthClient {
         category: String,
         priority: String,
         initialMessage: String,
+        messageType: String = "TEXT",
+        audioUrl: String = "",
+        audioFileName: String = "",
+        audioMime: String = "",
+        audioSizeBytes: Long = 0L,
+        durationSec: Int = 0,
         overrideBaseUrl: String? = null
     ): Result<Pair<SupportTicket, SupportTicketMessage>> = withContext(Dispatchers.IO) {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
@@ -1118,13 +1399,56 @@ object AdminAuthClient {
             put("category", category)
             put("priority", priority)
             put("initialMessage", initialMessage.trim())
+            put("messageType", messageType)
+            if (audioUrl.isNotBlank()) {
+                put("audioUrl", audioUrl.trim())
+                put("audioFileName", audioFileName.ifBlank { "voice_ticket.m4a" })
+                put("audioMime", audioMime.ifBlank { "audio/mp4" })
+                put("audioSizeBytes", audioSizeBytes)
+                put("durationSec", durationSec)
+            }
         }
         requestJson("POST", "$baseUrl/api/portal/tickets", body, token = token).map { obj ->
             val t = obj.optJSONObject("ticket") ?: JSONObject()
             val m = obj.optJSONObject("message") ?: JSONObject()
             val ticket = SupabaseMappers.mapTickets(JSONArray().put(t)).firstOrNull() ?: SupportTicket(subject = subject)
-            val msg = SupabaseMappers.mapTicketMessages(JSONArray().put(m)).firstOrNull() ?: SupportTicketMessage(body = initialMessage)
+            val msg = SupabaseMappers.mapTicketMessages(JSONArray().put(m)).firstOrNull() ?: SupportTicketMessage(
+                body = initialMessage,
+                messageType = messageType,
+                audioUrl = audioUrl,
+                audioFileName = audioFileName,
+                audioMime = audioMime,
+                audioSizeBytes = audioSizeBytes,
+                durationSec = durationSec
+            )
             ticket to msg
+        }
+    }
+
+    suspend fun uploadTicketVoice(
+        token: String,
+        ticketId: String,
+        fileName: String,
+        mimeType: String,
+        base64Data: String,
+        overrideBaseUrl: String? = null
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            put("fileName", fileName)
+            put("mimeType", mimeType)
+            put("base64Data", base64Data)
+        }
+        requestJson(
+            "POST",
+            "$baseUrl/api/portal/tickets/${URLEncoder.encode(ticketId.trim(), "UTF-8")}/voice",
+            body,
+            token = token
+        ).map { obj ->
+            val rawUrl = obj.optString("url", "")
+            val resolvedUrl = if (rawUrl.startsWith("/")) "$baseUrl$rawUrl" else rawUrl
+            JSONObject(obj.toString()).put("url", resolvedUrl)
         }
     }
 
@@ -1132,11 +1456,27 @@ object AdminAuthClient {
         token: String,
         ticketId: String,
         bodyText: String,
+        messageType: String = "TEXT",
+        audioUrl: String = "",
+        audioFileName: String = "",
+        audioMime: String = "",
+        audioSizeBytes: Long = 0L,
+        durationSec: Int = 0,
         overrideBaseUrl: String? = null
     ): Result<SupportTicketMessage> = withContext(Dispatchers.IO) {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
             ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
-        val body = JSONObject().put("body", bodyText.trim())
+        val body = JSONObject().apply {
+            put("body", bodyText.trim())
+            put("messageType", messageType)
+            if (audioUrl.isNotBlank()) {
+                put("audioUrl", audioUrl.trim())
+                put("audioFileName", audioFileName.ifBlank { "voice_reply.m4a" })
+                put("audioMime", audioMime.ifBlank { "audio/mp4" })
+                put("audioSizeBytes", audioSizeBytes)
+                put("durationSec", durationSec)
+            }
+        }
         requestJson(
             "POST",
             "$baseUrl/api/portal/tickets/${URLEncoder.encode(ticketId.trim(), "UTF-8")}/messages",
@@ -1144,7 +1484,16 @@ object AdminAuthClient {
             token = token
         ).map { obj ->
             SupabaseMappers.mapTicketMessages(JSONArray().put(obj)).firstOrNull()
-                ?: SupportTicketMessage(ticketId = ticketId, body = bodyText)
+                ?: SupportTicketMessage(
+                    ticketId = ticketId,
+                    body = bodyText,
+                    messageType = messageType,
+                    audioUrl = audioUrl,
+                    audioFileName = audioFileName,
+                    audioMime = audioMime,
+                    audioSizeBytes = audioSizeBytes,
+                    durationSec = durationSec
+                )
         }
     }
 
@@ -1164,13 +1513,53 @@ object AdminAuthClient {
         )
     }
 
+    suspend fun registerPushToken(
+        token: String,
+        deviceToken: String,
+        deviceId: String,
+        platform: String = "ANDROID",
+        overrideBaseUrl: String? = null
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            put("deviceToken", deviceToken.trim())
+            put("deviceId", deviceId.trim())
+            put("platform", platform)
+        }
+        requestJson("POST", "$baseUrl/api/portal/push-tokens", body, token = token)
+    }
+
+    suspend fun unregisterPushToken(
+        token: String,
+        deviceToken: String = "",
+        deviceId: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val query = buildList {
+            if (deviceToken.isNotBlank()) add("deviceToken=${URLEncoder.encode(deviceToken.trim(), "UTF-8")}")
+            if (deviceId.isNotBlank()) add("deviceId=${URLEncoder.encode(deviceId.trim(), "UTF-8")}")
+        }.joinToString("&")
+        val url = if (query.isNotBlank()) "$baseUrl/api/portal/push-tokens?$query" else "$baseUrl/api/portal/push-tokens"
+        requestJson("DELETE", url, payload = null, token = token)
+    }
+
     suspend fun listNotifications(
         token: String,
+        limit: Int = 50,
+        offset: Int = 0,
         overrideBaseUrl: String? = null
     ): Result<List<AppNotification>> = withContext(Dispatchers.IO) {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
             ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
-        requestJson("GET", "$baseUrl/api/portal/notifications", payload = null, token = token).map { obj ->
+        requestJson(
+            "GET",
+            "$baseUrl/api/portal/notifications?limit=$limit&offset=$offset",
+            payload = null,
+            token = token
+        ).map { obj ->
             SupabaseMappers.mapNotifications(obj.optJSONArray("notifications") ?: JSONArray())
         }
     }
@@ -1183,6 +1572,11 @@ object AdminAuthClient {
         routeKey: String,
         targetUserId: String = "",
         targetRole: String = "",
+        targetOrganizationId: String = "",
+        imageUrl: String = "",
+        status: String = "PUBLISHED",
+        scheduledAt: String = "",
+        dedupKey: String = "",
         overrideBaseUrl: String? = null
     ): Result<AppNotification> = withContext(Dispatchers.IO) {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
@@ -1194,10 +1588,55 @@ object AdminAuthClient {
             put("routeKey", routeKey)
             if (targetUserId.isNotBlank()) put("targetUserId", targetUserId.trim())
             if (targetRole.isNotBlank()) put("targetRole", targetRole.trim())
+            if (targetOrganizationId.isNotBlank()) put("targetOrganizationId", targetOrganizationId.trim())
+            if (imageUrl.isNotBlank()) put("imageUrl", imageUrl.trim())
+            if (status.isNotBlank()) put("status", status.trim())
+            if (scheduledAt.isNotBlank()) put("scheduledAt", scheduledAt.trim())
+            if (dedupKey.isNotBlank()) put("dedupKey", dedupKey.trim())
         }
         requestJson("POST", "$baseUrl/api/admin/notifications", body, token = token).map { obj ->
             SupabaseMappers.mapNotifications(JSONArray().put(obj)).firstOrNull()
-                ?: AppNotification(title = title, body = bodyText)
+                ?: AppNotification(title = title, body = bodyText, category = category, routeKey = routeKey)
+        }
+    }
+
+    suspend fun updateNotification(
+        token: String,
+        notificationId: String,
+        title: String,
+        bodyText: String,
+        category: String,
+        routeKey: String,
+        targetUserId: String = "",
+        targetRole: String = "",
+        targetOrganizationId: String = "",
+        imageUrl: String = "",
+        status: String = "PUBLISHED",
+        scheduledAt: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<AppNotification> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            put("title", title.trim())
+            put("body", bodyText.trim())
+            put("category", category)
+            put("routeKey", routeKey)
+            put("targetUserId", targetUserId.trim())
+            put("targetRole", targetRole.trim())
+            put("targetOrganizationId", targetOrganizationId.trim())
+            put("imageUrl", imageUrl.trim())
+            put("status", status.trim())
+            put("scheduledAt", scheduledAt.trim())
+        }
+        requestJson(
+            "PATCH",
+            "$baseUrl/api/admin/notifications/${URLEncoder.encode(notificationId.trim(), "UTF-8")}",
+            body,
+            token = token
+        ).map { obj ->
+            SupabaseMappers.mapNotifications(JSONArray().put(obj)).firstOrNull()
+                ?: AppNotification(id = notificationId, title = title, body = bodyText, category = category)
         }
     }
 
@@ -1211,6 +1650,20 @@ object AdminAuthClient {
         requestJson(
             "PATCH",
             "$baseUrl/api/portal/notifications/${URLEncoder.encode(notificationId.trim(), "UTF-8")}/read",
+            JSONObject(),
+            token = token
+        )
+    }
+
+    suspend fun markAllNotificationsRead(
+        token: String,
+        overrideBaseUrl: String? = null
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJson(
+            "POST",
+            "$baseUrl/api/portal/notifications/read-all",
             JSONObject(),
             token = token
         )
@@ -1314,6 +1767,112 @@ object AdminAuthClient {
         )
     }
 
+    data class TeamForumAccessInfo(
+        val canAccess: Boolean = false,
+        val authorizedUserIds: Set<String> = emptySet()
+    )
+
+    data class ChatMessagesPage(
+        val messages: List<ChatMessage> = emptyList(),
+        val hasMore: Boolean = false,
+        val nextBeforeId: String = ""
+    )
+
+    suspend fun fetchTeamForumAccess(
+        token: String,
+        overrideBaseUrl: String? = null
+    ): Result<TeamForumAccessInfo> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJson("GET", "$baseUrl/api/portal/team-forum/access", payload = null, token = token).map { obj ->
+            val idsArr = obj.optJSONArray("authorizedUserIds") ?: JSONArray()
+            val ids = buildSet {
+                for (i in 0 until idsArr.length()) {
+                    idsArr.optString(i).trim().takeIf { it.isNotBlank() }?.let(::add)
+                }
+            }
+            TeamForumAccessInfo(
+                canAccess = obj.optBoolean("canAccess", false),
+                authorizedUserIds = ids
+            )
+        }
+    }
+
+    suspend fun updateTeamForumAccess(
+        token: String,
+        userId: String,
+        grant: Boolean,
+        overrideBaseUrl: String? = null
+    ): Result<Set<String>> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            put("userId", userId.trim())
+            put("grant", grant)
+        }
+        requestJson("PUT", "$baseUrl/api/admin/team-forum/access", body, token = token).map { obj ->
+            val idsArr = obj.optJSONArray("authorizedUserIds") ?: JSONArray()
+            buildSet {
+                for (i in 0 until idsArr.length()) {
+                    idsArr.optString(i).trim().takeIf { it.isNotBlank() }?.let(::add)
+                }
+            }
+        }
+    }
+
+    suspend fun fetchChatMessagesPage(
+        token: String,
+        roomId: String,
+        limit: Int = 30,
+        beforeId: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<ChatMessagesPage> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val qRoom = URLEncoder.encode(roomId.trim(), "UTF-8")
+        val qBefore = if (beforeId.isNotBlank()) "&beforeId=${URLEncoder.encode(beforeId.trim(), "UTF-8")}" else ""
+        val url = "$baseUrl/api/portal/chat/messages?roomId=$qRoom&limit=${limit.coerceIn(1, 100)}$qBefore"
+        requestJson("GET", url, payload = null, token = token).map { obj ->
+            val arr = obj.optJSONArray("messages") ?: JSONArray()
+            val list = buildList {
+                for (i in 0 until arr.length()) {
+                    val m = arr.optJSONObject(i) ?: continue
+                    val readArr = m.optJSONArray("readBy") ?: m.optJSONArray("read_by") ?: JSONArray()
+                    val readBy = buildList {
+                        for (j in 0 until readArr.length()) {
+                            readArr.optString(j).takeIf { it.isNotBlank() }?.let(::add)
+                        }
+                    }
+                    add(
+                        ChatMessage(
+                            id = m.optString("id"),
+                            roomId = m.optString("roomId", m.optString("room_id", roomId)),
+                            senderId = m.optString("senderId", m.optString("sender_id", "")),
+                            senderName = m.optString("senderName", m.optString("sender_name", "")),
+                            senderRole = m.optString("senderRole", m.optString("sender_role", "USER")),
+                            messageType = m.optString("messageType", m.optString("message_type", m.optString("mediaType", "TEXT"))),
+                            text = m.optString("text", ""),
+                            attachmentUrl = m.optString("attachmentUrl", m.optString("attachment_url", m.optString("mediaUrl", ""))),
+                            replyToId = m.optString("replyToId", m.optString("reply_to_id", "")),
+                            replyPreview = m.optString("replyPreview", m.optString("reply_preview", "")),
+                            attachmentName = m.optString("attachmentName", m.optString("attachment_name", "")),
+                            attachmentSizeBytes = m.optLong("attachmentSizeBytes", m.optLong("attachment_size_bytes", 0L)),
+                            attachmentMime = m.optString("attachmentMime", m.optString("attachment_mime", "")),
+                            readBy = readBy,
+                            durationSec = m.optInt("durationSec", m.optInt("duration_sec", 0)),
+                            deliveryStatus = m.optString("deliveryStatus", "DELIVERED")
+                        )
+                    )
+                }
+            }
+            ChatMessagesPage(
+                messages = list,
+                hasMore = obj.optBoolean("hasMore", false),
+                nextBeforeId = obj.optString("nextBeforeId", "")
+            )
+        }
+    }
+
     private fun parseAdminSession(json: JSONObject, fallbackUsername: String): PortalAuthSession {
         val rawRole = json.optString("role", "Owner")
         val parsedRole = UserRole.fromRaw(rawRole)
@@ -1359,7 +1918,8 @@ object AdminAuthClient {
             profileMeta = parseProfileMeta(json),
             managedOrganizationId = managedOrgId,
             displayTitle = displayTitle,
-            isRevoked = isRevoked
+            isRevoked = isRevoked,
+            avatarUrl = json.optString("avatarUrl", parseProfileMeta(json)["avatarUrl"].orEmpty())
         )
     }
 
@@ -1373,7 +1933,12 @@ object AdminAuthClient {
         return try {
             val url = URL(endpoint)
             connection = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = method
+                try {
+                    requestMethod = method
+                } catch (_: java.net.ProtocolException) {
+                    requestMethod = "POST"
+                    setRequestProperty("X-HTTP-Method-Override", method)
+                }
                 connectTimeout = 10_000
                 readTimeout = 10_000
                 setRequestProperty("Accept", "application/json")

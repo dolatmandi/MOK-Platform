@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Gavel
@@ -38,7 +40,10 @@ import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
@@ -82,18 +87,25 @@ import com.example.data.model.AccessCheckResult
 import com.example.data.model.AppUser
 import com.example.data.model.BlockedUser
 import com.example.data.model.ChatMessage
+import com.example.data.model.ChatModerationState
 import com.example.data.model.ChatRoom
 import com.example.data.model.ChatUploadState
 import com.example.data.model.GroupProductionRequest
 import com.example.data.model.MokAccessPolicy
+import com.example.data.model.OnlinePresenceUser
 import com.example.data.model.OrganizationItem
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.SeedData
+import com.example.data.model.UserRole
 import com.example.ui.components.BetmoAccentBadge
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoSectionHeroCard
 import com.example.ui.components.LuxuryGoldButton
+import com.example.ui.components.MessageReactionsRow
 import com.example.ui.components.MusicalRhythmDivider
+import com.example.ui.components.VideoPlayerDialog
+import com.example.ui.components.VoiceMessagePlayerRow
+import com.example.ui.components.VoiceMessageRecorderBar
 import com.example.ui.theme.CreamBg
 import com.example.ui.theme.DarkBrown
 import com.example.ui.theme.DeepGold
@@ -104,6 +116,7 @@ import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
 import java.io.InputStream
+import kotlinx.coroutines.delay
 
 /**
  * Internal Communication Space & Group Production Hub:
@@ -150,8 +163,22 @@ fun BtmoChatHubScreen(
     onClearUpload: () -> Unit = {},
     onMarkRoomRead: (roomId: String) -> Unit = {},
     onCheckSubscribedChatAccess: ((ChatRoom) -> AccessCheckResult)? = null,
-    onOpenSubscriptionSpace: (ChatRoom) -> Unit = {}
+    onOpenSubscriptionSpace: (ChatRoom) -> Unit = {},
+    chatModerationState: ChatModerationState = ChatModerationState(),
+    onlinePresenceUsers: List<OnlinePresenceUser> = emptyList(),
+    onToggleReaction: (roomId: String, messageId: String, emoji: String) -> Unit = { _, _, _ -> },
+    onAdminDeleteMessage: (roomId: String, messageId: String) -> Unit = { _, _ -> },
+    onUploadMediaBytes: ((folder: String, fileName: String, bytes: ByteArray, mimeType: String, fallbackDataUri: String, onComplete: (String) -> Unit) -> Unit)? = null,
+    onPostVoiceMessage: ((roomId: String, audioUrl: String, fileName: String, sizeBytes: Long, durationSec: Int) -> Unit)? = null,
+    teamForumAuthorizedUserIds: Set<String> = emptySet(),
+    chatRoomHasMore: Map<String, Boolean> = emptyMap(),
+    onUpdateTeamForumAccess: ((userId: String, grant: Boolean) -> Unit)? = null,
+    onRefreshRoomMessages: ((roomId: String) -> Unit)? = null,
+    onLoadOlderMessages: ((roomId: String, beforeId: String) -> Unit)? = null
 ) {
+    val canAccessTeamForum = remember(portalSession, teamForumAuthorizedUserIds) {
+        MokAccessPolicy.canAccessTeamForum(portalSession, teamForumAuthorizedUserIds) is AccessCheckResult.Allowed
+    }
     if (!portalSession.authenticated) {
         Box(
             modifier = Modifier
@@ -178,8 +205,9 @@ fun BtmoChatHubScreen(
         return
     }
 
-    // Mandatory 7-Rule Acceptance Gate
-    if (!portalSession.chatRulesAccepted && !portalSession.isAdminSession) {
+    // Mandatory 7-Rule Acceptance Gate (authorized team members entering the private Team Forum directly are exempt)
+    val bypassRulesForTeamForum = initialRoomId == SeedData.TEAM_FORUM_ROOM_ID && canAccessTeamForum
+    if (!portalSession.chatRulesAccepted && !portalSession.isAdminSession && !bypassRulesForTeamForum) {
         var rulesChecked by remember { mutableStateOf(false) }
         Column(
             modifier = Modifier
@@ -239,21 +267,70 @@ fun BtmoChatHubScreen(
 
     val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) }
-    val rooms = chatRooms.ifEmpty { SeedData.defaultChatRooms }
-    var roomSearchQuery by remember { mutableStateOf("") }
-    var activeRoomId by remember(initialRoomId, rooms) {
+    val allRooms = remember(chatRooms, portalSession.canAccessManagementChat, canAccessTeamForum) {
+        val base = chatRooms.ifEmpty { SeedData.defaultChatRooms }.toMutableList()
+        if (canAccessTeamForum && base.none { it.id == SeedData.TEAM_FORUM_ROOM_ID || it.roomType.equals("TEAM_FORUM", ignoreCase = true) }) {
+            SeedData.defaultChatRooms.firstOrNull { it.id == SeedData.TEAM_FORUM_ROOM_ID }?.let { base.add(0, it) }
+        }
+        base.filter { room ->
+            val isManagement = room.roomType.equals("MANAGEMENT", ignoreCase = true) || room.id == SeedData.MANAGEMENT_CHAT_ROOM_ID
+            val isTeamForum = room.roomType.equals("TEAM_FORUM", ignoreCase = true) || room.id == SeedData.TEAM_FORUM_ROOM_ID
+            (!isManagement || portalSession.canAccessManagementChat) && (!isTeamForum || canAccessTeamForum)
+        }
+    }
+    var roomCategoryFilter by remember(initialRoomId, canAccessTeamForum) {
         mutableStateOf(
-            if (initialRoomId.isNotBlank() && rooms.any { it.id == initialRoomId }) initialRoomId
-            else rooms.firstOrNull()?.id.orEmpty()
+            when {
+                initialRoomId == SeedData.TEAM_FORUM_ROOM_ID && canAccessTeamForum -> "TEAM_FORUM"
+                initialRoomId == SeedData.MANAGEMENT_CHAT_ROOM_ID && portalSession.canAccessManagementChat -> "MANAGEMENT"
+                initialRoomId.startsWith("room_hall_") -> "HALL"
+                else -> "ALL"
+            }
         )
     }
-    val activeRoom = remember(rooms, activeRoomId) {
-        rooms.firstOrNull { it.id == activeRoomId }
+    var roomSearchQuery by remember { mutableStateOf("") }
+    var activeRoomId by remember(initialRoomId, allRooms, canAccessTeamForum) {
+        mutableStateOf(
+            when {
+                initialRoomId == SeedData.TEAM_FORUM_ROOM_ID && !canAccessTeamForum ->
+                    allRooms.firstOrNull()?.id.orEmpty()
+                initialRoomId.isNotBlank() && allRooms.any { it.id == initialRoomId } -> initialRoomId
+                initialRoomId == SeedData.TEAM_FORUM_ROOM_ID && canAccessTeamForum -> SeedData.TEAM_FORUM_ROOM_ID
+                initialRoomId == SeedData.MANAGEMENT_CHAT_ROOM_ID && portalSession.canAccessManagementChat -> SeedData.MANAGEMENT_CHAT_ROOM_ID
+                else -> allRooms.firstOrNull()?.id.orEmpty()
+            }
+        )
     }
-    val filteredRooms = remember(rooms, roomSearchQuery) {
+    val activeRoom = remember(allRooms, activeRoomId) {
+        allRooms.firstOrNull { it.id == activeRoomId }
+    }
+    val filteredRooms = remember(allRooms, roomSearchQuery, roomCategoryFilter) {
+        val byCat = when (roomCategoryFilter) {
+            "TEAM_FORUM" -> allRooms.filter {
+                it.roomType.equals("TEAM_FORUM", ignoreCase = true) || it.id == SeedData.TEAM_FORUM_ROOM_ID
+            }
+            "MANAGEMENT" -> allRooms.filter { it.roomType.equals("MANAGEMENT", ignoreCase = true) }
+            "HALL" -> allRooms.filter { it.roomType.equals("HALL", ignoreCase = true) }
+            "CLUB" -> allRooms.filter { it.roomType.equals("CLUB", ignoreCase = true) }
+            "HOUSE" -> allRooms.filter { it.roomType.equals("HOUSE", ignoreCase = true) }
+            "GROUP" -> allRooms.filter { it.roomType.uppercase() in setOf("GROUP", "DM", "DIRECT") }
+            else -> allRooms
+        }
         val q = roomSearchQuery.trim()
-        if (q.isBlank()) rooms
-        else rooms.filter { it.title.contains(q, ignoreCase = true) || it.roomType.contains(q, ignoreCase = true) }
+        if (q.isBlank()) byCat
+        else byCat.filter { it.title.contains(q, ignoreCase = true) || it.roomType.contains(q, ignoreCase = true) }
+    }
+    val activeRoomOnlineUsers = remember(onlinePresenceUsers, activeRoomId) {
+        onlinePresenceUsers.filter { it.roomId == activeRoomId || it.roomId.isBlank() }
+    }
+    val activeRoomDisabled = remember(activeRoom, chatModerationState) {
+        activeRoom != null && (
+            !activeRoom.active ||
+                chatModerationState.isRoomDisabled(activeRoom.id)
+            )
+    }
+    val activeUserBan = remember(chatModerationState, activeRoomId, portalSession.userId) {
+        chatModerationState.banFor(activeRoomId, portalSession.userId)?.takeIf { it.banned || it.muted }
     }
 
     var messageType by remember { mutableStateOf("TEXT") }
@@ -265,14 +342,53 @@ fun BtmoChatHubScreen(
     var replyTarget by remember { mutableStateOf<ChatMessage?>(null) }
     var showCreateRoomDialog by remember { mutableStateOf(false) }
     var showMembersDialog by remember { mutableStateOf(false) }
+    var showTeamForumAccessDialog by remember { mutableStateOf(false) }
     var reportTarget by remember { mutableStateOf<ChatMessage?>(null) }
+    var playingVideoTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
+            val mime = context.contentResolver.getType(uri).orEmpty().ifBlank { "image/jpeg" }
+            val bytes = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            }.getOrNull()
+            if (bytes != null && bytes.isNotEmpty() && bytes.size <= 3_500_000 && onUploadMediaBytes != null) {
+                onUploadMediaBytes("chat", "photo_${System.currentTimeMillis()}.jpg", bytes, mime, uri.toString()) { url ->
+                    attachmentUrl = url
+                    attachmentName = "تصویر پیوست"
+                    attachmentSizeBytes = bytes.size.toLong()
+                    attachmentMime = mime
+                    messageType = "IMAGE"
+                }
+            } else {
+                attachmentUrl = uri.toString()
+                attachmentName = "تصویر پیوست"
+                attachmentMime = mime
+                messageType = "IMAGE"
+            }
+        }
+    }
+
+    val videoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            val mime = context.contentResolver.getType(uri).orEmpty().ifBlank { "video/mp4" }
             attachmentUrl = uri.toString()
-            messageType = "IMAGE"
+            attachmentName = "ویدئو پیوست"
+            attachmentMime = mime
+            messageType = "VIDEO_LINK"
+            val bytes = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            }.getOrNull()
+            if (bytes != null && bytes.isNotEmpty() && bytes.size <= 8_000_000 && onUploadMediaBytes != null) {
+                onUploadMediaBytes("chat", "video_${System.currentTimeMillis()}.mp4", bytes, mime, uri.toString()) { url ->
+                    attachmentUrl = url
+                    attachmentSizeBytes = bytes.size.toLong()
+                }
+            }
         }
     }
 
@@ -322,6 +438,15 @@ fun BtmoChatHubScreen(
         }
     }
 
+    LaunchedEffect(activeRoomId, onRefreshRoomMessages) {
+        if (activeRoomId.isNotBlank() && onRefreshRoomMessages != null) {
+            while (true) {
+                onRefreshRoomMessages(activeRoomId)
+                delay(6_000L)
+            }
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize().background(WarmWhite)) {
         TabRow(
             selectedTabIndex = selectedTab,
@@ -356,6 +481,38 @@ fun BtmoChatHubScreen(
                         .testTag("chat_room_search_input")
                 )
 
+                val categoryOptions = buildList {
+                    add("ALL" to "همه")
+                    if (canAccessTeamForum) {
+                        add("TEAM_FORUM" to "تالار هم‌اندیشی MOK")
+                    }
+                    if (portalSession.canAccessManagementChat) {
+                        add("MANAGEMENT" to "تیم مدیریت")
+                    }
+                    add("HALL" to "تالارها")
+                    add("CLUB" to "کلوب‌ها (۴)")
+                    add("HOUSE" to "خانه‌ها (۹)")
+                    add("GROUP" to "گروه/خصوصی")
+                }
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 2.dp)
+                        .testTag("chat_room_category_row"),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(categoryOptions, key = { it.first }) { (key, label) ->
+                        FilterChip(
+                            selected = roomCategoryFilter == key,
+                            onClick = { roomCategoryFilter = key },
+                            label = {
+                                Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            },
+                            modifier = Modifier.testTag("chat_cat_chip_$key")
+                        )
+                    }
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -369,12 +526,24 @@ fun BtmoChatHubScreen(
                             val unreadCount = chatMessages.count {
                                 it.roomId == room.id && it.senderId != portalSession.userId && portalSession.userId !in it.readBy
                             }
+                            val typeLabelFa = when (room.roomType.uppercase()) {
+                                "TEAM_FORUM" -> "تیم MOK"
+                                "MANAGEMENT" -> "مدیریت"
+                                "HALL" -> "تالار"
+                                "CLUB" -> "کلوب"
+                                "HOUSE" -> "خانه"
+                                "DM", "DIRECT" -> "خصوصی"
+                                else -> "گروه"
+                            }
                             FilterChip(
                                 selected = room.id == activeRoomId,
                                 onClick = { activeRoomId = room.id },
                                 label = {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Text("${room.title} (${room.roomType})", maxLines = 1)
+                                        if (room.roomType.equals("MANAGEMENT", ignoreCase = true) || room.roomType.equals("TEAM_FORUM", ignoreCase = true)) {
+                                            Icon(Icons.Default.Shield, contentDescription = null, tint = StageBurgundy, modifier = Modifier.size(14.dp))
+                                        }
+                                        Text("${room.title} ($typeLabelFa)", maxLines = 1)
                                         if (unreadCount > 0) {
                                             Badge(containerColor = GoldAccent, contentColor = LuxuryBlack) {
                                                 Text(unreadCount.coerceAtMost(99).toString())
@@ -387,7 +556,15 @@ fun BtmoChatHubScreen(
                         }
                     }
                     Spacer(Modifier.width(6.dp))
-                    if (activeRoom != null && activeRoom.roomType.uppercase() in setOf("GROUP", "DM", "DIRECT")) {
+                    val isTeamForumActive = activeRoom?.id == SeedData.TEAM_FORUM_ROOM_ID || activeRoom?.roomType.equals("TEAM_FORUM", ignoreCase = true)
+                    if (isTeamForumActive && portalSession.role == UserRole.OWNER && onUpdateTeamForumAccess != null) {
+                        IconButton(
+                            onClick = { showTeamForumAccessDialog = true },
+                            modifier = Modifier.size(48.dp).testTag("team_forum_access_manage_btn")
+                        ) {
+                            Icon(Icons.Default.Shield, contentDescription = "مدیریت دسترسی اعضای تالار MOK", tint = StageBurgundy)
+                        }
+                    } else if (activeRoom != null && activeRoom.roomType.uppercase() in setOf("GROUP", "DM", "DIRECT", "MANAGEMENT")) {
                         IconButton(
                             onClick = { showMembersDialog = true },
                             modifier = Modifier.size(48.dp).testTag("chat_room_members_btn")
@@ -406,13 +583,72 @@ fun BtmoChatHubScreen(
                     }
                 }
 
-                val activeRoomAccess = activeRoom?.let { room ->
-                    if (room.roomType.uppercase() in setOf("HOUSE", "CLUB") && onCheckSubscribedChatAccess != null) {
-                        onCheckSubscribedChatAccess(room)
-                    } else {
-                        MokAccessPolicy.canAccessClubChat(portalSession, room.roomType)
+                // Active Room Presence & Security Status Strip
+                if (activeRoom != null) {
+                    val isTeamForumRoom = activeRoom.id == SeedData.TEAM_FORUM_ROOM_ID || activeRoom.roomType.equals("TEAM_FORUM", ignoreCase = true)
+                    Surface(
+                        color = if (activeRoom.roomType.equals("MANAGEMENT", true) || isTeamForumRoom) StageBurgundy.copy(alpha = 0.09f) else CreamBg,
+                        border = BorderStroke(0.7.dp, if (isTeamForumRoom) StageBurgundy.copy(alpha = 0.55f) else DeepGold.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                            .testTag("chat_room_status_strip"),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = activeRoom.title,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = DarkBrown,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = if (activeRoomOnlineUsers.isNotEmpty()) {
+                                        "آنلاین: ${activeRoomOnlineUsers.size} نفر"
+                                    } else {
+                                        "متصل به سرور"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TraditionalJade,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            if (isTeamForumRoom) {
+                                Text(
+                                    text = "فضای اختصاصی تعامل، هم‌اندیشی و هماهنگی تیم اجرایی و سفیران MOK",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = StageBurgundy,
+                                    modifier = Modifier.testTag("team_forum_room_subtitle")
+                                )
+                            }
+                        }
                     }
-                } ?: AccessCheckResult.Allowed
+                }
+
+                val activeRoomAccess = when {
+                    activeRoomId == SeedData.TEAM_FORUM_ROOM_ID || activeRoom?.roomType.equals("TEAM_FORUM", ignoreCase = true) ->
+                        MokAccessPolicy.canAccessTeamForum(portalSession, teamForumAuthorizedUserIds)
+                    activeRoomId == SeedData.MANAGEMENT_CHAT_ROOM_ID || activeRoom?.roomType.equals("MANAGEMENT", ignoreCase = true) ->
+                        MokAccessPolicy.canAccessManagementChat(portalSession)
+                    activeRoom != null && activeRoom.roomType.uppercase() in setOf("HOUSE", "CLUB") && onCheckSubscribedChatAccess != null ->
+                        onCheckSubscribedChatAccess(activeRoom)
+                    activeRoom != null ->
+                        MokAccessPolicy.canAccessClubChat(portalSession, activeRoom.roomType)
+                    else -> AccessCheckResult.Allowed
+                }
 
                 if (activeRoomAccess is AccessCheckResult.Denied) {
                     Box(
@@ -468,15 +704,30 @@ fun BtmoChatHubScreen(
                     }
                 } else {
                     LazyColumn(
-                        modifier = Modifier.weight(1f).fillMaxWidth().background(CreamBg),
+                        modifier = Modifier.weight(1f).fillMaxWidth().background(CreamBg).testTag("chat_messages_list"),
                         contentPadding = PaddingValues(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        if (chatRoomHasMore[activeRoomId] == true && roomMessages.isNotEmpty() && onLoadOlderMessages != null) {
+                            item(key = "load_older_messages_$activeRoomId") {
+                                OutlinedButton(
+                                    onClick = { onLoadOlderMessages(activeRoomId, roomMessages.first().id) },
+                                    border = BorderStroke(1.dp, DeepGold),
+                                    modifier = Modifier.fillMaxWidth().testTag("chat_load_older_messages_btn")
+                                ) {
+                                    Text("بارگذاری پیام‌های قدیمی‌تر", color = DarkBrown, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
                         if (roomMessages.isEmpty()) {
                             item {
                                 BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
                                     Text(
-                                        text = "هنوز پیامی در این اتاق ثبت نشده است. اولین پیام تخصصی، نمونه صوت یا تصویر تمرین را ارسال کنید.",
+                                        text = if (activeRoomId == SeedData.TEAM_FORUM_ROOM_ID) {
+                                            "هنوز پیامی در تالار هم‌اندیشی و مدیریت MOK ثبت نشده است. نخستین پیام، یادداشت صوتی یا فایل هماهنگی تیم را ارسال کنید."
+                                        } else {
+                                            "هنوز پیامی در این اتاق ثبت نشده است. اولین پیام تخصصی، نمونه صوت یا تصویر تمرین را ارسال کنید."
+                                        },
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = DarkBrown,
                                         modifier = Modifier.padding(16.dp)
@@ -486,6 +737,7 @@ fun BtmoChatHubScreen(
                         }
                     items(roomMessages, key = { it.id }) { msg ->
                         val isMine = msg.senderId == portalSession.userId
+                        val senderRoleBadge = formatChatSenderRoleLabel(msg.senderRole)
                         BetmoLuxuryGlassCard(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(16.dp),
@@ -498,12 +750,32 @@ fun BtmoChatHubScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(Modifier.weight(1f)) {
-                                        Text(
-                                            text = "${msg.senderName} • ${msg.messageType}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = DeepGold,
-                                            fontWeight = FontWeight.Bold
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                text = "${msg.senderName} • ${msg.messageType}",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = DeepGold,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            if (senderRoleBadge.isNotBlank()) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = StageBurgundy.copy(alpha = 0.12f),
+                                                    border = BorderStroke(0.6.dp, StageBurgundy.copy(alpha = 0.4f))
+                                                ) {
+                                                    Text(
+                                                        text = senderRoleBadge,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = StageBurgundy,
+                                                        fontWeight = FontWeight.Bold,
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
                                         if (msg.createdAtText.isNotBlank() || isMine) {
                                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 if (msg.createdAtText.isNotBlank()) {
@@ -511,11 +783,17 @@ fun BtmoChatHubScreen(
                                                 }
                                                 if (isMine) {
                                                     val seen = msg.readBy.size > 1
+                                                    val statusLabel = if (seen) "خوانده‌شده" else "تحویل‌شده"
                                                     Icon(
                                                         imageVector = Icons.Default.DoneAll,
-                                                        contentDescription = if (seen) "خوانده‌شده" else "ارسال‌شده",
+                                                        contentDescription = statusLabel,
                                                         tint = if (seen) TraditionalJade else DarkBrown.copy(alpha = 0.45f),
                                                         modifier = Modifier.size(15.dp)
+                                                    )
+                                                    Text(
+                                                        text = statusLabel,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = if (seen) TraditionalJade else DarkBrown.copy(alpha = 0.55f)
                                                     )
                                                 }
                                             }
@@ -529,6 +807,19 @@ fun BtmoChatHubScreen(
                                             Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = "پاسخ", tint = DeepGold, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(2.dp))
                                             Text("پاسخ", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                                        }
+                                        if (portalSession.canAccessManagementChat) {
+                                            IconButton(
+                                                onClick = { onAdminDeleteMessage(msg.roomId, msg.id) },
+                                                modifier = Modifier.size(40.dp).testTag("admin_delete_msg_${msg.id}")
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.Delete,
+                                                    contentDescription = "حذف پیام توسط مدیریت",
+                                                    tint = MaterialTheme.colorScheme.error,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
                                         }
                                         if (!isMine) {
                                             TextButton(
@@ -571,23 +862,75 @@ fun BtmoChatHubScreen(
                                     Text(msg.text, style = MaterialTheme.typography.bodyMedium, color = DarkBrown)
                                 }
                                 if (msg.attachmentUrl.isNotBlank()) {
-                                    if (msg.messageType == "IMAGE") {
-                                        AsyncImage(
-                                            model = msg.attachmentUrl,
-                                            contentDescription = msg.attachmentName.ifBlank { "تصویر ضمیمه‌شده در گفتگو" },
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxWidth().height(160.dp)
-                                        )
-                                    } else {
-                                        val attachTitle = msg.attachmentName.ifBlank { msg.attachmentUrl }
-                                        val sizeInfo = if (msg.attachmentSizeBytes > 0L) " (${formatChatFileSize(msg.attachmentSizeBytes)})" else ""
-                                        Text(
-                                            text = "پیوست (${msg.messageType}): $attachTitle$sizeInfo",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = DeepGold
-                                        )
+                                    when {
+                                        msg.messageType.equals("IMAGE", ignoreCase = true) -> {
+                                            AsyncImage(
+                                                model = msg.attachmentUrl,
+                                                contentDescription = msg.attachmentName.ifBlank { "تصویر ضمیمه‌شده در گفتگو" },
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxWidth().height(170.dp)
+                                            )
+                                        }
+                                        msg.messageType.uppercase() in setOf("VOICE", "AUDIO", "AUDIO_LINK") -> {
+                                            VoiceMessagePlayerRow(
+                                                audioUrl = msg.attachmentUrl,
+                                                durationSec = msg.durationSec,
+                                                title = msg.attachmentName.ifBlank { "پیام صوتی" }
+                                            )
+                                        }
+                                        msg.messageType.uppercase() in setOf("VIDEO", "VIDEO_LINK") -> {
+                                            Surface(
+                                                onClick = {
+                                                    playingVideoTarget = (msg.attachmentName.ifBlank { "ویدئو ارسالی" }) to msg.attachmentUrl
+                                                },
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = LuxuryBlack,
+                                                border = BorderStroke(1.dp, GoldAccent),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .testTag("play_chat_video_${msg.id}")
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                ) {
+                                                    Icon(Icons.Default.PlayCircle, contentDescription = "پخش ویدئو", tint = GoldAccent, modifier = Modifier.size(30.dp))
+                                                    Column(Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = msg.attachmentName.ifBlank { "پخش ویدئو پیوست‌شده" },
+                                                            style = MaterialTheme.typography.labelLarge,
+                                                            color = GoldLight,
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                        Text(
+                                                            text = "برای پخش ویدئو لمس کنید",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = WarmWhite.copy(alpha = 0.8f)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        else -> {
+                                            val attachTitle = msg.attachmentName.ifBlank { msg.attachmentUrl }
+                                            val sizeInfo = if (msg.attachmentSizeBytes > 0L) " (${formatChatFileSize(msg.attachmentSizeBytes)})" else ""
+                                            Text(
+                                                text = "پیوست (${msg.messageType}): $attachTitle$sizeInfo",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = DeepGold
+                                            )
+                                        }
                                     }
                                 }
+                                MessageReactionsRow(
+                                    messageId = msg.id,
+                                    reactions = msg.reactions,
+                                    currentUserId = portalSession.userId,
+                                    onToggleReaction = { emoji ->
+                                        onToggleReaction(msg.roomId, msg.id, emoji)
+                                    }
+                                )
                             }
                         }
                     }
@@ -713,6 +1056,57 @@ fun BtmoChatHubScreen(
                             ChatUploadState.Idle -> Unit
                         }
 
+                        if (activeRoomDisabled && !portalSession.canAccessManagementChat) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.errorContainer,
+                                modifier = Modifier.fillMaxWidth().testTag("chat_room_disabled_banner")
+                            ) {
+                                Text(
+                                    text = "این اتاق گفتگو توسط مدیریت موقتاً غیرفعال شده است.",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
+                        } else if (activeUserBan != null && !portalSession.canAccessManagementChat) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.errorContainer,
+                                modifier = Modifier.fillMaxWidth().testTag("chat_user_banned_banner")
+                            ) {
+                                Text(
+                                    text = if (activeUserBan.muted && !activeUserBan.banned) {
+                                        "ارسال پیام شما در این اتاق توسط مدیریت محدود (سکوت) شده است."
+                                    } else {
+                                        "دسترسی شما به این اتاق توسط مدیریت مسدود شده است."
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
+                        } else {
+                        VoiceMessageRecorderBar(
+                            enabled = activeRoomId.isNotBlank(),
+                            onVoiceRecorded = { fileName, bytes, mime, durationSec ->
+                                val base64Fallback = "data:$mime;base64," + android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                                val sendVoice: (String) -> Unit = { resolvedUrl ->
+                                    if (onPostVoiceMessage != null) {
+                                        onPostVoiceMessage(activeRoomId, resolvedUrl, fileName, bytes.size.toLong(), durationSec)
+                                    } else if (onPostMessageExtended != null) {
+                                        onPostMessageExtended(activeRoomId, "VOICE", "پیام صوتی (${durationSec} ثانیه)", resolvedUrl, "", "", fileName, bytes.size.toLong(), mime)
+                                    } else {
+                                        onPostMessage(activeRoomId, "VOICE", "پیام صوتی", resolvedUrl)
+                                    }
+                                }
+                                if (onUploadMediaBytes != null) {
+                                    onUploadMediaBytes("voice", fileName, bytes, mime, base64Fallback, sendVoice)
+                                } else {
+                                    sendVoice(base64Fallback)
+                                }
+                            }
+                        )
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier.testTag("chat_composer_actions_row")
@@ -733,7 +1127,19 @@ fun BtmoChatHubScreen(
                                 ) {
                                     Icon(Icons.Default.Image, contentDescription = null)
                                     Spacer(Modifier.width(4.dp))
-                                    Text("انتخاب تصویر", style = MaterialTheme.typography.labelSmall)
+                                    Text("تصویر", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                            item {
+                                OutlinedButton(
+                                    onClick = {
+                                        videoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                                    },
+                                    modifier = Modifier.height(48.dp).testTag("pick_chat_video_btn")
+                                ) {
+                                    Icon(Icons.Default.VideoLibrary, contentDescription = null)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("ویدئو", style = MaterialTheme.typography.labelSmall)
                                 }
                             }
                             item {
@@ -745,7 +1151,7 @@ fun BtmoChatHubScreen(
                                 ) {
                                     Icon(Icons.Default.AttachFile, contentDescription = null)
                                     Spacer(Modifier.width(4.dp))
-                                    Text("فایل تا ۵۰ مگابایت", style = MaterialTheme.typography.labelSmall)
+                                    Text("فایل", style = MaterialTheme.typography.labelSmall)
                                 }
                             }
                         }
@@ -807,6 +1213,7 @@ fun BtmoChatHubScreen(
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "ارسال پیام")
                             }
+                        }
                         }
                     }
                 }
@@ -972,6 +1379,108 @@ fun BtmoChatHubScreen(
             dismissButton = { TextButton(onClick = { reportTarget = null }) { Text("انصراف") } }
         )
     }
+
+    if (showTeamForumAccessDialog && portalSession.role == UserRole.OWNER && onUpdateTeamForumAccess != null) {
+        var grantUserIdInput by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showTeamForumAccessDialog = false },
+            containerColor = WarmWhite,
+            title = {
+                Text(
+                    text = "مدیریت دسترسی تالار هم‌اندیشی MOK",
+                    color = DarkBrown,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 340.dp)
+                        .verticalScroll(rememberScrollState())
+                        .testTag("team_forum_access_dialog")
+                ) {
+                    Text(
+                        text = "مالک، مدیران مجاز، مدیران تشکل‌ها و سفیران تأییدشده به‌صورت خودکار دسترسی دارند. از این بخش می‌توانید اعضای اجرایی منتخب را اضافه یا حذف کنید.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DarkBrown.copy(alpha = 0.8f)
+                    )
+                    if (teamForumAuthorizedUserIds.isEmpty()) {
+                        Text(
+                            text = "هنوز عضو اجرایی اختصاصی اضافه نشده است.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = DeepGold
+                        )
+                    } else {
+                        teamForumAuthorizedUserIds.sorted().forEach { uid ->
+                            val label = managedUsers.firstOrNull { it.id == uid }?.name?.ifBlank { uid } ?: uid
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("$label ($uid)", style = MaterialTheme.typography.bodySmall, color = DarkBrown, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { onUpdateTeamForumAccess(uid, false) }) {
+                                    Text("لغو", color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = grantUserIdInput,
+                        onValueChange = { grantUserIdInput = it },
+                        label = { Text("شناسه کاربر (User ID)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("team_forum_dialog_uid_input")
+                    )
+                    if (managedUsers.isNotEmpty()) {
+                        managedUsers.take(5).forEach { u ->
+                            if (u.id !in teamForumAuthorizedUserIds) {
+                                TextButton(onClick = { onUpdateTeamForumAccess(u.id, true) }) {
+                                    Text("اعطای دسترسی به ${u.name.ifBlank { u.id }}", color = DeepGold)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val clean = grantUserIdInput.trim()
+                        if (clean.isNotBlank()) {
+                            onUpdateTeamForumAccess(clean, true)
+                            grantUserIdInput = ""
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
+                    modifier = Modifier.testTag("team_forum_dialog_grant_btn")
+                ) { Text("اعطای دسترسی") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTeamForumAccessDialog = false }) { Text("بستن", color = DeepGold) }
+            }
+        )
+    }
+
+    playingVideoTarget?.let { (vTitle, vUrl) ->
+        VideoPlayerDialog(
+            title = vTitle,
+            videoUrl = vUrl,
+            isLiveStream = false,
+            onDismiss = { playingVideoTarget = null }
+        )
+    }
+}
+
+private fun formatChatSenderRoleLabel(role: String): String = when (role.trim().uppercase()) {
+    "OWNER" -> "مالک"
+    "ADMIN" -> "مدیر"
+    "ORG_MANAGER" -> "مدیر تشکل"
+    "AMBASSADOR" -> "سفیر MOK"
+    "USER" -> "عضو اجرایی"
+    else -> ""
 }
 
 private fun formatChatFileSize(bytes: Long): String {

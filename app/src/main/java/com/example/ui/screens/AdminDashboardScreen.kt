@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Menu
@@ -156,7 +157,8 @@ fun AdminDashboardScreen(
     requests: List<UserRequest>,
     contactSettings: ContactSettings,
     onSignOutAdmin: () -> Unit,
-    viewModel: BetmoViewModel
+    viewModel: BetmoViewModel,
+    onOpenChatRoom: ((String) -> Unit)? = null
 ) {
     if (!portalSession.isAdminSession) {
         Box(
@@ -235,8 +237,15 @@ fun AdminDashboardScreen(
     val ounBaManNeeds by viewModel.ounBaManNeeds.collectAsStateWithLifecycle()
     val eventRegistrations by viewModel.eventRegistrations.collectAsStateWithLifecycle()
     val cardThemeConfig by viewModel.cardThemeConfig.collectAsStateWithLifecycle()
+    val chatRooms by viewModel.chatRooms.collectAsStateWithLifecycle()
+    val chatMessages by viewModel.chatMessages.collectAsStateWithLifecycle()
+    val chatModerationState by viewModel.chatModerationState.collectAsStateWithLifecycle()
+    val onlinePresenceUsers by viewModel.onlinePresenceUsers.collectAsStateWithLifecycle()
+    val teamForumAuthorizedUserIds by viewModel.teamForumAuthorizedUserIds.collectAsStateWithLifecycle()
+    val ticketVoiceUploading by viewModel.ticketVoiceUploading.collectAsStateWithLifecycle()
     val cardColorThemeState = rememberCardColorThemeEditorState(cardThemeConfig)
     val spaceSubsState = rememberAdminSpaceSubscriptionsState()
+    val chatOversightState = rememberAdminChatOversightUiState()
 
     val context = LocalContext.current
     val isOwner = portalSession.role == UserRole.OWNER
@@ -308,6 +317,10 @@ fun AdminDashboardScreen(
             add(AdminGridTileSpec("MODERATION", "گزارش‌ها و تولید گروهی", Icons.Default.ReportProblem, StageBurgundy))
             add(AdminGridTileSpec("REQUESTS", "درخواست‌ها ($newReqCount)", Icons.AutoMirrored.Filled.ListAlt, TraditionalJade, newReqCount))
         }
+        if (isOwnerOrAdmin || hasPerm("REQUESTS")) {
+            val openReportsCount = chatReports.count { it.status.equals("OPEN", true) || it.status.equals("PENDING", true) }
+            add(AdminGridTileSpec("CHAT_OVERSIGHT", "اتاق‌های گفتگو و نظارت", Icons.Default.Forum, StageBurgundy, openReportsCount))
+        }
         if (isOwnerOrAdmin) {
             add(AdminGridTileSpec("CARD_COLOR_THEME", "رنگ کادرها و پالت‌ها", Icons.Default.Palette, DeepGold))
             add(AdminGridTileSpec("CONTACT", "تنظیمات تماس", Icons.Default.ContactPhone, DeepGold))
@@ -330,6 +343,9 @@ fun AdminDashboardScreen(
     var adminAppStatusFilter by remember { mutableStateOf("ALL") }
     var showAddAdminDialog by remember { mutableStateOf(false) }
     var editingAdminAccount by remember { mutableStateOf<BackendAdminAccount?>(null) }
+    var removingAdminAccount by remember { mutableStateOf<BackendAdminAccount?>(null) }
+    var showOwnAdminProfileDialog by remember { mutableStateOf(false) }
+    var editingNotification by remember { mutableStateOf<com.example.data.model.AppNotification?>(null) }
 
     var editingTimer by remember { mutableStateOf<EventCountdownTimer?>(null) }
     var showTimerDialog by remember { mutableStateOf(false) }
@@ -584,7 +600,46 @@ fun AdminDashboardScreen(
                     onUpdateTicketStatus = { tid, st -> viewModel.updateSupportTicketStatus(tid, st) },
                     onSendNotification = { title, body, category, routeKey ->
                         viewModel.sendNotification(title, body, category, routeKey)
-                    }
+                    },
+                    organizations = scopedOrganizations,
+                    isVoiceUploading = ticketVoiceUploading,
+                    onReplyTicketVoice = { tid, bytes, dur, fname ->
+                        viewModel.replySupportTicketVoice(tid, bytes, dur, fname)
+                    },
+                    onSendNotificationFull = { title, body, category, routeKey, targetUserId, targetRole, targetOrganizationId, imageUrl, status, scheduledAt ->
+                        viewModel.sendNotification(
+                            title = title,
+                            body = body,
+                            category = category,
+                            routeKey = routeKey,
+                            targetUserId = targetUserId,
+                            targetRole = targetRole,
+                            targetOrganizationId = targetOrganizationId,
+                            imageUrl = imageUrl,
+                            status = status,
+                            scheduledAt = scheduledAt
+                        )
+                    },
+                    onUpdateNotification = { nid, title, body, category, routeKey, targetUserId, targetRole, targetOrganizationId, imageUrl, status, scheduledAt ->
+                        viewModel.updateNotification(
+                            notificationId = nid,
+                            title = title,
+                            body = body,
+                            category = category,
+                            routeKey = routeKey,
+                            targetUserId = targetUserId,
+                            targetRole = targetRole,
+                            targetOrganizationId = targetOrganizationId,
+                            imageUrl = imageUrl,
+                            status = status,
+                            scheduledAt = scheduledAt
+                        )
+                    },
+                    onUploadMediaFile = { folder, fname, bytes, mime, onUploaded ->
+                        viewModel.uploadSpaceMediaFile(folder, fname, bytes, mime, onUploaded)
+                    },
+                    editingNotification = editingNotification,
+                    onSelectEditNotification = { editingNotification = it }
                 )
                 "BTMO_STRUCTURE" -> adminOrganizationsFloorsPositionsSocialSection(
                     organizations = scopedOrganizations,
@@ -623,6 +678,33 @@ fun AdminDashboardScreen(
                     onAddClubPublicProgram = { editingClubProgram = null; showClubProgramDialog = true },
                     onEditClubPublicProgram = { editingClubProgram = it; showClubProgramDialog = true },
                     onDeleteClubPublicProgram = { viewModel.deleteClubPublicProgram(it) }
+                )
+                "CHAT_OVERSIGHT" -> adminChatOversightSection(
+                    state = chatOversightState,
+                    chatRooms = chatRooms,
+                    chatMessages = chatMessages,
+                    chatReports = chatReports,
+                    venues = venues,
+                    managedUsers = managedUsers,
+                    moderationState = chatModerationState,
+                    onlinePresenceUsers = onlinePresenceUsers,
+                    auditLogs = adminAuditLogs,
+                    onRefreshPresence = { viewModel.refreshOnlinePresence() },
+                    onSetRoomActive = { rId, active -> viewModel.adminSetChatRoomActive(rId, active) },
+                    onDeleteMessage = { _, mId -> viewModel.adminDeleteChatMessage(mId) },
+                    onSetUserBan = { rId, uid, uname, action, reason ->
+                        val isBan = action.equals("BAN", ignoreCase = true)
+                        val isMute = action.equals("MUTE", ignoreCase = true)
+                        viewModel.adminSetChatUserBan(rId, uid, uname, isBan, isMute, reason)
+                    },
+                    onManageMembers = { rId, addId, removeId ->
+                        viewModel.manageChatRoomMembers(rId, addId, removeId)
+                    },
+                    onUpdateReportStatus = { rid, st -> viewModel.updateChatReportStatus(rid, st) },
+                    onOpenChatRoom = onOpenChatRoom,
+                    isOwner = isOwner,
+                    teamForumAuthorizedUserIds = teamForumAuthorizedUserIds,
+                    onUpdateTeamForumAccess = viewModel::updateTeamForumMemberAccess
                 )
                 "MODERATION" -> adminModerationAndProductionsSection(
                     chatReports = chatReports,
@@ -670,16 +752,23 @@ fun AdminDashboardScreen(
                         onReorderVideos = { viewModel.reorderBargRizanArchiveVideos(it) },
                         onUploadMediaFile = { folder, fname, bytes, mime, onUploaded ->
                             viewModel.uploadSpaceMediaFile(folder, fname, bytes, mime, onUploaded)
-                        }
+                        },
+                        onUploadMediaWithResult = viewModel::uploadMediaWithResult,
+                        onDeleteUploadedMedia = viewModel::deleteUploadedMediaFile
                     )
                     item { AdminAddButton("افزودن اثر / رسانه (ویدئو، صوت، تصویر)") { editingMedia = null; showMediaDialog = true } }
                     itemsIndexed(
                         items = mediaItems.distinctByNormalizedId { it.id },
                         key = { idx, media -> "admin_media_${media.id.trim().ifBlank { idx.toString() }}" }
                     ) { _, media ->
+                        val sourceLabel = when {
+                            media.sourceUrl.contains("aparat.com", ignoreCase = true) -> "لینک آپارات"
+                            media.sourceUrl.isNotBlank() -> "فایل بارگذاری‌شده"
+                            else -> "بدون فایل"
+                        }
                         AdminItemRow(
                             title = "${media.title} (${if (media.approved) "تأییدشده" else "در انتظار تأیید"})",
-                            subtitle = "${if (media.featured) "منتخب • " else ""}${media.mediaType} • ${media.sourceSection} | ${media.sourceUrl}",
+                            subtitle = "${if (media.featured) "منتخب • " else ""}${media.sourceSection} • $sourceLabel",
                             onEdit = { editingMedia = media; showMediaDialog = true },
                             onDelete = { viewModel.deleteMedia(media.id) }
                         )
@@ -1100,6 +1189,7 @@ fun AdminDashboardScreen(
                         onSignOutAdmin = onSignOutAdmin,
                         onRefreshAdmins = { viewModel.refreshBackendAdmins() },
                         onOpenAddAdminDialog = { showAddAdminDialog = true },
+                        onOpenOwnProfileEdit = { showOwnAdminProfileDialog = true },
                         onEditBackendAdmin = { editingAdminAccount = it },
                         onRevokeOrRestoreAdmin = { acc, revoke ->
                             viewModel.updateBackendAdminRole(
@@ -1111,6 +1201,7 @@ fun AdminDashboardScreen(
                                 isRevoked = revoke
                             )
                         },
+                        onRemoveBackendAdmin = { removingAdminAccount = it },
                         onUpdateBackendAdminRole = { targetUsername, newRole, perms, managedOrgId, displayTitle ->
                             viewModel.updateBackendAdminRole(
                                 targetUsername = targetUsername,
@@ -1141,14 +1232,22 @@ fun AdminDashboardScreen(
             creatorRole = portalSession.role,
             organizations = organizations,
             onDismiss = { showAddAdminDialog = false }
-        ) { user, pass, role, perms, managedOrgId, displayTitle ->
+        ) { user, pass, role, perms, managedOrgId, profile ->
             viewModel.createBackendAdmin(
                 username = user,
                 password = pass,
                 role = role,
                 permissions = perms,
                 managedOrganizationId = managedOrgId,
-                displayTitle = displayTitle
+                displayTitle = profile.displayTitle,
+                firstName = profile.firstName,
+                lastName = profile.lastName,
+                phone = profile.phone,
+                nationalCode = profile.nationalCode,
+                membershipCategory = profile.membershipCategory,
+                userLevel = profile.userLevel,
+                membershipStatus = profile.membershipStatus,
+                notes = profile.notes
             )
         }
     }
@@ -1158,13 +1257,55 @@ fun AdminDashboardScreen(
             creatorRole = portalSession.role,
             organizations = organizations,
             onDismiss = { editingAdminAccount = null },
-            onSave = { username, newRole, perms, managedOrgId, displayTitle ->
+            onRequestRemove = { removingAdminAccount = it },
+            onSave = { username, newRole, perms, managedOrgId, isRevoked, profile ->
                 viewModel.updateBackendAdminRole(
                     targetUsername = username,
                     newRole = newRole,
                     permissions = perms,
                     managedOrganizationId = managedOrgId,
-                    displayTitle = displayTitle
+                    displayTitle = profile.displayTitle,
+                    isRevoked = isRevoked,
+                    firstName = profile.firstName,
+                    lastName = profile.lastName,
+                    phone = profile.phone,
+                    nationalCode = profile.nationalCode,
+                    membershipCategory = profile.membershipCategory,
+                    userLevel = profile.userLevel,
+                    membershipStatus = profile.membershipStatus,
+                    notes = profile.notes
+                )
+            }
+        )
+    }
+    removingAdminAccount?.let { targetAcc ->
+        ConfirmRemoveAdminDialog(
+            account = targetAcc,
+            onDismiss = { removingAdminAccount = null },
+            onConfirmRemove = { preserveUserAccount ->
+                viewModel.removeBackendAdmin(
+                    targetUsername = targetAcc.username,
+                    preserveUserAccount = preserveUserAccount
+                )
+            }
+        )
+    }
+    if (showOwnAdminProfileDialog) {
+        val ownRecord = backendAdmins.firstOrNull {
+            it.username.equals(portalSession.username, ignoreCase = true)
+        }
+        OwnAdminProfileDialog(
+            session = portalSession,
+            existingRecord = ownRecord,
+            onDismiss = { showOwnAdminProfileDialog = false },
+            onSave = { profile ->
+                viewModel.updateOwnAdminProfile(
+                    displayTitle = profile.displayTitle,
+                    firstName = profile.firstName,
+                    lastName = profile.lastName,
+                    phone = profile.phone,
+                    nationalCode = profile.nationalCode,
+                    membershipCategory = profile.membershipCategory
                 )
             }
         )
@@ -1197,10 +1338,32 @@ fun AdminDashboardScreen(
             onSave = { viewModel.saveFreeThinkingChair(it) }
         )
     }
-    if (showPageDialog) PageEditDialog(editingPage, categories, { showPageDialog = false }) { viewModel.savePage(it) }
-    if (showCategoryDialog) CategoryEditDialog(editingCategory, { showCategoryDialog = false }) { viewModel.saveCategory(it) }
-    if (showMediaDialog) MediaEditDialog(editingMedia, { showMediaDialog = false }) { viewModel.saveMedia(it) }
-    if (showProductDialog) ProductEditDialog(editingProduct, { showProductDialog = false }) { viewModel.saveProduct(it) }
+    if (showPageDialog) PageEditDialog(
+        initial = editingPage,
+        categories = categories,
+        onDismiss = { showPageDialog = false },
+        onUploadMedia = viewModel::uploadMediaWithResult,
+        onDeleteMedia = viewModel::deleteUploadedMediaFile
+    ) { viewModel.savePage(it) }
+    if (showCategoryDialog) CategoryEditDialog(
+        initial = editingCategory,
+        onDismiss = { showCategoryDialog = false },
+        onUploadMedia = viewModel::uploadMediaWithResult,
+        onDeleteMedia = viewModel::deleteUploadedMediaFile
+    ) { viewModel.saveCategory(it) }
+    if (showMediaDialog) MediaEditDialog(
+        initial = editingMedia,
+        onDismiss = { showMediaDialog = false },
+        categories = categories,
+        onUploadMedia = viewModel::uploadMediaWithResult,
+        onDeleteMedia = viewModel::deleteUploadedMediaFile
+    ) { viewModel.saveMedia(it) }
+    if (showProductDialog) ProductEditDialog(
+        initial = editingProduct,
+        onDismiss = { showProductDialog = false },
+        onUploadMedia = viewModel::uploadMediaWithResult,
+        onDeleteMedia = viewModel::deleteUploadedMediaFile
+    ) { viewModel.saveProduct(it) }
     if (showEventDialog) {
         val existingLinkedTimer = editingEvent?.let { target ->
             eventTimers.firstOrNull { it.eventId == target.id }
@@ -1213,26 +1376,59 @@ fun AdminDashboardScreen(
             onUploadPosterBytes = { eid, fname, bytes, mime, fallback, cb ->
                 viewModel.uploadEventPosterBytes(eid, fname, bytes, mime, fallback, cb)
             },
+            onUploadMedia = viewModel::uploadMediaWithResult,
+            onDeleteMedia = viewModel::deleteUploadedMediaFile,
             onDismiss = { showEventDialog = false },
             onSave = { ev, linkedTimer ->
                 viewModel.saveEventWithOptionalCountdown(ev, linkedTimer)
             }
         )
     }
-    if (showWorkshopDialog) WorkshopEditDialog(editingWorkshop, { showWorkshopDialog = false }) { viewModel.saveWorkshop(it) }
+    if (showWorkshopDialog) WorkshopEditDialog(
+        initial = editingWorkshop,
+        onDismiss = { showWorkshopDialog = false },
+        onUploadMedia = viewModel::uploadMediaWithResult,
+        onDeleteMedia = viewModel::deleteUploadedMediaFile
+    ) { viewModel.saveWorkshop(it) }
     if (showArtistDialog) {
         val instCats = categories.filter { it.sectionType == "HOME_INSTRUMENT" }.ifEmpty { SeedData.homeInstrumentCategories }
-        ArtistEditDialog(editingArtist, instCats, { showArtistDialog = false }) { viewModel.saveArtist(it) }
+        ArtistEditDialog(
+            initial = editingArtist,
+            instrumentCategories = instCats,
+            onDismiss = { showArtistDialog = false },
+            onUploadMedia = viewModel::uploadMediaWithResult,
+            onDeleteMedia = viewModel::deleteUploadedMediaFile
+        ) { viewModel.saveArtist(it) }
     }
-    if (showVenueDialog) VenueEditDialog(editingVenue, { showVenueDialog = false }) { viewModel.saveVenue(it) }
-    if (showStoreDialog) StoreEditDialog(editingStore, { showStoreDialog = false }) { viewModel.saveStore(it) }
-    if (showCampaignDialog) CampaignEditDialog(editingCampaign, { showCampaignDialog = false }) { viewModel.saveCampaign(it) }
+    if (showVenueDialog) VenueEditDialog(
+        initial = editingVenue,
+        onDismiss = { showVenueDialog = false },
+        onUploadMedia = viewModel::uploadMediaWithResult,
+        onDeleteMedia = viewModel::deleteUploadedMediaFile
+    ) { viewModel.saveVenue(it) }
+    if (showStoreDialog) StoreEditDialog(
+        initial = editingStore,
+        onDismiss = { showStoreDialog = false },
+        onUploadMedia = viewModel::uploadMediaWithResult,
+        onDeleteMedia = viewModel::deleteUploadedMediaFile
+    ) { viewModel.saveStore(it) }
+    if (showCampaignDialog) CampaignEditDialog(
+        initial = editingCampaign,
+        onDismiss = { showCampaignDialog = false },
+        onUploadMedia = viewModel::uploadMediaWithResult,
+        onDeleteMedia = viewModel::deleteUploadedMediaFile
+    ) { viewModel.saveCampaign(it) }
     if (showLinkDialog) ExternalLinkEditDialog(editingLink, { showLinkDialog = false }) { viewModel.saveExternalLink(it) }
     if (showOrgDialog) OrganizationEditDialog(editingOrg, { showOrgDialog = false }) { viewModel.saveOrganization(it) }
     if (showFloorDialog) FloorEditDialog(editingFloor, { showFloorDialog = false }) { viewModel.saveFloor(it) }
     editingPos?.let { pos -> PositionEditDialog(pos, { editingPos = null }) { viewModel.savePositionConfig(it) } }
     if (showSocialDialog) SocialLinkEditDialog(editingSocial, { showSocialDialog = false }) { viewModel.saveSocialLink(it) }
-    if (showNewsDialog) NewsPostEditDialog(editingNews, { showNewsDialog = false }) { viewModel.saveNewsPost(it) }
+    if (showNewsDialog) NewsPostEditDialog(
+        initial = editingNews,
+        onDismiss = { showNewsDialog = false },
+        onUploadMedia = viewModel::uploadMediaWithResult,
+        onDeleteMedia = viewModel::deleteUploadedMediaFile
+    ) { viewModel.saveNewsPost(it) }
     if (showNotableMemberDialog) {
         NotableMemberEditDialog(
             initial = editingNotableMember,
@@ -1337,6 +1533,20 @@ fun AdminDashboardScreen(
             viewModel.updateClubExecutiveRequestStatus(reqId, st, note)
         },
         onSaveHallBanner = { viewModel.saveManagedHallBanner(it) }
+    )
+
+    AdminChatOversightDialogs(
+        state = chatOversightState,
+        managedUsers = managedUsers,
+        moderationState = chatModerationState,
+        onSetUserBan = { rId, uid, uname, action, reason ->
+            val isBan = action.equals("BAN", ignoreCase = true)
+            val isMute = action.equals("MUTE", ignoreCase = true)
+            viewModel.adminSetChatUserBan(rId, uid, uname, isBan, isMute, reason)
+        },
+        onManageMembers = { rId, addId, removeId ->
+            viewModel.manageChatRoomMembers(rId, addId, removeId)
+        }
     )
 }
 

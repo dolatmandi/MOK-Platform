@@ -63,6 +63,22 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import coil.compose.AsyncImage
 import com.example.data.model.AngelsColorGroup
 import com.example.data.model.AngelsStatus
 import com.example.data.model.ContactSettings
@@ -79,7 +95,6 @@ import com.example.data.model.UserRequest
 import com.example.data.model.UserRequestStatus
 import com.example.data.model.UserRole
 import com.example.ui.components.BetmoAccentBadge
-import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoSectionHeroCard
 import com.example.ui.components.LuxuryGoldButton
@@ -91,9 +106,11 @@ import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldHairline
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.LuxuryBlack
+import com.example.ui.theme.MokDeepNavy
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import java.io.ByteArrayOutputStream
 
 data class FullProfileUpdatePayload(
     val firstName: String,
@@ -106,7 +123,8 @@ data class FullProfileUpdatePayload(
     val angelsStatus: AngelsStatus,
     val ageGroup: String,
     val primaryInstrument: String,
-    val goalSummary: String
+    val goalSummary: String,
+    val avatarUrl: String? = null
 )
 
 private fun normalizeProfileDigits(raw: String): String {
@@ -162,7 +180,9 @@ fun ProfileScreen(
     onUpdateFullProfile: ((FullProfileUpdatePayload, onDone: (Boolean) -> Unit) -> Unit)? = null,
     onOpenStudentOnboarding: () -> Unit = {},
     smartMembershipProfile: SmartMembershipSubmission? = null,
-    onOpenSmartMembership: ((showResults: Boolean) -> Unit)? = null
+    onOpenSmartMembership: ((showResults: Boolean) -> Unit)? = null,
+    onUploadAvatarBytes: ((fileName: String, bytes: ByteArray, mimeType: String, fallbackDataUri: String, onUploaded: (String) -> Unit) -> Unit)? = null,
+    onOpenManagementChat: (() -> Unit)? = null
 ) {
     val activeOrgName = remember(portalSession.organizationId, organizations) {
         organizations.firstOrNull { it.id == portalSession.organizationId }?.name
@@ -216,17 +236,39 @@ fun ProfileScreen(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(56.dp)
+                                .size(64.dp)
                                 .clip(CircleShape)
-                                .background(GoldLight.copy(alpha = 0.22f)),
+                                .background(GoldLight.copy(alpha = 0.22f))
+                                .then(
+                                    if (portalSession.authenticated) Modifier.clickable { showEditDialog = true }
+                                    else Modifier
+                                )
+                                .testTag("profile_avatar_box"),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Person,
-                                contentDescription = "آواتار پروفایل کاربری",
-                                tint = GoldLight,
-                                modifier = Modifier.size(30.dp)
+                            ProfileAvatarImage(
+                                avatarUrl = portalSession.resolvedAvatarUrl,
+                                modifier = Modifier.fillMaxSize()
                             )
+                            if (portalSession.authenticated) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MokDeepNavy,
+                                    border = BorderStroke(1.dp, GoldLight),
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .size(22.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.CameraAlt,
+                                            contentDescription = "تغییر تصویر پروفایل",
+                                            tint = GoldLight,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             BetmoAccentBadge(
@@ -638,9 +680,82 @@ fun ProfileScreen(
                 }
             }
 
-            item {
-                BetmoContactFooter(contactSettings = contactSettings, onOpenContactPage = onOpenContact)
+            // Dedicated Management Team Group Chat — visible ONLY to authorized management roles (Owner/Admin/Managers)
+            if (portalSession.canAccessManagementChat && onOpenManagementChat != null) {
+                item {
+                    BetmoLuxuryGlassCard(
+                        shape = RoundedCornerShape(18.dp),
+                        containerColor = MokDeepNavy,
+                        borderStroke = BorderStroke(1.3.dp, GoldAccent),
+                        onClick = onOpenManagementChat,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("profile_management_chat_card")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = GoldAccent.copy(alpha = 0.20f),
+                                border = BorderStroke(1.dp, GoldLight),
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.Forum,
+                                        contentDescription = "چت اختصاصی تیم مدیریت موک",
+                                        tint = GoldLight,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.VerifiedUser,
+                                        contentDescription = null,
+                                        tint = GoldLight,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "دسترسی اختصاصی مدیریت",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = GoldLight,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Text(
+                                    text = "چت اختصاصی تیم مدیریت موک",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = WarmWhite,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "ارسال متن، ویس، تصویر و ویدئو به‌صورت امن ویژه مالک و مدیران مجاز",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = WarmWhite.copy(alpha = 0.84f)
+                                )
+                            }
+                            LuxuryGoldButton(
+                                onClick = onOpenManagementChat,
+                                darkStyle = false,
+                                modifier = Modifier.testTag("profile_open_management_chat_btn")
+                            ) {
+                                Text("ورود", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
             }
+            // Note: News and Active Event banners are intentionally excluded from User Profile screen.
         }
     }
 
@@ -648,6 +763,7 @@ fun ProfileScreen(
         ProfileEditDialog(
             portalSession = portalSession,
             organizations = organizations,
+            onUploadAvatarBytes = onUploadAvatarBytes,
             onDismiss = { showEditDialog = false },
             onSave = { payload, done ->
                 if (onUpdateFullProfile != null) {
@@ -687,9 +803,11 @@ fun ProfileScreen(
 private fun ProfileEditDialog(
     portalSession: PortalAuthSession,
     organizations: List<OrganizationItem>,
+    onUploadAvatarBytes: ((fileName: String, bytes: ByteArray, mimeType: String, fallbackDataUri: String, onUploaded: (String) -> Unit) -> Unit)? = null,
     onDismiss: () -> Unit,
     onSave: (FullProfileUpdatePayload, onDone: (Boolean) -> Unit) -> Unit
 ) {
+    val context = LocalContext.current
     val canEditAdminFields = portalSession.isAdminSession && !portalSession.mustChangePassword
     var firstName by remember(portalSession) {
         mutableStateOf(
@@ -714,8 +832,50 @@ private fun ProfileEditDialog(
     var ageGroup by remember(portalSession) { mutableStateOf(portalSession.ageGroup) }
     var primaryInstrument by remember(portalSession) { mutableStateOf(portalSession.primaryInstrument) }
     var goalSummary by remember(portalSession) { mutableStateOf(portalSession.goalSummary) }
+    var avatarUrl by remember(portalSession) { mutableStateOf(portalSession.resolvedAvatarUrl) }
+    var avatarUploading by remember { mutableStateOf(false) }
     var validationError by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
+
+    val avatarPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            val rawBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@runCatching
+            val decoded = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size)
+            val compressedBytes = if (decoded != null) {
+                val maxSide = 280
+                val scale = minOf(maxSide.toFloat() / decoded.width.coerceAtLeast(1), maxSide.toFloat() / decoded.height.coerceAtLeast(1), 1f)
+                val scaled = Bitmap.createScaledBitmap(
+                    decoded,
+                    (decoded.width * scale).toInt().coerceAtLeast(1),
+                    (decoded.height * scale).toInt().coerceAtLeast(1),
+                    true
+                )
+                ByteArrayOutputStream().use { out ->
+                    scaled.compress(Bitmap.CompressFormat.JPEG, 82, out)
+                    out.toByteArray()
+                }
+            } else {
+                rawBytes
+            }
+            val dataUri = "data:image/jpeg;base64," + Base64.encodeToString(compressedBytes, Base64.NO_WRAP)
+            avatarUrl = dataUri
+            if (onUploadAvatarBytes != null) {
+                avatarUploading = true
+                onUploadAvatarBytes(
+                    "avatar_${System.currentTimeMillis()}.jpg",
+                    compressedBytes,
+                    "image/jpeg",
+                    dataUri
+                ) { resolved ->
+                    avatarUrl = resolved
+                    avatarUploading = false
+                }
+            }
+        }
+    }
 
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
@@ -738,6 +898,77 @@ private fun ProfileEditDialog(
                         .testTag("profile_edit_dialog"),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    // Profile Avatar Customization Bar
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = CreamBg,
+                        border = BorderStroke(1.dp, GoldHairline),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("profile_avatar_editor_section")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(CircleShape)
+                                    .background(MokDeepNavy),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                ProfileAvatarImage(
+                                    avatarUrl = avatarUrl,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = "تصویر پروفایل",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = DarkBrown,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedButton(
+                                        enabled = !avatarUploading,
+                                        onClick = {
+                                            avatarPicker.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                            )
+                                        },
+                                        border = BorderStroke(1.dp, DeepGold),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        modifier = Modifier.testTag("profile_pick_avatar_btn")
+                                    ) {
+                                        Icon(Icons.Default.CameraAlt, contentDescription = null, tint = DeepGold, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            text = if (avatarUploading) "بارگذاری..." else if (avatarUrl.isBlank()) "انتخاب تصویر" else "تغییر",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = DarkBrown
+                                        )
+                                    }
+                                    if (avatarUrl.isNotBlank()) {
+                                        IconButton(
+                                            onClick = { avatarUrl = "" },
+                                            modifier = Modifier.testTag("profile_remove_avatar_btn")
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Delete,
+                                                contentDescription = "حذف تصویر پروفایل",
+                                                tint = MaterialTheme.colorScheme.error
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     OutlinedTextField(
                         value = firstName,
                         onValueChange = { firstName = it; validationError = null },
@@ -994,7 +1225,7 @@ private fun ProfileEditDialog(
                         .replace("-", "")
 
                     when {
-                        cleanFirst.length < 2 || cleanLast.length < 2 -> {
+                        cleanFirst.length < 2 || (!canEditAdminFields && cleanLast.length < 2) -> {
                             validationError = "نام و نام خانوادگی معتبر وارد کنید."
                         }
                         cleanPhone.isNotEmpty() && !cleanPhone.matches(Regex("^09\\d{9}$")) -> {
@@ -1017,7 +1248,8 @@ private fun ProfileEditDialog(
                                     angelsStatus = if (canEditAdminFields) angelsStatus else portalSession.angelsStatus,
                                     ageGroup = ageGroup.trim(),
                                     primaryInstrument = primaryInstrument.trim(),
-                                    goalSummary = goalSummary.trim()
+                                    goalSummary = goalSummary.trim(),
+                                    avatarUrl = avatarUrl.trim()
                                 )
                             ) {
                                 saving = false
@@ -1039,6 +1271,49 @@ private fun ProfileEditDialog(
             }
         }
     )
+}
+
+@Composable
+fun ProfileAvatarImage(
+    avatarUrl: String,
+    modifier: Modifier = Modifier
+) {
+    val clean = avatarUrl.trim()
+    val decodedBitmap = remember(clean) {
+        if (clean.startsWith("data:image/") && clean.contains("base64,")) {
+            runCatching {
+                val b64 = clean.substringAfter("base64,")
+                val bytes = Base64.decode(b64, Base64.DEFAULT)
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+            }.getOrNull()
+        } else null
+    }
+    when {
+        decodedBitmap != null -> {
+            Image(
+                bitmap = decodedBitmap,
+                contentDescription = "تصویر پروفایل کاربری",
+                contentScale = ContentScale.Crop,
+                modifier = modifier.testTag("profile_avatar_custom_image")
+            )
+        }
+        clean.isNotBlank() -> {
+            AsyncImage(
+                model = clean,
+                contentDescription = "تصویر پروفایل کاربری",
+                contentScale = ContentScale.Crop,
+                modifier = modifier.testTag("profile_avatar_custom_image")
+            )
+        }
+        else -> {
+            Icon(
+                imageVector = Icons.Default.Person,
+                contentDescription = "آواتار پروفایل کاربری",
+                tint = GoldLight,
+                modifier = Modifier.size(30.dp)
+            )
+        }
+    }
 }
 
 @Composable

@@ -139,7 +139,9 @@ fun CommunityScreen(
     onOpenSmartMembership: ((categoryKey: String?, showResults: Boolean) -> Unit)? = null,
     portalSession: PortalAuthSession = PortalAuthSession(),
     onSaveOrganization: ((OrganizationItem) -> Unit)? = null,
-    onDeleteOrganization: ((String) -> Unit)? = null
+    onDeleteOrganization: ((String) -> Unit)? = null,
+    canAccessTeamForum: Boolean = false,
+    onOpenTeamForum: (() -> Unit)? = null
 ) {
     var editingOrgDialog by remember { mutableStateOf<Pair<Boolean, OrganizationItem?>>(false to null) }
     var deletingOrgTarget by remember { mutableStateOf<OrganizationItem?>(null) }
@@ -175,15 +177,13 @@ fun CommunityScreen(
         onOpenStudentSector,
         onOpenUniversitySector,
         onOpenCivicSector,
-        onOpenMusiciansSector,
-        onOpenIndependentSector
+        onOpenMusiciansSector
     ) {
         listOf(
-            Triple("community_sector_student_btn", "تشکل‌های دانش‌آموزی", Pair(Icons.Default.School, onOpenStudentSector)),
+            Triple("community_sector_student_btn", "تشکل دانش‌آموزی", Pair(Icons.Default.School, onOpenStudentSector)),
             Triple("community_sector_university_btn", "تشکل‌های دانشجویی", Pair(Icons.Default.AccountBalance, onOpenUniversitySector)),
-            Triple("community_sector_civic_btn", "تشکل‌های شهروندان آزاد", Pair(Icons.Default.Groups, onOpenCivicSector)),
-            Triple("community_sector_musicians_btn", "تشکل نوازندگان", Pair(Icons.Default.MusicNote, onOpenMusiciansSector)),
-            Triple("community_sector_independent_btn", "تشکل موزیسین‌های خارج از مجموعه", Pair(Icons.Default.WorkspacePremium, onOpenIndependentSector))
+            Triple("community_sector_civic_btn", "تشکل شهروندان آزاد", Pair(Icons.Default.Groups, onOpenCivicSector)),
+            Triple("community_sector_musicians_btn", "تشکل نوازندگان و موزیسین‌های خارج از مجموعه", Pair(Icons.Default.MusicNote, onOpenMusiciansSector))
         )
     }
 
@@ -224,6 +224,89 @@ fun CommunityScreen(
                     accent = TraditionalJade,
                     testTagPrefix = "community_smart_membership"
                 )
+            }
+        }
+
+        if (canAccessTeamForum && onOpenTeamForum != null) {
+            item(key = "organizations_private_team_forum") {
+                BetmoLuxuryGlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("organizations_team_forum_card"),
+                    shape = RoundedCornerShape(18.dp),
+                    borderStroke = BorderStroke(1.4.dp, GoldAccent),
+                    onClick = onOpenTeamForum
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(
+                                        LuxuryBlack.copy(alpha = 0.94f),
+                                        StageBurgundy.copy(alpha = 0.88f)
+                                    )
+                                )
+                            )
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = GoldAccent.copy(alpha = 0.22f),
+                                border = BorderStroke(1.dp, GoldAccent),
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.WorkspacePremium,
+                                        contentDescription = "تالار اختصاصی تیم MOK",
+                                        tint = GoldLight,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "تالار هم‌اندیشی و مدیریت MOK",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = GoldLight,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "فضای اختصاصی تعامل، هم‌اندیشی و هماهنگی تیم اجرایی و سفیران MOK",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = WarmWhite.copy(alpha = 0.92f)
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            BetmoAccentBadge(text = "محرمانه • اعضای مجاز", accentColor = GoldAccent)
+                            Button(
+                                onClick = onOpenTeamForum,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = GoldAccent,
+                                    contentColor = LuxuryBlack
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("open_team_forum_btn")
+                            ) {
+                                Text("ورود به تالار", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
             }
         }
 

@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.model.CategoryNode
+import com.example.data.model.ChatMessage
 import com.example.data.model.ClubExecutiveRequest
 import com.example.data.model.ClubSubscriptionConfig
 import com.example.data.model.CmsPage
@@ -85,9 +86,12 @@ import com.example.data.model.CountdownScope
 import com.example.data.model.EventCountdownTimer
 import com.example.data.model.EventLifecycleStatus
 import com.example.data.model.ExternalLink
+import com.example.data.model.HallAudienceReactionType
+import com.example.data.model.HallMediaConfig
 import com.example.data.model.InstrumentHouse
 import com.example.data.model.InternalBanner
 import com.example.data.model.MusicEvent
+import com.example.ui.components.HallInteractiveRoomSection
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.ProductItem
 import com.example.data.model.SeedData
@@ -1573,7 +1577,15 @@ fun VenueDetailScreen(
     onRequireAuth: () -> Unit = {},
     onOpenClubChat: (Venue) -> Unit = {},
     onSubmitClubSubscription: (String, String) -> Unit = { _, _ -> },
-    onSubmitClubExecutiveRequest: (String, String, String, String, Boolean, String) -> Unit = { _, _, _, _, _, _ -> }
+    onSubmitClubExecutiveRequest: (String, String, String, String, Boolean, String) -> Unit = { _, _, _, _, _, _ -> },
+    hallMediaConfig: HallMediaConfig? = null,
+    hallMessages: List<ChatMessage> = emptyList(),
+    onOpenHallChatRoom: (String) -> Unit = {},
+    onPostHallMessage: (roomId: String, messageType: String, text: String, attachmentUrl: String, fileName: String, sizeBytes: Long, durationSec: Int) -> Unit = { _, _, _, _, _, _, _ -> },
+    onToggleHallMessageReaction: (roomId: String, messageId: String, emoji: String) -> Unit = { _, _, _ -> },
+    onRecordHallAudienceReaction: (HallAudienceReactionType) -> Unit = {},
+    onSaveHallMediaConfig: (HallMediaConfig) -> Unit = {},
+    onUploadHallMediaBytes: ((folder: String, fileName: String, bytes: ByteArray, mimeType: String, fallbackDataUri: String, onComplete: (String) -> Unit) -> Unit)? = null
 ) {
     val context = LocalContext.current
     if (venue == null) {
@@ -1601,13 +1613,14 @@ fun VenueDetailScreen(
         return
     }
     val stageAccent = venueAccentForType(venue.venueType)
+    val isHallVenue = venue.venueType.equals("HALL", ignoreCase = true)
     val venueProducts = products.filter {
         it.active && it.published && it.ownerType.equals("VENUE", true) && it.ownerId == venue.id
     }
     val venueEvents = events.filter {
         it.location.contains(venue.name, ignoreCase = true)
     }
-    var venueSection by remember { mutableStateOf("INFO") }
+    var venueSection by remember(venue.id) { mutableStateOf(if (isHallVenue) "HALL_LIVE" else "INFO") }
 
     LazyColumn(
         modifier = Modifier
@@ -1642,26 +1655,59 @@ fun VenueDetailScreen(
         }
 
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                androidx.compose.material3.FilterChip(
-                    selected = venueSection == "INFO",
-                    onClick = { venueSection = "INFO" },
-                    label = { Text("مشخصات") }
-                )
-                androidx.compose.material3.FilterChip(
-                    selected = venueSection == "PRODUCTS",
-                    onClick = { venueSection = "PRODUCTS" },
-                    label = { Text("محصولات و خدمات (${venueProducts.size})") }
-                )
-                androidx.compose.material3.FilterChip(
-                    selected = venueSection == "EVENTS",
-                    onClick = { venueSection = "EVENTS" },
-                    label = { Text("برنامه‌ها (${venueEvents.size})") }
-                )
+            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (isHallVenue) {
+                    item {
+                        androidx.compose.material3.FilterChip(
+                            selected = venueSection == "HALL_LIVE",
+                            onClick = { venueSection = "HALL_LIVE" },
+                            label = { Text("پخش زنده، ویدئو و تعامل") },
+                            modifier = Modifier.testTag("venue_tab_hall_live")
+                        )
+                    }
+                }
+                item {
+                    androidx.compose.material3.FilterChip(
+                        selected = venueSection == "INFO",
+                        onClick = { venueSection = "INFO" },
+                        label = { Text("مشخصات") }
+                    )
+                }
+                item {
+                    androidx.compose.material3.FilterChip(
+                        selected = venueSection == "PRODUCTS",
+                        onClick = { venueSection = "PRODUCTS" },
+                        label = { Text("محصولات و خدمات (${venueProducts.size})") }
+                    )
+                }
+                item {
+                    androidx.compose.material3.FilterChip(
+                        selected = venueSection == "EVENTS",
+                        onClick = { venueSection = "EVENTS" },
+                        label = { Text("برنامه‌ها (${venueEvents.size})") }
+                    )
+                }
             }
         }
 
         when (venueSection) {
+            "HALL_LIVE" -> {
+                item {
+                    HallInteractiveRoomSection(
+                        venue = venue,
+                        portalSession = portalSession,
+                        hallConfig = hallMediaConfig ?: HallMediaConfig(venueId = venue.id),
+                        hallMessages = hallMessages,
+                        onRequireAuth = onRequireAuth,
+                        onOpenFullHallChat = onOpenHallChatRoom,
+                        onPostHallMessage = onPostHallMessage,
+                        onToggleMessageReaction = onToggleHallMessageReaction,
+                        onRecordAudienceReaction = onRecordHallAudienceReaction,
+                        onSaveHallConfig = onSaveHallMediaConfig,
+                        onUploadMediaBytes = onUploadHallMediaBytes
+                    )
+                }
+            }
             "PRODUCTS" -> {
                 if (venueProducts.isEmpty()) {
                     item {

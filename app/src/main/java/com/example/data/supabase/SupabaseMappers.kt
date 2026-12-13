@@ -617,13 +617,39 @@ object SupabaseMappers {
     fun mapTicketMessages(arr: JSONArray): List<SupportTicketMessage> = mapArray(arr) { o ->
         val role = o.str("sender_role", "senderRole").uppercase()
         val inferredAdmin = role in setOf("OWNER", "ADMIN", "CONTENT MANAGER", "EDITOR", "ORG MANAGER", "ORG_MANAGER")
+        val rawBody = o.str("body")
+        var bodyText = rawBody
+        var messageType = o.str("message_type", "messageType", default = "TEXT").ifBlank { "TEXT" }.uppercase()
+        var audioUrl = o.str("audio_url", "audioUrl")
+        var audioFileName = o.str("audio_file_name", "audioFileName")
+        var audioMime = o.str("audio_mime", "audioMime")
+        var audioSizeBytes = o.optLong("audio_size_bytes", o.optLong("audioSizeBytes", 0L))
+        var durationSec = o.num("duration_sec", "durationSec").toInt()
+        if (audioUrl.isBlank() && rawBody.startsWith("[[MOK_VOICE:") && rawBody.endsWith("]]")) {
+            runCatching {
+                val payload = JSONObject(rawBody.removePrefix("[[MOK_VOICE:").removeSuffix("]]"))
+                messageType = "VOICE"
+                audioUrl = payload.optString("u", payload.optString("audioUrl", ""))
+                audioFileName = payload.optString("n", payload.optString("audioFileName", "voice_ticket.m4a"))
+                audioMime = payload.optString("m", payload.optString("audioMime", "audio/mp4"))
+                audioSizeBytes = payload.optLong("s", payload.optLong("audioSizeBytes", 0L))
+                durationSec = payload.optInt("d", payload.optInt("durationSec", 0))
+                bodyText = payload.optString("c", payload.optString("caption", ""))
+            }
+        }
         SupportTicketMessage(
             id = o.str("id"),
             ticketId = o.str("ticket_id", "ticketId"),
             senderId = o.str("sender_id", "senderId"),
             senderName = o.str("sender_name", "senderName"),
             isAdmin = o.bool("is_admin", "isAdmin", default = false) || inferredAdmin,
-            body = o.str("body"),
+            body = bodyText,
+            messageType = if (audioUrl.isNotBlank()) "VOICE" else messageType,
+            audioUrl = audioUrl,
+            audioFileName = audioFileName,
+            audioMime = audioMime,
+            audioSizeBytes = audioSizeBytes,
+            durationSec = durationSec,
             createdAtText = o.str("created_at", "createdAt")
         )
     }
@@ -633,10 +659,17 @@ object SupabaseMappers {
             id = o.str("id"),
             targetUserId = o.str("target_user_id", "targetUserId"),
             targetRole = o.str("target_role", "targetRole"),
+            targetOrganizationId = o.str("target_organization_id", "targetOrganizationId"),
             title = o.str("title"),
             body = o.str("body"),
-            category = o.str("category", default = "ANNOUNCEMENT"),
+            category = o.str("category", default = "ANNOUNCEMENT").ifBlank { "ANNOUNCEMENT" },
             routeKey = o.str("route_key", "routeKey", default = "HOME"),
+            imageUrl = o.str("image_url", "imageUrl"),
+            status = o.str("status", default = "PUBLISHED").ifBlank { "PUBLISHED" },
+            scheduledAt = o.str("scheduled_at", "scheduledAt"),
+            deliveryStatus = o.str("delivery_status", "deliveryStatus", default = "DISPATCHED_PULL_READY"),
+            deliveredCount = o.num("delivered_count", "deliveredCount").toInt(),
+            failedCount = o.num("failed_count", "failedCount").toInt(),
             readBy = o.strList("read_by", "readBy"),
             isRead = o.bool("is_read", "isRead", default = false),
             createdAtText = o.str("created_at", "createdAt")

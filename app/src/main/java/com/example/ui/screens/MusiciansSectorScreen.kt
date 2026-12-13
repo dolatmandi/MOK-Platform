@@ -125,11 +125,16 @@ fun MusiciansSectorScreen(
         mimeType: String,
         onUploaded: (String) -> Unit
     ) -> Unit = { _, _, _, _, _ -> },
-    onSaveIntroVideo: (newVideoUrl: String, newCoverUrl: String) -> Unit = { _, _ -> }
+    onSaveIntroVideo: (newVideoUrl: String, newCoverUrl: String) -> Unit = { _, _ -> },
+    onOpenOrganization: ((String) -> Unit)? = null
 ) {
-    val musiciansOrg = organizations.firstOrNull { it.active && it.resolvedSectorKey() == "MUSICIANS" }
+    val sectorOrgs = organizations.filter { it.active && it.resolvedSectorKey() == "MUSICIANS" }
+    val musiciansOrg = sectorOrgs.firstOrNull { it.id == "org_musicians" } ?: sectorOrgs.firstOrNull()
     val targetOrgId = musiciansOrg?.id ?: "org_musicians"
-    val myMemberships = memberships.filter { it.organizationId == targetOrgId }
+    val partnerExternalOrgs = sectorOrgs.filter { it.id != targetOrgId }
+    val myMemberships = memberships.filter {
+        it.organizationId == targetOrgId || it.organizationId in partnerExternalOrgs.map { org -> org.id }
+    }
 
     Box(
         modifier = Modifier
@@ -150,17 +155,18 @@ fun MusiciansSectorScreen(
                     accentColor = StageBurgundy,
                     backgroundImageRes = R.drawable.img_inst_tar_setar
                 ) {
-                    BetmoAccentBadge(text = "تشکل تخصصی هنرمندان", accentColor = StageBurgundy)
+                    BetmoAccentBadge(text = "تشکل یکپارچه هنرمندان و موزیسین‌ها", accentColor = StageBurgundy)
                     Text(
-                        text = musiciansOrg?.name ?: "تشکل نوازندگان و موزیسین‌ها",
+                        text = musiciansOrg?.name?.ifBlank { "تشکل نوازندگان و موزیسین‌های خارج از مجموعه" }
+                            ?: "تشکل نوازندگان و موزیسین‌های خارج از مجموعه",
                         style = MaterialTheme.typography.headlineSmall,
                         color = GoldLight,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = musiciansOrg?.description?.ifBlank {
-                            "خانه تخصصی نوازندگان، خوانندگان و موزیسین‌های کرمانشاه با اتصال مستقیم به گروه‌نوازی، کلوب‌ها و سراهای نوازندگان."
-                        } ?: "مسیر حرفه‌ای نوازندگان و موزیسین‌های استان کرمانشاه در شبکه MOK.",
+                            "خانه یکپارچه نوازندگان، خوانندگان، آموزشگاه‌های آزاد همکار و موزیسین‌های خارج از مجموعه با اتصال مستقیم به گروه‌نوازی، کلوب‌ها و سراهای نوازندگان."
+                        } ?: "مسیر یکپارچه نوازندگان و موزیسین‌های خارج از مجموعه در شبکه MOK.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = WarmWhite.copy(alpha = 0.92f)
                     )
@@ -265,7 +271,7 @@ fun MusiciansSectorScreen(
                 BetmoLuxuryGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            text = "عضویت در تشکل نوازندگان و موزیسین‌ها",
+                            text = "عضویت در تشکل نوازندگان و موزیسین‌های خارج از مجموعه",
                             style = MaterialTheme.typography.titleMedium,
                             color = DarkBrown,
                             fontWeight = FontWeight.Bold
@@ -274,7 +280,7 @@ fun MusiciansSectorScreen(
                             LuxuryGoldButton(
                                 onClick = {
                                     if (!session.authenticated) onRequireAuth()
-                                    else onRequestMembership(targetOrgId, "PUBLIC", "نوازندگان و موزیسین‌ها")
+                                    else onRequestMembership(targetOrgId, "PUBLIC", "نوازندگان و موزیسین‌های خارج از مجموعه")
                                 },
                                 darkStyle = true,
                                 modifier = Modifier
@@ -284,7 +290,7 @@ fun MusiciansSectorScreen(
                             LuxuryGoldButton(
                                 onClick = {
                                     if (!session.authenticated) onRequireAuth()
-                                    else onRequestMembership(targetOrgId, "SPECIALIZED", "نوازندگان و موزیسین‌ها")
+                                    else onRequestMembership(targetOrgId, "SPECIALIZED", "نوازندگان و موزیسین‌های خارج از مجموعه")
                                 },
                                 darkStyle = false,
                                 modifier = Modifier
@@ -296,13 +302,68 @@ fun MusiciansSectorScreen(
                 }
             }
 
+            if (partnerExternalOrgs.isNotEmpty()) {
+                item(key = "musicians_partner_external_orgs") {
+                    BetmoLuxuryGlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("musicians_external_partner_orgs_card"),
+                        shape = RoundedCornerShape(18.dp),
+                        borderStroke = BorderStroke(1.dp, DeepGold.copy(alpha = 0.45f))
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = "آموزشگاه‌های همکار و مجموعه‌های مستقل (${partnerExternalOrgs.size})",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = DarkBrown,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "مجموعه‌ها، آموزشگاه‌ها و کانون‌های موسیقی خارج از مجموعه در قالب همین تشکل یکپارچه نگهداری و پیگیری می‌شوند.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary
+                            )
+                            partnerExternalOrgs.forEach { partnerOrg ->
+                                OutlinedButton(
+                                    onClick = { onOpenOrganization?.invoke(partnerOrg.id) },
+                                    border = BorderStroke(1.dp, DeepGold.copy(alpha = 0.65f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("musicians_partner_org_${partnerOrg.id}")
+                                ) {
+                                    Text(
+                                        text = "${partnerOrg.name} (${partnerOrg.categoryType})",
+                                        color = DarkBrown,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             item {
                 OrganizationAtlasAngelsSection(
-                    organizationName = musiciansOrg?.name ?: "تشکل نوازندگان و موزیسین‌ها",
+                    organizationName = musiciansOrg?.name?.ifBlank { "تشکل نوازندگان و موزیسین‌های خارج از مجموعه" }
+                        ?: "تشکل نوازندگان و موزیسین‌های خارج از مجموعه",
                     notableMembers = notableMembers,
                     currentUserName = session.displayName,
                     onUploadPhoto = onUploadMemberPhoto,
                     onRegisterMember = onRegisterOrgMemberInGazette
+                )
+            }
+
+            item {
+                CrossSectorLinksCard(
+                    currentSectorKey = "MUSICIANS",
+                    accent = StageBurgundy,
+                    onOpenStudentSector = onOpenStudentSector,
+                    onOpenUniversitySector = onOpenUniversitySector,
+                    onOpenCivicSector = onOpenCivicSector,
+                    onOpenPosition = onOpenPosition,
+                    onOpenAboutBtmo = onOpenAboutBtmo
                 )
             }
 

@@ -541,7 +541,7 @@ private fun OrgIntroVideosAdminCard(
     }
 
     val videoPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+        contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
             val targetCat = activeCategory
@@ -570,13 +570,13 @@ private fun OrgIntroVideosAdminCard(
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                text = "مدیریت ویدیوهای معرفی ۵ دسته تشکل‌ها",
+                text = "مدیریت ویدیوهای معرفی ۴ دسته تشکل‌ها",
                 style = MaterialTheme.typography.titleMedium,
                 color = DarkBrown,
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "هر یک از ۵ دسته‌بندی تشکل‌ها دارای ویدیو و تصویر کاور کاملاً مستقل است؛ بارگذاری، جایگزینی یا حذف هر دسته بدون اثر بر سایر دسته‌ها ذخیره می‌شود.",
+                text = "هر یک از ۴ دسته‌بندی اصلی تشکل‌ها دارای ویدیو و تصویر کاور کاملاً مستقل است؛ بارگذاری، جایگزینی یا حذف هر دسته بدون اثر بر سایر دسته‌ها ذخیره می‌شود.",
                 style = MaterialTheme.typography.bodySmall,
                 color = DeepGold
             )
@@ -595,7 +595,7 @@ private fun OrgIntroVideosAdminCard(
                     },
                     onUploadVideoClick = {
                         activeCategory = category
-                        videoPicker.launch("video/*")
+                        videoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                     },
                     onUploadCoverClick = {
                         activeCategory = category
@@ -965,15 +965,15 @@ fun OrganizationEditDialog(initial: OrganizationItem?, onDismiss: () -> Unit, on
     var services by remember { mutableStateOf(initial?.services ?: "") }
     var activities by remember { mutableStateOf(initial?.activities ?: "") }
     var contactInfo by remember { mutableStateOf(initial?.contactInfo ?: "") }
-    var sectorKey by remember { mutableStateOf(initial?.resolvedSectorKey() ?: "INDEPENDENT") }
+    var sectorKey by remember { mutableStateOf(initial?.resolvedSectorKey() ?: "MUSICIANS") }
     var sortOrderText by remember { mutableStateOf((initial?.sortOrder ?: 10L).toString()) }
     var active by remember { mutableStateOf(initial?.active ?: true) }
 
     val sectors = listOf(
-        "STUDENT_SCHOOL" to "دانش‌آموزی",
-        "UNIVERSITY" to "دانشجویی",
-        "CIVIC" to "شهروندی",
-        "INDEPENDENT" to "تشکل آزاد"
+        "STUDENT_SCHOOL" to "تشکل دانش‌آموزی",
+        "UNIVERSITY" to "تشکل‌های دانشجویی",
+        "CIVIC" to "تشکل شهروندان آزاد",
+        "MUSICIANS" to "نوازندگان و موزیسین‌های خارج از مجموعه"
     )
 
     AlertDialog(

@@ -170,10 +170,22 @@ data class PortalAuthSession(
     val profileMeta: Map<String, String> = emptyMap(),
     val managedOrganizationId: String = "",
     val displayTitle: String = "",
-    val isRevoked: Boolean = false
+    val isRevoked: Boolean = false,
+    val avatarUrl: String = ""
 ) {
+    val resolvedAvatarUrl: String
+        get() = avatarUrl.trim().ifBlank {
+            profileMeta["avatarUrl"]?.trim().orEmpty()
+                .ifBlank { profileMeta["avatar_url"]?.trim().orEmpty() }
+        }
+
     val isAdminSession: Boolean
         get() = authenticated && audience == AuthAudience.ADMIN && role.isManagementRole && !isRevoked
+
+    val canAccessManagementChat: Boolean
+        get() = authenticated && !isRevoked && (
+            isAdminSession || role == UserRole.OWNER || role == UserRole.ADMIN || role.isManagementRole
+        )
 
     val isOwner: Boolean
         get() = isAdminSession && role == UserRole.OWNER
@@ -228,9 +240,24 @@ data class BackendAdminAccount(
     val createdAt: String = "",
     val managedOrganizationId: String = "",
     val displayTitle: String = "",
+    val firstName: String = "",
+    val lastName: String = "",
+    val phone: String = "",
+    val nationalCode: String = "",
+    val membershipCategory: String = "",
+    val userLevel: String = "",
+    val membershipStatus: String = "ACTIVE",
+    val notes: String = "",
+    val linkedUserId: String = "",
+    val accountSource: String = "ADMIN_ACCOUNT",
     val isRevoked: Boolean = false
 ) {
     val parsedRole: UserRole get() = UserRole.fromRaw(role)
+    val fullName: String
+        get() = listOf(firstName.trim(), lastName.trim())
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+            .ifBlank { displayTitle.trim().ifBlank { username } }
 }
 
 @Keep
@@ -321,13 +348,14 @@ data class OrganizationItem(
 ) {
     fun resolvedSectorKey(): String {
         val raw = sectorKey.trim().uppercase()
-        if (raw in setOf("STUDENT_SCHOOL", "UNIVERSITY", "CIVIC", "MUSICIANS", "INDEPENDENT")) return raw
+        if (raw in setOf("STUDENT_SCHOOL", "UNIVERSITY", "CIVIC", "MUSICIANS")) return raw
+        if (raw == "INDEPENDENT") return "MUSICIANS"
         return when {
-            id == "org_musicians" || name.contains("نوازند") || name.contains("موزیسین") -> "MUSICIANS"
-            id == "org_student_school" || name.contains("دانش‌آموز") || name.contains("دانشآموز") -> "STUDENT_SCHOOL"
+            id == "org_musicians" || id == "org_independent" || id == "org_external_musicians" || name.contains("نوازند") || name.contains("موزیسین") -> "MUSICIANS"
+            id == "org_student_school" || id == "org_student" || name.contains("دانش‌آموز") || name.contains("دانشآموز") -> "STUDENT_SCHOOL"
             categoryType.contains("دانشگاه") || id.contains("university") || id.contains("azad") || id.contains("applied_science") || name.contains("دانشجو") || name.contains("دانشگاه") -> "UNIVERSITY"
-            id == "org_civic" || name.contains("شهروند") -> "CIVIC"
-            else -> "INDEPENDENT"
+            id == "org_civic" || id == "org_citizens" || name.contains("شهروند") -> "CIVIC"
+            else -> "MUSICIANS"
         }
     }
 }
@@ -1007,6 +1035,9 @@ data class ChatMessage(
     val attachmentSizeBytes: Long = 0L,
     val attachmentMime: String = "",
     val readBy: List<String> = emptyList(),
+    val reactions: Map<String, List<String>> = emptyMap(),
+    val durationSec: Int = 0,
+    val deliveryStatus: String = "SENT",
     val createdAtText: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null
 )
@@ -1109,9 +1140,18 @@ data class SupportTicketMessage(
     val senderName: String = "",
     val isAdmin: Boolean = false,
     val body: String = "",
+    val messageType: String = "TEXT", // TEXT, VOICE
+    val audioUrl: String = "",
+    val audioFileName: String = "",
+    val audioMime: String = "",
+    val audioSizeBytes: Long = 0L,
+    val durationSec: Int = 0,
     val createdAtText: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null
-)
+) {
+    val isVoiceMessage: Boolean
+        get() = messageType.equals("VOICE", ignoreCase = true) || audioUrl.isNotBlank()
+}
 
 @Keep
 @IgnoreExtraProperties
@@ -1119,10 +1159,17 @@ data class AppNotification(
     @DocumentId val id: String = "",
     val targetUserId: String = "",
     val targetRole: String = "",
+    val targetOrganizationId: String = "",
     val title: String = "",
     val body: String = "",
-    val category: String = "ANNOUNCEMENT",
+    val category: String = "ANNOUNCEMENT", // NEWS, ANNOUNCEMENT, EVENT, PROGRAM, CALL, MANAGEMENT
     val routeKey: String = "HOME",
+    val imageUrl: String = "",
+    val status: String = "PUBLISHED", // DRAFT, SCHEDULED, PUBLISHED
+    val scheduledAt: String = "",
+    val deliveryStatus: String = "DISPATCHED_PULL_READY",
+    val deliveredCount: Int = 0,
+    val failedCount: Int = 0,
     val readBy: List<String> = emptyList(),
     val isRead: Boolean = false,
     val createdAtText: String = "",
@@ -1325,13 +1372,91 @@ object MokAccessPolicy {
         }
     }
 
+    fun canAccessManagementChat(session: PortalAuthSession): AccessCheckResult {
+        if (session.canAccessManagementChat) return AccessCheckResult.Allowed
+        return AccessCheckResult.Denied(
+            "چت اختصاصی تیم مدیریت موک منحصراً ویژه مالک، ادمین‌ها و مدیران مجاز سامانه است."
+        )
+    }
+
+    fun canAccessTeamForum(
+        session: PortalAuthSession,
+        authorizedUserIds: Set<String> = emptySet()
+    ): AccessCheckResult {
+        if (!session.authenticated || session.isRevoked) {
+            return AccessCheckResult.Denied(
+                "تالار هم‌اندیشی و مدیریت MOK منحصراً ویژه اعضای مجاز تیم اجرایی و سفیران است."
+            )
+        }
+        val roleAllowed = session.canAccessManagementChat ||
+            session.role == UserRole.OWNER ||
+            session.role == UserRole.ADMIN ||
+            session.role == UserRole.ORG_MANAGER ||
+            session.role == UserRole.AMBASSADOR
+        val explicitAllowed = session.userId.isNotBlank() && session.userId in authorizedUserIds
+        return if (roleAllowed || explicitAllowed) {
+            AccessCheckResult.Allowed
+        } else {
+            AccessCheckResult.Denied(
+                "تالار هم‌اندیشی و مدیریت MOK منحصراً ویژه مالک، مدیران مجاز، سفیران تأییدشده و اعضای منتخب تیم اجرایی است."
+            )
+        }
+    }
+
+    fun canSendInRoom(
+        session: PortalAuthSession,
+        room: ChatRoom,
+        spaceMemberships: List<SpaceSubscriptionMember>,
+        moderationState: ChatModerationState = ChatModerationState(),
+        nowMs: Long = com.example.util.ServerClock.nowMs(),
+        teamForumAuthorizedUserIds: Set<String> = emptySet()
+    ): AccessCheckResult {
+        if (!session.authenticated || session.isRevoked) {
+            return AccessCheckResult.Denied("برای ارسال پیام ابتدا با حساب کاربری خود وارد شوید.")
+        }
+        val cleanType = room.roomType.trim().uppercase()
+        if (cleanType == "MANAGEMENT" || room.id == SeedData.MANAGEMENT_CHAT_ROOM_ID) {
+            return canAccessManagementChat(session)
+        }
+        if (cleanType == "TEAM_FORUM" || room.id == SeedData.TEAM_FORUM_ROOM_ID) {
+            return canAccessTeamForum(session, teamForumAuthorizedUserIds)
+        }
+        if ((!room.active || moderationState.isRoomDisabled(room.id)) && !session.canAccessManagementChat) {
+            return AccessCheckResult.Denied("این اتاق گفتگو در حال حاضر توسط مدیریت غیرفعال شده است.")
+        }
+        val ban = moderationState.banFor(room.id, session.userId)
+        if (ban != null && !session.canAccessManagementChat) {
+            if (ban.banned) {
+                return AccessCheckResult.Denied("دسترسی شما به این اتاق گفتگو توسط مدیریت مسدود شده است.")
+            }
+            if (ban.muted) {
+                return AccessCheckResult.Denied("امکان ارسال پیام شما در این اتاق توسط مدیریت محدود شده است.")
+            }
+        }
+        if (cleanType == "HALL") {
+            return AccessCheckResult.Allowed
+        }
+        return canAccessSubscribedSpaceChat(session, room, spaceMemberships, nowMs, teamForumAuthorizedUserIds)
+    }
+
     fun canAccessSubscribedSpaceChat(
         session: PortalAuthSession,
         room: ChatRoom,
         spaceMemberships: List<SpaceSubscriptionMember>,
-        nowMs: Long = com.example.util.ServerClock.nowMs()
+        nowMs: Long = com.example.util.ServerClock.nowMs(),
+        teamForumAuthorizedUserIds: Set<String> = emptySet()
     ): AccessCheckResult {
         val cleanType = room.roomType.trim().uppercase()
+        if (cleanType == "MANAGEMENT" || room.id == SeedData.MANAGEMENT_CHAT_ROOM_ID) {
+            return canAccessManagementChat(session)
+        }
+        if (cleanType == "TEAM_FORUM" || room.id == SeedData.TEAM_FORUM_ROOM_ID) {
+            return canAccessTeamForum(session, teamForumAuthorizedUserIds)
+        }
+        if (cleanType == "HALL") {
+            return if (session.authenticated) AccessCheckResult.Allowed
+            else AccessCheckResult.Denied("برای ورود به گفتگوی زنده تالار، ابتدا وارد حساب کاربری خود شوید.")
+        }
         if (cleanType != "HOUSE" && cleanType != "CLUB") {
             return if (session.authenticated) AccessCheckResult.Allowed
             else AccessCheckResult.Denied("برای ورود به فضای گفتگو، ابتدا با حساب کاربری خود وارد شوید.")
@@ -1982,11 +2107,10 @@ enum class OrgIntroVideoCategory(
     val key: String,
     val titleFa: String
 ) {
-    STUDENT_SCHOOL("student_school", "تشکل‌های دانش‌آموزی"),
+    STUDENT_SCHOOL("student_school", "تشکل دانش‌آموزی"),
     UNIVERSITY("university", "تشکل‌های دانشجویی"),
-    CIVIC("civic", "تشکل‌های شهروندان آزاد"),
-    MUSICIANS("musicians", "تشکل نوازندگان"),
-    INDEPENDENT("independent", "تشکل موزیسین‌های خارج از مجموعه")
+    CIVIC("civic", "تشکل شهروندان آزاد"),
+    MUSICIANS("musicians", "تشکل نوازندگان و موزیسین‌های خارج از مجموعه")
 }
 
 data class BtmoShowcaseConfig(
@@ -2021,16 +2145,14 @@ data class BtmoShowcaseConfig(
         OrgIntroVideoCategory.STUDENT_SCHOOL -> orgStudentVideoUrl
         OrgIntroVideoCategory.UNIVERSITY -> orgUniversityVideoUrl
         OrgIntroVideoCategory.CIVIC -> orgCivicVideoUrl
-        OrgIntroVideoCategory.MUSICIANS -> orgMusiciansVideoUrl
-        OrgIntroVideoCategory.INDEPENDENT -> orgIndependentVideoUrl
+        OrgIntroVideoCategory.MUSICIANS -> orgMusiciansVideoUrl.ifBlank { orgIndependentVideoUrl }
     }
 
     fun orgCoverUrl(category: OrgIntroVideoCategory): String = when (category) {
         OrgIntroVideoCategory.STUDENT_SCHOOL -> orgStudentCoverUrl
         OrgIntroVideoCategory.UNIVERSITY -> orgUniversityCoverUrl
         OrgIntroVideoCategory.CIVIC -> orgCivicCoverUrl
-        OrgIntroVideoCategory.MUSICIANS -> orgMusiciansCoverUrl
-        OrgIntroVideoCategory.INDEPENDENT -> orgIndependentCoverUrl
+        OrgIntroVideoCategory.MUSICIANS -> orgMusiciansCoverUrl.ifBlank { orgIndependentCoverUrl }
     }
 
     fun withOrgVideo(
@@ -2052,11 +2174,9 @@ data class BtmoShowcaseConfig(
         )
         OrgIntroVideoCategory.MUSICIANS -> copy(
             orgMusiciansVideoUrl = videoUrl,
-            orgMusiciansCoverUrl = coverUrl
-        )
-        OrgIntroVideoCategory.INDEPENDENT -> copy(
-            orgIndependentVideoUrl = videoUrl,
-            orgIndependentCoverUrl = coverUrl
+            orgMusiciansCoverUrl = coverUrl,
+            orgIndependentVideoUrl = "",
+            orgIndependentCoverUrl = ""
         )
     }
 }

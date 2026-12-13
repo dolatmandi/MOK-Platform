@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PersonAdd
@@ -73,6 +74,18 @@ import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
 
+data class AdminProfileDraft(
+    val displayTitle: String = "",
+    val firstName: String = "",
+    val lastName: String = "",
+    val phone: String = "",
+    val nationalCode: String = "",
+    val membershipCategory: String = "",
+    val userLevel: String = "",
+    val membershipStatus: String = "ACTIVE",
+    val notes: String = ""
+)
+
 @OptIn(ExperimentalLayoutApi::class)
 fun LazyListScope.adminSecurityAndUsersSection(
     portalSession: PortalAuthSession,
@@ -85,8 +98,10 @@ fun LazyListScope.adminSecurityAndUsersSection(
     onSignOutAdmin: () -> Unit,
     onRefreshAdmins: () -> Unit,
     onOpenAddAdminDialog: () -> Unit,
+    onOpenOwnProfileEdit: () -> Unit = {},
     onEditBackendAdmin: (BackendAdminAccount) -> Unit = {},
     onRevokeOrRestoreAdmin: (account: BackendAdminAccount, revoke: Boolean) -> Unit = { _, _ -> },
+    onRemoveBackendAdmin: (account: BackendAdminAccount) -> Unit = {},
     onUpdateBackendAdminRole: (
         targetUsername: String,
         newRole: String,
@@ -195,28 +210,41 @@ fun LazyListScope.adminSecurityAndUsersSection(
     }
 
     item {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Button(
-                onClick = onOpenAddAdminDialog,
-                colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .testTag("add_admin_account_button")
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.PersonAdd, contentDescription = null, tint = GoldLight)
-                Spacer(Modifier.width(8.dp))
-                Text("افزودن مدیر / مدیر تشکل جدید")
-            }
-            IconButton(
-                onClick = onRefreshAdmins,
-                modifier = Modifier.testTag("refresh_admins_button")
-            ) {
-                Icon(Icons.Default.Refresh, contentDescription = "بروزرسانی فهرست مدیران", tint = DarkBrown)
+                Button(
+                    onClick = onOpenAddAdminDialog,
+                    colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("add_admin_account_button")
+                ) {
+                    Icon(Icons.Default.PersonAdd, contentDescription = null, tint = GoldLight)
+                    Spacer(Modifier.width(8.dp))
+                    Text("افزودن مدیر جدید")
+                }
+                OutlinedButton(
+                    onClick = onOpenOwnProfileEdit,
+                    border = BorderStroke(1.dp, GoldAccent),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("edit_own_admin_profile_btn")
+                ) {
+                    Icon(Icons.Default.Edit, contentDescription = null, tint = DarkBrown)
+                    Spacer(Modifier.width(4.dp))
+                    Text("پروفایل من", color = DarkBrown)
+                }
+                IconButton(
+                    onClick = onRefreshAdmins,
+                    modifier = Modifier.testTag("refresh_admins_button")
+                ) {
+                    Icon(Icons.Default.Refresh, contentDescription = "بروزرسانی فهرست مدیران", tint = DarkBrown)
+                }
             }
         }
     }
@@ -284,8 +312,10 @@ fun LazyListScope.adminSecurityAndUsersSection(
                         Column(Modifier.weight(1f)) {
                             Text(
                                 text = buildString {
-                                    append(account.username)
-                                    if (account.displayTitle.isNotBlank()) append(" (${account.displayTitle})")
+                                    append(account.fullName)
+                                    if (!account.fullName.equals(account.username, ignoreCase = true)) {
+                                        append(" • @${account.username}")
+                                    }
                                 },
                                 style = MaterialTheme.typography.titleMedium,
                                 color = DarkBrown,
@@ -294,11 +324,34 @@ fun LazyListScope.adminSecurityAndUsersSection(
                             Text(
                                 text = buildString {
                                     append(account.parsedRole.persianLabel)
+                                    if (account.displayTitle.isNotBlank() && account.displayTitle != account.fullName) {
+                                        append(" • ${account.displayTitle}")
+                                    }
                                     if (orgName.isNotBlank()) append(" • تشکل: $orgName")
                                 },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = DeepGold
                             )
+                            val detailBits = buildList {
+                                if (account.phone.isNotBlank()) add("تماس: ${account.phone}")
+                                if (account.nationalCode.isNotBlank()) add("کد ملی: ${account.nationalCode}")
+                                if (account.membershipCategory.isNotBlank()) add("دسته: ${account.membershipCategory}")
+                                if (account.userLevel.isNotBlank()) add("سطح: ${account.userLevel}")
+                                val statusLabel = when (account.membershipStatus.uppercase()) {
+                                    "ACTIVE" -> "عضویت فعال"
+                                    "SUSPENDED" -> "معلق"
+                                    "INACTIVE" -> "غیرفعال"
+                                    else -> account.membershipStatus
+                                }
+                                if (statusLabel.isNotBlank()) add("وضعیت: $statusLabel")
+                            }
+                            if (detailBits.isNotEmpty()) {
+                                Text(
+                                    text = detailBits.joinToString(" | "),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
 
                         if (account.isRevoked) {
@@ -403,43 +456,74 @@ fun LazyListScope.adminSecurityAndUsersSection(
                     }
 
                     if (canModifyAccount && !isSelf) {
-                        Row(
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            OutlinedButton(
-                                onClick = { onEditBackendAdmin(account) },
-                                border = BorderStroke(1.dp, GoldAccent),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(44.dp)
-                                    .testTag("edit_admin_perms_btn_${account.username}")
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(Icons.Default.Edit, contentDescription = null, tint = DarkBrown)
-                                Spacer(Modifier.width(4.dp))
-                                Text("ویرایش دسترسی‌ها", color = DarkBrown, style = MaterialTheme.typography.labelMedium)
-                            }
-                            if (!isTargetOwner) {
                                 OutlinedButton(
-                                    onClick = { onRevokeOrRestoreAdmin(account, !account.isRevoked) },
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (account.isRevoked) TraditionalJade else MaterialTheme.colorScheme.error
-                                    ),
+                                    onClick = { onEditBackendAdmin(account) },
+                                    border = BorderStroke(1.dp, GoldAccent),
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(44.dp)
-                                        .testTag("revoke_admin_btn_${account.username}")
+                                        .height(48.dp)
+                                        .testTag("edit_admin_perms_btn_${account.username}")
+                                ) {
+                                    Icon(Icons.Default.Edit, contentDescription = null, tint = DarkBrown)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("ویرایش مدیر", color = DarkBrown, style = MaterialTheme.typography.labelMedium)
+                                }
+                                if (!isTargetOwner) {
+                                    OutlinedButton(
+                                        onClick = { onRevokeOrRestoreAdmin(account, !account.isRevoked) },
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (account.isRevoked) TraditionalJade else DeepGold
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .testTag("revoke_admin_btn_${account.username}")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (account.isRevoked) Icons.Default.CheckCircle else Icons.Default.Block,
+                                            contentDescription = null,
+                                            tint = if (account.isRevoked) TraditionalJade else DeepGold
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            text = if (account.isRevoked) "فعال‌سازی" else "غیرفعال‌سازی",
+                                            color = if (account.isRevoked) TraditionalJade else DeepGold,
+                                            style = MaterialTheme.typography.labelMedium
+                                        )
+                                    }
+                                }
+                            }
+                            if (isOwner && !isTargetOwner) {
+                                OutlinedButton(
+                                    onClick = { onRemoveBackendAdmin(account) },
+                                    border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.error),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        contentColor = MaterialTheme.colorScheme.error
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("remove_admin_btn_${account.username}")
                                 ) {
                                     Icon(
-                                        imageVector = if (account.isRevoked) Icons.Default.CheckCircle else Icons.Default.Block,
-                                        contentDescription = null,
-                                        tint = if (account.isRevoked) TraditionalJade else MaterialTheme.colorScheme.error
+                                        imageVector = Icons.Default.DeleteForever,
+                                        contentDescription = "برکناری مدیر",
+                                        tint = MaterialTheme.colorScheme.error
                                     )
-                                    Spacer(Modifier.width(4.dp))
+                                    Spacer(Modifier.width(6.dp))
                                     Text(
-                                        text = if (account.isRevoked) "بازیابی دسترسی" else "لغو دسترسی",
-                                        color = if (account.isRevoked) TraditionalJade else MaterialTheme.colorScheme.error,
+                                        text = "برکناری مدیر / حذف دسترسی مدیریتی",
+                                        color = MaterialTheme.colorScheme.error,
+                                        fontWeight = FontWeight.Bold,
                                         style = MaterialTheme.typography.labelMedium
                                     )
                                 }
@@ -633,13 +717,20 @@ fun AddBackendAdminDialog(
         role: String,
         permissions: List<String>,
         managedOrganizationId: String,
-        displayTitle: String
+        profile: AdminProfileDraft
     ) -> Unit
 ) {
     val isOwner = creatorRole == UserRole.OWNER
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var firstName by remember { mutableStateOf("") }
+    var lastName by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var nationalCode by remember { mutableStateOf("") }
+    var membershipCategory by remember { mutableStateOf("") }
     var displayTitle by remember { mutableStateOf("") }
+    var membershipStatus by remember { mutableStateOf("ACTIVE") }
+    var notes by remember { mutableStateOf("") }
     var selectedRole by remember { mutableStateOf("Content Manager") }
     var managedOrgId by remember { mutableStateOf(organizations.firstOrNull()?.id.orEmpty()) }
     val selectedPermissions = remember {
@@ -653,7 +744,7 @@ fun AddBackendAdminDialog(
         containerColor = WarmWhite,
         title = {
             Text(
-                text = "افزودن حساب مدیریتی MOK",
+                text = "افزودن مدیر جدید MOK",
                 color = DarkBrown,
                 fontWeight = FontWeight.Bold
             )
@@ -673,6 +764,48 @@ fun AddBackendAdminDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("admin_create_username_input")
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = firstName,
+                        onValueChange = { firstName = it },
+                        label = { Text("نام") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f).testTag("admin_create_firstname_input")
+                    )
+                    OutlinedTextField(
+                        value = lastName,
+                        onValueChange = { lastName = it },
+                        label = { Text("نام خانوادگی") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f).testTag("admin_create_lastname_input")
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = phone,
+                        onValueChange = { phone = it },
+                        label = { Text("شماره تماس") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = nationalCode,
+                        onValueChange = { nationalCode = it },
+                        label = { Text("کد ملی") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                OutlinedTextField(
+                    value = membershipCategory,
+                    onValueChange = { membershipCategory = it },
+                    label = { Text("دسته‌بندی عضویت (مثلاً هیئت اجرایی / مدرس / دبیر تشکل)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
                 )
 
                 OutlinedTextField(
@@ -729,9 +862,14 @@ fun AddBackendAdminDialog(
                     )
                 }
 
-                if (selectedRole == "Org Manager" && organizations.isNotEmpty()) {
-                    Text("تشکل تحت مدیریت:", style = MaterialTheme.typography.labelLarge, color = DarkBrown)
+                if (organizations.isNotEmpty()) {
+                    Text("تشکل فعال / تحت مدیریت:", style = MaterialTheme.typography.labelLarge, color = DarkBrown)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = managedOrgId.isBlank(),
+                            onClick = { managedOrgId = "" },
+                            label = { Text("بدون تشکل خاص", style = MaterialTheme.typography.labelSmall) }
+                        )
                         organizations.take(10).forEach { org ->
                             FilterChip(
                                 selected = managedOrgId == org.id,
@@ -741,6 +879,25 @@ fun AddBackendAdminDialog(
                         }
                     }
                 }
+
+                Text("وضعیت عضویت:", style = MaterialTheme.typography.labelLarge, color = DarkBrown)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("ACTIVE" to "فعال", "SUSPENDED" to "معلق", "INACTIVE" to "غیرفعال").forEach { (k, label) ->
+                        FilterChip(
+                            selected = membershipStatus == k,
+                            onClick = { membershipStatus = k },
+                            label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = notes,
+                    onValueChange = { notes = it },
+                    label = { Text("یادداشت مدیریتی (اختیاری)") },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth()
+                )
 
                 if (selectedRole == "Content Manager" || selectedRole == "Org Manager") {
                     Text("دسترسی ماژول‌ها:", style = MaterialTheme.typography.labelLarge, color = DarkBrown)
@@ -781,13 +938,24 @@ fun AddBackendAdminDialog(
                         password,
                         selectedRole,
                         perms,
-                        if (selectedRole == "Org Manager") managedOrgId else "",
-                        displayTitle.trim()
+                        managedOrgId,
+                        AdminProfileDraft(
+                            displayTitle = displayTitle.trim(),
+                            firstName = firstName.trim(),
+                            lastName = lastName.trim(),
+                            phone = phone.trim(),
+                            nationalCode = nationalCode.trim(),
+                            membershipCategory = membershipCategory.trim(),
+                            userLevel = selectedRole,
+                            membershipStatus = membershipStatus,
+                            notes = notes.trim()
+                        )
                     )
                     onDismiss()
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite),
-                enabled = username.trim().length >= 3 && password.length >= 12
+                enabled = username.trim().length >= 3 && password.length >= 12,
+                modifier = Modifier.testTag("confirm_create_admin_btn")
             ) {
                 Icon(Icons.Default.Add, contentDescription = null)
                 Spacer(Modifier.width(4.dp))
@@ -809,15 +977,18 @@ fun EditBackendAdminDialog(
     creatorRole: UserRole,
     organizations: List<OrganizationItem>,
     onDismiss: () -> Unit,
+    onRequestRemove: (BackendAdminAccount) -> Unit = {},
     onSave: (
         targetUsername: String,
         newRole: String,
         permissions: List<String>,
         managedOrganizationId: String,
-        displayTitle: String
+        isRevoked: Boolean,
+        profile: AdminProfileDraft
     ) -> Unit
 ) {
     val isOwner = creatorRole == UserRole.OWNER
+    val isTargetOwner = account.parsedRole == UserRole.OWNER
     var selectedRole by remember(account) {
         mutableStateOf(
             when (account.parsedRole) {
@@ -829,9 +1000,16 @@ fun EditBackendAdminDialog(
         )
     }
     var displayTitle by remember(account) { mutableStateOf(account.displayTitle) }
-    var managedOrgId by remember(account) {
-        mutableStateOf(account.managedOrganizationId.ifBlank { organizations.firstOrNull()?.id.orEmpty() })
-    }
+    var firstName by remember(account) { mutableStateOf(account.firstName) }
+    var lastName by remember(account) { mutableStateOf(account.lastName) }
+    var phone by remember(account) { mutableStateOf(account.phone) }
+    var nationalCode by remember(account) { mutableStateOf(account.nationalCode) }
+    var membershipCategory by remember(account) { mutableStateOf(account.membershipCategory) }
+    var userLevel by remember(account) { mutableStateOf(account.userLevel.ifBlank { account.role }) }
+    var membershipStatus by remember(account) { mutableStateOf(account.membershipStatus.ifBlank { "ACTIVE" }) }
+    var notes by remember(account) { mutableStateOf(account.notes) }
+    var isRevoked by remember(account) { mutableStateOf(account.isRevoked) }
+    var managedOrgId by remember(account) { mutableStateOf(account.managedOrganizationId) }
     val selectedPermissions = remember(account) {
         mutableStateListOf<String>().apply {
             val initialPerms = if (account.permissions.any { it.equals("ALL", true) }) {
@@ -848,7 +1026,7 @@ fun EditBackendAdminDialog(
         containerColor = WarmWhite,
         title = {
             Text(
-                text = "ویرایش دسترسی‌های ${account.username}",
+                text = "ویرایش کامل مدیر: ${account.fullName}",
                 color = DarkBrown,
                 fontWeight = FontWeight.Bold
             )
@@ -860,6 +1038,52 @@ fun EditBackendAdminDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = firstName,
+                        onValueChange = { firstName = it },
+                        label = { Text("نام") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f).testTag("edit_admin_firstname_input")
+                    )
+                    OutlinedTextField(
+                        value = lastName,
+                        onValueChange = { lastName = it },
+                        label = { Text("نام خانوادگی") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f).testTag("edit_admin_lastname_input")
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = phone,
+                        onValueChange = { phone = it },
+                        label = { Text("شماره تماس") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f).testTag("edit_admin_phone_input")
+                    )
+                    OutlinedTextField(
+                        value = nationalCode,
+                        onValueChange = { nationalCode = it },
+                        label = { Text("کد ملی") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f).testTag("edit_admin_national_code_input")
+                    )
+                }
+                OutlinedTextField(
+                    value = membershipCategory,
+                    onValueChange = { membershipCategory = it },
+                    label = { Text("دسته‌بندی عضویت") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = userLevel,
+                    onValueChange = { userLevel = it },
+                    label = { Text("سطح کاربری") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
                 OutlinedTextField(
                     value = displayTitle,
                     onValueChange = { displayTitle = it },
@@ -867,29 +1091,37 @@ fun EditBackendAdminDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+
                 Text("نقش مدیر:", style = MaterialTheme.typography.labelLarge, color = DarkBrown)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(
                         selected = selectedRole == "Content Manager",
+                        enabled = !isTargetOwner,
                         onClick = { selectedRole = "Content Manager" },
                         label = { Text("Content Manager") }
                     )
                     FilterChip(
                         selected = selectedRole == "Org Manager",
-                        enabled = isOwner,
+                        enabled = isOwner && !isTargetOwner,
                         onClick = { selectedRole = "Org Manager" },
                         label = { Text("مدیر تشکل") }
                     )
                     FilterChip(
                         selected = selectedRole == "Admin",
-                        enabled = isOwner,
+                        enabled = isOwner && !isTargetOwner,
                         onClick = { selectedRole = "Admin" },
                         label = { Text("Admin") }
                     )
                 }
-                if (selectedRole == "Org Manager" && organizations.isNotEmpty()) {
-                    Text("تشکل تحت مدیریت:", style = MaterialTheme.typography.labelLarge, color = DarkBrown)
+
+                if (organizations.isNotEmpty()) {
+                    Text("تشکل فعال / تحت مدیریت:", style = MaterialTheme.typography.labelLarge, color = DarkBrown)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = managedOrgId.isBlank(),
+                            onClick = { managedOrgId = "" },
+                            label = { Text("بدون تشکل", style = MaterialTheme.typography.labelSmall) }
+                        )
                         organizations.take(10).forEach { org ->
                             FilterChip(
                                 selected = managedOrgId == org.id,
@@ -899,6 +1131,38 @@ fun EditBackendAdminDialog(
                         }
                     }
                 }
+
+                Text("وضعیت عضویت و فعالیت حساب:", style = MaterialTheme.typography.labelLarge, color = DarkBrown)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("ACTIVE" to "عضویت فعال", "SUSPENDED" to "معلق", "INACTIVE" to "غیرفعال").forEach { (k, label) ->
+                        FilterChip(
+                            selected = membershipStatus == k,
+                            onClick = { membershipStatus = k },
+                            label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                        )
+                    }
+                    if (!isTargetOwner) {
+                        FilterChip(
+                            selected = !isRevoked,
+                            onClick = { isRevoked = !isRevoked },
+                            label = {
+                                Text(
+                                    if (isRevoked) "حساب غیرفعال است" else "حساب فعال است",
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = notes,
+                    onValueChange = { notes = it },
+                    label = { Text("یادداشت مدیریتی") },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
                 if (selectedRole == "Content Manager" || selectedRole == "Org Manager") {
                     Text("ماژول‌های مجاز:", style = MaterialTheme.typography.labelLarge, color = DarkBrown)
                     SeedData.adminPermissionOptions.forEach { (key, label) ->
@@ -923,6 +1187,25 @@ fun EditBackendAdminDialog(
                         }
                     }
                 }
+
+                if (isOwner && !isTargetOwner) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.error.copy(alpha = 0.25f))
+                    OutlinedButton(
+                        onClick = {
+                            onDismiss()
+                            onRequestRemove(account)
+                        },
+                        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.error),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("dialog_remove_admin_btn")
+                    ) {
+                        Icon(Icons.Default.DeleteForever, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                        Spacer(Modifier.width(6.dp))
+                        Text("برکناری و حذف کامل مدیر", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         },
         confirmButton = {
@@ -937,15 +1220,210 @@ fun EditBackendAdminDialog(
                         account.username,
                         selectedRole,
                         perms,
-                        if (selectedRole == "Org Manager") managedOrgId else "",
-                        displayTitle.trim()
+                        managedOrgId,
+                        if (isTargetOwner) false else isRevoked,
+                        AdminProfileDraft(
+                            displayTitle = displayTitle.trim(),
+                            firstName = firstName.trim(),
+                            lastName = lastName.trim(),
+                            phone = phone.trim(),
+                            nationalCode = nationalCode.trim(),
+                            membershipCategory = membershipCategory.trim(),
+                            userLevel = userLevel.trim(),
+                            membershipStatus = membershipStatus,
+                            notes = notes.trim()
+                        )
                     )
                     onDismiss()
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite),
                 modifier = Modifier.testTag("save_edit_admin_perms_btn")
             ) {
-                Text("ذخیره دسترسی‌ها")
+                Text("ذخیره تغییرات")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("انصراف", color = DeepGold) }
+        }
+    )
+}
+
+@Composable
+fun ConfirmRemoveAdminDialog(
+    account: BackendAdminAccount,
+    onDismiss: () -> Unit,
+    onConfirmRemove: (preserveUserAccount: Boolean) -> Unit
+) {
+    var preserveUser by remember(account) { mutableStateOf(true) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = WarmWhite,
+        title = {
+            Text(
+                text = "تأیید برکناری و حذف مدیر",
+                color = MaterialTheme.colorScheme.error,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "آیا از برکناری مدیر «${account.fullName}» (${account.username}) مطمئن هستید؟",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = DarkBrown,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "با تأیید این عملیات، تمام دسترسی‌های مدیریتی فوراً لغو شده، نشست‌های فعال او باطل می‌شود و این رویداد در گزارش ممیزی ثبت خواهد شد.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { preserveUser = !preserveUser },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(checked = preserveUser, onCheckedChange = { preserveUser = it })
+                    Text(
+                        text = "در صورت وجود حساب کاربری عادی مرتبط، حساب عادی کاربر حفظ شود (فقط سطح مدیریت حذف شود).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DarkBrown
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onConfirmRemove(preserveUser)
+                    onDismiss()
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = WarmWhite
+                ),
+                modifier = Modifier.testTag("confirm_remove_admin_btn")
+            ) {
+                Icon(Icons.Default.DeleteForever, contentDescription = null)
+                Spacer(Modifier.width(4.dp))
+                Text("برکناری مدیر")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("cancel_remove_admin_btn")
+            ) {
+                Text("انصراف", color = DeepGold)
+            }
+        }
+    )
+}
+
+@Composable
+fun OwnAdminProfileDialog(
+    session: PortalAuthSession,
+    existingRecord: BackendAdminAccount?,
+    onDismiss: () -> Unit,
+    onSave: (AdminProfileDraft) -> Unit
+) {
+    var firstName by remember(session, existingRecord) {
+        mutableStateOf(existingRecord?.firstName?.ifBlank { session.firstName } ?: session.firstName)
+    }
+    var lastName by remember(session, existingRecord) {
+        mutableStateOf(existingRecord?.lastName?.ifBlank { session.lastName } ?: session.lastName)
+    }
+    var displayTitle by remember(session, existingRecord) {
+        mutableStateOf(existingRecord?.displayTitle?.ifBlank { session.displayTitle } ?: session.displayTitle)
+    }
+    var phone by remember(session, existingRecord) {
+        mutableStateOf(existingRecord?.phone?.ifBlank { session.phone } ?: session.phone)
+    }
+    var nationalCode by remember(existingRecord) { mutableStateOf(existingRecord?.nationalCode.orEmpty()) }
+    var membershipCategory by remember(existingRecord) { mutableStateOf(existingRecord?.membershipCategory.orEmpty()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = WarmWhite,
+        title = {
+            Text("ویرایش اطلاعات پروفایل مدیریت", color = DarkBrown, fontWeight = FontWeight.Bold)
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "شناسه کاربری: ${session.username.ifBlank { session.phone }} • نقش: ${session.roleLabel}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = DeepGold
+                )
+                OutlinedTextField(
+                    value = firstName,
+                    onValueChange = { firstName = it },
+                    label = { Text("نام") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = lastName,
+                    onValueChange = { lastName = it },
+                    label = { Text("نام خانوادگی") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = displayTitle,
+                    onValueChange = { displayTitle = it },
+                    label = { Text("عنوان نمایشی") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = phone,
+                    onValueChange = { phone = it },
+                    label = { Text("شماره تماس") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = nationalCode,
+                    onValueChange = { nationalCode = it },
+                    label = { Text("کد ملی") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = membershipCategory,
+                    onValueChange = { membershipCategory = it },
+                    label = { Text("دسته‌بندی عضویت") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onSave(
+                        AdminProfileDraft(
+                            displayTitle = displayTitle.trim(),
+                            firstName = firstName.trim(),
+                            lastName = lastName.trim(),
+                            phone = phone.trim(),
+                            nationalCode = nationalCode.trim(),
+                            membershipCategory = membershipCategory.trim()
+                        )
+                    )
+                    onDismiss()
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite),
+                modifier = Modifier.testTag("save_own_admin_profile_btn")
+            ) {
+                Text("ذخیره پروفایل")
             }
         },
         dismissButton = {

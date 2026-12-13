@@ -23,8 +23,8 @@ object SeedData {
     val defaultOrganizations: List<OrganizationItem> = listOf(
         OrganizationItem(
             id = "org_student_school",
-            name = "انجمن موسیقی دانش‌آموزی",
-            shortTitle = "انجمن دانش‌آموزی",
+            name = "تشکل دانش‌آموزی",
+            shortTitle = "تشکل دانش‌آموزی",
             categoryType = "انجمن",
             description = "تشکل مستقل دانش‌آموزان علاقه‌مند و مستعد موسیقی در استان کرمانشاه برای شناسایی، هدایت، معرفی و اجرای آثار دانش‌آموزی.",
             services = "معرفی گروه‌های دانش‌آموزی، اتصال به سفیران مدارس، هماهنگی اجرا در شب‌های موسیقی کرمانشاه و پیوند با سرای نوازندگان.",
@@ -37,8 +37,8 @@ object SeedData {
         ),
         OrganizationItem(
             id = "org_university_student",
-            name = "انجمن موسیقی دانشجویی",
-            shortTitle = "انجمن دانشجویی",
+            name = "تشکل‌های دانشجویی",
+            shortTitle = "تشکل‌های دانشجویی",
             categoryType = "انجمن",
             description = "کانون مستقل دانشجویان فعال موسیقی در دانشگاه‌های کرمانشاه جهت برگزاری اجراهای دانشگاهی، نشست‌های تخصصی و تولید آثار گروهی.",
             services = "تخصیص پلاتو تمرین، هماهنگی اجراهای دانشجویی، دسترسی به کلوب‌ها و بخش تخصصی.",
@@ -51,8 +51,8 @@ object SeedData {
         ),
         OrganizationItem(
             id = "org_civic",
-            name = "انجمن موسیقی شهروندی",
-            shortTitle = "انجمن شهروندی",
+            name = "تشکل شهروندان آزاد",
+            shortTitle = "تشکل شهروندان آزاد",
             categoryType = "انجمن",
             description = "شبکه آزاد شهروندان، مخاطبان و فعالان مستقل موسیقی کرمانشاه برای مشارکت در رویدادها، پویش‌های اجتماعی و برنامه‌های فرهنگی.",
             services = "معرفی برنامه‌های شهری، عضویت شهروندی، دسترسی به برگ‌ریزان و ثبت‌نام تماشاگران.",
@@ -65,16 +65,16 @@ object SeedData {
         ),
         OrganizationItem(
             id = "org_institutes",
-            name = "آموزشگاه‌های آزاد موسیقی",
+            name = "آموزشگاه‌های آزاد موسیقی همکار",
             shortTitle = "آموزشگاه‌های آزاد",
             categoryType = "آموزشگاه",
-            description = "شبکه آموزشگاه‌های آزاد موسیقی همکار در استان کرمانشاه جهت معرفی دوره‌ها، کارگاه‌ها و معرفی هنرجویان به صحنه‌های اجرا.",
+            description = "شبکه آموزشگاه‌های آزاد موسیقی همکار در استان کرمانشاه متصل به تشکل نوازندگان و موزیسین‌های خارج از مجموعه جهت معرفی دوره‌ها، کارگاه‌ها و هنرجویان.",
             services = "اعلام کارگاه‌های تخصصی، معرفی هنرجویان به طرح‌ها و اتصال به خانه‌های تخصصی ساز.",
             activities = "برگزاری مسترکلاس‌ها و اجراهای هنرجویی.",
             contactInfo = "دفاتر آموزشگاه‌های همکار و پشتیبانی MOK",
             membershipLink = "",
-            sectorKey = "INDEPENDENT",
-            sortOrder = 4,
+            sectorKey = "MUSICIANS",
+            sortOrder = 9,
             active = true
         ),
         OrganizationItem(
@@ -121,16 +121,16 @@ object SeedData {
         ),
         OrganizationItem(
             id = "org_musicians",
-            name = "تشکل نوازندگان و موزیسین‌ها",
-            shortTitle = "نوازندگان و موزیسین‌ها",
+            name = "تشکل نوازندگان و موزیسین‌های خارج از مجموعه",
+            shortTitle = "نوازندگان و موزیسین‌های خارج از مجموعه",
             categoryType = "تشکل تخصصی",
-            description = "تشکل تخصصی نوازندگان، خوانندگان و موزیسین‌های استان کرمانشاه متصل به گروه‌نوازی، کلوب‌ها و سراهای نوازندگان.",
-            services = "عضویت در گروه‌نوازی، دسترسی به کلوب‌های ۶ سبک و پیوند با ۹ سرای تخصصی ساز.",
-            activities = "هم‌نوازی گروهی، پروژه مشترک، حضور در شب‌های موسیقی کرمانشاه و برگ‌ریزان.",
+            description = "تشکل یکپارچه نوازندگان، خوانندگان، مدرسان، آموزشگاه‌های همکار و موزیسین‌های مستقل و خارج از مجموعه در استان کرمانشاه، متصل به گروه‌نوازی، کلوب‌ها و سراهای نوازندگان.",
+            services = "عضویت یکپارچه نوازندگان و موزیسین‌های مستقل، دسترسی به گروه‌نوازی، کلوب‌های تخصصی و ۹ سرای ساز.",
+            activities = "هم‌نوازی گروهی، پروژه مشترک، مسترکلاس‌های آزاد، حضور در شب‌های موسیقی کرمانشاه و برگ‌ریزان.",
             contactInfo = "از طریق دبیرخانه تشکل نوازندگان یا پشتیبانی MOK",
             membershipLink = "",
             sectorKey = "MUSICIANS",
-            sortOrder = 8,
+            sortOrder = 4,
             active = true
         )
     )
@@ -232,16 +232,56 @@ object SeedData {
         "۷. پلتفرم حق نظارت، بررسی گزارش‌های تخلف و محدودسازی دسترسی کاربران متخلف را برای حفظ امنیت جامعه دارد."
     )
 
+    const val MANAGEMENT_CHAT_ROOM_ID = "room_mok_management"
+    const val TEAM_FORUM_ROOM_ID = "room_mok_team_forum"
+
+    fun hallRoomIdForVenue(venueId: String): String =
+        "room_hall_${venueId.trim().removePrefix("room_hall_")}"
+
+    fun hallRoomForVenue(venue: Venue): ChatRoom = ChatRoom(
+        id = hallRoomIdForVenue(venue.id),
+        title = "تالار گفتگو: ${venue.name}",
+        roomType = "HALL",
+        scopeKey = venue.id,
+        description = "فضای تعامل زنده، پیام صوتی و واکنش‌های مخاطبان ${venue.name}",
+        allowMedia = true,
+        memberIds = emptyList(),
+        createdBy = "system",
+        active = venue.active
+    )
+
     val defaultChatRooms: List<ChatRoom> = listOf(
-        ChatRoom(id = "room_house_violin", title = "گفتگوی خانه ویولن", roomType = "HOUSE", scopeKey = "house_violin", memberIds = emptyList(), createdBy = "system", active = true),
+        ChatRoom(
+            id = MANAGEMENT_CHAT_ROOM_ID,
+            title = "چت اختصاصی تیم مدیریت موک",
+            roomType = "MANAGEMENT",
+            scopeKey = "mok_management",
+            description = "اتاق گفتگوی محرمانه مالک، ادمین‌ها و مدیران مجاز سامانه MOK",
+            allowMedia = true,
+            memberIds = emptyList(),
+            createdBy = "system",
+            active = true
+        ),
+        ChatRoom(
+            id = TEAM_FORUM_ROOM_ID,
+            title = "تالار هم‌اندیشی و مدیریت MOK",
+            roomType = "TEAM_FORUM",
+            scopeKey = "mok_team_forum",
+            description = "فضای اختصاصی تعامل، هم‌اندیشی و هماهنگی تیم اجرایی و سفیران MOK",
+            allowMedia = true,
+            memberIds = emptyList(),
+            createdBy = "system",
+            active = true
+        ),
         ChatRoom(id = "room_house_piano", title = "گفتگوی خانه پیانو", roomType = "HOUSE", scopeKey = "house_piano", memberIds = emptyList(), createdBy = "system", active = true),
+        ChatRoom(id = "room_house_violin", title = "گفتگوی خانه ویولن", roomType = "HOUSE", scopeKey = "house_violin", memberIds = emptyList(), createdBy = "system", active = true),
         ChatRoom(id = "room_house_guitar", title = "گفتگوی خانه گیتار", roomType = "HOUSE", scopeKey = "house_guitar", memberIds = emptyList(), createdBy = "system", active = true),
         ChatRoom(id = "room_house_flute", title = "گفتگوی خانه فلوت", roomType = "HOUSE", scopeKey = "house_flute", memberIds = emptyList(), createdBy = "system", active = true),
-        ChatRoom(id = "room_house_vocals", title = "گفتگوی خانه آواز و خوانندگان", roomType = "HOUSE", scopeKey = "house_vocals", memberIds = emptyList(), createdBy = "system", active = true),
         ChatRoom(id = "room_house_santoor", title = "گفتگوی خانه سنتور", roomType = "HOUSE", scopeKey = "house_santoor", memberIds = emptyList(), createdBy = "system", active = true),
+        ChatRoom(id = "room_house_vocals", title = "گفتگوی خانه آواز و خوانندگان", roomType = "HOUSE", scopeKey = "house_vocals", memberIds = emptyList(), createdBy = "system", active = true),
         ChatRoom(id = "room_house_tar_setar", title = "گفتگوی خانه تار و سه‌تار", roomType = "HOUSE", scopeKey = "house_tar_setar", memberIds = emptyList(), createdBy = "system", active = true),
         ChatRoom(id = "room_house_daf", title = "گفتگوی خانه دف", roomType = "HOUSE", scopeKey = "house_daf", memberIds = emptyList(), createdBy = "system", active = true),
-        ChatRoom(id = "room_house_percussion", title = "گفتگوی خانه سازهای کوبه‌ای", roomType = "HOUSE", scopeKey = "house_percussion", memberIds = emptyList(), createdBy = "system", active = true),
+        ChatRoom(id = "room_house_percussion", title = "گفتگوی خانه ساز و کوبه‌ها", roomType = "HOUSE", scopeKey = "house_percussion", memberIds = emptyList(), createdBy = "system", active = true),
         ChatRoom(id = "room_club_traditional", title = "اتاق کلوب سنتی", roomType = "CLUB", scopeKey = "club_traditional", memberIds = emptyList(), createdBy = "system", active = true),
         ChatRoom(id = "room_club_pop", title = "اتاق کلوب پاپ", roomType = "CLUB", scopeKey = "club_pop", memberIds = emptyList(), createdBy = "system", active = true),
         ChatRoom(id = "room_club_rock", title = "اتاق کلوب راک", roomType = "CLUB", scopeKey = "club_rock", memberIds = emptyList(), createdBy = "system", active = true),

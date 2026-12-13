@@ -267,32 +267,33 @@ class MokUnifiedRequirementsTest {
         assertEquals(0, composeRule.onAllNodesWithTag("specialized_verification_card").fetchSemanticsNodes().size)
         assertEquals(0, composeRule.onAllNodesWithTag("cross_sector_links_card").fetchSemanticsNodes().size)
 
-        // 2.5 External Musicians (Independent) Organization
+        // 2.4 Consolidated Musicians & External Musicians Organization (replaces separate Independent category)
         activeSector.value = 4
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("independent_sector_list").performScrollToNode(hasTestTag("org_intro_video_card_independent"))
-        composeRule.onNodeWithTag("org_intro_video_card_independent").assertIsDisplayed()
-        composeRule.onNodeWithTag("org_intro_video_empty_independent").assertIsDisplayed()
+        composeRule.onNodeWithTag("independent_sector_list").performScrollToNode(hasTestTag("org_intro_video_card_musicians"))
+        composeRule.onNodeWithTag("org_intro_video_card_musicians").assertIsDisplayed()
+        composeRule.onNodeWithTag("org_intro_video_empty_musicians").assertIsDisplayed()
 
-        // Community Hub shows all 5 categories
+        // Community Hub shows exactly 4 categories (no separate independent button)
         activeSector.value = 5
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("community_list").performScrollToNode(hasTestTag("community_sector_independent_btn"))
-        composeRule.onNodeWithTag("community_sector_independent_btn").assertIsDisplayed()
+        composeRule.onNodeWithTag("community_list").performScrollToNode(hasTestTag("community_sector_musicians_btn"))
+        composeRule.onNodeWithTag("community_sector_musicians_btn").assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithTag("community_sector_independent_btn").fetchSemanticsNodes().size)
     }
 
     @Test
-    fun part2_5_fiveOrgIntroVideos_persistIndependentlyAndSupportAdminDelete() {
+    fun part2_5_fourConsolidatedOrgIntroVideos_persistIndependentlyAndSupportAdminDelete() {
         var config = BtmoShowcaseConfig()
         config = config.withOrgVideo(OrgIntroVideoCategory.STUDENT_SCHOOL, "https://cdn.mok.ir/student.mp4", "https://cdn.mok.ir/student.jpg")
         config = config.withOrgVideo(OrgIntroVideoCategory.UNIVERSITY, "https://cdn.mok.ir/uni.mp4", "")
         config = config.withOrgVideo(OrgIntroVideoCategory.CIVIC, "https://cdn.mok.ir/civic.mp4", "")
-        config = config.withOrgVideo(OrgIntroVideoCategory.MUSICIANS, "https://cdn.mok.ir/musicians.mp4", "")
-        config = config.withOrgVideo(OrgIntroVideoCategory.INDEPENDENT, "https://cdn.mok.ir/external.mp4", "https://cdn.mok.ir/external.jpg")
+        config = config.withOrgVideo(OrgIntroVideoCategory.MUSICIANS, "https://cdn.mok.ir/musicians.mp4", "https://cdn.mok.ir/musicians.jpg")
 
         // Round-trip through SupabaseMappers
         val encoded = SupabaseMappers.encodeBtmoShowcaseConfig(config)
         val decoded = SupabaseMappers.mapBtmoShowcaseConfig(encoded)!!
+        assertEquals(4, OrgIntroVideoCategory.entries.size)
         OrgIntroVideoCategory.entries.forEach { cat ->
             assertEquals(config.orgVideoUrl(cat), decoded.orgVideoUrl(cat))
             assertEquals(config.orgCoverUrl(cat), decoded.orgCoverUrl(cat))
@@ -332,7 +333,6 @@ class MokUnifiedRequirementsTest {
         assertEquals("https://cdn.mok.ir/student.mp4", savedFromAdmin?.orgVideoUrl(OrgIntroVideoCategory.STUDENT_SCHOOL))
         assertEquals("https://cdn.mok.ir/civic.mp4", savedFromAdmin?.orgVideoUrl(OrgIntroVideoCategory.CIVIC))
         assertEquals("https://cdn.mok.ir/musicians.mp4", savedFromAdmin?.orgVideoUrl(OrgIntroVideoCategory.MUSICIANS))
-        assertEquals("https://cdn.mok.ir/external.mp4", savedFromAdmin?.orgVideoUrl(OrgIntroVideoCategory.INDEPENDENT))
     }
 
     @Test

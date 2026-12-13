@@ -316,7 +316,7 @@ fun IndependentSectorScreen(
     ) -> Unit = { _, _, _, _, _ -> },
     onSaveIntroVideo: (newVideoUrl: String, newCoverUrl: String) -> Unit = { _, _ -> }
 ) {
-    val independentOrgs = organizations.filter { it.active && it.resolvedSectorKey() == "INDEPENDENT" }
+    val independentOrgs = organizations.filter { it.active && it.resolvedSectorKey() == "MUSICIANS" }
 
     Box(
         modifier = Modifier
@@ -337,15 +337,15 @@ fun IndependentSectorScreen(
                     accentColor = StageBurgundy,
                     backgroundImageRes = R.drawable.img_inst_tar_setar
                 ) {
-                    BetmoAccentBadge(text = "فهرست پویای تشکل‌های مستقل", accentColor = StageBurgundy)
+                    BetmoAccentBadge(text = "تشکل یکپارچه نوازندگان و موزیسین‌ها", accentColor = StageBurgundy)
                     Text(
-                        text = "تشکل موزیسین‌های خارج از مجموعه",
+                        text = "تشکل نوازندگان و موزیسین‌های خارج از مجموعه",
                         style = MaterialTheme.typography.headlineSmall,
                         color = GoldLight,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "تمامی موزیسین‌های مستقل، انجمن‌ها، آموزشگاه‌ها و کانون‌های خارج از مجموعه ثبت‌شده توسط مدیریت در این صفحه نمایش داده می‌شوند و هرکدام صفحه و هویت مستقل خود را دارند.",
+                        text = "تمامی نوازندگان و موزیسین‌های خارج از مجموعه، انجمن‌ها، آموزشگاه‌ها و کانون‌های مستقل در یک ساختار یکپارچه زیرمجموعه این تشکل مدیریت و نمایش داده می‌شوند.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = WarmWhite.copy(alpha = 0.92f)
                     )
@@ -354,7 +354,7 @@ fun IndependentSectorScreen(
 
             item {
                 OrganizationIntroVideoCard(
-                    category = OrgIntroVideoCategory.INDEPENDENT,
+                    category = OrgIntroVideoCategory.MUSICIANS,
                     videoUrl = introVideoUrl,
                     coverUrl = introVideoCoverUrl,
                     accent = StageBurgundy,

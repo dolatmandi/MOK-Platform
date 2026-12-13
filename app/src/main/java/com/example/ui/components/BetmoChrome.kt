@@ -113,6 +113,8 @@ import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.LuxuryBlack
+import com.example.ui.theme.MokDeepNavy
+import com.example.ui.theme.MokMidnight
 import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
@@ -253,8 +255,15 @@ fun BetmoTopBar(
                             BadgedBox(
                                 badge = {
                                     if (unreadNotificationsCount > 0) {
-                                        Badge(containerColor = GoldAccent, contentColor = LuxuryBlack) {
-                                            Text(unreadNotificationsCount.coerceAtMost(99).toString())
+                                        Badge(
+                                            containerColor = ErrorRed,
+                                            contentColor = WarmWhite,
+                                            modifier = Modifier.testTag("top_bar_notifications_badge")
+                                        ) {
+                                            Text(
+                                                text = if (unreadNotificationsCount > 99) "99+" else unreadNotificationsCount.toString(),
+                                                fontWeight = FontWeight.Bold
+                                            )
                                         }
                                     }
                                 }
@@ -508,23 +517,34 @@ fun PersistentSupportFab(
     Surface(
         onClick = onClick,
         modifier = modifier
-            .size(48.dp)
+            .heightIn(min = 48.dp)
             .testTag("persistent_support_fab"),
-        shape = CircleShape,
+        shape = RoundedCornerShape(24.dp),
         color = LuxuryBlack,
         contentColor = GoldAccent,
         border = BorderStroke(1.2.dp, MetallicGoldBrush),
         shadowElevation = 6.dp
     ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Icon(
                 imageVector = Icons.Default.SupportAgent,
-                contentDescription = "پشتیبانی و راهنمایی",
+                contentDescription = "پشتیبانی",
                 tint = GoldAccent,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(20.dp)
+            )
+            Text(
+                text = "پشتیبانی",
+                style = MaterialTheme.typography.labelMedium,
+                color = GoldLight,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("persistent_support_fab_label")
             )
         }
     }
@@ -1004,6 +1024,14 @@ fun PublicSpecializedRedirectDialog(
 
 val LocalOpenNewsAction = compositionLocalOf<(() -> Unit)?> { null }
 
+data class MokGlobalBannerData(
+    val eventTimers: List<com.example.data.model.EventCountdownTimer> = emptyList(),
+    val onOpenCampaign: (String) -> Unit = {},
+    val onOpenAllCampaigns: () -> Unit = {}
+)
+
+val LocalMokGlobalBannerData = compositionLocalOf { MokGlobalBannerData() }
+
 @Composable
 fun BetmoContactFooter(
     contactSettings: ContactSettings,
@@ -1014,72 +1042,251 @@ fun BetmoContactFooter(
     @Suppress("UNUSED_VARIABLE")
     val ignoredSettings = contactSettings
     val localOpenNews = LocalOpenNewsAction.current
+    val globalBannerData = LocalMokGlobalBannerData.current
     val handleOpenNews: () -> Unit = onOpenNewsPage ?: localOpenNews ?: onOpenContactPage
 
-    Surface(
-        onClick = handleOpenNews,
+    var liveNowMs by remember { androidx.compose.runtime.mutableLongStateOf(com.example.util.ServerClock.nowMs()) }
+    androidx.compose.runtime.LaunchedEffect(globalBannerData.eventTimers) {
+        if (globalBannerData.eventTimers.isEmpty()) return@LaunchedEffect
+        while (true) {
+            liveNowMs = com.example.util.ServerClock.nowMs()
+            kotlinx.coroutines.delay(1_000L)
+        }
+    }
+
+    val activeTimers = remember(globalBannerData.eventTimers, liveNowMs) {
+        globalBannerData.eventTimers
+            .filter { it.active && !it.remainingAt(liveNowMs).isExpired }
+            .sortedBy { it.sortOrder }
+    }
+    var activeBannerIdx by remember(activeTimers.size) { androidx.compose.runtime.mutableIntStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(activeTimers.size) {
+        if (activeTimers.size <= 1) return@LaunchedEffect
+        while (true) {
+            kotlinx.coroutines.delay(5_500L)
+            activeBannerIdx = (activeBannerIdx + 1) % activeTimers.size
+        }
+    }
+
+    if (activeTimers.isEmpty()) {
+        Surface(
+            onClick = handleOpenNews,
+            modifier = modifier
+                .fillMaxWidth()
+                .heightIn(min = 84.dp)
+                .testTag("global_mok_news_banner"),
+            shape = RoundedCornerShape(20.dp),
+            color = LuxuryBlack,
+            border = BorderStroke(1.2.dp, MetallicGoldBrush),
+            shadowElevation = 5.dp
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(DarkBrown, LuxuryBlack)))
+                    .padding(horizontal = 16.dp, vertical = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.2.dp, GoldAccent),
+                    color = LuxuryBlack
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.mok_logo),
+                        contentDescription = "اخبار MOK",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .padding(2.dp)
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                    )
+                }
+
+                Text(
+                    text = "اخبار MOK",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = GoldLight,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("global_mok_news_banner_title")
+                )
+
+                Surface(
+                    shape = CircleShape,
+                    color = GoldAccent.copy(alpha = 0.20f),
+                    border = BorderStroke(1.dp, GoldLight.copy(alpha = 0.65f)),
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = "ورود به اخبار MOK",
+                            tint = GoldLight,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    val currentTimer = activeTimers[activeBannerIdx % activeTimers.size]
+    val remaining = currentTimer.remainingAt(liveNowMs)
+    val eventTitle = currentTimer.resolvedTitle().ifBlank { "جشنواره شب‌های موسیقی کرمانشاه" }
+
+    // Coordinated lower horizontal section: «اخبار MOK» directly alongside the relocated active event banner
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 92.dp)
-            .testTag("global_mok_news_banner"),
-        shape = RoundedCornerShape(22.dp),
-        color = LuxuryBlack,
-        border = BorderStroke(1.2.dp, MetallicGoldBrush),
-        shadowElevation = 6.dp
+            .testTag("global_lower_news_event_row"),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
+        Surface(
+            onClick = handleOpenNews,
             modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(DarkBrown, LuxuryBlack)
-                    )
-                )
-                .padding(horizontal = 18.dp, vertical = 22.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                .weight(0.92f)
+                .heightIn(min = 76.dp)
+                .testTag("global_mok_news_banner"),
+            shape = RoundedCornerShape(18.dp),
+            color = LuxuryBlack,
+            border = BorderStroke(1.1.dp, MetallicGoldBrush),
+            shadowElevation = 4.dp
         ) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.2.dp, GoldAccent),
-                color = LuxuryBlack
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.mok_logo),
-                    contentDescription = "اخبار MOK",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .padding(2.dp)
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                )
-            }
-
-            Text(
-                text = "اخبار MOK",
-                style = MaterialTheme.typography.titleLarge,
-                color = GoldLight,
-                fontWeight = FontWeight.ExtraBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .testTag("global_mok_news_banner_title")
-            )
-
-            Surface(
-                shape = CircleShape,
-                color = GoldAccent.copy(alpha = 0.20f),
-                border = BorderStroke(1.dp, GoldLight.copy(alpha = 0.65f)),
-                modifier = Modifier.size(40.dp)
+                    .fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(DarkBrown, LuxuryBlack)))
+                    .padding(horizontal = 10.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = "ورود به اخبار MOK",
-                        tint = GoldLight,
-                        modifier = Modifier.size(20.dp)
+                Surface(
+                    shape = RoundedCornerShape(9.dp),
+                    border = BorderStroke(1.dp, GoldAccent),
+                    color = LuxuryBlack
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.mok_logo),
+                        contentDescription = "اخبار MOK",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .padding(2.dp)
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(7.dp))
                     )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "اخبار MOK",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = GoldLight,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("global_mok_news_banner_title")
+                    )
+                    Text(
+                        text = "اطلاعیه‌ها و خبرها",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = WarmWhite.copy(alpha = 0.78f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        Surface(
+            onClick = {
+                val cid = currentTimer.campaignId.trim()
+                if (cid.isNotBlank()) globalBannerData.onOpenCampaign(cid)
+                else globalBannerData.onOpenAllCampaigns()
+            },
+            modifier = Modifier
+                .weight(1.38f)
+                .heightIn(min = 76.dp)
+                .testTag("relocated_event_countdown_banner"),
+            shape = RoundedCornerShape(18.dp),
+            color = MokMidnight,
+            border = BorderStroke(1.1.dp, GoldAccent.copy(alpha = 0.75f)),
+            shadowElevation = 4.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Brush.horizontalGradient(listOf(MokMidnight, MokDeepNavy)))
+                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = eventTitle,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = WarmWhite,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("relocated_event_banner_title")
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(7.dp),
+                        color = GoldAccent.copy(alpha = 0.22f),
+                        border = BorderStroke(0.7.dp, GoldAccent.copy(alpha = 0.65f))
+                    ) {
+                        Text(
+                            text = "${(activeBannerIdx % activeTimers.size) + 1}/${activeTimers.size}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = GoldLight,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                                .testTag("relocated_event_banner_index")
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = currentTimer.eventDateText.ifBlank { "شمارش معکوس رویداد" },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = GoldLight.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = GoldAccent.copy(alpha = 0.16f),
+                            border = BorderStroke(0.8.dp, GoldAccent.copy(alpha = 0.72f))
+                        ) {
+                            Text(
+                                text = formatCompactClock(remaining),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = GoldLight,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    .testTag("relocated_event_countdown_clock")
+                            )
+                        }
+                    }
                 }
             }
         }

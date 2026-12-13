@@ -1158,7 +1158,7 @@ class ExampleRobolectricTest {
     var openedStudent = false
     var openedUniversity = false
     var openedCivic = false
-    var openedIndependent = false
+    var openedMusicians = false
     composeRule.setContent {
       BetmoTheme {
         OrganizationCategoryHubScreen(
@@ -1168,7 +1168,7 @@ class ExampleRobolectricTest {
           onOpenStudentSector = { openedStudent = true },
           onOpenUniversitySector = { openedUniversity = true },
           onOpenCivicSector = { openedCivic = true },
-          onOpenIndependentSector = { openedIndependent = true },
+          onOpenMusiciansSector = { openedMusicians = true },
           onOpenContact = {}
         )
       }
@@ -1191,9 +1191,10 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithTag("open_sector_btn_CIVIC").performClick()
     assertTrue(openedCivic)
 
-    composeRule.onNodeWithTag("org_tracks_hub_list").performScrollToNode(hasTestTag("open_sector_btn_INDEPENDENT"))
-    composeRule.onNodeWithTag("open_sector_btn_INDEPENDENT").performClick()
-    assertTrue(openedIndependent)
+    composeRule.onNodeWithTag("org_tracks_hub_list").performScrollToNode(hasTestTag("open_sector_btn_MUSICIANS"))
+    composeRule.onNodeWithTag("open_sector_btn_MUSICIANS").performClick()
+    assertTrue(openedMusicians)
+    assertEquals(0, composeRule.onAllNodesWithTag("open_sector_btn_INDEPENDENT").fetchSemanticsNodes().size)
   }
 
   @Test
@@ -3414,7 +3415,6 @@ class ExampleRobolectricTest {
   @Test
   fun organizationCategoryHub_showsAllFourSectorsIncludingMusiciansPlusIndependentFallback() {
     var openedMusicians = false
-    var openedIndependent = false
     composeRule.setContent {
       BetmoTheme(reduceMotion = true) {
         OrganizationCategoryHubScreen(
@@ -3425,7 +3425,6 @@ class ExampleRobolectricTest {
           onOpenUniversitySector = {},
           onOpenCivicSector = {},
           onOpenMusiciansSector = { openedMusicians = true },
-          onOpenIndependentSector = { openedIndependent = true },
           onOpenContact = {}
         )
       }
@@ -3436,9 +3435,7 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithTag("open_sector_btn_MUSICIANS").performClick()
     assertTrue(openedMusicians)
 
-    composeRule.onNodeWithTag("org_tracks_hub_list").performScrollToNode(hasTestTag("open_sector_btn_INDEPENDENT"))
-    composeRule.onNodeWithTag("open_sector_btn_INDEPENDENT").performClick()
-    assertTrue(openedIndependent)
+    assertEquals(0, composeRule.onAllNodesWithTag("open_sector_btn_INDEPENDENT").fetchSemanticsNodes().size)
   }
 
   @Test

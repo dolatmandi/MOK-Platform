@@ -59,6 +59,9 @@ class PreferencesRepository(private val context: Context) {
     private val smartMembershipRecordsKey = stringSetPreferencesKey("smart_membership_records")
     private val authSessionJsonKey = stringPreferencesKey("auth_session_json")
     private val cardThemeConfigJsonKey = stringPreferencesKey("mok_card_theme_config_json")
+    private val readNotificationIdsKey = stringSetPreferencesKey("mok_read_notification_ids")
+    private val shownOsNotificationIdsKey = stringSetPreferencesKey("mok_shown_os_notification_ids")
+    private val pushDeviceTokenKey = stringPreferencesKey("mok_push_device_token")
 
     val savedSessionJson: Flow<String> = context.betmoDataStore.data.map { prefs ->
         prefs[authSessionJsonKey] ?: ""
@@ -66,6 +69,18 @@ class PreferencesRepository(private val context: Context) {
 
     val savedCardThemeConfigJson: Flow<String> = context.betmoDataStore.data.map { prefs ->
         prefs[cardThemeConfigJsonKey] ?: ""
+    }
+
+    val readNotificationIds: Flow<Set<String>> = context.betmoDataStore.data.map { prefs ->
+        prefs[readNotificationIdsKey] ?: emptySet()
+    }
+
+    val shownOsNotificationIds: Flow<Set<String>> = context.betmoDataStore.data.map { prefs ->
+        prefs[shownOsNotificationIdsKey] ?: emptySet()
+    }
+
+    val pushDeviceToken: Flow<String> = context.betmoDataStore.data.map { prefs ->
+        prefs[pushDeviceTokenKey] ?: ""
     }
 
     val skipWelcome: Flow<Boolean> = context.betmoDataStore.data.map { prefs ->
@@ -263,6 +278,38 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun addReadNotificationIds(ids: Collection<String>) {
+        val clean = ids.filter { it.isNotBlank() }
+        if (clean.isEmpty()) return
+        context.betmoDataStore.edit { prefs ->
+            val current = (prefs[readNotificationIdsKey] ?: emptySet()).toMutableSet()
+            current.addAll(clean)
+            prefs[readNotificationIdsKey] = if (current.size > 1000) current.toList().takeLast(1000).toSet() else current
+        }
+    }
+
+    suspend fun clearReadNotificationIds() {
+        context.betmoDataStore.edit { prefs ->
+            prefs.remove(readNotificationIdsKey)
+        }
+    }
+
+    suspend fun addShownOsNotificationIds(ids: Collection<String>) {
+        val clean = ids.filter { it.isNotBlank() }
+        if (clean.isEmpty()) return
+        context.betmoDataStore.edit { prefs ->
+            val current = (prefs[shownOsNotificationIdsKey] ?: emptySet()).toMutableSet()
+            current.addAll(clean)
+            prefs[shownOsNotificationIdsKey] = if (current.size > 500) current.toList().takeLast(500).toSet() else current
+        }
+    }
+
+    suspend fun savePushDeviceToken(token: String) {
+        context.betmoDataStore.edit { prefs ->
+            prefs[pushDeviceTokenKey] = token
+        }
+    }
+
     companion object {
         fun encodePortalSession(session: PortalAuthSession): String {
             val permsArr = JSONArray().apply {
@@ -302,6 +349,7 @@ class PreferencesRepository(private val context: Context) {
                 put("managedOrganizationId", session.managedOrganizationId)
                 put("displayTitle", session.displayTitle)
                 put("isRevoked", session.isRevoked)
+                put("avatarUrl", session.resolvedAvatarUrl)
             }.toString()
         }
 
@@ -390,7 +438,8 @@ class PreferencesRepository(private val context: Context) {
                     profileMeta = metaMap,
                     managedOrganizationId = o.optString("managedOrganizationId", ""),
                     displayTitle = o.optString("displayTitle", ""),
-                    isRevoked = false
+                    isRevoked = false,
+                    avatarUrl = o.optString("avatarUrl", metaMap["avatarUrl"].orEmpty())
                 )
             }.getOrNull()
         }

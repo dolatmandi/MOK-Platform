@@ -181,7 +181,6 @@ fun OrganizationIntroVideoCard(
         OrgIntroVideoCategory.UNIVERSITY -> "org_intro_university"
         OrgIntroVideoCategory.CIVIC -> "org_intro_civic"
         OrgIntroVideoCategory.MUSICIANS -> "org_intro_musicians"
-        OrgIntroVideoCategory.INDEPENDENT -> "org_intro_independent"
     }
 
     BetmoLuxuryGlassCard(

@@ -316,6 +316,14 @@ class BetmoViewModel(
         repository.community.observeChatMessages(session)
     }.safeState(emptyList(), "پیام‌های گفتگو")
 
+    val teamForumAuthorizedUserIds: StateFlow<Set<String>> =
+        repository.community.observeTeamForumAuthorizedUserIds()
+            .safeState(emptySet(), "اعضای تالار هم‌اندیشی")
+
+    val chatRoomHasMore: StateFlow<Map<String, Boolean>> =
+        repository.community.observeChatRoomHasMore()
+            .safeState(emptyMap(), "صفحه‌بندی پیام‌ها")
+
     val notableMembers: StateFlow<List<NotableMember>> = isEditorFlow.flatMapLatest { editor ->
         repository.community.observeNotableMembers(editor)
     }.safeState(emptyList(), "اعضای شاخص MOK")
@@ -514,17 +522,45 @@ class BetmoViewModel(
         repository.community.observeTicketMessages(session)
     }.safeState(emptyList(), "پیام‌های تیکت")
 
-    val notifications: StateFlow<List<AppNotification>> = _portalSession.flatMapLatest { session ->
-        repository.community.observeNotifications(session)
+    private val persistedReadNotificationIds: StateFlow<Set<String>> =
+        (preferencesRepository?.readNotificationIds ?: kotlinx.coroutines.flow.flowOf(emptySet()))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptySet())
+
+    val notifications: StateFlow<List<AppNotification>> = combine(
+        _portalSession.flatMapLatest { session ->
+            repository.community.observeNotifications(session)
+        },
+        persistedReadNotificationIds
+    ) { list, localReadIds ->
+        list.map { n ->
+            if (n.id in localReadIds) n.copy(isRead = true) else n
+        }
     }.safeState(emptyList(), "اعلان‌ها")
 
-    val unreadNotificationCount: StateFlow<Int> = combine(_portalSession, notifications) { session, list ->
+    val unreadNotificationCount: StateFlow<Int> = combine(
+        _portalSession,
+        notifications,
+        persistedReadNotificationIds
+    ) { session, list, localReadIds ->
+        val actorKey = if (session.isAdminSession && session.username.isNotBlank()) "admin:${session.username}" else session.userId
+        val activeList = list.filter { !it.status.equals("DRAFT", ignoreCase = true) }
         if (!session.authenticated || session.userId.isBlank()) {
-            list.count { !it.isRead }
+            activeList.count { !it.isRead && it.id !in localReadIds }
         } else {
-            list.count { !it.isRead && session.userId !in it.readBy }
+            activeList.count {
+                !it.isRead &&
+                    it.id !in localReadIds &&
+                    session.userId !in it.readBy &&
+                    actorKey !in it.readBy
+            }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), 0)
+
+    private val _ticketVoiceUploading = MutableStateFlow(false)
+    val ticketVoiceUploading: StateFlow<Boolean> = _ticketVoiceUploading.asStateFlow()
+
+    private val _hasMoreNotifications = MutableStateFlow(true)
+    val hasMoreNotifications: StateFlow<Boolean> = _hasMoreNotifications.asStateFlow()
 
     val ounBaManConfig: StateFlow<OunBaManConfig> = repository.community.observeOunBaManConfig()
         .safeState(SeedData.defaultOunBaManConfig, "پویش اون با من")
@@ -1167,6 +1203,14 @@ class BetmoViewModel(
         permissions: List<String>,
         managedOrganizationId: String = "",
         displayTitle: String = "",
+        firstName: String = "",
+        lastName: String = "",
+        phone: String = "",
+        nationalCode: String = "",
+        membershipCategory: String = "",
+        userLevel: String = "",
+        membershipStatus: String = "ACTIVE",
+        notes: String = "",
         overrideBaseUrl: String? = null
     ) {
         val session = _portalSession.value
@@ -1183,6 +1227,14 @@ class BetmoViewModel(
                 permissions = permissions,
                 managedOrganizationId = managedOrganizationId,
                 displayTitle = displayTitle,
+                firstName = firstName,
+                lastName = lastName,
+                phone = phone,
+                nationalCode = nationalCode,
+                membershipCategory = membershipCategory,
+                userLevel = userLevel,
+                membershipStatus = membershipStatus,
+                notes = notes,
                 overrideBaseUrl = overrideBaseUrl
             ).fold(
                 onSuccess = { created ->
@@ -1204,6 +1256,14 @@ class BetmoViewModel(
         managedOrganizationId: String? = null,
         displayTitle: String? = null,
         isRevoked: Boolean? = null,
+        firstName: String? = null,
+        lastName: String? = null,
+        phone: String? = null,
+        nationalCode: String? = null,
+        membershipCategory: String? = null,
+        userLevel: String? = null,
+        membershipStatus: String? = null,
+        notes: String? = null,
         overrideBaseUrl: String? = null
     ) {
         val session = _portalSession.value
@@ -1217,20 +1277,107 @@ class BetmoViewModel(
                 managedOrganizationId = managedOrganizationId,
                 displayTitle = displayTitle,
                 isRevoked = isRevoked,
+                firstName = firstName,
+                lastName = lastName,
+                phone = phone,
+                nationalCode = nationalCode,
+                membershipCategory = membershipCategory,
+                userLevel = userLevel,
+                membershipStatus = membershipStatus,
+                notes = notes,
                 overrideBaseUrl = overrideBaseUrl
             ).fold(
                 onSuccess = {
                     refreshBackendAdmins(overrideBaseUrl)
                     refreshAdminAuditLogs()
                     val statusMsg = when (isRevoked) {
-                        true -> "دسترسی '$targetUsername' لغو شد."
+                        true -> "دسترسی '$targetUsername' غیرفعال و لغو شد."
                         false -> "دسترسی '$targetUsername' مجدداً فعال شد."
-                        null -> "سطح دسترسی '$targetUsername' به $newRole تغییر یافت."
+                        null -> "اطلاعات و سطح دسترسی مدیر '$targetUsername' ذخیره شد."
                     }
                     _toastMessage.tryEmit(statusMsg)
                 },
                 onFailure = { err ->
                     _toastMessage.tryEmit(err.localizedMessage ?: "تغییر سطح دسترسی مجاز نیست.")
+                }
+            )
+        }
+    }
+
+    fun removeBackendAdmin(
+        targetUsername: String,
+        preserveUserAccount: Boolean = true,
+        overrideBaseUrl: String? = null
+    ) {
+        val session = _portalSession.value
+        if (!session.isAdminSession || session.token.isBlank()) {
+            _toastMessage.tryEmit("ابتدا با حساب مالک وارد شوید.")
+            return
+        }
+        viewModelScope.launch {
+            AdminAuthClient.removeAdmin(
+                token = session.token,
+                targetUsername = targetUsername,
+                preserveUserAccount = preserveUserAccount,
+                overrideBaseUrl = overrideBaseUrl
+            ).fold(
+                onSuccess = { obj ->
+                    _backendAdmins.value = _backendAdmins.value.filterNot {
+                        it.username.equals(targetUsername, ignoreCase = true)
+                    }
+                    refreshBackendAdmins(overrideBaseUrl)
+                    refreshAdminAuditLogs()
+                    _toastMessage.tryEmit(
+                        obj.optString("message", "مدیر '$targetUsername' با موفقیت برکنار و حذف شد.")
+                    )
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "حذف مدیر مجاز نیست یا با خطا مواجه شد.")
+                }
+            )
+        }
+    }
+
+    fun updateOwnAdminProfile(
+        displayTitle: String,
+        firstName: String,
+        lastName: String,
+        phone: String,
+        nationalCode: String,
+        membershipCategory: String,
+        overrideBaseUrl: String? = null
+    ) {
+        val session = _portalSession.value
+        if (!session.isAdminSession || session.token.isBlank()) return
+        viewModelScope.launch {
+            AdminAuthClient.updateOwnAdminProfile(
+                token = session.token,
+                displayTitle = displayTitle,
+                firstName = firstName,
+                lastName = lastName,
+                phone = phone,
+                nationalCode = nationalCode,
+                membershipCategory = membershipCategory,
+                overrideBaseUrl = overrideBaseUrl
+            ).fold(
+                onSuccess = {
+                    val updatedSession = session.copy(
+                        displayTitle = displayTitle.trim().ifBlank { session.displayTitle },
+                        firstName = firstName.trim().ifBlank { session.firstName },
+                        lastName = lastName.trim().ifBlank { session.lastName },
+                        displayName = listOf(firstName.trim(), lastName.trim())
+                            .filter { it.isNotBlank() }
+                            .joinToString(" ")
+                            .ifBlank { displayTitle.trim().ifBlank { session.displayName } }
+                    )
+                    _portalSession.value = updatedSession
+                    preferencesRepository?.saveSessionJson(updatedSession)
+                    refreshBackendAdmins(overrideBaseUrl)
+                    refreshAdminAuditLogs()
+                    _toastMessage.tryEmit("اطلاعات پروفایل مدیریت شما با موفقیت ذخیره شد.")
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "ویرایش پروفایل مدیر ناموفق بود.")
                 }
             )
         }
@@ -1577,6 +1724,104 @@ class BetmoViewModel(
         _chatUploadState.value = ChatUploadState.Idle
     }
 
+    val chatModerationState: StateFlow<com.example.data.model.ChatModerationState> =
+        repository.community.observeChatModerationState()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), com.example.data.model.ChatModerationState())
+
+    val onlinePresenceUsers: StateFlow<List<com.example.data.model.OnlinePresenceUser>> =
+        repository.community.observeOnlinePresence()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val hallMediaConfigs: StateFlow<Map<String, com.example.data.model.HallMediaConfig>> =
+        repository.community.observeHallMediaConfigs()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    fun sendPresenceHeartbeat(roomId: String = "") {
+        viewModelScope.launch {
+            repository.community.sendPresenceHeartbeat(_portalSession.value, roomId)
+        }
+    }
+
+    fun refreshOnlinePresence(roomId: String = "") {
+        viewModelScope.launch {
+            repository.community.refreshOnlinePresence(_portalSession.value, roomId)
+        }
+    }
+
+    fun toggleChatMessageReaction(messageId: String, reactionKey: String) {
+        viewModelScope.launch {
+            repository.community.toggleChatMessageReaction(_portalSession.value, messageId, reactionKey)
+        }
+    }
+
+    fun adminSetChatRoomActive(roomId: String, active: Boolean) =
+        runMutation(if (active) "اتاق گفتگو فعال شد." else "اتاق گفتگو غیرفعال شد.") {
+            repository.community.adminSetChatRoomActive(_portalSession.value, roomId, active)
+        }
+
+    fun adminDeleteChatMessage(messageId: String) =
+        runMutation("پیام حذف شد.") {
+            repository.community.adminDeleteChatMessage(_portalSession.value, messageId)
+        }
+
+    fun adminSetChatUserBan(
+        roomId: String,
+        userId: String,
+        userName: String,
+        banned: Boolean,
+        muted: Boolean,
+        reason: String = ""
+    ) = runMutation(
+        when {
+            banned -> "کاربر در این اتاق مسدود شد."
+            muted -> "ارسال پیام کاربر در این اتاق محدود شد."
+            else -> "محدودیت کاربر در این اتاق برداشته شد."
+        }
+    ) {
+        repository.community.adminSetChatUserBan(_portalSession.value, roomId, userId, userName, banned, muted, reason)
+    }
+
+    fun ensureHallRoom(venue: Venue): ChatRoom = repository.community.ensureHallRoomExists(venue)
+
+    fun saveHallMediaConfig(config: com.example.data.model.HallMediaConfig) =
+        runMutation("تنظیمات پخش زنده و ویدئوهای تالار ذخیره شد.") {
+            repository.community.saveHallMediaConfig(_portalSession.value, config)
+        }
+
+    fun recordHallAudienceReaction(venueId: String, reaction: com.example.data.model.HallAudienceReactionType) {
+        viewModelScope.launch {
+            repository.community.recordHallAudienceReaction(_portalSession.value, venueId, reaction)
+        }
+    }
+
+    fun uploadPortalMediaBytes(
+        folder: String,
+        fileName: String,
+        bytes: ByteArray,
+        mimeType: String,
+        fallbackLocalRef: String = "",
+        onResult: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            repository.community.uploadPortalChatOrProfileMedia(
+                session = _portalSession.value,
+                folder = folder,
+                fileName = fileName,
+                bytes = bytes,
+                mimeType = mimeType
+            ).fold(
+                onSuccess = { url -> onResult(url) },
+                onFailure = {
+                    if (fallbackLocalRef.isNotBlank()) {
+                        onResult(fallbackLocalRef)
+                    } else {
+                        _toastMessage.tryEmit("خطا در بارگذاری فایل رسانه.")
+                    }
+                }
+            )
+        }
+    }
+
     fun postChatMessage(
         roomId: String,
         messageType: String,
@@ -1586,7 +1831,8 @@ class BetmoViewModel(
         replyPreview: String = "",
         attachmentName: String = "",
         attachmentSizeBytes: Long = 0L,
-        attachmentMime: String = ""
+        attachmentMime: String = "",
+        durationSec: Int = 0
     ) = runMutation("پیام ارسال شد.") {
         repository.community.postChatMessage(
             session = _portalSession.value,
@@ -1598,7 +1844,8 @@ class BetmoViewModel(
             replyPreview = replyPreview,
             attachmentName = attachmentName,
             attachmentSizeBytes = attachmentSizeBytes,
-            attachmentMime = attachmentMime
+            attachmentMime = attachmentMime,
+            durationSec = durationSec
         )
     }
 
@@ -2151,15 +2398,58 @@ class BetmoViewModel(
             repository.community.saveRegistrationFormConfig(_portalSession.value, config)
         }
 
-    fun createSupportTicket(subject: String, category: String, priority: String, initialMessage: String) {
+    fun createSupportTicket(
+        subject: String,
+        category: String,
+        priority: String,
+        initialMessage: String,
+        voiceBytes: ByteArray? = null,
+        voiceFileName: String = "voice_ticket.m4a",
+        voiceDurationSec: Int = 0
+    ) {
         viewModelScope.launch {
-            repository.community.createTicket(_portalSession.value, subject, category, priority, initialMessage).fold(
-                onSuccess = {
-                    refreshAdminStats()
-                    _toastMessage.tryEmit("تیکت پشتیبانی «${it.subject}» ثبت شد.")
-                },
-                onFailure = { _toastMessage.tryEmit(it.localizedMessage ?: "خطا در ثبت تیکت") }
-            )
+            if (voiceBytes != null && voiceBytes.isNotEmpty()) {
+                _ticketVoiceUploading.value = true
+                val uploaded = repository.community.uploadTicketVoiceBytes(
+                    session = _portalSession.value,
+                    ticketId = "",
+                    fileName = voiceFileName,
+                    mimeType = "audio/mp4",
+                    bytes = voiceBytes
+                )
+                _ticketVoiceUploading.value = false
+                val audioUrl = uploaded.getOrElse {
+                    _toastMessage.tryEmit(it.localizedMessage ?: "خطا در بارگذاری پیام صوتی")
+                    return@launch
+                }
+                repository.community.createTicket(
+                    session = _portalSession.value,
+                    subject = subject,
+                    category = category,
+                    priority = priority,
+                    initialMessage = initialMessage,
+                    messageType = "VOICE",
+                    audioUrl = audioUrl,
+                    audioFileName = voiceFileName,
+                    audioMime = "audio/mp4",
+                    audioSizeBytes = voiceBytes.size.toLong(),
+                    durationSec = voiceDurationSec
+                ).fold(
+                    onSuccess = {
+                        refreshAdminStats()
+                        _toastMessage.tryEmit("تیکت صوتی «${it.subject}» ثبت شد.")
+                    },
+                    onFailure = { _toastMessage.tryEmit(it.localizedMessage ?: "خطا در ثبت تیکت صوتی") }
+                )
+            } else {
+                repository.community.createTicket(_portalSession.value, subject, category, priority, initialMessage).fold(
+                    onSuccess = {
+                        refreshAdminStats()
+                        _toastMessage.tryEmit("تیکت پشتیبانی «${it.subject}» ثبت شد.")
+                    },
+                    onFailure = { _toastMessage.tryEmit(it.localizedMessage ?: "خطا در ثبت تیکت") }
+                )
+            }
         }
     }
 
@@ -2167,6 +2457,48 @@ class BetmoViewModel(
         runMutation("پاسخ تیکت ثبت شد.", onSuccess = { refreshAdminStats() }) {
             repository.community.replyTicket(_portalSession.value, ticketId, body)
         }
+
+    fun replySupportTicketVoice(
+        ticketId: String,
+        bytes: ByteArray,
+        durationSec: Int,
+        fileName: String = "voice_reply.m4a",
+        caption: String = ""
+    ) {
+        viewModelScope.launch {
+            _ticketVoiceUploading.value = true
+            val uploadRes = repository.community.uploadTicketVoiceBytes(
+                session = _portalSession.value,
+                ticketId = ticketId,
+                fileName = fileName,
+                mimeType = "audio/mp4",
+                bytes = bytes
+            )
+            _ticketVoiceUploading.value = false
+            uploadRes.fold(
+                onSuccess = { audioUrl ->
+                    repository.community.replyTicket(
+                        session = _portalSession.value,
+                        ticketId = ticketId,
+                        body = caption,
+                        messageType = "VOICE",
+                        audioUrl = audioUrl,
+                        audioFileName = fileName,
+                        audioMime = "audio/mp4",
+                        audioSizeBytes = bytes.size.toLong(),
+                        durationSec = durationSec
+                    ).fold(
+                        onSuccess = {
+                            refreshAdminStats()
+                            _toastMessage.tryEmit("پیام صوتی تیکت با موفقیت ارسال شد.")
+                        },
+                        onFailure = { _toastMessage.tryEmit(it.localizedMessage ?: "خطا در ثبت پیام صوتی") }
+                    )
+                },
+                onFailure = { _toastMessage.tryEmit(it.localizedMessage ?: "خطا در آپلود فایل صوتی") }
+            )
+        }
+    }
 
     fun updateSupportTicketStatus(ticketId: String, status: String) =
         runMutation("وضعیت تیکت به‌روزرسانی شد.", onSuccess = { refreshAdminStats() }) {
@@ -2179,14 +2511,84 @@ class BetmoViewModel(
         category: String = "ANNOUNCEMENT",
         routeKey: String = "HOME",
         targetUserId: String = "",
-        targetRole: String = ""
-    ) = runMutation("اعلان جدید با موفقیت ارسال شد.") {
-        repository.community.sendNotification(_portalSession.value, title, body, category, routeKey, targetUserId, targetRole)
+        targetRole: String = "",
+        targetOrganizationId: String = "",
+        imageUrl: String = "",
+        status: String = "PUBLISHED",
+        scheduledAt: String = ""
+    ) = runMutation(
+        if (status.equals("DRAFT", ignoreCase = true)) "پیش‌نویس اعلان ذخیره شد."
+        else if (status.equals("SCHEDULED", ignoreCase = true)) "اعلان برای ارسال زمان‌بندی شد."
+        else "اعلان جدید با موفقیت منتشر و ارسال شد."
+    ) {
+        repository.community.sendNotification(
+            session = _portalSession.value,
+            title = title,
+            body = body,
+            category = category,
+            routeKey = routeKey,
+            targetUserId = targetUserId,
+            targetRole = targetRole,
+            targetOrganizationId = targetOrganizationId,
+            imageUrl = imageUrl,
+            status = status,
+            scheduledAt = scheduledAt,
+            dedupKey = "adm_${System.currentTimeMillis() / 3000}_${title.hashCode()}"
+        )
+    }
+
+    fun updateNotification(
+        notificationId: String,
+        title: String,
+        body: String,
+        category: String = "ANNOUNCEMENT",
+        routeKey: String = "HOME",
+        targetUserId: String = "",
+        targetRole: String = "",
+        targetOrganizationId: String = "",
+        imageUrl: String = "",
+        status: String = "PUBLISHED",
+        scheduledAt: String = ""
+    ) = runMutation("اعلان با موفقیت به‌روزرسانی شد.") {
+        repository.community.updateNotification(
+            session = _portalSession.value,
+            notificationId = notificationId,
+            title = title,
+            body = body,
+            category = category,
+            routeKey = routeKey,
+            targetUserId = targetUserId,
+            targetRole = targetRole,
+            targetOrganizationId = targetOrganizationId,
+            imageUrl = imageUrl,
+            status = status,
+            scheduledAt = scheduledAt
+        )
     }
 
     fun markNotificationRead(notificationId: String) {
         viewModelScope.launch {
+            preferencesRepository?.addReadNotificationIds(listOf(notificationId))
             repository.community.markNotificationRead(_portalSession.value, notificationId)
+        }
+    }
+
+    fun markAllNotificationsRead() {
+        viewModelScope.launch {
+            val ids = notifications.value.map { it.id }
+            preferencesRepository?.addReadNotificationIds(ids)
+            repository.community.markAllNotificationsRead(_portalSession.value)
+            _toastMessage.tryEmit("همه اعلان‌ها به‌عنوان خوانده‌شده ثبت شدند.")
+        }
+    }
+
+    fun loadMoreNotifications() {
+        viewModelScope.launch {
+            val currentSize = notifications.value.size
+            repository.community.loadMoreNotifications(_portalSession.value, offset = currentSize, limit = 30)
+                .onSuccess { loaded ->
+                    if (loaded < 30) _hasMoreNotifications.value = false
+                }
         }
     }
 
@@ -2371,16 +2773,36 @@ class BetmoViewModel(
         mimeType: String,
         onUploaded: (String) -> Unit
     ) {
+        uploadMediaWithResult(folder, fileName, bytes, mimeType) { result ->
+            result.onSuccess(onUploaded)
+        }
+    }
+
+    fun uploadMediaWithResult(
+        folder: String,
+        fileName: String,
+        bytes: ByteArray,
+        mimeType: String,
+        onResult: (Result<String>) -> Unit
+    ) {
         viewModelScope.launch {
-            repository.community.uploadSpaceMediaFile(_portalSession.value, folder, fileName, bytes, mimeType).fold(
-                onSuccess = { url ->
-                    onUploaded(url)
+            val result = repository.community.uploadSpaceMediaFile(_portalSession.value, folder, fileName, bytes, mimeType)
+            result.fold(
+                onSuccess = {
                     _toastMessage.tryEmit("فایل با موفقیت بارگذاری شد.")
                 },
                 onFailure = { err ->
-                    _toastMessage.tryEmit(err.localizedMessage ?: "بارگذاری فایل ناموفق بود؛ می‌توانید نشانی مستقیم (URL) را وارد کنید.")
+                    _toastMessage.tryEmit(err.localizedMessage ?: "بارگذاری فایل ناموفق بود؛ لطفاً دوباره تلاش کنید.")
                 }
             )
+            onResult(result)
+        }
+    }
+
+    fun deleteUploadedMediaFile(mediaUrl: String) {
+        if (!mediaUrl.contains("/api/portal/media/")) return
+        viewModelScope.launch {
+            repository.community.deleteSpaceMediaFile(_portalSession.value, mediaUrl)
         }
     }
 
@@ -2532,6 +2954,7 @@ class BetmoViewModel(
         organizationId: String? = null,
         role: UserRole? = null,
         angelsStatus: AngelsStatus? = null,
+        avatarUrl: String? = null,
         onComplete: (Boolean) -> Unit = {}
     ) {
         viewModelScope.launch {
@@ -2549,7 +2972,8 @@ class BetmoViewModel(
                 position = position,
                 organizationId = organizationId,
                 role = role,
-                angelsStatus = angelsStatus
+                angelsStatus = angelsStatus,
+                avatarUrl = avatarUrl
             ).fold(
                 onSuccess = { updated ->
                     val merged = updated.copy(
@@ -2913,6 +3337,34 @@ class BetmoViewModel(
         adminNotes: String = ""
     ) = runMutation("وضعیت درخواست به «${EventApplicationStatus.fromKey(statusKey).labelFa}» تغییر یافت.") {
         repository.community.updateEventRegistrationStatus(_portalSession.value, applicationId, statusKey, adminNotes)
+    }
+
+    fun refreshTeamForumAccess() {
+        viewModelScope.launch {
+            repository.community.refreshTeamForumAccess(_portalSession.value)
+        }
+    }
+
+    fun updateTeamForumMemberAccess(userId: String, grant: Boolean) =
+        runMutation(
+            if (grant) "دسترسی کاربر به «تالار هم‌اندیشی و مدیریت MOK» فعال شد."
+            else "دسترسی کاربر به «تالار هم‌اندیشی و مدیریت MOK» لغو شد."
+        ) {
+            repository.community.updateTeamForumAccess(_portalSession.value, userId, grant).map { }
+        }
+
+    fun refreshChatRoomMessages(roomId: String, limit: Int = 30) {
+        if (roomId.isBlank()) return
+        viewModelScope.launch {
+            repository.community.fetchChatMessagesPage(_portalSession.value, roomId, limit = limit)
+        }
+    }
+
+    fun loadOlderChatMessages(roomId: String, beforeId: String, limit: Int = 30) {
+        if (roomId.isBlank() || beforeId.isBlank()) return
+        viewModelScope.launch {
+            repository.community.fetchChatMessagesPage(_portalSession.value, roomId, limit = limit, beforeId = beforeId)
+        }
     }
 
     private fun syncRealtimeSubscription(session: PortalAuthSession) {

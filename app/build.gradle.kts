@@ -85,6 +85,7 @@ secrets {
   ignoreList.add("BOOTSTRAP_ADMIN_USERNAME")
   ignoreList.add("DATABASE_URL")
   ignoreList.add("RECOVERY_WEBHOOK_URL")
+  ignoreList.add("FCM_SERVER_KEY")
 }
 
 // Some unused dependencies are commented out below instead of being removed.
@@ -110,6 +111,7 @@ dependencies {
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.lifecycle.viewmodel.compose)
   implementation(libs.androidx.navigation.compose)
+  implementation(libs.androidx.work.runtime.ktx)
   // implementation(libs.androidx.room.ktx)
   // implementation(libs.androidx.room.runtime)
   implementation(libs.coil.compose)

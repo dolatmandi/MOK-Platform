@@ -156,6 +156,11 @@ class BtmoCommunityRepository(
     private val localOunBaManNeeds = MutableStateFlow(EventsRedesignSeedData.defaultOunBaManNeeds)
     private val localEventRegistrations = MutableStateFlow<List<EventRegistrationApplication>>(emptyList())
     private val localCardThemeConfig = MutableStateFlow(com.example.ui.theme.MokCardThemeConfig())
+    private val localChatModeration = MutableStateFlow(com.example.data.model.ChatModerationState())
+    private val localOnlinePresence = MutableStateFlow<List<com.example.data.model.OnlinePresenceUser>>(emptyList())
+    private val localHallMediaConfigs = MutableStateFlow<Map<String, com.example.data.model.HallMediaConfig>>(emptyMap())
+    private val localTeamForumAuthorizedUserIds = MutableStateFlow<Set<String>>(emptySet())
+    private val localChatRoomHasMore = MutableStateFlow<Map<String, Boolean>>(emptyMap())
 
     private fun <T> observeWithFallback(
         path: String,
@@ -194,11 +199,58 @@ class BtmoCommunityRepository(
         }
     }
 
+    internal fun normalizeOrganizationId(rawOrgId: String): String {
+        val clean = rawOrgId.trim()
+        return when (clean) {
+            "org_independent", "org_external_musicians" -> "org_musicians"
+            else -> clean
+        }
+    }
+
+    private fun normalizeOrganizationItem(org: OrganizationItem): OrganizationItem {
+        val normalizedId = normalizeOrganizationId(org.id)
+        val normalizedSector = org.resolvedSectorKey()
+        val consolidatedName = if (normalizedId == "org_musicians" && (org.name.isBlank() || org.name.trim() == "تشکل نوازندگان")) {
+            "تشکل نوازندگان و موزیسین‌های خارج از مجموعه"
+        } else {
+            org.name
+        }
+        return org.copy(
+            id = normalizedId,
+            name = consolidatedName,
+            sectorKey = normalizedSector
+        )
+    }
+
+    internal fun deduplicateOrgMemberships(list: List<OrganizationMembershipItem>): List<OrganizationMembershipItem> {
+        val priority = mapOf("APPROVED" to 3, "PENDING" to 2, "REJECTED" to 1)
+        val merged = linkedMapOf<String, OrganizationMembershipItem>()
+        list.forEach { raw ->
+            val normalizedOrgId = normalizeOrganizationId(raw.organizationId)
+            val candidate = raw.copy(organizationId = normalizedOrgId)
+            val key = "${candidate.userId.trim()}|${normalizedOrgId}|${candidate.trackKey.trim().uppercase()}|${candidate.subUnit.trim()}"
+            val prev = merged[key]
+            if (prev == null) {
+                merged[key] = candidate
+            } else {
+                val prevPrio = priority[prev.status.trim().uppercase()] ?: 0
+                val candPrio = priority[candidate.status.trim().uppercase()] ?: 0
+                if (candPrio > prevPrio) merged[key] = candidate
+            }
+        }
+        return merged.values.toList()
+    }
+
     fun observeOrganizations(isEditor: Boolean): Flow<List<OrganizationItem>> {
         val query = if (isEditor) db?.collection("organizations")
         else db?.collection("organizations")?.whereEqualTo("active", true)
         return observeWithFallback("organizations", query, OrganizationItem::class.java, localOrganizations)
-            .map { list -> list.filter { isEditor || it.active }.sortedBy { it.sortOrder } }
+            .map { list ->
+                list.map(::normalizeOrganizationItem)
+                    .distinctByNormalizedId { it.id }
+                    .filter { isEditor || it.active }
+                    .sortedBy { it.sortOrder }
+            }
     }
 
     fun observeFloors(isEditor: Boolean): Flow<List<ElevatorFloor>> {
@@ -238,22 +290,66 @@ class BtmoCommunityRepository(
 
     fun observeChatRooms(session: PortalAuthSession): Flow<List<ChatRoom>> {
         if (!session.authenticated) return localChatRooms.map { rooms ->
-            rooms.filter { it.active && (it.roomType == "HOUSE" || it.roomType == "CLUB") }
+            rooms.filter { it.active && (it.roomType == "HOUSE" || it.roomType == "CLUB" || it.roomType == "HALL") }
         }
-        val query = if (session.isAdminSession) db?.collection("chat_rooms")
+        val query = if (session.canAccessManagementChat) db?.collection("chat_rooms")
         else db?.collection("chat_rooms")?.whereEqualTo("active", true)
-        return observeWithFallback("chat_rooms", query, ChatRoom::class.java, localChatRooms)
-            .map { rooms ->
-                rooms.filter { room ->
-                    session.isAdminSession || room.roomType in listOf("HOUSE", "CLUB") || session.userId in room.memberIds
+        return combine(
+            observeWithFallback("chat_rooms", query, ChatRoom::class.java, localChatRooms),
+            localChatModeration,
+            localTeamForumAuthorizedUserIds
+        ) { rooms, mod, teamForumIds ->
+            val canAccessTeamForum = MokAccessPolicy.canAccessTeamForum(session, teamForumIds) is AccessCheckResult.Allowed
+            var merged = rooms
+            if (session.canAccessManagementChat && merged.none { it.id == SeedData.MANAGEMENT_CHAT_ROOM_ID }) {
+                merged = listOf(SeedData.defaultChatRooms.first { it.id == SeedData.MANAGEMENT_CHAT_ROOM_ID }) + merged
+            }
+            if (canAccessTeamForum && merged.none { it.id == SeedData.TEAM_FORUM_ROOM_ID }) {
+                merged = listOf(SeedData.defaultChatRooms.first { it.id == SeedData.TEAM_FORUM_ROOM_ID }) + merged
+            }
+            merged.map { r ->
+                if (mod.isRoomDisabled(r.id)) r.copy(active = false) else r
+            }.filter { room ->
+                when (room.roomType.trim().uppercase()) {
+                    "MANAGEMENT" -> session.canAccessManagementChat
+                    "TEAM_FORUM" -> canAccessTeamForum
+                    "HOUSE", "CLUB", "HALL" -> session.canAccessManagementChat || room.active
+                    else -> session.canAccessManagementChat || session.userId in room.memberIds || room.createdBy == session.userId
                 }
             }
+        }
     }
 
     fun observeChatMessages(session: PortalAuthSession): Flow<List<ChatMessage>> {
         if (!session.authenticated) return MutableStateFlow(emptyList())
-        return observeWithFallback("chat_messages", db?.collection("chat_messages"), ChatMessage::class.java, localChatMessages)
+        return combine(
+            observeWithFallback("chat_messages", db?.collection("chat_messages"), ChatMessage::class.java, localChatMessages),
+            localChatModeration,
+            localTeamForumAuthorizedUserIds
+        ) { messages, mod, teamForumIds ->
+            val canAccessTeamForum = MokAccessPolicy.canAccessTeamForum(session, teamForumIds) is AccessCheckResult.Allowed
+            messages
+                .filter { it.id !in mod.deletedMessageIds }
+                .filter { msg ->
+                    (msg.roomId != SeedData.MANAGEMENT_CHAT_ROOM_ID || session.canAccessManagementChat) &&
+                        (msg.roomId != SeedData.TEAM_FORUM_ROOM_ID || canAccessTeamForum)
+                }
+                .map { msg ->
+                    val mergedReactions = mod.messageReactions[msg.id]
+                    if (mergedReactions != null) msg.copy(reactions = mergedReactions) else msg
+                }
+        }
     }
+
+    fun observeTeamForumAuthorizedUserIds(): Flow<Set<String>> = localTeamForumAuthorizedUserIds
+
+    fun observeChatRoomHasMore(): Flow<Map<String, Boolean>> = localChatRoomHasMore
+
+    fun observeChatModerationState(): Flow<com.example.data.model.ChatModerationState> = localChatModeration
+
+    fun observeOnlinePresence(): Flow<List<com.example.data.model.OnlinePresenceUser>> = localOnlinePresence
+
+    fun observeHallMediaConfigs(): Flow<Map<String, com.example.data.model.HallMediaConfig>> = localHallMediaConfigs
 
     fun observeChatReports(session: PortalAuthSession): Flow<List<ChatReport>> {
         if (!session.authenticated) return MutableStateFlow(emptyList())
@@ -300,9 +396,10 @@ class BtmoCommunityRepository(
     fun observeOrgMemberships(session: PortalAuthSession): Flow<List<OrganizationMembershipItem>> {
         if (!session.authenticated) return MutableStateFlow(emptyList())
         return localOrgMemberships.map { list ->
+            val deduped = deduplicateOrgMemberships(list)
             val sessionPhone = normalizePhoneForCompare(session.phone)
-            if (session.isAdminSession) list
-            else list.filter {
+            if (session.isAdminSession) deduped
+            else deduped.filter {
                 it.userId == session.userId ||
                     (sessionPhone.isNotBlank() && normalizePhoneForCompare(it.userPhone) == sessionPhone)
             }
@@ -329,12 +426,33 @@ class BtmoCommunityRepository(
     }
 
     fun observeNotifications(session: PortalAuthSession): Flow<List<AppNotification>> =
-        localNotifications.map { list ->
+        combine(localNotifications, localOrgMemberships) { list, memberships ->
+            val actorId = if (session.isAdminSession && session.username.isNotBlank()) {
+                "admin:${session.username}"
+            } else {
+                session.userId
+            }
+            val approvedOrgIds = buildSet {
+                if (session.organizationId.isNotBlank()) add(session.organizationId)
+                if (session.managedOrganizationId.isNotBlank()) add(session.managedOrganizationId)
+                memberships
+                    .filter { it.userId == session.userId && it.status.equals("APPROVED", ignoreCase = true) }
+                    .forEach { if (it.organizationId.isNotBlank()) add(it.organizationId) }
+            }
+            val nowMs = System.currentTimeMillis()
             list.filter { n ->
-                n.targetUserId.isBlank() ||
-                    n.targetUserId == session.userId ||
-                    (n.targetRole.isNotBlank() && n.targetRole.equals(session.role.backendValue, ignoreCase = true)) ||
-                    session.isAdminSession
+                if (session.isAdminSession) return@filter true
+                if (n.status.equals("DRAFT", ignoreCase = true)) return@filter false
+                if (n.scheduledAt.isNotBlank()) {
+                    val scheduledMs = runCatching {
+                        java.time.Instant.parse(n.scheduledAt).toEpochMilli()
+                    }.getOrNull()
+                    if (scheduledMs != null && scheduledMs > nowMs) return@filter false
+                }
+                val userOk = n.targetUserId.isBlank() || n.targetUserId == session.userId || n.targetUserId == actorId
+                val roleOk = n.targetRole.isBlank() || n.targetRole.equals(session.role.backendValue, ignoreCase = true)
+                val orgOk = n.targetOrganizationId.isBlank() || n.targetOrganizationId in approvedOrgIds
+                userOk && roleOk && orgOk
             }
         }
 
@@ -1072,13 +1190,24 @@ class BtmoCommunityRepository(
         check(session.authenticated && session.userId.isNotBlank()) {
             "برای عضویت در تشکل، لطفاً حساب کاربری خود را ایجاد کنید."
         }
-        val cleanOrgId = organizationId.trim()
+        val cleanOrgId = normalizeOrganizationId(organizationId)
         require(cleanOrgId.isNotEmpty()) { "تشکل معتبر انتخاب نشده است." }
         val cleanTrack = trackKey.trim().ifBlank { "PUBLIC" }
         val cleanSubUnit = subUnit.trim().take(120)
 
+        val existingLocal = deduplicateOrgMemberships(localOrgMemberships.value).firstOrNull {
+            it.userId == session.userId &&
+                normalizeOrganizationId(it.organizationId) == cleanOrgId &&
+                it.trackKey.equals(cleanTrack, ignoreCase = true) &&
+                it.subUnit.trim() == cleanSubUnit
+        }
+        if (existingLocal != null) {
+            return@runCatching existingLocal
+        }
+
         val item = if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.requestOrgMembership(session.token, cleanOrgId, cleanTrack, cleanSubUnit).getOrThrow()
+                .copy(organizationId = cleanOrgId)
         } else {
             val memId = "mem_${session.userId}_${cleanOrgId}_${cleanTrack}_${cleanSubUnit}"
             if (shouldUseDirectSupabase(session)) {
@@ -1108,7 +1237,7 @@ class BtmoCommunityRepository(
             )
         }
         val localKeyFn: (OrganizationMembershipItem) -> String = {
-            it.id.ifBlank { "${it.userId}_${it.organizationId}_${it.trackKey}_${it.subUnit}" }
+            "${it.userId.trim()}|${normalizeOrganizationId(it.organizationId)}|${it.trackKey.trim().uppercase()}|${it.subUnit.trim()}"
         }
         localOrgMemberships.upsertLocal(localKeyFn(item), localKeyFn, item)
         item
@@ -1577,52 +1706,66 @@ class BtmoCommunityRepository(
         replyPreview: String = "",
         attachmentName: String = "",
         attachmentSizeBytes: Long = 0L,
-        attachmentMime: String = ""
+        attachmentMime: String = "",
+        durationSec: Int = 0
     ): Result<Unit> = runCatching {
         check(session.authenticated && session.userId.isNotBlank()) { "برای ارسال پیام وارد شوید." }
-        val room = localChatRooms.value.firstOrNull { it.id == roomId }
+        val cleanRoomId = roomId.trim()
+        require(cleanRoomId.isNotBlank()) { "اتاق گفتگو مشخص نشده است." }
+        if (cleanRoomId == SeedData.MANAGEMENT_CHAT_ROOM_ID) {
+            val mgmtCheck = MokAccessPolicy.canAccessManagementChat(session)
+            if (mgmtCheck is AccessCheckResult.Denied) error(mgmtCheck.message)
+        }
+        if (cleanRoomId == SeedData.TEAM_FORUM_ROOM_ID) {
+            val teamCheck = MokAccessPolicy.canAccessTeamForum(session, localTeamForumAuthorizedUserIds.value)
+            if (teamCheck is AccessCheckResult.Denied) error(teamCheck.message)
+        }
+        val room = localChatRooms.value.firstOrNull { it.id == cleanRoomId }
+            ?: if (cleanRoomId.startsWith("room_hall_")) {
+                ChatRoom(id = cleanRoomId, title = "گفتگوی زنده تالار", roomType = "HALL", scopeKey = cleanRoomId.removePrefix("room_hall_"), active = true)
+            } else null
         if (room != null) {
-            val cleanType = room.roomType.trim().uppercase()
-            val access = if (cleanType == "HOUSE" || cleanType == "CLUB") {
-                MokAccessPolicy.canAccessSubscribedSpaceChat(
-                    session = session,
-                    room = room,
-                    spaceMemberships = localSpaceMemberships.value
-                )
-            } else {
-                MokAccessPolicy.canAccessClubChat(session, room.roomType)
-            }
-            if (access is AccessCheckResult.Denied) {
-                error(access.message)
+            val sendAccess = MokAccessPolicy.canSendInRoom(
+                session = session,
+                room = room,
+                spaceMemberships = localSpaceMemberships.value,
+                moderationState = localChatModeration.value,
+                teamForumAuthorizedUserIds = localTeamForumAuthorizedUserIds.value
+            )
+            if (sendAccess is AccessCheckResult.Denied) {
+                error(sendAccess.message)
             }
         }
-        check(session.chatRulesAccepted || hasAcceptedChatRulesLocal(session.userId) || session.isAdminSession) {
+        val isTeamForumAllowed = cleanRoomId == SeedData.TEAM_FORUM_ROOM_ID &&
+            MokAccessPolicy.canAccessTeamForum(session, localTeamForumAuthorizedUserIds.value) is AccessCheckResult.Allowed
+        check(session.chatRulesAccepted || hasAcceptedChatRulesLocal(session.userId) || session.canAccessManagementChat || isTeamForumAllowed || room?.roomType == "HALL") {
             "ابتدا باید قوانین ۷گانه گفتگو را بپذیرید."
         }
-        require(roomId.isNotBlank()) { "اتاق گفتگو مشخص نشده است." }
         require(text.trim().isNotEmpty() || attachmentUrl.trim().isNotEmpty()) { "متن یا پیوست پیام نمی‌تواند خالی باشد." }
-        val id = "msg_${System.currentTimeMillis()}"
+        val id = "msg_${System.currentTimeMillis()}_${(100..999).random()}"
         val msg = ChatMessage(
             id = id,
-            roomId = roomId.trim(),
+            roomId = cleanRoomId,
             senderId = session.userId,
             senderName = session.displayName.ifBlank { session.phone.ifBlank { "کاربر عضو" } },
             senderRole = session.role.backendValue,
             messageType = messageType,
             text = text.trim().take(2000),
-            attachmentUrl = attachmentUrl.trim().take(1000),
+            attachmentUrl = attachmentUrl.trim().take(2500),
             replyToId = replyToId.trim().take(128),
             replyPreview = replyPreview.trim().take(180),
             attachmentName = attachmentName.trim().take(200),
             attachmentSizeBytes = attachmentSizeBytes.coerceAtLeast(0L),
             attachmentMime = attachmentMime.trim().take(120),
             readBy = listOf(session.userId),
+            durationSec = durationSec.coerceAtLeast(0),
+            deliveryStatus = "SENT",
             createdAt = Timestamp.now()
         )
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
-            AdminAuthClient.postChatMessage(
+            val remote = AdminAuthClient.postChatMessage(
                 token = session.token,
-                roomId = roomId,
+                roomId = cleanRoomId,
                 messageType = messageType,
                 text = text,
                 attachmentUrl = attachmentUrl,
@@ -1630,8 +1773,20 @@ class BtmoCommunityRepository(
                 replyPreview = replyPreview,
                 attachmentName = attachmentName,
                 attachmentSizeBytes = attachmentSizeBytes,
-                attachmentMime = attachmentMime
-            ).getOrThrow()
+                attachmentMime = attachmentMime,
+                durationSec = durationSec
+            )
+            if (remote.isFailure) {
+                val err = remote.exceptionOrNull()
+                val httpErr = err as? com.example.auth.BackendHttpException
+                // Enforce backend authorization denials (403/401) strictly; only allow optimistic local echo if room is a new Hall/Management/TeamForum room not yet seeded on older remote server.
+                if (httpErr != null && httpErr.statusCode in listOf(401, 403)) {
+                    throw httpErr
+                }
+                if (cleanRoomId != SeedData.MANAGEMENT_CHAT_ROOM_ID && cleanRoomId != SeedData.TEAM_FORUM_ROOM_ID && !cleanRoomId.startsWith("room_hall_")) {
+                    remote.getOrThrow()
+                }
+            }
         } else if (shouldUseDirectSupabase(session)) {
             SupabaseRestClient.insertRow(
                 table = "chat_messages",
@@ -2186,14 +2341,35 @@ class BtmoCommunityRepository(
         subject: String,
         category: String,
         priority: String,
-        initialMessage: String
+        initialMessage: String,
+        messageType: String = "TEXT",
+        audioUrl: String = "",
+        audioFileName: String = "",
+        audioMime: String = "",
+        audioSizeBytes: Long = 0L,
+        durationSec: Int = 0
     ): Result<SupportTicket> = runCatching {
         check(session.authenticated && session.userId.isNotBlank()) { "برای ثبت تیکت پشتیبانی ابتدا وارد شوید." }
         require(subject.trim().length >= 3) { "موضوع تیکت باید حداقل ۳ کاراکتر باشد." }
-        require(initialMessage.trim().isNotEmpty()) { "متن پیام تیکت الزامی است." }
+        val isVoice = messageType.equals("VOICE", ignoreCase = true) || audioUrl.isNotBlank()
+        if (isVoice) {
+            require(audioUrl.isNotBlank()) { "فایل پیام صوتی معتبر نیست." }
+        } else {
+            require(initialMessage.trim().isNotEmpty()) { "متن پیام تیکت الزامی است." }
+        }
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             val (ticket, msg) = AdminAuthClient.createTicket(
-                session.token, subject, category, priority, initialMessage
+                token = session.token,
+                subject = subject,
+                category = category,
+                priority = priority,
+                initialMessage = initialMessage,
+                messageType = if (isVoice) "VOICE" else "TEXT",
+                audioUrl = audioUrl,
+                audioFileName = audioFileName,
+                audioMime = audioMime,
+                audioSizeBytes = audioSizeBytes,
+                durationSec = durationSec
             ).getOrThrow()
             localTickets.upsertLocal(ticket.id, { it.id }, ticket)
             localTicketMessages.upsertLocal(msg.id, { it.id }, msg)
@@ -2220,6 +2396,12 @@ class BtmoCommunityRepository(
                 senderName = session.displayName.ifBlank { session.phone },
                 isAdmin = session.isAdminSession,
                 body = initialMessage.trim().take(3000),
+                messageType = if (isVoice) "VOICE" else "TEXT",
+                audioUrl = audioUrl,
+                audioFileName = audioFileName,
+                audioMime = audioMime,
+                audioSizeBytes = audioSizeBytes,
+                durationSec = durationSec,
                 createdAt = Timestamp.now()
             )
             if (shouldUseDirectSupabase(session)) {
@@ -2238,6 +2420,20 @@ class BtmoCommunityRepository(
                     },
                     jwt = session.supabaseJwt
                 ).getOrThrow()
+                val encodedBody = if (isVoice) {
+                    val vPayload = JSONObject().apply {
+                        put("t", "VOICE")
+                        put("u", audioUrl)
+                        put("n", audioFileName.ifBlank { "voice_ticket.m4a" })
+                        put("m", audioMime.ifBlank { "audio/mp4" })
+                        put("s", audioSizeBytes)
+                        put("d", durationSec)
+                        put("c", msg.body)
+                    }.toString()
+                    "[[MOK_VOICE:$vPayload]]"
+                } else {
+                    msg.body
+                }
                 SupabaseRestClient.insertRow(
                     table = "support_ticket_messages",
                     row = JSONObject().apply {
@@ -2247,7 +2443,7 @@ class BtmoCommunityRepository(
                         put("sender_name", msg.senderName.ifBlank { "کاربر MOK" })
                         put("sender_role", session.role.backendValue)
                         put("is_admin", msg.isAdmin)
-                        put("body", msg.body)
+                        put("body", encodedBody)
                     },
                     jwt = session.supabaseJwt
                 ).getOrThrow()
@@ -2258,12 +2454,74 @@ class BtmoCommunityRepository(
         }
     }
 
-    suspend fun replyTicket(session: PortalAuthSession, ticketId: String, body: String): Result<Unit> = runCatching {
+    suspend fun uploadTicketVoiceBytes(
+        session: PortalAuthSession,
+        ticketId: String,
+        fileName: String,
+        mimeType: String,
+        bytes: ByteArray
+    ): Result<String> = runCatching {
+        check(session.authenticated) { "برای ارسال پیام صوتی ابتدا وارد شوید." }
+        require(bytes.isNotEmpty()) { "فایل صوتی خالی است." }
+        require(bytes.size <= 10 * 1024 * 1024) { "حجم پیام صوتی نباید بیش از ۱۰ مگابایت باشد." }
+        val base64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+        if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            val res = if (ticketId.isNotBlank()) {
+                AdminAuthClient.uploadTicketVoice(
+                    token = session.token,
+                    ticketId = ticketId,
+                    fileName = fileName,
+                    mimeType = mimeType,
+                    base64Data = base64
+                ).map { it.optString("url") }
+            } else {
+                AdminAuthClient.uploadPortalMedia(
+                    token = session.token,
+                    folder = "support_voice",
+                    fileName = fileName,
+                    mimeType = mimeType,
+                    bytes = bytes
+                )
+            }
+            res.getOrThrow().also {
+                require(it.isNotBlank()) { "نشانی فایل صوتی دریافت نشد." }
+            }
+        } else {
+            "data:$mimeType;base64,$base64"
+        }
+    }
+
+    suspend fun replyTicket(
+        session: PortalAuthSession,
+        ticketId: String,
+        body: String,
+        messageType: String = "TEXT",
+        audioUrl: String = "",
+        audioFileName: String = "",
+        audioMime: String = "",
+        audioSizeBytes: Long = 0L,
+        durationSec: Int = 0
+    ): Result<Unit> = runCatching {
         check(session.authenticated && session.userId.isNotBlank()) { "ابتدا وارد شوید." }
         require(ticketId.isNotBlank())
-        require(body.trim().isNotEmpty()) { "متن پاسخ نمی‌تواند خالی باشد." }
+        val isVoice = messageType.equals("VOICE", ignoreCase = true) || audioUrl.isNotBlank()
+        if (isVoice) {
+            require(audioUrl.isNotBlank()) { "آدرس فایل صوتی معتبر نیست." }
+        } else {
+            require(body.trim().isNotEmpty()) { "متن پاسخ نمی‌تواند خالی باشد." }
+        }
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
-            val msg = AdminAuthClient.replyTicket(session.token, ticketId, body).getOrThrow()
+            val msg = AdminAuthClient.replyTicket(
+                token = session.token,
+                ticketId = ticketId,
+                bodyText = body,
+                messageType = if (isVoice) "VOICE" else "TEXT",
+                audioUrl = audioUrl,
+                audioFileName = audioFileName,
+                audioMime = audioMime,
+                audioSizeBytes = audioSizeBytes,
+                durationSec = durationSec
+            ).getOrThrow()
             localTicketMessages.upsertLocal(msg.id, { it.id }, msg)
         } else {
             val mId = "tmsg_${System.currentTimeMillis()}"
@@ -2274,9 +2532,29 @@ class BtmoCommunityRepository(
                 senderName = session.displayName.ifBlank { session.phone },
                 isAdmin = session.isAdminSession,
                 body = body.trim().take(3000),
+                messageType = if (isVoice) "VOICE" else "TEXT",
+                audioUrl = audioUrl,
+                audioFileName = audioFileName,
+                audioMime = audioMime,
+                audioSizeBytes = audioSizeBytes,
+                durationSec = durationSec,
                 createdAt = Timestamp.now()
             )
             if (shouldUseDirectSupabase(session)) {
+                val encodedBody = if (isVoice) {
+                    val vPayload = JSONObject().apply {
+                        put("t", "VOICE")
+                        put("u", audioUrl)
+                        put("n", audioFileName.ifBlank { "voice_reply.m4a" })
+                        put("m", audioMime.ifBlank { "audio/mp4" })
+                        put("s", audioSizeBytes)
+                        put("d", durationSec)
+                        put("c", msg.body)
+                    }.toString()
+                    "[[MOK_VOICE:$vPayload]]"
+                } else {
+                    msg.body
+                }
                 SupabaseRestClient.insertRow(
                     table = "support_ticket_messages",
                     row = JSONObject().apply {
@@ -2286,7 +2564,7 @@ class BtmoCommunityRepository(
                         put("sender_name", msg.senderName.ifBlank { "کاربر MOK" })
                         put("sender_role", session.role.backendValue)
                         put("is_admin", msg.isAdmin)
-                        put("body", msg.body)
+                        put("body", encodedBody)
                     },
                     jwt = session.supabaseJwt
                 ).getOrThrow()
@@ -2333,13 +2611,29 @@ class BtmoCommunityRepository(
         category: String,
         routeKey: String,
         targetUserId: String = "",
-        targetRole: String = ""
+        targetRole: String = "",
+        targetOrganizationId: String = "",
+        imageUrl: String = "",
+        status: String = "PUBLISHED",
+        scheduledAt: String = "",
+        dedupKey: String = ""
     ): Result<Unit> = runCatching {
         requireAdminSession(session)
         require(title.trim().isNotEmpty() && body.trim().isNotEmpty()) { "عنوان و متن اعلان الزامی است." }
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             val n = AdminAuthClient.sendNotification(
-                session.token, title, body, category, routeKey, targetUserId, targetRole
+                token = session.token,
+                title = title,
+                bodyText = body,
+                category = category,
+                routeKey = routeKey,
+                targetUserId = targetUserId,
+                targetRole = targetRole,
+                targetOrganizationId = targetOrganizationId,
+                imageUrl = imageUrl,
+                status = status,
+                scheduledAt = scheduledAt,
+                dedupKey = dedupKey
             ).getOrThrow()
             localNotifications.upsertLocal(n.id, { it.id }, n)
         } else {
@@ -2348,10 +2642,15 @@ class BtmoCommunityRepository(
                 id = nId,
                 targetUserId = targetUserId.trim(),
                 targetRole = targetRole.trim(),
+                targetOrganizationId = targetOrganizationId.trim(),
                 title = title.trim().take(160),
                 body = body.trim().take(1500),
                 category = category.ifBlank { "ANNOUNCEMENT" },
                 routeKey = routeKey.ifBlank { "HOME" },
+                imageUrl = imageUrl.trim(),
+                status = status.ifBlank { "PUBLISHED" },
+                scheduledAt = scheduledAt.trim(),
+                deliveryStatus = if (status.equals("PUBLISHED", ignoreCase = true)) "DISPATCHED_PULL_READY" else status,
                 createdAt = Timestamp.now()
             )
             if (shouldUseDirectSupabase(session)) {
@@ -2376,13 +2675,80 @@ class BtmoCommunityRepository(
         }
     }
 
+    suspend fun updateNotification(
+        session: PortalAuthSession,
+        notificationId: String,
+        title: String,
+        body: String,
+        category: String,
+        routeKey: String,
+        targetUserId: String = "",
+        targetRole: String = "",
+        targetOrganizationId: String = "",
+        imageUrl: String = "",
+        status: String = "PUBLISHED",
+        scheduledAt: String = ""
+    ): Result<Unit> = runCatching {
+        requireAdminSession(session)
+        require(notificationId.isNotBlank())
+        require(title.trim().isNotEmpty() && body.trim().isNotEmpty()) { "عنوان و متن اعلان الزامی است." }
+        if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            val updated = AdminAuthClient.updateNotification(
+                token = session.token,
+                notificationId = notificationId,
+                title = title,
+                bodyText = body,
+                category = category,
+                routeKey = routeKey,
+                targetUserId = targetUserId,
+                targetRole = targetRole,
+                targetOrganizationId = targetOrganizationId,
+                imageUrl = imageUrl,
+                status = status,
+                scheduledAt = scheduledAt
+            ).getOrThrow()
+            localNotifications.upsertLocal(updated.id, { it.id }, updated)
+        } else {
+            val prev = localNotifications.value.firstOrNull { it.id == notificationId } ?: AppNotification(id = notificationId)
+            val next = prev.copy(
+                title = title.trim().take(160),
+                body = body.trim().take(1500),
+                category = category.ifBlank { "ANNOUNCEMENT" },
+                routeKey = routeKey.ifBlank { "HOME" },
+                targetUserId = targetUserId.trim(),
+                targetRole = targetRole.trim(),
+                targetOrganizationId = targetOrganizationId.trim(),
+                imageUrl = imageUrl.trim(),
+                status = status.ifBlank { "PUBLISHED" },
+                scheduledAt = scheduledAt.trim()
+            )
+            localNotifications.upsertLocal(notificationId, { it.id }, next)
+        }
+    }
+
+    suspend fun loadMoreNotifications(session: PortalAuthSession, offset: Int, limit: Int = 30): Result<Int> = runCatching {
+        if (!session.authenticated || session.token.isBlank() || !AdminAuthClient.isConfigured()) return@runCatching 0
+        val extra = AdminAuthClient.listNotifications(session.token, limit = limit, offset = offset).getOrThrow()
+        if (extra.isNotEmpty()) {
+            val merged = (localNotifications.value + extra).distinctBy { it.id }
+            localNotifications.value = merged
+        }
+        extra.size
+    }
+
     suspend fun markNotificationRead(session: PortalAuthSession, notificationId: String): Result<Unit> = runCatching {
-        if (!session.authenticated || session.userId.isBlank()) return@runCatching
+        if (!session.authenticated || session.userId.isBlank()) {
+            localNotifications.value = localNotifications.value.map { n ->
+                if (n.id == notificationId) n.copy(isRead = true) else n
+            }
+            return@runCatching
+        }
+        val actorKey = if (session.isAdminSession && session.username.isNotBlank()) "admin:${session.username}" else session.userId
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.markNotificationRead(session.token, notificationId)
         } else if (shouldUseDirectSupabase(session)) {
             val current = localNotifications.value.firstOrNull { it.id == notificationId }
-            val nextReadBy = ((current?.readBy.orEmpty()) + session.userId).distinct()
+            val nextReadBy = ((current?.readBy.orEmpty()) + session.userId + actorKey).distinct()
             SupabaseRestClient.patchRows(
                 table = "notifications",
                 filterQuery = "?id=eq.${URLEncoder.encode(notificationId, "UTF-8")}",
@@ -2395,8 +2761,21 @@ class BtmoCommunityRepository(
         }
         localNotifications.value = localNotifications.value.map { n ->
             if (n.id == notificationId) {
-                n.copy(isRead = true, readBy = (n.readBy + session.userId).distinct())
+                n.copy(isRead = true, readBy = (n.readBy + session.userId + actorKey).distinct())
             } else n
+        }
+    }
+
+    suspend fun markAllNotificationsRead(session: PortalAuthSession): Result<Unit> = runCatching {
+        val actorKey = if (session.isAdminSession && session.username.isNotBlank()) "admin:${session.username}" else session.userId
+        if (session.authenticated && AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            AdminAuthClient.markAllNotificationsRead(session.token)
+        }
+        localNotifications.value = localNotifications.value.map { n ->
+            n.copy(
+                isRead = true,
+                readBy = if (session.userId.isNotBlank()) (n.readBy + session.userId + actorKey).distinct() else n.readBy
+            )
         }
     }
 
@@ -4124,21 +4503,93 @@ class BtmoCommunityRepository(
         mimeType: String
     ): Result<String> = runCatching {
         requireAdminSession(session)
+        require(bytes.isNotEmpty()) { "فایل انتخاب‌شده خالی است." }
         val cleanFolder = folder.trim().replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "cms-media" }
         val safeName = fileName.trim().replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "media.bin" }
-        val cleanMime = mimeType.trim().lowercase().ifBlank {
-            if (safeName.endsWith(".mp4", true) || safeName.endsWith(".mov", true) || safeName.endsWith(".webm", true)) {
-                "video/mp4"
-            } else {
-                "image/jpeg"
+        val lowerName = safeName.lowercase()
+        val cleanMime = mimeType.trim().lowercase().substringBefore(";").ifBlank {
+            when {
+                lowerName.endsWith(".mp4") || lowerName.endsWith(".m4v") -> "video/mp4"
+                lowerName.endsWith(".webm") -> "video/webm"
+                lowerName.endsWith(".mov") -> "video/quicktime"
+                lowerName.endsWith(".3gp") -> "video/3gpp"
+                lowerName.endsWith(".mkv") -> "video/x-matroska"
+                lowerName.endsWith(".mp3") -> "audio/mpeg"
+                lowerName.endsWith(".m4a") || lowerName.endsWith(".aac") -> "audio/mp4"
+                lowerName.endsWith(".wav") -> "audio/wav"
+                lowerName.endsWith(".ogg") -> "audio/ogg"
+                lowerName.endsWith(".pdf") -> "application/pdf"
+                lowerName.endsWith(".docx") -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                lowerName.endsWith(".doc") -> "application/msword"
+                lowerName.endsWith(".txt") -> "text/plain"
+                lowerName.endsWith(".png") -> "image/png"
+                lowerName.endsWith(".webp") -> "image/webp"
+                lowerName.endsWith(".gif") -> "image/gif"
+                else -> "image/jpeg"
             }
         }
-        SupabaseRestClient.uploadAdminMediaFile(
-            objectPath = "$cleanFolder/${System.currentTimeMillis()}_$safeName",
-            bytes = bytes,
-            mimeType = cleanMime,
-            jwt = session.supabaseJwt
-        ).getOrThrow()
+        val maxBytes = when {
+            cleanMime.startsWith("video/") -> 50 * 1024 * 1024
+            cleanMime.startsWith("audio/") -> 15 * 1024 * 1024
+            cleanMime.startsWith("application/") -> 15 * 1024 * 1024
+            cleanMime.startsWith("text/") -> 5 * 1024 * 1024
+            cleanMime.startsWith("image/") -> 10 * 1024 * 1024
+            else -> error("فرمت فایل ($cleanMime) پشتیبانی نمی‌شود.")
+        }
+        require(bytes.size <= maxBytes) {
+            val maxMb = maxBytes / (1024 * 1024)
+            "حجم فایل بیش از حد مجاز (${maxMb} مگابایت) است."
+        }
+
+        var lastError: Throwable? = null
+        if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            val portalUpload = AdminAuthClient.uploadPortalMedia(
+                token = session.token,
+                folder = cleanFolder,
+                fileName = safeName,
+                mimeType = cleanMime,
+                bytes = bytes
+            )
+            if (portalUpload.isSuccess) {
+                val uploadedUrl = portalUpload.getOrThrow().trim()
+                if (uploadedUrl.isNotBlank() && !uploadedUrl.startsWith("content://") && !uploadedUrl.startsWith("file://")) {
+                    return@runCatching uploadedUrl
+                }
+            } else {
+                lastError = portalUpload.exceptionOrNull()
+            }
+        }
+
+        if (SupabaseConfig.isSupabaseConfigured() && SupabaseConfig.isValidJwt(session.supabaseJwt)) {
+            val supaUpload = SupabaseRestClient.uploadAdminMediaFile(
+                objectPath = "$cleanFolder/${System.currentTimeMillis()}_$safeName",
+                bytes = bytes,
+                mimeType = cleanMime,
+                jwt = session.supabaseJwt
+            )
+            if (supaUpload.isSuccess) {
+                val uploadedUrl = supaUpload.getOrThrow().trim()
+                if (uploadedUrl.isNotBlank() && !uploadedUrl.startsWith("content://") && !uploadedUrl.startsWith("file://")) {
+                    return@runCatching uploadedUrl
+                }
+            } else {
+                lastError = supaUpload.exceptionOrNull()
+            }
+        }
+
+        throw lastError ?: IllegalStateException("سرور ذخیره‌سازی رسانه در دسترس نیست؛ لطفاً اتصال اینترنت یا سرور را بررسی کنید.")
+    }
+
+    suspend fun deleteSpaceMediaFile(
+        session: PortalAuthSession,
+        mediaUrl: String
+    ): Result<Unit> = runCatching {
+        requireAdminSession(session)
+        val trimmed = mediaUrl.trim()
+        if (trimmed.isBlank()) return@runCatching
+        if (trimmed.contains("/api/portal/media/") && AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            AdminAuthClient.deletePortalMedia(session.token, trimmed).getOrThrow()
+        }
     }
 
     // --- SIX EVENTS REDESIGN MODULE (BANNERS, JALALI CALENDAR, DEBATE, OUN BA MAN, REGISTRATIONS) ---
@@ -4786,6 +5237,326 @@ class BtmoCommunityRepository(
             applicationId,
             "تغییر وضعیت درخواست «${existing.applicantName}» در ${existing.eventTitle} به ${validStatus.labelFa}"
         )
+    }
+
+    // --- MEDIA UPLOAD, PRESENCE, REACTIONS, HALL VIDEO & CENTRALIZED CHAT OVERSIGHT ---
+
+    suspend fun uploadPortalChatOrProfileMedia(
+        session: PortalAuthSession,
+        folder: String,
+        fileName: String,
+        bytes: ByteArray,
+        mimeType: String
+    ): Result<String> = runCatching {
+        check(session.authenticated && !session.isRevoked) { "برای بارگذاری فایل ابتدا وارد حساب کاربری خود شوید." }
+        if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            val remote = AdminAuthClient.uploadPortalMedia(
+                token = session.token,
+                folder = folder,
+                fileName = fileName,
+                mimeType = mimeType,
+                bytes = bytes
+            )
+            if (remote.isSuccess) {
+                return@runCatching remote.getOrThrow()
+            }
+        }
+        if (session.isAdminSession && SupabaseConfig.isSupabaseConfigured() && SupabaseConfig.isValidJwt(session.supabaseJwt)) {
+            val supa = uploadSpaceMediaFile(session, folder, fileName, bytes, mimeType)
+            if (supa.isSuccess) return@runCatching supa.getOrThrow()
+        }
+        error("سرور آپلود رسانه در دسترس نیست.")
+    }
+
+    suspend fun sendPresenceHeartbeat(session: PortalAuthSession, roomId: String = "") {
+        if (!session.authenticated || session.isRevoked) return
+        val now = ServerClock.nowMs()
+        if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            AdminAuthClient.sendPresenceHeartbeat(session.token, roomId).onSuccess { users ->
+                localOnlinePresence.value = users
+                return
+            }
+        }
+        // Keep current authenticated user's real local presence entry visible without inventing fake users.
+        val selfEntry = com.example.data.model.OnlinePresenceUser(
+            userId = session.userId,
+            displayName = session.displayName.ifBlank { session.username.ifBlank { session.phone } },
+            role = session.role.backendValue,
+            roomId = roomId.trim(),
+            lastSeenMs = now
+        )
+        val filtered = localOnlinePresence.value.filter {
+            it.userId != selfEntry.userId && (now - it.lastSeenMs) <= 90_000L
+        }
+        localOnlinePresence.value = listOf(selfEntry) + filtered
+    }
+
+    suspend fun refreshOnlinePresence(session: PortalAuthSession, roomId: String = "") {
+        if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            AdminAuthClient.getOnlinePresence(session.token, roomId).onSuccess { users ->
+                localOnlinePresence.value = users
+            }
+        }
+    }
+
+    suspend fun toggleChatMessageReaction(
+        session: PortalAuthSession,
+        messageId: String,
+        reactionKey: String
+    ): Result<Unit> = runCatching {
+        check(session.authenticated && !session.isRevoked) { "برای ثبت واکنش ابتدا وارد حساب کاربری خود شوید." }
+        val cleanKey = reactionKey.trim().uppercase()
+        val current = localChatModeration.value
+        val perMsg = current.messageReactions[messageId]?.toMutableMap() ?: mutableMapOf()
+        val list = perMsg[cleanKey]?.toMutableList() ?: mutableListOf()
+        if (session.userId in list) list.remove(session.userId) else list.add(session.userId)
+        perMsg[cleanKey] = list
+        val nextReactions = current.messageReactions.toMutableMap().apply { put(messageId, perMsg) }
+        localChatModeration.value = current.copy(messageReactions = nextReactions)
+        if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            runCatching { AdminAuthClient.toggleChatMessageReaction(session.token, messageId, cleanKey) }
+        }
+    }
+
+    suspend fun adminSetChatRoomActive(
+        session: PortalAuthSession,
+        roomId: String,
+        active: Boolean
+    ): Result<Unit> = runCatching {
+        requireAdminSession(session, null)
+        val current = localChatModeration.value
+        val nextDisabled = if (active) current.disabledRoomIds - roomId else current.disabledRoomIds + roomId
+        localChatModeration.value = current.copy(disabledRoomIds = nextDisabled)
+        localChatRooms.value = localChatRooms.value.map { r ->
+            if (r.id == roomId) r.copy(active = active) else r
+        }
+        if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            runCatching { AdminAuthClient.adminSetChatRoomStatus(session.token, roomId, active) }
+        }
+        recordLocalAudit(
+            session,
+            if (active) "ENABLE_CHAT_ROOM" else "DISABLE_CHAT_ROOM",
+            "chat_room",
+            roomId,
+            "${if (active) "فعال‌سازی" else "غیرفعال‌سازی"} اتاق گفتگو $roomId"
+        )
+    }
+
+    suspend fun adminDeleteChatMessage(
+        session: PortalAuthSession,
+        messageId: String
+    ): Result<Unit> = runCatching {
+        requireAdminSession(session, null)
+        val current = localChatModeration.value
+        localChatModeration.value = current.copy(deletedMessageIds = current.deletedMessageIds + messageId)
+        localChatMessages.value = localChatMessages.value.filterNot { it.id == messageId }
+        if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            runCatching { AdminAuthClient.adminDeleteChatMessage(session.token, messageId) }
+        }
+        recordLocalAudit(session, "DELETE_CHAT_MESSAGE", "chat_message", messageId, "حذف پیام گفتگو $messageId")
+    }
+
+    suspend fun adminSetChatUserBan(
+        session: PortalAuthSession,
+        roomId: String,
+        userId: String,
+        userName: String,
+        banned: Boolean,
+        muted: Boolean,
+        reason: String = ""
+    ): Result<Unit> = runCatching {
+        requireAdminSession(session, null)
+        val current = localChatModeration.value
+        val nextBans = current.bans.filterNot { it.roomId == roomId && it.userId == userId }.toMutableList()
+        if (banned || muted) {
+            nextBans.add(
+                com.example.data.model.ChatRoomBanRecord(
+                    roomId = roomId,
+                    userId = userId,
+                    userName = userName,
+                    banned = banned,
+                    muted = muted,
+                    reason = reason.trim().take(240),
+                    updatedBy = session.username.ifBlank { session.displayName },
+                    updatedAtMs = ServerClock.nowMs()
+                )
+            )
+        }
+        localChatModeration.value = current.copy(bans = nextBans)
+        if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            runCatching {
+                AdminAuthClient.adminUpsertChatBan(session.token, roomId, userId, userName, banned, muted, reason)
+            }
+        }
+        recordLocalAudit(
+            session,
+            when {
+                banned -> "BAN_CHAT_USER"
+                muted -> "MUTE_CHAT_USER"
+                else -> "UNBAN_CHAT_USER"
+            },
+            "chat_room",
+            "$roomId:$userId",
+            "${if (banned) "مسدودسازی" else if (muted) "محدودسازی ارسال پیام" else "رفع محدودیت"} کاربر ${userName.ifBlank { userId }} در اتاق $roomId"
+        )
+    }
+
+    fun ensureHallRoomExists(venue: com.example.data.model.Venue): ChatRoom {
+        val roomId = SeedData.hallRoomIdForVenue(venue.id)
+        val existing = localChatRooms.value.firstOrNull { it.id == roomId }
+        if (existing != null) return existing
+        val created = SeedData.hallRoomForVenue(venue)
+        localChatRooms.value = localChatRooms.value + created
+        return created
+    }
+
+    suspend fun saveHallMediaConfig(
+        session: PortalAuthSession,
+        config: com.example.data.model.HallMediaConfig
+    ): Result<Unit> = runCatching {
+        requireAdminSession(session, null)
+        val cleanVenueId = config.venueId.trim()
+        require(cleanVenueId.isNotBlank()) { "شناسه تالار مشخص نیست." }
+        val nextMap = localHallMediaConfigs.value.toMutableMap().apply { put(cleanVenueId, config) }
+        localHallMediaConfigs.value = nextMap
+        if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            runCatching {
+                val obj = JSONObject()
+                nextMap.forEach { (vid, cfg) ->
+                    val vids = JSONArray()
+                    cfg.uploadedVideos.forEach { v ->
+                        vids.put(JSONObject().apply {
+                            put("id", v.id)
+                            put("title", v.title)
+                            put("videoUrl", v.videoUrl)
+                            put("thumbnailUrl", v.thumbnailUrl)
+                            put("durationLabel", v.durationLabel)
+                            put("uploadedBy", v.uploadedBy)
+                            put("uploadedAtMs", v.uploadedAtMs)
+                        })
+                    }
+                    obj.put(vid, JSONObject().apply {
+                        put("venueId", cfg.venueId)
+                        put("liveStreamUrl", cfg.liveStreamUrl)
+                        put("liveStreamTitle", cfg.liveStreamTitle)
+                        put("liveStreamActive", cfg.liveStreamActive)
+                        put("uploadedVideos", vids)
+                        put("reactionCounts", JSONObject(cfg.reactionCounts))
+                    })
+                }
+                AdminAuthClient.savePortalConfig(session.token, "mok_hall_media_configs", obj)
+            }
+        }
+        recordLocalAudit(session, "UPDATE_HALL_MEDIA", "venue", cleanVenueId, "به‌روزرسانی پخش زنده و ویدئوهای تالار $cleanVenueId")
+    }
+
+    suspend fun recordHallAudienceReaction(
+        session: PortalAuthSession,
+        venueId: String,
+        reaction: com.example.data.model.HallAudienceReactionType
+    ): Result<Unit> = runCatching {
+        val cleanVenueId = venueId.trim()
+        require(cleanVenueId.isNotBlank()) { "شناسه تالار مشخص نیست." }
+        val existing = localHallMediaConfigs.value[cleanVenueId] ?: com.example.data.model.HallMediaConfig(venueId = cleanVenueId)
+        val nextCounts = existing.reactionCounts.toMutableMap().apply {
+            put(reaction.key, (get(reaction.key) ?: 0) + 1)
+        }
+        val updated = existing.copy(reactionCounts = nextCounts)
+        localHallMediaConfigs.value = localHallMediaConfigs.value + (cleanVenueId to updated)
+    }
+
+    suspend fun refreshTeamForumAccess(session: PortalAuthSession) {
+        if (!session.authenticated || session.isRevoked) {
+            localTeamForumAuthorizedUserIds.value = emptySet()
+            return
+        }
+        if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            AdminAuthClient.fetchTeamForumAccess(session.token).onSuccess { info ->
+                val nextIds = info.authorizedUserIds.toMutableSet()
+                if (info.canAccess && session.userId.isNotBlank()) {
+                    nextIds.add(session.userId)
+                }
+                localTeamForumAuthorizedUserIds.value = nextIds
+            }
+        }
+    }
+
+    suspend fun updateTeamForumAccess(
+        session: PortalAuthSession,
+        userId: String,
+        grant: Boolean
+    ): Result<Set<String>> = runCatching {
+        check(session.isAdminSession && !session.isRevoked && session.role == UserRole.OWNER) {
+            "مدیریت اعضای مجاز تالار هم‌اندیشی و مدیریت MOK منحصراً در اختیار مالک سامانه است."
+        }
+        val cleanUserId = userId.trim()
+        require(cleanUserId.isNotBlank()) { "شناسه کاربر معتبر نیست." }
+        val updatedIds = if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            val remote = AdminAuthClient.updateTeamForumAccess(session.token, cleanUserId, grant)
+            if (remote.isSuccess) {
+                remote.getOrThrow()
+            } else {
+                val httpErr = remote.exceptionOrNull() as? com.example.auth.BackendHttpException
+                if (httpErr != null && httpErr.statusCode in listOf(401, 403)) throw httpErr
+                if (grant) localTeamForumAuthorizedUserIds.value + cleanUserId
+                else localTeamForumAuthorizedUserIds.value - cleanUserId
+            }
+        } else {
+            if (grant) localTeamForumAuthorizedUserIds.value + cleanUserId
+            else localTeamForumAuthorizedUserIds.value - cleanUserId
+        }
+        localTeamForumAuthorizedUserIds.value = updatedIds
+        recordLocalAudit(
+            session,
+            if (grant) "GRANT_TEAM_FORUM_ACCESS" else "REVOKE_TEAM_FORUM_ACCESS",
+            "team_forum",
+            cleanUserId,
+            "${if (grant) "اعطای" else "لغو"} دسترسی تالار هم‌اندیشی و مدیریت MOK برای $cleanUserId"
+        )
+        updatedIds
+    }
+
+    suspend fun fetchChatMessagesPage(
+        session: PortalAuthSession,
+        roomId: String,
+        limit: Int = 30,
+        beforeId: String = ""
+    ): Result<AdminAuthClient.ChatMessagesPage> = runCatching {
+        check(session.authenticated && !session.isRevoked) { "ابتدا وارد حساب کاربری خود شوید." }
+        val cleanRoomId = roomId.trim()
+        if (cleanRoomId == SeedData.TEAM_FORUM_ROOM_ID) {
+            val checkRes = MokAccessPolicy.canAccessTeamForum(session, localTeamForumAuthorizedUserIds.value)
+            if (checkRes is AccessCheckResult.Denied) error(checkRes.message)
+        }
+        if (cleanRoomId == SeedData.MANAGEMENT_CHAT_ROOM_ID) {
+            val checkRes = MokAccessPolicy.canAccessManagementChat(session)
+            if (checkRes is AccessCheckResult.Denied) error(checkRes.message)
+        }
+        if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            val page = AdminAuthClient.fetchChatMessagesPage(
+                token = session.token,
+                roomId = cleanRoomId,
+                limit = limit,
+                beforeId = beforeId
+            ).getOrThrow()
+            if (page.messages.isNotEmpty()) {
+                val mergedById = linkedMapOf<String, ChatMessage>()
+                if (beforeId.isNotBlank()) {
+                    page.messages.forEach { mergedById[it.id] = it }
+                    localChatMessages.value.forEach { mergedById[it.id] = it }
+                } else {
+                    localChatMessages.value.forEach { mergedById[it.id] = it }
+                    page.messages.forEach { mergedById[it.id] = it }
+                }
+                localChatMessages.value = mergedById.values.toList()
+            }
+            localChatRoomHasMore.value = localChatRoomHasMore.value + (cleanRoomId to page.hasMore)
+            page
+        } else {
+            val roomMsgs = localChatMessages.value.filter { it.roomId == cleanRoomId }
+            localChatRoomHasMore.value = localChatRoomHasMore.value + (cleanRoomId to false)
+            AdminAuthClient.ChatMessagesPage(messages = roomMsgs, hasMore = false, nextBeforeId = "")
+        }
     }
 }
 

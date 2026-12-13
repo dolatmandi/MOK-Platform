@@ -35,6 +35,9 @@ import com.example.data.model.NewsPost
 import com.example.data.model.SeedData
 import com.example.data.model.Store
 import com.example.data.model.Venue
+import com.example.ui.components.MediaUploadHandler
+import com.example.ui.components.MediaUploadKind
+import com.example.ui.components.UniversalMediaUploadField
 import com.example.ui.theme.CreamBg
 import com.example.ui.theme.NavyBlue
 
@@ -43,6 +46,8 @@ fun ArtistEditDialog(
     initial: Artist?,
     instrumentCategories: List<CategoryNode>,
     onDismiss: () -> Unit,
+    onUploadMedia: MediaUploadHandler? = null,
+    onDeleteMedia: ((String) -> Unit)? = null,
     onSave: (Artist) -> Unit
 ) {
     var name by remember { mutableStateOf(initial?.name ?: "") }
@@ -80,8 +85,30 @@ fun ArtistEditDialog(
                 }
                 OutlinedTextField(value = biography, onValueChange = { biography = it }, label = { Text("بیوگرافی") }, minLines = 2, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = resume, onValueChange = { resume = it }, label = { Text("سوابق هنری و نمونه اجرا") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = imageUrl, onValueChange = { imageUrl = it }, label = { Text("لینک تصویر") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = aparatLink, onValueChange = { aparatLink = it }, label = { Text("لینک آپارات") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                UniversalMediaUploadField(
+                    label = "تصویر هنرمند",
+                    value = imageUrl,
+                    onValueChange = { imageUrl = it },
+                    kind = MediaUploadKind.IMAGE,
+                    folder = "artists",
+                    primaryButtonLabel = "بارگذاری تصویر هنرمند",
+                    optionalUrlLabel = "یا لینک تصویر (اختیاری)",
+                    onUpload = onUploadMedia,
+                    onDeleteRemote = onDeleteMedia,
+                    testTagPrefix = "artist_image"
+                )
+                UniversalMediaUploadField(
+                    label = "ویدئوی نمونه اجرا",
+                    value = aparatLink,
+                    onValueChange = { aparatLink = it },
+                    kind = MediaUploadKind.VIDEO_OR_APARAT,
+                    folder = "artists-video",
+                    primaryButtonLabel = "بارگذاری ویدئو از دستگاه",
+                    optionalUrlLabel = "یا لینک آپارات (اختیاری)",
+                    onUpload = onUploadMedia,
+                    onDeleteRemote = onDeleteMedia,
+                    testTagPrefix = "artist_video"
+                )
                 OutlinedTextField(value = socialLinks, onValueChange = { socialLinks = it }, label = { Text("لینک شبکه‌های اجتماعی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = contactInfo, onValueChange = { contactInfo = it }, label = { Text("اطلاعات تماس مجاز") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -120,6 +147,8 @@ fun ArtistEditDialog(
 fun VenueEditDialog(
     initial: Venue?,
     onDismiss: () -> Unit,
+    onUploadMedia: MediaUploadHandler? = null,
+    onDeleteMedia: ((String) -> Unit)? = null,
     onSave: (Venue) -> Unit
 ) {
     var name by remember { mutableStateOf(initial?.name ?: "") }
@@ -165,7 +194,18 @@ fun VenueEditDialog(
                 OutlinedTextField(value = styles, onValueChange = { styles = it }, label = { Text("سبک‌های موسیقی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = upcomingPrograms, onValueChange = { upcomingPrograms = it }, label = { Text("برنامه‌های آینده") }, minLines = 2, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = imageUrl, onValueChange = { imageUrl = it }, label = { Text("لینک تصویر") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                UniversalMediaUploadField(
+                    label = "تصویر مکان اجرا",
+                    value = imageUrl,
+                    onValueChange = { imageUrl = it },
+                    kind = MediaUploadKind.IMAGE,
+                    folder = "venues",
+                    primaryButtonLabel = "بارگذاری تصویر مکان اجرا",
+                    optionalUrlLabel = "یا لینک تصویر (اختیاری)",
+                    onUpload = onUploadMedia,
+                    onDeleteRemote = onDeleteMedia,
+                    testTagPrefix = "venue_image"
+                )
                 OutlinedTextField(value = registrationLink, onValueChange = { registrationLink = it }, label = { Text("لینک ثبت‌نام") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = reservationLink, onValueChange = { reservationLink = it }, label = { Text("لینک رزرو") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -208,6 +248,8 @@ fun VenueEditDialog(
 fun StoreEditDialog(
     initial: Store?,
     onDismiss: () -> Unit,
+    onUploadMedia: MediaUploadHandler? = null,
+    onDeleteMedia: ((String) -> Unit)? = null,
     onSave: (Store) -> Unit
 ) {
     var name by remember { mutableStateOf(initial?.name ?: "") }
@@ -236,8 +278,30 @@ fun StoreEditDialog(
                 OutlinedTextField(value = products, onValueChange = { products = it }, label = { Text("محصولات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = services, onValueChange = { services = it }, label = { Text("خدمات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = logoUrl, onValueChange = { logoUrl = it }, label = { Text("لینک لوگو") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = imageUrl, onValueChange = { imageUrl = it }, label = { Text("لینک تصویر") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                UniversalMediaUploadField(
+                    label = "لوگوی فروشگاه",
+                    value = logoUrl,
+                    onValueChange = { logoUrl = it },
+                    kind = MediaUploadKind.IMAGE,
+                    folder = "stores-logo",
+                    primaryButtonLabel = "بارگذاری لوگو از دستگاه",
+                    optionalUrlLabel = "یا لینک لوگو (اختیاری)",
+                    onUpload = onUploadMedia,
+                    onDeleteRemote = onDeleteMedia,
+                    testTagPrefix = "store_logo"
+                )
+                UniversalMediaUploadField(
+                    label = "تصویر فروشگاه",
+                    value = imageUrl,
+                    onValueChange = { imageUrl = it },
+                    kind = MediaUploadKind.IMAGE,
+                    folder = "stores",
+                    primaryButtonLabel = "بارگذاری تصویر فروشگاه",
+                    optionalUrlLabel = "یا لینک تصویر (اختیاری)",
+                    onUpload = onUploadMedia,
+                    onDeleteRemote = onDeleteMedia,
+                    testTagPrefix = "store_image"
+                )
                 OutlinedTextField(value = website, onValueChange = { website = it }, label = { Text("وب‌سایت") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = socialLinks, onValueChange = { socialLinks = it }, label = { Text("شبکه‌های اجتماعی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -277,6 +341,8 @@ fun StoreEditDialog(
 fun CampaignEditDialog(
     initial: Campaign?,
     onDismiss: () -> Unit,
+    onUploadMedia: MediaUploadHandler? = null,
+    onDeleteMedia: ((String) -> Unit)? = null,
     onSave: (Campaign) -> Unit
 ) {
     var title by remember { mutableStateOf(initial?.title ?: "") }
@@ -403,7 +469,18 @@ fun CampaignEditDialog(
                 OutlinedTextField(value = endDate, onValueChange = { endDate = it }, label = { Text("تاریخ پایان") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = registrationLink, onValueChange = { registrationLink = it }, label = { Text("لینک ثبت‌نام") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = participationLink, onValueChange = { participationLink = it }, label = { Text("لینک مشارکت") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = imageUrl, onValueChange = { imageUrl = it }, label = { Text("لینک پوستر / تصویر") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                UniversalMediaUploadField(
+                    label = "پوستر / تصویر پویش",
+                    value = imageUrl,
+                    onValueChange = { imageUrl = it },
+                    kind = MediaUploadKind.IMAGE,
+                    folder = "campaigns",
+                    primaryButtonLabel = "بارگذاری پوستر پویش",
+                    optionalUrlLabel = "یا لینک پوستر / تصویر (اختیاری)",
+                    onUpload = onUploadMedia,
+                    onDeleteRemote = onDeleteMedia,
+                    testTagPrefix = "campaign_image"
+                )
                 OutlinedTextField(value = contactInfo, onValueChange = { contactInfo = it }, label = { Text("اطلاعات تماس") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = active, onCheckedChange = { active = it })
@@ -524,6 +601,8 @@ fun ExternalLinkEditDialog(
 fun NewsPostEditDialog(
     initial: NewsPost?,
     onDismiss: () -> Unit,
+    onUploadMedia: MediaUploadHandler? = null,
+    onDeleteMedia: ((String) -> Unit)? = null,
     onSave: (NewsPost) -> Unit
 ) {
     var title by remember { mutableStateOf(initial?.title ?: "") }
@@ -574,9 +653,42 @@ fun NewsPostEditDialog(
                 }
                 OutlinedTextField(value = publisherName, onValueChange = { publisherName = it }, label = { Text("منتشرکننده") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = publishedAtText, onValueChange = { publishedAtText = it }, label = { Text("تاریخ / برچسب زمان") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = imageUrl, onValueChange = { imageUrl = it }, label = { Text("لینک تصویر (اختیاری)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = videoUrl, onValueChange = { videoUrl = it }, label = { Text("لینک ویدئو / آپارات (اختیاری)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = downloadUrl, onValueChange = { downloadUrl = it }, label = { Text("لینک فایل قابل دانلود (اختیاری)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                UniversalMediaUploadField(
+                    label = "تصویر خبر",
+                    value = imageUrl,
+                    onValueChange = { imageUrl = it },
+                    kind = MediaUploadKind.IMAGE,
+                    folder = "news-images",
+                    primaryButtonLabel = "بارگذاری تصویر خبر",
+                    optionalUrlLabel = "یا لینک تصویر خبر (اختیاری)",
+                    onUpload = onUploadMedia,
+                    onDeleteRemote = onDeleteMedia,
+                    testTagPrefix = "news_image"
+                )
+                UniversalMediaUploadField(
+                    label = "ویدئوی خبر",
+                    value = videoUrl,
+                    onValueChange = { videoUrl = it },
+                    kind = MediaUploadKind.VIDEO_OR_APARAT,
+                    folder = "news-videos",
+                    primaryButtonLabel = "بارگذاری ویدئو از دستگاه",
+                    optionalUrlLabel = "یا لینک ویدئو / آپارات (اختیاری)",
+                    onUpload = onUploadMedia,
+                    onDeleteRemote = onDeleteMedia,
+                    testTagPrefix = "news_video"
+                )
+                UniversalMediaUploadField(
+                    label = "فایل پیوست / سند قابل دانلود",
+                    value = downloadUrl,
+                    onValueChange = { downloadUrl = it },
+                    kind = MediaUploadKind.DOCUMENT,
+                    folder = "news-files",
+                    primaryButtonLabel = "بارگذاری فایل پیوست از دستگاه",
+                    optionalUrlLabel = "یا لینک فایل قابل دانلود (اختیاری)",
+                    onUpload = onUploadMedia,
+                    onDeleteRemote = onDeleteMedia,
+                    testTagPrefix = "news_document"
+                )
                 OutlinedTextField(value = externalLink, onValueChange = { externalLink = it }, label = { Text("لینک خارجی خبر (اختیاری)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = pinned, onCheckedChange = { pinned = it })

@@ -82,10 +82,14 @@ import com.example.ui.components.BetmoSectionHeroCard
 import com.example.ui.components.GlobalAdminAddButton
 import com.example.ui.components.GlobalAdminCardActionsRow
 import com.example.ui.components.GlobalAdminDeleteConfirmDialog
+import com.example.ui.components.InlineNativeVideoPlayer
 import com.example.ui.components.LoopingVideoBackground
+import com.example.ui.components.MediaUploadHandler
 import com.example.ui.components.MetallicGoldBrush
 import com.example.ui.components.SafeWebView
 import com.example.ui.components.StaggeredLuxuryReveal
+import com.example.ui.components.VoiceMessagePlayerRow
+import com.example.ui.components.isDirectUploadedOrStreamVideoUrl
 import com.example.ui.theme.ClassicalNavy
 import com.example.ui.theme.CreamBg
 import com.example.ui.theme.DarkBrown
@@ -135,7 +139,9 @@ fun BargRizanScreen(
     onOpenInAppUrl: (String, String) -> Unit = { _, _ -> },
     portalSession: PortalAuthSession = PortalAuthSession(),
     onSaveMedia: ((MediaItem) -> Unit)? = null,
-    onDeleteMedia: ((String) -> Unit)? = null
+    onDeleteMedia: ((String) -> Unit)? = null,
+    onUploadMedia: MediaUploadHandler? = null,
+    onDeleteUploadedMedia: ((String) -> Unit)? = null
 ) {
     var activeDirectVideo by remember { mutableStateOf<BargRizanArchiveVideo?>(null) }
     var editingMediaDialog by remember { mutableStateOf<Pair<Boolean, MediaItem?>>(false to null) }
@@ -261,10 +267,7 @@ fun BargRizanScreen(
                                         video = video,
                                         onClick = {
                                             val url = video.videoUrl.trim()
-                                            val lower = url.lowercase()
-                                            if (url.isNotBlank() &&
-                                                (lower.contains(".mp4") || lower.contains(".webm") || lower.contains("/object/public/"))
-                                            ) {
+                                            if (isDirectUploadedOrStreamVideoUrl(url)) {
                                                 activeDirectVideo = video
                                             } else if (UrlUtils.isSafeWebUrl(url)) {
                                                 onOpenInAppUrl(video.title.ifBlank { "برگ\u200Cریزان" }, url)
@@ -337,19 +340,8 @@ fun BargRizanScreen(
                         color = GoldLight,
                         fontWeight = FontWeight.Bold
                     )
-                    AndroidView(
-                        factory = { ctx ->
-                            VideoView(ctx).apply {
-                                val controller = MediaController(ctx)
-                                controller.setAnchorView(this)
-                                setMediaController(controller)
-                                setVideoURI(android.net.Uri.parse(playing.videoUrl.trim()))
-                                setOnPreparedListener { mp ->
-                                    mp.isLooping = false
-                                    start()
-                                }
-                            }
-                        },
+                    InlineNativeVideoPlayer(
+                        videoUrl = playing.videoUrl.trim(),
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(16f / 9f)
@@ -377,6 +369,9 @@ fun BargRizanScreen(
         MediaEditDialog(
             initial = editingMediaDialog.second,
             onDismiss = { editingMediaDialog = false to null },
+            categories = categories,
+            onUploadMedia = onUploadMedia,
+            onDeleteMedia = onDeleteUploadedMedia,
             onSave = { media ->
                 onSaveMedia(media)
                 editingMediaDialog = false to null
@@ -598,8 +593,12 @@ fun VideoPlayerScreen(
     }
 
     val isAudio = media.mediaType.equals("AUDIO", ignoreCase = true)
-    val embedUrl = media.embedUrl.ifBlank { UrlUtils.toAparatEmbedUrl(media.sourceUrl) }
-    val watchUrl = media.sourceUrl.ifBlank { embedUrl }
+    val isImage = media.mediaType.equals("IMAGE", ignoreCase = true) || media.mediaType.equals("BANNER", ignoreCase = true)
+    val rawSource = media.sourceUrl.trim()
+    val isAparat = rawSource.contains("aparat.com", ignoreCase = true) || media.embedUrl.contains("aparat.com", ignoreCase = true)
+    val isDirectVideo = isDirectUploadedOrStreamVideoUrl(rawSource, media.mediaType)
+    val embedUrl = media.embedUrl.ifBlank { UrlUtils.toAparatEmbedUrl(rawSource) }
+    val watchUrl = rawSource.ifBlank { embedUrl }
     var embedFailed by remember { mutableStateOf(false) }
 
     LazyColumn(
@@ -632,25 +631,34 @@ fun VideoPlayerScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.padding(16.dp)
                             ) {
-                                Icon(Icons.Default.PlayCircle, contentDescription = "فایل صوتی", tint = GoldLight, modifier = Modifier.size(44.dp))
-                                Text(
-                                    text = if (UrlUtils.isSafeWebUrl(watchUrl)) {
-                                        "فایل صوتی معرفی و اجرای باشگاه آماده پخش است."
-                                    } else {
-                                        "نشانی فایل صوتی پس از بارگذاری رسمی توسط مدیریت فعال می‌شود."
-                                    },
-                                    color = WarmWhite,
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                                if (UrlUtils.isSafeWebUrl(watchUrl)) {
-                                    Button(
-                                        onClick = { UrlUtils.openExternalBrowser(context, watchUrl) },
-                                        colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = LuxuryBlack)
-                                    ) {
-                                        Text("شنیدن / باز کردن فایل صوتی")
-                                    }
+                                Icon(Icons.Default.PlayCircle, contentDescription = "فایل صوتی", tint = GoldLight, modifier = Modifier.size(40.dp))
+                                if (watchUrl.isNotBlank()) {
+                                    VoiceMessagePlayerRow(
+                                        audioUrl = watchUrl,
+                                        title = media.title.ifBlank { "پخش فایل صوتی" }
+                                    )
+                                } else {
+                                    Text(
+                                        text = "نشانی فایل صوتی پس از بارگذاری رسمی توسط مدیریت فعال می‌شود.",
+                                        color = WarmWhite,
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
                                 }
                             }
+                        } else if (isImage && watchUrl.isNotBlank()) {
+                            AsyncImage(
+                                model = watchUrl,
+                                contentDescription = media.title,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else if (isDirectVideo) {
+                            InlineNativeVideoPlayer(
+                                videoUrl = watchUrl,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .testTag("barg_native_video_player")
+                            )
                         } else if (UrlUtils.isSafeWebUrl(embedUrl) && !embedFailed) {
                             SafeWebView(
                                 url = embedUrl,
@@ -691,7 +699,7 @@ fun VideoPlayerScreen(
                     if (media.description.isNotBlank()) {
                         Text(media.description, style = MaterialTheme.typography.bodyMedium, color = DarkBrown)
                     }
-                    if (UrlUtils.isSafeWebUrl(watchUrl)) {
+                    if (isAparat && UrlUtils.isSafeWebUrl(watchUrl)) {
                         OutlinedButton(
                             onClick = { UrlUtils.openExternalBrowser(context, watchUrl) },
                             border = BorderStroke(1.dp, DeepGold),

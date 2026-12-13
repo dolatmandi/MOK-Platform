@@ -13,10 +13,13 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -77,6 +80,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.ui.components.MediaUploadHandler
+import com.example.ui.components.MediaUploadKind
+import com.example.ui.components.UniversalMediaUploadField
 import com.example.data.model.AdminDashboardStats
 import com.example.data.model.AppNotification
 import com.example.data.model.BargRizanArchiveVideo
@@ -86,6 +92,7 @@ import com.example.data.model.InternalBanner
 import com.example.data.model.MusicClinicProblemAxis
 import com.example.data.model.NotableMember
 import com.example.data.model.NotableMemberSector
+import com.example.data.model.OrganizationItem
 import com.example.data.model.OunBaManConfig
 import com.example.data.model.ProductItem
 import com.example.data.model.RegistrationFormConfig
@@ -96,11 +103,15 @@ import com.example.data.model.SuggestionItem
 import com.example.data.model.SuggestionStatus
 import com.example.data.model.SupportTicket
 import com.example.data.model.SupportTicketMessage
+import com.example.notifications.MokPushNotificationManager
 import com.example.ui.components.BetmoLuxuryGlassCard
+import com.example.ui.components.VoiceMessagePlayerRow
+import com.example.ui.components.VoiceMessageRecorderBar
 import com.example.ui.theme.ClassicalNavy
 import com.example.ui.theme.ContemporaryTeal
 import com.example.ui.theme.DarkBrown
 import com.example.ui.theme.DeepGold
+import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.FestivalAmber
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
@@ -108,6 +119,7 @@ import com.example.ui.theme.LocalReduceMotion
 import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.util.JalaliCalendar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -820,7 +832,9 @@ fun LazyListScope.adminBargRizanArchiveVideosSection(
         bytes: ByteArray,
         mimeType: String,
         onUploaded: (String) -> Unit
-    ) -> Unit = { _, _, _, _, _ -> }
+    ) -> Unit = { _, _, _, _, _ -> },
+    onUploadMediaWithResult: MediaUploadHandler? = null,
+    onDeleteUploadedMedia: ((String) -> Unit)? = null
 ) {
     val sortedVideos = videos.sortedBy { it.sortOrder }
 
@@ -831,7 +845,9 @@ fun LazyListScope.adminBargRizanArchiveVideosSection(
             onSaveVideo = onSaveVideo,
             onDeleteVideo = onDeleteVideo,
             onReorderVideos = onReorderVideos,
-            onUploadMediaFile = onUploadMediaFile
+            onUploadMediaFile = onUploadMediaFile,
+            onUploadMediaWithResult = onUploadMediaWithResult,
+            onDeleteUploadedMedia = onDeleteUploadedMedia
         )
     }
 
@@ -841,7 +857,7 @@ fun LazyListScope.adminBargRizanArchiveVideosSection(
 }
 
 @Composable
-private fun BargRizanArchiveVideoFormCard(
+internal fun BargRizanArchiveVideoFormCard(
     sortedCount: Int,
     videos: List<BargRizanArchiveVideo>,
     onSaveVideo: (BargRizanArchiveVideo) -> Unit,
@@ -853,67 +869,21 @@ private fun BargRizanArchiveVideoFormCard(
         bytes: ByteArray,
         mimeType: String,
         onUploaded: (String) -> Unit
-    ) -> Unit
+    ) -> Unit = { _, _, _, _, _ -> },
+    onUploadMediaWithResult: MediaUploadHandler? = null,
+    onDeleteUploadedMedia: ((String) -> Unit)? = null
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var editingId by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var videoUrl by remember { mutableStateOf("") }
     var coverUrl by remember { mutableStateOf("") }
     var published by remember { mutableStateOf(true) }
-    var feedback by remember { mutableStateOf("") }
 
-    fun readUriBytes(uri: Uri, defaultExt: String, defaultMime: String): Triple<String, ByteArray, String>? {
-        val mime = context.contentResolver.getType(uri) ?: defaultMime
-        val name = runCatching {
-            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                if (c.moveToFirst()) c.getString(0) else null
-            }
-        }.getOrNull().orEmpty().ifBlank { "barg_${System.currentTimeMillis()}.$defaultExt" }
-        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
-        return Triple(name, bytes, mime)
-    }
-
-    val coverPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) {
-            scope.launch {
-                val loaded = withContext(Dispatchers.IO) { readUriBytes(uri, "jpg", "image/jpeg") }
-                if (loaded != null) {
-                    val (fname, bytes, mime) = loaded
-                    if (bytes.size > 10 * 1024 * 1024) {
-                        feedback = "حجم تصویر کاور نباید بیشتر از ۱۰ مگابایت باشد."
-                    } else {
-                        onUploadMediaFile("barg-rizan", fname, bytes, mime) { url ->
-                            coverUrl = url
-                            feedback = "تصویر کاور ویدئو بارگذاری شد."
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    val videoPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri ->
-        if (uri != null) {
-            scope.launch {
-                val loaded = withContext(Dispatchers.IO) { readUriBytes(uri, "mp4", "video/mp4") }
-                if (loaded != null) {
-                    val (fname, bytes, mime) = loaded
-                    if (bytes.size > 50 * 1024 * 1024) {
-                        feedback = "حجم فایل ویدئو نباید بیشتر از ۵۰ مگابایت باشد."
-                    } else {
-                        onUploadMediaFile("barg-rizan", fname, bytes, mime) { url ->
-                            videoUrl = url
-                            feedback = "فایل ویدئوی برگ\u200Cریزان بارگذاری شد."
-                        }
-                    }
-                }
+    val resolvedUploadHandler: MediaUploadHandler = remember(onUploadMediaWithResult, onUploadMediaFile) {
+        onUploadMediaWithResult ?: { folder, fileName, bytes, mimeType, onResult ->
+            onUploadMediaFile(folder, fileName, bytes, mimeType) { uploadedUrl ->
+                onResult(Result.success(uploadedUrl))
             }
         }
     }
@@ -922,7 +892,7 @@ private fun BargRizanArchiveVideoFormCard(
         shape = RoundedCornerShape(18.dp),
         modifier = Modifier.testTag("admin_barg_rizan_archive_card")
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
                 text = "مدیریت ویدئوهای آرشیو برگ\u200Cریزان ($sortedCount)",
                 style = MaterialTheme.typography.titleMedium,
@@ -949,48 +919,34 @@ private fun BargRizanArchiveVideoFormCard(
                 minLines = 2,
                 modifier = Modifier.fillMaxWidth()
             )
-            OutlinedTextField(
+            UniversalMediaUploadField(
+                label = "ویدئوی برگ\u200Cریزان",
                 value = videoUrl,
                 onValueChange = { videoUrl = it },
-                label = { Text("نشانی ویدئو (MP4 / آپارات)") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                kind = MediaUploadKind.VIDEO_OR_APARAT,
+                folder = "barg-rizan",
+                primaryButtonLabel = "بارگذاری ویدئو از دستگاه",
+                optionalUrlLabel = "یا لینک آپارات / رسانه خارجی (اختیاری)",
+                supportingHint = "انتخاب مستقیم ویدئو از دستگاه یا وارد کردن اختیاری لینک آپارات.",
+                onUpload = resolvedUploadHandler,
+                onDeleteRemote = onDeleteUploadedMedia,
+                testTagPrefix = "barg_archive_video"
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(
-                    onClick = { videoPicker.launch("video/*") },
-                    border = BorderStroke(1.dp, DeepGold),
-                    modifier = Modifier.weight(1f).height(46.dp)
-                ) {
-                    Icon(Icons.Default.VideoFile, contentDescription = null, tint = DarkBrown)
-                    Spacer(Modifier.width(4.dp))
-                    Text("آپلود ویدئو", color = DarkBrown)
-                }
-                OutlinedButton(
-                    onClick = {
-                        coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    },
-                    border = BorderStroke(1.dp, DeepGold),
-                    modifier = Modifier.weight(1f).height(46.dp)
-                ) {
-                    Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = DarkBrown)
-                    Spacer(Modifier.width(4.dp))
-                    Text("آپلود کاور", color = DarkBrown)
-                }
-            }
-            OutlinedTextField(
+            UniversalMediaUploadField(
+                label = "تصویر کاور ویدئو",
                 value = coverUrl,
                 onValueChange = { coverUrl = it },
-                label = { Text("نشانی تصویر کاور") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                kind = MediaUploadKind.IMAGE,
+                folder = "barg-rizan-covers",
+                primaryButtonLabel = "بارگذاری تصویر کاور",
+                optionalUrlLabel = "یا لینک تصویر کاور (اختیاری)",
+                onUpload = resolvedUploadHandler,
+                onDeleteRemote = onDeleteUploadedMedia,
+                testTagPrefix = "barg_archive_cover"
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = published, onCheckedChange = { published = it })
                 Text("منتشرشده در بخش برگ\u200Cریزان")
-            }
-            if (feedback.isNotBlank()) {
-                Text(feedback, style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 if (editingId.isNotBlank()) {
@@ -1289,16 +1245,94 @@ private fun SubPageQuickPublisherCard(onPublish: (CmsPage) -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 fun LazyListScope.adminSupportAndNotifsSection(
     tickets: List<SupportTicket>,
     ticketMessages: List<SupportTicketMessage>,
     notifications: List<AppNotification>,
     onReplyTicket: (ticketId: String, body: String) -> Unit,
     onUpdateTicketStatus: (ticketId: String, status: String) -> Unit,
-    onSendNotification: (title: String, body: String, category: String, routeKey: String) -> Unit
+    onSendNotification: (title: String, body: String, category: String, routeKey: String) -> Unit,
+    organizations: List<OrganizationItem> = emptyList(),
+    isVoiceUploading: Boolean = false,
+    onReplyTicketVoice: (ticketId: String, bytes: ByteArray, durationSec: Int, fileName: String) -> Unit = { _, _, _, _ -> },
+    onSendNotificationFull: ((
+        title: String,
+        body: String,
+        category: String,
+        routeKey: String,
+        targetUserId: String,
+        targetRole: String,
+        targetOrganizationId: String,
+        imageUrl: String,
+        status: String,
+        scheduledAt: String
+    ) -> Unit)? = null,
+    onUpdateNotification: ((
+        notificationId: String,
+        title: String,
+        body: String,
+        category: String,
+        routeKey: String,
+        targetUserId: String,
+        targetRole: String,
+        targetOrganizationId: String,
+        imageUrl: String,
+        status: String,
+        scheduledAt: String
+    ) -> Unit)? = null,
+    onUploadMediaFile: (
+        folder: String,
+        fileName: String,
+        bytes: ByteArray,
+        mimeType: String,
+        onUploaded: (String) -> Unit
+    ) -> Unit = { _, _, _, _, _ -> },
+    editingNotification: AppNotification? = null,
+    onSelectEditNotification: (AppNotification?) -> Unit = {}
 ) {
     item {
-        NotificationComposerCard(onSend = onSendNotification)
+        NotificationComposerCard(
+            organizations = organizations,
+            editingNotification = editingNotification,
+            onClearEdit = { onSelectEditNotification(null) },
+            onUploadImage = { fname, bytes, mime, onUploaded ->
+                onUploadMediaFile("notifications", fname, bytes, mime, onUploaded)
+            },
+            onSendFull = { title, body, category, routeKey, targetUserId, targetRole, targetOrganizationId, imageUrl, status, scheduledAt ->
+                if (editingNotification != null && onUpdateNotification != null) {
+                    onUpdateNotification(
+                        editingNotification.id,
+                        title,
+                        body,
+                        category,
+                        routeKey,
+                        targetUserId,
+                        targetRole,
+                        targetOrganizationId,
+                        imageUrl,
+                        status,
+                        scheduledAt
+                    )
+                    onSelectEditNotification(null)
+                } else if (onSendNotificationFull != null) {
+                    onSendNotificationFull(
+                        title,
+                        body,
+                        category,
+                        routeKey,
+                        targetUserId,
+                        targetRole,
+                        targetOrganizationId,
+                        imageUrl,
+                        status,
+                        scheduledAt
+                    )
+                } else {
+                    onSendNotification(title, body, category, routeKey)
+                }
+            }
+        )
     }
     item {
         Text(
@@ -1314,7 +1348,10 @@ fun LazyListScope.adminSupportAndNotifsSection(
         items(tickets, key = { "adm_tkt_${it.id}" }) { ticket ->
             var adminReply by remember(ticket.id) { mutableStateOf("") }
             val msgs = ticketMessages.filter { it.ticketId == ticket.id }
-            BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
+            BetmoLuxuryGlassCard(
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.testTag("admin_ticket_card_${ticket.id}")
+            ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1329,10 +1366,48 @@ fun LazyListScope.adminSupportAndNotifsSection(
                             Text(ticketStatusPersian(ticket.status), style = MaterialTheme.typography.labelSmall, color = TraditionalJade, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
                         }
                     }
-                    msgs.takeLast(2).forEach { m ->
-                        Text("${m.senderName}: ${m.body}", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                    msgs.takeLast(6).forEach { m ->
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (m.isAdmin) TraditionalJade.copy(alpha = 0.10f) else GoldLight.copy(alpha = 0.18f),
+                            border = BorderStroke(0.7.dp, if (m.isAdmin) TraditionalJade.copy(alpha = 0.5f) else DeepGold.copy(alpha = 0.45f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = if (m.isAdmin) "پشتیبانی (${m.senderName})" else m.senderName,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (m.isAdmin) TraditionalJade else DeepGold,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    val msgTime = m.createdAtText.ifBlank { m.createdAt?.let { JalaliCalendar.formatTimestamp(it) }.orEmpty() }
+                                    if (msgTime.isNotBlank()) {
+                                        Text(
+                                            text = msgTime,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = DarkBrown.copy(alpha = 0.65f)
+                                        )
+                                    }
+                                }
+                                if (m.isVoiceMessage && m.audioUrl.isNotBlank()) {
+                                    VoiceMessagePlayerRow(
+                                        audioUrl = m.audioUrl,
+                                        durationSec = m.durationSec,
+                                        title = if (m.isAdmin) "پاسخ صوتی پشتیبانی" else "پیام صوتی کاربر",
+                                        modifier = Modifier.testTag("admin_ticket_voice_player_${m.id}")
+                                    )
+                                }
+                                if (m.body.isNotBlank() && (!m.isVoiceMessage || m.body != "پیام صوتی")) {
+                                    Text(m.body, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                                }
+                            }
+                        }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         listOf("OPEN", "IN_PROGRESS", "ANSWERED", "CLOSED").forEach { st ->
                             FilterChip(
                                 selected = ticket.status == st,
@@ -1345,7 +1420,7 @@ fun LazyListScope.adminSupportAndNotifsSection(
                         OutlinedTextField(
                             value = adminReply,
                             onValueChange = { adminReply = it },
-                            label = { Text("پاسخ پشتیبانی") },
+                            label = { Text("پاسخ متنی پشتیبانی") },
                             modifier = Modifier.weight(1f)
                         )
                         Button(
@@ -1359,6 +1434,16 @@ fun LazyListScope.adminSupportAndNotifsSection(
                             modifier = Modifier.height(48.dp)
                         ) { Text("ارسال") }
                     }
+                    VoiceMessageRecorderBar(
+                        enabled = true,
+                        requirePreviewBeforeSend = true,
+                        isUploading = isVoiceUploading,
+                        buttonLabel = "ضبط و ارسال پاسخ صوتی",
+                        onVoiceRecorded = { fname, bytes, _, dur ->
+                            onReplyTicketVoice(ticket.id, bytes, dur, fname)
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("admin_ticket_voice_recorder_${ticket.id}")
+                    )
                 }
             }
         }
@@ -1366,55 +1451,354 @@ fun LazyListScope.adminSupportAndNotifsSection(
     if (notifications.isNotEmpty()) {
         item {
             Text(
-                "آخرین اعلان‌های ارسالی (${notifications.size})",
+                "اعلان‌ها، پیش‌نویس‌ها و وضعیت ارسال (${notifications.size})",
                 style = MaterialTheme.typography.titleMedium,
                 color = DarkBrown,
                 fontWeight = FontWeight.Bold
             )
         }
-        items(notifications.take(10), key = { "adm_notif_${it.id}" }) { n ->
-            BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(n.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
-                    Text(n.body, style = MaterialTheme.typography.bodySmall, color = DeepGold)
+        items(notifications.take(20), key = { "adm_notif_${it.id}" }) { n ->
+            val catLabel = MokPushNotificationManager.notificationCategoryPersian(n.category)
+            val statusFa = when (n.status.uppercase()) {
+                "DRAFT" -> "پیش‌نویس"
+                "SCHEDULED" -> "زمان‌بندی‌شده"
+                else -> "منتشرشده"
+            }
+            BetmoLuxuryGlassCard(
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.testTag("admin_notif_row_${n.id}")
+            ) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(n.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "$catLabel • $statusFa • تحویل: ${n.deliveryStatus}${if (n.deliveredCount > 0) " (${n.deliveredCount} دستگاه)" else ""}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = DeepGold
+                            )
+                        }
+                        if (onUpdateNotification != null) {
+                            IconButton(
+                                onClick = { onSelectEditNotification(n) },
+                                modifier = Modifier.testTag("admin_edit_notif_btn_${n.id}")
+                            ) {
+                                Icon(Icons.Default.Edit, contentDescription = "ویرایش اعلان", tint = DarkBrown)
+                            }
+                        }
+                    }
+                    Text(n.body, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                    if (n.scheduledAt.isNotBlank()) {
+                        Text("زمان انتشار: ${n.scheduledAt}", style = MaterialTheme.typography.labelSmall, color = ClassicalNavy)
+                    }
                 }
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NotificationComposerCard(
-    onSend: (title: String, body: String, category: String, routeKey: String) -> Unit
+    organizations: List<OrganizationItem>,
+    editingNotification: AppNotification?,
+    onClearEdit: () -> Unit,
+    onUploadImage: (fileName: String, bytes: ByteArray, mimeType: String, onUploaded: (String) -> Unit) -> Unit,
+    onSendFull: (
+        title: String,
+        body: String,
+        category: String,
+        routeKey: String,
+        targetUserId: String,
+        targetRole: String,
+        targetOrganizationId: String,
+        imageUrl: String,
+        status: String,
+        scheduledAt: String
+    ) -> Unit
 ) {
-    var title by remember { mutableStateOf("") }
-    var body by remember { mutableStateOf("") }
-    var routeKey by remember { mutableStateOf("PROGRAMS") }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
-    BetmoLuxuryGlassCard(shape = RoundedCornerShape(18.dp)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Default.Notifications, contentDescription = null, tint = DeepGold)
-                Text("ارسال اعلان سراسری جدید", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+    var title by remember(editingNotification) { mutableStateOf(editingNotification?.title.orEmpty()) }
+    var body by remember(editingNotification) { mutableStateOf(editingNotification?.body.orEmpty()) }
+    var category by remember(editingNotification) { mutableStateOf(editingNotification?.category?.ifBlank { "ANNOUNCEMENT" } ?: "ANNOUNCEMENT") }
+    var routeKey by remember(editingNotification) { mutableStateOf(editingNotification?.routeKey?.ifBlank { "PROGRAMS" } ?: "PROGRAMS") }
+    var audienceMode by remember(editingNotification) {
+        mutableStateOf(
+            when {
+                !editingNotification?.targetOrganizationId.isNullOrBlank() -> "ORG"
+                !editingNotification?.targetRole.isNullOrBlank() -> "ROLE"
+                !editingNotification?.targetUserId.isNullOrBlank() -> "USER"
+                else -> "ALL"
             }
-            OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان اعلان") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("متن اطلاعیه") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("HOME" to "خانه", "PROGRAMS" to "برنامه‌ها", "BARG_RIZAN" to "برگ\u200Cریزان", "OUN_BA_MAN" to "اون با من").forEach { (r, l) ->
-                    FilterChip(selected = routeKey == r, onClick = { routeKey = r }, label = { Text(l, style = MaterialTheme.typography.labelSmall) })
+        )
+    }
+    var targetRole by remember(editingNotification) { mutableStateOf(editingNotification?.targetRole.orEmpty()) }
+    var targetOrgId by remember(editingNotification) { mutableStateOf(editingNotification?.targetOrganizationId.orEmpty()) }
+    var targetUserId by remember(editingNotification) { mutableStateOf(editingNotification?.targetUserId.orEmpty()) }
+    var imageUrl by remember(editingNotification) { mutableStateOf(editingNotification?.imageUrl.orEmpty()) }
+    var publishStatus by remember(editingNotification) { mutableStateOf(editingNotification?.status?.ifBlank { "PUBLISHED" } ?: "PUBLISHED") }
+    var scheduledAt by remember(editingNotification) { mutableStateOf(editingNotification?.scheduledAt.orEmpty()) }
+    var isUploadingImage by remember { mutableStateOf(false) }
+
+    val imagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        isUploadingImage = true
+        scope.launch {
+            val payload = withContext(Dispatchers.IO) {
+                val bytes = runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                }.getOrNull()
+                val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+                val name = "notif_${System.currentTimeMillis()}.jpg"
+                Triple(name, bytes, mime)
+            }
+            val bytes = payload.second
+            if (bytes != null && bytes.isNotEmpty()) {
+                onUploadImage(payload.first, bytes, payload.third) { uploadedUrl ->
+                    imageUrl = uploadedUrl
+                    isUploadingImage = false
+                }
+            } else {
+                isUploadingImage = false
+            }
+        }
+    }
+
+    val categories = listOf(
+        "NEWS" to "اخبار",
+        "ANNOUNCEMENT" to "اطلاعیه‌های رسمی",
+        "EVENT" to "رویدادها",
+        "PROGRAM" to "برنامه‌های اجرایی",
+        "CALL" to "فراخوان‌ها",
+        "MANAGEMENT" to "پیام‌های مهم مدیریتی"
+    )
+    val audienceModes = listOf(
+        "ALL" to "همه کاربران",
+        "ROLE" to "نقش خاص",
+        "ORG" to "تشکل خاص",
+        "USER" to "کاربر خاص"
+    )
+    val rolesList = listOf(
+        "USER" to "عضو عادی",
+        "STUDENT" to "هنرجو",
+        "AMBASSADOR" to "سفیر",
+        "ORG_MANAGER" to "مدیر تشکل",
+        "ADMIN" to "مدیران"
+    )
+    val routeTargets = listOf(
+        "HOME" to "خانه",
+        "PROGRAMS" to "برنامه‌ها",
+        "EVENTS" to "رویدادها",
+        "BARG_RIZAN" to "برگ\u200Cریزان",
+        "OUN_BA_MAN" to "اون با من",
+        "NOTIFICATIONS" to "مرکز اعلان‌ها"
+    )
+
+    BetmoLuxuryGlassCard(
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.testTag("admin_notification_composer_card")
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Default.Notifications, contentDescription = null, tint = ErrorRed)
+                    Text(
+                        text = if (editingNotification == null) "انتشار اعلان و پوش نوتیفیکیشن جدید" else "ویرایش اعلان انتخاب‌شده",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = DarkBrown,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                if (editingNotification != null) {
+                    TextButton(onClick = onClearEdit) { Text("لغو ویرایش", color = ErrorRed) }
                 }
             }
+
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                label = { Text("عنوان اعلان") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("admin_notif_title_input")
+            )
+            OutlinedTextField(
+                value = body,
+                onValueChange = { body = it },
+                label = { Text("متن اطلاعیه / پیام") },
+                minLines = 2,
+                modifier = Modifier.fillMaxWidth().testTag("admin_notif_body_input")
+            )
+
+            Text("دسته‌بندی اعلان:", style = MaterialTheme.typography.labelMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                categories.forEach { (key, label) ->
+                    FilterChip(
+                        selected = category == key,
+                        onClick = { category = key },
+                        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                        modifier = Modifier.testTag("admin_notif_cat_$key")
+                    )
+                }
+            }
+
+            Text("جامعه هدف (مخاطبان):", style = MaterialTheme.typography.labelMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                audienceModes.forEach { (key, label) ->
+                    FilterChip(
+                        selected = audienceMode == key,
+                        onClick = { audienceMode = key },
+                        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                        modifier = Modifier.testTag("admin_notif_audience_$key")
+                    )
+                }
+            }
+
+            when (audienceMode) {
+                "ROLE" -> {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        rolesList.forEach { (rk, rl) ->
+                            FilterChip(
+                                selected = targetRole == rk,
+                                onClick = { targetRole = rk },
+                                label = { Text(rl, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+                }
+                "ORG" -> {
+                    if (organizations.isEmpty()) {
+                        Text("تشکلی برای انتخاب ثبت نشده است.", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                    } else {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            organizations.take(10).forEach { org ->
+                                FilterChip(
+                                    selected = targetOrgId == org.id,
+                                    onClick = { targetOrgId = org.id },
+                                    label = { Text(org.shortTitle.ifBlank { org.name }, style = MaterialTheme.typography.labelSmall) }
+                                )
+                            }
+                        }
+                    }
+                }
+                "USER" -> {
+                    OutlinedTextField(
+                        value = targetUserId,
+                        onValueChange = { targetUserId = it },
+                        label = { Text("شناسه یا شماره کاربر هدف") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            Text("صفحه مقصد پس از لمس اعلان:", style = MaterialTheme.typography.labelMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                routeTargets.forEach { (r, l) ->
+                    FilterChip(
+                        selected = routeKey == r,
+                        onClick = { routeKey = r },
+                        label = { Text(l, style = MaterialTheme.typography.labelSmall) }
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = imageUrl,
+                    onValueChange = { imageUrl = it },
+                    label = { Text("لینک تصویر ضمیمه (اختیاری)") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedButton(
+                    onClick = {
+                        imagePickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    },
+                    enabled = !isUploadingImage,
+                    border = BorderStroke(1.dp, DeepGold),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Icon(Icons.Default.PhotoLibrary, contentDescription = "انتخاب تصویر اعلان", tint = DeepGold)
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (isUploadingImage) "در حال آپلود..." else "گالری", color = DarkBrown, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+
+            Text("زمان و وضعیت انتشار:", style = MaterialTheme.typography.labelMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("PUBLISHED" to "انتشار فوری", "DRAFT" to "ذخیره پیش‌نویس", "SCHEDULED" to "زمان‌بندی‌شده").forEach { (st, lbl) ->
+                    FilterChip(
+                        selected = publishStatus == st,
+                        onClick = { publishStatus = st },
+                        label = { Text(lbl, style = MaterialTheme.typography.labelSmall) },
+                        modifier = Modifier.testTag("admin_notif_status_$st")
+                    )
+                }
+            }
+            if (publishStatus == "SCHEDULED") {
+                OutlinedTextField(
+                    value = scheduledAt,
+                    onValueChange = { scheduledAt = it },
+                    label = { Text("تاریخ و ساعت انتشار (ISO مانند 2026-12-20T18:00:00Z)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
             Button(
                 onClick = {
                     if (title.isNotBlank() && body.isNotBlank()) {
-                        onSend(title.trim(), body.trim(), "ANNOUNCEMENT", routeKey)
-                        title = ""
-                        body = ""
+                        onSendFull(
+                            title.trim(),
+                            body.trim(),
+                            category,
+                            routeKey,
+                            if (audienceMode == "USER") targetUserId.trim() else "",
+                            if (audienceMode == "ROLE") targetRole.trim() else "",
+                            if (audienceMode == "ORG") targetOrgId.trim() else "",
+                            imageUrl.trim(),
+                            publishStatus,
+                            if (publishStatus == "SCHEDULED") scheduledAt.trim() else ""
+                        )
+                        if (editingNotification == null) {
+                            title = ""
+                            body = ""
+                            imageUrl = ""
+                            scheduledAt = ""
+                        }
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
-                modifier = Modifier.fillMaxWidth().height(48.dp)
-            ) { Text("ارسال اعلان", fontWeight = FontWeight.Bold) }
+                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("admin_send_notification_btn")
+            ) {
+                Text(
+                    text = when {
+                        editingNotification != null -> "ذخیره تغییرات اعلان"
+                        publishStatus == "DRAFT" -> "ذخیره پیش‌نویس اعلان"
+                        publishStatus == "SCHEDULED" -> "ثبت اعلان زمان‌بندی‌شده"
+                        else -> "انتشار و ارسال اعلان فوری"
+                    },
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
     }
 }
@@ -1423,6 +1807,8 @@ private fun NotificationComposerCard(
 fun ProductEditDialog(
     initial: ProductItem?,
     onDismiss: () -> Unit,
+    onUploadMedia: MediaUploadHandler? = null,
+    onDeleteMedia: ((String) -> Unit)? = null,
     onSave: (ProductItem) -> Unit
 ) {
     var ownerType by remember { mutableStateOf(initial?.ownerType ?: "STORE") }
@@ -1473,7 +1859,18 @@ fun ProductEditDialog(
                 OutlinedTextField(value = categoryTitle, onValueChange = { categoryTitle = it }, label = { Text("دسته‌بندی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = priceText, onValueChange = { priceText = it }, label = { Text("قیمت / تعرفه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = purchaseLink, onValueChange = { purchaseLink = it }, label = { Text("لینک خرید یا ثبت سفارش") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = imageUrl, onValueChange = { imageUrl = it }, label = { Text("لینک تصویر") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                UniversalMediaUploadField(
+                    label = "تصویر محصول",
+                    value = imageUrl,
+                    onValueChange = { imageUrl = it },
+                    kind = MediaUploadKind.IMAGE,
+                    folder = "products",
+                    primaryButtonLabel = "بارگذاری تصویر محصول",
+                    optionalUrlLabel = "یا لینک تصویر محصول (اختیاری)",
+                    onUpload = onUploadMedia,
+                    onDeleteRemote = onDeleteMedia,
+                    testTagPrefix = "product_image"
+                )
                 OutlinedTextField(value = relatedEventId, onValueChange = { relatedEventId = it }, label = { Text("شناسه رویداد مرتبط (اختیاری)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
 

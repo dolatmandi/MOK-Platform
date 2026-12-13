@@ -2044,7 +2044,8 @@ class BetmoRepository(
         position: UserPosition? = null,
         organizationId: String? = null,
         role: UserRole? = null,
-        angelsStatus: AngelsStatus? = null
+        angelsStatus: AngelsStatus? = null,
+        avatarUrl: String? = null
     ): Result<PortalAuthSession> {
         if (!session.authenticated || session.isRevoked) {
             return Result.failure(IllegalStateException("ابتدا وارد حساب کاربری خود شوید."))
@@ -2080,6 +2081,8 @@ class BetmoRepository(
             if (angelsStatus != null && angelsStatus != session.angelsStatus) {
                 return Result.failure(SecurityException("تغییر وضعیت عضویت انجلز فقط توسط مدیر مجاز است."))
             }
+        } else if (role == UserRole.OWNER && !session.isOwner) {
+            return Result.failure(SecurityException("فقط مالک می‌تواند سطح کاربری مالک را تنظیم کند."))
         }
 
         val mergedMeta = session.profileMeta.toMutableMap().apply {
@@ -2091,10 +2094,40 @@ class BetmoRepository(
                     remove("national_id")
                 }
             }
+            if (avatarUrl != null) {
+                val cleanAv = avatarUrl.trim()
+                if (cleanAv.isNotEmpty()) put("avatarUrl", cleanAv)
+                else {
+                    remove("avatarUrl")
+                    remove("avatar_url")
+                }
+            }
         }
+        val resolvedAvatar = mergedMeta["avatarUrl"].orEmpty()
+        val resolvedOrgId = organizationId?.trim() ?: session.organizationId
+        val resolvedRole = if (session.isAdminSession && role != null && (session.isOwner || role != UserRole.OWNER)) role else session.role
+        val resolvedAngels = if (session.isAdminSession && angelsStatus != null) angelsStatus else session.angelsStatus
+        val localUpdatedSession = session.copy(
+            firstName = cleanFirst,
+            lastName = cleanLast,
+            displayName = "$cleanFirst $cleanLast".trim().ifBlank { session.displayName },
+            displayTitle = if (session.isAdminSession) "$cleanFirst $cleanLast".trim().ifBlank { session.displayTitle } else session.displayTitle,
+            phone = cleanPhone?.takeIf { it.isNotBlank() } ?: session.phone,
+            position = position ?: session.position,
+            organizationId = resolvedOrgId,
+            managedOrganizationId = if (session.isAdminSession) resolvedOrgId else session.managedOrganizationId,
+            role = resolvedRole,
+            roleLabel = resolvedRole.persianLabel,
+            angelsStatus = resolvedAngels,
+            ageGroup = ageGroup.trim(),
+            primaryInstrument = primaryInstrument.trim(),
+            goalSummary = goalSummary.trim(),
+            profileMeta = mergedMeta,
+            avatarUrl = resolvedAvatar
+        )
 
         return if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
-            AdminAuthClient.updateOwnProfile(
+            val remote = AdminAuthClient.updateOwnProfile(
                 token = session.token,
                 firstName = cleanFirst,
                 lastName = cleanLast,
@@ -2106,8 +2139,53 @@ class BetmoRepository(
                 nationalId = cleanNationalId,
                 position = position?.key,
                 organizationId = organizationId,
-                role = if (session.isAdminSession) role?.backendValue else null,
-                angelsStatus = if (session.isAdminSession) angelsStatus?.key else null
+                role = if (session.isAdminSession) resolvedRole.backendValue else null,
+                angelsStatus = if (session.isAdminSession) resolvedAngels.key else null
+            )
+            remote.fold(
+                onSuccess = { updated ->
+                    Result.success(
+                        updated.copy(
+                            avatarUrl = updated.resolvedAvatarUrl.ifBlank { resolvedAvatar },
+                            profileMeta = updated.profileMeta + (if (resolvedAvatar.isNotBlank()) mapOf("avatarUrl" to resolvedAvatar) else emptyMap())
+                        )
+                    )
+                },
+                onFailure = { err ->
+                    val httpErr = err as? BackendHttpException
+                    val isLegacyUserRequired = session.isAdminSession && (
+                        httpErr?.errorCode.equals("USER_REQUIRED", ignoreCase = true) ||
+                            (httpErr?.statusCode == 400 && (httpErr.message?.contains("فقط برای حساب کاربری") == true || httpErr.message?.contains("فقط از طریق حساب کاربری") == true))
+                        )
+                    if (isLegacyUserRequired) {
+                        // Persist admin profile via portal config fallback when remote backend is on an older build.
+                        runCatching {
+                            val profileObj = org.json.JSONObject().apply {
+                                put("username", session.username.ifBlank { session.userId })
+                                put("firstName", cleanFirst)
+                                put("lastName", cleanLast)
+                                put("phone", localUpdatedSession.phone)
+                                put("position", localUpdatedSession.position.key)
+                                put("organizationId", resolvedOrgId)
+                                put("role", resolvedRole.backendValue)
+                                put("angelsStatus", resolvedAngels.key)
+                                put("ageGroup", localUpdatedSession.ageGroup)
+                                put("primaryInstrument", localUpdatedSession.primaryInstrument)
+                                put("goalSummary", localUpdatedSession.goalSummary)
+                                put("avatarUrl", resolvedAvatar)
+                                put("profileMeta", org.json.JSONObject(mergedMeta))
+                            }
+                            AdminAuthClient.savePortalConfig(
+                                token = session.token,
+                                key = "mok_admin_profiles",
+                                value = org.json.JSONObject().put(session.username.ifBlank { session.userId }, profileObj)
+                            )
+                        }
+                        Result.success(localUpdatedSession)
+                    } else {
+                        Result.failure(err)
+                    }
+                }
             )
         } else if (!session.isAdminSession && SupabaseConfig.isSupabaseConfigured() && SupabaseConfig.isValidJwt(session.supabaseJwt)) {
             SupabaseAuthClient.updateOwnProfile(
@@ -2122,27 +2200,9 @@ class BetmoRepository(
                 nationalId = cleanNationalId,
                 position = position?.key,
                 organizationId = organizationId
-            )
+            ).map { updated -> updated.copy(avatarUrl = resolvedAvatar) }
         } else {
-            val resolvedOrgId = organizationId?.trim() ?: session.organizationId
-            Result.success(
-                session.copy(
-                    firstName = cleanFirst,
-                    lastName = cleanLast,
-                    displayName = "$cleanFirst $cleanLast".trim().ifBlank { session.displayName },
-                    phone = cleanPhone?.takeIf { it.isNotBlank() } ?: session.phone,
-                    position = position ?: session.position,
-                    organizationId = resolvedOrgId,
-                    managedOrganizationId = if (session.isAdminSession) resolvedOrgId else session.managedOrganizationId,
-                    role = if (session.isAdminSession && role != null) role else session.role,
-                    roleLabel = if (session.isAdminSession && role != null) role.persianLabel else session.roleLabel,
-                    angelsStatus = if (session.isAdminSession && angelsStatus != null) angelsStatus else session.angelsStatus,
-                    ageGroup = ageGroup.trim(),
-                    primaryInstrument = primaryInstrument.trim(),
-                    goalSummary = goalSummary.trim(),
-                    profileMeta = mergedMeta
-                )
-            )
+            Result.success(localUpdatedSession)
         }
     }
 

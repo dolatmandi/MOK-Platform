@@ -2,6 +2,8 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
@@ -21,12 +23,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.model.CategoryNode
 import com.example.data.model.CmsPage
 import com.example.data.model.MediaItem
 import com.example.data.model.MusicEvent
 import com.example.data.model.Workshop
+import com.example.ui.components.MediaUploadHandler
+import com.example.ui.components.MediaUploadKind
+import com.example.ui.components.UniversalMediaUploadField
+import com.example.ui.components.isDirectUploadedOrStreamVideoUrl
 import com.example.ui.theme.NavyBlue
 import com.example.util.UrlUtils
 
@@ -34,6 +41,8 @@ import com.example.util.UrlUtils
 fun CategoryEditDialog(
     initial: CategoryNode?,
     onDismiss: () -> Unit,
+    onUploadMedia: MediaUploadHandler? = null,
+    onDeleteMedia: ((String) -> Unit)? = null,
     onSave: (CategoryNode) -> Unit
 ) {
     var title by remember { mutableStateOf(initial?.title ?: "") }
@@ -70,7 +79,18 @@ fun CategoryEditDialog(
                 }
                 OutlinedTextField(value = slug, onValueChange = { slug = it }, label = { Text("اسلاگ انگلیسی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = imageUrl, onValueChange = { imageUrl = it }, label = { Text("لینک تصویر") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                UniversalMediaUploadField(
+                    label = "تصویر دسته‌بندی",
+                    value = imageUrl,
+                    onValueChange = { imageUrl = it },
+                    kind = MediaUploadKind.IMAGE,
+                    folder = "categories",
+                    primaryButtonLabel = "بارگذاری تصویر از دستگاه",
+                    optionalUrlLabel = "یا لینک تصویر (اختیاری)",
+                    onUpload = onUploadMedia,
+                    onDeleteRemote = onDeleteMedia,
+                    testTagPrefix = "category_image"
+                )
                 OutlinedTextField(value = sortOrderText, onValueChange = { sortOrderText = it }, label = { Text("ترتیب نمایش") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = active, onCheckedChange = { active = it })
@@ -107,6 +127,8 @@ fun PageEditDialog(
     initial: CmsPage?,
     categories: List<CategoryNode>,
     onDismiss: () -> Unit,
+    onUploadMedia: MediaUploadHandler? = null,
+    onDeleteMedia: ((String) -> Unit)? = null,
     onSave: (CmsPage) -> Unit
 ) {
     var title by remember { mutableStateOf(initial?.title ?: "") }
@@ -127,7 +149,18 @@ fun PageEditDialog(
                 OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان صفحه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = categoryId, onValueChange = { categoryId = it }, label = { Text("شناسه بخش یا دسته مرتبط (مثلاً arc_about یا program_talent)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = content, onValueChange = { content = it }, label = { Text("متن و محتوای صفحه") }, minLines = 4, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = coverImage, onValueChange = { coverImage = it }, label = { Text("لینک تصویر شاخص") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                UniversalMediaUploadField(
+                    label = "تصویر شاخص صفحه",
+                    value = coverImage,
+                    onValueChange = { coverImage = it },
+                    kind = MediaUploadKind.IMAGE,
+                    folder = "pages",
+                    primaryButtonLabel = "بارگذاری تصویر شاخص",
+                    optionalUrlLabel = "یا لینک تصویر شاخص (اختیاری)",
+                    onUpload = onUploadMedia,
+                    onDeleteRemote = onDeleteMedia,
+                    testTagPrefix = "page_cover"
+                )
                 OutlinedTextField(value = sortOrderText, onValueChange = { sortOrderText = it }, label = { Text("ترتیب") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("PUBLISHED", "DRAFT", "DISABLED").forEach { st ->
@@ -158,10 +191,14 @@ fun PageEditDialog(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MediaEditDialog(
     initial: MediaItem?,
     onDismiss: () -> Unit,
+    categories: List<CategoryNode> = emptyList(),
+    onUploadMedia: MediaUploadHandler? = null,
+    onDeleteMedia: ((String) -> Unit)? = null,
     onSave: (MediaItem) -> Unit
 ) {
     var title by remember { mutableStateOf(initial?.title ?: "") }
@@ -174,7 +211,7 @@ fun MediaEditDialog(
     var mediaType by remember {
         mutableStateOf(
             initial?.mediaType?.takeIf { it.isNotBlank() }
-                ?: if (sourceSection == "تصویر") "IMAGE" else "APARAT"
+                ?: if (sourceSection == "تصویر") "IMAGE" else "VIDEO"
         )
     }
     var instrumentTag by remember { mutableStateOf(initial?.instrumentTag ?: "") }
@@ -183,38 +220,185 @@ fun MediaEditDialog(
     var approved by remember { mutableStateOf(initial?.approved ?: true) }
     var featured by remember { mutableStateOf(initial?.featured ?: false) }
     var active by remember { mutableStateOf(initial?.active ?: true) }
-    val mediaTypes = listOf("APARAT", "VIDEO", "AUDIO", "IMAGE", "BANNER")
+
+    val mediaTypeChoices = listOf(
+        "VIDEO" to "ویدئو",
+        "APARAT" to "آپارات",
+        "AUDIO" to "صوت",
+        "IMAGE" to "تصویر",
+        "BANNER" to "بنر"
+    )
+
+    val sourceUploadKind = when (mediaType.uppercase()) {
+        "AUDIO" -> MediaUploadKind.AUDIO
+        "IMAGE", "BANNER" -> MediaUploadKind.IMAGE
+        else -> MediaUploadKind.VIDEO_OR_APARAT
+    }
+    val sourcePrimaryButtonLabel = when (sourceUploadKind) {
+        MediaUploadKind.AUDIO -> "بارگذاری فایل صوتی از دستگاه"
+        MediaUploadKind.IMAGE -> "بارگذاری تصویر از دستگاه"
+        else -> "بارگذاری ویدئو از دستگاه"
+    }
+    val sourceOptionalLinkLabel = when (sourceUploadKind) {
+        MediaUploadKind.AUDIO -> "یا لینک مستقیم فایل صوتی (اختیاری)"
+        MediaUploadKind.IMAGE -> "یا لینک مستقیم تصویر (اختیاری)"
+        else -> "یا لینک آپارات / رسانه خارجی (اختیاری)"
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "افزودن اثر / رسانه" else "ویرایش اثر / رسانه", color = NavyBlue) },
         text = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .testTag("barg_media_edit_dialog_body"),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان اثر / ویدئو / صوت") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("عنوان اثر / ویدئو / صوت") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("barg_media_title_input")
+                )
+
                 Text("نوع رسانه:", style = MaterialTheme.typography.labelMedium)
-                mediaTypes.chunked(3).forEach { rowTypes ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                        rowTypes.forEach { mt ->
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    mediaTypeChoices.forEach { (mt, faLabel) ->
+                        FilterChip(
+                            selected = mediaType == mt,
+                            onClick = { mediaType = mt },
+                            label = { Text(faLabel, style = MaterialTheme.typography.labelSmall) }
+                        )
+                    }
+                }
+
+                // Direct Video / Audio / Image Upload with optional Aparat / external URL
+                UniversalMediaUploadField(
+                    label = when (sourceUploadKind) {
+                        MediaUploadKind.AUDIO -> "فایل صوتی اثر"
+                        MediaUploadKind.IMAGE -> "فایل تصویری اثر"
+                        else -> "ویدئوی برگ\u200Cریزان"
+                    },
+                    value = sourceUrl,
+                    onValueChange = { nextUrl ->
+                        sourceUrl = nextUrl
+                        if (nextUrl.contains("aparat.com", ignoreCase = true)) {
+                            mediaType = "APARAT"
+                        } else if (isDirectUploadedOrStreamVideoUrl(nextUrl) && mediaType == "APARAT") {
+                            mediaType = "VIDEO"
+                        }
+                    },
+                    kind = sourceUploadKind,
+                    folder = "barg-rizan-media",
+                    primaryButtonLabel = sourcePrimaryButtonLabel,
+                    optionalUrlLabel = sourceOptionalLinkLabel,
+                    supportingHint = if (sourceUploadKind == MediaUploadKind.VIDEO_OR_APARAT) {
+                        "می‌توانید ویدئو را مستقیماً از دستگاه بارگذاری کنید یا به‌صورت اختیاری لینک آپارات وارد نمایید."
+                    } else null,
+                    showUrlByDefault = mediaType == "APARAT" || sourceUrl.contains("aparat.com", ignoreCase = true),
+                    onUpload = onUploadMedia,
+                    onDeleteRemote = onDeleteMedia,
+                    testTagPrefix = "barg_media_source"
+                )
+
+                // Direct Cover Image Upload (replaces mandatory cover URL)
+                UniversalMediaUploadField(
+                    label = "تصویر کاور",
+                    value = thumbnailUrl,
+                    onValueChange = { thumbnailUrl = it },
+                    kind = MediaUploadKind.IMAGE,
+                    folder = "barg-rizan-covers",
+                    primaryButtonLabel = "بارگذاری تصویر کاور",
+                    optionalUrlLabel = "یا لینک تصویر کاور (اختیاری)",
+                    onUpload = onUploadMedia,
+                    onDeleteRemote = onDeleteMedia,
+                    testTagPrefix = "barg_media_cover"
+                )
+
+                OutlinedTextField(
+                    value = duration,
+                    onValueChange = { duration = it },
+                    label = { Text("مدت زمان (اختیاری)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = sourceSection,
+                    onValueChange = { sourceSection = it },
+                    label = { Text("بخش مبدأ (ویدئو / صوت / تصویر / اجراها / رویدادها / کلوب)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = instrumentTag,
+                    onValueChange = { instrumentTag = it },
+                    label = { Text("برچسب ساز") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = genreTag,
+                    onValueChange = { genreTag = it },
+                    label = { Text("برچسب سبک") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                // Human-readable optional category selector (replaces raw technical category ID text box)
+                if (categories.isNotEmpty()) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("barg_media_category_selector")
+                    ) {
+                        Text(
+                            text = "دسته‌بندی مرتبط (اختیاری):",
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                             FilterChip(
-                                selected = mediaType == mt,
-                                onClick = { mediaType = mt },
-                                label = { Text(mt, style = MaterialTheme.typography.labelSmall) }
+                                selected = categoryId.isBlank(),
+                                onClick = { categoryId = "" },
+                                label = { Text("بدون دسته‌بندی خاص", style = MaterialTheme.typography.labelSmall) }
                             )
+                            categories.filter { it.title.isNotBlank() }.take(12).forEach { cat ->
+                                FilterChip(
+                                    selected = categoryId == cat.id,
+                                    onClick = { categoryId = cat.id },
+                                    label = { Text(cat.title, style = MaterialTheme.typography.labelSmall) }
+                                )
+                            }
                         }
                     }
                 }
-                OutlinedTextField(value = sourceUrl, onValueChange = { sourceUrl = it }, label = { Text("لینک آپارات یا رسانه (https://...)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = thumbnailUrl, onValueChange = { thumbnailUrl = it }, label = { Text("لینک تصویر کاور") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = duration, onValueChange = { duration = it }, label = { Text("مدت زمان") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = sourceSection, onValueChange = { sourceSection = it }, label = { Text("بخش مبدأ (ویدئو / صوت / تصویر / اجراها / رویدادها / کلوب)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = instrumentTag, onValueChange = { instrumentTag = it }, label = { Text("برچسب ساز") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = genreTag, onValueChange = { genreTag = it }, label = { Text("برچسب سبک") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = categoryId, onValueChange = { categoryId = it }, label = { Text("شناسه دسته‌بندی مرتبط") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات") }, minLines = 3, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = sortOrderText, onValueChange = { sortOrderText = it }, label = { Text("ترتیب نمایش") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    label = { Text("توضیحات") },
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = sortOrderText,
+                    onValueChange = { sortOrderText = it },
+                    label = { Text("ترتیب نمایش") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = approved, onCheckedChange = { approved = it })
                     Text("تأییدشده برای انتشار عمومی در برگ\u200Cریزان")
@@ -230,34 +414,43 @@ fun MediaEditDialog(
             }
         },
         confirmButton = {
-            Button(onClick = {
-                if (title.isNotBlank()) {
-                    onSave(
-                        MediaItem(
-                            id = initial?.id ?: "",
-                            title = title,
-                            description = description,
-                            mediaType = mediaType.ifBlank {
-                                if (sourceSection == "تصویر") "IMAGE" else "APARAT"
-                            },
-                            sourceUrl = sourceUrl,
-                            embedUrl = if (mediaType == "APARAT") UrlUtils.toAparatEmbedUrl(sourceUrl) else sourceUrl.trim(),
-                            thumbnailUrl = thumbnailUrl,
-                            duration = duration,
-                            categoryId = categoryId,
-                            sourceSection = sourceSection,
-                            instrumentTag = instrumentTag,
-                            genreTag = genreTag,
-                            viewCount = initial?.viewCount ?: 0L,
-                            approved = approved,
-                            featured = featured,
-                            active = active,
-                            sortOrder = sortOrderText.toLongOrNull() ?: 0L
+            Button(
+                onClick = {
+                    if (title.isNotBlank()) {
+                        val trimmedSource = sourceUrl.trim()
+                        val resolvedType = when {
+                            trimmedSource.contains("aparat.com", ignoreCase = true) -> "APARAT"
+                            isDirectUploadedOrStreamVideoUrl(trimmedSource) && mediaType.equals("APARAT", true) -> "VIDEO"
+                            mediaType.isNotBlank() -> mediaType
+                            sourceSection == "تصویر" -> "IMAGE"
+                            else -> "VIDEO"
+                        }
+                        onSave(
+                            MediaItem(
+                                id = initial?.id ?: "",
+                                title = title.trim(),
+                                description = description.trim(),
+                                mediaType = resolvedType,
+                                sourceUrl = trimmedSource,
+                                embedUrl = if (resolvedType == "APARAT") UrlUtils.toAparatEmbedUrl(trimmedSource) else trimmedSource,
+                                thumbnailUrl = thumbnailUrl.trim(),
+                                duration = duration.trim(),
+                                categoryId = categoryId.trim(),
+                                sourceSection = sourceSection.trim(),
+                                instrumentTag = instrumentTag.trim(),
+                                genreTag = genreTag.trim(),
+                                viewCount = initial?.viewCount ?: 0L,
+                                approved = approved,
+                                featured = featured,
+                                active = active,
+                                sortOrder = sortOrderText.toLongOrNull() ?: 0L
+                            )
                         )
-                    )
-                    onDismiss()
-                }
-            }) { Text("ذخیره") }
+                        onDismiss()
+                    }
+                },
+                modifier = Modifier.testTag("barg_media_save_btn")
+            ) { Text("ذخیره") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
     )
@@ -267,6 +460,8 @@ fun MediaEditDialog(
 fun EventEditDialog(
     initial: MusicEvent?,
     onDismiss: () -> Unit,
+    onUploadMedia: MediaUploadHandler? = null,
+    onDeleteMedia: ((String) -> Unit)? = null,
     onSave: (MusicEvent) -> Unit
 ) {
     var title by remember { mutableStateOf(initial?.title ?: "") }
@@ -297,9 +492,31 @@ fun EventEditDialog(
                 OutlinedTextField(value = artistsSummary, onValueChange = { artistsSummary = it }, label = { Text("تشکل‌ها و گروه‌های همکار") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = participantFormHint, onValueChange = { participantFormHint = it }, label = { Text("راهنمای فرم شرکت‌کننده (نوازنده/گروه)") }, minLines = 2, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = spectatorFormHint, onValueChange = { spectatorFormHint = it }, label = { Text("راهنمای فرم تماشاگر") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = imageUrl, onValueChange = { imageUrl = it }, label = { Text("لینک تصویر") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                UniversalMediaUploadField(
+                    label = "تصویر پوستر رویداد",
+                    value = imageUrl,
+                    onValueChange = { imageUrl = it },
+                    kind = MediaUploadKind.IMAGE,
+                    folder = "events",
+                    primaryButtonLabel = "بارگذاری پوستر از دستگاه",
+                    optionalUrlLabel = "یا لینک تصویر پوستر (اختیاری)",
+                    onUpload = onUploadMedia,
+                    onDeleteRemote = onDeleteMedia,
+                    testTagPrefix = "event_poster"
+                )
                 OutlinedTextField(value = registrationLink, onValueChange = { registrationLink = it }, label = { Text("لینک ثبت‌نام خارجی (اختیاری)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = videoLink, onValueChange = { videoLink = it }, label = { Text("لینک ویدئو آپارات") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                UniversalMediaUploadField(
+                    label = "ویدئوی معرفی رویداد",
+                    value = videoLink,
+                    onValueChange = { videoLink = it },
+                    kind = MediaUploadKind.VIDEO_OR_APARAT,
+                    folder = "events-video",
+                    primaryButtonLabel = "بارگذاری ویدئو از دستگاه",
+                    optionalUrlLabel = "یا لینک آپارات / ویدئو (اختیاری)",
+                    onUpload = onUploadMedia,
+                    onDeleteRemote = onDeleteMedia,
+                    testTagPrefix = "event_video"
+                )
                 OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = active, onCheckedChange = { active = it })
@@ -339,6 +556,8 @@ fun EventEditDialog(
 fun WorkshopEditDialog(
     initial: Workshop?,
     onDismiss: () -> Unit,
+    onUploadMedia: MediaUploadHandler? = null,
+    onDeleteMedia: ((String) -> Unit)? = null,
     onSave: (Workshop) -> Unit
 ) {
     var title by remember { mutableStateOf(initial?.title ?: "") }
@@ -382,7 +601,18 @@ fun WorkshopEditDialog(
                 OutlinedTextField(value = linkedEventId, onValueChange = { linkedEventId = it }, label = { Text("شناسه رویداد مرتبط (اختیاری)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = conditions, onValueChange = { conditions = it }, label = { Text("شرایط شرکت") }, minLines = 2, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = imageUrl, onValueChange = { imageUrl = it }, label = { Text("لینک تصویر") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                UniversalMediaUploadField(
+                    label = "تصویر کارگاه",
+                    value = imageUrl,
+                    onValueChange = { imageUrl = it },
+                    kind = MediaUploadKind.IMAGE,
+                    folder = "workshops",
+                    primaryButtonLabel = "بارگذاری تصویر کارگاه",
+                    optionalUrlLabel = "یا لینک تصویر (اختیاری)",
+                    onUpload = onUploadMedia,
+                    onDeleteRemote = onDeleteMedia,
+                    testTagPrefix = "workshop_image"
+                )
                 OutlinedTextField(value = registrationLink, onValueChange = { registrationLink = it }, label = { Text("لینک ثبت‌نام") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = active, onCheckedChange = { active = it })
@@ -420,3 +650,4 @@ fun WorkshopEditDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
     )
 }
+

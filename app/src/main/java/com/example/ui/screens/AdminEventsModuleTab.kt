@@ -90,7 +90,10 @@ import com.example.data.model.UserRole
 import com.example.data.model.Workshop
 import com.example.data.model.distinctByNormalizedId
 import com.example.ui.components.BetmoLuxuryGlassCard
+import com.example.ui.components.MediaUploadHandler
+import com.example.ui.components.MediaUploadKind
 import com.example.ui.components.PersianDateTimePickerDialog
+import com.example.ui.components.UniversalMediaUploadField
 import com.example.ui.theme.CreamBg
 import com.example.ui.theme.DarkBrown
 import com.example.ui.theme.DeepGold
@@ -1072,6 +1075,8 @@ fun FullEventEditDialog(
     categories: List<EventCategory>,
     organizations: List<OrganizationItem>,
     onUploadPosterBytes: (eventId: String, fileName: String, bytes: ByteArray, mime: String, localFallbackUrl: String, onUploaded: (String) -> Unit) -> Unit,
+    onUploadMedia: MediaUploadHandler? = null,
+    onDeleteMedia: ((String) -> Unit)? = null,
     onDismiss: () -> Unit,
     onSave: (MusicEvent, EventCountdownTimer?) -> Unit
 ) {
@@ -1294,7 +1299,18 @@ fun FullEventEditDialog(
                 OutlinedTextField(value = ticketUrl, onValueChange = { ticketUrl = it }, label = { Text("لینک تهیه بلیت (https://...)") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = registrationLink, onValueChange = { registrationLink = it }, label = { Text("لینک ثبت‌نام خارجی (https://...)") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = websiteUrl, onValueChange = { websiteUrl = it }, label = { Text("وب‌سایت رویداد (https://...)") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = videoLink, onValueChange = { videoLink = it }, label = { Text("لینک ویدئو / آپارات") }, modifier = Modifier.fillMaxWidth())
+                UniversalMediaUploadField(
+                    label = "ویدئوی معرفی رویداد",
+                    value = videoLink,
+                    onValueChange = { videoLink = it },
+                    kind = MediaUploadKind.VIDEO_OR_APARAT,
+                    folder = "events-video",
+                    primaryButtonLabel = "بارگذاری ویدئو از دستگاه",
+                    optionalUrlLabel = "یا لینک ویدئو / آپارات (اختیاری)",
+                    onUpload = onUploadMedia,
+                    onDeleteRemote = onDeleteMedia,
+                    testTagPrefix = "full_event_video"
+                )
                 OutlinedTextField(value = capacityText, onValueChange = { capacityText = it }, label = { Text("ظرفیت پذیرش") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = attendanceConditions, onValueChange = { attendanceConditions = it }, label = { Text("شرایط حضور") }, minLines = 2, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = participantFormHint, onValueChange = { participantFormHint = it }, label = { Text("راهنمای فرم شرکت‌کننده") }, modifier = Modifier.fillMaxWidth())

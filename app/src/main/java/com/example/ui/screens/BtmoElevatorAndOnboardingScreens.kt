@@ -479,10 +479,10 @@ fun CommunityOnboardingScreen(
 
     val directSectors = remember {
         listOf(
-            Triple("STUDENT_SCHOOL", "تشکل‌های دانش‌آموزی", TraditionalJade),
+            Triple("STUDENT_SCHOOL", "تشکل دانش‌آموزی", TraditionalJade),
             Triple("UNIVERSITY", "تشکل‌های دانشجویی", ClassicalNavy),
-            Triple("CIVIC", "تشکل‌های شهروندی", DeepGold),
-            Triple("INDEPENDENT", "تشکل‌های آزاد", StageBurgundy)
+            Triple("CIVIC", "تشکل شهروندان آزاد", DeepGold),
+            Triple("MUSICIANS", "تشکل نوازندگان و موزیسین‌های خارج از مجموعه", StageBurgundy)
         )
     }
 

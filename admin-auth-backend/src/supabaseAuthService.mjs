@@ -945,24 +945,50 @@ export class SupabaseBtmoAuthService {
       );
       const stateKey = `admin_profile_${admin.username}`;
       const existingExtra = await this.db.selectOne("btmo_system_state", { key: `eq.${stateKey}` });
+      if (role !== undefined && String(role).trim()) {
+        const nextRole = String(role).trim();
+        if (nextRole === "Owner" && admin.role !== "Owner") {
+          return {
+            ok: false,
+            status: 403,
+            code: "OWNER_ESCALATION_FORBIDDEN",
+            message: "فقط مالک می‌تواند سطح کاربری مالک را تغییر دهد.",
+          };
+        }
+        if (admin.role === "Owner" && (ADMIN_ROLES.includes(nextRole) || USER_ROLES.includes(nextRole))) {
+          await this.db.updateWhere("btmo_admins", { username: `eq.${admin.username}` }, { role: nextRole });
+          admin.role = nextRole;
+        }
+      }
+      const mergedProfileMeta = {
+        ...(existingExtra?.value?.profileMeta || {}),
+        ...mergedMetaInput,
+      };
+      if (rawNationalId !== undefined && !mergedMetaInput.nationalId) {
+        delete mergedProfileMeta.nationalId;
+        delete mergedProfileMeta.national_id;
+      }
+      if (profileMeta?.avatarUrl !== undefined) {
+        const cleanAv = String(profileMeta.avatarUrl || "").trim().slice(0, 350000);
+        if (cleanAv) mergedProfileMeta.avatarUrl = cleanAv;
+        else delete mergedProfileMeta.avatarUrl;
+      }
+      const nextAngels = (angelsStatus !== undefined && ANGELS_STATUSES.includes(String(angelsStatus).trim().toUpperCase()))
+        ? String(angelsStatus).trim().toUpperCase()
+        : (existingExtra?.value?.angelsStatus || "APPROVED");
       const extraVal = {
         ...(existingExtra?.value || {}),
         firstName: fName,
         lastName: lName,
         phone: phone !== undefined ? nextPhone : (existingExtra?.value?.phone || ""),
         position: position !== undefined ? String(position).trim().toUpperCase() : (existingExtra?.value?.position || "SPECIALIZED"),
+        angelsStatus: nextAngels,
         ageGroup: ageGroup !== undefined ? String(ageGroup || "").trim().slice(0, 60) : (existingExtra?.value?.ageGroup || ""),
         primaryInstrument: primaryInstrument !== undefined ? String(primaryInstrument || "").trim().slice(0, 120) : (existingExtra?.value?.primaryInstrument || ""),
         goalSummary: goalSummary !== undefined ? String(goalSummary || "").trim().slice(0, 500) : (existingExtra?.value?.goalSummary || ""),
-        profileMeta: {
-          ...(existingExtra?.value?.profileMeta || {}),
-          ...mergedMetaInput,
-        },
+        avatarUrl: mergedProfileMeta.avatarUrl || "",
+        profileMeta: mergedProfileMeta,
       };
-      if (rawNationalId !== undefined && !mergedMetaInput.nationalId) {
-        delete extraVal.profileMeta.nationalId;
-        delete extraVal.profileMeta.national_id;
-      }
       await this.db.upsertOne("btmo_system_state", { key: stateKey, value: extraVal }, "key");
       const supabaseJwt = this._issueSupabaseRlsJwt({
         actorId: `admin:${admin.username}`,
@@ -994,10 +1020,11 @@ export class SupabaseBtmoAuthService {
           isRevoked: Boolean(admin.is_revoked),
           mustChangePassword: Boolean(admin.must_change_password),
           tokenVersion: admin.token_version || 1,
-          angelsStatus: "APPROVED",
+          angelsStatus: extraVal.angelsStatus || "APPROVED",
           ageGroup: extraVal.ageGroup || "",
           primaryInstrument: extraVal.primaryInstrument || "",
           goalSummary: extraVal.goalSummary || "",
+          avatarUrl: extraVal.avatarUrl || "",
           profileMeta: extraVal.profileMeta || {},
         },
       };
@@ -1472,32 +1499,63 @@ export class SupabaseBtmoAuthService {
     return { ok: true, status: 200, data: { token: freshToken, tokenVersion: nextVersion } };
   }
 
+  async _readSystemStateMap(key) {
+    try {
+      const row = await this.db.selectOne("btmo_system_state", { key: `eq.${key}` });
+      return row && row.value && typeof row.value === "object" ? row.value : {};
+    } catch {
+      return {};
+    }
+  }
+
+  async _writeSystemStateMap(key, value) {
+    await this.db.upsertOne("btmo_system_state", { key, value: value || {} }, "key");
+  }
+
   async listAdmins({ token }) {
     const auth = await this.requireActiveAdmin(token, { requiredRoles: ["Owner"] });
     if (!auth.ok) return auth;
-    const rows = await this.db.selectAll(
-      "btmo_admins",
-      {},
-      "username,role,permissions,managed_organization_id,display_title,is_revoked,revoked_at,must_change_password,created_at"
-    );
-    const admins = rows.map((a) => ({
-      username: a.username,
-      role: a.role,
-      roleLabel: roleToPersianLabel(a.role),
-      permissions: a.permissions || [],
-      managedOrganizationId: a.managed_organization_id || "",
-      displayTitle: a.display_title || "",
-      isRevoked: Boolean(a.is_revoked),
-      revokedAt: a.revoked_at || "",
-      mustChangePassword: Boolean(a.must_change_password),
-      createdAt: a.created_at || "",
-    }));
-    const userRows = await this.db.selectAll("btmo_users", {});
+    const [rows, userRows, profileMap] = await Promise.all([
+      this.db.selectAll(
+        "btmo_admins",
+        {},
+        "username,role,permissions,managed_organization_id,display_title,is_revoked,revoked_at,must_change_password,created_at"
+      ),
+      this.db.selectAll("btmo_users", {}),
+      this._readSystemStateMap("mok_admin_profiles"),
+    ]);
+    const admins = rows.map((a) => {
+      const meta = (profileMap && profileMap[a.username]) || {};
+      return {
+        username: a.username,
+        role: a.role,
+        roleLabel: roleToPersianLabel(a.role),
+        permissions: a.permissions || [],
+        managedOrganizationId: a.managed_organization_id || "",
+        displayTitle: a.display_title || meta.displayTitle || "",
+        firstName: meta.firstName || "",
+        lastName: meta.lastName || "",
+        phone: meta.phone || "",
+        nationalCode: meta.nationalCode || "",
+        membershipCategory: meta.membershipCategory || "",
+        userLevel: meta.userLevel || a.role || "",
+        membershipStatus: meta.membershipStatus || (a.is_revoked ? "INACTIVE" : "ACTIVE"),
+        notes: meta.notes || "",
+        linkedUserId: meta.linkedUserId || "",
+        accountSource: "ADMIN_ACCOUNT",
+        isRevoked: Boolean(a.is_revoked),
+        revokedAt: a.revoked_at || "",
+        mustChangePassword: Boolean(a.must_change_password),
+        createdAt: a.created_at || "",
+      };
+    });
     const seen = new Set(admins.map((a) => a.username));
     for (const u of userRows) {
       const phoneVerified = Boolean(u.phone_verified ?? u.phoneVerified);
       if (["Owner", "Admin"].includes(u.role) && phoneVerified && !seen.has(u.phone)) {
         seen.add(u.phone);
+        const meta = (profileMap && profileMap[u.phone]) || {};
+        const nameParts = String(u.full_name || "").trim().split(/\s+/).filter(Boolean);
         admins.push({
           username: u.phone,
           role: u.role,
@@ -1506,7 +1564,17 @@ export class SupabaseBtmoAuthService {
             ? u.permissions
             : defaultPermissionsForAdminRole(u.role),
           managedOrganizationId: u.managed_organization_id || "",
-          displayTitle: u.full_name || "",
+          displayTitle: meta.displayTitle || u.full_name || "",
+          firstName: meta.firstName || nameParts[0] || "",
+          lastName: meta.lastName || nameParts.slice(1).join(" ") || "",
+          phone: u.phone || "",
+          nationalCode: meta.nationalCode || u.national_id || "",
+          membershipCategory: meta.membershipCategory || "",
+          userLevel: meta.userLevel || u.role || "",
+          membershipStatus: meta.membershipStatus || (u.is_revoked ? "INACTIVE" : "ACTIVE"),
+          notes: meta.notes || "",
+          linkedUserId: u.id || "",
+          accountSource: "USER_ROLE",
           isRevoked: Boolean(u.is_revoked),
           revokedAt: u.revoked_at || "",
           mustChangePassword: false,
@@ -1548,6 +1616,14 @@ export class SupabaseBtmoAuthService {
     permissions = ["PAGES"],
     managedOrganizationId = "",
     displayTitle = "",
+    firstName = "",
+    lastName = "",
+    phone = "",
+    nationalCode = "",
+    membershipCategory = "",
+    userLevel = "",
+    membershipStatus = "ACTIVE",
+    notes = "",
   }) {
     const auth = await this.requireActiveAdmin(token, { requiredRoles: ["Owner"] });
     if (!auth.ok) return auth;
@@ -1570,7 +1646,20 @@ export class SupabaseBtmoAuthService {
         ? permissions
         : defaultPermissionsForAdminRole(targetRole));
     const managedClean = String(managedOrganizationId || "").trim().slice(0, 128);
-    const titleClean = String(displayTitle || "").trim().slice(0, 120);
+    const cleanFirst = String(firstName || "").trim().slice(0, 80);
+    const cleanLast = String(lastName || "").trim().slice(0, 80);
+    const titleClean = String(displayTitle || "").trim().slice(0, 120) || [cleanFirst, cleanLast].filter(Boolean).join(" ").trim();
+    const metaEntry = {
+      firstName: cleanFirst,
+      lastName: cleanLast,
+      phone: String(phone || "").trim().slice(0, 24),
+      nationalCode: String(nationalCode || "").trim().slice(0, 20),
+      membershipCategory: String(membershipCategory || "").trim().slice(0, 80),
+      userLevel: String(userLevel || targetRole).trim().slice(0, 60),
+      membershipStatus: String(membershipStatus || "ACTIVE").trim().slice(0, 40),
+      notes: String(notes || "").trim().slice(0, 500),
+      displayTitle: titleClean,
+    };
 
     await this.db.insertOne("btmo_admins", {
       username: normalized,
@@ -1585,6 +1674,9 @@ export class SupabaseBtmoAuthService {
       password_hash: hashPassword(password),
       token_version: 1,
     });
+    const profiles = await this._readSystemStateMap("mok_admin_profiles");
+    profiles[normalized] = metaEntry;
+    await this._writeSystemStateMap("mok_admin_profiles", profiles);
     await this._recordAuditLog({
       actorUsername: auth.admin.username,
       actorRole: auth.admin.role,
@@ -1603,68 +1695,273 @@ export class SupabaseBtmoAuthService {
         permissions: perms,
         managedOrganizationId: managedClean,
         displayTitle: titleClean,
+        ...metaEntry,
         isRevoked: false,
         mustChangePassword: true,
       },
     };
   }
 
-  async updateAdminRole({ token, targetUsername, newRole, permissions, isRevoked, managedOrganizationId, displayTitle }) {
+  async updateAdminRole({
+    token,
+    targetUsername,
+    newRole,
+    permissions,
+    isRevoked,
+    managedOrganizationId,
+    displayTitle,
+    firstName,
+    lastName,
+    phone,
+    nationalCode,
+    membershipCategory,
+    userLevel,
+    membershipStatus,
+    notes,
+  }) {
     const auth = await this.requireActiveAdmin(token, { requiredRoles: ["Owner"] });
     if (!auth.ok) return auth;
     const normalized = String(targetUsername || "").trim().toLowerCase();
     const target = await this.db.selectOne("btmo_admins", { username: `eq.${normalized}` });
-    if (!target) {
+    const phoneLookup = !target ? normalizePhone(targetUsername) : null;
+    const staffUser = !target && phoneLookup
+      ? await this.db.selectOne("btmo_users", { phone: `eq.${phoneLookup}` })
+      : null;
+
+    if (!target && (!staffUser || !["Owner", "Admin"].includes(staffUser.role))) {
       return { ok: false, status: 404, code: "NOT_FOUND", message: "مدیر مورد نظر یافت نشد." };
     }
-    const resolvedRole = newRole || target.role;
+    const currentRole = target ? target.role : staffUser.role;
+    const resolvedRole = newRole || currentRole;
     if (!ADMIN_ROLES.includes(resolvedRole)) {
       return { ok: false, status: 400, code: "INVALID_ROLE", message: "نقش انتخاب‌شده معتبر نیست." };
     }
-    if (target.role === "Owner" && (resolvedRole !== "Owner" || isRevoked === true)) {
+    if (currentRole === "Owner" && (resolvedRole !== "Owner" || isRevoked === true)) {
       return { ok: false, status: 403, code: "OWNER_PROTECTED", message: "امکان کاهش سطح یا لغو دسترسی مالک وجود ندارد." };
     }
     const nextPerms = Array.isArray(permissions)
       ? (resolvedRole === "Owner" ? ["ALL"] : permissions)
-      : (target.permissions || []);
-    const patch = {
-      role: resolvedRole,
-      permissions: nextPerms,
-      updated_at: new Date(this.nowFn()).toISOString(),
+      : ((target ? target.permissions : staffUser.permissions) || []);
+
+    const profiles = await this._readSystemStateMap("mok_admin_profiles");
+    const profileKey = target ? normalized : staffUser.phone;
+    const prevMeta = profiles[profileKey] || {};
+    const nextMeta = {
+      ...prevMeta,
+      ...(typeof firstName === "string" ? { firstName: firstName.trim().slice(0, 80) } : {}),
+      ...(typeof lastName === "string" ? { lastName: lastName.trim().slice(0, 80) } : {}),
+      ...(typeof phone === "string" && target ? { phone: phone.trim().slice(0, 24) } : {}),
+      ...(typeof nationalCode === "string" ? { nationalCode: nationalCode.trim().slice(0, 20) } : {}),
+      ...(typeof membershipCategory === "string" ? { membershipCategory: membershipCategory.trim().slice(0, 80) } : {}),
+      ...(typeof userLevel === "string" ? { userLevel: userLevel.trim().slice(0, 60) } : {}),
+      ...(typeof membershipStatus === "string" ? { membershipStatus: membershipStatus.trim().slice(0, 40) } : {}),
+      ...(typeof notes === "string" ? { notes: notes.trim().slice(0, 500) } : {}),
+      ...(typeof displayTitle === "string" ? { displayTitle: displayTitle.trim().slice(0, 120) } : {}),
     };
-    if (typeof managedOrganizationId === "string") {
-      patch.managed_organization_id = managedOrganizationId.trim().slice(0, 128);
-    }
-    if (typeof displayTitle === "string") {
-      patch.display_title = displayTitle.trim().slice(0, 120);
-    }
-    if (typeof isRevoked === "boolean") {
-      patch.is_revoked = isRevoked;
-      patch.revoked_at = isRevoked ? new Date(this.nowFn()).toISOString() : null;
-      if (isRevoked) {
-        patch.token_version = (target.token_version || 1) + 1;
+
+    if (target) {
+      const patch = {
+        role: resolvedRole,
+        permissions: nextPerms,
+        updated_at: new Date(this.nowFn()).toISOString(),
+      };
+      if (typeof managedOrganizationId === "string") {
+        patch.managed_organization_id = managedOrganizationId.trim().slice(0, 128);
       }
+      if (typeof displayTitle === "string") {
+        patch.display_title = displayTitle.trim().slice(0, 120);
+      }
+      if (typeof isRevoked === "boolean") {
+        patch.is_revoked = isRevoked;
+        patch.revoked_at = isRevoked ? new Date(this.nowFn()).toISOString() : null;
+        if (isRevoked) {
+          patch.token_version = (target.token_version || 1) + 1;
+        }
+      }
+      await this.db.updateWhere("btmo_admins", { username: `eq.${normalized}` }, patch);
+    } else {
+      const userPatch = {
+        role: resolvedRole === "Content Manager" || resolvedRole === "Org Manager" ? "Admin" : resolvedRole,
+        permissions: nextPerms,
+        updated_at: new Date(this.nowFn()).toISOString(),
+      };
+      if (typeof managedOrganizationId === "string") {
+        userPatch.managed_organization_id = managedOrganizationId.trim().slice(0, 128);
+      }
+      const combinedName = [nextMeta.firstName, nextMeta.lastName].filter(Boolean).join(" ").trim();
+      if (combinedName) userPatch.full_name = combinedName;
+      if (typeof isRevoked === "boolean") {
+        userPatch.is_revoked = isRevoked;
+        userPatch.revoked_at = isRevoked ? new Date(this.nowFn()).toISOString() : null;
+        if (isRevoked) {
+          userPatch.token_version = (staffUser.token_version || 1) + 1;
+        }
+      }
+      await this.db.updateWhere("btmo_users", { id: `eq.${staffUser.id}` }, userPatch);
     }
-    await this.db.updateWhere("btmo_admins", { username: `eq.${normalized}` }, patch);
+
+    profiles[profileKey] = nextMeta;
+    await this._writeSystemStateMap("mok_admin_profiles", profiles);
     await this._recordAuditLog({
       actorUsername: auth.admin.username,
       actorRole: auth.admin.role,
       action: isRevoked === true ? "ADMIN_REVOKE" : (isRevoked === false ? "ADMIN_RESTORE" : "ADMIN_UPDATE"),
       targetType: "ADMIN",
-      targetId: normalized,
-      summary: `به‌روزرسانی ${normalized}: نقش=${resolvedRole}، لغو=${Boolean(patch.is_revoked ?? target.is_revoked)}`,
+      targetId: profileKey,
+      summary: `به‌روزرسانی ${profileKey}: نقش=${resolvedRole}، لغو=${Boolean(isRevoked ?? (target ? target.is_revoked : staffUser.is_revoked))}`,
     });
     return {
       ok: true,
       status: 200,
       data: {
-        username: normalized,
+        username: profileKey,
         role: resolvedRole,
         roleLabel: roleToPersianLabel(resolvedRole),
         permissions: nextPerms,
-        managedOrganizationId: patch.managed_organization_id ?? target.managed_organization_id ?? "",
-        displayTitle: patch.display_title ?? target.display_title ?? "",
-        isRevoked: Boolean(patch.is_revoked ?? target.is_revoked),
+        managedOrganizationId: typeof managedOrganizationId === "string"
+          ? managedOrganizationId.trim()
+          : ((target ? target.managed_organization_id : staffUser.managed_organization_id) || ""),
+        displayTitle: nextMeta.displayTitle || (target ? target.display_title : staffUser.full_name) || "",
+        firstName: nextMeta.firstName || "",
+        lastName: nextMeta.lastName || "",
+        phone: nextMeta.phone || (staffUser ? staffUser.phone : ""),
+        nationalCode: nextMeta.nationalCode || "",
+        membershipCategory: nextMeta.membershipCategory || "",
+        userLevel: nextMeta.userLevel || resolvedRole,
+        membershipStatus: nextMeta.membershipStatus || "ACTIVE",
+        notes: nextMeta.notes || "",
+        isRevoked: Boolean(isRevoked ?? (target ? target.is_revoked : staffUser.is_revoked)),
+      },
+    };
+  }
+
+  async updateOwnAdminProfile({
+    token,
+    displayTitle,
+    firstName,
+    lastName,
+    phone,
+    nationalCode,
+    membershipCategory,
+  }) {
+    const auth = await this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    const username = auth.admin.username;
+    const profiles = await this._readSystemStateMap("mok_admin_profiles");
+    const prev = profiles[username] || {};
+    const next = {
+      ...prev,
+      ...(typeof firstName === "string" ? { firstName: firstName.trim().slice(0, 80) } : {}),
+      ...(typeof lastName === "string" ? { lastName: lastName.trim().slice(0, 80) } : {}),
+      ...(typeof displayTitle === "string" ? { displayTitle: displayTitle.trim().slice(0, 120) } : {}),
+      ...(typeof phone === "string" ? { phone: phone.trim().slice(0, 24) } : {}),
+      ...(typeof nationalCode === "string" ? { nationalCode: nationalCode.trim().slice(0, 20) } : {}),
+      ...(typeof membershipCategory === "string" ? { membershipCategory: membershipCategory.trim().slice(0, 80) } : {}),
+    };
+    profiles[username] = next;
+    await this._writeSystemStateMap("mok_admin_profiles", profiles);
+    const adminRow = await this.db.selectOne("btmo_admins", { username: `eq.${username}` }, "username");
+    if (adminRow && typeof displayTitle === "string") {
+      await this.db.updateWhere("btmo_admins", { username: `eq.${username}` }, {
+        display_title: displayTitle.trim().slice(0, 120),
+        updated_at: new Date(this.nowFn()).toISOString(),
+      });
+    }
+    await this._recordAuditLog({
+      actorUsername: username,
+      actorRole: auth.admin.role,
+      action: "ADMIN_SELF_PROFILE_UPDATE",
+      targetType: "ADMIN",
+      targetId: username,
+      summary: `ویرایش اطلاعات پروفایل توسط مدیر ${username}`,
+    });
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        username,
+        role: auth.admin.role,
+        displayTitle: next.displayTitle || "",
+        firstName: next.firstName || "",
+        lastName: next.lastName || "",
+        phone: next.phone || "",
+        nationalCode: next.nationalCode || "",
+        membershipCategory: next.membershipCategory || "",
+      },
+    };
+  }
+
+  async removeAdmin({ token, targetUsername, preserveUserAccount = true }) {
+    const auth = await this.requireActiveAdmin(token, { requiredRoles: ["Owner"] });
+    if (!auth.ok) return auth;
+    const normalized = String(targetUsername || "").trim().toLowerCase();
+    if (!normalized) {
+      return { ok: false, status: 400, code: "INVALID_USERNAME", message: "شناسه مدیر نامعتبر است." };
+    }
+    if (normalized === String(auth.admin.username || "").trim().toLowerCase()) {
+      return { ok: false, status: 403, code: "CANNOT_REMOVE_SELF", message: "امکان برکناری یا حذف حساب مالک فعلی وجود ندارد." };
+    }
+    const adminRow = await this.db.selectOne("btmo_admins", { username: `eq.${normalized}` });
+    const phoneLookup = normalizePhone(targetUsername);
+    const userRow = phoneLookup
+      ? await this.db.selectOne("btmo_users", { phone: `eq.${phoneLookup}` })
+      : null;
+
+    if (!adminRow && (!userRow || !["Owner", "Admin"].includes(userRow.role))) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "مدیر مورد نظر یافت نشد." };
+    }
+    if ((adminRow && adminRow.role === "Owner") || (userRow && userRow.role === "Owner")) {
+      return { ok: false, status: 403, code: "OWNER_PROTECTED", message: "امکان حذف یا برکناری مالک سیستم وجود ندارد." };
+    }
+
+    let preservedUser = false;
+    if (adminRow) {
+      await this.db.updateWhere("btmo_admins", { username: `eq.${normalized}` }, {
+        is_revoked: true,
+        token_version: (adminRow.token_version || 1) + 1,
+      });
+      await this.db.deleteWhere("btmo_admins", { username: `eq.${normalized}` });
+    }
+    if (userRow && preserveUserAccount) {
+      await this.db.updateWhere("btmo_users", { id: `eq.${userRow.id}` }, {
+        role: "USER",
+        permissions: [],
+        managed_organization_id: "",
+        token_version: (userRow.token_version || 1) + 1,
+        updated_at: new Date(this.nowFn()).toISOString(),
+      });
+      preservedUser = true;
+    }
+
+    const profiles = await this._readSystemStateMap("mok_admin_profiles");
+    if (profiles[normalized]) {
+      delete profiles[normalized];
+      await this._writeSystemStateMap("mok_admin_profiles", profiles);
+    }
+
+    const pushState = await this._readSystemStateMap("mok_push_tokens");
+    const tokens = Array.isArray(pushState.tokens) ? pushState.tokens : [];
+    const filteredTokens = tokens.filter((t) => t.actorId !== `admin:${normalized}`);
+    if (filteredTokens.length !== tokens.length) {
+      await this._writeSystemStateMap("mok_push_tokens", { tokens: filteredTokens });
+    }
+
+    await this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "ADMIN_REMOVE",
+      targetType: "ADMIN",
+      targetId: normalized,
+      summary: `برکناری و حذف دسترسی مدیر ${normalized}${preservedUser ? " (حساب کاربری عادی حفظ شد)" : ""}`,
+    });
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        removed: true,
+        username: normalized,
+        preservedUserAccount: preservedUser,
+        message: "مدیر با موفقیت برکنار و تمام نشست‌های مدیریتی او باطل شد.",
       },
     };
   }
@@ -2150,9 +2447,9 @@ export class SupabaseBtmoAuthService {
     if (!cleanTitle) {
       return { ok: false, status: 400, code: "TITLE_REQUIRED", message: "عنوان اتاق گفتگو الزامی است." };
     }
-    const validType = ["HOUSE", "CLUB", "GROUP", "DIRECT"].includes(roomType) ? roomType : "GROUP";
-    if ((validType === "HOUSE" || validType === "CLUB") && auth.audience !== "admin") {
-      return { ok: false, status: 403, code: "ADMIN_REQUIRED", message: "ساخت اتاق رسمی خانه یا کلوب فقط توسط مدیر مجاز است." };
+    const validType = ["MANAGEMENT", "TEAM_FORUM", "HALL", "HOUSE", "CLUB", "GROUP", "DIRECT"].includes(roomType) ? roomType : "GROUP";
+    if ((validType === "MANAGEMENT" || validType === "TEAM_FORUM" || validType === "HALL" || validType === "HOUSE" || validType === "CLUB") && auth.audience !== "admin") {
+      return { ok: false, status: 403, code: "ADMIN_REQUIRED", message: "ساخت اتاق رسمی مدیریت، تالار هم‌اندیشی، تالار، خانه یا کلوب فقط توسط مدیر مجاز است." };
     }
     const actorId = auth.audience === "user" ? auth.user.id : `admin:${auth.admin.username}`;
     const members = Array.from(new Set([actorId, ...(Array.isArray(memberIds) ? memberIds.map(String) : [])].filter(Boolean)));
@@ -2211,13 +2508,50 @@ export class SupabaseBtmoAuthService {
   }) {
     const auth = await this.verifyToken(token);
     if (!auth.ok) return auth;
-    if (auth.audience === "user" && !auth.user.chat_rules_accepted) {
+    const actorId = auth.audience === "user" ? auth.user.id : `admin:${auth.admin.username}`;
+    const isMgmtActor = auth.audience === "admin" || ["Owner", "Admin"].includes(auth.user?.role);
+    if (auth.audience === "user" && !auth.user.chat_rules_accepted && !isMgmtActor) {
       return { ok: false, status: 403, code: "RULES_NOT_ACCEPTED", message: "ابتدا باید قوانین ۷گانه تالار گفتگو را بپذیرید." };
     }
     const cleanRoomId = String(roomId || "").trim().slice(0, 128);
     const room = cleanRoomId ? await this.db.selectOne("chat_rooms", { id: `eq.${cleanRoomId}` }) : null;
+    if ((cleanRoomId === "room_mok_management" || room?.room_type === "MANAGEMENT") && !isMgmtActor) {
+      return {
+        ok: false,
+        status: 403,
+        code: "MANAGEMENT_ONLY",
+        message: "چت اختصاصی تیم مدیریت موک منحصراً ویژه مالک، ادمین‌ها و مدیران مجاز است.",
+      };
+    }
+    if ((cleanRoomId === "room_mok_team_forum" || room?.room_type === "TEAM_FORUM") && !(await this._canAccessTeamForum(auth))) {
+      return {
+        ok: false,
+        status: 403,
+        code: "TEAM_FORUM_ONLY",
+        message: "تالار هم‌اندیشی و مدیریت MOK منحصراً ویژه مالک، مدیران مجاز، سفیران تأییدشده و اعضای منتخب تیم اجرایی است.",
+      };
+    }
+    const modRow = await this.db.selectOne("btmo_system_state", { key: "eq.mok_chat_moderation" });
+    const modState = modRow?.value || {};
+    const disabledRooms = Array.isArray(modState.disabledRoomIds) ? modState.disabledRoomIds : [];
+    if (!isMgmtActor && (disabledRooms.includes(cleanRoomId) || (room && room.active === false))) {
+      return { ok: false, status: 403, code: "ROOM_DISABLED", message: "این اتاق گفتگو در حال حاضر توسط مدیریت غیرفعال شده است." };
+    }
+    const bans = Array.isArray(modState.bans) ? modState.bans : [];
+    const activeBan = !isMgmtActor
+      ? bans.find((b) => b.roomId === cleanRoomId && b.userId === actorId && (b.banned || b.muted))
+      : null;
+    if (activeBan) {
+      return {
+        ok: false,
+        status: 403,
+        code: activeBan.banned ? "USER_BANNED" : "USER_MUTED",
+        message: activeBan.banned
+          ? "دسترسی شما به این اتاق گفتگو توسط مدیریت مسدود شده است."
+          : "امکان ارسال پیام شما در این اتاق توسط مدیریت محدود شده است.",
+      };
+    }
     if (room && (room.room_type === "GROUP" || room.room_type === "DIRECT")) {
-      const actorId = auth.audience === "user" ? auth.user.id : `admin:${auth.admin.username}`;
       const isMember = room.created_by === actorId || (Array.isArray(room.member_ids) && room.member_ids.includes(actorId));
       if (!isMember) {
         return { ok: false, status: 403, code: "ROOM_ACCESS_DENIED", message: "شما عضو این گفتگوی خصوصی نیستید." };
@@ -2559,6 +2893,64 @@ export class SupabaseBtmoAuthService {
     return { ok: true, status: 200, data: updated };
   }
 
+  _normalizeOrganizationId(orgId) {
+    const clean = String(orgId || "").trim().slice(0, 128);
+    if (clean === "org_independent" || clean === "org_external_musicians") return "org_musicians";
+    return clean;
+  }
+
+  _normalizeOrganizationSectorKey(sectorKey, orgId = "") {
+    const upper = String(sectorKey || "").trim().toUpperCase();
+    if (upper === "STUDENT_SCHOOL" || upper === "UNIVERSITY" || upper === "CIVIC" || upper === "MUSICIANS") {
+      return upper;
+    }
+    if (upper === "INDEPENDENT") return "MUSICIANS";
+    const id = String(orgId || "").trim();
+    if (id === "org_student") return "STUDENT_SCHOOL";
+    if (id === "org_university") return "UNIVERSITY";
+    if (id === "org_citizens") return "CIVIC";
+    return "MUSICIANS";
+  }
+
+  _normalizeOrganizationRecord(org) {
+    if (!org || typeof org !== "object") return org;
+    const id = this._normalizeOrganizationId(org.id);
+    const sectorKey = this._normalizeOrganizationSectorKey(org.sector_key || org.sectorKey, id);
+    const rawName = String(org.name || "").trim();
+    const consolidatedName = id === "org_musicians" && (!rawName || rawName === "تشکل نوازندگان")
+      ? "تشکل نوازندگان و موزیسین‌های خارج از مجموعه"
+      : rawName;
+    return {
+      ...org,
+      id,
+      name: consolidatedName,
+      sector_key: sectorKey,
+      sectorKey,
+    };
+  }
+
+  _deduplicateMemberships(list) {
+    const statusPriority = { APPROVED: 3, PENDING: 2, REJECTED: 1 };
+    const merged = new Map();
+    for (const raw of list || []) {
+      const normalizedOrgId = this._normalizeOrganizationId(raw.organization_id || raw.organizationId);
+      const userId = String(raw.user_id || raw.userId || "").trim();
+      const trackKey = String(raw.track_key || raw.trackKey || "PUBLIC").trim().toUpperCase();
+      const subUnit = String(raw.sub_unit || raw.subUnit || "").trim();
+      const dedupeKey = `${userId}|${normalizedOrgId}|${trackKey}|${subUnit}`;
+      const candidate = { ...raw, organization_id: normalizedOrgId };
+      const prev = merged.get(dedupeKey);
+      if (!prev) {
+        merged.set(dedupeKey, candidate);
+      } else {
+        const prevPrio = statusPriority[String(prev.status || "").toUpperCase()] || 0;
+        const candPrio = statusPriority[String(candidate.status || "").toUpperCase()] || 0;
+        if (candPrio > prevPrio) merged.set(dedupeKey, candidate);
+      }
+    }
+    return Array.from(merged.values());
+  }
+
   async listUserMemberships({ token }) {
     const auth = await this.verifyToken(token);
     if (!auth.ok) return auth;
@@ -2573,7 +2965,7 @@ export class SupabaseBtmoAuthService {
     } else if (auth.audience === "user" && auth.user) {
       userMap.set(auth.user.id, auth.user);
     }
-    const enriched = rows.map((row) => {
+    const enriched = this._deduplicateMemberships(rows).map((row) => {
       const u = userMap.get(row.user_id);
       return {
         ...row,
@@ -2590,7 +2982,7 @@ export class SupabaseBtmoAuthService {
     if (!auth.user) {
       return { ok: false, status: 400, code: "USER_REQUIRED", message: "ثبت عضویت تشکل از حساب کاربری انجام می‌شود." };
     }
-    const cleanOrg = String(organizationId || "").trim().slice(0, 128);
+    const cleanOrg = this._normalizeOrganizationId(organizationId);
     if (!cleanOrg) {
       return { ok: false, status: 400, code: "ORG_REQUIRED", message: "تشکل مورد نظر را انتخاب کنید." };
     }
@@ -2789,7 +3181,13 @@ export class SupabaseBtmoAuthService {
         if (!meta) return [colKey, []];
         try {
           const rows = await this.db.selectAll(meta.table, {});
-          return [colKey, Array.isArray(rows) ? rows : []];
+          const safeRows = Array.isArray(rows) ? rows : [];
+          return [
+            colKey,
+            colKey === "organizations"
+              ? safeRows.map((org) => this._normalizeOrganizationRecord(org))
+              : safeRows,
+          ];
         } catch {
           return [colKey, []];
         }
@@ -2808,14 +3206,14 @@ export class SupabaseBtmoAuthService {
   }
 
   async savePortalConfig({ token, key, value }) {
-    const isOwnerOnlyKey = ["mok_events_display_config", "mok_event_categories"].includes(key);
+    const isOwnerOnlyKey = ["mok_events_display_config", "mok_event_categories", "mok_team_forum_access"].includes(key);
     const perm = key === "mok_barg_rizan_videos" ? "MEDIA" : "PAGES";
     const auth = await this.requireActiveAdmin(
       token,
       isOwnerOnlyKey ? { requiredRoles: ["Owner"] } : { requiredPermission: perm }
     );
     if (!auth.ok) return auth;
-    if (!["oun_ba_man_config", "registration_form_config", "mok_events_display_config", "mok_event_categories", "mok_notable_members", "mok_suggestions_public", "mok_club_public_programs", "mok_clinic_problems", "mok_house_subscriptions", "mok_club_subscriptions", "mok_space_memberships", "mok_club_executive_requests", "mok_managed_halls", "mok_btmo_showcase", "mok_barg_rizan_videos", "mok_card_theme_config"].includes(key)) {
+    if (!["oun_ba_man_config", "registration_form_config", "mok_events_display_config", "mok_event_categories", "mok_notable_members", "mok_suggestions_public", "mok_club_public_programs", "mok_clinic_problems", "mok_house_subscriptions", "mok_club_subscriptions", "mok_space_memberships", "mok_club_executive_requests", "mok_managed_halls", "mok_btmo_showcase", "mok_barg_rizan_videos", "mok_card_theme_config", "mok_chat_moderation", "mok_hall_media_configs", "mok_admin_profiles", "mok_team_forum_access"].includes(key)) {
       return { ok: false, status: 400, code: "INVALID_CONFIG_KEY", message: "کلید تنظیمات معتبر نیست." };
     }
     const saved = await this.db.upsertOne("btmo_system_state", { key, value: value || {} }, "key");
@@ -2823,13 +3221,75 @@ export class SupabaseBtmoAuthService {
       await this._recordAuditLog({
         actorUsername: auth.admin.username,
         actorRole: auth.admin.role,
-        action: key === "mok_events_display_config" ? "UPDATE_HOME_EVENT_DISPLAY" : "UPDATE_EVENT_CATEGORIES",
+        action: key === "mok_events_display_config" ? "UPDATE_HOME_EVENT_DISPLAY" : key === "mok_team_forum_access" ? "UPDATE_TEAM_FORUM_ACCESS" : "UPDATE_EVENT_CATEGORIES",
         targetType: "portal_config",
         targetId: key,
-        summary: key === "mok_events_display_config" ? "تغییر تنظیمات نمایش رویداد در صفحه اصلی" : "به‌روزرسانی دسته‌بندی رویدادها",
+        summary: key === "mok_events_display_config" ? "تغییر تنظیمات نمایش رویداد در صفحه اصلی" : key === "mok_team_forum_access" ? "به‌روزرسانی اعضای مجاز تالار هم‌اندیشی و مدیریت MOK" : "به‌روزرسانی دسته‌بندی رویدادها",
       });
     }
     return { ok: true, status: 200, data: saved };
+  }
+
+  _encodeTicketVoiceBody(caption, voiceMeta) {
+    const payload = JSON.stringify({
+      t: "VOICE",
+      u: voiceMeta.audioUrl,
+      n: voiceMeta.audioFileName || "voice_ticket.m4a",
+      m: voiceMeta.audioMime || "audio/mp4",
+      s: voiceMeta.audioSizeBytes || 0,
+      d: voiceMeta.durationSec || 0,
+      c: caption || "",
+    });
+    return `[[MOK_VOICE:${payload}]]`;
+  }
+
+  _hydrateTicketMessage(row) {
+    if (!row) return row;
+    const rawBody = String(row.body || "");
+    if (rawBody.startsWith("[[MOK_VOICE:") && rawBody.endsWith("]]")) {
+      try {
+        const parsed = JSON.parse(rawBody.slice("[[MOK_VOICE:".length, -2));
+        return {
+          ...row,
+          body: String(parsed.c || ""),
+          message_type: "VOICE",
+          messageType: "VOICE",
+          audio_url: String(parsed.u || ""),
+          audioUrl: String(parsed.u || ""),
+          audio_file_name: String(parsed.n || "voice_ticket.m4a"),
+          audioFileName: String(parsed.n || "voice_ticket.m4a"),
+          audio_mime: String(parsed.m || "audio/mp4"),
+          audioMime: String(parsed.m || "audio/mp4"),
+          audio_size_bytes: Number(parsed.s || 0),
+          audioSizeBytes: Number(parsed.s || 0),
+          duration_sec: Number(parsed.d || 0),
+          durationSec: Number(parsed.d || 0),
+        };
+      } catch {
+        // Fallback to raw row
+      }
+    }
+    return {
+      ...row,
+      messageType: row.message_type || row.messageType || "TEXT",
+      audioUrl: row.audio_url || row.audioUrl || "",
+      audioFileName: row.audio_file_name || row.audioFileName || "",
+      audioMime: row.audio_mime || row.audioMime || "",
+      audioSizeBytes: Number(row.audio_size_bytes ?? row.audioSizeBytes ?? 0),
+      durationSec: Number(row.duration_sec ?? row.durationSec ?? 0),
+    };
+  }
+
+  async canAccessSupportTicket({ token, ticketId }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const ticket = await this.db.selectOne("support_tickets", { id: `eq.${String(ticketId || "").trim()}` });
+    if (!ticket) return { ok: false, status: 404, code: "NOT_FOUND", message: "تیکت یافت نشد." };
+    const isAdmin = auth.audience === "admin" && !auth.admin.must_change_password;
+    if (!isAdmin && ticket.user_id !== auth.user.id) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "دسترسی به این تیکت مجاز نیست." };
+    }
+    return { ok: true, status: 200, data: { ticket, isAdmin, auth } };
   }
 
   // --- SUPPORT TICKETS ---
@@ -2845,20 +3305,46 @@ export class SupabaseBtmoAuthService {
     const messages = ticketIds.length === 0
       ? []
       : await this.db.selectAll("support_ticket_messages", { order: "created_at.asc" });
-    const filteredMessages = messages.filter((m) => ticketIds.includes(m.ticket_id));
+    const filteredMessages = messages
+      .filter((m) => ticketIds.includes(m.ticket_id))
+      .map((m) => this._hydrateTicketMessage(m));
     return { ok: true, status: 200, data: { tickets, messages: filteredMessages } };
   }
 
-  async createSupportTicket({ token, subject, category = "GENERAL", priority = "NORMAL", initialMessage }) {
+  async createSupportTicket({
+    token,
+    subject,
+    category = "GENERAL",
+    priority = "NORMAL",
+    initialMessage = "",
+    messageType = "TEXT",
+    audioUrl = "",
+    audioFileName = "",
+    audioMime = "",
+    audioSizeBytes = 0,
+    durationSec = 0,
+  }) {
     const auth = await this.verifyToken(token);
     if (!auth.ok) return auth;
     if (!auth.user) {
       return { ok: false, status: 400, code: "USER_REQUIRED", message: "ایجاد تیکت توسط کاربر انجام می‌شود." };
     }
     const cleanSubject = String(subject || "").trim();
-    const cleanBody = String(initialMessage || "").trim();
-    if (cleanSubject.length < 3 || cleanBody.length < 3) {
-      return { ok: false, status: 400, code: "INVALID_TICKET", message: "موضوع و متن تیکت را وارد کنید." };
+    const cleanBody = String(initialMessage || "").trim().slice(0, 4000);
+    const cleanType = String(messageType || "TEXT").trim().toUpperCase() === "VOICE" ? "VOICE" : "TEXT";
+    const cleanAudioUrl = String(audioUrl || "").trim();
+    if (cleanSubject.length < 3) {
+      return { ok: false, status: 400, code: "INVALID_TICKET", message: "موضوع تیکت باید حداقل ۳ کاراکتر باشد." };
+    }
+    if (cleanType === "VOICE") {
+      if (!cleanAudioUrl || !isSafeHttpUrl(cleanAudioUrl)) {
+        return { ok: false, status: 400, code: "INVALID_AUDIO", message: "فایل صوتی معتبر نیست." };
+      }
+      if (Number(audioSizeBytes || 0) > 10 * 1024 * 1024) {
+        return { ok: false, status: 400, code: "AUDIO_TOO_LARGE", message: "حجم پیام صوتی نباید بیشتر از ۱۰ مگابایت باشد." };
+      }
+    } else if (cleanBody.length < 1) {
+      return { ok: false, status: 400, code: "INVALID_TICKET", message: "متن تیکت را وارد کنید." };
     }
     const id = `tkt_${crypto.randomBytes(6).toString("hex")}`;
     const validPriority = ["LOW", "NORMAL", "HIGH"].includes(priority) ? priority : "NORMAL";
@@ -2872,46 +3358,76 @@ export class SupabaseBtmoAuthService {
       status: "OPEN",
       priority: validPriority,
     });
+    const storedBody = cleanType === "VOICE"
+      ? this._encodeTicketVoiceBody(cleanBody, {
+          audioUrl: cleanAudioUrl,
+          audioFileName: String(audioFileName || "voice_ticket.m4a").slice(0, 160),
+          audioMime: String(audioMime || "audio/mp4").slice(0, 80),
+          audioSizeBytes: Math.max(0, Number(audioSizeBytes) || 0),
+          durationSec: Math.max(0, Math.min(600, Number(durationSec) || 0)),
+        })
+      : cleanBody;
     const firstMsg = await this.db.insertOne("support_ticket_messages", {
       id: `tmsg_${crypto.randomBytes(6).toString("hex")}`,
       ticket_id: id,
       sender_id: auth.user.id,
       sender_name: auth.user.full_name,
       is_admin: false,
-      body: cleanBody.slice(0, 4000),
+      body: storedBody,
     });
-    return { ok: true, status: 201, data: { ticket, message: firstMsg } };
+    return { ok: true, status: 201, data: { ticket, message: this._hydrateTicketMessage(firstMsg) } };
   }
 
-  async replySupportTicket({ token, ticketId, body }) {
-    const auth = await this.verifyToken(token);
-    if (!auth.ok) return auth;
-    const cleanBody = String(body || "").trim();
-    if (!cleanBody) {
+  async replySupportTicket({
+    token,
+    ticketId,
+    body = "",
+    messageType = "TEXT",
+    audioUrl = "",
+    audioFileName = "",
+    audioMime = "",
+    audioSizeBytes = 0,
+    durationSec = 0,
+  }) {
+    const access = await this.canAccessSupportTicket({ token, ticketId });
+    if (!access.ok) return access;
+    const { ticket, isAdmin, auth } = access.data;
+    const cleanBody = String(body || "").trim().slice(0, 4000);
+    const cleanType = String(messageType || "TEXT").trim().toUpperCase() === "VOICE" ? "VOICE" : "TEXT";
+    const cleanAudioUrl = String(audioUrl || "").trim();
+    if (cleanType === "VOICE") {
+      if (!cleanAudioUrl || !isSafeHttpUrl(cleanAudioUrl)) {
+        return { ok: false, status: 400, code: "INVALID_AUDIO", message: "فایل صوتی معتبر نیست." };
+      }
+      if (Number(audioSizeBytes || 0) > 10 * 1024 * 1024) {
+        return { ok: false, status: 400, code: "AUDIO_TOO_LARGE", message: "حجم پیام صوتی نباید بیشتر از ۱۰ مگابایت باشد." };
+      }
+    } else if (!cleanBody) {
       return { ok: false, status: 400, code: "EMPTY_REPLY", message: "متن پاسخ نمی‌تواند خالی باشد." };
     }
-    const ticket = await this.db.selectOne("support_tickets", { id: `eq.${String(ticketId || "").trim()}` });
-    if (!ticket) {
-      return { ok: false, status: 404, code: "NOT_FOUND", message: "تیکت یافت نشد." };
-    }
-    const isAdmin = auth.audience === "admin" && !auth.admin.must_change_password;
-    if (!isAdmin && ticket.user_id !== auth.user.id) {
-      return { ok: false, status: 403, code: "FORBIDDEN", message: "دسترسی به این تیکت مجاز نیست." };
-    }
+    const storedBody = cleanType === "VOICE"
+      ? this._encodeTicketVoiceBody(cleanBody, {
+          audioUrl: cleanAudioUrl,
+          audioFileName: String(audioFileName || "voice_reply.m4a").slice(0, 160),
+          audioMime: String(audioMime || "audio/mp4").slice(0, 80),
+          audioSizeBytes: Math.max(0, Number(audioSizeBytes) || 0),
+          durationSec: Math.max(0, Math.min(600, Number(durationSec) || 0)),
+        })
+      : cleanBody;
     const msg = await this.db.insertOne("support_ticket_messages", {
       id: `tmsg_${crypto.randomBytes(6).toString("hex")}`,
       ticket_id: ticket.id,
       sender_id: isAdmin ? `admin:${auth.admin.username}` : auth.user.id,
-      sender_name: isAdmin ? `پشتیبانی (${auth.admin.username})` : auth.user.full_name,
+      sender_name: isAdmin ? `پشتیبانی (${auth.admin.display_title || auth.admin.username})` : auth.user.full_name,
       is_admin: isAdmin,
-      body: cleanBody.slice(0, 4000),
+      body: storedBody,
     });
     const nextStatus = isAdmin && ticket.status === "OPEN" ? "ANSWERED" : ticket.status;
     await this.db.updateWhere("support_tickets", { id: `eq.${ticket.id}` }, {
       status: nextStatus,
       updated_at: new Date(this.nowFn()).toISOString(),
     });
-    return { ok: true, status: 201, data: msg };
+    return { ok: true, status: 201, data: this._hydrateTicketMessage(msg) };
   }
 
   async updateSupportTicketStatus({ token, ticketId, status }) {
@@ -2928,58 +3444,441 @@ export class SupabaseBtmoAuthService {
     return { ok: true, status: 200, data: updated };
   }
 
-  // --- NOTIFICATIONS ---
-  async listNotifications({ token }) {
+  // --- PUSH TOKENS & NOTIFICATIONS ---
+  async _userApprovedOrgIds(userId, userRow = null) {
+    if (!userId) return [];
+    const ids = new Set();
+    if (userRow?.organization_id) ids.add(String(userRow.organization_id));
+    if (userRow?.managed_organization_id) ids.add(String(userRow.managed_organization_id));
+    try {
+      const memberships = await this.db.selectAll(
+        "user_organization_memberships",
+        { user_id: `eq.${userId}`, status: "eq.APPROVED" },
+        "organization_id"
+      );
+      for (const m of memberships) {
+        if (m.organization_id) ids.add(String(m.organization_id));
+      }
+    } catch {
+      // ignore optional query failures
+    }
+    return [...ids];
+  }
+
+  _mergeNotificationMeta(row, metaMap) {
+    const meta = (metaMap && metaMap[row.id]) || {};
+    return {
+      ...row,
+      targetOrganizationId: meta.targetOrganizationId || row.target_organization_id || "",
+      imageUrl: meta.imageUrl || row.image_url || "",
+      status: meta.status || row.status || "PUBLISHED",
+      scheduledAt: meta.scheduledAt || row.scheduled_at || "",
+      dedupKey: meta.dedupKey || "",
+      deliveryStatus: meta.deliveryStatus || "DISPATCHED_PULL_READY",
+      deliveredCount: Number(meta.deliveredCount || 0),
+      failedCount: Number(meta.failedCount || 0),
+      targetedTokensCount: Number(meta.targetedTokensCount || 0),
+    };
+  }
+
+  _isNotificationVisibleToActor(n, { isAdmin, actorId, role, orgIds, nowMs }) {
+    if (isAdmin) return true;
+    const status = String(n.status || "PUBLISHED").toUpperCase();
+    if (status === "DRAFT") return false;
+    if (n.scheduledAt) {
+      const scheduledMs = Date.parse(n.scheduledAt);
+      if (!Number.isNaN(scheduledMs) && scheduledMs > nowMs) return false;
+    }
+    const targetUserId = n.target_user_id || n.targetUserId || "";
+    const targetRole = n.target_role || n.targetRole || "";
+    const targetOrgId = n.targetOrganizationId || n.target_organization_id || "";
+    if (targetUserId && targetUserId !== actorId) return false;
+    if (targetRole && targetRole !== role) return false;
+    if (targetOrgId && !orgIds.includes(targetOrgId)) return false;
+    return true;
+  }
+
+  async registerPushToken({ token, deviceToken, platform = "ANDROID", deviceId = "" }) {
     const auth = await this.verifyToken(token);
     if (!auth.ok) return auth;
-    const rows = await this.db.selectAll("notifications", { order: "created_at.desc" });
+    const cleanToken = String(deviceToken || "").trim();
+    if (cleanToken.length < 8 || cleanToken.length > 512) {
+      return { ok: false, status: 400, code: "INVALID_PUSH_TOKEN", message: "توکن اعلان دستگاه نامعتبر است." };
+    }
     const isAdmin = auth.audience === "admin";
     const actorId = isAdmin ? `admin:${auth.admin.username}` : auth.user.id;
     const role = isAdmin ? auth.admin.role : (auth.user.role || "USER");
-    const visible = rows.filter((n) => {
-      if (isAdmin) return true;
-      const targetedToUser = !n.target_user_id || n.target_user_id === actorId;
-      const targetedToRole = !n.target_role || n.target_role === role;
-      return targetedToUser && targetedToRole;
-    });
-    return { ok: true, status: 200, data: { notifications: visible } };
+    const orgIds = isAdmin
+      ? (auth.admin.managed_organization_id ? [auth.admin.managed_organization_id] : [])
+      : await this._userApprovedOrgIds(actorId, auth.user);
+    const cleanDeviceId = String(deviceId || "").trim().slice(0, 128);
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const state = await this._readSystemStateMap("mok_push_tokens");
+    const existing = Array.isArray(state.tokens) ? state.tokens : [];
+    const filtered = existing.filter(
+      (t) => t.deviceToken !== cleanToken && (!cleanDeviceId || t.deviceId !== cleanDeviceId || t.actorId !== actorId)
+    );
+    const entry = {
+      id: `ptok_${crypto.randomBytes(6).toString("hex")}`,
+      actorId,
+      role,
+      organizationIds: orgIds,
+      deviceToken: cleanToken,
+      deviceId: cleanDeviceId,
+      platform: String(platform || "ANDROID").toUpperCase().slice(0, 24),
+      valid: true,
+      updatedAt: nowIso,
+      createdAt: nowIso,
+    };
+    filtered.push(entry);
+    await this._writeSystemStateMap("mok_push_tokens", { tokens: filtered.slice(-1000) });
+    return { ok: true, status: 200, data: { registered: true, id: entry.id, updatedAt: nowIso } };
   }
 
-  async sendNotification({ token, title, body, category = "ANNOUNCEMENT", routeKey = "HOME", targetUserId = "", targetRole = "" }) {
+  async unregisterPushToken({ token, deviceToken = "", deviceId = "" }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const isAdmin = auth.audience === "admin";
+    const actorId = isAdmin ? `admin:${auth.admin.username}` : auth.user.id;
+    const cleanToken = String(deviceToken || "").trim();
+    const cleanDeviceId = String(deviceId || "").trim();
+    const state = await this._readSystemStateMap("mok_push_tokens");
+    const existing = Array.isArray(state.tokens) ? state.tokens : [];
+    const filtered = existing.filter((t) => {
+      if (t.actorId !== actorId) return true;
+      if (cleanToken && t.deviceToken === cleanToken) return false;
+      if (cleanDeviceId && t.deviceId === cleanDeviceId) return false;
+      if (!cleanToken && !cleanDeviceId) return false;
+      return true;
+    });
+    await this._writeSystemStateMap("mok_push_tokens", { tokens: filtered });
+    return { ok: true, status: 200, data: { unregistered: existing.length - filtered.length } };
+  }
+
+  async _dispatchMobilePushNotification(notif) {
+    const state = await this._readSystemStateMap("mok_push_tokens");
+    const allTokens = (Array.isArray(state.tokens) ? state.tokens : []).filter((t) => t.valid !== false && t.deviceToken);
+    const targetUserId = notif.target_user_id || notif.targetUserId || "";
+    const targetRole = notif.target_role || notif.targetRole || "";
+    const targetOrgId = notif.targetOrganizationId || "";
+    const matching = allTokens.filter((t) => {
+      if (targetUserId && t.actorId !== targetUserId) return false;
+      if (targetRole && t.role !== targetRole) return false;
+      if (targetOrgId && !(t.organizationIds || []).includes(targetOrgId)) return false;
+      return true;
+    });
+    const fcmServerKey = String(process.env.FCM_SERVER_KEY || "").trim();
+    let delivered = 0;
+    let failed = 0;
+    const invalidTokens = new Set();
+    let deliveryStatus = matching.length > 0 ? "DISPATCHED_PULL_READY" : "SAVED_NO_TOKENS";
+
+    if (fcmServerKey && matching.length > 0 && typeof fetch === "function") {
+      for (const entry of matching) {
+        let sent = false;
+        for (let attempt = 0; attempt < 2 && !sent; attempt++) {
+          try {
+            const resp = await fetch("https://fcm.googleapis.com/fcm/send", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `key=${fcmServerKey}`,
+              },
+              body: JSON.stringify({
+                to: entry.deviceToken,
+                priority: "high",
+                notification: {
+                  title: notif.title,
+                  body: notif.body,
+                  image: notif.imageUrl || undefined,
+                },
+                data: {
+                  notificationId: notif.id,
+                  category: notif.category,
+                  routeKey: notif.route_key || notif.routeKey || "NOTIFICATIONS",
+                  imageUrl: notif.imageUrl || "",
+                },
+              }),
+            });
+            const json = await resp.json().catch(() => ({}));
+            if (resp.ok && Number(json.failure || 0) === 0) {
+              delivered++;
+              sent = true;
+            } else {
+              const errCode = json?.results?.[0]?.error || "";
+              if (errCode === "NotRegistered" || errCode === "InvalidRegistration") {
+                invalidTokens.add(entry.deviceToken);
+                failed++;
+                break;
+              }
+              if (attempt === 1) failed++;
+            }
+          } catch {
+            if (attempt === 1) failed++;
+          }
+        }
+      }
+      if (invalidTokens.size > 0) {
+        const remaining = allTokens.filter((t) => !invalidTokens.has(t.deviceToken));
+        await this._writeSystemStateMap("mok_push_tokens", { tokens: remaining });
+      }
+      deliveryStatus = failed === 0 ? "SENT" : (delivered > 0 ? "PARTIAL" : "FAILED");
+    } else if (matching.length > 0) {
+      delivered = matching.length;
+    }
+
+    return {
+      deliveryStatus,
+      deliveredCount: delivered,
+      failedCount: failed,
+      targetedTokensCount: matching.length,
+      dispatchedAt: new Date(this.nowFn()).toISOString(),
+    };
+  }
+
+  async listNotifications({ token, limit = 50, offset = 0 }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const [rows, metaMap] = await Promise.all([
+      this.db.selectAll("notifications", { order: "created_at.desc" }),
+      this._readSystemStateMap("mok_notification_meta"),
+    ]);
+    const isAdmin = auth.audience === "admin";
+    const actorId = isAdmin ? `admin:${auth.admin.username}` : auth.user.id;
+    const role = isAdmin ? auth.admin.role : (auth.user.role || "USER");
+    const orgIds = isAdmin
+      ? (auth.admin.managed_organization_id ? [auth.admin.managed_organization_id] : [])
+      : await this._userApprovedOrgIds(actorId, auth.user);
+    const nowMs = this.nowFn();
+    const hydrated = rows.map((r) => this._mergeNotificationMeta(r, metaMap));
+    const visible = hydrated.filter((n) =>
+      this._isNotificationVisibleToActor(n, { isAdmin, actorId, role, orgIds, nowMs })
+    );
+    const safeLimit = Math.max(1, Math.min(200, Number(limit) || 50));
+    const safeOffset = Math.max(0, Number(offset) || 0);
+    const paged = visible.slice(safeOffset, safeOffset + safeLimit);
+    const unreadCount = visible.filter((n) => {
+      const readBy = Array.isArray(n.read_by) ? n.read_by : [];
+      return !readBy.includes(actorId) && !(n.target_user_id === actorId && n.is_read);
+    }).length;
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        notifications: paged,
+        total: visible.length,
+        hasMore: safeOffset + safeLimit < visible.length,
+        unreadCount,
+      },
+    };
+  }
+
+  async sendNotification({
+    token,
+    title,
+    body,
+    category = "ANNOUNCEMENT",
+    routeKey = "HOME",
+    targetUserId = "",
+    targetRole = "",
+    targetOrganizationId = "",
+    imageUrl = "",
+    status = "PUBLISHED",
+    scheduledAt = "",
+    dedupKey = "",
+  }) {
     const auth = await this.requireActiveAdmin(token, { requiredPermission: "PAGES" });
     if (!auth.ok) return auth;
-    const cleanTitle = String(title || "").trim();
-    const cleanBody = String(body || "").trim();
+    const cleanTitle = String(title || "").trim().slice(0, 160);
+    const cleanBody = String(body || "").trim().slice(0, 1500);
     if (!cleanTitle || !cleanBody) {
       return { ok: false, status: 400, code: "INVALID_NOTIFICATION", message: "عنوان و متن اعلان الزامی است." };
     }
+    const cleanImage = String(imageUrl || "").trim();
+    if (cleanImage && !isSafePosterImageUrl(cleanImage)) {
+      return { ok: false, status: 400, code: "INVALID_IMAGE_URL", message: "نشانی تصویر اعلان معتبر نیست." };
+    }
+    const metaMap = await this._readSystemStateMap("mok_notification_meta");
+    const cleanDedup = String(dedupKey || "").trim().slice(0, 120);
+    if (cleanDedup) {
+      const dupId = Object.keys(metaMap).find((id) => metaMap[id]?.dedupKey === cleanDedup);
+      if (dupId) {
+        const dupRow = await this.db.selectOne("notifications", { id: `eq.${dupId}` });
+        if (dupRow) return { ok: true, status: 200, data: this._mergeNotificationMeta(dupRow, metaMap) };
+      }
+    }
+    const nowMs = this.nowFn();
+    const cleanScheduled = String(scheduledAt || "").trim().slice(0, 64);
+    const scheduledMs = cleanScheduled ? Date.parse(cleanScheduled) : NaN;
+    let resolvedStatus = ["DRAFT", "SCHEDULED", "PUBLISHED"].includes(String(status || "").toUpperCase())
+      ? String(status).toUpperCase()
+      : "PUBLISHED";
+    if (resolvedStatus === "PUBLISHED" && !Number.isNaN(scheduledMs) && scheduledMs > nowMs) {
+      resolvedStatus = "SCHEDULED";
+    }
+    const id = `notif_${crypto.randomBytes(6).toString("hex")}`;
     const saved = await this.db.insertOne("notifications", {
-      id: `notif_${crypto.randomBytes(6).toString("hex")}`,
+      id,
       target_user_id: String(targetUserId || "").trim() || null,
       target_role: String(targetRole || "").trim(),
-      title: cleanTitle.slice(0, 160),
-      body: cleanBody.slice(0, 1000),
-      category: String(category || "ANNOUNCEMENT").slice(0, 60),
-      route_key: String(routeKey || "HOME").slice(0, 80),
+      title: cleanTitle,
+      body: cleanBody,
+      category: String(category || "ANNOUNCEMENT").trim().toUpperCase().slice(0, 60),
+      route_key: String(routeKey || "HOME").trim().slice(0, 120),
       read_by: [],
       is_read: false,
     });
-    return { ok: true, status: 201, data: saved };
+    const baseMeta = {
+      targetOrganizationId: String(targetOrganizationId || "").trim().slice(0, 128),
+      imageUrl: cleanImage,
+      status: resolvedStatus,
+      scheduledAt: cleanScheduled,
+      dedupKey: cleanDedup,
+      deliveryStatus: resolvedStatus === "PUBLISHED" ? "PENDING" : resolvedStatus,
+      deliveredCount: 0,
+      failedCount: 0,
+      targetedTokensCount: 0,
+    };
+    const merged = { ...saved, ...baseMeta };
+    if (resolvedStatus === "PUBLISHED") {
+      const dispatch = await this._dispatchMobilePushNotification(merged);
+      Object.assign(baseMeta, dispatch);
+      Object.assign(merged, dispatch);
+    }
+    metaMap[id] = baseMeta;
+    await this._writeSystemStateMap("mok_notification_meta", metaMap);
+    await this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "NOTIFICATION_CREATE",
+      targetType: "NOTIFICATION",
+      targetId: id,
+      summary: `ثبت اعلان «${cleanTitle}» (${merged.category} / ${resolvedStatus})`,
+    });
+    return { ok: true, status: 201, data: merged };
+  }
+
+  async updateNotification({
+    token,
+    notificationId,
+    title,
+    body,
+    category,
+    routeKey,
+    targetUserId,
+    targetRole,
+    targetOrganizationId,
+    imageUrl,
+    status,
+    scheduledAt,
+  }) {
+    const auth = await this.requireActiveAdmin(token, { requiredPermission: "PAGES" });
+    if (!auth.ok) return auth;
+    const existing = await this.db.selectOne("notifications", { id: `eq.${notificationId}` });
+    if (!existing) return { ok: false, status: 404, code: "NOT_FOUND", message: "اعلان یافت نشد." };
+    const metaMap = await this._readSystemStateMap("mok_notification_meta");
+    const prevMeta = metaMap[notificationId] || {};
+    const prevStatus = prevMeta.status || "PUBLISHED";
+
+    const patch = {};
+    if (typeof title === "string" && title.trim()) patch.title = title.trim().slice(0, 160);
+    if (typeof body === "string" && body.trim()) patch.body = body.trim().slice(0, 1500);
+    if (typeof category === "string" && category.trim()) patch.category = category.trim().toUpperCase().slice(0, 60);
+    if (typeof routeKey === "string" && routeKey.trim()) patch.route_key = routeKey.trim().slice(0, 120);
+    if (typeof targetUserId === "string") patch.target_user_id = targetUserId.trim() || null;
+    if (typeof targetRole === "string") patch.target_role = targetRole.trim().slice(0, 60);
+
+    if (typeof imageUrl === "string") {
+      const cleanImage = imageUrl.trim();
+      if (cleanImage && !isSafePosterImageUrl(cleanImage)) {
+        return { ok: false, status: 400, code: "INVALID_IMAGE_URL", message: "نشانی تصویر اعلان معتبر نیست." };
+      }
+      prevMeta.imageUrl = cleanImage;
+    }
+    if (typeof targetOrganizationId === "string") prevMeta.targetOrganizationId = targetOrganizationId.trim().slice(0, 128);
+    if (typeof scheduledAt === "string") prevMeta.scheduledAt = scheduledAt.trim().slice(0, 64);
+    if (typeof status === "string" && ["DRAFT", "SCHEDULED", "PUBLISHED"].includes(status.toUpperCase())) {
+      prevMeta.status = status.toUpperCase();
+    }
+
+    const updated = Object.keys(patch).length > 0
+      ? await this.db.updateWhere("notifications", { id: `eq.${notificationId}` }, patch)
+      : existing;
+    const merged = { ...(updated || existing), ...prevMeta };
+    if (prevStatus !== "PUBLISHED" && prevMeta.status === "PUBLISHED") {
+      const dispatch = await this._dispatchMobilePushNotification(merged);
+      Object.assign(prevMeta, dispatch);
+      Object.assign(merged, dispatch);
+    }
+    metaMap[notificationId] = prevMeta;
+    await this._writeSystemStateMap("mok_notification_meta", metaMap);
+    await this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "NOTIFICATION_UPDATE",
+      targetType: "NOTIFICATION",
+      targetId: notificationId,
+      summary: `ویرایش اعلان «${merged.title}» (${prevMeta.status || "PUBLISHED"})`,
+    });
+    return { ok: true, status: 200, data: merged };
   }
 
   async markNotificationRead({ token, notificationId }) {
     const auth = await this.verifyToken(token);
     if (!auth.ok) return auth;
-    const actorId = auth.audience === "user" ? auth.user.id : `admin:${auth.admin.username}`;
-    const existing = await this.db.selectOne("notifications", { id: `eq.${notificationId}` });
+    const isAdmin = auth.audience === "admin";
+    const actorId = isAdmin ? `admin:${auth.admin.username}` : auth.user.id;
+    const role = isAdmin ? auth.admin.role : (auth.user.role || "USER");
+    const orgIds = isAdmin
+      ? (auth.admin.managed_organization_id ? [auth.admin.managed_organization_id] : [])
+      : await this._userApprovedOrgIds(actorId, auth.user);
+    const [existing, metaMap] = await Promise.all([
+      this.db.selectOne("notifications", { id: `eq.${notificationId}` }),
+      this._readSystemStateMap("mok_notification_meta"),
+    ]);
     if (!existing) return { ok: false, status: 404, code: "NOT_FOUND", message: "اعلان یافت نشد." };
+    const hydrated = this._mergeNotificationMeta(existing, metaMap);
+    if (!this._isNotificationVisibleToActor(hydrated, { isAdmin, actorId, role, orgIds, nowMs: this.nowFn() })) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "دسترسی به این اعلان مجاز نیست." };
+    }
     const readBy = Array.isArray(existing.read_by) ? [...existing.read_by] : [];
     if (!readBy.includes(actorId)) readBy.push(actorId);
     const updated = await this.db.updateWhere("notifications", { id: `eq.${notificationId}` }, {
       read_by: readBy,
-      is_read: existing.target_user_id ? true : Boolean(existing.is_read),
+      is_read: existing.target_user_id === actorId ? true : Boolean(existing.is_read),
     });
-    return { ok: true, status: 200, data: updated };
+    return { ok: true, status: 200, data: this._mergeNotificationMeta(updated || existing, metaMap) };
+  }
+
+  async markAllNotificationsRead({ token }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const isAdmin = auth.audience === "admin";
+    const actorId = isAdmin ? `admin:${auth.admin.username}` : auth.user.id;
+    const role = isAdmin ? auth.admin.role : (auth.user.role || "USER");
+    const orgIds = isAdmin
+      ? (auth.admin.managed_organization_id ? [auth.admin.managed_organization_id] : [])
+      : await this._userApprovedOrgIds(actorId, auth.user);
+    const [rows, metaMap] = await Promise.all([
+      this.db.selectAll("notifications", { order: "created_at.desc" }),
+      this._readSystemStateMap("mok_notification_meta"),
+    ]);
+    const nowMs = this.nowFn();
+    let markedCount = 0;
+    for (const row of rows) {
+      const hydrated = this._mergeNotificationMeta(row, metaMap);
+      if (!this._isNotificationVisibleToActor(hydrated, { isAdmin, actorId, role, orgIds, nowMs })) continue;
+      const readBy = Array.isArray(row.read_by) ? [...row.read_by] : [];
+      if (!readBy.includes(actorId)) {
+        readBy.push(actorId);
+        await this.db.updateWhere("notifications", { id: `eq.${row.id}` }, {
+          read_by: readBy,
+          is_read: row.target_user_id === actorId ? true : Boolean(row.is_read),
+        });
+        markedCount++;
+      }
+    }
+    return { ok: true, status: 200, data: { markedCount } };
   }
 
   // --- ADMIN OVERVIEW STATS ---
@@ -3060,6 +3959,324 @@ export class SupabaseBtmoAuthService {
         requestId: saved.id,
         status: "DISPATCHED",
         message: "درخواست بازیابی رمز عبور به درگاه بازیابی ارسال شد.",
+      },
+    };
+  }
+
+  // --- REAL-TIME PRESENCE, REACTIONS & CENTRALIZED CHAT OVERSIGHT ---
+
+  async recordPresenceHeartbeat({ token, roomId = "" }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const now = this.nowFn();
+    if (!this._presenceMap) this._presenceMap = new Map();
+    const userId = auth.audience === "user" ? auth.user.id : `admin:${auth.admin.username}`;
+    const displayName = auth.audience === "user"
+      ? (auth.user.full_name || auth.user.phone || userId)
+      : (auth.admin.display_title || auth.admin.username);
+    const role = auth.audience === "user" ? (auth.user.role || "USER") : (auth.admin.role || "Admin");
+    this._presenceMap.set(userId, {
+      userId,
+      displayName,
+      role,
+      roomId: String(roomId || "").trim().slice(0, 128),
+      lastSeenMs: now,
+    });
+    return this.getOnlinePresence({ token, roomId });
+  }
+
+  async getOnlinePresence({ token, roomId = "" } = {}) {
+    if (token) {
+      const auth = await this.verifyToken(token);
+      if (!auth.ok) return auth;
+    }
+    const now = this.nowFn();
+    const ttlMs = 90_000;
+    const cleanRoom = String(roomId || "").trim();
+    const users = [];
+    if (this._presenceMap) {
+      for (const [k, entry] of this._presenceMap.entries()) {
+        if (now - entry.lastSeenMs > ttlMs) {
+          this._presenceMap.delete(k);
+        } else if (!cleanRoom || entry.roomId === cleanRoom) {
+          users.push(entry);
+        }
+      }
+    }
+    return { ok: true, status: 200, data: { serverNowMs: now, users } };
+  }
+
+  async toggleChatMessageReaction({ token, messageId, reactionKey }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const cleanMsgId = String(messageId || "").trim().slice(0, 128);
+    const cleanKey = String(reactionKey || "").trim().toUpperCase().slice(0, 40);
+    if (!cleanMsgId || !cleanKey) {
+      return { ok: false, status: 400, code: "INVALID_REACTION", message: "شناسه پیام یا واکنش نامعتبر است." };
+    }
+    const actorId = auth.audience === "user" ? auth.user.id : `admin:${auth.admin.username}`;
+    const row = await this.db.selectOne("btmo_system_state", { key: "eq.mok_chat_moderation" });
+    const mod = { disabledRoomIds: [], bans: [], deletedMessageIds: [], messageReactions: {}, ...(row?.value || {}) };
+    mod.messageReactions = mod.messageReactions || {};
+    const perMsg = mod.messageReactions[cleanMsgId] || {};
+    const list = Array.isArray(perMsg[cleanKey]) ? [...perMsg[cleanKey]] : [];
+    const idx = list.indexOf(actorId);
+    if (idx >= 0) list.splice(idx, 1);
+    else list.push(actorId);
+    perMsg[cleanKey] = list;
+    mod.messageReactions[cleanMsgId] = perMsg;
+    await this.db.upsertOne("btmo_system_state", { key: "mok_chat_moderation", value: mod }, "key");
+    return { ok: true, status: 200, data: { messageId: cleanMsgId, reactions: perMsg } };
+  }
+
+  async adminSetChatRoomStatus({ token, roomId, active }) {
+    const auth = await this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    const cleanRoomId = String(roomId || "").trim().slice(0, 128);
+    if (!cleanRoomId) return { ok: false, status: 400, code: "ROOM_REQUIRED", message: "شناسه اتاق الزامی است." };
+    const row = await this.db.selectOne("btmo_system_state", { key: "eq.mok_chat_moderation" });
+    const mod = { disabledRoomIds: [], bans: [], deletedMessageIds: [], messageReactions: {}, ...(row?.value || {}) };
+    const set = new Set(Array.isArray(mod.disabledRoomIds) ? mod.disabledRoomIds : []);
+    if (active) set.delete(cleanRoomId);
+    else set.add(cleanRoomId);
+    mod.disabledRoomIds = Array.from(set);
+    await this.db.upsertOne("btmo_system_state", { key: "mok_chat_moderation", value: mod }, "key");
+    try {
+      await this.db.updateWhere("chat_rooms", { id: `eq.${cleanRoomId}` }, { active: Boolean(active) });
+    } catch {}
+    await this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: active ? "ENABLE_CHAT_ROOM" : "DISABLE_CHAT_ROOM",
+      targetType: "chat_room",
+      targetId: cleanRoomId,
+      summary: `${active ? "فعال‌سازی" : "غیرفعال‌سازی"} اتاق گفتگو ${cleanRoomId}`,
+    });
+    return { ok: true, status: 200, data: { roomId: cleanRoomId, active: Boolean(active), moderation: mod } };
+  }
+
+  async adminDeleteChatMessage({ token, messageId }) {
+    const auth = await this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    const cleanMsgId = String(messageId || "").trim().slice(0, 128);
+    if (!cleanMsgId) return { ok: false, status: 400, code: "MESSAGE_REQUIRED", message: "شناسه پیام الزامی است." };
+    try {
+      await this.db.deleteWhere("chat_messages", { id: `eq.${cleanMsgId}` });
+    } catch {}
+    const row = await this.db.selectOne("btmo_system_state", { key: "eq.mok_chat_moderation" });
+    const mod = { disabledRoomIds: [], bans: [], deletedMessageIds: [], messageReactions: {}, ...(row?.value || {}) };
+    const delSet = new Set(Array.isArray(mod.deletedMessageIds) ? mod.deletedMessageIds : []);
+    delSet.add(cleanMsgId);
+    mod.deletedMessageIds = Array.from(delSet);
+    await this.db.upsertOne("btmo_system_state", { key: "mok_chat_moderation", value: mod }, "key");
+    await this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "DELETE_CHAT_MESSAGE",
+      targetType: "chat_message",
+      targetId: cleanMsgId,
+      summary: `حذف پیام گفتگو ${cleanMsgId}`,
+    });
+    return { ok: true, status: 200, data: { messageId: cleanMsgId, deleted: true } };
+  }
+
+  async adminUpsertChatBan({ token, roomId, userId, userName = "", banned = false, muted = false, reason = "" }) {
+    const auth = await this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    const cleanRoomId = String(roomId || "").trim().slice(0, 128);
+    const cleanUserId = String(userId || "").trim().slice(0, 128);
+    if (!cleanRoomId || !cleanUserId) {
+      return { ok: false, status: 400, code: "INVALID_BAN_TARGET", message: "شناسه اتاق و کاربر الزامی است." };
+    }
+    const row = await this.db.selectOne("btmo_system_state", { key: "eq.mok_chat_moderation" });
+    const mod = { disabledRoomIds: [], bans: [], deletedMessageIds: [], messageReactions: {}, ...(row?.value || {}) };
+    const nextBans = (Array.isArray(mod.bans) ? mod.bans : []).filter(
+      (b) => !(b.roomId === cleanRoomId && b.userId === cleanUserId)
+    );
+    if (banned || muted) {
+      nextBans.push({
+        roomId: cleanRoomId,
+        userId: cleanUserId,
+        userName: String(userName || "").slice(0, 120),
+        banned: Boolean(banned),
+        muted: Boolean(muted),
+        reason: String(reason || "").slice(0, 240),
+        updatedBy: auth.admin.username,
+        updatedAtMs: this.nowFn(),
+      });
+    }
+    mod.bans = nextBans;
+    await this.db.upsertOne("btmo_system_state", { key: "mok_chat_moderation", value: mod }, "key");
+    await this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: banned ? "BAN_CHAT_USER" : muted ? "MUTE_CHAT_USER" : "UNBAN_CHAT_USER",
+      targetType: "chat_room",
+      targetId: `${cleanRoomId}:${cleanUserId}`,
+      summary: `${banned ? "مسدودسازی" : muted ? "محدودسازی پیام" : "رفع محدودیت"} کاربر ${userName || cleanUserId} در اتاق ${cleanRoomId}`,
+    });
+    return { ok: true, status: 200, data: { moderation: mod } };
+  }
+
+  async _getTeamForumAuthorizedUserIds() {
+    const row = await this.db.selectOne("btmo_system_state", { key: "eq.mok_team_forum_access" }).catch(() => null);
+    const ids = row?.value?.authorizedUserIds;
+    return Array.isArray(ids)
+      ? Array.from(new Set(ids.map((x) => String(x || "").trim()).filter(Boolean)))
+      : [];
+  }
+
+  async _canAccessTeamForum(auth) {
+    if (!auth || !auth.ok) return false;
+    if (auth.audience === "admin") return true;
+    const roleUpper = String(auth.user?.role || "").trim().toUpperCase();
+    if (["OWNER", "ADMIN", "ORG_MANAGER", "ORGMANAGER", "AMBASSADOR"].includes(roleUpper)) {
+      return true;
+    }
+    const uid = String(auth.user?.id || auth.user?.userId || "").trim();
+    if (!uid) return false;
+    const authorized = await this._getTeamForumAuthorizedUserIds();
+    return authorized.includes(uid);
+  }
+
+  async getTeamForumAccess({ token }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const canAccess = await this._canAccessTeamForum(auth);
+    const isAdmin = auth.audience === "admin" || ["OWNER", "ADMIN"].includes(String(auth.user?.role || "").toUpperCase());
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        canAccess,
+        roomId: "room_mok_team_forum",
+        authorizedUserIds: isAdmin ? await this._getTeamForumAuthorizedUserIds() : [],
+      },
+    };
+  }
+
+  async updateTeamForumAccess({ token, userId = "", grant = true, authorizedUserIds = null }) {
+    const auth = await this.requireActiveAdmin(token, { requiredRoles: ["Owner"] });
+    if (!auth.ok) return auth;
+    let nextIds = await this._getTeamForumAuthorizedUserIds();
+    if (Array.isArray(authorizedUserIds)) {
+      nextIds = Array.from(new Set(authorizedUserIds.map((x) => String(x || "").trim()).filter(Boolean)));
+    } else {
+      const cleanUserId = String(userId || "").trim().slice(0, 128);
+      if (!cleanUserId) {
+        return { ok: false, status: 400, code: "USER_ID_REQUIRED", message: "شناسه کاربر الزامی است." };
+      }
+      if (grant) {
+        if (!nextIds.includes(cleanUserId)) nextIds.push(cleanUserId);
+      } else {
+        nextIds = nextIds.filter((id) => id !== cleanUserId);
+      }
+    }
+    await this.db.upsertOne(
+      "btmo_system_state",
+      {
+        key: "mok_team_forum_access",
+        value: {
+          authorizedUserIds: nextIds,
+          updatedBy: auth.admin.username,
+          updatedAtMs: this.nowFn(),
+        },
+      },
+      "key"
+    );
+    await this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "UPDATE_TEAM_FORUM_ACCESS",
+      targetType: "team_forum",
+      targetId: "room_mok_team_forum",
+      summary: userId
+        ? `${grant ? "اعطای" : "لغو"} دسترسی تالار هم‌اندیشی و مدیریت MOK برای کاربر ${userId}`
+        : `به‌روزرسانی فهرست اعضای مجاز تالار هم‌اندیشی (${nextIds.length} نفر)`,
+    });
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        roomId: "room_mok_team_forum",
+        authorizedUserIds: nextIds,
+      },
+    };
+  }
+
+  async listChatMessages({ token, roomId, limit = 30, beforeId = "" }) {
+    const auth = await this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const cleanRoomId = String(roomId || "").trim().slice(0, 128);
+    if (!cleanRoomId) {
+      return { ok: false, status: 400, code: "ROOM_REQUIRED", message: "شناسه اتاق گفتگو الزامی است." };
+    }
+    const actorId = auth.audience === "user" ? auth.user.id : `admin:${auth.admin.username}`;
+    const isMgmtActor = auth.audience === "admin" || ["Owner", "Admin"].includes(auth.user?.role);
+    const room = await this.db.selectOne("chat_rooms", { id: `eq.${cleanRoomId}` }).catch(() => null);
+    if ((cleanRoomId === "room_mok_management" || room?.room_type === "MANAGEMENT") && !isMgmtActor) {
+      return { ok: false, status: 403, code: "MANAGEMENT_ONLY", message: "دسترسی به چت تیم مدیریت مجاز نیست." };
+    }
+    if ((cleanRoomId === "room_mok_team_forum" || room?.room_type === "TEAM_FORUM") && !(await this._canAccessTeamForum(auth))) {
+      return {
+        ok: false,
+        status: 403,
+        code: "TEAM_FORUM_ONLY",
+        message: "تالار هم‌اندیشی و مدیریت MOK منحصراً ویژه اعضای مجاز تیم اجرایی و سفیران است.",
+      };
+    }
+    if (room && (room.room_type === "GROUP" || room.room_type === "DIRECT") && !isMgmtActor) {
+      const isMember = room.created_by === actorId || (Array.isArray(room.member_ids) && room.member_ids.includes(actorId));
+      if (!isMember) {
+        return { ok: false, status: 403, code: "ROOM_ACCESS_DENIED", message: "شما عضو این گفتگوی خصوصی نیستید." };
+      }
+    }
+    const [rows, modRow] = await Promise.all([
+      this.db.selectAll("chat_messages", { room_id: `eq.${cleanRoomId}`, order: "created_at.asc" }).catch(() => []),
+      this.db.selectOne("btmo_system_state", { key: "eq.mok_chat_moderation" }).catch(() => null),
+    ]);
+    const deletedSet = new Set(Array.isArray(modRow?.value?.deletedMessageIds) ? modRow.value.deletedMessageIds : []);
+    const allRoomMsgs = (Array.isArray(rows) ? rows : []).filter((m) => !deletedSet.has(m.id));
+    const safeLimit = Math.max(1, Math.min(100, Number(limit) || 30));
+    let endIdx = allRoomMsgs.length;
+    const cleanBeforeId = String(beforeId || "").trim();
+    if (cleanBeforeId) {
+      const foundIdx = allRoomMsgs.findIndex((m) => m.id === cleanBeforeId);
+      if (foundIdx >= 0) endIdx = foundIdx;
+    }
+    const startIdx = Math.max(0, endIdx - safeLimit);
+    const page = allRoomMsgs.slice(startIdx, endIdx);
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        roomId: cleanRoomId,
+        messages: page,
+        hasMore: startIdx > 0,
+        nextBeforeId: page.length > 0 ? page[0].id : "",
+      },
+    };
+  }
+
+  async getAdminChatOversight({ token }) {
+    const auth = await this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    const [rooms, reports, modRow, presence, teamForumIds] = await Promise.all([
+      this.db.selectAll("chat_rooms", {}).catch(() => []),
+      this.db.selectAll("chat_reports", {}).catch(() => []),
+      this.db.selectOne("btmo_system_state", { key: "eq.mok_chat_moderation" }).catch(() => null),
+      this.getOnlinePresence({}),
+      this._getTeamForumAuthorizedUserIds(),
+    ]);
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        rooms: Array.isArray(rooms) ? rooms : [],
+        reports: Array.isArray(reports) ? reports : [],
+        moderation: modRow?.value || { disabledRoomIds: [], bans: [], deletedMessageIds: [], messageReactions: {} },
+        onlineUsers: presence.data?.users || [],
+        teamForumAuthorizedUserIds: teamForumIds,
       },
     };
   }

@@ -698,9 +698,11 @@ object PortalJsonMappers {
 
     fun mapTickets(arr: JSONArray): List<SupportTicket> = buildList {
         arr.mapObjects { o ->
+            val internalNotes = AdminCrmJsonMappers.mapInternalNotes(o.optJSONArray("internalNotes"))
             add(
                 SupportTicket(
                     id = o.str("id"),
+                    ticketCode = o.str("ticketCode", "ticket_code"),
                     userId = o.str("userId", "user_id"),
                     userName = o.str("userName", "user_name"),
                     phone = o.str("phone"),
@@ -708,6 +710,14 @@ object PortalJsonMappers {
                     category = o.str("category", default = "GENERAL"),
                     status = o.str("status", default = "OPEN"),
                     priority = o.str("priority", default = "NORMAL"),
+                    assignedAdminUsername = o.str("assignedAdminUsername", "assigned_admin_username"),
+                    assignedAdminTitle = o.str("assignedAdminTitle", "assigned_admin_title"),
+                    assignedAtText = o.str("assignedAt", "assigned_at"),
+                    lastResponseAtText = o.str("lastResponseAt", "last_response_at"),
+                    lastResponderIsAdmin = o.bool("lastResponderIsAdmin", "last_responder_is_admin"),
+                    messagesCount = o.intVal("messagesCount", "messages_count"),
+                    internalNotesCount = o.intVal("internalNotesCount", default = internalNotes.size),
+                    internalNotes = internalNotes,
                     createdAtText = o.str("createdAtText", "created_at_text", "created_at")
                 )
             )
@@ -764,8 +774,18 @@ object PortalJsonMappers {
                 AppNotification(
                     id = o.str("id"),
                     targetUserId = o.str("targetUserId", "target_user_id"),
+                    targetUserIds = o.strList("targetUserIds", "target_user_ids"),
                     targetRole = o.str("targetRole", "target_role"),
                     targetOrganizationId = o.str("targetOrganizationId", "target_organization_id"),
+                    targetSectionType = o.str("targetSectionType", "target_section_type"),
+                    targetSectionId = o.str("targetSectionId", "target_section_id"),
+                    targetMembershipStatus = o.str("targetMembershipStatus", "target_membership_status"),
+                    targetSubscriptionStatus = o.str("targetSubscriptionStatus", "target_subscription_status"),
+                    expiringWithinDays = o.intVal("expiringWithinDays", "expiring_within_days"),
+                    audienceMode = o.str("audienceMode", "audience_mode", default = "ALL"),
+                    targetSummary = o.str("targetSummary", "target_summary"),
+                    targetedRecipientsCount = o.intVal("targetedRecipientsCount", "targeted_recipients_count"),
+                    targetedTokensCount = o.intVal("targetedTokensCount", "targeted_tokens_count"),
                     title = o.str("title"),
                     body = o.str("body"),
                     category = o.str("category", default = "ANNOUNCEMENT"),

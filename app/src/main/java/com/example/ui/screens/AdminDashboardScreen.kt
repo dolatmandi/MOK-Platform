@@ -97,6 +97,7 @@ import com.example.data.model.CategoryNode
 import com.example.data.model.ClubPublicProgram
 import com.example.data.model.CmsPage
 import com.example.data.model.ContactSettings
+import com.example.data.model.CrmMemberRecord
 import com.example.data.model.ElevatorFloor
 import com.example.data.model.EventCountdownTimer
 import com.example.data.model.ExternalLink
@@ -118,6 +119,7 @@ import com.example.data.model.distinctByNormalizedId
 import com.example.data.model.SocialLinkItem
 import com.example.data.model.Store
 import com.example.data.model.SuggestionStatus
+import com.example.data.model.SupportTicket
 import com.example.data.model.UserRequest
 import com.example.data.model.UserRequestStatus
 import com.example.data.model.UserRole
@@ -252,6 +254,20 @@ fun AdminDashboardScreen(
     val sectionMemberships by viewModel.sectionMemberships.collectAsStateWithLifecycle()
     val sectionMembershipCounts by viewModel.sectionMembershipCounts.collectAsStateWithLifecycle()
     val sectionMembershipAuditLogs by viewModel.sectionMembershipAuditLogs.collectAsStateWithLifecycle()
+    val crmQuery by viewModel.crmQuery.collectAsStateWithLifecycle()
+    val crmMembersPage by viewModel.crmMembersPage.collectAsStateWithLifecycle()
+    val crmLoading by viewModel.crmLoading.collectAsStateWithLifecycle()
+    val crmMemberDetail by viewModel.crmMemberDetail.collectAsStateWithLifecycle()
+    val crmDetailLoading by viewModel.crmDetailLoading.collectAsStateWithLifecycle()
+    val selectedCrmUserIds by viewModel.selectedCrmUserIds.collectAsStateWithLifecycle()
+    val pendingNotifTargetUsers by viewModel.pendingNotificationTargetUsers.collectAsStateWithLifecycle()
+    val notifAudiencePreview by viewModel.notificationAudiencePreview.collectAsStateWithLifecycle()
+    val notifDeliveryLogs by viewModel.notificationDeliveryLogs.collectAsStateWithLifecycle()
+    val ticketQuery by viewModel.ticketQuery.collectAsStateWithLifecycle()
+    val adminTicketsPage by viewModel.adminTicketsPage.collectAsStateWithLifecycle()
+    val adminTicketsLoading by viewModel.adminTicketsLoading.collectAsStateWithLifecycle()
+    val adminTicketDetail by viewModel.adminTicketDetail.collectAsStateWithLifecycle()
+    val adminTicketDetailLoading by viewModel.adminTicketDetailLoading.collectAsStateWithLifecycle()
     val cardColorThemeState = rememberCardColorThemeEditorState(cardThemeConfig)
     val spaceSubsState = rememberAdminSpaceSubscriptionsState()
     val chatOversightState = rememberAdminChatOversightUiState()
@@ -277,6 +293,17 @@ fun AdminDashboardScreen(
     val visibleTiles = buildList {
         if (isOwnerOrAdmin) {
             add(AdminGridTileSpec("ADMIN_OVERVIEW", "نمای کلی", Icons.Default.BarChart, ClassicalNavy))
+        }
+        if (isOwnerOrAdmin || hasPerm("USERS") || hasPerm("REQUESTS") || hasPerm("PAGES")) {
+            add(
+                AdminGridTileSpec(
+                    key = "CRM_MEMBERS",
+                    title = "مدیریت اعضا و کاربران",
+                    icon = Icons.Default.People,
+                    accentColor = ClassicalNavy,
+                    badgeCount = crmMembersPage.summary.pendingMemberships + crmMembersPage.summary.expiringSoonSubscriptions
+                )
+            )
         }
         if (hasPerm("PAGES")) {
             add(AdminGridTileSpec("SPACE_SUBSCRIPTIONS", "اشتراک تالارها و کلوب‌ها", Icons.Default.Apartment, TraditionalJade))
@@ -367,6 +394,16 @@ fun AdminDashboardScreen(
 
     LaunchedEffect(selectedSectionKey) {
         when (selectedSectionKey) {
+            "CRM_MEMBERS" -> {
+                viewModel.refreshCrmMembers()
+            }
+            "SUPPORT_NOTIFS" -> {
+                viewModel.refreshAdminTickets()
+                viewModel.refreshNotificationHistoryAdmin()
+                if (crmMembersPage.facets.organizations.isEmpty()) {
+                    viewModel.refreshCrmMembers()
+                }
+            }
             "SECTION_MEMBERSHIPS" -> {
                 viewModel.refreshSectionMemberships()
                 viewModel.refreshSectionMembershipAuditLogs()
@@ -376,6 +413,8 @@ fun AdminDashboardScreen(
             }
         }
     }
+    var activeCrmMemberForDetail by remember { mutableStateOf<CrmMemberRecord?>(null) }
+    var activeWorkspaceTicket by remember { mutableStateOf<SupportTicket?>(null) }
     val activeTile = remember(visibleTiles, selectedSectionKey) {
         val key = selectedSectionKey
         if (key.isNullOrBlank()) null else visibleTiles.firstOrNull { it.key == key }
@@ -603,6 +642,38 @@ fun AdminDashboardScreen(
                         },
                         onRefreshStats = { viewModel.refreshAdminStats() }
                     )
+                    "CRM_MEMBERS" -> adminMemberCrmSection(
+                        page = crmMembersPage,
+                        query = crmQuery,
+                        isLoading = crmLoading,
+                        selectedUserIds = selectedCrmUserIds,
+                        canManageUsers = isOwnerOrAdmin || hasPerm("USERS"),
+                        canManageMemberships = isOwnerOrAdmin || hasPerm("REQUESTS") || hasPerm("PAGES") || hasPerm("MEMBERSHIPS"),
+                        canSendNotifications = isOwnerOrAdmin || hasPerm("PAGES"),
+                        onQueryChange = { transform -> viewModel.updateCrmQuery(transform) },
+                        onRefresh = { viewModel.refreshCrmMembers() },
+                        onToggleSelectUser = { uid -> viewModel.toggleCrmUserSelection(uid) },
+                        onSelectAllVisible = { select -> viewModel.selectAllVisibleCrmUsers(select) },
+                        onClearSelection = { viewModel.clearCrmSelection() },
+                        onOpenMemberDetail = { member ->
+                            activeCrmMemberForDetail = member
+                            viewModel.loadCrmMemberDetail(member.userId)
+                        },
+                        onExecuteBulkAction = { ids, action, days, note ->
+                            viewModel.executeCrmBulkAction(
+                                userIds = ids,
+                                action = action,
+                                durationDays = days,
+                                adminNote = note
+                            )
+                        },
+                        onSendTargetedNotifToSelected = { selectedMembers ->
+                            viewModel.prepareTargetedNotificationForUsers(selectedMembers)
+                            if (visibleTiles.any { it.key == "SUPPORT_NOTIFS" }) {
+                                selectedSectionKey = "SUPPORT_NOTIFS"
+                            }
+                        }
+                    )
                     "CARD_COLOR_THEME" -> adminCardColorThemeSection(
                         state = cardColorThemeState,
                         onSaveConfig = { updated -> viewModel.saveCardThemeConfig(updated) },
@@ -725,6 +796,91 @@ fun AdminDashboardScreen(
                             downloadUrl = downloadUrl,
                             actionLabel = actionLabel
                         )
+                    },
+                    crmFacets = crmMembersPage.facets,
+                    pendingTargetUsers = pendingNotifTargetUsers,
+                    onRemovePendingTargetUser = { uid ->
+                        viewModel.prepareTargetedNotificationForUsers(pendingNotifTargetUsers.filterNot { it.userId == uid })
+                    },
+                    onClearPendingTargetUsers = { viewModel.clearPendingNotificationTargets() },
+                    audiencePreview = notifAudiencePreview,
+                    onRequestAudiencePreview = { aud ->
+                        viewModel.previewNotificationAudience(
+                            targetUserId = aud.targetUserId,
+                            targetUserIds = aud.targetUserIds,
+                            targetRole = aud.targetRole,
+                            targetOrganizationId = aud.targetOrganizationId,
+                            targetSectionType = aud.targetSectionType,
+                            targetSectionId = aud.targetSectionId,
+                            targetMembershipStatus = aud.targetMembershipStatus,
+                            targetSubscriptionStatus = aud.targetSubscriptionStatus,
+                            expiringWithinDays = aud.expiringWithinDays
+                        )
+                    },
+                    onSendTargetedNotification = { title, body, category, routeKey, aud, imageUrl, status, scheduledAt, targetVersionCode, targetVersionName, downloadUrl, actionLabel ->
+                        viewModel.sendNotification(
+                            title = title,
+                            body = body,
+                            category = category,
+                            routeKey = routeKey,
+                            targetUserId = aud.targetUserId,
+                            targetUserIds = aud.targetUserIds,
+                            targetRole = aud.targetRole,
+                            targetOrganizationId = aud.targetOrganizationId,
+                            targetSectionType = aud.targetSectionType,
+                            targetSectionId = aud.targetSectionId,
+                            targetMembershipStatus = aud.targetMembershipStatus,
+                            targetSubscriptionStatus = aud.targetSubscriptionStatus,
+                            expiringWithinDays = aud.expiringWithinDays,
+                            audienceMode = aud.audienceMode,
+                            targetSummary = aud.targetSummary,
+                            imageUrl = imageUrl,
+                            status = status,
+                            scheduledAt = scheduledAt,
+                            targetVersionCode = targetVersionCode,
+                            targetVersionName = targetVersionName,
+                            downloadUrl = downloadUrl,
+                            actionLabel = actionLabel
+                        )
+                        viewModel.clearPendingNotificationTargets()
+                    },
+                    onUpdateTargetedNotification = { nid, title, body, category, routeKey, aud, imageUrl, status, scheduledAt, targetVersionCode, targetVersionName, downloadUrl, actionLabel ->
+                        viewModel.updateNotification(
+                            notificationId = nid,
+                            title = title,
+                            body = body,
+                            category = category,
+                            routeKey = routeKey,
+                            targetUserId = aud.targetUserId,
+                            targetUserIds = aud.targetUserIds,
+                            targetRole = aud.targetRole,
+                            targetOrganizationId = aud.targetOrganizationId,
+                            targetSectionType = aud.targetSectionType,
+                            targetSectionId = aud.targetSectionId,
+                            targetMembershipStatus = aud.targetMembershipStatus,
+                            targetSubscriptionStatus = aud.targetSubscriptionStatus,
+                            expiringWithinDays = aud.expiringWithinDays,
+                            audienceMode = aud.audienceMode,
+                            targetSummary = aud.targetSummary,
+                            imageUrl = imageUrl,
+                            status = status,
+                            scheduledAt = scheduledAt,
+                            targetVersionCode = targetVersionCode,
+                            targetVersionName = targetVersionName,
+                            downloadUrl = downloadUrl,
+                            actionLabel = actionLabel
+                        )
+                    },
+                    deliveryLogs = notifDeliveryLogs,
+                    onRefreshNotificationHistory = { viewModel.refreshNotificationHistoryAdmin() },
+                    adminTicketsPage = adminTicketsPage,
+                    ticketQuery = ticketQuery,
+                    adminTicketsLoading = adminTicketsLoading,
+                    onTicketQueryChange = { transform -> viewModel.updateTicketQuery(transform) },
+                    onRefreshAdminTickets = { viewModel.refreshAdminTickets() },
+                    onOpenTicketWorkspace = { ticket ->
+                        activeWorkspaceTicket = ticket
+                        viewModel.loadAdminTicketDetail(ticket.id)
                     }
                 )
                 "BTMO_STRUCTURE" -> adminOrganizationsFloorsPositionsSocialSection(
@@ -1667,6 +1823,84 @@ fun AdminDashboardScreen(
             viewModel.manageChatRoomMembers(rId, addId, removeId)
         }
     )
+
+    activeCrmMemberForDetail?.let { targetMember ->
+        CrmMemberDetailDialog(
+            member = targetMember,
+            detail = crmMemberDetail,
+            isLoading = crmDetailLoading,
+            canManageUsers = isOwnerOrAdmin || hasPerm("USERS"),
+            canManageMemberships = isOwnerOrAdmin || hasPerm("REQUESTS") || hasPerm("PAGES") || hasPerm("MEMBERSHIPS"),
+            canSendNotifications = isOwnerOrAdmin || hasPerm("PAGES"),
+            onDismiss = {
+                activeCrmMemberForDetail = null
+                viewModel.clearCrmMemberDetail()
+            },
+            onReviewMembership = { source, recId, action, note, extendDays ->
+                viewModel.reviewCrmMembership(
+                    source = source,
+                    recordId = recId,
+                    action = action,
+                    adminNote = note,
+                    extendDays = extendDays,
+                    detailUserId = targetMember.userId
+                )
+            },
+            onBulkUserAction = { ids, action, days, note ->
+                viewModel.executeCrmBulkAction(
+                    userIds = ids,
+                    action = action,
+                    durationDays = days,
+                    adminNote = note
+                )
+                viewModel.loadCrmMemberDetail(targetMember.userId)
+            },
+            onSendNotificationToMember = { m ->
+                activeCrmMemberForDetail = null
+                viewModel.clearCrmMemberDetail()
+                viewModel.prepareTargetedNotificationForUsers(listOf(m))
+                if (visibleTiles.any { it.key == "SUPPORT_NOTIFS" }) {
+                    selectedSectionKey = "SUPPORT_NOTIFS"
+                }
+            }
+        )
+    }
+
+    activeWorkspaceTicket?.let { targetTicket ->
+        AdminTicketWorkspaceDialog(
+            ticket = targetTicket,
+            detail = adminTicketDetail,
+            fallbackMessages = ticketMessages.filter { it.ticketId == targetTicket.id },
+            assignableAdmins = adminTicketsPage.assignableAdmins,
+            isLoading = adminTicketDetailLoading,
+            isVoiceUploading = ticketVoiceUploading,
+            authToken = portalSession.token,
+            onDismiss = {
+                activeWorkspaceTicket = null
+                viewModel.clearAdminTicketDetail()
+            },
+            onUpdateTicketMeta = { st, prio, assignee, cat ->
+                viewModel.updateAdminTicketMeta(
+                    ticketId = targetTicket.id,
+                    status = st,
+                    priority = prio,
+                    assignedAdminUsername = assignee,
+                    category = cat
+                )
+            },
+            onReplyText = { body ->
+                viewModel.replySupportTicket(targetTicket.id, body)
+                viewModel.loadAdminTicketDetail(targetTicket.id)
+                viewModel.refreshAdminTickets()
+            },
+            onReplyVoice = { bytes, dur, fname ->
+                viewModel.replySupportTicketVoice(targetTicket.id, bytes, dur, fname)
+            },
+            onAddInternalNote = { note ->
+                viewModel.addAdminTicketInternalNote(targetTicket.id, note)
+            }
+        )
+    }
 }
 
 @Composable

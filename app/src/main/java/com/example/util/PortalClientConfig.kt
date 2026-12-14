@@ -6,29 +6,10 @@ object PortalClientConfig {
 
     private const val MAX_CHAT_UPLOAD_BYTES = 52_428_800L // 50 MiB
 
-    private val placeholderTokens = setOf(
-        "",
-        "null",
-        "not_configured",
-        "your_api_key_here",
-        "changeme"
-    )
-
     private val blockedChatExtensions = setOf(
         "apk", "sh", "bash", "zsh", "exe", "bat", "cmd", "msi", "dex", "jar",
         "so", "dll", "com", "scr", "vbs", "ps1", "js", "mjs", "cjs", "php", "py", "rb"
     )
-
-    private fun cleanValue(raw: String?): String? {
-        val trimmed = raw?.trim().orEmpty()
-        if (trimmed.isEmpty()) return null
-        if (trimmed.lowercase() in placeholderTokens) return null
-        return trimmed
-    }
-
-    fun crispWebsiteIdOrNull(): String? {
-        return cleanValue(BuildConfig.CRISP_WEBSITE_ID)
-    }
 
     fun validateChatUploadFile(
         fileName: String,

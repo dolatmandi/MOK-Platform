@@ -171,7 +171,6 @@ import com.example.data.repository.BetmoRepository
 import com.example.data.repository.PreferencesRepository
 import com.example.util.PortalClientConfig
 import com.example.ui.components.BetmoTopBar
-import com.example.ui.components.CrispChatDialog
 import com.example.ui.components.GuestAuthPromptDialog
 import com.example.ui.components.InAppBrowserDialog
 import com.example.ui.components.LocalMokGlobalBannerData
@@ -720,7 +719,6 @@ private fun BetmoMainPortal(
     var inAppBrowserTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showElevatorModal by remember { mutableStateOf(false) }
     var showSupportDialog by remember { mutableStateOf(false) }
-    var showCrispChatDialog by remember { mutableStateOf(false) }
     var showGuestAuthDialog by remember { mutableStateOf(false) }
     var pendingAuthRoute by remember { mutableStateOf<String?>(null) }
     var clubChatBlockedNotice by remember { mutableStateOf<String?>(null) }
@@ -5137,7 +5135,6 @@ private fun BetmoMainPortal(
         )
     }
 
-    val crispWebsiteId = remember { PortalClientConfig.crispWebsiteIdOrNull() }
     if (showSupportDialog) {
         SupportHelpDialog(
             contactSettings = contactSettings,
@@ -5145,18 +5142,9 @@ private fun BetmoMainPortal(
             onOpenContactPage = {
                 navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
             },
-            onOpenCrispChat = if (crispWebsiteId != null) ({ showCrispChatDialog = true }) else null,
             onOpenSupportTickets = {
                 navController.navigate(BetmoRoutes.SUPPORT_TICKETS) { launchSingleTop = true }
             }
-        )
-    }
-
-    if (showCrispChatDialog && crispWebsiteId != null) {
-        CrispChatDialog(
-            websiteId = crispWebsiteId,
-            contactSettings = contactSettings,
-            onDismiss = { showCrispChatDialog = false }
         )
     }
 

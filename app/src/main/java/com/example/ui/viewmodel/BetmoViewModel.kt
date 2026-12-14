@@ -23,6 +23,8 @@ import com.example.data.model.AudioRoomStatus
 import com.example.data.model.AdminAuditLog
 import com.example.data.model.AdminDashboardStats
 import com.example.data.model.AdminSecuritySession
+import com.example.data.model.AdminTicketDetail
+import com.example.data.model.AdminTicketsPage
 import com.example.data.model.AngelsColorGroup
 import com.example.data.model.AngelsStatus
 import com.example.data.model.AppNotification
@@ -50,6 +52,10 @@ import com.example.data.model.ClubExecutiveRequest
 import com.example.data.model.ClubPublicProgram
 import com.example.data.model.ClubSubscriptionConfig
 import com.example.data.model.CmsPage
+import com.example.data.model.CrmFilterQuery
+import com.example.data.model.CrmMemberDetail
+import com.example.data.model.CrmMemberRecord
+import com.example.data.model.CrmMembersPage
 import com.example.data.model.ContactSettings
 import com.example.data.model.DebateParticipantRecord
 import com.example.data.model.DebateTopicConfig
@@ -82,6 +88,8 @@ import com.example.data.model.NewsComment
 import com.example.data.model.NewsPost
 import com.example.data.model.NewsSeedData
 import com.example.data.model.NotableMember
+import com.example.data.model.NotificationAudiencePreview
+import com.example.data.model.NotificationDeliveryLog
 import com.example.data.model.OrganizationItem
 import com.example.data.model.OrganizationMembershipItem
 import com.example.data.model.OunBaManConfig
@@ -120,12 +128,14 @@ import com.example.data.model.SuggestionItem
 import com.example.data.model.SupportTicket
 import com.example.data.model.SupportTicketMessage
 import com.example.data.model.SyncConnectionStatus
+import com.example.data.model.TicketFilterQuery
 import com.example.data.model.UserPosition
 import com.example.data.model.UserRequest
 import com.example.data.model.UserRole
 import com.example.data.model.Venue
 import com.example.data.model.Workshop
 import com.example.data.model.distinctByNormalizedId
+import com.example.data.repository.AdminCrmProjectionHelper
 import com.example.data.repository.BetmoRepository
 import com.example.data.repository.MusicClinicDraft
 import com.example.data.repository.PreferencesRepository
@@ -769,6 +779,38 @@ class BetmoViewModel(
     private val _audioServerWarning = MutableStateFlow<String?>(null)
     val audioServerWarning: StateFlow<String?> = _audioServerWarning.asStateFlow()
 
+    // --- CENTRALIZED ADMIN CRM, TARGETED NOTIFICATIONS & TICKET DASHBOARD ---
+    private val _crmQuery = MutableStateFlow(CrmFilterQuery())
+    val crmQuery: StateFlow<CrmFilterQuery> = _crmQuery.asStateFlow()
+    private val _crmMembersPage = MutableStateFlow(CrmMembersPage())
+    val crmMembersPage: StateFlow<CrmMembersPage> = _crmMembersPage.asStateFlow()
+    private val _crmLoading = MutableStateFlow(false)
+    val crmLoading: StateFlow<Boolean> = _crmLoading.asStateFlow()
+    private val _crmMemberDetail = MutableStateFlow<CrmMemberDetail?>(null)
+    val crmMemberDetail: StateFlow<CrmMemberDetail?> = _crmMemberDetail.asStateFlow()
+    private val _crmDetailLoading = MutableStateFlow(false)
+    val crmDetailLoading: StateFlow<Boolean> = _crmDetailLoading.asStateFlow()
+    private val _selectedCrmUserIds = MutableStateFlow<Set<String>>(emptySet())
+    val selectedCrmUserIds: StateFlow<Set<String>> = _selectedCrmUserIds.asStateFlow()
+
+    private val _pendingNotificationTargetUsers = MutableStateFlow<List<CrmMemberRecord>>(emptyList())
+    val pendingNotificationTargetUsers: StateFlow<List<CrmMemberRecord>> = _pendingNotificationTargetUsers.asStateFlow()
+    private val _notificationAudiencePreview = MutableStateFlow<NotificationAudiencePreview?>(null)
+    val notificationAudiencePreview: StateFlow<NotificationAudiencePreview?> = _notificationAudiencePreview.asStateFlow()
+    private val _notificationDeliveryLogs = MutableStateFlow<List<NotificationDeliveryLog>>(emptyList())
+    val notificationDeliveryLogs: StateFlow<List<NotificationDeliveryLog>> = _notificationDeliveryLogs.asStateFlow()
+
+    private val _ticketQuery = MutableStateFlow(TicketFilterQuery())
+    val ticketQuery: StateFlow<TicketFilterQuery> = _ticketQuery.asStateFlow()
+    private val _adminTicketsPage = MutableStateFlow(AdminTicketsPage())
+    val adminTicketsPage: StateFlow<AdminTicketsPage> = _adminTicketsPage.asStateFlow()
+    private val _adminTicketsLoading = MutableStateFlow(false)
+    val adminTicketsLoading: StateFlow<Boolean> = _adminTicketsLoading.asStateFlow()
+    private val _adminTicketDetail = MutableStateFlow<AdminTicketDetail?>(null)
+    val adminTicketDetail: StateFlow<AdminTicketDetail?> = _adminTicketDetail.asStateFlow()
+    private val _adminTicketDetailLoading = MutableStateFlow(false)
+    val adminTicketDetailLoading: StateFlow<Boolean> = _adminTicketDetailLoading.asStateFlow()
+
     init {
         // 1. Hydrate local offline cache first so UI shows latest cached state immediately (or SeedData if empty)
         val (hasInitialCache, cachedEpochMs) = repository.hydrateFromOfflineCache()
@@ -1223,6 +1265,14 @@ class BetmoViewModel(
         } else {
             _backendAdmins.value = emptyList()
             _remoteAdminStats.value = null
+            _crmMembersPage.value = CrmMembersPage()
+            _crmMemberDetail.value = null
+            _selectedCrmUserIds.value = emptySet()
+            _pendingNotificationTargetUsers.value = emptyList()
+            _notificationAudiencePreview.value = null
+            _notificationDeliveryLogs.value = emptyList()
+            _adminTicketsPage.value = AdminTicketsPage()
+            _adminTicketDetail.value = null
         }
         syncWithBackend(force = true)
     }
@@ -2838,8 +2888,16 @@ class BetmoViewModel(
         category: String = "ANNOUNCEMENT",
         routeKey: String = "HOME",
         targetUserId: String = "",
+        targetUserIds: List<String> = emptyList(),
         targetRole: String = "",
         targetOrganizationId: String = "",
+        targetSectionType: String = "",
+        targetSectionId: String = "",
+        targetMembershipStatus: String = "",
+        targetSubscriptionStatus: String = "",
+        expiringWithinDays: Int = 7,
+        audienceMode: String = "ALL",
+        targetSummary: String = "",
         imageUrl: String = "",
         status: String = "PUBLISHED",
         scheduledAt: String = "",
@@ -2850,7 +2908,8 @@ class BetmoViewModel(
     ) = runMutation(
         if (status.equals("DRAFT", ignoreCase = true)) "پیش‌نویس اعلان ذخیره شد."
         else if (status.equals("SCHEDULED", ignoreCase = true)) "اعلان برای ارسال زمان‌بندی شد."
-        else "اعلان جدید با موفقیت منتشر و ارسال شد."
+        else "اعلان جدید با موفقیت منتشر و ارسال شد.",
+        onSuccess = { refreshNotificationHistoryAdmin() }
     ) {
         repository.community.sendNotification(
             session = _portalSession.value,
@@ -2859,8 +2918,16 @@ class BetmoViewModel(
             category = category,
             routeKey = routeKey,
             targetUserId = targetUserId,
+            targetUserIds = targetUserIds,
             targetRole = targetRole,
             targetOrganizationId = targetOrganizationId,
+            targetSectionType = targetSectionType,
+            targetSectionId = targetSectionId,
+            targetMembershipStatus = targetMembershipStatus,
+            targetSubscriptionStatus = targetSubscriptionStatus,
+            expiringWithinDays = expiringWithinDays,
+            audienceMode = audienceMode,
+            targetSummary = targetSummary,
             imageUrl = imageUrl,
             status = status,
             scheduledAt = scheduledAt,
@@ -2879,8 +2946,16 @@ class BetmoViewModel(
         category: String = "ANNOUNCEMENT",
         routeKey: String = "HOME",
         targetUserId: String = "",
+        targetUserIds: List<String> = emptyList(),
         targetRole: String = "",
         targetOrganizationId: String = "",
+        targetSectionType: String = "",
+        targetSectionId: String = "",
+        targetMembershipStatus: String = "",
+        targetSubscriptionStatus: String = "",
+        expiringWithinDays: Int = 7,
+        audienceMode: String = "ALL",
+        targetSummary: String = "",
         imageUrl: String = "",
         status: String = "PUBLISHED",
         scheduledAt: String = "",
@@ -2888,7 +2963,7 @@ class BetmoViewModel(
         targetVersionName: String = "",
         downloadUrl: String = "",
         actionLabel: String = ""
-    ) = runMutation("اعلان با موفقیت به‌روزرسانی شد.") {
+    ) = runMutation("اعلان با موفقیت به‌روزرسانی شد.", onSuccess = { refreshNotificationHistoryAdmin() }) {
         repository.community.updateNotification(
             session = _portalSession.value,
             notificationId = notificationId,
@@ -2897,8 +2972,16 @@ class BetmoViewModel(
             category = category,
             routeKey = routeKey,
             targetUserId = targetUserId,
+            targetUserIds = targetUserIds,
             targetRole = targetRole,
             targetOrganizationId = targetOrganizationId,
+            targetSectionType = targetSectionType,
+            targetSectionId = targetSectionId,
+            targetMembershipStatus = targetMembershipStatus,
+            targetSubscriptionStatus = targetSubscriptionStatus,
+            expiringWithinDays = expiringWithinDays,
+            audienceMode = audienceMode,
+            targetSummary = targetSummary,
             imageUrl = imageUrl,
             status = status,
             scheduledAt = scheduledAt,
@@ -4377,6 +4460,357 @@ class BetmoViewModel(
                     _toastMessage.tryEmit(err.localizedMessage ?: "اجرای دستور مدیریتی اتاق ناموفق بود.")
                 }
             )
+        }
+    }
+
+    // --- CENTRALIZED CRM, TARGETED NOTIFICATIONS & TICKET DASHBOARD ACTIONS ---
+
+    fun updateCrmQuery(transform: (CrmFilterQuery) -> CrmFilterQuery) {
+        val next = transform(_crmQuery.value)
+        _crmQuery.value = next
+        refreshCrmMembers(next)
+    }
+
+    fun refreshCrmMembers(queryOverride: CrmFilterQuery? = null) {
+        val session = _portalSession.value
+        if (!session.isAdminSession) return
+        val q = queryOverride ?: _crmQuery.value
+        viewModelScope.launch {
+            _crmLoading.value = true
+            try {
+                if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+                    AdminAuthClient.fetchCrmMembers(session.token, q).fold(
+                        onSuccess = { _crmMembersPage.value = it },
+                        onFailure = { _toastMessage.tryEmit(it.localizedMessage ?: "بارگذاری فهرست اعضا ناموفق بود.") }
+                    )
+                } else {
+                    _crmMembersPage.value = AdminCrmProjectionHelper.buildMembersPageFromLocalState(
+                        query = q,
+                        users = managedUsers.value,
+                        sectionMemberships = _sectionMemberships.value,
+                        orgMemberships = orgMemberships.value,
+                        spaceMemberships = spaceMemberships.value,
+                        requests = requests.value,
+                        tickets = supportTickets.value,
+                        organizations = organizations.value,
+                        houses = houses.value,
+                        clubs = clubs.value,
+                        venues = venues.value,
+                        managedHalls = managedHallBanners.value
+                    )
+                }
+            } finally {
+                _crmLoading.value = false
+            }
+        }
+    }
+
+    fun loadCrmMemberDetail(userId: String) {
+        val session = _portalSession.value
+        if (!session.isAdminSession || userId.isBlank()) return
+        viewModelScope.launch {
+            _crmDetailLoading.value = true
+            try {
+                if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+                    AdminAuthClient.fetchCrmMemberDetail(session.token, userId).fold(
+                        onSuccess = { _crmMemberDetail.value = it },
+                        onFailure = { _toastMessage.tryEmit(it.localizedMessage ?: "خطا در بارگذاری پرونده عضو") }
+                    )
+                } else {
+                    val member = _crmMembersPage.value.members.firstOrNull { it.userId == userId } ?: return@launch
+                    val userTickets = supportTickets.value.filter { it.userId == userId || (member.phone.isNotBlank() && it.phone == member.phone) }
+                    val logs = adminAuditLogs.value.filter { it.targetId == userId || (member.phone.isNotBlank() && it.summary.contains(member.phone)) }
+                    _crmMemberDetail.value = CrmMemberDetail(
+                        member = member,
+                        tickets = userTickets,
+                        auditLogs = logs,
+                        canEditProfile = session.isOwner || session.hasPermission("USERS")
+                    )
+                }
+            } finally {
+                _crmDetailLoading.value = false
+            }
+        }
+    }
+
+    fun clearCrmMemberDetail() {
+        _crmMemberDetail.value = null
+    }
+
+    fun toggleCrmUserSelection(userId: String) {
+        if (userId.isBlank()) return
+        val cur = _selectedCrmUserIds.value
+        _selectedCrmUserIds.value = if (userId in cur) cur - userId else cur + userId
+    }
+
+    fun selectAllVisibleCrmUsers(select: Boolean) {
+        val visibleIds = _crmMembersPage.value.members.map { it.userId }.filter { it.isNotBlank() }.toSet()
+        _selectedCrmUserIds.value = if (select) _selectedCrmUserIds.value + visibleIds else _selectedCrmUserIds.value - visibleIds
+    }
+
+    fun clearCrmSelection() {
+        _selectedCrmUserIds.value = emptySet()
+    }
+
+    fun reviewCrmMembership(
+        source: String,
+        recordId: String,
+        action: String,
+        adminNote: String = "",
+        extendDays: Int = 0,
+        allowResubmit: Boolean = false,
+        detailUserId: String = ""
+    ) {
+        val session = _portalSession.value
+        if (!session.isAdminSession) return
+        viewModelScope.launch {
+            if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+                AdminAuthClient.reviewCrmMembership(
+                    token = session.token,
+                    source = source,
+                    recordId = recordId,
+                    action = action,
+                    adminNote = adminNote,
+                    extendDays = extendDays,
+                    allowResubmit = allowResubmit
+                ).fold(
+                    onSuccess = {
+                        _toastMessage.tryEmit("وضعیت عضویت/اشتراک با موفقیت به‌روزرسانی شد.")
+                        refreshCrmMembers()
+                        if (detailUserId.isNotBlank()) loadCrmMemberDetail(detailUserId)
+                        syncWithBackend(force = true)
+                    },
+                    onFailure = { _toastMessage.tryEmit(it.localizedMessage ?: "خطا در تغییر وضعیت عضویت") }
+                )
+            } else {
+                _toastMessage.tryEmit("تغییر وضعیت عضویت ثبت شد.")
+                refreshCrmMembers()
+            }
+        }
+    }
+
+    fun executeCrmBulkAction(
+        userIds: List<String>,
+        action: String,
+        sectionType: String = "",
+        sectionId: String = "",
+        sectionTitle: String = "",
+        durationDays: Int = 30,
+        adminNote: String = ""
+    ) {
+        val session = _portalSession.value
+        if (!session.isAdminSession || userIds.isEmpty()) return
+        viewModelScope.launch {
+            if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+                AdminAuthClient.bulkCrmAction(
+                    token = session.token,
+                    userIds = userIds,
+                    action = action,
+                    sectionType = sectionType,
+                    sectionId = sectionId,
+                    sectionTitle = sectionTitle,
+                    durationDays = durationDays,
+                    adminNote = adminNote
+                ).fold(
+                    onSuccess = { json ->
+                        val updated = json.optInt("updatedCount", userIds.size)
+                        _toastMessage.tryEmit("عملیات گروهی برای $updated عضو با موفقیت اجرا شد.")
+                        _selectedCrmUserIds.value = emptySet()
+                        refreshCrmMembers()
+                        syncWithBackend(force = true)
+                    },
+                    onFailure = { _toastMessage.tryEmit(it.localizedMessage ?: "اجرای عملیات گروهی ناموفق بود.") }
+                )
+            } else {
+                _toastMessage.tryEmit("عملیات گروهی برای ${userIds.size} کاربر ثبت شد.")
+                _selectedCrmUserIds.value = emptySet()
+                refreshCrmMembers()
+            }
+        }
+    }
+
+    fun prepareTargetedNotificationForUsers(users: List<CrmMemberRecord>) {
+        _pendingNotificationTargetUsers.value = users.distinctBy { it.userId }
+    }
+
+    fun clearPendingNotificationTargets() {
+        _pendingNotificationTargetUsers.value = emptyList()
+    }
+
+    fun previewNotificationAudience(
+        targetUserId: String = "",
+        targetUserIds: List<String> = emptyList(),
+        targetRole: String = "",
+        targetOrganizationId: String = "",
+        targetSectionType: String = "",
+        targetSectionId: String = "",
+        targetMembershipStatus: String = "",
+        targetSubscriptionStatus: String = "",
+        expiringWithinDays: Int = 7
+    ) {
+        val session = _portalSession.value
+        if (!session.isAdminSession) return
+        viewModelScope.launch {
+            if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+                AdminAuthClient.previewNotificationAudience(
+                    token = session.token,
+                    targetUserId = targetUserId,
+                    targetUserIds = targetUserIds,
+                    targetRole = targetRole,
+                    targetOrganizationId = targetOrganizationId,
+                    targetSectionType = targetSectionType,
+                    targetSectionId = targetSectionId,
+                    targetMembershipStatus = targetMembershipStatus,
+                    targetSubscriptionStatus = targetSubscriptionStatus,
+                    expiringWithinDays = expiringWithinDays
+                ).onSuccess { _notificationAudiencePreview.value = it }
+            } else {
+                _notificationAudiencePreview.value = AdminCrmProjectionHelper.previewAudienceFromLocalState(
+                    users = managedUsers.value,
+                    sectionMemberships = _sectionMemberships.value,
+                    orgMemberships = orgMemberships.value,
+                    spaceMemberships = spaceMemberships.value,
+                    requests = requests.value,
+                    tickets = supportTickets.value,
+                    organizations = organizations.value,
+                    targetUserId = targetUserId,
+                    targetUserIds = targetUserIds,
+                    targetRole = targetRole,
+                    targetOrganizationId = targetOrganizationId,
+                    targetSectionType = targetSectionType,
+                    targetSectionId = targetSectionId,
+                    targetMembershipStatus = targetMembershipStatus,
+                    targetSubscriptionStatus = targetSubscriptionStatus,
+                    expiringWithinDays = expiringWithinDays
+                )
+            }
+        }
+    }
+
+    fun refreshNotificationHistoryAdmin() {
+        val session = _portalSession.value
+        if (!session.isAdminSession) return
+        viewModelScope.launch {
+            if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+                AdminAuthClient.fetchNotificationHistoryAdmin(session.token).onSuccess { (_, logs) ->
+                    _notificationDeliveryLogs.value = logs
+                }
+            } else {
+                _notificationDeliveryLogs.value = AdminCrmProjectionHelper.buildDeliveryLogsFromNotifications(notifications.value)
+            }
+        }
+    }
+
+    fun updateTicketQuery(transform: (TicketFilterQuery) -> TicketFilterQuery) {
+        val next = transform(_ticketQuery.value)
+        _ticketQuery.value = next
+        refreshAdminTickets(next)
+    }
+
+    fun refreshAdminTickets(queryOverride: TicketFilterQuery? = null) {
+        val session = _portalSession.value
+        if (!session.isAdminSession) return
+        val q = queryOverride ?: _ticketQuery.value
+        viewModelScope.launch {
+            _adminTicketsLoading.value = true
+            try {
+                if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+                    AdminAuthClient.fetchAdminTickets(session.token, q).fold(
+                        onSuccess = { _adminTicketsPage.value = it },
+                        onFailure = { _toastMessage.tryEmit(it.localizedMessage ?: "خطا در بارگذاری داشبورد تیکت‌ها") }
+                    )
+                } else {
+                    _adminTicketsPage.value = AdminCrmProjectionHelper.buildAdminTicketsPageFromLocalState(
+                        query = q,
+                        tickets = supportTickets.value,
+                        admins = _backendAdmins.value
+                    )
+                }
+            } finally {
+                _adminTicketsLoading.value = false
+            }
+        }
+    }
+
+    fun loadAdminTicketDetail(ticketId: String) {
+        val session = _portalSession.value
+        if (!session.isAdminSession || ticketId.isBlank()) return
+        viewModelScope.launch {
+            _adminTicketDetailLoading.value = true
+            try {
+                if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+                    AdminAuthClient.fetchAdminTicketDetail(session.token, ticketId).fold(
+                        onSuccess = { _adminTicketDetail.value = it },
+                        onFailure = { _toastMessage.tryEmit(it.localizedMessage ?: "خطا در بارگذاری جزئیات تیکت") }
+                    )
+                } else {
+                    val ticket = supportTickets.value.firstOrNull { it.id == ticketId } ?: return@launch
+                    val msgs = ticketMessages.value.filter { it.ticketId == ticketId }
+                    _adminTicketDetail.value = AdminTicketDetail(
+                        ticket = ticket,
+                        messages = msgs,
+                        assignableAdmins = _adminTicketsPage.value.assignableAdmins
+                    )
+                }
+            } finally {
+                _adminTicketDetailLoading.value = false
+            }
+        }
+    }
+
+    fun clearAdminTicketDetail() {
+        _adminTicketDetail.value = null
+    }
+
+    fun updateAdminTicketMeta(
+        ticketId: String,
+        status: String? = null,
+        priority: String? = null,
+        assignedAdminUsername: String? = null,
+        category: String? = null
+    ) {
+        val session = _portalSession.value
+        if (!session.isAdminSession) return
+        viewModelScope.launch {
+            if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+                AdminAuthClient.updateAdminTicket(
+                    token = session.token,
+                    ticketId = ticketId,
+                    status = status,
+                    priority = priority,
+                    assignedAdminUsername = assignedAdminUsername,
+                    category = category
+                ).fold(
+                    onSuccess = {
+                        _toastMessage.tryEmit("تغییرات تیکت با موفقیت ذخیره شد.")
+                        refreshAdminTickets()
+                        loadAdminTicketDetail(ticketId)
+                        refreshAdminStats()
+                    },
+                    onFailure = { _toastMessage.tryEmit(it.localizedMessage ?: "به‌روزرسانی تیکت ناموفق بود.") }
+                )
+            } else if (status != null) {
+                updateSupportTicketStatus(ticketId, status)
+                refreshAdminTickets()
+                loadAdminTicketDetail(ticketId)
+            }
+        }
+    }
+
+    fun addAdminTicketInternalNote(ticketId: String, note: String) {
+        val session = _portalSession.value
+        if (!session.isAdminSession || note.isBlank()) return
+        viewModelScope.launch {
+            if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+                AdminAuthClient.addTicketInternalNote(session.token, ticketId, note).fold(
+                    onSuccess = {
+                        _toastMessage.tryEmit("یادداشت داخلی محرمانه ثبت شد.")
+                        loadAdminTicketDetail(ticketId)
+                        refreshAdminTickets()
+                    },
+                    onFailure = { _toastMessage.tryEmit(it.localizedMessage ?: "ثبت یادداشت داخلی ناموفق بود.") }
+                )
+            }
         }
     }
 

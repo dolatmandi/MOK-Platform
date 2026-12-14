@@ -1165,13 +1165,22 @@ data class ProductItem(
 @IgnoreExtraProperties
 data class SupportTicket(
     @DocumentId val id: String = "",
+    val ticketCode: String = "",
     val userId: String = "",
     val userName: String = "",
     val phone: String = "",
     val subject: String = "",
     val category: String = "GENERAL",
-    val status: String = "OPEN", // OPEN, IN_PROGRESS, ANSWERED, CLOSED
-    val priority: String = "NORMAL", // LOW, NORMAL, HIGH
+    val status: String = "OPEN", // OPEN, PENDING, IN_PROGRESS, ANSWERED, CLOSED
+    val priority: String = "NORMAL", // LOW, NORMAL, HIGH, URGENT
+    val assignedAdminUsername: String = "",
+    val assignedAdminTitle: String = "",
+    val assignedAtText: String = "",
+    val lastResponseAtText: String = "",
+    val lastResponderIsAdmin: Boolean = false,
+    val messagesCount: Int = 0,
+    val internalNotesCount: Int = 0,
+    val internalNotes: List<TicketInternalNote> = emptyList(),
     val createdAtText: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
@@ -1204,8 +1213,18 @@ data class SupportTicketMessage(
 data class AppNotification(
     @DocumentId val id: String = "",
     val targetUserId: String = "",
+    val targetUserIds: List<String> = emptyList(),
     val targetRole: String = "",
     val targetOrganizationId: String = "",
+    val targetSectionType: String = "",
+    val targetSectionId: String = "",
+    val targetMembershipStatus: String = "",
+    val targetSubscriptionStatus: String = "",
+    val expiringWithinDays: Int = 0,
+    val audienceMode: String = "ALL",
+    val targetSummary: String = "",
+    val targetedRecipientsCount: Int = 0,
+    val targetedTokensCount: Int = 0,
     val title: String = "",
     val body: String = "",
     val category: String = "ANNOUNCEMENT", // NEWS, ANNOUNCEMENT, EVENT, PROGRAM, CALL, MANAGEMENT, APP_UPDATE

@@ -2449,29 +2449,7 @@ class ExampleRobolectricTest {
     assertEquals("BARG_RIZAN", enteredRouteKey)
   }
 
-  @Test
-  fun supportHelpDialog_hidesCrispChatWhenDisabledAndShowsWhenEnabled() {
-    val showCrisp = mutableStateOf(false)
-    composeRule.setContent {
-      BetmoTheme(reduceMotion = true) {
-        SupportHelpDialog(
-          contactSettings = SeedData.defaultContactSettings,
-          onDismiss = {},
-          onOpenContactPage = {},
-          onOpenCrispChat = if (showCrisp.value) { {} } else null,
-          onOpenSupportTickets = {}
-        )
-      }
-    }
-    composeRule.waitForIdle()
-    assertEquals(0, composeRule.onAllNodesWithTag("support_dialog_crisp_btn").fetchSemanticsNodes().size)
-    composeRule.onNodeWithTag("support_dialog_tickets_btn").assertIsDisplayed()
-    composeRule.onNodeWithText("ارسال و پیگیری تیکت پشتیبانی").assertIsDisplayed()
 
-    showCrisp.value = true
-    composeRule.waitForIdle()
-    composeRule.onNodeWithTag("support_dialog_crisp_btn").assertIsDisplayed()
-  }
 
   @Test
   fun programsScreen_rendersArkMusicWithFourPillarsAndMusicClinicThreeSteps() {

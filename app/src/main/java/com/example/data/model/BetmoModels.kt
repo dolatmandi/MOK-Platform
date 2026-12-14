@@ -1165,6 +1165,7 @@ data class ProductItem(
 @IgnoreExtraProperties
 data class SupportTicket(
     @DocumentId val id: String = "",
+    val ticketCode: String = "",
     val userId: String = "",
     val userName: String = "",
     val phone: String = "",
@@ -1172,6 +1173,12 @@ data class SupportTicket(
     val category: String = "GENERAL",
     val status: String = "OPEN", // OPEN, IN_PROGRESS, ANSWERED, CLOSED
     val priority: String = "NORMAL", // LOW, NORMAL, HIGH
+    val assignedAdminUsername: String = "",
+    val assignedAdminTitle: String = "",
+    val lastResponseAtText: String = "",
+    val messagesCount: Int = 0,
+    val internalNotesCount: Int = 0,
+    val internalNotes: List<TicketInternalNote> = emptyList(),
     val createdAtText: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
@@ -1221,6 +1228,10 @@ data class AppNotification(
     val deliveryStatus: String = "DISPATCHED_PULL_READY",
     val deliveredCount: Int = 0,
     val failedCount: Int = 0,
+    val audienceMode: String = "ALL",
+    val targetSummary: String = "",
+    val targetedRecipientsCount: Int = 0,
+    val targetedTokensCount: Int = 0,
     val readBy: List<String> = emptyList(),
     val isRead: Boolean = false,
     val createdAtText: String = "",

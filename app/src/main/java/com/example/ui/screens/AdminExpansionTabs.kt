@@ -86,14 +86,19 @@ import com.example.ui.components.MediaUploadHandler
 import com.example.ui.components.MediaUploadKind
 import com.example.ui.components.UniversalMediaUploadField
 import com.example.data.model.AdminDashboardStats
+import com.example.data.model.AdminTicketsPage
 import com.example.data.model.AppNotification
 import com.example.data.model.BargRizanArchiveVideo
 import com.example.data.model.BargRizanMonthlyEntry
 import com.example.data.model.CmsPage
+import com.example.data.model.CrmFacets
+import com.example.data.model.CrmMemberRecord
 import com.example.data.model.InternalBanner
 import com.example.data.model.MusicClinicProblemAxis
 import com.example.data.model.NotableMember
 import com.example.data.model.NotableMemberSector
+import com.example.data.model.NotificationAudiencePreview
+import com.example.data.model.NotificationDeliveryLog
 import com.example.data.model.OrganizationItem
 import com.example.data.model.OunBaManConfig
 import com.example.data.model.ProductItem
@@ -105,6 +110,7 @@ import com.example.data.model.SuggestionItem
 import com.example.data.model.SuggestionStatus
 import com.example.data.model.SupportTicket
 import com.example.data.model.SupportTicketMessage
+import com.example.data.model.TicketFilterQuery
 import com.example.notifications.MokPushNotificationManager
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.VoiceMessagePlayerRow
@@ -1328,18 +1334,55 @@ fun LazyListScope.adminSupportAndNotifsSection(
         targetVersionName: String,
         downloadUrl: String,
         actionLabel: String
-    ) -> Unit)? = null
+    ) -> Unit)? = null,
+    crmFacets: CrmFacets = CrmFacets(),
+    audiencePreview: NotificationAudiencePreview? = null,
+    onRequestAudiencePreview: (TargetedAudiencePayload) -> Unit = {},
+    preselectedAudienceUsers: List<CrmMemberRecord> = emptyList(),
+    onRemovePreselectedUser: (String) -> Unit = {},
+    onClearPreselectedUsers: () -> Unit = {},
+    onSendTargetedNotification: ((
+        title: String,
+        body: String,
+        category: String,
+        routeKey: String,
+        audience: TargetedAudiencePayload,
+        imageUrl: String,
+        status: String,
+        scheduledAt: String,
+        targetVersionCode: Int,
+        targetVersionName: String,
+        downloadUrl: String,
+        actionLabel: String
+    ) -> Unit)? = null,
+    deliveryLogs: List<NotificationDeliveryLog> = emptyList(),
+    onRefreshNotificationHistory: () -> Unit = {},
+    adminTicketsPage: AdminTicketsPage? = null,
+    ticketFilterQuery: TicketFilterQuery = TicketFilterQuery(),
+    isTicketsLoading: Boolean = false,
+    onTicketFilterQueryChange: ((TicketFilterQuery) -> TicketFilterQuery) -> Unit = {},
+    onRefreshAdminTickets: () -> Unit = {},
+    onOpenTicketWorkspace: (SupportTicket) -> Unit = {}
 ) {
     if (canManageNotifications) {
         item {
             NotificationComposerCard(
                 organizations = organizations,
+                crmFacets = crmFacets,
+                audiencePreview = audiencePreview,
+                onRequestAudiencePreview = onRequestAudiencePreview,
+                preselectedAudienceUsers = preselectedAudienceUsers,
+                onRemovePreselectedUser = onRemovePreselectedUser,
+                onClearPreselectedUsers = onClearPreselectedUsers,
                 editingNotification = editingNotification,
                 onClearEdit = { onSelectEditNotification(null) },
                 onUploadImage = { fname, bytes, mime, onUploaded ->
                     onUploadMediaFile("notifications", fname, bytes, mime, onUploaded)
                 },
-                onSendFull = { title, body, category, routeKey, targetUserId, targetRole, targetOrganizationId, imageUrl, status, scheduledAt, targetVersionCode, targetVersionName, downloadUrl, actionLabel ->
+                onSendFull = { title, body, category, routeKey, audience, imageUrl, status, scheduledAt, targetVersionCode, targetVersionName, downloadUrl, actionLabel ->
+                    val targetUserId = audience.targetUserId
+                    val targetRole = audience.targetRole
+                    val targetOrganizationId = audience.targetOrganizationId
                     if (editingNotification != null && onUpdateNotificationWithUpdate != null) {
                         onUpdateNotificationWithUpdate(
                             editingNotification.id,
@@ -1374,6 +1417,21 @@ fun LazyListScope.adminSupportAndNotifsSection(
                             scheduledAt
                         )
                         onSelectEditNotification(null)
+                    } else if (onSendTargetedNotification != null) {
+                        onSendTargetedNotification(
+                            title,
+                            body,
+                            category,
+                            routeKey,
+                            audience,
+                            imageUrl,
+                            status,
+                            scheduledAt,
+                            targetVersionCode,
+                            targetVersionName,
+                            downloadUrl,
+                            actionLabel
+                        )
                     } else if (onSendNotificationWithUpdate != null) {
                         onSendNotificationWithUpdate(
                             title,
@@ -1412,17 +1470,27 @@ fun LazyListScope.adminSupportAndNotifsSection(
         }
     }
     if (canManageTickets) {
-        item {
-            Text(
-                "تیکت‌های پشتیبانی کاربران (${tickets.size})",
-                style = MaterialTheme.typography.titleMedium,
-                color = DarkBrown,
-                fontWeight = FontWeight.Bold
+        if (adminTicketsPage != null) {
+            adminTicketDashboardSection(
+                page = adminTicketsPage,
+                query = ticketFilterQuery,
+                isLoading = isTicketsLoading,
+                onQueryChange = onTicketFilterQueryChange,
+                onRefresh = onRefreshAdminTickets,
+                onOpenTicketWorkspace = onOpenTicketWorkspace
             )
-        }
-        if (tickets.isEmpty()) {
-            item { Text("تیکت پشتیبانی ثبت نشده است.", style = MaterialTheme.typography.bodySmall) }
         } else {
+            item {
+                Text(
+                    "تیکت‌های پشتیبانی کاربران (${tickets.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = DarkBrown,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            if (tickets.isEmpty()) {
+                item { Text("تیکت پشتیبانی ثبت نشده است.", style = MaterialTheme.typography.bodySmall) }
+            } else {
             items(tickets, key = { "adm_tkt_${it.id}" }) { ticket ->
                 var adminReply by remember(ticket.id) { mutableStateOf("") }
                 val msgs = ticketMessages.filter { it.ticketId == ticket.id }
@@ -1527,63 +1595,74 @@ fun LazyListScope.adminSupportAndNotifsSection(
                 }
             }
         }
-    }
-    if (canManageNotifications && notifications.isNotEmpty()) {
-        item {
-            Text(
-                "اعلان‌ها، پیش‌نویس‌ها و وضعیت ارسال (${notifications.size})",
-                style = MaterialTheme.typography.titleMedium,
-                color = DarkBrown,
-                fontWeight = FontWeight.Bold
-            )
         }
-        items(notifications.take(20), key = { "adm_notif_${it.id}" }) { n ->
-            val catLabel = MokPushNotificationManager.notificationCategoryPersian(n.category)
-            val statusFa = when (n.status.uppercase()) {
-                "DRAFT" -> "پیش‌نویس"
-                "SCHEDULED" -> "زمان‌بندی‌شده"
-                else -> "منتشرشده"
+    }
+    if (canManageNotifications && (notifications.isNotEmpty() || deliveryLogs.isNotEmpty())) {
+        if (deliveryLogs.isNotEmpty() || onSendTargetedNotification != null) {
+            adminNotificationDeliveryHistorySection(
+                notifications = notifications,
+                deliveryLogs = deliveryLogs,
+                onRefreshHistory = onRefreshNotificationHistory,
+                onSelectEditNotification = onSelectEditNotification,
+                canEdit = onUpdateNotification != null || onUpdateNotificationWithUpdate != null
+            )
+        } else {
+            item {
+                Text(
+                    "اعلان‌ها، پیش‌نویس‌ها و وضعیت ارسال (${notifications.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = DarkBrown,
+                    fontWeight = FontWeight.Bold
+                )
             }
-            BetmoLuxuryGlassCard(
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.testTag("admin_notif_row_${n.id}")
-            ) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(n.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
-                            Text(
-                                text = "$catLabel • $statusFa • تحویل: ${n.deliveryStatus}${if (n.deliveredCount > 0) " (${n.deliveredCount} دستگاه)" else ""}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = DeepGold
-                            )
-                        }
-                        if (onUpdateNotification != null || onUpdateNotificationWithUpdate != null) {
-                            IconButton(
-                                onClick = { onSelectEditNotification(n) },
-                                modifier = Modifier.testTag("admin_edit_notif_btn_${n.id}")
-                            ) {
-                                Icon(Icons.Default.Edit, contentDescription = "ویرایش اعلان", tint = DarkBrown)
+            items(notifications.take(20), key = { "adm_notif_${it.id}" }) { n ->
+                val catLabel = MokPushNotificationManager.notificationCategoryPersian(n.category)
+                val statusFa = when (n.status.uppercase()) {
+                    "DRAFT" -> "پیش‌نویس"
+                    "SCHEDULED" -> "زمان‌بندی‌شده"
+                    else -> "منتشرشده"
+                }
+                BetmoLuxuryGlassCard(
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.testTag("admin_notif_row_${n.id}")
+                ) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(n.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = "$catLabel • $statusFa • تحویل: ${n.deliveryStatus}${if (n.deliveredCount > 0) " (${n.deliveredCount} دستگاه)" else ""}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = DeepGold
+                                )
+                            }
+                            if (onUpdateNotification != null || onUpdateNotificationWithUpdate != null) {
+                                IconButton(
+                                    onClick = { onSelectEditNotification(n) },
+                                    modifier = Modifier.testTag("admin_edit_notif_btn_${n.id}")
+                                ) {
+                                    Icon(Icons.Default.Edit, contentDescription = "ویرایش اعلان", tint = DarkBrown)
+                                }
                             }
                         }
-                    }
-                    Text(n.body, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
-                    if (n.isAppUpdate && (n.targetVersionName.isNotBlank() || n.targetVersionCode > 0)) {
-                        val verSummary = buildString {
-                            if (n.targetVersionName.isNotBlank()) append("نسخه ${JalaliCalendar.toPersianDigits(n.targetVersionName)}")
-                            if (n.targetVersionCode > 0) {
-                                if (isNotEmpty()) append(" ")
-                                append("(کد ${JalaliCalendar.toPersianDigits(n.targetVersionCode.toString())})")
+                        Text(n.body, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                        if (n.isAppUpdate && (n.targetVersionName.isNotBlank() || n.targetVersionCode > 0)) {
+                            val verSummary = buildString {
+                                if (n.targetVersionName.isNotBlank()) append("نسخه ${JalaliCalendar.toPersianDigits(n.targetVersionName)}")
+                                if (n.targetVersionCode > 0) {
+                                    if (isNotEmpty()) append(" ")
+                                    append("(کد ${JalaliCalendar.toPersianDigits(n.targetVersionCode.toString())})")
+                                }
                             }
+                            Text("مشخصات نسخه: $verSummary", style = MaterialTheme.typography.labelSmall, color = TraditionalJade, fontWeight = FontWeight.SemiBold)
                         }
-                        Text("مشخصات نسخه: $verSummary", style = MaterialTheme.typography.labelSmall, color = TraditionalJade, fontWeight = FontWeight.SemiBold)
-                    }
-                    if (n.scheduledAt.isNotBlank()) {
-                        Text("زمان انتشار: ${n.scheduledAt}", style = MaterialTheme.typography.labelSmall, color = ClassicalNavy)
+                        if (n.scheduledAt.isNotBlank()) {
+                            Text("زمان انتشار: ${n.scheduledAt}", style = MaterialTheme.typography.labelSmall, color = ClassicalNavy)
+                        }
                     }
                 }
             }
@@ -1595,6 +1674,12 @@ fun LazyListScope.adminSupportAndNotifsSection(
 @Composable
 private fun NotificationComposerCard(
     organizations: List<OrganizationItem>,
+    crmFacets: CrmFacets,
+    audiencePreview: NotificationAudiencePreview?,
+    onRequestAudiencePreview: (TargetedAudiencePayload) -> Unit,
+    preselectedAudienceUsers: List<CrmMemberRecord>,
+    onRemovePreselectedUser: (String) -> Unit,
+    onClearPreselectedUsers: () -> Unit,
     editingNotification: AppNotification?,
     onClearEdit: () -> Unit,
     onUploadImage: (fileName: String, bytes: ByteArray, mimeType: String, onUploaded: (String) -> Unit) -> Unit,
@@ -1603,9 +1688,7 @@ private fun NotificationComposerCard(
         body: String,
         category: String,
         routeKey: String,
-        targetUserId: String,
-        targetRole: String,
-        targetOrganizationId: String,
+        audience: TargetedAudiencePayload,
         imageUrl: String,
         status: String,
         scheduledAt: String,
@@ -1625,9 +1708,11 @@ private fun NotificationComposerCard(
     var audienceMode by remember(editingNotification) {
         mutableStateOf(
             when {
+                !editingNotification?.audienceMode.isNullOrBlank() -> editingNotification.audienceMode
                 !editingNotification?.targetOrganizationId.isNullOrBlank() -> "ORG"
                 !editingNotification?.targetRole.isNullOrBlank() -> "ROLE"
                 !editingNotification?.targetUserId.isNullOrBlank() -> "USER"
+                preselectedAudienceUsers.isNotEmpty() -> "SELECTED_USERS"
                 else -> "ALL"
             }
         )
@@ -1635,6 +1720,11 @@ private fun NotificationComposerCard(
     var targetRole by remember(editingNotification) { mutableStateOf(editingNotification?.targetRole.orEmpty()) }
     var targetOrgId by remember(editingNotification) { mutableStateOf(editingNotification?.targetOrganizationId.orEmpty()) }
     var targetUserId by remember(editingNotification) { mutableStateOf(editingNotification?.targetUserId.orEmpty()) }
+    var targetSectionType by remember(editingNotification) { mutableStateOf("") }
+    var targetSectionId by remember(editingNotification) { mutableStateOf("") }
+    var targetMembershipStatus by remember(editingNotification) { mutableStateOf("") }
+    var targetSubscriptionStatus by remember(editingNotification) { mutableStateOf("") }
+    var expiringWithinDays by remember(editingNotification) { mutableStateOf(7) }
     var imageUrl by remember(editingNotification) { mutableStateOf(editingNotification?.imageUrl.orEmpty()) }
     var publishStatus by remember(editingNotification) { mutableStateOf(editingNotification?.status?.ifBlank { "PUBLISHED" } ?: "PUBLISHED") }
     var scheduledAt by remember(editingNotification) { mutableStateOf(editingNotification?.scheduledAt.orEmpty()) }
@@ -1681,19 +1771,6 @@ private fun NotificationComposerCard(
         "MANAGEMENT" to "پیام‌های مهم مدیریتی",
         "APP_UPDATE" to "به‌روزرسانی برنامه"
     )
-    val audienceModes = listOf(
-        "ALL" to "همه کاربران",
-        "ROLE" to "نقش خاص",
-        "ORG" to "تشکل خاص",
-        "USER" to "کاربر خاص"
-    )
-    val rolesList = listOf(
-        "USER" to "عضو عادی",
-        "STUDENT" to "هنرجو",
-        "AMBASSADOR" to "سفیر",
-        "ORG_MANAGER" to "مدیر تشکل",
-        "ADMIN" to "مدیران"
-    )
     val routeTargets = listOf(
         "HOME" to "خانه",
         "PROGRAMS" to "برنامه‌ها",
@@ -1705,6 +1782,28 @@ private fun NotificationComposerCard(
     )
     val isAppUpdateCategory = category.equals("APP_UPDATE", ignoreCase = true) || category.equals("UPDATE", ignoreCase = true)
     val isDownloadUrlValid = downloadUrl.isBlank() || UrlUtils.isSafeUpdateDownloadUrl(downloadUrl.trim())
+    val buildAudiencePayload: () -> TargetedAudiencePayload = {
+        TargetedAudiencePayload(
+            audienceMode = audienceMode,
+            targetUserId = if (audienceMode == "USER") targetUserId.trim() else "",
+            targetUserIds = if (audienceMode == "SELECTED_USERS" || (audienceMode == "CUSTOM" && preselectedAudienceUsers.isNotEmpty())) {
+                preselectedAudienceUsers.map { it.userId }
+            } else {
+                emptyList()
+            },
+            targetRole = if (audienceMode == "ROLE" || audienceMode == "CUSTOM") targetRole.trim() else "",
+            targetOrganizationId = when {
+                audienceMode == "ORG" -> targetOrgId.trim()
+                audienceMode == "SECTION" && targetSectionType == "ORGANIZATION" -> targetSectionId.trim()
+                else -> ""
+            },
+            targetSectionType = if (audienceMode == "SECTION" || audienceMode == "CUSTOM") targetSectionType.trim() else "",
+            targetSectionId = if (audienceMode == "SECTION" || audienceMode == "CUSTOM") targetSectionId.trim() else "",
+            targetMembershipStatus = if (audienceMode == "MEMBERSHIP" || audienceMode == "CUSTOM") targetMembershipStatus.trim() else "",
+            targetSubscriptionStatus = if (audienceMode == "SUBSCRIPTION" || audienceMode == "CUSTOM") targetSubscriptionStatus.trim() else "",
+            expiringWithinDays = expiringWithinDays
+        )
+    }
 
     BetmoLuxuryGlassCard(
         shape = RoundedCornerShape(18.dp),
@@ -1821,55 +1920,33 @@ private fun NotificationComposerCard(
                 }
             }
 
-            Text("جامعه هدف (مخاطبان):", style = MaterialTheme.typography.labelMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                audienceModes.forEach { (key, label) ->
-                    FilterChip(
-                        selected = audienceMode == key,
-                        onClick = { audienceMode = key },
-                        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
-                        modifier = Modifier.testTag("admin_notif_audience_$key")
-                    )
-                }
-            }
-
-            when (audienceMode) {
-                "ROLE" -> {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        rolesList.forEach { (rk, rl) ->
-                            FilterChip(
-                                selected = targetRole == rk,
-                                onClick = { targetRole = rk },
-                                label = { Text(rl, style = MaterialTheme.typography.labelSmall) }
-                            )
-                        }
-                    }
-                }
-                "ORG" -> {
-                    if (organizations.isEmpty()) {
-                        Text("تشکلی برای انتخاب ثبت نشده است.", style = MaterialTheme.typography.labelSmall, color = DeepGold)
-                    } else {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            organizations.take(10).forEach { org ->
-                                FilterChip(
-                                    selected = targetOrgId == org.id,
-                                    onClick = { targetOrgId = org.id },
-                                    label = { Text(org.shortTitle.ifBlank { org.name }, style = MaterialTheme.typography.labelSmall) }
-                                )
-                            }
-                        }
-                    }
-                }
-                "USER" -> {
-                    OutlinedTextField(
-                        value = targetUserId,
-                        onValueChange = { targetUserId = it },
-                        label = { Text("شناسه یا شماره کاربر هدف") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
+            TargetedNotificationAudienceSelector(
+                audienceMode = audienceMode,
+                onAudienceModeChange = { audienceMode = it },
+                targetRole = targetRole,
+                onTargetRoleChange = { targetRole = it },
+                targetOrgId = targetOrgId,
+                onTargetOrgIdChange = { targetOrgId = it },
+                targetUserId = targetUserId,
+                onTargetUserIdChange = { targetUserId = it },
+                targetSectionType = targetSectionType,
+                onTargetSectionTypeChange = { targetSectionType = it },
+                targetSectionId = targetSectionId,
+                onTargetSectionIdChange = { targetSectionId = it },
+                targetMembershipStatus = targetMembershipStatus,
+                onTargetMembershipStatusChange = { targetMembershipStatus = it },
+                targetSubscriptionStatus = targetSubscriptionStatus,
+                onTargetSubscriptionStatusChange = { targetSubscriptionStatus = it },
+                expiringWithinDays = expiringWithinDays,
+                onExpiringWithinDaysChange = { expiringWithinDays = it },
+                selectedUsers = preselectedAudienceUsers,
+                onRemoveSelectedUser = onRemovePreselectedUser,
+                onClearSelectedUsers = onClearPreselectedUsers,
+                organizations = organizations,
+                crmFacets = crmFacets,
+                audiencePreview = audiencePreview,
+                onRequestAudiencePreview = { onRequestAudiencePreview(buildAudiencePayload()) }
+            )
 
             Text("صفحه مقصد پس از لمس اعلان:", style = MaterialTheme.typography.labelMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1941,9 +2018,7 @@ private fun NotificationComposerCard(
                             body.trim(),
                             category,
                             routeKey,
-                            if (audienceMode == "USER") targetUserId.trim() else "",
-                            if (audienceMode == "ROLE") targetRole.trim() else "",
-                            if (audienceMode == "ORG") targetOrgId.trim() else "",
+                            buildAudiencePayload(),
                             imageUrl.trim(),
                             publishStatus,
                             if (publishStatus == "SCHEDULED") scheduledAt.trim() else "",

@@ -858,6 +858,10 @@ object PortalJsonMappers {
             deliveryStatus = o.strNonBlank("deliveryStatus", "delivery_status", default = "DISPATCHED_PULL_READY"),
             deliveredCount = o.intVal("deliveredCount", "delivered_count", default = 0),
             failedCount = o.intVal("failedCount", "failed_count", default = 0),
+            audienceMode = o.strNonBlank("audienceMode", "audience_mode", default = "ALL"),
+            targetSummary = o.str("targetSummary", "target_summary"),
+            targetedRecipientsCount = o.intVal("targetedRecipientsCount", "targeted_recipients_count", default = 0),
+            targetedTokensCount = o.intVal("targetedTokensCount", "targeted_tokens_count", default = 0),
             readBy = o.strList("readBy", "read_by"),
             isRead = o.bool("isRead", "is_read", default = false),
             createdAtText = createdTxt
@@ -865,8 +869,12 @@ object PortalJsonMappers {
     }.distinctByNormalizedId { it.id }
 
     fun mapTickets(arr: JSONArray): List<SupportTicket> = mapArray(arr) { o ->
+        val notes = AdminCrmJsonMappers.mapInternalNotes(
+            o.optJSONArray("internalNotes") ?: o.optJSONArray("internal_notes")
+        )
         SupportTicket(
             id = o.str("id").trim(),
+            ticketCode = o.str("ticketCode", "ticket_code"),
             userId = o.str("userId", "user_id").trim(),
             userName = o.str("userName", "user_name"),
             phone = o.str("phone"),
@@ -874,6 +882,12 @@ object PortalJsonMappers {
             category = o.strNonBlank("category", default = "GENERAL"),
             status = o.strNonBlank("status", default = "OPEN"),
             priority = o.strNonBlank("priority", default = "NORMAL"),
+            assignedAdminUsername = o.str("assignedAdminUsername", "assigned_admin_username"),
+            assignedAdminTitle = o.str("assignedAdminTitle", "assigned_admin_title"),
+            lastResponseAtText = o.str("lastResponseAtText", "last_response_at_text", "lastResponseAt", "last_response_at"),
+            messagesCount = o.intVal("messagesCount", "messages_count", default = 0),
+            internalNotesCount = o.intVal("internalNotesCount", "internal_notes_count", default = notes.size),
+            internalNotes = notes,
             createdAtText = o.str("createdAtText", "created_at_text", "createdAt", "created_at")
         )
     }.distinctByNormalizedId { it.id }

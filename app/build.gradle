@@ -72,9 +72,12 @@ secrets {
     defaultPropertiesFileName = ".env.example"
     ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
     ignoreList.add("ADMIN_TOKEN_SECRET")
+    ignoreList.add("ADMIN_STORE_PATH")
     ignoreList.add("BOOTSTRAP_ADMIN_INITIAL_PASSWORD")
     ignoreList.add("BOOTSTRAP_ADMIN_USERNAME")
     ignoreList.add("DATABASE_URL")
+    ignoreList.add("MEDIA_SIGNING_SECRET")
+    ignoreList.add("PORTAL_MEDIA_DIR")
     ignoreList.add("RECOVERY_WEBHOOK_URL")
     ignoreList.add("FCM_SERVER_KEY")
 }

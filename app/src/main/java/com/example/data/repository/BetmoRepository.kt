@@ -36,11 +36,7 @@ import com.example.data.model.UserRole
 import com.example.data.model.Venue
 import com.example.data.model.Workshop
 import com.example.data.model.distinctByNormalizedId
-import com.example.data.supabase.SupabaseAuthClient
-import com.example.data.supabase.SupabaseConfig
-import com.example.data.supabase.SupabaseMappers
-import com.example.data.supabase.SupabaseRealtimeEvent
-import com.example.data.supabase.SupabaseRestClient
+import com.example.data.mapper.PortalJsonMappers
 import com.example.util.IdentityValidators
 import com.example.util.JalaliCalendar
 import com.example.util.PosterMediaValidator
@@ -131,53 +127,53 @@ class BetmoRepository(
         }
         root.optJSONObject("collections")?.let { cols ->
             cols.optJSONArray("categories")?.let { arr ->
-                val mapped = SupabaseMappers.mapCategories(arr)
+                val mapped = PortalJsonMappers.mapCategories(arr)
                 if (mapped.isNotEmpty()) localCategories.value = mapped.distinctByNormalizedId { it.id }
             }
             cols.optJSONArray("pages")?.let { arr ->
-                val mapped = SupabaseMappers.mapPages(arr)
+                val mapped = PortalJsonMappers.mapPages(arr)
                 if (mapped.isNotEmpty()) localPages.value = mapped.distinctByNormalizedId { it.id }
             }
             cols.optJSONArray("media")?.let { arr ->
-                val mapped = SupabaseMappers.mapMediaItems(arr)
+                val mapped = PortalJsonMappers.mapMediaItems(arr)
                 if (mapped.isNotEmpty()) localMedia.value = mapped.distinctByNormalizedId { it.id }
             }
             cols.optJSONArray("external_links")?.let { arr ->
-                val mapped = SupabaseMappers.mapExternalLinks(arr)
+                val mapped = PortalJsonMappers.mapExternalLinks(arr)
                 if (mapped.isNotEmpty()) localExternalLinks.value = mapped.distinctByNormalizedId { it.id }
             }
             cols.optJSONArray("events")?.let { arr ->
-                val mapped = SupabaseMappers.mapEvents(arr)
+                val mapped = PortalJsonMappers.mapEvents(arr)
                 if (mapped.isNotEmpty()) localEvents.value = mapped.distinctByNormalizedId { it.id }
             }
             cols.optJSONArray("event_categories")?.let { arr ->
-                val mapped = SupabaseMappers.mapEventCategories(arr)
+                val mapped = PortalJsonMappers.mapEventCategories(arr)
                 if (mapped.isNotEmpty()) localEventCategories.value = mapped.distinctByNormalizedId { it.id }
             }
             cols.optJSONArray("workshops")?.let { arr ->
-                val mapped = SupabaseMappers.mapWorkshops(arr)
+                val mapped = PortalJsonMappers.mapWorkshops(arr)
                 if (mapped.isNotEmpty()) localWorkshops.value = mapped.distinctByNormalizedId { it.id }
             }
             cols.optJSONArray("artists")?.let { arr ->
-                val mapped = SupabaseMappers.mapArtists(arr)
+                val mapped = PortalJsonMappers.mapArtists(arr)
                 if (mapped.isNotEmpty()) localArtists.value = mapped.distinctByNormalizedId { it.id }
             }
             cols.optJSONArray("venues")?.let { arr ->
-                val mapped = SupabaseMappers.mapVenues(arr)
+                val mapped = PortalJsonMappers.mapVenues(arr)
                 if (mapped.isNotEmpty()) localVenues.value = mapped.distinctByNormalizedId { it.id }
             }
             cols.optJSONArray("campaigns")?.let { arr ->
-                val mapped = SupabaseMappers.mapCampaigns(arr)
+                val mapped = PortalJsonMappers.mapCampaigns(arr)
                 if (mapped.isNotEmpty()) localCampaigns.value = mapped.distinctByNormalizedId { it.id }
             }
             cols.optJSONArray("stores")?.let { arr ->
-                val mapped = SupabaseMappers.mapStores(arr)
+                val mapped = PortalJsonMappers.mapStores(arr)
                 if (mapped.isNotEmpty()) localStores.value = mapped.distinctByNormalizedId { it.id }
             }
             val contactArr = cols.optJSONArray("contact_settings")
                 ?: cols.optJSONObject("contact_settings")?.let { JSONArray().put(it) }
             if (contactArr != null) {
-                SupabaseMappers.mapContactSettings(contactArr)?.let { settings ->
+                PortalJsonMappers.mapContactSettings(contactArr)?.let { settings ->
                     localContactSettings.value = settings
                 }
             }
@@ -200,7 +196,6 @@ class BetmoRepository(
                     // Merge defensively so partial or older backend responses never downgrade
                     // an active user/admin/owner session or strip its persisted token/profile.
                     val mergedToken = fresh.token.ifBlank { session.token }
-                    val mergedSupabaseJwt = fresh.supabaseJwt.ifBlank { session.supabaseJwt }
                     val preserveStaffPrivileges = session.isAdminSession &&
                         session.phoneVerified &&
                         !fresh.isRevoked &&
@@ -223,7 +218,6 @@ class BetmoRepository(
                         managedOrganizationId = fresh.managedOrganizationId.ifBlank { session.managedOrganizationId },
                         organizationId = fresh.organizationId.ifBlank { session.organizationId },
                         token = mergedToken,
-                        supabaseJwt = mergedSupabaseJwt,
                         isRevoked = false
                     )
                 }
@@ -261,7 +255,7 @@ class BetmoRepository(
                 applyPortalSyncPayload(json)
                 val savedAt = json.optLong("serverNowMs", 0L).takeIf { it > 0L } ?: System.currentTimeMillis()
                 offlineCacheStore?.writeSnapshot(json, savedAt)
-                runCatching { refreshFromSupabase(activeSession) }
+                runCatching { refreshFromBackend(activeSession) }
                 return BackendSyncResult(
                     synced = true,
                     fromCacheFallback = false,
@@ -280,7 +274,7 @@ class BetmoRepository(
                         localEventCategories.value = cats.distinctByNormalizedId { it.id }
                     }
                     community.applyPortalConfigBundle(bundle)
-                    runCatching { refreshFromSupabase(activeSession) }
+                    runCatching { refreshFromBackend(activeSession) }
                     val nowMs = ServerClock.nowMs().takeIf { it > 0L } ?: System.currentTimeMillis()
                     return BackendSyncResult(
                         synced = true,
@@ -317,16 +311,12 @@ class BetmoRepository(
     }
 
     suspend fun refreshServerClock() {
-        val jwt = null
         if (AdminAuthClient.isConfigured()) {
             AdminAuthClient.fetchServerTime()
         }
-        if (SupabaseConfig.isSupabaseConfigured()) {
-            SupabaseRestClient.fetchServerTime(jwt = jwt)
-        }
     }
 
-    suspend fun refreshFromSupabase(session: PortalAuthSession = PortalAuthSession()) {
+    suspend fun refreshFromBackend(session: PortalAuthSession = PortalAuthSession()) {
         if (AdminAuthClient.isConfigured()) {
             AdminAuthClient.fetchServerTime()
             AdminAuthClient.fetchFullPortalConfig().onSuccess { bundle ->
@@ -340,149 +330,8 @@ class BetmoRepository(
                 }
             }
         }
-        if (SupabaseConfig.isSupabaseConfigured()) {
-            val jwt = session.supabaseJwt.takeIf { SupabaseConfig.isValidJwt(it) }
-            SupabaseRestClient.fetchServerTime(jwt = jwt)
-            SupabaseRestClient.fetchAllPublicCatalogs(jwt = jwt).onSuccess { snap ->
-                community.applySupabaseCatalogs(snap)
-                if (snap.categories.isNotEmpty()) localCategories.value = snap.categories.distinctByNormalizedId { it.id }
-                if (snap.pages.isNotEmpty()) localPages.value = snap.pages.distinctByNormalizedId { it.id }
-                if (snap.mediaItems.isNotEmpty()) localMedia.value = snap.mediaItems.distinctByNormalizedId { it.id }
-                if (snap.externalLinks.isNotEmpty()) localExternalLinks.value = snap.externalLinks.distinctByNormalizedId { it.id }
-                if (snap.events.isNotEmpty()) localEvents.value = snap.events.distinctByNormalizedId { it.id }
-                if (snap.eventCategories.isNotEmpty()) localEventCategories.value = snap.eventCategories.distinctByNormalizedId { it.id }
-                if (snap.workshops.isNotEmpty()) localWorkshops.value = snap.workshops.distinctByNormalizedId { it.id }
-                if (snap.artists.isNotEmpty()) localArtists.value = snap.artists.distinctByNormalizedId { it.id }
-                if (snap.venues.isNotEmpty()) localVenues.value = snap.venues.distinctByNormalizedId { it.id }
-                if (snap.campaigns.isNotEmpty()) localCampaigns.value = snap.campaigns.distinctByNormalizedId { it.id }
-                if (snap.stores.isNotEmpty()) localStores.value = snap.stores.distinctByNormalizedId { it.id }
-                if (snap.contactSettings != null) localContactSettings.value = snap.contactSettings
-            }
-            if (session.authenticated && jwt != null) {
-                SupabaseRestClient.fetchUserRequests(
-                    jwt = jwt,
-                    userId = if (session.isAdminSession) null else session.userId
-                ).onSuccess { list ->
-                    if (list.isNotEmpty()) localRequests.value = list.distinctByNormalizedId { it.id }
-                }
-            }
-        }
         community.refreshOrgMemberships(session)
         community.refreshPortalExpansionData(session)
-    }
-
-    fun applyRealtimeEvent(event: SupabaseRealtimeEvent, session: PortalAuthSession) {
-        val isDelete = event.eventType.equals("DELETE", ignoreCase = true)
-        val record = event.record
-        val deletedId = event.oldRecord.optString("id").ifBlank { record.optString("id") }
-        when (event.table) {
-            "events" -> {
-                if (isDelete && deletedId.isNotBlank()) {
-                    localEvents.value = localEvents.value.filterNot { it.id == deletedId }
-                } else {
-                    SupabaseMappers.mapEvents(org.json.JSONArray().put(record)).firstOrNull()?.let { ev ->
-                        if (ev.id.isNotBlank()) localEvents.upsertLocal(ev.id, { it.id }, ev)
-                    }
-                }
-            }
-            "event_categories" -> {
-                if (isDelete && deletedId.isNotBlank()) {
-                    localEventCategories.value = localEventCategories.value.filterNot { it.id == deletedId }
-                } else {
-                    SupabaseMappers.mapEventCategories(org.json.JSONArray().put(record)).firstOrNull()?.let { cat ->
-                        if (cat.id.isNotBlank()) localEventCategories.upsertLocal(cat.id, { it.id }, cat)
-                    }
-                }
-            }
-            "btmo_system_state" -> {
-                if (record.optString("key") == "mok_event_categories") {
-                    val v = record.optJSONObject("value")
-                    val cats = SupabaseMappers.mapEventCategoriesFromConfig(v)
-                    if (cats.isNotEmpty()) localEventCategories.value = cats.distinctByNormalizedId { it.id }
-                }
-                community.applyRealtimeEvent(event, session)
-            }
-            else -> community.applyRealtimeEvent(event, session)
-        }
-    }
-
-    suspend fun fetchUserHouseAndClubsFromSupabase(session: PortalAuthSession): Pair<String?, Set<String>> {
-        if (!session.authenticated || session.userId.isBlank() ||
-            !SupabaseConfig.isSupabaseConfigured() || !SupabaseConfig.isValidJwt(session.supabaseJwt)
-        ) {
-            return null to emptySet()
-        }
-        val encUserId = URLEncoder.encode(session.userId, "UTF-8")
-        val remoteHouseId = SupabaseRestClient.fetchTable(
-            table = "btmo_users",
-            selectQuery = "?select=primary_house_id&id=eq.$encUserId&limit=1",
-            jwt = session.supabaseJwt
-        ).getOrNull()
-            ?.optJSONObject(0)
-            ?.optString("primary_house_id", "")
-            ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
-
-        val clubArr = SupabaseRestClient.fetchTable(
-            table = "user_club_memberships",
-            selectQuery = "?select=club_id&user_id=eq.$encUserId",
-            jwt = session.supabaseJwt
-        ).getOrNull()
-        val clubIds = buildSet {
-            if (clubArr != null) {
-                for (i in 0 until clubArr.length()) {
-                    val cid = clubArr.optJSONObject(i)?.optString("club_id", "").orEmpty().trim()
-                    if (cid.isNotBlank() && !cid.equals("null", ignoreCase = true)) add(cid)
-                }
-            }
-        }
-        return remoteHouseId to clubIds
-    }
-
-    suspend fun syncPrimaryHouseToSupabase(session: PortalAuthSession, houseId: String): Result<Unit> {
-        if (!session.authenticated || session.userId.isBlank() ||
-            !SupabaseConfig.isSupabaseConfigured() || !SupabaseConfig.isValidJwt(session.supabaseJwt)
-        ) {
-            return Result.success(Unit)
-        }
-        val patch = JSONObject().apply {
-            if (houseId.isBlank()) put("primary_house_id", JSONObject.NULL)
-            else put("primary_house_id", houseId.trim())
-        }
-        return SupabaseRestClient.patchRows(
-            table = "btmo_users",
-            filterQuery = "?id=eq.${URLEncoder.encode(session.userId, "UTF-8")}",
-            patch = patch,
-            jwt = session.supabaseJwt
-        ).map { }
-    }
-
-    suspend fun syncClubMembershipToSupabase(
-        session: PortalAuthSession,
-        clubId: String,
-        joined: Boolean
-    ): Result<Unit> {
-        if (!session.authenticated || session.userId.isBlank() || clubId.isBlank() ||
-            !SupabaseConfig.isSupabaseConfigured() || !SupabaseConfig.isValidJwt(session.supabaseJwt)
-        ) {
-            return Result.success(Unit)
-        }
-        return if (joined) {
-            SupabaseRestClient.insertRow(
-                table = "user_club_memberships",
-                row = JSONObject().apply {
-                    put("user_id", session.userId)
-                    put("club_id", clubId.trim())
-                },
-                jwt = session.supabaseJwt,
-                upsertConflictColumn = "user_id,club_id"
-            ).map { }
-        } else {
-            SupabaseRestClient.deleteRows(
-                table = "user_club_memberships",
-                filterQuery = "?user_id=eq.${URLEncoder.encode(session.userId, "UTF-8")}&club_id=eq.${URLEncoder.encode(clubId.trim(), "UTF-8")}",
-                jwt = session.supabaseJwt
-            )
-        }
     }
 
     private fun <T> observeCatalogQuery(
@@ -700,10 +549,7 @@ class BetmoRepository(
         }
     }
 
-    private fun shouldUseDirectSupabase(session: PortalAuthSession): Boolean =
-        !(AdminAuthClient.isConfigured() && session.token.isNotBlank()) &&
-            SupabaseConfig.isSupabaseConfigured() &&
-            SupabaseConfig.isValidJwt(session.supabaseJwt)
+
 
     private fun <T> MutableStateFlow<List<T>>.upsertLocal(id: String, idOf: (T) -> String, item: T) {
         val targetId = id.trim()
@@ -791,27 +637,6 @@ class BetmoRepository(
                 socialLinks = settings.socialLinks.trim().take(1000)
             )
             localContactSettings.value = clean
-            if (shouldUseDirectSupabase(session)) {
-                val row = SupabaseRestClient.toSnakeCaseRow(
-                    docId = "default",
-                    fields = mapOf(
-                        "academyName" to clean.academyName,
-                        "teacherName" to clean.teacherName,
-                        "primaryPhone" to clean.primaryPhone,
-                        "supportText" to clean.supportText,
-                        "aboutText" to clean.aboutText,
-                        "workingHours" to clean.workingHours,
-                        "address" to clean.address,
-                        "socialLinks" to clean.socialLinks
-                    )
-                )
-                SupabaseRestClient.insertRow(
-                    table = "contact_settings",
-                    row = row,
-                    jwt = session.supabaseJwt,
-                    upsertConflictColumn = "id"
-                ).getOrThrow()
-            }
             runCatching {
                 db?.collection("contact_settings")?.document("default")?.set(
                     mapOf(
@@ -936,32 +761,6 @@ class BetmoRepository(
                 updatedAt = Timestamp.now()
             )
             localRequests.upsertLocal(id, { it.id }, req)
-            if (shouldUseDirectSupabase(session)) {
-                val sqlType = normalizeSqlRequestType(normalizedType)
-                val fkOrgId = if (sqlType == "AMBASSADOR_LIAISON") "" else req.organizationId
-                val row = SupabaseRestClient.toSnakeCaseRow(
-                    docId = id,
-                    fields = mapOf(
-                        "userId" to req.userId,
-                        "userName" to req.userName,
-                        "phone" to req.phone,
-                        "requestType" to sqlType,
-                        "targetTitle" to req.targetTitle,
-                        "description" to req.description,
-                        "organizationId" to fkOrgId,
-                        "participantRole" to req.participantRole,
-                        "instrument" to req.instrument,
-                        "ambassadorId" to req.ambassadorId,
-                        "ambassadorName" to req.ambassadorName,
-                        "status" to "NEW"
-                    )
-                )
-                SupabaseRestClient.insertRow(
-                    table = "user_requests",
-                    row = row,
-                    jwt = session.supabaseJwt
-                ).getOrThrow()
-            }
             runCatching {
                 val firestore = db ?: return@runCatching
                 val map = mutableMapOf<String, Any>(
@@ -1107,43 +906,6 @@ class BetmoRepository(
                     note = cleanNotes
                 )
                 val nextHistory = (existing?.statusHistory ?: emptyList()) + historyEntry
-                if (shouldUseDirectSupabase(session)) {
-                    val historyArr = org.json.JSONArray().apply {
-                        nextHistory.forEach { h ->
-                            put(JSONObject().apply {
-                                put("fromStatus", h.fromStatus)
-                                put("toStatus", h.toStatus)
-                                put("adminId", h.adminId)
-                                put("adminRole", h.adminRole)
-                                put("timestamp", h.timestamp)
-                                put("codeGenerated", h.codeGenerated)
-                                put("note", h.note)
-                            })
-                        }
-                    }
-                    val patch = JSONObject().put("status", normalizedStatus).apply {
-                        if (cleanNotes.isNotBlank()) put("review_notes", cleanNotes)
-                        if (cleanAssignee.isNotBlank()) put("assigned_to", cleanAssignee)
-                        if (codeGenerated) {
-                            put("one_time_code", nextCode)
-                            put("code_generated_at", nowIso)
-                            put("code_used_at", JSONObject.NULL)
-                        } else if (clearCode) {
-                            put("one_time_code", "")
-                            put("code_generated_at", JSONObject.NULL)
-                            put("code_used_at", JSONObject.NULL)
-                        }
-                        put("reviewed_by", adminActor)
-                        put("reviewed_at", nowIso)
-                        put("status_history", historyArr)
-                    }
-                    SupabaseRestClient.patchRows(
-                        table = "user_requests",
-                        filterQuery = "?id=eq.${URLEncoder.encode(requestId, "UTF-8")}",
-                        patch = patch,
-                        jwt = session.supabaseJwt
-                    ).getOrThrow()
-                }
                 val localUpdated = (existing ?: UserRequest(id = requestId)).copy(
                     status = normalizedStatus,
                     reviewNotes = if (cleanNotes.isNotBlank()) cleanNotes else existing?.reviewNotes.orEmpty(),
@@ -1223,15 +985,6 @@ class BetmoRepository(
                 }
                 val backendRes = AdminAuthClient.upsertCmsItem(session.token, collection, json)
                 if (backendRes.isFailure) return backendRes.map { }
-            } else if (shouldUseDirectSupabase(session)) {
-                val resolvedId = docId.ifBlank { "${collection.take(4)}_${System.currentTimeMillis()}" }
-                val row = SupabaseRestClient.toSnakeCaseRow(resolvedId, fields)
-                SupabaseRestClient.insertRow(
-                    table = collection,
-                    row = row,
-                    jwt = session.supabaseJwt,
-                    upsertConflictColumn = "id"
-                ).getOrThrow()
             }
             runCatching {
                 val firestore = db ?: return@runCatching
@@ -1279,12 +1032,6 @@ class BetmoRepository(
             require(id.isNotBlank())
             if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
                 AdminAuthClient.deleteCmsItem(session.token, collection, id).getOrThrow()
-            } else if (shouldUseDirectSupabase(session)) {
-                SupabaseRestClient.deleteRows(
-                    table = collection,
-                    filterQuery = "?id=eq.${URLEncoder.encode(id, "UTF-8")}",
-                    jwt = session.supabaseJwt
-                ).getOrThrow()
             }
             when (collection) {
                 "categories" -> localCategories.value = localCategories.value.filterNot { it.id == id }
@@ -1430,14 +1177,14 @@ class BetmoRepository(
         val err = runCatching { requireAdminSession(session, "MEDIA") }.exceptionOrNull()
         if (err != null) return Result.failure(err)
         val folder = if (assetKind.equals("VIDEO", ignoreCase = true)) "media_videos" else "media_covers"
-        val resolvedUrl = if (SupabaseConfig.isSupabaseConfigured() && SupabaseConfig.isValidJwt(session.supabaseJwt)) {
+        val resolvedUrl = if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             val safeName = fileName.replace(Regex("[^A-Za-z0-9._\\-]"), "_").ifBlank { "asset.bin" }
-            val objectPath = "$folder/${mediaId.ifBlank { "media" }}_${System.currentTimeMillis()}_$safeName"
-            SupabaseRestClient.uploadDocumentOrImage(
-                objectPath = objectPath,
-                bytes = bytes,
+            AdminAuthClient.uploadPortalMedia(
+                token = session.token,
+                folder = folder,
+                fileName = "${mediaId.ifBlank { "media" }}_$safeName",
                 mimeType = mimeType,
-                jwt = session.supabaseJwt
+                bytes = bytes
             ).getOrElse { localFallbackUrl }
         } else {
             localFallbackUrl
@@ -1785,14 +1532,14 @@ class BetmoRepository(
         }.exceptionOrNull()
         if (err != null) return Result.failure(err)
 
-        val resolvedUrl = if (SupabaseConfig.isSupabaseConfigured() && SupabaseConfig.isValidJwt(session.supabaseJwt)) {
+        val resolvedUrl = if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             val safeName = fileName.replace(Regex("[^A-Za-z0-9._\\-]"), "_").ifBlank { "poster.jpg" }
-            val objectPath = "event_posters/${eventId.ifBlank { "ev" }}_${System.currentTimeMillis()}_$safeName"
-            SupabaseRestClient.uploadDocumentOrImage(
-                objectPath = objectPath,
-                bytes = bytes,
+            AdminAuthClient.uploadPortalMedia(
+                token = session.token,
+                folder = "event_posters",
+                fileName = "${eventId.ifBlank { "ev" }}_$safeName",
                 mimeType = mimeType,
-                jwt = session.supabaseJwt
+                bytes = bytes
             ).getOrElse { localFallbackUrl }
         } else {
             localFallbackUrl
@@ -1829,29 +1576,9 @@ class BetmoRepository(
         val sortedAll = localEventCategories.value.sortedBy { it.sortOrder }
         localEventCategories.value = sortedAll
 
-        val encodedCfg = SupabaseMappers.encodeEventCategoriesForConfig(sortedAll)
+        val encodedCfg = PortalJsonMappers.encodeEventCategoriesForConfig(sortedAll)
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.savePortalConfig(session.token, "mok_event_categories", encodedCfg)
-        }
-        if (shouldUseDirectSupabase(session)) {
-            runCatching {
-                SupabaseRestClient.insertRow(
-                    table = "event_categories",
-                    row = SupabaseRestClient.toSnakeCaseRow(
-                        docId = id,
-                        fields = mapOf(
-                            "title" to clean.title,
-                            "slug" to clean.slug,
-                            "description" to clean.description,
-                            "iconKey" to clean.iconKey,
-                            "sortOrder" to clean.sortOrder,
-                            "active" to clean.active
-                        )
-                    ),
-                    jwt = session.supabaseJwt,
-                    upsertConflictColumn = "id"
-                )
-            }
         }
         community.recordLocalAudit(
             session = session,
@@ -2202,20 +1929,6 @@ class BetmoRepository(
                     }
                 }
             )
-        } else if (!session.isAdminSession && SupabaseConfig.isSupabaseConfigured() && SupabaseConfig.isValidJwt(session.supabaseJwt)) {
-            SupabaseAuthClient.updateOwnProfile(
-                session = session,
-                firstName = cleanFirst,
-                lastName = cleanLast,
-                ageGroup = ageGroup,
-                primaryInstrument = primaryInstrument,
-                goalSummary = goalSummary,
-                profileMeta = mergedMeta,
-                phone = cleanPhone,
-                nationalId = cleanNationalId,
-                position = position?.key,
-                organizationId = organizationId
-            ).map { updated -> updated.copy(avatarUrl = resolvedAvatar) }
         } else {
             Result.success(localUpdatedSession)
         }
@@ -2525,28 +2238,6 @@ class BetmoRepository(
                 goalSummary = goalDesc.take(400),
                 profileMeta = updatedMeta
             ).getOrElse { session }
-            if (shouldUseDirectSupabase(session)) {
-                runCatching {
-                    SupabaseRestClient.insertRow(
-                        table = "user_requests",
-                        row = SupabaseRestClient.toSnakeCaseRow(
-                            docId = id,
-                            fields = mapOf(
-                                "userId" to req.userId,
-                                "userName" to req.userName,
-                                "phone" to req.phone,
-                                "requestType" to "STUDENT_ONBOARDING",
-                                "targetTitle" to req.targetTitle,
-                                "description" to req.description,
-                                "participantRole" to req.participantRole,
-                                "instrument" to req.instrument,
-                                "status" to req.status
-                            )
-                        ),
-                        jwt = session.supabaseJwt
-                    )
-                }
-            }
             remoteRes.copy(
                 firstName = cleanFirst,
                 lastName = cleanLast,
@@ -2646,7 +2337,7 @@ class BetmoRepository(
         val primaryInstrumentLabel = normalizedSubmission.instrumentAndStyleSummary
             .ifBlank { session.primaryInstrument }
 
-        // Persist into Supabase/AdminAuth backend without auto-registering user into any club or portal
+        // Persist into AdminAuth backend without auto-registering user into any club or portal
         val updatedSession = if (session.authenticated && !session.isAdminSession) {
             val remoteRes = updateOwnProfile(
                 session = session,
@@ -2657,30 +2348,6 @@ class BetmoRepository(
                 goalSummary = adminReport.take(400),
                 profileMeta = updatedMeta
             ).getOrElse { session }
-
-            if (shouldUseDirectSupabase(session)) {
-                runCatching {
-                    SupabaseRestClient.insertRow(
-                        table = "user_requests",
-                        row = SupabaseRestClient.toSnakeCaseRow(
-                            docId = id,
-                            fields = mapOf(
-                                "userId" to req.userId,
-                                "userName" to req.userName,
-                                "phone" to req.phone,
-                                "requestType" to normalizeSqlRequestType(req.requestType),
-                                "targetTitle" to req.targetTitle,
-                                "description" to req.description,
-                                "participantRole" to req.participantRole,
-                                "instrument" to req.instrument,
-                                "organizationId" to req.organizationId,
-                                "status" to req.status
-                            )
-                        ),
-                        jwt = session.supabaseJwt
-                    )
-                }
-            }
             remoteRes.copy(
                 firstName = normalizedSubmission.demographics.firstName,
                 lastName = normalizedSubmission.demographics.lastName,
@@ -2692,29 +2359,6 @@ class BetmoRepository(
                 profileMeta = updatedMeta
             )
         } else {
-            if (SupabaseConfig.isSupabaseConfigured() && SupabaseConfig.isValidJwt(session.supabaseJwt)) {
-                runCatching {
-                    SupabaseRestClient.insertRow(
-                        table = "user_requests",
-                        row = SupabaseRestClient.toSnakeCaseRow(
-                            docId = id,
-                            fields = mapOf(
-                                "userId" to req.userId,
-                                "userName" to req.userName,
-                                "phone" to req.phone,
-                                "requestType" to normalizeSqlRequestType(req.requestType),
-                                "targetTitle" to req.targetTitle,
-                                "description" to req.description,
-                                "participantRole" to req.participantRole,
-                                "instrument" to req.instrument,
-                                "organizationId" to req.organizationId,
-                                "status" to req.status
-                            )
-                        ),
-                        jwt = session.supabaseJwt
-                    )
-                }
-            }
             session.copy(
                 firstName = normalizedSubmission.demographics.firstName.ifBlank { session.firstName },
                 lastName = normalizedSubmission.demographics.lastName.ifBlank { session.lastName },

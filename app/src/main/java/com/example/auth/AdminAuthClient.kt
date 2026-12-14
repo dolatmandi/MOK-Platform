@@ -44,7 +44,7 @@ import com.example.data.model.SupportTicketMessage
 import com.example.data.model.UserPosition
 import com.example.data.model.UserRequest
 import com.example.data.model.UserRole
-import com.example.data.supabase.SupabaseMappers
+import com.example.data.mapper.PortalJsonMappers
 import com.example.util.IdentityValidators
 import com.example.util.ServerClock
 import kotlinx.coroutines.Dispatchers
@@ -665,7 +665,7 @@ object AdminAuthClient {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
             ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
         requestJson("GET", "$baseUrl/api/portal/requests", payload = null, token = token).map { json ->
-            SupabaseMappers.mapUserRequests(json.optJSONArray("requests") ?: JSONArray())
+            PortalJsonMappers.mapUserRequests(json.optJSONArray("requests") ?: JSONArray())
         }
     }
 
@@ -690,7 +690,7 @@ object AdminAuthClient {
             body,
             token = token
         ).map { obj ->
-            SupabaseMappers.mapUserRequest(obj)
+            PortalJsonMappers.mapUserRequest(obj)
         }
     }
 
@@ -1465,7 +1465,6 @@ object AdminAuthClient {
             mustChangePassword = json.optBoolean("mustChangePassword", false),
             token = json.optString("token", "").ifBlank { fallbackToken },
             tokenVersion = json.optLong("tokenVersion", 1L),
-            supabaseJwt = json.optString("supabaseJwt", ""),
             managedOrganizationId = managedOrgId,
             displayTitle = displayTitle,
             isRevoked = isRevoked,
@@ -1522,57 +1521,57 @@ object AdminAuthClient {
         val serverNow = obj.optLong("serverNowMs", 0L)
         if (serverNow > 0L) ServerClock.syncFromServerEpoch(serverNow)
         return PortalConfigBundle(
-            ounBaMan = SupabaseMappers.mapOunBaManConfig(obj.optJSONObject("oun_ba_man_config")),
-            registrationForm = SupabaseMappers.mapRegistrationFormConfig(obj.optJSONObject("registration_form_config")),
-            homeEventsDisplayConfig = SupabaseMappers.mapHomeEventsDisplayConfig(obj.optJSONObject("mok_events_display_config")),
-            eventCategories = SupabaseMappers.mapEventCategoriesFromConfig(obj.optJSONObject("mok_event_categories"))
+            ounBaMan = PortalJsonMappers.mapOunBaManConfig(obj.optJSONObject("oun_ba_man_config")),
+            registrationForm = PortalJsonMappers.mapRegistrationFormConfig(obj.optJSONObject("registration_form_config")),
+            homeEventsDisplayConfig = PortalJsonMappers.mapHomeEventsDisplayConfig(obj.optJSONObject("mok_events_display_config")),
+            eventCategories = PortalJsonMappers.mapEventCategoriesFromConfig(obj.optJSONObject("mok_event_categories"))
                 .takeIf { it.isNotEmpty() },
             clubPublicPrograms = obj.optJSONObject("mok_club_public_programs")?.let {
-                SupabaseMappers.mapClubPublicPrograms(it)
+                PortalJsonMappers.mapClubPublicPrograms(it)
             },
             clinicProblems = obj.optJSONObject("mok_clinic_problems")?.let {
-                SupabaseMappers.mapMusicClinicProblems(it)
+                PortalJsonMappers.mapMusicClinicProblems(it)
             }?.takeIf { it.isNotEmpty() },
             houseSubscriptionConfigs = obj.optJSONObject("mok_house_subscriptions")?.let {
-                SupabaseMappers.mapHouseSubscriptionConfigs(it)
+                PortalJsonMappers.mapHouseSubscriptionConfigs(it)
             },
             clubSubscriptionConfigs = obj.optJSONObject("mok_club_subscriptions")?.let {
-                SupabaseMappers.mapClubSubscriptionConfigs(it)
+                PortalJsonMappers.mapClubSubscriptionConfigs(it)
             },
             spaceMemberships = obj.optJSONObject("mok_space_memberships")?.let {
-                SupabaseMappers.mapSpaceMemberships(it)
+                PortalJsonMappers.mapSpaceMemberships(it)
             },
             clubExecutiveRequests = obj.optJSONObject("mok_club_executive_requests")?.let {
-                SupabaseMappers.mapClubExecutiveRequests(it)
+                PortalJsonMappers.mapClubExecutiveRequests(it)
             },
             managedHallBanners = obj.optJSONObject("mok_managed_halls")?.let {
-                SupabaseMappers.mapManagedHallBanners(it)
+                PortalJsonMappers.mapManagedHallBanners(it)
             },
-            btmoShowcaseConfig = SupabaseMappers.mapBtmoShowcaseConfig(obj.optJSONObject("mok_btmo_showcase")),
+            btmoShowcaseConfig = PortalJsonMappers.mapBtmoShowcaseConfig(obj.optJSONObject("mok_btmo_showcase")),
             bargRizanArchiveVideos = obj.optJSONObject("mok_barg_rizan_videos")?.let {
-                SupabaseMappers.mapBargRizanArchiveVideos(it)
+                PortalJsonMappers.mapBargRizanArchiveVideos(it)
             },
             chairMetaConfigs = obj.optJSONObject("mok_chairs_meta")?.let {
-                SupabaseMappers.mapChairMetaConfigs(it)
+                PortalJsonMappers.mapChairMetaConfigs(it)
             },
             eventBannerConfigs = obj.optJSONObject("mok_events_banners")?.let {
-                SupabaseMappers.mapEventBannerConfigs(it)
+                PortalJsonMappers.mapEventBannerConfigs(it)
             },
             eventCalendarEntries = obj.optJSONObject("mok_event_calendar_entries")?.let {
-                SupabaseMappers.mapEventCalendarEntries(it)
+                PortalJsonMappers.mapEventCalendarEntries(it)
             },
-            debateTopicConfig = SupabaseMappers.mapDebateTopicConfig(obj.optJSONObject("mok_debate_topic_config")),
+            debateTopicConfig = PortalJsonMappers.mapDebateTopicConfig(obj.optJSONObject("mok_debate_topic_config")),
             debateParticipants = obj.optJSONObject("mok_debate_participants")?.let {
-                SupabaseMappers.mapDebateParticipants(it)
+                PortalJsonMappers.mapDebateParticipants(it)
             },
             ounBaManViewpoints = obj.optJSONObject("mok_oun_ba_man_viewpoints")?.let {
-                SupabaseMappers.mapOunBaManViewpoints(it)
+                PortalJsonMappers.mapOunBaManViewpoints(it)
             },
             ounBaManNeeds = obj.optJSONObject("mok_oun_ba_man_needs")?.let {
-                SupabaseMappers.mapOunBaManNeeds(it)
+                PortalJsonMappers.mapOunBaManNeeds(it)
             },
             eventRegistrations = obj.optJSONObject("mok_event_registrations")?.let {
-                SupabaseMappers.mapEventRegistrations(it)
+                PortalJsonMappers.mapEventRegistrations(it)
             },
             cardThemeConfig = run {
                 val dedicated = com.example.ui.theme.MokCardThemeConfig.fromJson(
@@ -1625,8 +1624,8 @@ object AdminAuthClient {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
             ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
         requestJson("GET", "$baseUrl/api/portal/tickets", payload = null, token = token).map { obj ->
-            val tickets = SupabaseMappers.mapTickets(obj.optJSONArray("tickets") ?: JSONArray())
-            val messages = SupabaseMappers.mapTicketMessages(obj.optJSONArray("messages") ?: JSONArray())
+            val tickets = PortalJsonMappers.mapTickets(obj.optJSONArray("tickets") ?: JSONArray())
+            val messages = PortalJsonMappers.mapTicketMessages(obj.optJSONArray("messages") ?: JSONArray())
             tickets to messages
         }
     }
@@ -1664,8 +1663,8 @@ object AdminAuthClient {
         requestJson("POST", "$baseUrl/api/portal/tickets", body, token = token).map { obj ->
             val t = obj.optJSONObject("ticket") ?: JSONObject()
             val m = obj.optJSONObject("message") ?: JSONObject()
-            val ticket = SupabaseMappers.mapTickets(JSONArray().put(t)).firstOrNull() ?: SupportTicket(subject = subject)
-            val msg = SupabaseMappers.mapTicketMessages(JSONArray().put(m)).firstOrNull() ?: SupportTicketMessage(
+            val ticket = PortalJsonMappers.mapTickets(JSONArray().put(t)).firstOrNull() ?: SupportTicket(subject = subject)
+            val msg = PortalJsonMappers.mapTicketMessages(JSONArray().put(m)).firstOrNull() ?: SupportTicketMessage(
                 body = initialMessage,
                 messageType = messageType,
                 audioUrl = audioUrl,
@@ -1736,7 +1735,7 @@ object AdminAuthClient {
             body,
             token = token
         ).map { obj ->
-            SupabaseMappers.mapTicketMessages(JSONArray().put(obj)).firstOrNull()
+            PortalJsonMappers.mapTicketMessages(JSONArray().put(obj)).firstOrNull()
                 ?: SupportTicketMessage(
                     ticketId = ticketId,
                     body = bodyText,
@@ -1813,7 +1812,7 @@ object AdminAuthClient {
             payload = null,
             token = token
         ).map { obj ->
-            SupabaseMappers.mapNotifications(obj.optJSONArray("notifications") ?: JSONArray())
+            PortalJsonMappers.mapNotifications(obj.optJSONArray("notifications") ?: JSONArray())
         }
     }
 
@@ -1860,7 +1859,7 @@ object AdminAuthClient {
             if (actionLabel.isNotBlank()) put("actionLabel", actionLabel.trim())
         }
         requestJson("POST", "$baseUrl/api/admin/notifications", body, token = token).map { obj ->
-            SupabaseMappers.mapNotifications(JSONArray().put(obj)).firstOrNull()
+            PortalJsonMappers.mapNotifications(JSONArray().put(obj)).firstOrNull()
                 ?: AppNotification(
                     title = title,
                     body = bodyText,
@@ -1921,7 +1920,7 @@ object AdminAuthClient {
             body,
             token = token
         ).map { obj ->
-            SupabaseMappers.mapNotifications(JSONArray().put(obj)).firstOrNull()
+            PortalJsonMappers.mapNotifications(JSONArray().put(obj)).firstOrNull()
                 ?: AppNotification(
                     id = notificationId,
                     title = title,
@@ -1996,7 +1995,7 @@ object AdminAuthClient {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
             ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
         requestJson("GET", "$baseUrl/api/admin/audit-logs", payload = null, token = token).map { json ->
-            SupabaseMappers.mapAuditLogs(json.optJSONArray("logs") ?: JSONArray())
+            PortalJsonMappers.mapAuditLogs(json.optJSONArray("logs") ?: JSONArray())
         }
     }
 
@@ -2009,7 +2008,7 @@ object AdminAuthClient {
             ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
         val suffix = if (chairId.isNotBlank()) "?chairId=${URLEncoder.encode(chairId.trim(), "UTF-8")}" else ""
         requestJson("GET", "$baseUrl/api/portal/chairs/registrations$suffix", payload = null, token = token).map { json ->
-            SupabaseMappers.mapChairRegistrations(json.optJSONArray("registrations") ?: JSONArray())
+            PortalJsonMappers.mapChairRegistrations(json.optJSONArray("registrations") ?: JSONArray())
         }
     }
 
@@ -2036,7 +2035,7 @@ object AdminAuthClient {
             if (notes.isNotBlank()) put("notes", notes.trim())
         }
         requestJson("POST", "$baseUrl/api/portal/chairs/registrations", body, token = token).map { obj ->
-            SupabaseMappers.mapChairRegistrations(JSONArray().put(obj)).firstOrNull()
+            PortalJsonMappers.mapChairRegistrations(JSONArray().put(obj)).firstOrNull()
                 ?: ChairRegistration(chairId = chairId, chairTitle = chairTitle, fullName = fullName, phone = phone, registrationKind = registrationKind)
         }
     }
@@ -2217,7 +2216,6 @@ object AdminAuthClient {
             mustChangePassword = json.optBoolean("mustChangePassword", false),
             token = json.optString("token", ""),
             tokenVersion = json.optLong("tokenVersion", 1L),
-            supabaseJwt = json.optString("supabaseJwt", ""),
             ageGroup = json.optString("ageGroup", ""),
             primaryInstrument = json.optString("primaryInstrument", ""),
             goalSummary = json.optString("goalSummary", ""),
@@ -2371,11 +2369,11 @@ object AdminAuthClient {
                 }
             }
             val spaceArr = obj.optJSONArray("restoredSpaceMemberships") ?: JSONArray()
-            val restoredSpace = SupabaseMappers.mapSpaceMemberships(JSONObject().put("items", spaceArr))
+            val restoredSpace = PortalJsonMappers.mapSpaceMemberships(JSONObject().put("items", spaceArr))
             val reqArr = obj.optJSONArray("restoredRequests") ?: JSONArray()
             val restoredReqs = buildList {
                 for (i in 0 until reqArr.length()) {
-                    reqArr.optJSONObject(i)?.let { add(SupabaseMappers.mapUserRequest(it)) }
+                    reqArr.optJSONObject(i)?.let { add(PortalJsonMappers.mapUserRequest(it)) }
                 }
             }
             RecoveryVerificationBundle(

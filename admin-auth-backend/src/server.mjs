@@ -1,25 +1,48 @@
+import fs from "node:fs";
 import http from "node:http";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { BtmoAuthService } from "./authCore.mjs";
-import { SupabaseBtmoAuthService } from "./supabaseAuthService.mjs";
 import { createPortalMediaStore } from "./mediaStore.mjs";
 import { AudioRoomSfuCoordinator } from "./audioSfuServer.mjs";
 
-const PORT = Number(process.env.PORT || 8080);
+const BACKEND_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+function loadOptionalDotEnv() {
+  const candidates = [
+    path.resolve(process.cwd(), ".env"),
+    path.resolve(BACKEND_ROOT, ".env"),
+  ];
+  const seen = new Set();
+  for (const envPath of candidates) {
+    if (seen.has(envPath) || !fs.existsSync(envPath)) continue;
+    seen.add(envPath);
+    let content = "";
+    try {
+      content = fs.readFileSync(envPath, "utf8");
+    } catch {
+      continue;
+    }
+    for (const rawLine of content.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith("#")) continue;
+      const eqIdx = line.indexOf("=");
+      if (eqIdx <= 0) continue;
+      const key = line.slice(0, eqIdx).trim();
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) continue;
+      if (process.env[key] !== undefined && String(process.env[key]).trim() !== "") continue;
+      let val = line.slice(eqIdx + 1).trim();
+      if ((val.startsWith("\"") && val.endsWith("\"")) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      }
+      if (val && val !== "NOT_CONFIGURED") {
+        process.env[key] = val;
+      }
+    }
+  }
+}
 
 export function createConfiguredAuthService() {
-  const supabaseUrl = (process.env.SUPABASE_URL || "").trim();
-  const secretKey = (process.env.SUPABASE_SECRET_KEY || "").trim();
-  if (supabaseUrl && secretKey && !supabaseUrl.includes("YOUR_PROJECT_REF")) {
-    return {
-      mode: "supabase",
-      service: new SupabaseBtmoAuthService({
-        supabaseUrl,
-        secretKey,
-        tokenSecret: process.env.ADMIN_TOKEN_SECRET,
-        supabaseJwtSecret: process.env.SUPABASE_JWT_SECRET,
-      }),
-    };
-  }
   return {
     mode: "local-json",
     service: new BtmoAuthService({
@@ -29,8 +52,15 @@ export function createConfiguredAuthService() {
   };
 }
 
-const { mode: defaultMode, service: defaultService } = createConfiguredAuthService();
-const defaultMediaStore = createPortalMediaStore(process.env.PORTAL_MEDIA_DIR || "./data/media");
+let cachedDefaultRuntime = null;
+function getDefaultRuntime() {
+  if (!cachedDefaultRuntime) {
+    const { mode, service } = createConfiguredAuthService();
+    const mediaStore = createPortalMediaStore(process.env.PORTAL_MEDIA_DIR || "./data/media");
+    cachedDefaultRuntime = { mode, service, mediaStore };
+  }
+  return cachedDefaultRuntime;
+}
 
 function readJsonBody(req, maxBytes = 512 * 1024) {
   return new Promise((resolve, reject) => {
@@ -68,7 +98,13 @@ function extractBearer(req) {
   return header.startsWith("Bearer ") ? header.slice(7).trim() : "";
 }
 
-export function createBetmoHttpServer(authService = defaultService, storageMode = defaultMode, mediaStore = defaultMediaStore) {
+export function createBetmoHttpServer(authService, storageMode, mediaStore) {
+  const resolvedAuthService = authService ?? getDefaultRuntime().service;
+  const resolvedStorageMode = storageMode ?? (authService ? "local-json" : getDefaultRuntime().mode);
+  const resolvedMediaStore = mediaStore ?? getDefaultRuntime().mediaStore;
+  authService = resolvedAuthService;
+  storageMode = resolvedStorageMode;
+  mediaStore = resolvedMediaStore;
   const nowMs = () => (typeof authService?.nowFn === "function" ? authService.nowFn() : Date.now());
   const sfuCoordinator = new AudioRoomSfuCoordinator(authService);
   if (typeof authService?.setAudioRoomBroadcaster === "function") {
@@ -1644,17 +1680,32 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
 
 export { createBetmoHttpServer as createBtmoHttpServer };
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+const isMainModule =
+  Boolean(process.argv[1]) &&
+  (() => {
+    try {
+      const resolvedArg = fs.realpathSync(path.resolve(process.argv[1]));
+      const resolvedSelf = fs.realpathSync(fileURLToPath(import.meta.url));
+      return pathToFileURL(resolvedArg).href === pathToFileURL(resolvedSelf).href;
+    } catch {
+      return import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+    }
+  })();
+
+if (isMainModule) {
   (async () => {
-    const bootResult = await defaultService.bootstrapOwnerIfNeeded({
+    loadOptionalDotEnv();
+    const port = Number(process.env.PORT || 8080);
+    const { mode, service, mediaStore } = getDefaultRuntime();
+    const bootResult = await service.bootstrapOwnerIfNeeded({
       username: process.env.BOOTSTRAP_ADMIN_USERNAME,
       initialPassword: process.env.BOOTSTRAP_ADMIN_INITIAL_PASSWORD,
     });
-    console.log(`[BTMO Auth] Storage mode: ${defaultMode}`);
+    console.log(`[BTMO Auth] Storage mode: ${mode}`);
     console.log("[BTMO Auth] Bootstrap check:", bootResult.created ? "Owner created" : bootResult.reason);
-    const server = createBetmoHttpServer(defaultService, defaultMode);
-    server.listen(PORT, () => {
-      console.log(`[BTMO Auth] Listening on port ${PORT}`);
+    const server = createBetmoHttpServer(service, mode, mediaStore);
+    server.listen(port, () => {
+      console.log(`[BTMO Auth] Listening on port ${port}`);
     });
   })().catch((err) => {
     console.error("[BTMO Auth] Startup error:", err);

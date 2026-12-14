@@ -42,7 +42,7 @@ function getSigningSecret() {
   return (
     process.env.MEDIA_SIGNING_SECRET ||
     process.env.ADMIN_JWT_SECRET ||
-    process.env.SUPABASE_SECRET_KEY ||
+    process.env.ADMIN_TOKEN_SECRET ||
     process.env.BTMO_PORTAL_SIGNING_SECRET ||
     EPHEMERAL_SIGNING_SECRET
   );

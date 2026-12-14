@@ -128,9 +128,7 @@ import com.example.data.model.distinctByNormalizedId
 import com.example.data.repository.BetmoRepository
 import com.example.data.repository.MusicClinicDraft
 import com.example.data.repository.PreferencesRepository
-import com.example.data.supabase.SupabaseConfig
-import com.example.data.supabase.SupabaseRealtimeClient
-import com.example.data.supabase.SupabaseRestClient
+import com.example.util.PortalClientConfig
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -722,7 +720,6 @@ class BetmoViewModel(
     private val _chatUploadState = MutableStateFlow<ChatUploadState>(ChatUploadState.Idle)
     val chatUploadState: StateFlow<ChatUploadState> = _chatUploadState.asStateFlow()
     private var chatUploadJob: Job? = null
-    private val realtimeClient = SupabaseRealtimeClient()
 
     // --- SECTION 2: PASSWORDLESS IDENTITY ACCOUNT RECOVERY STATE ---
     private val _recoveryLoading = MutableStateFlow(false)
@@ -772,11 +769,6 @@ class BetmoViewModel(
     val audioServerWarning: StateFlow<String?> = _audioServerWarning.asStateFlow()
 
     init {
-        viewModelScope.launch {
-            realtimeClient.events.collect { event ->
-                repository.applyRealtimeEvent(event, _portalSession.value)
-            }
-        }
         // 1. Hydrate local offline cache first so UI shows latest cached state immediately (or SeedData if empty)
         val (hasInitialCache, cachedEpochMs) = repository.hydrateFromOfflineCache()
         _syncState.value = BackendSyncState(
@@ -789,7 +781,6 @@ class BetmoViewModel(
 
         if (initialSession.authenticated) {
             repository.community.seedUserSnapshotForOfflineManagement(initialSession)
-            syncRealtimeSubscription(initialSession)
         }
         if (initialSession.isAdminSession && !initialSession.mustChangePassword) {
             if (initialSession.isOwner) {
@@ -830,7 +821,6 @@ class BetmoViewModel(
                                 _activeOrganizationId.value = decoded.organizationId
                             }
                             repository.community.seedUserSnapshotForOfflineManagement(decoded)
-                            syncRealtimeSubscription(decoded)
                             if (decoded.isAdminSession && !decoded.mustChangePassword) {
                                 if (decoded.isOwner) {
                                     refreshBackendAdmins()
@@ -1015,7 +1005,6 @@ class BetmoViewModel(
                     _backendAdmins.value = emptyList()
                     _remoteAdminStats.value = null
                     preferencesRepository?.clearSessionJson()
-                    syncRealtimeSubscription(PortalAuthSession())
                     _toastMessage.tryEmit("نشست حساب شما توسط سرور لغو شده است. لطفاً مجدداً وارد شوید.")
                 } else if (result.refreshedSession != null &&
                     result.refreshedSession.authenticated &&
@@ -1029,7 +1018,6 @@ class BetmoViewModel(
                         _activeOrganizationId.value = fresh.organizationId
                     }
                     preferencesRepository?.saveSessionJson(fresh)
-                    syncRealtimeSubscription(fresh)
                     if (fresh.isOwner && !fresh.mustChangePassword) {
                         refreshBackendAdmins(overrideBaseUrl)
                     } else if (!fresh.isOwner) {
@@ -1049,16 +1037,6 @@ class BetmoViewModel(
 
             val effectiveSession = _portalSession.value
             if (effectiveSession.authenticated && result.synced) {
-                val (remoteHouse, remoteClubs) = repository.fetchUserHouseAndClubsFromSupabase(effectiveSession)
-                if (!remoteHouse.isNullOrBlank()) {
-                    _selectedHouseId.value = remoteHouse
-                    preferencesRepository?.setSelectedHouseId(remoteHouse)
-                }
-                if (remoteClubs.isNotEmpty()) {
-                    val merged = _joinedClubIds.value + remoteClubs
-                    _joinedClubIds.value = merged
-                    preferencesRepository?.setJoinedClubIds(merged)
-                }
                 if (effectiveSession.isAdminSession && !effectiveSession.mustChangePassword && effectiveSession.token.isNotBlank()) {
                     AdminAuthClient.fetchAdminStats(effectiveSession.token, overrideBaseUrl).onSuccess {
                         _remoteAdminStats.value = it
@@ -1102,7 +1080,7 @@ class BetmoViewModel(
         }
     }
 
-    fun refreshFromSupabase() {
+    fun refreshFromBackend() {
         syncWithBackend(force = false)
     }
 
@@ -1111,18 +1089,6 @@ class BetmoViewModel(
             val session = _portalSession.value
             if (!session.authenticated) return@launch
             runCatching { repository.community.refreshOrgMemberships(session) }
-            runCatching {
-                val (remoteHouse, remoteClubs) = repository.fetchUserHouseAndClubsFromSupabase(session)
-                if (!remoteHouse.isNullOrBlank()) {
-                    _selectedHouseId.value = remoteHouse
-                    preferencesRepository?.setSelectedHouseId(remoteHouse)
-                }
-                if (remoteClubs.isNotEmpty()) {
-                    val merged = _joinedClubIds.value + remoteClubs
-                    _joinedClubIds.value = merged
-                    preferencesRepository?.setJoinedClubIds(merged)
-                }
-            }
             runCatching { repository.community.refreshPortalExpansionData(session) }
             refreshSectionMemberships()
             refreshAudioRooms()
@@ -1169,7 +1135,6 @@ class BetmoViewModel(
         _toastMessage.tryEmit("خانه تخصصی ساز شما با موفقیت انتخاب شد.")
         viewModelScope.launch {
             preferencesRepository?.setSelectedHouseId(houseId)
-            repository.syncPrimaryHouseToSupabase(_portalSession.value, houseId)
             refreshMemberships()
         }
     }
@@ -1181,7 +1146,6 @@ class BetmoViewModel(
         _joinedClubIds.value = updated
         viewModelScope.launch {
             preferencesRepository?.setJoinedClubIds(updated)
-            repository.syncClubMembershipToSupabase(_portalSession.value, clubId, joined)
             refreshMemberships()
         }
     }
@@ -1225,7 +1189,7 @@ class BetmoViewModel(
         if (sanitized.organizationId.isNotBlank()) _activeOrganizationId.value = sanitized.organizationId
         _authError.value = null
         viewModelScope.launch {
-            if (sanitized.authenticated && (sanitized.token.isNotBlank() || sanitized.supabaseJwt.isNotBlank())) {
+            if (sanitized.authenticated && sanitized.token.isNotBlank()) {
                 preferencesRepository?.saveSessionJson(sanitized)
             } else {
                 preferencesRepository?.clearSessionJson()
@@ -1260,7 +1224,6 @@ class BetmoViewModel(
             _remoteAdminStats.value = null
         }
         syncWithBackend(force = true)
-        syncRealtimeSubscription(sanitized)
     }
 
     fun clearProfilePhotoUploadError() {
@@ -1289,7 +1252,7 @@ class BetmoViewModel(
                         avatarUrl = result.avatarUrl.ifBlank { cur.avatarUrl }
                     )
                     _portalSession.value = updated
-                    if (updated.token.isNotBlank() || updated.supabaseJwt.isNotBlank()) {
+                    if (updated.token.isNotBlank()) {
                         preferencesRepository?.saveSessionJson(updated)
                     }
                 }
@@ -1350,7 +1313,7 @@ class BetmoViewModel(
                         avatarUrl = res.avatarUrl.ifBlank { _portalSession.value.avatarUrl }
                     )
                     _portalSession.value = merged
-                    if (merged.authenticated && (merged.token.isNotBlank() || merged.supabaseJwt.isNotBlank())) {
+                    if (merged.authenticated && merged.token.isNotBlank()) {
                         preferencesRepository?.saveSessionJson(merged)
                     }
                     _profilePhotoUploadState.value = ProfilePhotoUploadState.Idle
@@ -1405,7 +1368,7 @@ class BetmoViewModel(
                         avatarUrl = res.avatarUrl.ifBlank { _portalSession.value.avatarUrl }
                     )
                     _portalSession.value = merged
-                    if (merged.authenticated && (merged.token.isNotBlank() || merged.supabaseJwt.isNotBlank())) {
+                    if (merged.authenticated && merged.token.isNotBlank()) {
                         preferencesRepository?.saveSessionJson(merged)
                     }
                     _profilePhotoUploadState.value = ProfilePhotoUploadState.Idle
@@ -1435,7 +1398,7 @@ class BetmoViewModel(
                         avatarUrl = res.avatarUrl
                     )
                     _portalSession.value = merged
-                    if (merged.authenticated && (merged.token.isNotBlank() || merged.supabaseJwt.isNotBlank())) {
+                    if (merged.authenticated && merged.token.isNotBlank()) {
                         preferencesRepository?.saveSessionJson(merged)
                     }
                     _profilePhotoUploadState.value = ProfilePhotoUploadState.Idle
@@ -1464,7 +1427,7 @@ class BetmoViewModel(
                         avatarUrl = res.avatarUrl
                     )
                     _portalSession.value = merged
-                    if (merged.authenticated && (merged.token.isNotBlank() || merged.supabaseJwt.isNotBlank())) {
+                    if (merged.authenticated && merged.token.isNotBlank()) {
                         preferencesRepository?.saveSessionJson(merged)
                     }
                     _profilePhotoUploadState.value = ProfilePhotoUploadState.Idle
@@ -2024,23 +1987,36 @@ class BetmoViewModel(
         openStream: () -> InputStream?
     ) {
         chatUploadJob?.cancel()
-        SupabaseRestClient.validateChatUploadFile(fileName, sizeBytes, mimeType).onFailure { err ->
+        PortalClientConfig.validateChatUploadFile(fileName, sizeBytes, mimeType).onFailure { err ->
             _chatUploadState.value = ChatUploadState.Error(err.localizedMessage ?: "فایل نامعتبر است.")
             return
         }
-        val jwt = _portalSession.value.supabaseJwt
+        val token = _portalSession.value.token
+        if (!AdminAuthClient.isConfigured() || token.isBlank()) {
+            _chatUploadState.value = ChatUploadState.Error("برای بارگذاری فایل پیوست، اتصال به سرور MOK و ورود به حساب الزامی است.")
+            return
+        }
         chatUploadJob = viewModelScope.launch {
-            _chatUploadState.value = ChatUploadState.Uploading(fileName, sizeBytes, 0.05f)
-            SupabaseRestClient.uploadChatAttachment(
-                roomId = roomId,
-                fileName = fileName,
-                sizeBytes = sizeBytes,
-                mimeType = mimeType,
-                openStream = openStream,
-                jwt = jwt,
-                onProgress = { p ->
-                    _chatUploadState.value = ChatUploadState.Uploading(fileName, sizeBytes, p)
+            _chatUploadState.value = ChatUploadState.Uploading(fileName, sizeBytes, 0.1f)
+            val readResult = withContext(Dispatchers.IO) {
+                runCatching {
+                    val stream = openStream()
+                        ?: throw IllegalStateException("دسترسی به محتوای فایل امکان‌پذیر نیست.")
+                    stream.use { it.readBytes() }
                 }
+            }
+            val bytes = readResult.getOrElse { err ->
+                _chatUploadState.value = ChatUploadState.Error(err.localizedMessage ?: "خطا در خواندن فایل پیوست")
+                return@launch
+            }
+            _chatUploadState.value = ChatUploadState.Uploading(fileName, sizeBytes, 0.65f)
+            AdminAuthClient.uploadPortalMedia(
+                token = token,
+                folder = "chat",
+                fileName = fileName,
+                mimeType = mimeType.ifBlank { "application/octet-stream" },
+                bytes = bytes,
+                roomId = roomId
             ).fold(
                 onSuccess = { url ->
                     _chatUploadState.value = ChatUploadState.Ready(url, fileName, sizeBytes, mimeType)
@@ -3339,7 +3315,6 @@ class BetmoViewModel(
                 onSuccess = { updated ->
                     val merged = updated.copy(
                         token = updated.token.ifBlank { prev.token },
-                        supabaseJwt = updated.supabaseJwt.ifBlank { prev.supabaseJwt },
                         nationalId = updated.resolvedNationalId.ifBlank { prev.resolvedNationalId },
                         profilePhotos = if (updated.profilePhotos.isNotEmpty()) updated.profilePhotos else prev.profilePhotos
                     )
@@ -3348,7 +3323,7 @@ class BetmoViewModel(
                     if (merged.organizationId.isNotBlank()) {
                         _activeOrganizationId.value = merged.organizationId
                     }
-                    if (merged.authenticated && (merged.token.isNotBlank() || merged.supabaseJwt.isNotBlank())) {
+                    if (merged.authenticated && merged.token.isNotBlank()) {
                         preferencesRepository?.saveSessionJson(merged)
                     }
                     if (merged.authenticated) {
@@ -3730,16 +3705,7 @@ class BetmoViewModel(
         }
     }
 
-    private fun syncRealtimeSubscription(session: PortalAuthSession) {
-        if (session.authenticated &&
-            SupabaseConfig.isSupabaseConfigured() &&
-            SupabaseConfig.isValidJwt(session.supabaseJwt)
-        ) {
-            realtimeClient.connect(jwt = session.supabaseJwt, scope = viewModelScope)
-        } else {
-            realtimeClient.disconnect()
-        }
-    }
+
 
     // =========================================================================
     // SECTION 2: PASSWORDLESS IDENTITY ACCOUNT RECOVERY
@@ -4367,7 +4333,6 @@ class BetmoViewModel(
         }
         connectivityManagerRef = null
         networkCallbackRef = null
-        realtimeClient.disconnect()
         super.onCleared()
     }
 }

@@ -15,7 +15,7 @@ import com.example.data.model.PortalAuthSession
 import com.example.data.model.SupportTicket
 import com.example.data.model.SupportTicketMessage
 import com.example.data.model.UserRole
-import com.example.data.supabase.SupabaseMappers
+import com.example.data.mapper.PortalJsonMappers
 import com.example.notifications.MokPushNotificationManager
 import com.example.ui.components.BetmoTopBar
 import com.example.ui.screens.NotificationsScreen
@@ -270,7 +270,7 @@ class MokAdminPushVoiceTest {
     }
 
     @Test
-    fun supabaseMappers_decodesEmbeddedVoiceTicketPayloadAndAdminFullName() {
+    fun portalJsonMappers_decodesEmbeddedVoiceTicketPayloadAndAdminFullName() {
         val raw = JSONArray().put(
             JSONObject().apply {
                 put("id", "m_encoded")
@@ -283,7 +283,7 @@ class MokAdminPushVoiceTest {
                 )
             }
         )
-        val parsed = SupabaseMappers.mapTicketMessages(raw)
+        val parsed = PortalJsonMappers.mapTicketMessages(raw)
         assertEquals(1, parsed.size)
         assertTrue(parsed[0].isVoiceMessage)
         assertEquals("https://cdn.example.com/v1.m4a", parsed[0].audioUrl)

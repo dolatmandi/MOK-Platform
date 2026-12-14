@@ -169,7 +169,7 @@ import com.example.data.model.Venue
 import com.example.data.model.Workshop
 import com.example.data.repository.BetmoRepository
 import com.example.data.repository.PreferencesRepository
-import com.example.data.supabase.SupabaseConfig
+import com.example.util.PortalClientConfig
 import com.example.ui.components.BetmoTopBar
 import com.example.ui.components.CrispChatDialog
 import com.example.ui.components.GuestAuthPromptDialog
@@ -1946,7 +1946,7 @@ private fun BetmoMainPortal(
                                     showGuestAuthDialog = true
                                 }
                                 !portalSession.isAdminSession &&
-                                    (portalSession.token.isNotBlank() || portalSession.supabaseJwt.isNotBlank()) &&
+                                    portalSession.token.isNotBlank() &&
                                     !portalSession.hasCompleteIdentity -> {
                                     scope.launch {
                                         snackbarHostState.showSnackbar(
@@ -5108,7 +5108,7 @@ private fun BetmoMainPortal(
         )
     }
 
-    val crispWebsiteId = remember { SupabaseConfig.crispWebsiteIdOrNull() }
+    val crispWebsiteId = remember { PortalClientConfig.crispWebsiteIdOrNull() }
     if (showSupportDialog) {
         SupportHelpDialog(
             contactSettings = contactSettings,

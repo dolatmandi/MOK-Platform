@@ -75,11 +75,7 @@ import com.example.data.model.UserPosition
 import com.example.data.model.UserRole
 import com.example.data.model.distinctByNormalizedId
 import com.example.data.model.normalizeOunBaManHeroTitle
-import com.example.data.supabase.SupabaseCatalogSnapshot
-import com.example.data.supabase.SupabaseConfig
-import com.example.data.supabase.SupabaseMappers
-import com.example.data.supabase.SupabaseRealtimeEvent
-import com.example.data.supabase.SupabaseRestClient
+import com.example.data.mapper.PortalJsonMappers
 import com.example.util.JalaliCalendar
 import com.example.util.PosterMediaValidator
 import com.example.util.ServerClock
@@ -694,269 +690,10 @@ class BtmoCommunityRepository(
             }
         }
 
-    fun applySupabaseCatalogs(snapshot: SupabaseCatalogSnapshot) {
-        if (snapshot.organizations.isNotEmpty()) localOrganizations.value = snapshot.organizations.distinctByNormalizedId { it.id }
-        if (snapshot.houses.isNotEmpty()) localHouses.value = snapshot.houses.distinctByNormalizedId { it.id }
-        if (snapshot.clubs.isNotEmpty()) localClubs.value = snapshot.clubs.distinctByNormalizedId { it.id }
-        if (snapshot.floors.isNotEmpty()) localFloors.value = snapshot.floors.distinctByNormalizedId { it.id }
-        if (snapshot.positions.isNotEmpty()) localPositions.value = snapshot.positions.distinctByNormalizedId { it.id }
-        if (snapshot.socialLinks.isNotEmpty()) localSocialLinks.value = snapshot.socialLinks.distinctByNormalizedId { it.id }
-        if (snapshot.products.isNotEmpty()) localProducts.value = snapshot.products.distinctByNormalizedId { it.id }
-        if (snapshot.chatRooms.isNotEmpty()) localChatRooms.value = snapshot.chatRooms.distinctByNormalizedId { it.id }
-        if (snapshot.newsPosts.isNotEmpty()) localNewsPosts.value = snapshot.newsPosts.distinctByNormalizedId { it.id }
-        if (snapshot.newsComments.isNotEmpty()) localNewsComments.value = snapshot.newsComments.distinctByNormalizedId { it.id }
-        if (snapshot.internalBanners.isNotEmpty()) localInternalBanners.value = snapshot.internalBanners.distinctByNormalizedId { it.id }
-        if (snapshot.bargRizanEntries.isNotEmpty()) localBargRizanEntries.value = snapshot.bargRizanEntries.distinctByNormalizedId { it.id }
-        if (snapshot.bargRizanComments.isNotEmpty()) localBargRizanComments.value = snapshot.bargRizanComments.distinctByNormalizedId { it.id }
-        if (snapshot.ounBaManConfig != null) {
-            localOunBaManConfig.value = snapshot.ounBaManConfig.copy(
-                heroTitle = normalizeOunBaManHeroTitle(snapshot.ounBaManConfig.heroTitle)
-            )
-        }
-        if (snapshot.registrationFormConfig != null) localRegFormConfig.value = snapshot.registrationFormConfig
-        if (snapshot.notableMembers.isNotEmpty()) localNotableMembers.value = snapshot.notableMembers.distinctByNormalizedId { it.id }
-        if (snapshot.publicSuggestions.isNotEmpty()) {
-            val existingById = localSuggestions.value.associateBy { it.id.trim() }.toMutableMap()
-            snapshot.publicSuggestions.distinctByNormalizedId { it.id }.forEach { s ->
-                existingById[s.id.trim()] = s
-            }
-            localSuggestions.value = existingById.values.toList()
-        }
-        if (snapshot.eventCountdownTimers.isNotEmpty()) {
-            localEventTimers.value = snapshot.eventCountdownTimers.distinctByNormalizedId { it.id }
-        }
-        if (snapshot.homeEventsDisplayConfig != null) {
-            localHomeEventsDisplayConfig.value = snapshot.homeEventsDisplayConfig
-        }
-        if (snapshot.freeThinkingChairs.isNotEmpty()) {
-            localFreeThinkingChairs.value = snapshot.freeThinkingChairs.distinctByNormalizedId { it.id }
-        }
-        if (snapshot.chairMetaConfigs.isNotEmpty()) {
-            localChairMeta.value = snapshot.chairMetaConfigs.distinctByNormalizedId { it.chairId }
-        }
-        if (snapshot.clubPublicPrograms.isNotEmpty()) {
-            localClubPublicPrograms.value = snapshot.clubPublicPrograms.distinctByNormalizedId { it.id }
-        }
-        if (snapshot.clinicProblems.isNotEmpty()) {
-            localMusicClinicProblems.value = normalizeMusicClinicProblems(snapshot.clinicProblems)
-        }
-        if (snapshot.houseSubscriptionConfigs.isNotEmpty()) {
-            localHouseSubscriptionConfigs.value = snapshot.houseSubscriptionConfigs.distinctByNormalizedId { it.houseId }
-        }
-        if (snapshot.clubSubscriptionConfigs.isNotEmpty()) {
-            localClubSubscriptionConfigs.value = snapshot.clubSubscriptionConfigs.distinctByNormalizedId { it.clubId }
-        }
-        if (snapshot.spaceMemberships.isNotEmpty()) {
-            localSpaceMemberships.value = snapshot.spaceMemberships.distinctByNormalizedId { it.id }
-        }
-        if (snapshot.clubExecutiveRequests.isNotEmpty()) {
-            localClubExecutiveRequests.value = snapshot.clubExecutiveRequests.distinctByNormalizedId { it.id }
-        }
-        if (snapshot.managedHallBanners.isNotEmpty()) {
-            localManagedHallBanners.value = snapshot.managedHallBanners.distinctByNormalizedId { it.id }
-        }
-        if (snapshot.btmoShowcaseConfig != null) {
-            localBtmoShowcaseConfig.value = snapshot.btmoShowcaseConfig
-        }
-        if (snapshot.bargRizanArchiveVideos.isNotEmpty()) {
-            localBargRizanVideos.value = snapshot.bargRizanArchiveVideos.distinctByNormalizedId { it.id }
-        }
-        snapshot.eventBannerConfigs?.takeIf { it.isNotEmpty() }?.let { banners ->
-            localEventBannerConfigs.value = mergeBannerConfigsWithDefaults(banners)
-        }
-        snapshot.eventCalendarEntries?.let { entries ->
-            localEventCalendarEntries.value = entries.distinctByNormalizedId { it.id }
-        }
-        snapshot.debateTopicConfig?.let { cfg ->
-            localDebateTopicConfig.value = cfg
-        }
-        snapshot.debateParticipants?.let { participants ->
-            localDebateParticipants.value = participants.distinctByNormalizedId { it.id }
-        }
-        snapshot.ounBaManViewpoints?.let { viewpoints ->
-            localOunBaManViewpoints.value = viewpoints.distinctByNormalizedId { it.id }
-        }
-        snapshot.ounBaManNeeds?.let { needs ->
-            localOunBaManNeeds.value = needs.distinctByNormalizedId { it.id }
-        }
-        snapshot.eventRegistrations?.let { regs ->
-            localEventRegistrations.value = regs.distinctByNormalizedId { it.id }
-        }
-    }
-
-    fun applyRealtimeEvent(event: SupabaseRealtimeEvent, session: PortalAuthSession) {
-        val isDelete = event.eventType.equals("DELETE", ignoreCase = true)
-        val record = event.record
-        val deletedId = event.oldRecord.optString("id").ifBlank { record.optString("id") }
-        when (event.table) {
-            "chat_messages" -> {
-                if (isDelete && deletedId.isNotBlank()) {
-                    localChatMessages.value = localChatMessages.value.filterNot { it.id == deletedId }
-                } else {
-                    SupabaseMappers.mapChatMessages(JSONArray().put(record)).firstOrNull()?.let { msg ->
-                        if (msg.id.isNotBlank()) localChatMessages.upsertLocal(msg.id, { it.id }, msg)
-                    }
-                }
-            }
-            "notifications" -> {
-                if (isDelete && deletedId.isNotBlank()) {
-                    localNotifications.value = localNotifications.value.filterNot { it.id == deletedId }
-                } else {
-                    SupabaseMappers.mapNotifications(JSONArray().put(record)).firstOrNull()?.let { item ->
-                        if (item.id.isNotBlank()) localNotifications.upsertLocal(item.id, { it.id }, item)
-                    }
-                }
-            }
-            "support_tickets" -> {
-                if (isDelete && deletedId.isNotBlank()) {
-                    localTickets.value = localTickets.value.filterNot { it.id == deletedId }
-                } else {
-                    SupabaseMappers.mapTickets(JSONArray().put(record)).firstOrNull()?.let { ticket ->
-                        if (ticket.id.isNotBlank()) localTickets.upsertLocal(ticket.id, { it.id }, ticket)
-                    }
-                }
-            }
-            "support_ticket_messages" -> {
-                if (isDelete && deletedId.isNotBlank()) {
-                    localTicketMessages.value = localTicketMessages.value.filterNot { it.id == deletedId }
-                } else {
-                    SupabaseMappers.mapTicketMessages(JSONArray().put(record)).firstOrNull()?.let { msg ->
-                        if (msg.id.isNotBlank()) localTicketMessages.upsertLocal(msg.id, { it.id }, msg)
-                    }
-                }
-            }
-            "news_posts" -> {
-                if (isDelete && deletedId.isNotBlank()) {
-                    localNewsPosts.value = localNewsPosts.value.filterNot { it.id == deletedId }
-                } else {
-                    SupabaseMappers.mapNewsPosts(JSONArray().put(record)).firstOrNull()?.let { post ->
-                        if (post.id.isNotBlank()) localNewsPosts.upsertLocal(post.id, { it.id }, post)
-                    }
-                }
-            }
-            "news_comments" -> {
-                if (isDelete && deletedId.isNotBlank()) {
-                    localNewsComments.value = localNewsComments.value.filterNot { it.id == deletedId }
-                } else {
-                    SupabaseMappers.mapNewsComments(JSONArray().put(record)).firstOrNull()?.let { comment ->
-                        if (comment.id.isNotBlank()) localNewsComments.upsertLocal(comment.id, { it.id }, comment)
-                    }
-                }
-            }
-            "suggestions" -> {
-                if (isDelete && deletedId.isNotBlank()) {
-                    localSuggestions.value = localSuggestions.value.filterNot { it.id == deletedId }
-                } else {
-                    SupabaseMappers.mapSuggestionsTable(JSONArray().put(record)).firstOrNull()?.let { item ->
-                        val visible = session.isAdminSession ||
-                            item.isPublicFeatured ||
-                            (session.authenticated && item.userId == session.userId)
-                        if (visible && item.id.isNotBlank()) {
-                            localSuggestions.upsertLocal(item.id, { it.id }, item)
-                        }
-                    }
-                }
-            }
-            "event_countdown_timers" -> {
-                if (isDelete && deletedId.isNotBlank()) {
-                    localEventTimers.value = localEventTimers.value.filterNot { it.id == deletedId }
-                } else {
-                    SupabaseMappers.mapEventCountdownTimers(JSONArray().put(record)).firstOrNull()?.let { timer ->
-                        if (timer.id.isNotBlank()) localEventTimers.upsertLocal(timer.id, { it.id }, timer)
-                    }
-                }
-            }
-            "btmo_system_state" -> {
-                val stateKey = record.optString("key")
-                val stateVal = record.optJSONObject("value")
-                if (stateKey == "mok_events_display_config" && stateVal != null) {
-                    SupabaseMappers.mapHomeEventsDisplayConfig(stateVal)?.let { cfg ->
-                        localHomeEventsDisplayConfig.value = cfg
-                    }
-                } else if (stateKey == "oun_ba_man_config" && stateVal != null) {
-                    SupabaseMappers.mapOunBaManConfig(stateVal)?.let { cfg ->
-                        localOunBaManConfig.value = cfg.copy(heroTitle = normalizeOunBaManHeroTitle(cfg.heroTitle))
-                    }
-                } else if (stateKey == "registration_form_config" && stateVal != null) {
-                    SupabaseMappers.mapRegistrationFormConfig(stateVal)?.let { cfg ->
-                        localRegFormConfig.value = cfg
-                    }
-                } else if (stateKey == "mok_club_public_programs" && stateVal != null) {
-                    localClubPublicPrograms.value = SupabaseMappers.mapClubPublicPrograms(stateVal)
-                } else if (stateKey == "mok_clinic_problems" && stateVal != null) {
-                    val mapped = SupabaseMappers.mapMusicClinicProblems(stateVal)
-                    if (mapped.isNotEmpty()) localMusicClinicProblems.value = normalizeMusicClinicProblems(mapped)
-                } else if (stateKey == "mok_house_subscriptions" && stateVal != null) {
-                    val mapped = SupabaseMappers.mapHouseSubscriptionConfigs(stateVal)
-                    if (mapped.isNotEmpty()) localHouseSubscriptionConfigs.value = mapped
-                } else if (stateKey == "mok_club_subscriptions" && stateVal != null) {
-                    val mapped = SupabaseMappers.mapClubSubscriptionConfigs(stateVal)
-                    if (mapped.isNotEmpty()) localClubSubscriptionConfigs.value = mapped
-                } else if (stateKey == "mok_space_memberships" && stateVal != null) {
-                    localSpaceMemberships.value = SupabaseMappers.mapSpaceMemberships(stateVal)
-                } else if (stateKey == "mok_club_executive_requests" && stateVal != null) {
-                    localClubExecutiveRequests.value = SupabaseMappers.mapClubExecutiveRequests(stateVal)
-                } else if (stateKey == "mok_managed_halls" && stateVal != null) {
-                    localManagedHallBanners.value = SupabaseMappers.mapManagedHallBanners(stateVal)
-                } else if (stateKey == "mok_btmo_showcase" && stateVal != null) {
-                    SupabaseMappers.mapBtmoShowcaseConfig(stateVal)?.let { localBtmoShowcaseConfig.value = it }
-                } else if (stateKey == "mok_barg_rizan_videos" && stateVal != null) {
-                    localBargRizanVideos.value = SupabaseMappers.mapBargRizanArchiveVideos(stateVal)
-                } else if (stateKey == "mok_chairs_meta" && stateVal != null) {
-                    localChairMeta.value = SupabaseMappers.mapChairMetaConfigs(stateVal)
-                } else if (stateKey == "mok_events_banners" && stateVal != null) {
-                    val mapped = SupabaseMappers.mapEventBannerConfigs(stateVal)
-                    if (mapped.isNotEmpty()) localEventBannerConfigs.value = mergeBannerConfigsWithDefaults(mapped)
-                } else if (stateKey == "mok_event_calendar_entries" && stateVal != null) {
-                    localEventCalendarEntries.value = SupabaseMappers.mapEventCalendarEntries(stateVal)
-                } else if (stateKey == "mok_debate_topic_config" && stateVal != null) {
-                    SupabaseMappers.mapDebateTopicConfig(stateVal)?.let { localDebateTopicConfig.value = it }
-                } else if (stateKey == "mok_debate_participants" && stateVal != null) {
-                    localDebateParticipants.value = SupabaseMappers.mapDebateParticipants(stateVal)
-                } else if (stateKey == "mok_oun_ba_man_viewpoints" && stateVal != null) {
-                    localOunBaManViewpoints.value = SupabaseMappers.mapOunBaManViewpoints(stateVal)
-                } else if (stateKey == "mok_oun_ba_man_needs" && stateVal != null) {
-                    localOunBaManNeeds.value = SupabaseMappers.mapOunBaManNeeds(stateVal)
-                } else if (stateKey == "mok_event_registrations" && stateVal != null) {
-                    localEventRegistrations.value = SupabaseMappers.mapEventRegistrations(stateVal)
-                }
-            }
-            "free_thinking_chairs" -> {
-                if (isDelete && deletedId.isNotBlank()) {
-                    localFreeThinkingChairs.value = localFreeThinkingChairs.value.filterNot { it.id == deletedId }
-                } else {
-                    SupabaseMappers.mapFreeThinkingChairs(JSONArray().put(record)).firstOrNull()?.let { chair ->
-                        if (chair.id.isNotBlank()) localFreeThinkingChairs.upsertLocal(chair.id, { it.id }, chair)
-                    }
-                }
-            }
-            "chair_registrations" -> {
-                if (isDelete && deletedId.isNotBlank()) {
-                    localChairRegistrations.value = localChairRegistrations.value.filterNot { it.id == deletedId }
-                } else {
-                    SupabaseMappers.mapChairRegistrations(JSONArray().put(record)).firstOrNull()?.let { reg ->
-                        if (reg.id.isNotBlank()) localChairRegistrations.upsertLocal(reg.id, { it.id }, reg)
-                    }
-                }
-            }
-        }
-    }
-
-    private fun shouldUseDirectSupabase(session: PortalAuthSession): Boolean =
-        !(AdminAuthClient.isConfigured() && session.token.isNotBlank()) &&
-            SupabaseConfig.isSupabaseConfigured() &&
-            SupabaseConfig.isValidJwt(session.supabaseJwt)
-
     suspend fun refreshAuditLogs(session: PortalAuthSession) {
         if (!session.isAdminSession || session.mustChangePassword || session.role != UserRole.OWNER || session.isRevoked) return
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.listAuditLogs(session.token).onSuccess { logs ->
-                if (logs.isNotEmpty()) localAuditLogs.value = logs
-            }
-        }
-        val jwt = session.supabaseJwt
-        if (SupabaseConfig.isSupabaseConfigured() && SupabaseConfig.isValidJwt(jwt)) {
-            SupabaseRestClient.fetchAdminAuditLogs(jwt).onSuccess { logs ->
                 if (logs.isNotEmpty()) localAuditLogs.value = logs
             }
         }
@@ -1031,55 +768,55 @@ class BtmoCommunityRepository(
 
     fun applyPortalSyncCollections(collections: JSONObject) {
         collections.optJSONArray("organizations")?.let { arr ->
-            val mapped = SupabaseMappers.mapOrganizations(arr)
+            val mapped = PortalJsonMappers.mapOrganizations(arr)
             if (mapped.isNotEmpty()) localOrganizations.value = mapped.distinctByNormalizedId { it.id }
         }
         collections.optJSONArray("floors")?.let { arr ->
-            val mapped = SupabaseMappers.mapFloors(arr)
+            val mapped = PortalJsonMappers.mapFloors(arr)
             if (mapped.isNotEmpty()) localFloors.value = mapped.distinctByNormalizedId { it.id }
         }
         collections.optJSONArray("positions_config")?.let { arr ->
-            val mapped = SupabaseMappers.mapPositions(arr)
+            val mapped = PortalJsonMappers.mapPositions(arr)
             if (mapped.isNotEmpty()) localPositions.value = mapped.distinctByNormalizedId { it.id }
         }
         collections.optJSONArray("social_links")?.let { arr ->
-            val mapped = SupabaseMappers.mapSocialLinks(arr)
+            val mapped = PortalJsonMappers.mapSocialLinks(arr)
             if (mapped.isNotEmpty()) localSocialLinks.value = mapped.distinctByNormalizedId { it.id }
         }
         collections.optJSONArray("houses")?.let { arr ->
-            val mapped = SupabaseMappers.mapHouses(arr)
+            val mapped = PortalJsonMappers.mapHouses(arr)
             if (mapped.isNotEmpty()) localHouses.value = mapped.distinctByNormalizedId { it.id }
         }
         collections.optJSONArray("clubs")?.let { arr ->
-            val mapped = SupabaseMappers.mapClubs(arr)
+            val mapped = PortalJsonMappers.mapClubs(arr)
             if (mapped.isNotEmpty()) localClubs.value = mapped.distinctByNormalizedId { it.id }
         }
         collections.optJSONArray("products")?.let { arr ->
-            val mapped = SupabaseMappers.mapProducts(arr)
+            val mapped = PortalJsonMappers.mapProducts(arr)
             if (mapped.isNotEmpty()) localProducts.value = mapped.distinctByNormalizedId { it.id }
         }
         collections.optJSONArray("news_posts")?.let { arr ->
-            val mapped = SupabaseMappers.mapNewsPosts(arr)
+            val mapped = PortalJsonMappers.mapNewsPosts(arr)
             if (mapped.isNotEmpty()) localNewsPosts.value = mapped.distinctByNormalizedId { it.id }
         }
         collections.optJSONArray("internal_banners")?.let { arr ->
-            val mapped = SupabaseMappers.mapInternalBanners(arr)
+            val mapped = PortalJsonMappers.mapInternalBanners(arr)
             if (mapped.isNotEmpty()) localInternalBanners.value = mapped.distinctByNormalizedId { it.id }
         }
         collections.optJSONArray("barg_rizan_entries")?.let { arr ->
-            val mapped = SupabaseMappers.mapBargRizanEntries(arr)
+            val mapped = PortalJsonMappers.mapBargRizanEntries(arr)
             if (mapped.isNotEmpty()) localBargRizanEntries.value = mapped.distinctByNormalizedId { it.id }
         }
         collections.optJSONArray("notable_members")?.let { arr ->
-            val mapped = SupabaseMappers.mapNotableMembersTable(arr)
+            val mapped = PortalJsonMappers.mapNotableMembersTable(arr)
             if (mapped.isNotEmpty()) localNotableMembers.value = mapped.distinctByNormalizedId { it.id }
         }
         collections.optJSONArray("event_countdown_timers")?.let { arr ->
-            val mapped = SupabaseMappers.mapEventCountdownTimers(arr)
+            val mapped = PortalJsonMappers.mapEventCountdownTimers(arr)
             if (mapped.isNotEmpty()) localEventTimers.value = mapped.distinctByNormalizedId { it.id }
         }
         collections.optJSONArray("free_thinking_chairs")?.let { arr ->
-            val mapped = SupabaseMappers.mapFreeThinkingChairs(arr)
+            val mapped = PortalJsonMappers.mapFreeThinkingChairs(arr)
             if (mapped.isNotEmpty()) localFreeThinkingChairs.value = mapped.distinctByNormalizedId { it.id }
         }
     }
@@ -1114,48 +851,6 @@ class BtmoCommunityRepository(
                 }
             }
         }
-        val jwt = session.supabaseJwt
-        if (session.authenticated && SupabaseConfig.isSupabaseConfigured() && SupabaseConfig.isValidJwt(jwt)) {
-            if (!AdminAuthClient.isConfigured() || session.token.isBlank()) {
-                SupabaseRestClient.fetchSupportTickets(jwt).onSuccess { localTickets.value = it }
-                SupabaseRestClient.fetchSupportTicketMessages(jwt).onSuccess { localTicketMessages.value = it }
-                SupabaseRestClient.fetchNotifications(jwt).onSuccess { localNotifications.value = it }
-                SupabaseRestClient.fetchChairRegistrations(jwt).onSuccess { regs ->
-                    if (regs.isNotEmpty()) localChairRegistrations.value = regs
-                }
-                val canViewUsers = session.isAdminSession && !session.mustChangePassword && !session.isRevoked &&
-                    (session.role == UserRole.OWNER || session.role == UserRole.ADMIN || session.hasPermission("USERS"))
-                if (canViewUsers) {
-                    SupabaseRestClient.fetchManagedUsers(jwt).onSuccess { users ->
-                        if (users.isNotEmpty()) localUsers.value = users
-                    }
-                }
-                if (session.isAdminSession && !session.mustChangePassword && session.role == UserRole.OWNER) {
-                    SupabaseRestClient.fetchAdminAuditLogs(jwt).onSuccess { logs ->
-                        if (logs.isNotEmpty()) localAuditLogs.value = logs
-                    }
-                }
-            }
-            SupabaseRestClient.fetchChatMessages(jwt).onSuccess { list ->
-                if (list.isNotEmpty()) localChatMessages.value = list
-            }
-            SupabaseRestClient.fetchChatReports(jwt).onSuccess { list ->
-                if (list.isNotEmpty()) localChatReports.value = list
-            }
-            SupabaseRestClient.fetchBlockedUsers(jwt, blockerId = session.userId).onSuccess {
-                localBlockedUsers.value = it
-            }
-            SupabaseRestClient.fetchGroupProductions(jwt).onSuccess { list ->
-                if (list.isNotEmpty()) localGroupProductions.value = list
-            }
-            SupabaseRestClient.fetchSuggestionsForSession(jwt).onSuccess { list ->
-                if (list.isNotEmpty()) {
-                    val existingById = localSuggestions.value.associateBy { it.id }.toMutableMap()
-                    list.forEach { s -> existingById[s.id] = s }
-                    localSuggestions.value = existingById.values.toList()
-                }
-            }
-        }
     }
 
     suspend fun refreshOrgMemberships(session: PortalAuthSession) {
@@ -1165,15 +860,6 @@ class BtmoCommunityRepository(
         }
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.listMemberships(session.token).onSuccess { list ->
-                localOrgMemberships.value = list
-                return
-            }
-        }
-        if (SupabaseConfig.isSupabaseConfigured() && SupabaseConfig.isValidJwt(session.supabaseJwt)) {
-            SupabaseRestClient.fetchMemberships(
-                jwt = session.supabaseJwt,
-                userId = if (session.isAdminSession) null else session.userId
-            ).onSuccess { list ->
                 localOrgMemberships.value = list
             }
         }
@@ -1208,21 +894,6 @@ class BtmoCommunityRepository(
                 .copy(organizationId = cleanOrgId)
         } else {
             val memId = "mem_${session.userId}_${cleanOrgId}_${cleanTrack}_${cleanSubUnit}"
-            if (shouldUseDirectSupabase(session)) {
-                SupabaseRestClient.insertRow(
-                    table = "user_organization_memberships",
-                    row = JSONObject().apply {
-                        put("id", memId)
-                        put("user_id", session.userId)
-                        put("organization_id", cleanOrgId)
-                        put("track_key", cleanTrack)
-                        put("sub_unit", cleanSubUnit)
-                        put("status", "PENDING")
-                    },
-                    jwt = session.supabaseJwt,
-                    upsertConflictColumn = "id"
-                ).getOrThrow()
-            }
             OrganizationMembershipItem(
                 id = memId,
                 userId = session.userId,
@@ -1250,13 +921,6 @@ class BtmoCommunityRepository(
         require(status in listOf("PENDING", "APPROVED", "REJECTED")) { "وضعیت عضویت نامعتبر است." }
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.updateMembershipStatus(session.token, membershipId, status).getOrThrow()
-        } else if (shouldUseDirectSupabase(session)) {
-            SupabaseRestClient.patchRows(
-                table = "user_organization_memberships",
-                filterQuery = "?id=eq.${URLEncoder.encode(membershipId, "UTF-8")}",
-                patch = JSONObject().put("status", status),
-                jwt = session.supabaseJwt
-            ).getOrThrow()
         }
         val existing = localOrgMemberships.value.firstOrNull { it.id == membershipId }
         if (existing != null) {
@@ -1378,8 +1042,6 @@ class BtmoCommunityRepository(
         require(id.isNotBlank())
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.deleteCmsItem(session.token, "organizations", id).getOrThrow()
-        } else if (shouldUseDirectSupabase(session)) {
-            SupabaseRestClient.deleteRows("organizations", "?id=eq.${URLEncoder.encode(id, "UTF-8")}", session.supabaseJwt).getOrThrow()
         }
         localOrganizations.value = localOrganizations.value.filterNot { it.id == id }
         runCatching { db?.collection("organizations")?.document(id)?.delete()?.await() }
@@ -1483,8 +1145,6 @@ class BtmoCommunityRepository(
         check(session.role == UserRole.OWNER || session.role == UserRole.ADMIN)
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.deleteCmsItem(session.token, "social_links", id).getOrThrow()
-        } else if (shouldUseDirectSupabase(session)) {
-            SupabaseRestClient.deleteRows("social_links", "?id=eq.${URLEncoder.encode(id, "UTF-8")}", session.supabaseJwt).getOrThrow()
         }
         localSocialLinks.value = localSocialLinks.value.filterNot { it.id == id }
         runCatching { db?.collection("social_links")?.document(id)?.delete()?.await() }
@@ -1539,23 +1199,6 @@ class BtmoCommunityRepository(
         localRuleAcceptedUserIds.value = localRuleAcceptedUserIds.value + session.userId
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.acceptChatRules(session.token).getOrThrow()
-        } else if (shouldUseDirectSupabase(session)) {
-            SupabaseRestClient.patchRows(
-                table = "btmo_users",
-                filterQuery = "?id=eq.${URLEncoder.encode(session.userId, "UTF-8")}",
-                patch = JSONObject().put("chat_rules_accepted", true),
-                jwt = session.supabaseJwt
-            )
-            SupabaseRestClient.insertRow(
-                table = "user_rule_consents",
-                row = JSONObject().apply {
-                    put("user_id", session.userId)
-                    put("rules_version", 1)
-                    put("accepted", true)
-                },
-                jwt = session.supabaseJwt,
-                upsertConflictColumn = "user_id"
-            )
         }
         runCatching {
             db?.collection("user_rule_consents")?.document(session.userId)?.set(
@@ -1604,7 +1247,7 @@ class BtmoCommunityRepository(
             ).getOrThrow().copy(memberIds = cleanMembers)
         } else {
             val id = "room_${System.currentTimeMillis()}"
-            val candidate = ChatRoom(
+            ChatRoom(
                 id = id,
                 title = title.trim().take(160),
                 roomType = roomType,
@@ -1616,24 +1259,6 @@ class BtmoCommunityRepository(
                 createdAt = Timestamp.now(),
                 updatedAt = Timestamp.now()
             )
-            if (shouldUseDirectSupabase(session)) {
-                SupabaseRestClient.insertRow(
-                    table = "chat_rooms",
-                    row = JSONObject().apply {
-                        put("id", id)
-                        put("title", candidate.title)
-                        put("room_type", candidate.roomType)
-                        put("scope_key", candidate.scopeKey)
-                        put("description", candidate.description)
-                        put("member_ids", JSONArray(cleanMembers))
-                        put("created_by", session.userId)
-                        put("allow_media", true)
-                        put("active", true)
-                    },
-                    jwt = session.supabaseJwt
-                ).getOrThrow()
-            }
-            candidate
         }
         val roomId = room.id.ifBlank { "room_${System.currentTimeMillis()}" }
         val finalRoom = room.copy(id = roomId)
@@ -1671,14 +1296,6 @@ class BtmoCommunityRepository(
         if (addUserId.isNotBlank()) updatedMembers.add(addUserId.trim())
         if (removeUserId.isNotBlank()) updatedMembers.remove(removeUserId.trim())
         val updatedList = updatedMembers.toList()
-        if (shouldUseDirectSupabase(session)) {
-            SupabaseRestClient.patchRows(
-                table = "chat_rooms",
-                filterQuery = "?id=eq.${URLEncoder.encode(roomId, "UTF-8")}",
-                patch = JSONObject().put("member_ids", JSONArray(updatedList)),
-                jwt = session.supabaseJwt
-            ).getOrThrow()
-        }
         localChatRooms.upsertLocal(roomId, { it.id }, existing.copy(memberIds = updatedList))
     }
 
@@ -1785,27 +1402,6 @@ class BtmoCommunityRepository(
                     remote.getOrThrow()
                 }
             }
-        } else if (shouldUseDirectSupabase(session)) {
-            SupabaseRestClient.insertRow(
-                table = "chat_messages",
-                row = JSONObject().apply {
-                    put("id", id)
-                    put("room_id", msg.roomId)
-                    put("sender_id", msg.senderId)
-                    put("sender_name", msg.senderName)
-                    put("sender_role", msg.senderRole)
-                    put("message_type", msg.messageType)
-                    put("text", msg.text)
-                    put("attachment_url", msg.attachmentUrl)
-                    put("reply_to_id", msg.replyToId)
-                    put("reply_preview", msg.replyPreview)
-                    put("attachment_name", msg.attachmentName)
-                    put("attachment_size_bytes", msg.attachmentSizeBytes)
-                    put("attachment_mime", msg.attachmentMime)
-                    put("read_by", JSONArray(msg.readBy))
-                },
-                jwt = session.supabaseJwt
-            ).getOrThrow()
         }
         localChatMessages.upsertLocal(id, { it.id }, msg)
         runCatching {
@@ -1856,22 +1452,6 @@ class BtmoCommunityRepository(
         )
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.reportChatViolation(session.token, roomId, messageId, reportedUserId, reason).getOrThrow()
-        } else if (shouldUseDirectSupabase(session)) {
-            SupabaseRestClient.insertRow(
-                table = "chat_reports",
-                row = JSONObject().apply {
-                    put("id", id)
-                    put("reporter_id", report.reporterId)
-                    put("reporter_name", report.reporterName)
-                    put("room_id", report.roomId)
-                    put("message_id", report.messageId)
-                    put("reported_user_id", report.reportedUserId)
-                    put("reported_user_name", report.reportedUserName)
-                    put("reason", report.reason)
-                    put("status", "NEW")
-                },
-                jwt = session.supabaseJwt
-            ).getOrThrow()
         }
         localChatReports.upsertLocal(id, { it.id }, report)
         runCatching {
@@ -1895,14 +1475,6 @@ class BtmoCommunityRepository(
     suspend fun updateChatReportStatus(session: PortalAuthSession, reportId: String, status: String): Result<Unit> = runCatching {
         requireAdminSession(session, "REQUESTS")
         require(status in listOf("NEW", "REVIEWED", "RESOLVED", "DISMISSED"))
-        if (shouldUseDirectSupabase(session)) {
-            SupabaseRestClient.patchRows(
-                table = "chat_reports",
-                filterQuery = "?id=eq.${URLEncoder.encode(reportId, "UTF-8")}",
-                patch = JSONObject().put("status", status),
-                jwt = session.supabaseJwt
-            ).getOrThrow()
-        }
         val existing = localChatReports.value.firstOrNull { it.id == reportId }
         if (existing != null) {
             localChatReports.upsertLocal(reportId, { it.id }, existing.copy(status = status, updatedAt = Timestamp.now()))
@@ -1919,19 +1491,6 @@ class BtmoCommunityRepository(
         require(targetUserId.isNotBlank() && targetUserId != session.userId) { "کاربر معتبر برای مسدودسازی انتخاب کنید." }
         val id = "${session.userId}_$targetUserId"
         val blocked = BlockedUser(id, session.userId, targetUserId, targetUserName.ifBlank { targetUserId }, Timestamp.now())
-        if (shouldUseDirectSupabase(session)) {
-            SupabaseRestClient.insertRow(
-                table = "blocked_users",
-                row = JSONObject().apply {
-                    put("id", id)
-                    put("blocker_id", session.userId)
-                    put("blocked_user_id", targetUserId)
-                    put("blocked_user_name", blocked.blockedUserName)
-                },
-                jwt = session.supabaseJwt,
-                upsertConflictColumn = "id"
-            ).getOrThrow()
-        }
         localBlockedUsers.upsertLocal(id, { it.id }, blocked)
         runCatching {
             db?.collection("blocked_users")?.document(id)?.set(
@@ -1948,13 +1507,6 @@ class BtmoCommunityRepository(
     suspend fun unblockChatUser(session: PortalAuthSession, targetUserId: String): Result<Unit> = runCatching {
         check(session.authenticated)
         val id = "${session.userId}_$targetUserId"
-        if (shouldUseDirectSupabase(session)) {
-            SupabaseRestClient.deleteRows(
-                table = "blocked_users",
-                filterQuery = "?id=eq.${URLEncoder.encode(id, "UTF-8")}",
-                jwt = session.supabaseJwt
-            ).getOrThrow()
-        }
         localBlockedUsers.value = localBlockedUsers.value.filterNot { it.id == id }
         runCatching { db?.collection("blocked_users")?.document(id)?.delete()?.await() }
     }
@@ -1999,26 +1551,6 @@ class BtmoCommunityRepository(
                 session.token, title, membersSummary, organizationId, organizationTitle,
                 activityType, genre, neededInstruments, projectDetails, rehearsalVenue
             ).getOrThrow()
-        } else if (shouldUseDirectSupabase(session)) {
-            SupabaseRestClient.insertRow(
-                table = "group_productions",
-                row = JSONObject().apply {
-                    put("id", id)
-                    put("user_id", prod.userId)
-                    put("title", prod.title)
-                    put("members_summary", prod.membersSummary)
-                    put("organization_id", prod.organizationId)
-                    put("organization_title", prod.organizationTitle)
-                    put("activity_type", prod.activityType)
-                    put("genre", prod.genre)
-                    put("needed_instruments", prod.neededInstruments)
-                    put("project_details", prod.projectDetails)
-                    put("rehearsal_venue", prod.rehearsalVenue)
-                    put("status", "PENDING")
-                    put("admin_note", "")
-                },
-                jwt = session.supabaseJwt
-            ).getOrThrow()
         }
         localGroupProductions.upsertLocal(id, { it.id }, prod)
         runCatching {
@@ -2051,17 +1583,6 @@ class BtmoCommunityRepository(
     ): Result<Unit> = runCatching {
         requireAdminSession(session, "REQUESTS")
         require(status in listOf("PENDING", "APPROVED", "REJECTED", "COMPLETED"))
-        if (shouldUseDirectSupabase(session)) {
-            SupabaseRestClient.patchRows(
-                table = "group_productions",
-                filterQuery = "?id=eq.${URLEncoder.encode(prodId, "UTF-8")}",
-                patch = JSONObject().apply {
-                    put("status", status)
-                    put("admin_note", adminNote.trim().take(1000))
-                },
-                jwt = session.supabaseJwt
-            ).getOrThrow()
-        }
         val existing = localGroupProductions.value.firstOrNull { it.id == prodId }
         if (existing != null) {
             localGroupProductions.upsertLocal(
@@ -2113,27 +1634,6 @@ class BtmoCommunityRepository(
                 ).getOrThrow()
             }
             if (newAngelsStatus != null) AdminAuthClient.setUserAngelsStatus(session.token, targetUserId, newAngelsStatus.key).getOrThrow()
-        } else if (shouldUseDirectSupabase(session)) {
-            val patch = JSONObject()
-            if (newRole != null) {
-                patch.put("role", newRole.backendValue)
-                if (newRole == UserRole.STUDENT) patch.put("student_verified", true)
-            }
-            if (managedOrganizationId != null) patch.put("managed_organization_id", resolvedOrgId)
-            if (displayTitle != null) patch.put("display_title", resolvedTitle)
-            if (isRevoked != null) patch.put("is_revoked", isRevoked)
-            if (newAngelsStatus != null) {
-                patch.put("angels_status", newAngelsStatus.key)
-                if (newAngelsStatus == AngelsStatus.APPROVED) patch.put("position", "ANGELS")
-            }
-            if (patch.length() > 0) {
-                SupabaseRestClient.patchRows(
-                    table = "btmo_users",
-                    filterQuery = "?id=eq.${URLEncoder.encode(targetUserId, "UTF-8")}",
-                    patch = patch,
-                    jwt = session.supabaseJwt
-                ).getOrThrow()
-            }
         }
         val updated = existing.copy(
             role = newRole?.backendValue ?: existing.role,
@@ -2171,13 +1671,6 @@ class BtmoCommunityRepository(
                 fields.forEach { (k, v) -> put(k, v) }
             }
             AdminAuthClient.upsertCmsItem(session.token, collection, json).getOrThrow()
-        } else if (shouldUseDirectSupabase(session)) {
-            SupabaseRestClient.insertRow(
-                table = collection,
-                row = SupabaseRestClient.toSnakeCaseRow(docId, fields),
-                jwt = session.supabaseJwt,
-                upsertConflictColumn = "id"
-            ).getOrThrow()
         }
         runCatching {
             val ref = db?.collection(collection)?.document(docId) ?: return@runCatching
@@ -2247,8 +1740,6 @@ class BtmoCommunityRepository(
         require(id.isNotBlank())
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.deleteCmsItem(session.token, "products", id).getOrThrow()
-        } else if (shouldUseDirectSupabase(session)) {
-            SupabaseRestClient.deleteRows("products", "?id=eq.${URLEncoder.encode(id, "UTF-8")}", session.supabaseJwt).getOrThrow()
         }
         localProducts.value = localProducts.value.filterNot { it.id == id }
         runCatching { db?.collection("products")?.document(id)?.delete()?.await() }
@@ -2281,16 +1772,6 @@ class BtmoCommunityRepository(
         }
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.savePortalConfig(session.token, "oun_ba_man_config", payload).getOrThrow()
-        } else if (shouldUseDirectSupabase(session)) {
-            SupabaseRestClient.insertRow(
-                table = "btmo_system_state",
-                row = JSONObject().apply {
-                    put("key", "oun_ba_man_config")
-                    put("value", payload)
-                },
-                jwt = session.supabaseJwt,
-                upsertConflictColumn = "key"
-            ).getOrThrow()
         }
     }
 
@@ -2319,16 +1800,6 @@ class BtmoCommunityRepository(
         }
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.savePortalConfig(session.token, "registration_form_config", payload).getOrThrow()
-        } else if (shouldUseDirectSupabase(session)) {
-            SupabaseRestClient.insertRow(
-                table = "btmo_system_state",
-                row = JSONObject().apply {
-                    put("key", "registration_form_config")
-                    put("value", payload)
-                },
-                jwt = session.supabaseJwt,
-                upsertConflictColumn = "key"
-            ).getOrThrow()
         }
     }
 
@@ -2402,50 +1873,6 @@ class BtmoCommunityRepository(
                 durationSec = durationSec,
                 createdAt = Timestamp.now()
             )
-            if (shouldUseDirectSupabase(session)) {
-                SupabaseRestClient.insertRow(
-                    table = "support_tickets",
-                    row = JSONObject().apply {
-                        put("id", tId)
-                        put("user_id", ticket.userId)
-                        put("user_name", ticket.userName.ifBlank { "کاربر MOK" })
-                        put("user_phone", ticket.phone)
-                        put("phone", ticket.phone)
-                        put("subject", ticket.subject)
-                        put("category", ticket.category)
-                        put("priority", ticket.priority)
-                        put("status", "OPEN")
-                    },
-                    jwt = session.supabaseJwt
-                ).getOrThrow()
-                val encodedBody = if (isVoice) {
-                    val vPayload = JSONObject().apply {
-                        put("t", "VOICE")
-                        put("u", audioUrl)
-                        put("n", audioFileName.ifBlank { "voice_ticket.m4a" })
-                        put("m", audioMime.ifBlank { "audio/mp4" })
-                        put("s", audioSizeBytes)
-                        put("d", durationSec)
-                        put("c", msg.body)
-                    }.toString()
-                    "[[MOK_VOICE:$vPayload]]"
-                } else {
-                    msg.body
-                }
-                SupabaseRestClient.insertRow(
-                    table = "support_ticket_messages",
-                    row = JSONObject().apply {
-                        put("id", mId)
-                        put("ticket_id", tId)
-                        put("sender_id", msg.senderId)
-                        put("sender_name", msg.senderName.ifBlank { "کاربر MOK" })
-                        put("sender_role", session.role.backendValue)
-                        put("is_admin", msg.isAdmin)
-                        put("body", encodedBody)
-                    },
-                    jwt = session.supabaseJwt
-                ).getOrThrow()
-            }
             localTickets.upsertLocal(tId, { it.id }, ticket)
             localTicketMessages.upsertLocal(mId, { it.id }, msg)
             ticket
@@ -2538,43 +1965,6 @@ class BtmoCommunityRepository(
                 durationSec = durationSec,
                 createdAt = Timestamp.now()
             )
-            if (shouldUseDirectSupabase(session)) {
-                val encodedBody = if (isVoice) {
-                    val vPayload = JSONObject().apply {
-                        put("t", "VOICE")
-                        put("u", audioUrl)
-                        put("n", audioFileName.ifBlank { "voice_reply.m4a" })
-                        put("m", audioMime.ifBlank { "audio/mp4" })
-                        put("s", audioSizeBytes)
-                        put("d", durationSec)
-                        put("c", msg.body)
-                    }.toString()
-                    "[[MOK_VOICE:$vPayload]]"
-                } else {
-                    msg.body
-                }
-                SupabaseRestClient.insertRow(
-                    table = "support_ticket_messages",
-                    row = JSONObject().apply {
-                        put("id", mId)
-                        put("ticket_id", ticketId)
-                        put("sender_id", msg.senderId)
-                        put("sender_name", msg.senderName.ifBlank { "کاربر MOK" })
-                        put("sender_role", session.role.backendValue)
-                        put("is_admin", msg.isAdmin)
-                        put("body", encodedBody)
-                    },
-                    jwt = session.supabaseJwt
-                ).getOrThrow()
-                if (session.isAdminSession) {
-                    SupabaseRestClient.patchRows(
-                        table = "support_tickets",
-                        filterQuery = "?id=eq.${URLEncoder.encode(ticketId, "UTF-8")}",
-                        patch = JSONObject().put("status", "ANSWERED"),
-                        jwt = session.supabaseJwt
-                    )
-                }
-            }
             localTicketMessages.upsertLocal(mId, { it.id }, msg)
         }
         val existing = localTickets.value.firstOrNull { it.id == ticketId }
@@ -2588,13 +1978,6 @@ class BtmoCommunityRepository(
         require(status in listOf("OPEN", "IN_PROGRESS", "ANSWERED", "CLOSED"))
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.updateTicketStatus(session.token, ticketId, status).getOrThrow()
-        } else if (shouldUseDirectSupabase(session)) {
-            SupabaseRestClient.patchRows(
-                table = "support_tickets",
-                filterQuery = "?id=eq.${URLEncoder.encode(ticketId, "UTF-8")}",
-                patch = JSONObject().put("status", status),
-                jwt = session.supabaseJwt
-            ).getOrThrow()
         }
         val existing = localTickets.value.firstOrNull { it.id == ticketId }
         if (existing != null) {
@@ -2676,24 +2059,6 @@ class BtmoCommunityRepository(
                 deliveryStatus = if (status.equals("PUBLISHED", ignoreCase = true)) "DISPATCHED_PULL_READY" else status,
                 createdAt = Timestamp.now()
             )
-            if (shouldUseDirectSupabase(session)) {
-                SupabaseRestClient.insertRow(
-                    table = "notifications",
-                    row = JSONObject().apply {
-                        put("id", nId)
-                        if (n.targetUserId.isNotBlank()) put("target_user_id", n.targetUserId)
-                        put("target_role", n.targetRole)
-                        put("title", n.title)
-                        put("body", n.body)
-                        put("category", n.category)
-                        put("route_key", n.routeKey)
-                        put("read_by", JSONArray())
-                        put("is_read", false)
-                        put("created_by", session.userId)
-                    },
-                    jwt = session.supabaseJwt
-                ).getOrThrow()
-            }
             localNotifications.upsertLocal(nId, { it.id }, n)
         }
     }
@@ -2793,18 +2158,6 @@ class BtmoCommunityRepository(
         val actorKey = if (session.isAdminSession && session.username.isNotBlank()) "admin:${session.username}" else session.userId
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.markNotificationRead(session.token, notificationId)
-        } else if (shouldUseDirectSupabase(session)) {
-            val current = localNotifications.value.firstOrNull { it.id == notificationId }
-            val nextReadBy = ((current?.readBy.orEmpty()) + session.userId + actorKey).distinct()
-            SupabaseRestClient.patchRows(
-                table = "notifications",
-                filterQuery = "?id=eq.${URLEncoder.encode(notificationId, "UTF-8")}",
-                patch = JSONObject().apply {
-                    put("is_read", true)
-                    put("read_by", JSONArray(nextReadBy))
-                },
-                jwt = session.supabaseJwt
-            )
         }
         localNotifications.value = localNotifications.value.map { n ->
             if (n.id == notificationId) {
@@ -2835,19 +2188,6 @@ class BtmoCommunityRepository(
                 post.copy(likesCount = (post.likesCount + delta).coerceAtLeast(0))
             } else post
         }
-        if (SupabaseConfig.isSupabaseConfigured()) {
-            SupabaseRestClient.callRpc(
-                fnName = "mok_increment_news_like",
-                body = JSONObject().put("p_news_id", newsId).put("p_delta", delta)
-            ).onSuccess { raw ->
-                val nextCount = raw.trim().toIntOrNull()
-                if (nextCount != null && nextCount >= 0) {
-                    localNewsPosts.value = localNewsPosts.value.map { post ->
-                        if (post.id == newsId) post.copy(likesCount = nextCount) else post
-                    }
-                }
-            }
-        }
         runCatching {
             val target = localNewsPosts.value.firstOrNull { it.id == newsId } ?: return@runCatching
             db?.collection("news_posts")?.document(newsId)?.update("likesCount", target.likesCount)?.await()
@@ -2874,20 +2214,6 @@ class BtmoCommunityRepository(
             createdAtText = "هم‌اکنون",
             createdAt = Timestamp.now()
         )
-        if (SupabaseConfig.isSupabaseConfigured() && SupabaseConfig.isValidJwt(session.supabaseJwt)) {
-            SupabaseRestClient.insertRow(
-                table = "news_comments",
-                row = JSONObject().apply {
-                    put("id", comment.id)
-                    put("news_id", comment.newsId)
-                    put("user_id", comment.userId)
-                    put("user_name", comment.userName)
-                    put("body", comment.body)
-                    put("created_at_text", comment.createdAtText)
-                },
-                jwt = session.supabaseJwt
-            ).getOrThrow()
-        }
         localNewsComments.value = listOf(comment) + localNewsComments.value
         localNewsPosts.value = localNewsPosts.value.map { post ->
             if (post.id == newsId) post.copy(commentsCount = post.commentsCount + 1) else post
@@ -2965,8 +2291,6 @@ class BtmoCommunityRepository(
         require(id.isNotBlank())
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.deleteCmsItem(session.token, "news_posts", id).getOrThrow()
-        } else if (shouldUseDirectSupabase(session)) {
-            SupabaseRestClient.deleteRows("news_posts", "?id=eq.${URLEncoder.encode(id, "UTF-8")}", session.supabaseJwt).getOrThrow()
         }
         localNewsPosts.value = localNewsPosts.value.filterNot { it.id == id }
         runCatching { db?.collection("news_posts")?.document(id)?.delete()?.await() }
@@ -3008,8 +2332,6 @@ class BtmoCommunityRepository(
         require(id.isNotBlank())
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.deleteCmsItem(session.token, "internal_banners", id).getOrThrow()
-        } else if (shouldUseDirectSupabase(session)) {
-            SupabaseRestClient.deleteRows("internal_banners", "?id=eq.${URLEncoder.encode(id, "UTF-8")}", session.supabaseJwt).getOrThrow()
         }
         localInternalBanners.value = localInternalBanners.value.filterNot { it.id == id }
         runCatching { db?.collection("internal_banners")?.document(id)?.delete()?.await() }
@@ -3056,20 +2378,6 @@ class BtmoCommunityRepository(
             body = cleanBody.take(1000),
             createdAtText = "هم‌اکنون"
         )
-        if (SupabaseConfig.isSupabaseConfigured() && SupabaseConfig.isValidJwt(session.supabaseJwt)) {
-            SupabaseRestClient.insertRow(
-                table = "barg_rizan_comments",
-                row = JSONObject().apply {
-                    put("id", comment.id)
-                    put("entry_id", comment.entryId)
-                    put("user_id", comment.userId)
-                    put("user_name", comment.userName)
-                    put("body", comment.body)
-                    put("created_at_text", comment.createdAtText)
-                },
-                jwt = session.supabaseJwt
-            ).getOrThrow()
-        }
         localBargRizanComments.value = listOf(comment) + localBargRizanComments.value
         localBargRizanEntries.value = localBargRizanEntries.value.map { entry ->
             if (entry.id == entryId) entry.copy(commentsCount = entry.commentsCount + 1) else entry
@@ -3109,28 +2417,6 @@ class BtmoCommunityRepository(
             status = "PENDING_CHALLENGER",
             challengerNote = challengerNote.trim().take(500)
         )
-        if (SupabaseConfig.isSupabaseConfigured() && SupabaseConfig.isValidJwt(session.supabaseJwt)) {
-            SupabaseRestClient.insertRow(
-                table = "barg_rizan_entries",
-                row = JSONObject().apply {
-                    put("id", entry.id)
-                    put("month_key", entry.monthKey)
-                    put("month_title", entry.monthTitle)
-                    put("is_current_month", entry.isCurrentMonth)
-                    put("performer_or_group_name", entry.performerOrGroupName)
-                    put("title", entry.title)
-                    put("intro", entry.intro)
-                    put("full_story", entry.fullStory)
-                    put("organization_title", entry.organizationTitle)
-                    put("genre_or_instrument", entry.genreOrInstrument)
-                    put("video_url", entry.videoUrl)
-                    put("status", "PENDING_CHALLENGER")
-                    put("challenger_note", entry.challengerNote)
-                    put("submitted_by", session.userId)
-                },
-                jwt = session.supabaseJwt
-            ).getOrThrow()
-        }
         localBargRizanEntries.value = listOf(entry) + localBargRizanEntries.value
         entry
     }
@@ -3143,22 +2429,6 @@ class BtmoCommunityRepository(
         requireAdminSession(session, "MEDIA")
         val targetChallenger = localBargRizanEntries.value.firstOrNull { it.id == challengerId }
             ?: error("اثر رقیب یافت نشد.")
-        if (shouldUseDirectSupabase(session)) {
-            SupabaseRestClient.patchRows(
-                table = "barg_rizan_entries",
-                filterQuery = "?id=eq.${URLEncoder.encode(challengerId, "UTF-8")}",
-                patch = JSONObject().put("status", "APPROVED").put("is_current_month", true),
-                jwt = session.supabaseJwt
-            ).getOrThrow()
-            if (!replaceEntryId.isNullOrBlank()) {
-                SupabaseRestClient.patchRows(
-                    table = "barg_rizan_entries",
-                    filterQuery = "?id=eq.${URLEncoder.encode(replaceEntryId, "UTF-8")}",
-                    patch = JSONObject().put("status", "REPLACED").put("is_current_month", false),
-                    jwt = session.supabaseJwt
-                ).getOrThrow()
-            }
-        }
         localBargRizanEntries.value = localBargRizanEntries.value.map { entry ->
             when {
                 entry.id == challengerId -> entry.copy(status = "APPROVED", isCurrentMonth = true)
@@ -3226,7 +2496,7 @@ class BtmoCommunityRepository(
             AdminAuthClient.savePortalConfig(
                 session.token,
                 "mok_notable_members",
-                SupabaseMappers.encodeNotableMembers(localNotableMembers.value)
+                PortalJsonMappers.encodeNotableMembers(localNotableMembers.value)
             )
         }
     }
@@ -3239,8 +2509,6 @@ class BtmoCommunityRepository(
         require(id.isNotBlank())
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.deleteCmsItem(session.token, "notable_members", id).getOrThrow()
-        } else if (shouldUseDirectSupabase(session)) {
-            SupabaseRestClient.deleteRows("notable_members", "?id=eq.${URLEncoder.encode(id, "UTF-8")}", session.supabaseJwt).getOrThrow()
         }
         localNotableMembers.value = localNotableMembers.value.filterNot { it.id == id }
         runCatching { db?.collection("notable_members")?.document(id)?.delete()?.await() }
@@ -3248,7 +2516,7 @@ class BtmoCommunityRepository(
             AdminAuthClient.savePortalConfig(
                 session.token,
                 "mok_notable_members",
-                SupabaseMappers.encodeNotableMembers(localNotableMembers.value)
+                PortalJsonMappers.encodeNotableMembers(localNotableMembers.value)
             )
         }
     }
@@ -3265,11 +2533,15 @@ class BtmoCommunityRepository(
         val cleanMime = mimeType.ifBlank { "image/jpeg" }.lowercase()
         require(cleanMime.startsWith("image/")) { "فقط فایل‌های تصویری مجاز هستند." }
         val safeName = fileName.trim().replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "member.jpg" }
-        SupabaseRestClient.uploadDocumentOrImage(
-            objectPath = "notable-members/${System.currentTimeMillis()}_$safeName",
-            bytes = bytes,
+        require(AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            "سرور ذخیره‌سازی رسانه در دسترس نیست؛ لطفاً اتصال سرور را بررسی کنید."
+        }
+        AdminAuthClient.uploadPortalMedia(
+            token = session.token,
+            folder = "notable-members",
+            fileName = "${System.currentTimeMillis()}_$safeName",
             mimeType = cleanMime,
-            jwt = session.supabaseJwt
+            bytes = bytes
         ).getOrThrow()
     }
 
@@ -3285,11 +2557,15 @@ class BtmoCommunityRepository(
         val cleanMime = mimeType.ifBlank { "image/jpeg" }.lowercase()
         require(cleanMime.startsWith("image/")) { "فقط فایل‌های تصویری مجاز هستند." }
         val safeName = fileName.trim().replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "member.jpg" }
-        SupabaseRestClient.uploadDocumentOrImage(
-            objectPath = "notable-members/${System.currentTimeMillis()}_$safeName",
-            bytes = bytes,
+        require(AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            "سرور ذخیره‌سازی رسانه در دسترس نیست؛ لطفاً اتصال سرور را بررسی کنید."
+        }
+        AdminAuthClient.uploadPortalMedia(
+            token = session.token,
+            folder = "notable-members",
+            fileName = "${System.currentTimeMillis()}_$safeName",
             mimeType = cleanMime,
-            jwt = session.supabaseJwt
+            bytes = bytes
         ).getOrThrow()
     }
 
@@ -3338,26 +2614,6 @@ class BtmoCommunityRepository(
             append("نام و نام خانوادگی: $fullName | ساز: $cleanInst | دسته: $categoryLabel | تشکل: $organizationName")
             if (description.isNotBlank()) append(" | توضیحات: ${description.trim()}")
             if (photoUrl.isNotBlank()) append(" | تصویر: $photoUrl")
-        }
-        if (shouldUseDirectSupabase(session)) {
-            val row = SupabaseRestClient.toSnakeCaseRow(
-                docId = "req_${System.currentTimeMillis()}",
-                fields = mapOf(
-                    "userId" to userId,
-                    "userName" to fullName,
-                    "phone" to phone,
-                    "requestType" to requestType,
-                    "targetTitle" to "$categoryLabel — $organizationName",
-                    "description" to reqDesc.take(2000),
-                    "organizationId" to "",
-                    "participantRole" to categoryLabel,
-                    "instrument" to cleanInst,
-                    "status" to "NEW"
-                )
-            )
-            runCatching {
-                SupabaseRestClient.insertRow("user_requests", row, session.supabaseJwt)
-            }
         }
         runCatching {
             val map = mapOf(
@@ -3409,25 +2665,6 @@ class BtmoCommunityRepository(
             createdAtText = "هم‌اکنون",
             createdAt = Timestamp.now()
         )
-        if (SupabaseConfig.isSupabaseConfigured() && SupabaseConfig.isValidJwt(session.supabaseJwt)) {
-            SupabaseRestClient.insertRow(
-                table = "suggestions",
-                row = JSONObject().apply {
-                    put("id", item.id)
-                    put("user_id", item.userId)
-                    put("author_name", item.authorName)
-                    put("author_phone", item.authorPhone)
-                    put("title", item.title)
-                    put("category", item.category)
-                    put("description", item.description)
-                    put("status", SuggestionStatus.PENDING.key)
-                    put("admin_response", "")
-                    put("is_public_featured", false)
-                    put("created_at_text", item.createdAtText)
-                },
-                jwt = session.supabaseJwt
-            ).getOrThrow()
-        }
         localSuggestions.value = listOf(item) + localSuggestions.value
         runCatching {
             db?.collection("suggestions")?.document(id)?.set(
@@ -3470,18 +2707,6 @@ class BtmoCommunityRepository(
         require(suggestionId.isNotBlank())
         val normalizedStatus = SuggestionStatus.fromKey(status).key
         val cleanReply = adminResponse.trim().take(2000)
-        if (shouldUseDirectSupabase(session)) {
-            SupabaseRestClient.patchRows(
-                table = "suggestions",
-                filterQuery = "?id=eq.${URLEncoder.encode(suggestionId, "UTF-8")}",
-                patch = JSONObject().apply {
-                    put("status", normalizedStatus)
-                    put("admin_response", cleanReply)
-                    put("is_public_featured", isPublicFeatured)
-                },
-                jwt = session.supabaseJwt
-            ).getOrThrow()
-        }
         val existing = localSuggestions.value.firstOrNull { it.id == suggestionId }
         if (existing != null) {
             localSuggestions.upsertLocal(
@@ -3509,7 +2734,7 @@ class BtmoCommunityRepository(
             AdminAuthClient.savePortalConfig(
                 session.token,
                 "mok_suggestions_public",
-                SupabaseMappers.encodeSuggestions(publicItems)
+                PortalJsonMappers.encodeSuggestions(publicItems)
             )
         }
     }
@@ -3531,19 +2756,9 @@ class BtmoCommunityRepository(
             }
         )
         localHomeEventsDisplayConfig.value = clean
-        val encoded = SupabaseMappers.encodeHomeEventsDisplayConfig(clean)
+        val encoded = PortalJsonMappers.encodeHomeEventsDisplayConfig(clean)
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.savePortalConfig(session.token, "mok_events_display_config", encoded).getOrThrow()
-        } else if (shouldUseDirectSupabase(session)) {
-            SupabaseRestClient.insertRow(
-                table = "btmo_system_state",
-                row = JSONObject().apply {
-                    put("key", "mok_events_display_config")
-                    put("value", encoded)
-                },
-                jwt = session.supabaseJwt,
-                upsertConflictColumn = "key"
-            ).getOrThrow()
         }
         recordLocalAudit(
             session = session,
@@ -3703,8 +2918,6 @@ class BtmoCommunityRepository(
         require(id.isNotBlank())
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.deleteCmsItem(session.token, "event_countdown_timers", id).getOrThrow()
-        } else if (shouldUseDirectSupabase(session)) {
-            SupabaseRestClient.deleteRows("event_countdown_timers", "?id=eq.${URLEncoder.encode(id, "UTF-8")}", session.supabaseJwt).getOrThrow()
         }
         localEventTimers.value = localEventTimers.value.filterNot { it.id == id }
         runCatching { db?.collection("event_countdown_timers")?.document(id)?.delete()?.await() }
@@ -3782,7 +2995,7 @@ class BtmoCommunityRepository(
             persistPortalConfigList(
                 session = session,
                 key = "mok_chairs_meta",
-                encoded = SupabaseMappers.encodeChairMetaConfigs(localChairMeta.value)
+                encoded = PortalJsonMappers.encodeChairMetaConfigs(localChairMeta.value)
             )
         }
         recordLocalAudit(session, "SAVE_CHAIR", "free_thinking_chairs", id, "ثبت یا ویرایش کرسی آزاداندیشی: ${clean.title}")
@@ -3793,8 +3006,6 @@ class BtmoCommunityRepository(
         require(id.isNotBlank())
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.deleteCmsItem(session.token, "free_thinking_chairs", id).getOrThrow()
-        } else if (shouldUseDirectSupabase(session)) {
-            SupabaseRestClient.deleteRows("free_thinking_chairs", "?id=eq.${URLEncoder.encode(id, "UTF-8")}", session.supabaseJwt).getOrThrow()
         }
         localFreeThinkingChairs.value = localFreeThinkingChairs.value.filterNot { it.id == id }
         localChairMeta.value = localChairMeta.value.filterNot { it.chairId == id }
@@ -3802,7 +3013,7 @@ class BtmoCommunityRepository(
             persistPortalConfigList(
                 session = session,
                 key = "mok_chairs_meta",
-                encoded = SupabaseMappers.encodeChairMetaConfigs(localChairMeta.value)
+                encoded = PortalJsonMappers.encodeChairMetaConfigs(localChairMeta.value)
             )
         }
         runCatching { db?.collection("free_thinking_chairs")?.document(id)?.delete()?.await() }
@@ -3846,7 +3057,7 @@ class BtmoCommunityRepository(
                 persistPortalConfigList(
                     session = session,
                     key = "mok_chairs_meta",
-                    encoded = SupabaseMappers.encodeChairMetaConfigs(localChairMeta.value)
+                    encoded = PortalJsonMappers.encodeChairMetaConfigs(localChairMeta.value)
                 )
             }
         }
@@ -3900,25 +3111,6 @@ class BtmoCommunityRepository(
                 createdAtText = "هم‌اکنون",
                 createdAt = Timestamp.now()
             )
-            if (shouldUseDirectSupabase(session)) {
-                SupabaseRestClient.insertRow(
-                    table = "chair_registrations",
-                    row = JSONObject().apply {
-                        put("id", candidate.id)
-                        if (candidate.chairId.isNotBlank()) put("chair_id", candidate.chairId)
-                        put("chair_title", candidate.chairTitle)
-                        put("user_id", candidate.userId)
-                        put("full_name", candidate.fullName)
-                        put("phone", candidate.phone)
-                        put("registration_kind", candidate.registrationKind)
-                        put("proposed_topic", candidate.proposedTopic)
-                        put("notes", candidate.notes)
-                        put("status", "PENDING")
-                        put("created_at_text", candidate.createdAtText)
-                    },
-                    jwt = session.supabaseJwt
-                ).getOrThrow()
-            }
             candidate
         }
         localChairRegistrations.value = listOf(reg) + localChairRegistrations.value
@@ -3955,16 +3147,6 @@ class BtmoCommunityRepository(
         val cleanNote = adminNote.trim().take(1000)
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.updateChairRegistrationStatus(session.token, registrationId, normalized, cleanNote).getOrThrow()
-        } else if (shouldUseDirectSupabase(session)) {
-            SupabaseRestClient.patchRows(
-                table = "chair_registrations",
-                filterQuery = "?id=eq.${URLEncoder.encode(registrationId, "UTF-8")}",
-                patch = JSONObject().apply {
-                    put("status", normalized)
-                    put("admin_note", cleanNote)
-                },
-                jwt = session.supabaseJwt
-            ).getOrThrow()
         }
         val existing = localChairRegistrations.value.firstOrNull { it.id == registrationId }
         if (existing != null) {
@@ -3986,16 +3168,6 @@ class BtmoCommunityRepository(
     ) {
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.savePortalConfig(session.token, key, encoded).getOrThrow()
-        } else if (shouldUseDirectSupabase(session)) {
-            SupabaseRestClient.insertRow(
-                table = "btmo_system_state",
-                row = JSONObject().apply {
-                    put("key", key)
-                    put("value", encoded)
-                },
-                jwt = session.supabaseJwt,
-                upsertConflictColumn = "key"
-            ).getOrThrow()
         }
     }
 
@@ -4012,7 +3184,7 @@ class BtmoCommunityRepository(
             details = program.details.trim().take(4000)
         )
         localClubPublicPrograms.upsertLocal(id, { it.id }, clean)
-        persistPortalConfigList(session, "mok_club_public_programs", SupabaseMappers.encodeClubPublicPrograms(localClubPublicPrograms.value))
+        persistPortalConfigList(session, "mok_club_public_programs", PortalJsonMappers.encodeClubPublicPrograms(localClubPublicPrograms.value))
         recordLocalAudit(session, "SAVE_CLUB_PUBLIC_PROGRAM", "btmo_system_state", id, "ذخیره برنامه عمومی باشگاه: ${clean.title}")
     }
 
@@ -4020,7 +3192,7 @@ class BtmoCommunityRepository(
         requireAdminSession(session, "PAGES")
         require(id.isNotBlank())
         localClubPublicPrograms.value = localClubPublicPrograms.value.filterNot { it.id == id }
-        persistPortalConfigList(session, "mok_club_public_programs", SupabaseMappers.encodeClubPublicPrograms(localClubPublicPrograms.value))
+        persistPortalConfigList(session, "mok_club_public_programs", PortalJsonMappers.encodeClubPublicPrograms(localClubPublicPrograms.value))
         recordLocalAudit(session, "DELETE_CLUB_PUBLIC_PROGRAM", "btmo_system_state", id, "حذف برنامه عمومی باشگاه $id")
     }
 
@@ -4035,7 +3207,7 @@ class BtmoCommunityRepository(
             subgroups = emptyList()
         )
         localMusicClinicProblems.upsertLocal(id, { it.id }, clean)
-        persistPortalConfigList(session, "mok_clinic_problems", SupabaseMappers.encodeMusicClinicProblems(localMusicClinicProblems.value))
+        persistPortalConfigList(session, "mok_clinic_problems", PortalJsonMappers.encodeMusicClinicProblems(localMusicClinicProblems.value))
         recordLocalAudit(session, "SAVE_CLINIC_PROBLEM", "btmo_system_state", id, "به‌روزرسانی محور کلینیک موسیقی: ${clean.title}")
     }
 
@@ -4059,7 +3231,7 @@ class BtmoCommunityRepository(
         requireAdminSession(session, "PAGES")
         require(id.isNotBlank())
         localMusicClinicProblems.value = localMusicClinicProblems.value.filterNot { it.id == id }
-        persistPortalConfigList(session, "mok_clinic_problems", SupabaseMappers.encodeMusicClinicProblems(localMusicClinicProblems.value))
+        persistPortalConfigList(session, "mok_clinic_problems", PortalJsonMappers.encodeMusicClinicProblems(localMusicClinicProblems.value))
         recordLocalAudit(session, "DELETE_CLINIC_PROBLEM", "btmo_system_state", id, "حذف محور کلینیک موسیقی $id")
     }
 
@@ -4109,7 +3281,7 @@ class BtmoCommunityRepository(
             persistPortalConfigList(
                 session,
                 "mok_space_memberships",
-                SupabaseMappers.encodeSpaceMemberships(localSpaceMemberships.value)
+                PortalJsonMappers.encodeSpaceMemberships(localSpaceMemberships.value)
             )
         } else if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.submitPortalRequest(
@@ -4145,7 +3317,7 @@ class BtmoCommunityRepository(
         persistPortalConfigList(
             session,
             "mok_house_subscriptions",
-            SupabaseMappers.encodeHouseSubscriptionConfigs(localHouseSubscriptionConfigs.value)
+            PortalJsonMappers.encodeHouseSubscriptionConfigs(localHouseSubscriptionConfigs.value)
         )
         recordLocalAudit(session, "SAVE_HOUSE_SUB_CONFIG", "btmo_system_state", clean.houseId, "به‌روزرسانی تعرفه/کارت خانه ${clean.houseId}")
     }
@@ -4169,7 +3341,7 @@ class BtmoCommunityRepository(
         persistPortalConfigList(
             session,
             "mok_club_subscriptions",
-            SupabaseMappers.encodeClubSubscriptionConfigs(localClubSubscriptionConfigs.value)
+            PortalJsonMappers.encodeClubSubscriptionConfigs(localClubSubscriptionConfigs.value)
         )
         recordLocalAudit(session, "SAVE_CLUB_SUB_CONFIG", "btmo_system_state", clean.clubId, "به‌روزرسانی ظرفیت/تعرفه کلوب ${clean.clubId}")
     }
@@ -4211,7 +3383,7 @@ class BtmoCommunityRepository(
         persistPortalConfigList(
             session,
             "mok_space_memberships",
-            SupabaseMappers.encodeSpaceMemberships(localSpaceMemberships.value)
+            PortalJsonMappers.encodeSpaceMemberships(localSpaceMemberships.value)
         )
         recordLocalAudit(session, "UPDATE_SPACE_SUBSCRIPTION", "btmo_system_state", membershipId, "تغییر وضعیت اشتراک ${existing.targetTitle} به $normalized")
     }
@@ -4252,7 +3424,7 @@ class BtmoCommunityRepository(
         persistPortalConfigList(
             session,
             "mok_space_memberships",
-            SupabaseMappers.encodeSpaceMemberships(localSpaceMemberships.value)
+            PortalJsonMappers.encodeSpaceMemberships(localSpaceMemberships.value)
         )
         recordLocalAudit(session, "ACTIVATE_SPACE_SUBSCRIPTION", "btmo_system_state", id, "فعال‌سازی اشتراک ${member.targetTitle} برای ${member.userName}")
         member
@@ -4313,7 +3485,7 @@ class BtmoCommunityRepository(
             persistPortalConfigList(
                 session,
                 "mok_club_executive_requests",
-                SupabaseMappers.encodeClubExecutiveRequests(localClubExecutiveRequests.value)
+                PortalJsonMappers.encodeClubExecutiveRequests(localClubExecutiveRequests.value)
             )
         } else if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.submitPortalRequest(
@@ -4351,7 +3523,7 @@ class BtmoCommunityRepository(
         persistPortalConfigList(
             session,
             "mok_club_executive_requests",
-            SupabaseMappers.encodeClubExecutiveRequests(localClubExecutiveRequests.value)
+            PortalJsonMappers.encodeClubExecutiveRequests(localClubExecutiveRequests.value)
         )
         recordLocalAudit(session, "UPDATE_CLUB_EXEC_REQUEST", "btmo_system_state", requestId, "تغییر وضعیت درخواست کلوب ${existing.title} به $normalized")
     }
@@ -4376,7 +3548,7 @@ class BtmoCommunityRepository(
         persistPortalConfigList(
             session,
             "mok_managed_halls",
-            SupabaseMappers.encodeManagedHallBanners(localManagedHallBanners.value)
+            PortalJsonMappers.encodeManagedHallBanners(localManagedHallBanners.value)
         )
         recordLocalAudit(session, "SAVE_MANAGED_HALL_BANNER", "btmo_system_state", id, "ذخیره زیرساخت بنر تالار: ${clean.title}")
     }
@@ -4388,7 +3560,7 @@ class BtmoCommunityRepository(
         persistPortalConfigList(
             session,
             "mok_managed_halls",
-            SupabaseMappers.encodeManagedHallBanners(localManagedHallBanners.value)
+            PortalJsonMappers.encodeManagedHallBanners(localManagedHallBanners.value)
         )
         recordLocalAudit(session, "DELETE_MANAGED_HALL_BANNER", "btmo_system_state", id, "حذف بنر تالار $id")
     }
@@ -4430,7 +3602,7 @@ class BtmoCommunityRepository(
             updatedAtText = JalaliCalendar.formatEpochJalaliDate(nowMs)
         )
         localBtmoShowcaseConfig.value = clean
-        val encodedShowcase = SupabaseMappers.encodeBtmoShowcaseConfig(clean).apply {
+        val encodedShowcase = PortalJsonMappers.encodeBtmoShowcaseConfig(clean).apply {
             val themeCfg = localCardThemeConfig.value
             if (themeCfg.hasAnyCustomization || themeCfg.updatedAtEpochMs > 0L) {
                 put("cardThemeConfig", themeCfg.toJson())
@@ -4464,7 +3636,7 @@ class BtmoCommunityRepository(
         runCatching {
             persistPortalConfigList(session, "mok_card_theme_config", encodedTheme)
         }
-        val showcaseWithTheme = SupabaseMappers.encodeBtmoShowcaseConfig(localBtmoShowcaseConfig.value).apply {
+        val showcaseWithTheme = PortalJsonMappers.encodeBtmoShowcaseConfig(localBtmoShowcaseConfig.value).apply {
             put("cardThemeConfig", encodedTheme)
         }
         runCatching {
@@ -4508,7 +3680,7 @@ class BtmoCommunityRepository(
         persistPortalConfigList(
             session,
             "mok_barg_rizan_videos",
-            SupabaseMappers.encodeBargRizanArchiveVideos(localBargRizanVideos.value)
+            PortalJsonMappers.encodeBargRizanArchiveVideos(localBargRizanVideos.value)
         )
         recordLocalAudit(session, "SAVE_BARG_RIZAN_VIDEO", "btmo_system_state", id, "ثبت/ویرایش ویدئوی برگ‌ریزان: ${clean.title}")
     }
@@ -4520,7 +3692,7 @@ class BtmoCommunityRepository(
         persistPortalConfigList(
             session,
             "mok_barg_rizan_videos",
-            SupabaseMappers.encodeBargRizanArchiveVideos(localBargRizanVideos.value)
+            PortalJsonMappers.encodeBargRizanArchiveVideos(localBargRizanVideos.value)
         )
         recordLocalAudit(session, "DELETE_BARG_RIZAN_VIDEO", "btmo_system_state", id, "حذف ویدئوی برگ‌ریزان $id")
     }
@@ -4537,7 +3709,7 @@ class BtmoCommunityRepository(
         persistPortalConfigList(
             session,
             "mok_barg_rizan_videos",
-            SupabaseMappers.encodeBargRizanArchiveVideos(localBargRizanVideos.value)
+            PortalJsonMappers.encodeBargRizanArchiveVideos(localBargRizanVideos.value)
         )
         recordLocalAudit(session, "REORDER_BARG_RIZAN_VIDEOS", "btmo_system_state", "mok_barg_rizan_videos", "به‌روزرسانی ترتیب ویدئوهای برگ‌ریزان")
     }
@@ -4607,23 +3779,6 @@ class BtmoCommunityRepository(
             }
         }
 
-        if (SupabaseConfig.isSupabaseConfigured() && SupabaseConfig.isValidJwt(session.supabaseJwt)) {
-            val supaUpload = SupabaseRestClient.uploadAdminMediaFile(
-                objectPath = "$cleanFolder/${System.currentTimeMillis()}_$safeName",
-                bytes = bytes,
-                mimeType = cleanMime,
-                jwt = session.supabaseJwt
-            )
-            if (supaUpload.isSuccess) {
-                val uploadedUrl = supaUpload.getOrThrow().trim()
-                if (uploadedUrl.isNotBlank() && !uploadedUrl.startsWith("content://") && !uploadedUrl.startsWith("file://")) {
-                    return@runCatching uploadedUrl
-                }
-            } else {
-                lastError = supaUpload.exceptionOrNull()
-            }
-        }
-
         throw lastError ?: IllegalStateException("سرور ذخیره‌سازی رسانه در دسترس نیست؛ لطفاً اتصال اینترنت یا سرور را بررسی کنید.")
     }
 
@@ -4685,7 +3840,7 @@ class BtmoCommunityRepository(
         persistPortalConfigList(
             session,
             "mok_events_banners",
-            SupabaseMappers.encodeEventBannerConfigs(localEventBannerConfigs.value)
+            PortalJsonMappers.encodeEventBannerConfigs(localEventBannerConfigs.value)
         )
         recordLocalAudit(session, "SAVE_EVENT_BANNER", "btmo_system_state", key.key, "ویرایش بنر رویداد ${key.titleFa}")
     }
@@ -4722,7 +3877,7 @@ class BtmoCommunityRepository(
         persistPortalConfigList(
             session,
             "mok_event_calendar_entries",
-            SupabaseMappers.encodeEventCalendarEntries(localEventCalendarEntries.value)
+            PortalJsonMappers.encodeEventCalendarEntries(localEventCalendarEntries.value)
         )
         recordLocalAudit(session, "SAVE_EVENT_CALENDAR", "btmo_system_state", id, "ثبت تاریخ ${clean.formattedJalaliDateFa()} برای ${key.titleFa}")
     }
@@ -4737,7 +3892,7 @@ class BtmoCommunityRepository(
         persistPortalConfigList(
             session,
             "mok_event_calendar_entries",
-            SupabaseMappers.encodeEventCalendarEntries(localEventCalendarEntries.value)
+            PortalJsonMappers.encodeEventCalendarEntries(localEventCalendarEntries.value)
         )
         recordLocalAudit(session, "DELETE_EVENT_CALENDAR", "btmo_system_state", entryId, "حذف تاریخ تقویم $entryId")
     }
@@ -4767,7 +3922,7 @@ class BtmoCommunityRepository(
         persistPortalConfigList(
             session,
             "mok_debate_topic_config",
-            SupabaseMappers.encodeDebateTopicConfig(clean)
+            PortalJsonMappers.encodeDebateTopicConfig(clean)
         )
         recordLocalAudit(session, "SAVE_DEBATE_TOPIC", "btmo_system_state", clean.chairId, "به‌روزرسانی دیدگاه و تنظیمات کرسی آزاداندیشی")
     }
@@ -4848,12 +4003,12 @@ class BtmoCommunityRepository(
             persistPortalConfigList(
                 session,
                 "mok_debate_participants",
-                SupabaseMappers.encodeDebateParticipants(localDebateParticipants.value)
+                PortalJsonMappers.encodeDebateParticipants(localDebateParticipants.value)
             )
             persistPortalConfigList(
                 session,
                 "mok_event_registrations",
-                SupabaseMappers.encodeEventRegistrations(localEventRegistrations.value)
+                PortalJsonMappers.encodeEventRegistrations(localEventRegistrations.value)
             )
         } else if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.submitPortalRequest(
@@ -4905,7 +4060,7 @@ class BtmoCommunityRepository(
         persistPortalConfigList(
             session,
             "mok_debate_participants",
-            SupabaseMappers.encodeDebateParticipants(localDebateParticipants.value)
+            PortalJsonMappers.encodeDebateParticipants(localDebateParticipants.value)
         )
         recordLocalAudit(session, "UPDATE_DEBATE_PARTICIPANT", "btmo_system_state", participantId, "تغییر وضعیت/گروه شرکت‌کننده مناظره ${existing.fullName}")
     }
@@ -4929,7 +4084,7 @@ class BtmoCommunityRepository(
         persistPortalConfigList(
             session,
             "mok_debate_topic_config",
-            SupabaseMappers.encodeDebateTopicConfig(updated)
+            PortalJsonMappers.encodeDebateTopicConfig(updated)
         )
         recordLocalAudit(session, "DECLARE_DEBATE_WINNER", "btmo_system_state", updated.chairId, "اعلام نتیجه نهایی مناظره: $normalizedSide")
     }
@@ -4963,7 +4118,7 @@ class BtmoCommunityRepository(
             persistPortalConfigList(
                 session,
                 "mok_oun_ba_man_viewpoints",
-                SupabaseMappers.encodeOunBaManViewpoints(localOunBaManViewpoints.value)
+                PortalJsonMappers.encodeOunBaManViewpoints(localOunBaManViewpoints.value)
             )
         } else if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.submitPortalRequest(
@@ -4990,7 +4145,7 @@ class BtmoCommunityRepository(
         persistPortalConfigList(
             session,
             "mok_oun_ba_man_viewpoints",
-            SupabaseMappers.encodeOunBaManViewpoints(localOunBaManViewpoints.value)
+            PortalJsonMappers.encodeOunBaManViewpoints(localOunBaManViewpoints.value)
         )
     }
 
@@ -5026,7 +4181,7 @@ class BtmoCommunityRepository(
             persistPortalConfigList(
                 session,
                 "mok_oun_ba_man_needs",
-                SupabaseMappers.encodeOunBaManNeeds(localOunBaManNeeds.value)
+                PortalJsonMappers.encodeOunBaManNeeds(localOunBaManNeeds.value)
             )
         } else if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.submitPortalRequest(
@@ -5068,7 +4223,7 @@ class BtmoCommunityRepository(
         persistPortalConfigList(
             session,
             "mok_oun_ba_man_needs",
-            SupabaseMappers.encodeOunBaManNeeds(localOunBaManNeeds.value)
+            PortalJsonMappers.encodeOunBaManNeeds(localOunBaManNeeds.value)
         )
         recordLocalAudit(session, "SAVE_OUN_BA_MAN_NEED", "btmo_system_state", id, "ثبت یا ویرایش نیاز پویش اون با من: ${clean.title}")
     }
@@ -5083,7 +4238,7 @@ class BtmoCommunityRepository(
         persistPortalConfigList(
             session,
             "mok_oun_ba_man_needs",
-            SupabaseMappers.encodeOunBaManNeeds(localOunBaManNeeds.value)
+            PortalJsonMappers.encodeOunBaManNeeds(localOunBaManNeeds.value)
         )
         recordLocalAudit(session, "DELETE_OUN_BA_MAN_NEED", "btmo_system_state", needId, "حذف نیاز پویش اون با من $needId")
     }
@@ -5106,7 +4261,7 @@ class BtmoCommunityRepository(
         persistPortalConfigList(
             session,
             "mok_oun_ba_man_needs",
-            SupabaseMappers.encodeOunBaManNeeds(localOunBaManNeeds.value)
+            PortalJsonMappers.encodeOunBaManNeeds(localOunBaManNeeds.value)
         )
         recordLocalAudit(session, "UPDATE_OUN_BA_MAN_PROGRESS", "btmo_system_state", needId, "تغییر وضعیت پیگیری «${existing.title}» به $validStatus")
     }
@@ -5158,12 +4313,12 @@ class BtmoCommunityRepository(
             persistPortalConfigList(
                 session,
                 "mok_oun_ba_man_needs",
-                SupabaseMappers.encodeOunBaManNeeds(localOunBaManNeeds.value)
+                PortalJsonMappers.encodeOunBaManNeeds(localOunBaManNeeds.value)
             )
             persistPortalConfigList(
                 session,
                 "mok_event_registrations",
-                SupabaseMappers.encodeEventRegistrations(localEventRegistrations.value)
+                PortalJsonMappers.encodeEventRegistrations(localEventRegistrations.value)
             )
         } else if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.submitPortalRequest(
@@ -5227,7 +4382,7 @@ class BtmoCommunityRepository(
             persistPortalConfigList(
                 session,
                 "mok_event_registrations",
-                SupabaseMappers.encodeEventRegistrations(localEventRegistrations.value)
+                PortalJsonMappers.encodeEventRegistrations(localEventRegistrations.value)
             )
         } else if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.submitPortalRequest(
@@ -5275,7 +4430,7 @@ class BtmoCommunityRepository(
         persistPortalConfigList(
             session,
             "mok_event_registrations",
-            SupabaseMappers.encodeEventRegistrations(localEventRegistrations.value)
+            PortalJsonMappers.encodeEventRegistrations(localEventRegistrations.value)
         )
         recordLocalAudit(
             session,
@@ -5307,10 +4462,6 @@ class BtmoCommunityRepository(
             if (remote.isSuccess) {
                 return@runCatching remote.getOrThrow()
             }
-        }
-        if (session.isAdminSession && SupabaseConfig.isSupabaseConfigured() && SupabaseConfig.isValidJwt(session.supabaseJwt)) {
-            val supa = uploadSpaceMediaFile(session, folder, fileName, bytes, mimeType)
-            if (supa.isSuccess) return@runCatching supa.getOrThrow()
         }
         error("سرور آپلود رسانه در دسترس نیست.")
     }

@@ -77,8 +77,6 @@ import com.example.data.model.RecoveryVerificationBundle
 import com.example.data.model.RegistrationFormConfig
 import com.example.data.model.SeedData
 import com.example.data.model.UserPosition
-import com.example.data.supabase.SupabaseAuthClient
-import com.example.data.supabase.SupabaseConfig
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoMusicalLoader
 import com.example.ui.components.FloatingMusicalAtmosphere
@@ -673,24 +671,9 @@ fun AuthScreen(
                                                     profileMeta = dynamicFieldValues.filterValues { it.isNotBlank() },
                                                     overrideBaseUrl = overrideBaseUrl
                                                 )
-                                            } else if (SupabaseConfig.isSupabaseConfigured()) {
-                                                SupabaseAuthClient.registerUser(
-                                                    firstName = firstName,
-                                                    lastName = lastName,
-                                                    phone = normalizedMobile,
-                                                    nationalId = normalizedNid,
-                                                    password = userPassword,
-                                                    confirmPassword = userConfirmPassword,
-                                                    organizationId = selectedOrgId,
-                                                    position = selectedPosition.key,
-                                                    ageGroup = ageGroup,
-                                                    primaryInstrument = primaryInstrument,
-                                                    goalSummary = goalSummary,
-                                                    profileMeta = dynamicFieldValues.filterValues { it.isNotBlank() }
-                                                )
                                             } else {
                                                 Result.failure(
-                                                    IllegalStateException("نشانی Supabase یا سرور احراز هویت تنظیم نشده است.")
+                                                    IllegalStateException("نشانی سرور احراز هویت (ADMIN_AUTH_URL) تنظیم نشده است.")
                                                 )
                                             }
                                             registerResult.fold(
@@ -718,14 +701,9 @@ fun AuthScreen(
                                                 password = userPassword,
                                                 overrideBaseUrl = overrideBaseUrl
                                             )
-                                        } else if (SupabaseConfig.isSupabaseConfigured()) {
-                                            SupabaseAuthClient.loginUser(
-                                                phoneOrEmail = userPhone,
-                                                password = userPassword
-                                            )
                                         } else {
                                             Result.failure(
-                                                IllegalStateException("نشانی Supabase یا سرور احراز هویت تنظیم نشده است.")
+                                                IllegalStateException("نشانی سرور احراز هویت (ADMIN_AUTH_URL) تنظیم نشده است.")
                                             )
                                         }
                                         loginResult.fold(
@@ -908,16 +886,10 @@ fun AuthScreen(
                                                 overrideBaseUrl = overrideBaseUrl
                                             )
                                         }
-                                        adminUsername.contains("@") && SupabaseConfig.isSupabaseConfigured() -> {
-                                            SupabaseAuthClient.loginAdminWithSupabase(
-                                                email = adminUsername,
-                                                password = adminPassword
-                                            )
-                                        }
                                         else -> {
                                             Result.failure(
                                                 IllegalStateException(
-                                                    "برای ورود با نام کاربری مدیر، سرویس admin-auth-backend (ADMIN_AUTH_URL) را متصل کنید یا با ایمیل مدیریتی دارای app_metadata.btmo_role در Supabase وارد شوید."
+                                                    "برای ورود مدیریت، سرویس admin-auth-backend (ADMIN_AUTH_URL) را متصل کنید."
                                                 )
                                             )
                                         }

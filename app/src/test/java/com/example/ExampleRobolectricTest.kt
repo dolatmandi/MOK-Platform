@@ -89,9 +89,8 @@ import com.example.data.model.UserRequest
 import com.example.data.model.UserRole
 import com.example.data.model.Workshop
 import com.example.data.repository.BetmoRepository
-import com.example.data.supabase.SupabaseConfig
-import com.example.data.supabase.SupabaseMappers
-import com.example.data.supabase.SupabaseRestClient
+import com.example.data.mapper.PortalJsonMappers
+import com.example.util.PortalClientConfig
 import androidx.compose.runtime.CompositionLocalProvider
 import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.BetmoTopBar
@@ -899,27 +898,8 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun supabaseRestClient_sendsApikeyNeverPublishableBearerAndBlocksVideoUpload() = runBlocking {
-    val observedAuthHeaders = mutableListOf<String?>()
-    val observedApikeys = mutableListOf<String?>()
+  fun adminAuthClient_passwordRecoveryReturnsHonestFailureOn503() = runBlocking {
     val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-
-    server.createContext("/rest/v1/organizations") { ex ->
-      observedApikeys.add(ex.requestHeaders.getFirst("apikey"))
-      observedAuthHeaders.add(ex.requestHeaders.getFirst("Authorization"))
-      val payload = JSONArray().put(
-        JSONObject().apply {
-          put("id", "org_test")
-          put("name", "تشکل تستی")
-          put("short_title", "تست")
-          put("category_type", "انجمن")
-          put("sector_key", "INDEPENDENT")
-          put("active", true)
-        }
-      ).toString().toByteArray()
-      ex.sendResponseHeaders(200, payload.size.toLong())
-      ex.responseBody.use { it.write(payload) }
-    }
 
     server.createContext("/api/auth/password-recovery/request") { ex ->
       val err = JSONObject().put("error", "سرویس ارسال بازیابی رمز عبور در سرور پیکربندی نشده است.").toString().toByteArray()
@@ -930,43 +910,6 @@ class ExampleRobolectricTest {
     server.start()
     try {
       val baseUrl = "http://127.0.0.1:${server.address.port}"
-      val pubKey = "sb_publishable_test_key_123"
-      assertFalse(SupabaseConfig.isValidJwt(pubKey))
-      assertTrue(SupabaseConfig.isValidJwt("header.payload.signature"))
-
-      // 1) Publishable key must NEVER appear as Authorization Bearer
-      val anonRes = SupabaseRestClient.fetchTable(
-        table = "organizations",
-        jwt = pubKey,
-        overrideBaseUrl = baseUrl,
-        overridePublishableKey = pubKey
-      )
-      assertTrue(anonRes.isSuccess)
-      assertEquals(pubKey, observedApikeys[0])
-      assertEquals(null, observedAuthHeaders[0])
-
-      // 2) Valid 3-segment JWT IS sent as Authorization Bearer
-      val jwtRes = SupabaseRestClient.fetchTable(
-        table = "organizations",
-        jwt = "hdr.pay.sig",
-        overrideBaseUrl = baseUrl,
-        overridePublishableKey = pubKey
-      )
-      assertTrue(jwtRes.isSuccess)
-      assertEquals("Bearer hdr.pay.sig", observedAuthHeaders[1])
-
-      // 3) Video upload to btmo-media must be rejected
-      val videoUpload = SupabaseRestClient.uploadDocumentOrImage(
-        objectPath = "samples/clip.mp4",
-        bytes = byteArrayOf(1, 2, 3),
-        mimeType = "video/mp4",
-        jwt = "hdr.pay.sig",
-        overrideBaseUrl = baseUrl,
-        overridePublishableKey = pubKey
-      )
-      assertTrue(videoUpload.isFailure)
-
-      // 4) Password recovery returns honest failure on HTTP 503
       val recovery = AdminAuthClient.requestPasswordRecovery("09123456789", baseUrl)
       assertTrue(recovery.isFailure)
       assertTrue(recovery.exceptionOrNull()?.message.orEmpty().contains("پیکربندی نشده"))
@@ -1400,10 +1343,10 @@ class ExampleRobolectricTest {
 
   @Test
   fun chatUploadValidation_enforces50MbLimitAndBlocksExecutables_andChatHubRendersNewControls() {
-    assertTrue(SupabaseRestClient.validateChatUploadFile("score.pdf", 52_428_800L, "application/pdf").isSuccess)
-    assertTrue(SupabaseRestClient.validateChatUploadFile("oversize.zip", 52_428_801L, "application/zip").isFailure)
-    assertTrue(SupabaseRestClient.validateChatUploadFile("malware.apk", 1024L, "application/vnd.android.package-archive").isFailure)
-    assertTrue(SupabaseRestClient.validateChatUploadFile("script.sh", 512L, "text/x-sh").isFailure)
+    assertTrue(PortalClientConfig.validateChatUploadFile("score.pdf", 52_428_800L, "application/pdf").isSuccess)
+    assertTrue(PortalClientConfig.validateChatUploadFile("oversize.zip", 52_428_801L, "application/zip").isFailure)
+    assertTrue(PortalClientConfig.validateChatUploadFile("malware.apk", 1024L, "application/vnd.android.package-archive").isFailure)
+    assertTrue(PortalClientConfig.validateChatUploadFile("script.sh", 512L, "text/x-sh").isFailure)
 
     val acceptedUser = PortalAuthSession(
       authenticated = true,
@@ -2386,7 +2329,7 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun supabaseMappers_andCreateOrganizationDialog_workEndToEnd() {
+  fun portalJsonMappers_andCreateOrganizationDialog_workEndToEnd() {
     val members = listOf(
       NotableMember(
         id = "nm_map_1",
@@ -2397,7 +2340,7 @@ class ExampleRobolectricTest {
         published = true
       )
     )
-    val decodedMembers = SupabaseMappers.mapNotableMembers(SupabaseMappers.encodeNotableMembers(members))
+    val decodedMembers = PortalJsonMappers.mapNotableMembers(PortalJsonMappers.encodeNotableMembers(members))
     assertEquals(1, decodedMembers.size)
     assertEquals("مهرداد شریفی", decodedMembers.first().fullName)
     assertEquals(NotableMemberSector.HALL.key, decodedMembers.first().sector)
@@ -2415,7 +2358,7 @@ class ExampleRobolectricTest {
         isPublicFeatured = true
       )
     )
-    val decodedSug = SupabaseMappers.mapSuggestions(SupabaseMappers.encodeSuggestions(suggestions))
+    val decodedSug = PortalJsonMappers.mapSuggestions(PortalJsonMappers.encodeSuggestions(suggestions))
     assertEquals(1, decodedSug.size)
     assertEquals("نشست تخصصی صدابرداری", decodedSug.first().title)
     assertEquals(SuggestionStatus.REVIEWED.key, decodedSug.first().status)
@@ -3226,13 +3169,13 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun ounBaManScreen_and_supabaseMappers_normalizeLegacyTitleAndDeduplicateCatalogs() {
+  fun ounBaManScreen_and_portalJsonMappers_normalizeLegacyTitleAndDeduplicateCatalogs() {
     val eventsJson = org.json.JSONArray().apply {
       put(org.json.JSONObject().put("id", "ev_1").put("title", "شب‌های موسیقی کرمانشاه"))
       put(org.json.JSONObject().put("id", " ev_1 ").put("title", "شب‌های موسیقی کرمانشاه"))
       put(org.json.JSONObject().put("id", "ev_2").put("title", "شب‌های موسیقی کرمانشاه"))
     }
-    val mappedEvents = SupabaseMappers.mapEvents(eventsJson)
+    val mappedEvents = PortalJsonMappers.mapEvents(eventsJson)
     assertEquals(2, mappedEvents.size)
     assertEquals(listOf("ev_1", "ev_2"), mappedEvents.map { it.id })
 
@@ -3241,15 +3184,15 @@ class ExampleRobolectricTest {
       put(org.json.JSONObject().put("id", "ws_1").put("title", "کارگاه صدابرداری"))
       put(org.json.JSONObject().put("id", "ws_2").put("title", "کارگاه صدابرداری"))
     }
-    assertEquals(2, SupabaseMappers.mapWorkshops(workshopsJson).size)
+    assertEquals(2, PortalJsonMappers.mapWorkshops(workshopsJson).size)
 
     val campaignsJson = org.json.JSONArray().apply {
       put(org.json.JSONObject().put("id", "camp_1").put("title", "پویش اون با من").put("oun_ba_man", true))
       put(org.json.JSONObject().put("id", "camp_1").put("title", "پویش اون با من").put("oun_ba_man", true))
     }
-    assertEquals(1, SupabaseMappers.mapCampaigns(campaignsJson).size)
+    assertEquals(1, PortalJsonMappers.mapCampaigns(campaignsJson).size)
 
-    val ounCfg = SupabaseMappers.mapOunBaManConfig(org.json.JSONObject().put("heroTitle", "پویش آن با من"))
+    val ounCfg = PortalJsonMappers.mapOunBaManConfig(org.json.JSONObject().put("heroTitle", "پویش آن با من"))
     assertEquals("پویش اون با من", ounCfg?.heroTitle)
   }
 
@@ -3797,7 +3740,7 @@ class ExampleRobolectricTest {
         put("review_notes", "در حال بررسی سوابق است")
       }
     )
-    val mappedReqs = SupabaseMappers.mapUserRequests(reqsJson)
+    val mappedReqs = PortalJsonMappers.mapUserRequests(reqsJson)
     assertEquals(1, mappedReqs.size)
     assertEquals("AMBASSADOR_APPLICATION", mappedReqs.first().requestType)
     assertEquals("REVIEWING", mappedReqs.first().status)
@@ -5255,7 +5198,7 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun supabaseMappers_roundTripBtmoShowcaseAndBargRizanArchiveVideos() {
+  fun portalJsonMappers_roundTripBtmoShowcaseAndBargRizanArchiveVideos() {
     val cfg = BtmoShowcaseConfig(
       conceptText = "مفهوم BTMO",
       goldenAngelsText = "توضیح Golden Angels",
@@ -5274,8 +5217,8 @@ class ExampleRobolectricTest {
       departureCoverUrl = "https://mok.ir/departure.jpg",
       updatedAtText = "1405-01-10"
     )
-    val decodedCfg = com.example.data.supabase.SupabaseMappers.mapBtmoShowcaseConfig(
-      com.example.data.supabase.SupabaseMappers.encodeBtmoShowcaseConfig(cfg)
+    val decodedCfg = PortalJsonMappers.mapBtmoShowcaseConfig(
+      PortalJsonMappers.encodeBtmoShowcaseConfig(cfg)
     )
     assertEquals(cfg, decodedCfg)
 
@@ -5297,8 +5240,8 @@ class ExampleRobolectricTest {
         sortOrder = 2L
       )
     )
-    val decodedVideos = com.example.data.supabase.SupabaseMappers.mapBargRizanArchiveVideos(
-      com.example.data.supabase.SupabaseMappers.encodeBargRizanArchiveVideos(videos)
+    val decodedVideos = PortalJsonMappers.mapBargRizanArchiveVideos(
+      PortalJsonMappers.encodeBargRizanArchiveVideos(videos)
     )
     assertEquals(2, decodedVideos.size)
     assertEquals("اجرای دف‌نوازان", decodedVideos[0].title)

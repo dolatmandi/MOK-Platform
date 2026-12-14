@@ -26,7 +26,7 @@ import com.example.data.model.OrgIntroVideoCategory
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.SeedData
 import com.example.data.model.SyncConnectionStatus
-import com.example.data.supabase.SupabaseMappers
+import com.example.data.mapper.PortalJsonMappers
 import com.example.ui.components.BetmoTopBar
 import com.example.ui.components.resolveVisibleCountdownTimers
 import com.example.ui.screens.BandExplorerScreen
@@ -290,9 +290,9 @@ class MokUnifiedRequirementsTest {
         config = config.withOrgVideo(OrgIntroVideoCategory.CIVIC, "https://cdn.mok.ir/civic.mp4", "")
         config = config.withOrgVideo(OrgIntroVideoCategory.MUSICIANS, "https://cdn.mok.ir/musicians.mp4", "https://cdn.mok.ir/musicians.jpg")
 
-        // Round-trip through SupabaseMappers
-        val encoded = SupabaseMappers.encodeBtmoShowcaseConfig(config)
-        val decoded = SupabaseMappers.mapBtmoShowcaseConfig(encoded)!!
+        // Round-trip through PortalJsonMappers
+        val encoded = PortalJsonMappers.encodeBtmoShowcaseConfig(config)
+        val decoded = PortalJsonMappers.mapBtmoShowcaseConfig(encoded)!!
         assertEquals(4, OrgIntroVideoCategory.entries.size)
         OrgIntroVideoCategory.entries.forEach { cat ->
             assertEquals(config.orgVideoUrl(cat), decoded.orgVideoUrl(cat))

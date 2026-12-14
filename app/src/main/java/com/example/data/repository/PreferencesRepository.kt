@@ -254,7 +254,7 @@ class PreferencesRepository(private val context: Context) {
     }
 
     suspend fun saveSessionJson(session: PortalAuthSession) {
-        if (!session.authenticated || session.isRevoked || (session.token.isBlank() && session.supabaseJwt.isBlank())) {
+        if (!session.authenticated || session.isRevoked || session.token.isBlank()) {
             clearSessionJson()
             return
         }
@@ -378,7 +378,6 @@ class PreferencesRepository(private val context: Context) {
                 put("mustChangePassword", session.mustChangePassword)
                 put("token", session.token)
                 put("tokenVersion", session.tokenVersion)
-                put("supabaseJwt", session.supabaseJwt)
                 put("ageGroup", session.ageGroup)
                 put("primaryInstrument", session.primaryInstrument)
                 put("goalSummary", session.goalSummary)
@@ -400,9 +399,8 @@ class PreferencesRepository(private val context: Context) {
                 val o = JSONObject(rawJson)
                 val authenticated = o.optBoolean("authenticated", false)
                 val token = o.optString("token", "")
-                val supabaseJwt = o.optString("supabaseJwt", "")
                 val isRevoked = o.optBoolean("isRevoked", false)
-                if (!authenticated || isRevoked || (token.isBlank() && supabaseJwt.isBlank())) return@runCatching null
+                if (!authenticated || isRevoked || token.isBlank()) return@runCatching null
 
                 val rawAudience = o.optString("audience", "VISITOR")
                 val parsedAudience = runCatching { AuthAudience.valueOf(rawAudience) }
@@ -521,7 +519,6 @@ class PreferencesRepository(private val context: Context) {
                     mustChangePassword = o.optBoolean("mustChangePassword", false),
                     token = token,
                     tokenVersion = o.optLong("tokenVersion", 1L),
-                    supabaseJwt = o.optString("supabaseJwt", ""),
                     ageGroup = o.optString("ageGroup", ""),
                     primaryInstrument = o.optString("primaryInstrument", ""),
                     goalSummary = o.optString("goalSummary", ""),

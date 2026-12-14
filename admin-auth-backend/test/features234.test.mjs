@@ -6,7 +6,6 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { BtmoAuthService } from "../src/authCore.mjs";
-import { SupabaseBtmoAuthService } from "../src/supabaseAuthService.mjs";
 import { createBtmoHttpServer } from "../src/server.mjs";
 import { createPortalMediaStore } from "../src/mediaStore.mjs";
 
@@ -49,109 +48,7 @@ function decodeServerWsFrames(buf) {
   return frames;
 }
 
-function createFakePostgrestServer() {
-  const tables = {
-    btmo_system_state: [],
-    btmo_admins: [],
-    btmo_users: [],
-    btmo_user_credentials: [],
-    user_profile_photos: [],
-    user_requests: [],
-    user_rule_consents: [],
-    user_organization_memberships: [],
-    password_recovery_requests: [],
-    notifications: [],
-    support_tickets: [],
-    support_ticket_messages: [],
-    chat_rooms: [],
-    chat_messages: [],
-    chat_reports: [],
-    group_productions: [],
-    events: [],
-    event_categories: [],
-    event_countdown_timers: [],
-    free_thinking_chairs: [],
-    chair_registrations: [],
-    admin_audit_logs: [],
-    organizations: [{ id: "org_civic", name: "انجمن موسیقی شهروندی", sector_key: "CIVIC", active: true }],
-    recovery_attempts: [],
-    recovery_audit_logs: [],
-    identity_change_requests: [],
-    section_memberships: [],
-    section_membership_audit_logs: [],
-    audio_rooms: [],
-    audio_room_participants: [],
-  };
 
-  const server = http.createServer(async (req, res) => {
-    const url = new URL(req.url || "/", "http://127.0.0.1");
-    const table = decodeURIComponent(url.pathname.replace(/^\/rest\/v1\//, ""));
-    if (!(table in tables)) {
-      res.writeHead(404, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ code: "PGRST205", message: `Unknown table ${table}` }));
-      return;
-    }
-    let raw = "";
-    for await (const chunk of req) raw += chunk;
-    const body = raw ? JSON.parse(raw) : null;
-
-    const matchFilters = (row) => {
-      for (const [k, v] of url.searchParams.entries()) {
-        if (k === "select" || k === "limit" || k === "order" || k === "on_conflict") continue;
-        if (v.startsWith("eq.")) {
-          if (String(row[k]) !== v.slice(3)) return false;
-        }
-      }
-      return true;
-    };
-
-    if (req.method === "GET") {
-      let rows = tables[table].filter(matchFilters);
-      const limit = Number(url.searchParams.get("limit") || 0);
-      if (limit > 0) rows = rows.slice(0, limit);
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify(rows));
-      return;
-    }
-    if (req.method === "POST") {
-      const prefer = req.headers.prefer || "";
-      const conflictKey = url.searchParams.get("on_conflict");
-      if (prefer.includes("merge-duplicates") && conflictKey) {
-        const cols = conflictKey.split(",");
-        const idx = tables[table].findIndex((r) => cols.every((c) => r[c] === body[c]));
-        if (idx >= 0) tables[table][idx] = { ...tables[table][idx], ...body };
-        else tables[table].push(body);
-      } else {
-        tables[table].push(body);
-      }
-      res.writeHead(201, { "Content-Type": "application/json" });
-      res.end(JSON.stringify([body]));
-      return;
-    }
-    if (req.method === "PATCH") {
-      const updated = [];
-      tables[table] = tables[table].map((row) => {
-        if (!matchFilters(row)) return row;
-        const next = { ...row, ...body };
-        updated.push(next);
-        return next;
-      });
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify(updated));
-      return;
-    }
-    if (req.method === "DELETE") {
-      tables[table] = tables[table].filter((row) => !matchFilters(row));
-      res.writeHead(204);
-      res.end();
-      return;
-    }
-    res.writeHead(405);
-    res.end();
-  });
-
-  return { server, tables };
-}
 
 test("Section 2: Passwordless identity recovery restores original userId, memberships, and enforces rate-limit/step-up/privacy", async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "btmo-rec-"));
@@ -328,18 +225,15 @@ test("Section 2: Passwordless identity recovery restores original userId, member
   }
 });
 
-test("Section 3 & 4: Independent membership isolation across 4 sections + WebRTC SFU live audio room authorization & moderation (Supabase PostgREST)", async () => {
-  const { server: pgServer, tables } = createFakePostgrestServer();
-  await new Promise((resolve) => pgServer.listen(0, "127.0.0.1", resolve));
-  const pgPort = pgServer.address().port;
-
-  const authService = new SupabaseBtmoAuthService({
-    supabaseUrl: `http://127.0.0.1:${pgPort}`,
-    secretKey: "sb_secret_test_only",
+test("Section 3 & 4: Independent membership isolation across 4 sections + WebRTC SFU live audio room authorization & moderation", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "btmo-sec34-"));
+  const storePath = path.join(tmpDir, "store.json");
+  const authService = new BtmoAuthService({
+    storePath,
     tokenSecret: "test-backend-token-secret-at-least-32-chars",
-    supabaseJwtSecret: "test-supabase-jwt-secret-at-least-32-chars",
   });
-  const server = createBtmoHttpServer(authService, "supabase");
+  const mediaStore = createPortalMediaStore(path.join(tmpDir, "media"));
+  const server = createBtmoHttpServer(authService, "local-json", mediaStore);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const apiPort = server.address().port;
   const apiBase = `http://127.0.0.1:${apiPort}`;
@@ -590,29 +484,23 @@ test("Section 3 & 4: Independent membership isolation across 4 sections + WebRTC
       headers: { Authorization: `Bearer ${user.token}` },
     });
     assert.equal(rejoinEnded.status, 410);
-    assert.ok(tables.audio_rooms.length >= 2);
   } finally {
     server.closeAllConnections?.();
     server.close();
-    pgServer.closeAllConnections?.();
-    pgServer.close();
   }
 });
 
-test("App update announcements: RBAC, safe URL validation, version metadata, single push dispatch on publish/edit, and Supabase hydration", async () => {
-  const { server: pgServer, tables } = createFakePostgrestServer();
-  await new Promise((resolve) => pgServer.listen(0, "127.0.0.1", resolve));
-  const supaUrl = `http://127.0.0.1:${pgServer.address().port}`;
-  const authService = new SupabaseBtmoAuthService({
-    supabaseUrl: supaUrl,
-    secretKey: "test-service-role-key",
+test("App update announcements: RBAC, safe URL validation, version metadata, single push dispatch on publish/edit, and backend hydration", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "btmo-update-"));
+  const storePath = path.join(tmpDir, "store.json");
+  const authService = new BtmoAuthService({
+    storePath,
     tokenSecret: "test-secret-key-minimum-32-chars-long",
   });
   await authService.bootstrapOwnerIfNeeded({ username: "admin", initialPassword: "admin" });
 
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "btmo-update-"));
   const mediaStore = createPortalMediaStore(path.join(tmpDir, "media"));
-  const server = createBtmoHttpServer(authService, "supabase-rest", mediaStore);
+  const server = createBtmoHttpServer(authService, "local-json", mediaStore);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const apiBase = `http://127.0.0.1:${server.address().port}`;
 
@@ -724,12 +612,9 @@ test("App update announcements: RBAC, safe URL validation, version metadata, sin
     assert.equal(listResp.notifications[0].targetVersionCode, 2);
     assert.equal(listResp.notifications[0].targetVersionName, "1.1.1");
     assert.equal(listResp.notifications[0].downloadUrl, "https://example.org/releases/mok-1.1.apk");
-    assert.ok(tables.notifications.length >= 1);
   } finally {
     server.closeAllConnections?.();
     server.close();
-    pgServer.closeAllConnections?.();
-    pgServer.close();
   }
 });
 

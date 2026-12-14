@@ -16,7 +16,7 @@ import com.example.data.model.AppNotification
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.UserRole
 import com.example.data.repository.PreferencesRepository
-import com.example.data.supabase.SupabaseMappers
+import com.example.data.mapper.PortalJsonMappers
 import com.example.notifications.MokPushNotificationManager
 import com.example.ui.screens.NotificationsScreen
 import com.example.ui.screens.adminSupportAndNotifsSection
@@ -61,7 +61,7 @@ class MokAppUpdateNotificationTest {
     }
 
     @Test
-    fun supabaseMappers_decodesAppUpdateMetadataAndDeliveryStatus() {
+    fun portalJsonMappers_decodesAppUpdateMetadataAndDeliveryStatus() {
         val raw = JSONArray().put(
             JSONObject().apply {
                 put("id", "notif_upd_1")
@@ -81,7 +81,7 @@ class MokAppUpdateNotificationTest {
             }
         )
 
-        val parsed = SupabaseMappers.mapNotifications(raw)
+        val parsed = PortalJsonMappers.mapNotifications(raw)
         assertEquals(1, parsed.size)
         val item = parsed[0]
         assertTrue(item.isAppUpdate)

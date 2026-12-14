@@ -190,7 +190,6 @@ data class PortalAuthSession(
     val mustChangePassword: Boolean = false,
     val token: String = "",
     val tokenVersion: Long = 1L,
-    val supabaseJwt: String = "",
     val ageGroup: String = "",
     val primaryInstrument: String = "",
     val goalSummary: String = "",

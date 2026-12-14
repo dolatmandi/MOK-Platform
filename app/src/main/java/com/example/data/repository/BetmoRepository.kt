@@ -19,7 +19,6 @@ import com.example.data.model.ExternalLink
 import com.example.data.model.LiaisonContact
 import com.example.data.model.MediaItem
 import com.example.data.model.MokAccessPolicy
-import com.example.data.model.MokSpaceMappings
 import com.example.data.model.MusicEvent
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.ProfilePhotoItem
@@ -66,7 +65,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.net.URLEncoder
 
 data class BackendSyncResult(
     val synced: Boolean,
@@ -256,7 +254,7 @@ class BetmoRepository(
                 applyPortalSyncPayload(json)
                 val savedAt = json.optLong("serverNowMs", 0L).takeIf { it > 0L } ?: System.currentTimeMillis()
                 offlineCacheStore?.writeSnapshot(json, savedAt)
-                runCatching { refreshFromBackend(activeSession) }
+                runCatching { refreshCommunityPortalData(activeSession) }
                 return BackendSyncResult(
                     synced = true,
                     fromCacheFallback = false,
@@ -275,7 +273,7 @@ class BetmoRepository(
                         localEventCategories.value = cats.distinctByNormalizedId { it.id }
                     }
                     community.applyPortalConfigBundle(bundle)
-                    runCatching { refreshFromBackend(activeSession) }
+                    runCatching { refreshCommunityPortalData(activeSession) }
                     val nowMs = ServerClock.nowMs().takeIf { it > 0L } ?: System.currentTimeMillis()
                     return BackendSyncResult(
                         synced = true,
@@ -317,7 +315,7 @@ class BetmoRepository(
         }
     }
 
-    suspend fun refreshFromBackend(session: PortalAuthSession = PortalAuthSession()) {
+    suspend fun refreshCommunityPortalData(session: PortalAuthSession = PortalAuthSession()) {
         if (AdminAuthClient.isConfigured()) {
             AdminAuthClient.fetchServerTime()
             AdminAuthClient.fetchFullPortalConfig().onSuccess { bundle ->
@@ -459,27 +457,8 @@ class BetmoRepository(
             if (isEditor) firestore.collection("venues")
             else firestore.collection("venues").whereEqualTo("active", true)
         }
-        val canonicalDefaultClubs = SeedData.defaultVenues.filter { it.venueType.equals("CLUB", ignoreCase = true) }
         return observeCatalogQuery("venues", query, Venue::class.java, localVenues)
-            .map { rawList ->
-                val dedupedById = rawList.distinctByNormalizedId { item -> item.id }
-                val seenClubKeys = mutableSetOf<String>()
-                val merged = mutableListOf<Venue>()
-                for (venue in dedupedById) {
-                    if (venue.venueType.equals("CLUB", ignoreCase = true)) {
-                        val clubKey = MokSpaceMappings.resolveGenreClubId(venue.id.ifBlank { venue.name })
-                        if (clubKey.isNotBlank() && !seenClubKeys.add(clubKey)) continue
-                    }
-                    merged.add(venue)
-                }
-                for (defaultClub in canonicalDefaultClubs) {
-                    val clubKey = MokSpaceMappings.resolveGenreClubId(defaultClub.id)
-                    if (clubKey.isNotBlank() && seenClubKeys.add(clubKey)) {
-                        merged.add(defaultClub)
-                    }
-                }
-                merged
-            }
+            .map { it.distinctByNormalizedId { item -> item.id } }
     }
 
     fun observeCampaigns(isEditor: Boolean): Flow<List<Campaign>> {
@@ -568,8 +547,6 @@ class BetmoRepository(
             check(session.hasPermission(permission)) { "دسترسی به این بخش برای حساب شما مجاز نیست." }
         }
     }
-
-
 
     private fun <T> MutableStateFlow<List<T>>.upsertLocal(id: String, idOf: (T) -> String, item: T) {
         val targetId = id.trim()
@@ -1202,7 +1179,7 @@ class BetmoRepository(
             AdminAuthClient.uploadPortalMedia(
                 token = session.token,
                 folder = folder,
-                fileName = "${mediaId.ifBlank { "media" }}_$safeName",
+                fileName = safeName,
                 mimeType = mimeType,
                 bytes = bytes
             ).getOrElse { localFallbackUrl }
@@ -1557,7 +1534,7 @@ class BetmoRepository(
             AdminAuthClient.uploadPortalMedia(
                 token = session.token,
                 folder = "event_posters",
-                fileName = "${eventId.ifBlank { "ev" }}_$safeName",
+                fileName = safeName,
                 mimeType = mimeType,
                 bytes = bytes
             ).getOrElse { localFallbackUrl }
@@ -2357,7 +2334,7 @@ class BetmoRepository(
         val primaryInstrumentLabel = normalizedSubmission.instrumentAndStyleSummary
             .ifBlank { session.primaryInstrument }
 
-        // Persist into AdminAuth backend without auto-registering user into any club or portal
+        // Persist via AdminAuth backend without auto-registering user into any club or portal
         val updatedSession = if (session.authenticated && !session.isAdminSession) {
             val remoteRes = updateOwnProfile(
                 session = session,

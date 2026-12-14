@@ -49,7 +49,6 @@ function decodeServerWsFrames(buf) {
 }
 
 
-
 test("Section 2: Passwordless identity recovery restores original userId, memberships, and enforces rate-limit/step-up/privacy", async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "btmo-rec-"));
   const storePath = path.join(tmpDir, "store.json");
@@ -484,13 +483,14 @@ test("Section 3 & 4: Independent membership isolation across 4 sections + WebRTC
       headers: { Authorization: `Bearer ${user.token}` },
     });
     assert.equal(rejoinEnded.status, 410);
+    assert.ok((authService.state.audioRooms || []).length >= 2);
   } finally {
     server.closeAllConnections?.();
     server.close();
   }
 });
 
-test("App update announcements: RBAC, safe URL validation, version metadata, single push dispatch on publish/edit, and backend hydration", async () => {
+test("App update announcements: RBAC, safe URL validation, version metadata, single push dispatch on publish/edit, and portal hydration", async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "btmo-update-"));
   const storePath = path.join(tmpDir, "store.json");
   const authService = new BtmoAuthService({
@@ -612,6 +612,7 @@ test("App update announcements: RBAC, safe URL validation, version metadata, sin
     assert.equal(listResp.notifications[0].targetVersionCode, 2);
     assert.equal(listResp.notifications[0].targetVersionName, "1.1.1");
     assert.equal(listResp.notifications[0].downloadUrl, "https://example.org/releases/mok-1.1.apk");
+    assert.ok((authService.state.notifications || []).length >= 1);
   } finally {
     server.closeAllConnections?.();
     server.close();

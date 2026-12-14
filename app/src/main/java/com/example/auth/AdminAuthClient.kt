@@ -1,11 +1,8 @@
 package com.example.auth
 
 import com.example.BuildConfig
-import com.example.data.mapper.AdminCrmJsonMappers
 import com.example.data.model.AdminAuditLog
 import com.example.data.model.AdminDashboardStats
-import com.example.data.model.AdminTicketDetail
-import com.example.data.model.AdminTicketsPage
 import com.example.data.model.AngelsColorGroup
 import com.example.data.model.AngelsStatus
 import com.example.data.model.AppNotification
@@ -22,14 +19,9 @@ import com.example.data.model.BackendAdminAccount
 import com.example.data.model.ChairRegistration
 import com.example.data.model.ChatMessage
 import com.example.data.model.ChatRoom
-import com.example.data.model.CrmFilterQuery
-import com.example.data.model.CrmMemberDetail
-import com.example.data.model.CrmMembersPage
 import com.example.data.model.EventCategory
 import com.example.data.model.HomeEventsDisplayConfig
 import com.example.data.model.IdentityChangeRequestItem
-import com.example.data.model.NotificationAudiencePreview
-import com.example.data.model.NotificationDeliveryLog
 import com.example.data.model.OrganizationMembershipItem
 import com.example.data.model.OunBaManConfig
 import com.example.data.model.PortalAuthSession
@@ -49,7 +41,6 @@ import com.example.data.model.SfuJoinCredentials
 import com.example.data.model.SpaceSubscriptionMember
 import com.example.data.model.SupportTicket
 import com.example.data.model.SupportTicketMessage
-import com.example.data.model.TicketFilterQuery
 import com.example.data.model.UserPosition
 import com.example.data.model.UserRequest
 import com.example.data.model.UserRole
@@ -552,12 +543,12 @@ object AdminAuthClient {
             buildList {
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
-                    val uid = obj.optString("userId").ifBlank { obj.optString("id") }
+                    val uid = obj.optString("id")
                     add(
                         AppUser(
                             id = uid,
                             userId = uid,
-                            name = obj.optString("fullName", obj.optString("name", "")),
+                            name = obj.optString("fullName", ""),
                             phone = obj.optString("phone", ""),
                             role = obj.optString("role", "USER"),
                             angelsStatus = obj.optString("angelsStatus", "NONE"),
@@ -1832,16 +1823,8 @@ object AdminAuthClient {
         category: String,
         routeKey: String,
         targetUserId: String = "",
-        targetUserIds: List<String> = emptyList(),
         targetRole: String = "",
         targetOrganizationId: String = "",
-        targetSectionType: String = "",
-        targetSectionId: String = "",
-        targetMembershipStatus: String = "",
-        targetSubscriptionStatus: String = "",
-        expiringWithinDays: Int = 7,
-        audienceMode: String = "ALL",
-        targetSummary: String = "",
         imageUrl: String = "",
         status: String = "PUBLISHED",
         scheduledAt: String = "",
@@ -1864,16 +1847,8 @@ object AdminAuthClient {
             put("category", category)
             put("routeKey", routeKey)
             if (targetUserId.isNotBlank()) put("targetUserId", targetUserId.trim())
-            if (targetUserIds.isNotEmpty()) put("targetUserIds", JSONArray(targetUserIds.distinct()))
             if (targetRole.isNotBlank()) put("targetRole", targetRole.trim())
             if (targetOrganizationId.isNotBlank()) put("targetOrganizationId", targetOrganizationId.trim())
-            if (targetSectionType.isNotBlank()) put("targetSectionType", targetSectionType.trim())
-            if (targetSectionId.isNotBlank()) put("targetSectionId", targetSectionId.trim())
-            if (targetMembershipStatus.isNotBlank()) put("targetMembershipStatus", targetMembershipStatus.trim())
-            if (targetSubscriptionStatus.isNotBlank()) put("targetSubscriptionStatus", targetSubscriptionStatus.trim())
-            if (expiringWithinDays > 0) put("expiringWithinDays", expiringWithinDays)
-            if (audienceMode.isNotBlank()) put("audienceMode", audienceMode.trim())
-            if (targetSummary.isNotBlank()) put("targetSummary", targetSummary.trim())
             if (imageUrl.isNotBlank()) put("imageUrl", imageUrl.trim())
             if (status.isNotBlank()) put("status", status.trim())
             if (scheduledAt.isNotBlank()) put("scheduledAt", scheduledAt.trim())
@@ -1906,16 +1881,8 @@ object AdminAuthClient {
         category: String,
         routeKey: String,
         targetUserId: String = "",
-        targetUserIds: List<String> = emptyList(),
         targetRole: String = "",
         targetOrganizationId: String = "",
-        targetSectionType: String = "",
-        targetSectionId: String = "",
-        targetMembershipStatus: String = "",
-        targetSubscriptionStatus: String = "",
-        expiringWithinDays: Int = 7,
-        audienceMode: String = "ALL",
-        targetSummary: String = "",
         imageUrl: String = "",
         status: String = "PUBLISHED",
         scheduledAt: String = "",
@@ -1937,16 +1904,8 @@ object AdminAuthClient {
             put("category", category)
             put("routeKey", routeKey)
             put("targetUserId", targetUserId.trim())
-            put("targetUserIds", JSONArray(targetUserIds.distinct()))
             put("targetRole", targetRole.trim())
             put("targetOrganizationId", targetOrganizationId.trim())
-            put("targetSectionType", targetSectionType.trim())
-            put("targetSectionId", targetSectionId.trim())
-            put("targetMembershipStatus", targetMembershipStatus.trim())
-            put("targetSubscriptionStatus", targetSubscriptionStatus.trim())
-            put("expiringWithinDays", expiringWithinDays)
-            put("audienceMode", audienceMode.trim())
-            put("targetSummary", targetSummary.trim())
             put("imageUrl", imageUrl.trim())
             put("status", status.trim())
             put("scheduledAt", scheduledAt.trim())
@@ -2569,7 +2528,6 @@ object AdminAuthClient {
         membershipId: String,
         action: SectionManagementAction,
         adminNote: String = "",
-        allowResubmit: Boolean = false,
         overrideBaseUrl: String? = null
     ): Result<SectionMembershipItem> = withContext(Dispatchers.IO) {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
@@ -2577,7 +2535,6 @@ object AdminAuthClient {
         val body = JSONObject().apply {
             put("action", action.wireValue)
             if (adminNote.isNotBlank()) put("adminNote", adminNote.trim())
-            if (action == SectionManagementAction.REJECT) put("allowResubmit", allowResubmit)
         }
         val path = "/api/admin/section-memberships/${URLEncoder.encode(membershipId.trim(), "UTF-8")}"
         requestJson("PATCH", "$baseUrl$path", body, token = token).map { obj ->
@@ -2813,7 +2770,6 @@ object AdminAuthClient {
             status = SectionMembershipStatus.fromRaw(obj.optString("status", "PENDING")),
             requestNote = obj.optString("requestNote", obj.optString("request_note", "")),
             adminNote = obj.optString("adminNote", obj.optString("admin_note", "")),
-            allowResubmit = obj.optBoolean("allowResubmit", obj.optBoolean("allow_resubmit", false)),
             reviewedBy = obj.optString("reviewedBy", obj.optString("reviewed_by", "")),
             reviewedAt = obj.optString("reviewedAt", obj.optString("reviewed_at", "")),
             createdAt = obj.optString("createdAt", obj.optString("created_at", "")),
@@ -2978,243 +2934,5 @@ object AdminAuthClient {
                 signalingPath = sfuObj.optString("signalingPath", "/ws/audio-rooms")
             )
         )
-    }
-
-    // --- CENTRALIZED ADMIN CRM, TARGETED NOTIFICATIONS & TICKET DASHBOARD ---
-
-    suspend fun fetchCrmMembers(
-        token: String,
-        query: CrmFilterQuery,
-        overrideBaseUrl: String? = null
-    ): Result<CrmMembersPage> = withContext(Dispatchers.IO) {
-        val baseUrl = baseUrlOrNull(overrideBaseUrl)
-            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
-        val params = buildList {
-            if (query.q.isNotBlank()) add("q=${URLEncoder.encode(query.q.trim(), "UTF-8")}")
-            if (query.sectionType.isNotBlank() && query.sectionType != "ALL") add("sectionType=${URLEncoder.encode(query.sectionType, "UTF-8")}")
-            if (query.sectionId.isNotBlank()) add("sectionId=${URLEncoder.encode(query.sectionId, "UTF-8")}")
-            if (query.membershipStatus.isNotBlank() && query.membershipStatus != "ALL") add("membershipStatus=${URLEncoder.encode(query.membershipStatus, "UTF-8")}")
-            if (query.accountStatus.isNotBlank() && query.accountStatus != "ALL") add("accountStatus=${URLEncoder.encode(query.accountStatus, "UTF-8")}")
-            if (query.subscriptionStatus.isNotBlank() && query.subscriptionStatus != "ALL") add("subscriptionStatus=${URLEncoder.encode(query.subscriptionStatus, "UTF-8")}")
-            if (query.expiringWithinDays.isNotBlank()) add("expiringWithinDays=${URLEncoder.encode(query.expiringWithinDays, "UTF-8")}")
-            if (query.role.isNotBlank() && query.role != "ALL") add("role=${URLEncoder.encode(query.role, "UTF-8")}")
-            if (query.registeredFrom.isNotBlank()) add("registeredFrom=${URLEncoder.encode(query.registeredFrom, "UTF-8")}")
-            if (query.registeredTo.isNotBlank()) add("registeredTo=${URLEncoder.encode(query.registeredTo, "UTF-8")}")
-            if (query.lastActiveFrom.isNotBlank()) add("lastActiveFrom=${URLEncoder.encode(query.lastActiveFrom, "UTF-8")}")
-            if (query.lastActiveTo.isNotBlank()) add("lastActiveTo=${URLEncoder.encode(query.lastActiveTo, "UTF-8")}")
-            if (query.inactiveDaysMin.isNotBlank()) add("inactiveDaysMin=${URLEncoder.encode(query.inactiveDaysMin, "UTF-8")}")
-            add("sortBy=${URLEncoder.encode(query.sortBy, "UTF-8")}")
-            add("sortDir=${URLEncoder.encode(query.sortDir, "UTF-8")}")
-            add("page=${query.page}")
-            add("pageSize=${query.pageSize}")
-        }.joinToString("&")
-        requestJson("GET", "$baseUrl/api/admin/crm/members?$params", payload = null, token = token).map { obj ->
-            AdminCrmJsonMappers.mapCrmMembersPage(obj)
-        }
-    }
-
-    suspend fun fetchCrmMemberDetail(
-        token: String,
-        userId: String,
-        overrideBaseUrl: String? = null
-    ): Result<CrmMemberDetail> = withContext(Dispatchers.IO) {
-        val baseUrl = baseUrlOrNull(overrideBaseUrl)
-            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
-        requestJson(
-            "GET",
-            "$baseUrl/api/admin/crm/members/${URLEncoder.encode(userId.trim(), "UTF-8")}",
-            payload = null,
-            token = token
-        ).map { obj -> AdminCrmJsonMappers.mapCrmMemberDetail(obj) }
-    }
-
-    suspend fun reviewCrmMembership(
-        token: String,
-        source: String,
-        recordId: String,
-        action: String,
-        adminNote: String = "",
-        extendDays: Int = 0,
-        allowResubmit: Boolean = false,
-        overrideBaseUrl: String? = null
-    ): Result<JSONObject> = withContext(Dispatchers.IO) {
-        val baseUrl = baseUrlOrNull(overrideBaseUrl)
-            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
-        val body = JSONObject().apply {
-            put("action", action)
-            if (adminNote.isNotBlank()) put("adminNote", adminNote.trim())
-            if (extendDays > 0) put("extendDays", extendDays)
-            put("allowResubmit", allowResubmit)
-        }
-        requestJson(
-            "PATCH",
-            "$baseUrl/api/admin/crm/memberships/${URLEncoder.encode(source.trim(), "UTF-8")}/${URLEncoder.encode(recordId.trim(), "UTF-8")}",
-            body,
-            token = token
-        )
-    }
-
-    suspend fun bulkCrmAction(
-        token: String,
-        userIds: List<String>,
-        action: String,
-        sectionType: String = "",
-        sectionId: String = "",
-        sectionTitle: String = "",
-        durationDays: Int = 30,
-        adminNote: String = "",
-        overrideBaseUrl: String? = null
-    ): Result<JSONObject> = withContext(Dispatchers.IO) {
-        val baseUrl = baseUrlOrNull(overrideBaseUrl)
-            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
-        val body = JSONObject().apply {
-            put("userIds", JSONArray(userIds.distinct()))
-            put("action", action)
-            if (sectionType.isNotBlank()) put("sectionType", sectionType)
-            if (sectionId.isNotBlank()) put("sectionId", sectionId)
-            if (sectionTitle.isNotBlank()) put("sectionTitle", sectionTitle)
-            if (durationDays > 0) put("durationDays", durationDays)
-            if (adminNote.isNotBlank()) put("adminNote", adminNote.trim())
-        }
-        requestJson("POST", "$baseUrl/api/admin/crm/members/bulk-action", body, token = token)
-    }
-
-    suspend fun previewNotificationAudience(
-        token: String,
-        targetUserId: String = "",
-        targetUserIds: List<String> = emptyList(),
-        targetRole: String = "",
-        targetOrganizationId: String = "",
-        targetSectionType: String = "",
-        targetSectionId: String = "",
-        targetMembershipStatus: String = "",
-        targetSubscriptionStatus: String = "",
-        expiringWithinDays: Int = 7,
-        overrideBaseUrl: String? = null
-    ): Result<NotificationAudiencePreview> = withContext(Dispatchers.IO) {
-        val baseUrl = baseUrlOrNull(overrideBaseUrl)
-            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
-        val body = JSONObject().apply {
-            if (targetUserId.isNotBlank()) put("targetUserId", targetUserId.trim())
-            if (targetUserIds.isNotEmpty()) put("targetUserIds", JSONArray(targetUserIds.distinct()))
-            if (targetRole.isNotBlank()) put("targetRole", targetRole.trim())
-            if (targetOrganizationId.isNotBlank()) put("targetOrganizationId", targetOrganizationId.trim())
-            if (targetSectionType.isNotBlank()) put("targetSectionType", targetSectionType.trim())
-            if (targetSectionId.isNotBlank()) put("targetSectionId", targetSectionId.trim())
-            if (targetMembershipStatus.isNotBlank()) put("targetMembershipStatus", targetMembershipStatus.trim())
-            if (targetSubscriptionStatus.isNotBlank()) put("targetSubscriptionStatus", targetSubscriptionStatus.trim())
-            if (expiringWithinDays > 0) put("expiringWithinDays", expiringWithinDays)
-        }
-        requestJson("POST", "$baseUrl/api/admin/notifications/preview-audience", body, token = token).map { obj ->
-            AdminCrmJsonMappers.mapNotificationAudiencePreview(obj)
-        }
-    }
-
-    suspend fun fetchNotificationHistoryAdmin(
-        token: String,
-        limit: Int = 50,
-        offset: Int = 0,
-        overrideBaseUrl: String? = null
-    ): Result<Pair<List<AppNotification>, List<NotificationDeliveryLog>>> = withContext(Dispatchers.IO) {
-        val baseUrl = baseUrlOrNull(overrideBaseUrl)
-            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
-        requestJson(
-            "GET",
-            "$baseUrl/api/admin/notifications/history?limit=$limit&offset=$offset",
-            payload = null,
-            token = token
-        ).map { obj ->
-            val notifs = PortalJsonMappers.mapNotifications(obj.optJSONArray("notifications") ?: JSONArray())
-            val logs = AdminCrmJsonMappers.mapNotificationDeliveryLogs(obj.optJSONArray("deliveryLogs") ?: JSONArray())
-            notifs to logs
-        }
-    }
-
-    suspend fun fetchAdminTickets(
-        token: String,
-        query: TicketFilterQuery,
-        overrideBaseUrl: String? = null
-    ): Result<AdminTicketsPage> = withContext(Dispatchers.IO) {
-        val baseUrl = baseUrlOrNull(overrideBaseUrl)
-            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
-        val params = buildList {
-            if (query.q.isNotBlank()) add("q=${URLEncoder.encode(query.q.trim(), "UTF-8")}")
-            if (query.status.isNotBlank() && query.status != "ALL") add("status=${URLEncoder.encode(query.status, "UTF-8")}")
-            if (query.category.isNotBlank() && query.category != "ALL") add("category=${URLEncoder.encode(query.category, "UTF-8")}")
-            if (query.priority.isNotBlank() && query.priority != "ALL") add("priority=${URLEncoder.encode(query.priority, "UTF-8")}")
-            if (query.assignedAdmin.isNotBlank() && query.assignedAdmin != "ALL") add("assignedAdmin=${URLEncoder.encode(query.assignedAdmin, "UTF-8")}")
-            if (query.dateFrom.isNotBlank()) add("dateFrom=${URLEncoder.encode(query.dateFrom, "UTF-8")}")
-            if (query.dateTo.isNotBlank()) add("dateTo=${URLEncoder.encode(query.dateTo, "UTF-8")}")
-            add("sortBy=${URLEncoder.encode(query.sortBy, "UTF-8")}")
-            add("sortDir=${URLEncoder.encode(query.sortDir, "UTF-8")}")
-            add("page=${query.page}")
-            add("pageSize=${query.pageSize}")
-        }.joinToString("&")
-        requestJson("GET", "$baseUrl/api/admin/tickets?$params", payload = null, token = token).map { obj ->
-            AdminCrmJsonMappers.mapAdminTicketsPage(obj)
-        }
-    }
-
-    suspend fun fetchAdminTicketDetail(
-        token: String,
-        ticketId: String,
-        overrideBaseUrl: String? = null
-    ): Result<AdminTicketDetail> = withContext(Dispatchers.IO) {
-        val baseUrl = baseUrlOrNull(overrideBaseUrl)
-            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
-        requestJson(
-            "GET",
-            "$baseUrl/api/admin/tickets/${URLEncoder.encode(ticketId.trim(), "UTF-8")}",
-            payload = null,
-            token = token
-        ).map { obj -> AdminCrmJsonMappers.mapAdminTicketDetail(obj) }
-    }
-
-    suspend fun updateAdminTicket(
-        token: String,
-        ticketId: String,
-        status: String? = null,
-        priority: String? = null,
-        assignedAdminUsername: String? = null,
-        category: String? = null,
-        overrideBaseUrl: String? = null
-    ): Result<SupportTicket> = withContext(Dispatchers.IO) {
-        val baseUrl = baseUrlOrNull(overrideBaseUrl)
-            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
-        val body = JSONObject().apply {
-            if (status != null) put("status", status)
-            if (priority != null) put("priority", priority)
-            if (assignedAdminUsername != null) put("assignedAdminUsername", assignedAdminUsername)
-            if (category != null) put("category", category)
-        }
-        requestJson(
-            "PATCH",
-            "$baseUrl/api/admin/tickets/${URLEncoder.encode(ticketId.trim(), "UTF-8")}",
-            body,
-            token = token
-        ).map { obj ->
-            PortalJsonMappers.mapTickets(JSONArray().put(obj)).firstOrNull()
-                ?: SupportTicket(id = ticketId, status = status ?: "OPEN")
-        }
-    }
-
-    suspend fun addTicketInternalNote(
-        token: String,
-        ticketId: String,
-        note: String,
-        overrideBaseUrl: String? = null
-    ): Result<SupportTicket> = withContext(Dispatchers.IO) {
-        val baseUrl = baseUrlOrNull(overrideBaseUrl)
-            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
-        requestJson(
-            "POST",
-            "$baseUrl/api/admin/tickets/${URLEncoder.encode(ticketId.trim(), "UTF-8")}/internal-notes",
-            JSONObject().put("note", note.trim()),
-            token = token
-        ).map { obj ->
-            val tObj = obj.optJSONObject("ticket") ?: JSONObject()
-            PortalJsonMappers.mapTickets(JSONArray().put(tObj)).firstOrNull()
-                ?: SupportTicket(id = ticketId)
-        }
     }
 }

@@ -18,6 +18,7 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "ADMIN_AUTH_URL", "\"\"")
+        buildConfigField("String", "CRISP_WEBSITE_ID", "\"\"")
     }
 
     signingConfigs {
@@ -76,12 +77,6 @@ secrets {
     ignoreList.add("DATABASE_URL")
     ignoreList.add("RECOVERY_WEBHOOK_URL")
     ignoreList.add("FCM_SERVER_KEY")
-    ignoreList.add("STORE_PASSWORD")
-    ignoreList.add("KEY_PASSWORD")
-    ignoreList.add("KEYSTORE_PATH")
-    ignoreList.add("ADMIN_STORE_PATH")
-    ignoreList.add("MEDIA_SIGNING_SECRET")
-    ignoreList.add("PORTAL_MEDIA_DIR")
 }
 
 dependencies {

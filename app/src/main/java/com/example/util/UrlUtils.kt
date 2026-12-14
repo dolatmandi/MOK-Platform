@@ -11,6 +11,12 @@ import android.widget.Toast
 
 object UrlUtils {
 
+    fun crispWebsiteIdOrNull(): String? {
+        val raw = com.example.BuildConfig.CRISP_WEBSITE_ID.trim()
+        if (raw.isBlank() || raw.equals("NOT_CONFIGURED", ignoreCase = true)) return null
+        return raw
+    }
+
     fun isSafeWebUrl(url: String): Boolean {
         val trimmed = url.trim().lowercase()
         return trimmed.startsWith("https://") || trimmed.startsWith("http://")

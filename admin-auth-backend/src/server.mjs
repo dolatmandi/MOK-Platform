@@ -1,46 +1,9 @@
-import fs from "node:fs";
 import http from "node:http";
-import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
 import { BtmoAuthService } from "./authCore.mjs";
 import { createPortalMediaStore } from "./mediaStore.mjs";
 import { AudioRoomSfuCoordinator } from "./audioSfuServer.mjs";
 
-const BACKEND_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-
-function loadOptionalDotEnv() {
-  const candidates = [
-    path.resolve(process.cwd(), ".env"),
-    path.resolve(BACKEND_ROOT, ".env"),
-  ];
-  const seen = new Set();
-  for (const envPath of candidates) {
-    if (seen.has(envPath) || !fs.existsSync(envPath)) continue;
-    seen.add(envPath);
-    let content = "";
-    try {
-      content = fs.readFileSync(envPath, "utf8");
-    } catch {
-      continue;
-    }
-    for (const rawLine of content.split(/\r?\n/)) {
-      const line = rawLine.trim();
-      if (!line || line.startsWith("#")) continue;
-      const eqIdx = line.indexOf("=");
-      if (eqIdx <= 0) continue;
-      const key = line.slice(0, eqIdx).trim();
-      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) continue;
-      if (process.env[key] !== undefined && String(process.env[key]).trim() !== "") continue;
-      let val = line.slice(eqIdx + 1).trim();
-      if ((val.startsWith("\"") && val.endsWith("\"")) || (val.startsWith("'") && val.endsWith("'"))) {
-        val = val.slice(1, -1);
-      }
-      if (val && val !== "NOT_CONFIGURED") {
-        process.env[key] = val;
-      }
-    }
-  }
-}
+const PORT = Number(process.env.PORT || 8080);
 
 export function createConfiguredAuthService() {
   return {
@@ -52,15 +15,8 @@ export function createConfiguredAuthService() {
   };
 }
 
-let cachedDefaultRuntime = null;
-function getDefaultRuntime() {
-  if (!cachedDefaultRuntime) {
-    const { mode, service } = createConfiguredAuthService();
-    const mediaStore = createPortalMediaStore(process.env.PORTAL_MEDIA_DIR || "./data/media");
-    cachedDefaultRuntime = { mode, service, mediaStore };
-  }
-  return cachedDefaultRuntime;
-}
+const { mode: defaultMode, service: defaultService } = createConfiguredAuthService();
+const defaultMediaStore = createPortalMediaStore(process.env.PORTAL_MEDIA_DIR || "./data/media");
 
 function readJsonBody(req, maxBytes = 512 * 1024) {
   return new Promise((resolve, reject) => {
@@ -98,13 +54,7 @@ function extractBearer(req) {
   return header.startsWith("Bearer ") ? header.slice(7).trim() : "";
 }
 
-export function createBetmoHttpServer(authService, storageMode, mediaStore) {
-  const resolvedAuthService = authService ?? getDefaultRuntime().service;
-  const resolvedStorageMode = storageMode ?? (authService ? "local-json" : getDefaultRuntime().mode);
-  const resolvedMediaStore = mediaStore ?? getDefaultRuntime().mediaStore;
-  authService = resolvedAuthService;
-  storageMode = resolvedStorageMode;
-  mediaStore = resolvedMediaStore;
+export function createBetmoHttpServer(authService = defaultService, storageMode = defaultMode, mediaStore = defaultMediaStore) {
   const nowMs = () => (typeof authService?.nowFn === "function" ? authService.nowFn() : Date.now());
   const sfuCoordinator = new AudioRoomSfuCoordinator(authService);
   if (typeof authService?.setAudioRoomBroadcaster === "function") {
@@ -1228,58 +1178,6 @@ export function createBetmoHttpServer(authService, storageMode, mediaStore) {
         );
       }
 
-      if (req.method === "GET" && url.pathname === "/api/admin/tickets") {
-        const result = await authService.querySupportTicketsAdmin({
-          token: extractBearer(req),
-          q: url.searchParams.get("q") || "",
-          status: url.searchParams.get("status") || "ALL",
-          category: url.searchParams.get("category") || "ALL",
-          priority: url.searchParams.get("priority") || "ALL",
-          assignedAdmin: url.searchParams.get("assignedAdmin") || "ALL",
-          dateFrom: url.searchParams.get("dateFrom") || "",
-          dateTo: url.searchParams.get("dateTo") || "",
-          sortBy: url.searchParams.get("sortBy") || "createdAt",
-          sortDir: url.searchParams.get("sortDir") || "desc",
-          page: Number(url.searchParams.get("page") || 1),
-          pageSize: Number(url.searchParams.get("pageSize") || 20),
-        });
-        return sendJson(
-          res,
-          result.status,
-          result.ok ? result.data : { error: result.code, message: result.message }
-        );
-      }
-
-      if (req.method === "POST" && url.pathname.startsWith("/api/admin/tickets/") && url.pathname.endsWith("/internal-notes")) {
-        const ticketId = decodeURIComponent(
-          url.pathname.replace("/api/admin/tickets/", "").replace(/\/internal-notes$/, "")
-        );
-        const body = await readJsonBody(req);
-        const result = await authService.addSupportTicketInternalNote({
-          token: extractBearer(req),
-          ticketId,
-          note: body.note ?? body.body,
-        });
-        return sendJson(
-          res,
-          result.status,
-          result.ok ? result.data : { error: result.code, message: result.message }
-        );
-      }
-
-      if (req.method === "GET" && url.pathname.startsWith("/api/admin/tickets/")) {
-        const ticketId = decodeURIComponent(url.pathname.replace("/api/admin/tickets/", ""));
-        const result = await authService.getSupportTicketDetail({
-          token: extractBearer(req),
-          ticketId,
-        });
-        return sendJson(
-          res,
-          result.status,
-          result.ok ? result.data : { error: result.code, message: result.message }
-        );
-      }
-
       if (req.method === "PATCH" && url.pathname.startsWith("/api/admin/tickets/")) {
         const ticketId = decodeURIComponent(url.pathname.replace("/api/admin/tickets/", ""));
         const body = await readJsonBody(req);
@@ -1287,9 +1185,6 @@ export function createBetmoHttpServer(authService, storageMode, mediaStore) {
           token: extractBearer(req),
           ticketId,
           status: body.status,
-          priority: body.priority,
-          assignedAdminUsername: body.assignedAdminUsername,
-          category: body.category,
         });
         return sendJson(
           res,
@@ -1342,34 +1237,6 @@ export function createBetmoHttpServer(authService, storageMode, mediaStore) {
         );
       }
 
-      if (req.method === "POST" && url.pathname === "/api/admin/notifications/preview-audience") {
-        const body = await readJsonBody(req);
-        const result = await authService.previewNotificationAudience({
-          token: extractBearer(req),
-          ...body,
-        });
-        return sendJson(
-          res,
-          result.status,
-          result.ok ? result.data : { error: result.code, message: result.message }
-        );
-      }
-
-      if (req.method === "GET" && url.pathname === "/api/admin/notifications/history") {
-        const limit = Number(url.searchParams.get("limit") || 50);
-        const offset = Number(url.searchParams.get("offset") || 0);
-        const result = await authService.listNotificationHistoryAdmin({
-          token: extractBearer(req),
-          limit,
-          offset,
-        });
-        return sendJson(
-          res,
-          result.status,
-          result.ok ? result.data : { error: result.code, message: result.message }
-        );
-      }
-
       if (req.method === "POST" && url.pathname === "/api/admin/notifications") {
         const body = await readJsonBody(req);
         const result = await authService.sendNotification({ token: extractBearer(req), ...body });
@@ -1387,88 +1254,6 @@ export function createBetmoHttpServer(authService, storageMode, mediaStore) {
           token: extractBearer(req),
           notificationId,
           ...body,
-        });
-        return sendJson(
-          res,
-          result.status,
-          result.ok ? result.data : { error: result.code, message: result.message }
-        );
-      }
-
-      // --- CENTRALIZED ADMIN CRM ROUTES ---
-      if (req.method === "GET" && url.pathname === "/api/admin/crm/members") {
-        const result = await authService.listCrmMembers({
-          token: extractBearer(req),
-          q: url.searchParams.get("q") || "",
-          sectionType: url.searchParams.get("sectionType") || "ALL",
-          sectionId: url.searchParams.get("sectionId") || "",
-          membershipStatus: url.searchParams.get("membershipStatus") || "ALL",
-          accountStatus: url.searchParams.get("accountStatus") || "ALL",
-          subscriptionStatus: url.searchParams.get("subscriptionStatus") || "ALL",
-          expiringWithinDays: url.searchParams.get("expiringWithinDays") || "",
-          role: url.searchParams.get("role") || "ALL",
-          registeredFrom: url.searchParams.get("registeredFrom") || "",
-          registeredTo: url.searchParams.get("registeredTo") || "",
-          lastActiveFrom: url.searchParams.get("lastActiveFrom") || "",
-          lastActiveTo: url.searchParams.get("lastActiveTo") || "",
-          inactiveDaysMin: url.searchParams.get("inactiveDaysMin") || "",
-          sortBy: url.searchParams.get("sortBy") || "createdAt",
-          sortDir: url.searchParams.get("sortDir") || "desc",
-          page: Number(url.searchParams.get("page") || 1),
-          pageSize: Number(url.searchParams.get("pageSize") || 20),
-        });
-        return sendJson(
-          res,
-          result.status,
-          result.ok ? result.data : { error: result.code, message: result.message }
-        );
-      }
-
-      if (req.method === "POST" && url.pathname === "/api/admin/crm/members/bulk-action") {
-        const body = await readJsonBody(req);
-        const result = await authService.bulkCrmAction({
-          token: extractBearer(req),
-          userIds: body.userIds,
-          action: body.action,
-          sectionType: body.sectionType,
-          sectionId: body.sectionId,
-          sectionTitle: body.sectionTitle,
-          durationDays: body.durationDays,
-          adminNote: body.adminNote,
-        });
-        return sendJson(
-          res,
-          result.status,
-          result.ok ? result.data : { error: result.code, message: result.message }
-        );
-      }
-
-      if (req.method === "GET" && url.pathname.startsWith("/api/admin/crm/members/")) {
-        const userId = decodeURIComponent(url.pathname.replace("/api/admin/crm/members/", ""));
-        const result = await authService.getCrmMemberDetail({
-          token: extractBearer(req),
-          userId,
-        });
-        return sendJson(
-          res,
-          result.status,
-          result.ok ? result.data : { error: result.code, message: result.message }
-        );
-      }
-
-      if (req.method === "PATCH" && url.pathname.startsWith("/api/admin/crm/memberships/")) {
-        const parts = url.pathname.replace("/api/admin/crm/memberships/", "").split("/");
-        const source = decodeURIComponent(parts[0] || "");
-        const recordId = decodeURIComponent(parts.slice(1).join("/") || "");
-        const body = await readJsonBody(req);
-        const result = await authService.reviewCrmMembership({
-          token: extractBearer(req),
-          source,
-          recordId,
-          action: body.action || body.status,
-          adminNote: body.adminNote,
-          extendDays: Number(body.extendDays || 0),
-          allowResubmit: Boolean(body.allowResubmit),
         });
         return sendJson(
           res,
@@ -1679,7 +1464,6 @@ export function createBetmoHttpServer(authService, storageMode, mediaStore) {
           membershipId,
           action: body.action || body.status,
           adminNote: body.adminNote,
-          allowResubmit: Boolean(body.allowResubmit),
         });
         return sendJson(
           res,
@@ -1846,32 +1630,17 @@ export function createBetmoHttpServer(authService, storageMode, mediaStore) {
 
 export { createBetmoHttpServer as createBtmoHttpServer };
 
-const isMainModule =
-  Boolean(process.argv[1]) &&
-  (() => {
-    try {
-      const resolvedArg = fs.realpathSync(path.resolve(process.argv[1]));
-      const resolvedSelf = fs.realpathSync(fileURLToPath(import.meta.url));
-      return pathToFileURL(resolvedArg).href === pathToFileURL(resolvedSelf).href;
-    } catch {
-      return import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
-    }
-  })();
-
-if (isMainModule) {
+if (import.meta.url === `file://${process.argv[1]}`) {
   (async () => {
-    loadOptionalDotEnv();
-    const port = Number(process.env.PORT || 8080);
-    const { mode, service, mediaStore } = getDefaultRuntime();
-    const bootResult = await service.bootstrapOwnerIfNeeded({
+    const bootResult = await defaultService.bootstrapOwnerIfNeeded({
       username: process.env.BOOTSTRAP_ADMIN_USERNAME,
       initialPassword: process.env.BOOTSTRAP_ADMIN_INITIAL_PASSWORD,
     });
-    console.log(`[BTMO Auth] Storage mode: ${mode}`);
+    console.log(`[BTMO Auth] Storage mode: ${defaultMode}`);
     console.log("[BTMO Auth] Bootstrap check:", bootResult.created ? "Owner created" : bootResult.reason);
-    const server = createBetmoHttpServer(service, mode, mediaStore);
-    server.listen(port, () => {
-      console.log(`[BTMO Auth] Listening on port ${port}`);
+    const server = createBetmoHttpServer(defaultService, defaultMode);
+    server.listen(PORT, () => {
+      console.log(`[BTMO Auth] Listening on port ${PORT}`);
     });
   })().catch((err) => {
     console.error("[BTMO Auth] Startup error:", err);

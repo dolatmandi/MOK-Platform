@@ -1050,11 +1050,9 @@ fun AppUpdateDetailsDialog(
 }
 
 fun ticketStatusPersian(status: String): String = when (status.uppercase()) {
-    "NEW" -> "جدید"
     "OPEN" -> "باز"
-    "PENDING", "WAITING" -> "در انتظار"
-    "IN_PROGRESS", "INPROGRESS", "REVIEWING" -> "در حال بررسی"
-    "ANSWERED", "REPLIED" -> "پاسخ‌داده‌شده"
-    "CLOSED", "RESOLVED" -> "بسته"
+    "IN_PROGRESS" -> "در حال بررسی"
+    "ANSWERED" -> "پاسخ‌داده‌شده"
+    "CLOSED" -> "بسته"
     else -> status
 }

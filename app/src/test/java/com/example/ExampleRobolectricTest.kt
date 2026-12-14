@@ -90,7 +90,7 @@ import com.example.data.model.UserRole
 import com.example.data.model.Workshop
 import com.example.data.repository.BetmoRepository
 import com.example.data.mapper.PortalJsonMappers
-import com.example.util.PortalClientConfig
+import com.example.util.ChatUploadValidator
 import androidx.compose.runtime.CompositionLocalProvider
 import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.BetmoTopBar
@@ -1343,10 +1343,10 @@ class ExampleRobolectricTest {
 
   @Test
   fun chatUploadValidation_enforces50MbLimitAndBlocksExecutables_andChatHubRendersNewControls() {
-    assertTrue(PortalClientConfig.validateChatUploadFile("score.pdf", 52_428_800L, "application/pdf").isSuccess)
-    assertTrue(PortalClientConfig.validateChatUploadFile("oversize.zip", 52_428_801L, "application/zip").isFailure)
-    assertTrue(PortalClientConfig.validateChatUploadFile("malware.apk", 1024L, "application/vnd.android.package-archive").isFailure)
-    assertTrue(PortalClientConfig.validateChatUploadFile("script.sh", 512L, "text/x-sh").isFailure)
+    assertTrue(ChatUploadValidator.validateChatUploadFile("score.pdf", 52_428_800L, "application/pdf").isSuccess)
+    assertTrue(ChatUploadValidator.validateChatUploadFile("oversize.zip", 52_428_801L, "application/zip").isFailure)
+    assertTrue(ChatUploadValidator.validateChatUploadFile("malware.apk", 1024L, "application/vnd.android.package-archive").isFailure)
+    assertTrue(ChatUploadValidator.validateChatUploadFile("script.sh", 512L, "text/x-sh").isFailure)
 
     val acceptedUser = PortalAuthSession(
       authenticated = true,
@@ -2449,7 +2449,29 @@ class ExampleRobolectricTest {
     assertEquals("BARG_RIZAN", enteredRouteKey)
   }
 
+  @Test
+  fun supportHelpDialog_hidesCrispChatWhenDisabledAndShowsWhenEnabled() {
+    val showCrisp = mutableStateOf(false)
+    composeRule.setContent {
+      BetmoTheme(reduceMotion = true) {
+        SupportHelpDialog(
+          contactSettings = SeedData.defaultContactSettings,
+          onDismiss = {},
+          onOpenContactPage = {},
+          onOpenCrispChat = if (showCrisp.value) { {} } else null,
+          onOpenSupportTickets = {}
+        )
+      }
+    }
+    composeRule.waitForIdle()
+    assertEquals(0, composeRule.onAllNodesWithTag("support_dialog_crisp_btn").fetchSemanticsNodes().size)
+    composeRule.onNodeWithTag("support_dialog_tickets_btn").assertIsDisplayed()
+    composeRule.onNodeWithText("ارسال و پیگیری تیکت پشتیبانی").assertIsDisplayed()
 
+    showCrisp.value = true
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("support_dialog_crisp_btn").assertIsDisplayed()
+  }
 
   @Test
   fun programsScreen_rendersArkMusicWithFourPillarsAndMusicClinicThreeSteps() {
@@ -4868,17 +4890,19 @@ class ExampleRobolectricTest {
     }
     composeRule.waitForIdle()
 
-    // Clean club page + Traditional Club notice + unified RTL membership/chat button
+    // Capacity + Welcome + 11 bullets + Limited Preview for non-subscriber
     val clubListTag = "club_subscription_detail_venue_club_traditional"
-    composeRule.onNodeWithTag("traditional_club_restriction_card").assertIsDisplayed()
-    composeRule.onNodeWithTag("traditional_club_intro_btn").assertIsDisplayed()
-    composeRule.onNodeWithTag(clubListTag).performScrollToNode(hasTestTag("club_membership_card"))
-    composeRule.onNodeWithTag("club_membership_card").assertIsDisplayed()
-    composeRule.onNodeWithTag(clubListTag).performScrollToNode(hasTestTag("club_unified_membership_chat_btn"))
-    composeRule.onNodeWithTag("club_unified_membership_chat_btn").assertIsDisplayed()
+    composeRule.onNodeWithTag("club_capacity_card").assertIsDisplayed()
+    composeRule.onNodeWithText("۴۵ نفر").assertIsDisplayed()
+    composeRule.onNodeWithTag(clubListTag).performScrollToNode(hasTestTag("club_mission_card"))
+    composeRule.onNodeWithTag("club_mission_card").assertIsDisplayed()
+    composeRule.onNodeWithTag(clubListTag).performScrollToNode(hasTestTag("club_limited_preview_card"))
+    composeRule.onNodeWithTag("club_limited_preview_card").assertIsDisplayed()
     composeRule.onAllNodesWithTag("club_active_member_card").assertCountEquals(0)
+    composeRule.onNodeWithTag(clubListTag).performScrollToNode(hasTestTag("club_subscribe_btn"))
+    composeRule.onNodeWithTag("club_subscribe_btn").assertIsDisplayed()
 
-    // Activate subscription -> Full member tools + unified button opens exclusive chat directly
+    // Activate subscription -> Full member tools + Executive request with honest disclaimer
     val nowMs = System.currentTimeMillis()
     clubMembership.value = SpaceSubscriptionMember(
       id = "cmem_1",
@@ -4892,11 +4916,13 @@ class ExampleRobolectricTest {
     )
     composeRule.waitForIdle()
 
+    composeRule.onAllNodesWithTag("club_limited_preview_card").assertCountEquals(0)
     composeRule.onNodeWithTag(clubListTag).performScrollToNode(hasTestTag("club_active_member_card"))
     composeRule.onNodeWithTag("club_active_member_card").assertIsDisplayed()
     composeRule.onNodeWithTag("club_submit_exec_btn").performScrollTo().performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("club_exec_request_dialog").assertIsDisplayed()
+    composeRule.onNodeWithText("به‌معنای اجرای رایگان قطعی نیست", substring = true).assertIsDisplayed()
     composeRule.onNodeWithTag("club_exec_title_input").performTextInput("شب موسیقی زاگرس")
     composeRule.onNodeWithTag("club_exec_desc_input").performTextInput("اجرای گروه سه‌تار و تنبک")
     composeRule.onNodeWithTag("club_exec_submit_confirm").performClick()
@@ -4904,8 +4930,8 @@ class ExampleRobolectricTest {
 
     composeRule.onNodeWithTag(clubListTag).performScrollToNode(hasTestTag("club_exec_req_creq_1"))
     composeRule.onNodeWithTag("club_exec_req_creq_1").assertIsDisplayed()
-    composeRule.onNodeWithTag(clubListTag).performScrollToNode(hasTestTag("club_unified_membership_chat_btn"))
-    composeRule.onNodeWithTag("club_unified_membership_chat_btn").performClick()
+    composeRule.onNodeWithTag(clubListTag).performScrollToNode(hasTestTag("club_enter_chat_btn"))
+    composeRule.onNodeWithTag("club_enter_chat_btn").performClick()
     assertTrue(chatOpened)
   }
 

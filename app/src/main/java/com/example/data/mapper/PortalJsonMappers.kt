@@ -2,12 +2,9 @@ package com.example.data.mapper
 
 import com.example.data.model.AdminAuditLog
 import com.example.data.model.AppNotification
-import com.example.data.model.AppUser
 import com.example.data.model.Artist
 import com.example.data.model.BargRizanArchiveVideo
-import com.example.data.model.BargRizanComment
 import com.example.data.model.BargRizanMonthlyEntry
-import com.example.data.model.BlockedUser
 import com.example.data.model.BtmoShowcaseConfig
 import com.example.data.model.Campaign
 import com.example.data.model.CampaignRequirementsCodec
@@ -16,8 +13,6 @@ import com.example.data.model.ChairMetaConfig
 import com.example.data.model.ChairRegistration
 import com.example.data.model.ChairSpeaker
 import com.example.data.model.ChatMessage
-import com.example.data.model.ChatReport
-import com.example.data.model.ChatRoom
 import com.example.data.model.ClubExecutiveRequest
 import com.example.data.model.ClubPublicProgram
 import com.example.data.model.ClubSubscriptionConfig
@@ -27,6 +22,7 @@ import com.example.data.model.CountdownScope
 import com.example.data.model.DebateParticipantRecord
 import com.example.data.model.DebateTopicConfig
 import com.example.data.model.ElevatorFloor
+import com.example.data.model.EventApplicationStatus
 import com.example.data.model.EventBannerConfig
 import com.example.data.model.EventCalendarEntry
 import com.example.data.model.EventCategory
@@ -36,7 +32,6 @@ import com.example.data.model.EventRegistrationApplication
 import com.example.data.model.ExternalLink
 import com.example.data.model.FreeThinkingChair
 import com.example.data.model.GenreClub
-import com.example.data.model.GroupProductionRequest
 import com.example.data.model.HomeEventsDisplayConfig
 import com.example.data.model.HouseSubscriptionConfig
 import com.example.data.model.InstrumentHouse
@@ -49,19 +44,24 @@ import com.example.data.model.NewsCategory
 import com.example.data.model.NewsComment
 import com.example.data.model.NewsPost
 import com.example.data.model.NotableMember
+import com.example.data.model.NotableMemberSector
 import com.example.data.model.OrganizationItem
-import com.example.data.model.OrganizationMembershipItem
+import com.example.data.model.OunBaManBranchConfig
 import com.example.data.model.OunBaManConfig
 import com.example.data.model.OunBaManNeedItem
+import com.example.data.model.OunBaManNeedStatus
 import com.example.data.model.OunBaManViewpoint
 import com.example.data.model.PositionConfig
 import com.example.data.model.ProductItem
 import com.example.data.model.RegistrationFormConfig
+import com.example.data.model.RegistrationFormField
 import com.example.data.model.RequestStatusHistoryEntry
 import com.example.data.model.SocialLinkItem
 import com.example.data.model.SpaceSubscriptionMember
 import com.example.data.model.Store
+import com.example.data.model.SuggestionCategory
 import com.example.data.model.SuggestionItem
+import com.example.data.model.SuggestionStatus
 import com.example.data.model.SupportTicket
 import com.example.data.model.SupportTicketMessage
 import com.example.data.model.TimerDisplayPlacement
@@ -69,1006 +69,1661 @@ import com.example.data.model.UserRequest
 import com.example.data.model.Venue
 import com.example.data.model.Workshop
 import com.example.data.model.distinctByNormalizedId
+import com.example.data.model.normalizeOunBaManHeroTitle
 import org.json.JSONArray
 import org.json.JSONObject
 
+/**
+ * Unified JSON mappers & encoders for MOK portal config bundles, sync collections,
+ * support tickets/messages, notifications, requests, and offline cache snapshots.
+ */
 object PortalJsonMappers {
 
-    private const val VOICE_PREFIX = "[[MOK_VOICE:"
-    private const val VOICE_SUFFIX = "]]"
-
-    fun mapCategories(arr: JSONArray): List<CategoryNode> = buildList {
-        arr.mapObjects { o ->
-            add(
-                CategoryNode(
-                    id = o.str("id"),
-                    parentId = o.str("parentId", "parent_id"),
-                    sectionType = o.str("sectionType", "section_type", default = "CUSTOM"),
-                    title = o.str("title"),
-                    slug = o.str("slug"),
-                    description = o.str("description"),
-                    imageUrl = o.str("imageUrl", "image_url"),
-                    sortOrder = o.lng("sortOrder", "sort_order"),
-                    active = o.bool("active", default = true)
-                )
-            )
+    private fun JSONObject.str(vararg keys: String, default: String = ""): String {
+        for (k in keys) {
+            if (has(k) && !isNull(k)) {
+                val v = opt(k)
+                if (v != null && v != JSONObject.NULL) {
+                    val s = v.toString()
+                    if (!s.equals("null", ignoreCase = true)) return s
+                }
+            }
         }
+        return default
+    }
+
+    private fun JSONObject.strNonBlank(vararg keys: String, default: String = ""): String {
+        for (k in keys) {
+            val s = str(k, default = "")
+            if (s.isNotBlank()) return s
+        }
+        return default
+    }
+
+    private fun JSONObject.bool(vararg keys: String, default: Boolean = false): Boolean {
+        for (k in keys) {
+            if (has(k) && !isNull(k)) {
+                return when (val v = opt(k)) {
+                    is Boolean -> v
+                    is Number -> v.toInt() != 0
+                    is String -> v.trim().equals("true", ignoreCase = true) || v.trim() == "1"
+                    else -> default
+                }
+            }
+        }
+        return default
+    }
+
+    private fun JSONObject.intVal(vararg keys: String, default: Int = 0): Int {
+        for (k in keys) {
+            if (has(k) && !isNull(k)) {
+                return when (val v = opt(k)) {
+                    is Number -> v.toInt()
+                    is String -> v.trim().toIntOrNull() ?: default
+                    else -> default
+                }
+            }
+        }
+        return default
+    }
+
+    private fun JSONObject.longVal(vararg keys: String, default: Long = 0L): Long {
+        for (k in keys) {
+            if (has(k) && !isNull(k)) {
+                return when (val v = opt(k)) {
+                    is Number -> v.toLong()
+                    is String -> v.trim().toLongOrNull() ?: default
+                    else -> default
+                }
+            }
+        }
+        return default
+    }
+
+    private fun JSONObject.strList(vararg keys: String): List<String> {
+        for (k in keys) {
+            if (!has(k) || isNull(k)) continue
+            val arr = optJSONArray(k)
+            if (arr != null) {
+                return buildList {
+                    for (i in 0 until arr.length()) {
+                        val item = arr.optString(i, "").trim()
+                        if (item.isNotBlank() && !item.equals("null", ignoreCase = true)) add(item)
+                    }
+                }
+            }
+            val raw = str(k).trim()
+            if (raw.isNotBlank()) {
+                return raw.split(",").map { it.trim() }.filter { it.isNotBlank() }
+            }
+        }
+        return emptyList()
+    }
+
+    private fun extractItemsArray(obj: JSONObject?, vararg keys: String): JSONArray {
+        if (obj == null) return JSONArray()
+        for (k in keys) {
+            obj.optJSONArray(k)?.let { return it }
+        }
+        return obj.optJSONArray("items") ?: JSONArray()
+    }
+
+    private inline fun <T> mapArray(arr: JSONArray, mapper: (JSONObject) -> T?): List<T> = buildList {
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            mapper(obj)?.let(::add)
+        }
+    }
+
+    // --- CATALOG & COMMUNITY TABLE MAPPERS ---
+
+    fun mapCategories(arr: JSONArray): List<CategoryNode> = mapArray(arr) { o ->
+        CategoryNode(
+            id = o.str("id").trim(),
+            parentId = o.str("parentId", "parent_id").trim(),
+            sectionType = o.strNonBlank("sectionType", "section_type", default = "CUSTOM"),
+            title = o.str("title"),
+            slug = o.str("slug"),
+            description = o.str("description"),
+            imageUrl = o.str("imageUrl", "image_url"),
+            sortOrder = o.longVal("sortOrder", "sort_order", default = 0L),
+            active = o.bool("active", default = true)
+        )
     }.distinctByNormalizedId { it.id }
 
-    fun mapPages(arr: JSONArray): List<CmsPage> = buildList {
-        arr.mapObjects { o ->
-            add(
-                CmsPage(
-                    id = o.str("id"),
-                    categoryId = o.str("categoryId", "category_id"),
-                    title = o.str("title"),
-                    content = o.str("content"),
-                    coverImage = o.str("coverImage", "cover_image"),
-                    status = o.str("status", default = "PUBLISHED"),
-                    sortOrder = o.lng("sortOrder", "sort_order")
-                )
-            )
-        }
+    fun mapPages(arr: JSONArray): List<CmsPage> = mapArray(arr) { o ->
+        CmsPage(
+            id = o.str("id").trim(),
+            categoryId = o.str("categoryId", "category_id").trim(),
+            title = o.str("title"),
+            content = o.str("content"),
+            coverImage = o.str("coverImage", "cover_image"),
+            status = o.strNonBlank("status", default = "PUBLISHED"),
+            sortOrder = o.longVal("sortOrder", "sort_order", default = 0L)
+        )
     }.distinctByNormalizedId { it.id }
 
-    fun mapMediaItems(arr: JSONArray): List<MediaItem> = buildList {
-        arr.mapObjects { o ->
-            add(
-                MediaItem(
-                    id = o.str("id"),
-                    title = o.str("title"),
-                    description = o.str("description"),
-                    mediaType = o.str("mediaType", "media_type", default = "APARAT"),
-                    sourceUrl = o.str("sourceUrl", "source_url"),
-                    embedUrl = o.str("embedUrl", "embed_url"),
-                    thumbnailUrl = o.str("thumbnailUrl", "thumbnail_url"),
-                    duration = o.str("duration"),
-                    categoryId = o.str("categoryId", "category_id"),
-                    sourceSection = o.str("sourceSection", "source_section"),
-                    instrumentTag = o.str("instrumentTag", "instrument_tag"),
-                    genreTag = o.str("genreTag", "genre_tag"),
-                    viewCount = o.lng("viewCount", "view_count"),
-                    approved = o.bool("approved", default = true),
-                    featured = o.bool("featured"),
-                    active = o.bool("active", default = true),
-                    sortOrder = o.lng("sortOrder", "sort_order")
-                )
-            )
-        }
+    fun mapMediaItems(arr: JSONArray): List<MediaItem> = mapArray(arr) { o ->
+        MediaItem(
+            id = o.str("id").trim(),
+            title = o.str("title"),
+            description = o.str("description"),
+            mediaType = o.strNonBlank("mediaType", "media_type", default = "APARAT"),
+            sourceUrl = o.str("sourceUrl", "source_url"),
+            embedUrl = o.str("embedUrl", "embed_url"),
+            thumbnailUrl = o.str("thumbnailUrl", "thumbnail_url"),
+            duration = o.str("duration"),
+            categoryId = o.str("categoryId", "category_id"),
+            sourceSection = o.str("sourceSection", "source_section"),
+            instrumentTag = o.str("instrumentTag", "instrument_tag"),
+            genreTag = o.str("genreTag", "genre_tag"),
+            viewCount = o.longVal("viewCount", "view_count", default = 0L),
+            approved = o.bool("approved", default = true),
+            featured = o.bool("featured", default = false),
+            active = o.bool("active", default = true),
+            sortOrder = o.longVal("sortOrder", "sort_order", default = 0L)
+        )
     }.distinctByNormalizedId { it.id }
 
-    fun mapExternalLinks(arr: JSONArray): List<ExternalLink> = buildList {
-        arr.mapObjects { o ->
-            add(
-                ExternalLink(
-                    id = o.str("id"),
-                    title = o.str("title"),
-                    url = o.str("url"),
-                    linkType = o.str("linkType", "link_type", default = "WEBSITE"),
-                    description = o.str("description"),
-                    categoryId = o.str("categoryId", "category_id"),
-                    imageUrl = o.str("imageUrl", "image_url"),
-                    openMode = o.str("openMode", "open_mode", default = "IN_APP"),
-                    publishDate = o.str("publishDate", "publish_date"),
-                    expiresAt = o.str("expiresAt", "expires_at"),
-                    active = o.bool("active", default = true)
-                )
-            )
-        }
+    fun mapExternalLinks(arr: JSONArray): List<ExternalLink> = mapArray(arr) { o ->
+        ExternalLink(
+            id = o.str("id").trim(),
+            title = o.str("title"),
+            url = o.str("url"),
+            linkType = o.strNonBlank("linkType", "link_type", default = "WEBSITE"),
+            description = o.str("description"),
+            categoryId = o.str("categoryId", "category_id"),
+            imageUrl = o.str("imageUrl", "image_url"),
+            openMode = o.strNonBlank("openMode", "open_mode", default = "IN_APP"),
+            publishDate = o.str("publishDate", "publish_date"),
+            expiresAt = o.str("expiresAt", "expires_at"),
+            active = o.bool("active", default = true)
+        )
     }.distinctByNormalizedId { it.id }
 
-    fun mapEvents(arr: JSONArray): List<MusicEvent> = buildList {
-        arr.mapObjects { o ->
-            add(
-                MusicEvent(
-                    id = o.str("id"),
-                    title = o.str("title"),
-                    description = o.str("description"),
-                    location = o.str("location"),
-                    dateText = o.str("dateText", "date_text"),
-                    timeText = o.str("timeText", "time_text"),
-                    artistsSummary = o.str("artistsSummary", "artists_summary"),
-                    imageUrl = o.str("imageUrl", "image_url"),
-                    registrationLink = o.str("registrationLink", "registration_link"),
-                    videoLink = o.str("videoLink", "video_link"),
-                    participantFormHint = o.str("participantFormHint", "participant_form_hint"),
-                    spectatorFormHint = o.str("spectatorFormHint", "spectator_form_hint"),
-                    status = o.str("status", default = EventLifecycleStatus.PUBLISHED.key),
-                    subtitle = o.str("subtitle"),
-                    shortDescription = o.str("shortDescription", "short_description"),
-                    categoryId = o.str("categoryId", "category_id", default = "cat_music_nights"),
-                    organizer = o.str("organizer"),
-                    organizationId = o.str("organizationId", "organization_id"),
-                    startEpochMs = o.lng("startEpochMs", "start_epoch_ms"),
-                    endEpochMs = o.lng("endEpochMs", "end_epoch_ms"),
-                    publishAtEpochMs = o.lng("publishAtEpochMs", "publish_at_epoch_ms"),
-                    timezoneId = o.str("timezoneId", "timezone_id", default = "Asia/Tehran"),
-                    city = o.str("city", default = "کرمانشاه"),
-                    fullAddress = o.str("fullAddress", "full_address"),
-                    venueNotes = o.str("venueNotes", "venue_notes"),
-                    mapUrl = o.str("mapUrl", "map_url"),
-                    organizerPhone = o.str("organizerPhone", "organizer_phone"),
-                    supportPhone = o.str("supportPhone", "support_phone"),
-                    ticketUrl = o.str("ticketUrl", "ticket_url"),
-                    websiteUrl = o.str("websiteUrl", "website_url"),
-                    capacityText = o.str("capacityText", "capacity_text"),
-                    attendanceConditions = o.str("attendanceConditions", "attendance_conditions"),
-                    registrationEnabled = o.bool("registrationEnabled", "registration_enabled", default = true),
-                    galleryImages = o.strList("galleryImages", "gallery_images"),
-                    priorityOrder = o.lng("priorityOrder", "priority_order"),
-                    featuredOnHome = o.bool("featuredOnHome", "featured_on_home"),
-                    createdBy = o.str("createdBy", "created_by"),
-                    updatedBy = o.str("updatedBy", "updated_by")
-                )
-            )
-        }
+    fun mapEvents(arr: JSONArray): List<MusicEvent> = mapArray(arr) { o ->
+        val rawStatus = o.str("status")
+        val resolvedStatus = if (rawStatus.isNotBlank()) rawStatus else EventLifecycleStatus.PUBLISHED.key
+        MusicEvent(
+            id = o.str("id").trim(),
+            title = o.str("title"),
+            description = o.str("description"),
+            location = o.str("location"),
+            dateText = o.str("dateText", "date_text"),
+            timeText = o.str("timeText", "time_text"),
+            artistsSummary = o.str("artistsSummary", "artists_summary"),
+            imageUrl = o.str("imageUrl", "image_url"),
+            registrationLink = o.str("registrationLink", "registration_link"),
+            videoLink = o.str("videoLink", "video_link"),
+            participantFormHint = o.str("participantFormHint", "participant_form_hint"),
+            spectatorFormHint = o.str("spectatorFormHint", "spectator_form_hint"),
+            status = resolvedStatus,
+            subtitle = o.str("subtitle"),
+            shortDescription = o.str("shortDescription", "short_description"),
+            categoryId = o.strNonBlank("categoryId", "category_id", default = "cat_music_nights"),
+            organizer = o.str("organizer"),
+            organizationId = o.str("organizationId", "organization_id"),
+            startEpochMs = o.longVal("startEpochMs", "start_epoch_ms", default = 0L),
+            endEpochMs = o.longVal("endEpochMs", "end_epoch_ms", default = 0L),
+            publishAtEpochMs = o.longVal("publishAtEpochMs", "publish_at_epoch_ms", default = 0L),
+            timezoneId = o.strNonBlank("timezoneId", "timezone_id", default = "Asia/Tehran"),
+            city = o.strNonBlank("city", default = "کرمانشاه"),
+            fullAddress = o.str("fullAddress", "full_address"),
+            venueNotes = o.str("venueNotes", "venue_notes"),
+            mapUrl = o.str("mapUrl", "map_url"),
+            organizerPhone = o.str("organizerPhone", "organizer_phone"),
+            supportPhone = o.str("supportPhone", "support_phone"),
+            ticketUrl = o.str("ticketUrl", "ticket_url"),
+            websiteUrl = o.str("websiteUrl", "website_url"),
+            capacityText = o.str("capacityText", "capacity_text"),
+            attendanceConditions = o.str("attendanceConditions", "attendance_conditions"),
+            registrationEnabled = o.bool("registrationEnabled", "registration_enabled", default = true),
+            galleryImages = o.strList("galleryImages", "gallery_images"),
+            priorityOrder = o.longVal("priorityOrder", "priority_order", default = 0L),
+            featuredOnHome = o.bool("featuredOnHome", "featured_on_home", default = false),
+            createdBy = o.str("createdBy", "created_by"),
+            updatedBy = o.str("updatedBy", "updated_by")
+        )
     }.distinctByNormalizedId { it.id }
 
-    fun mapWorkshops(arr: JSONArray): List<Workshop> = buildList {
-        arr.mapObjects { o ->
-            add(
-                Workshop(
-                    id = o.str("id"),
-                    title = o.str("title"),
-                    instructor = o.str("instructor"),
-                    free = o.bool("free", "is_free", default = true),
-                    priceText = o.str("priceText", "price_text"),
-                    dateText = o.str("dateText", "date_text"),
-                    timeText = o.str("timeText", "time_text"),
-                    location = o.str("location"),
-                    conditions = o.str("conditions"),
-                    description = o.str("description"),
-                    imageUrl = o.str("imageUrl", "image_url"),
-                    registrationLink = o.str("registrationLink", "registration_link"),
-                    linkedEventId = o.str("linkedEventId", "linked_event_id"),
-                    capacity = o.str("capacity"),
-                    categoryKey = o.str("categoryKey", "category_key", default = "general"),
-                    active = o.bool("active", default = true)
-                )
-            )
-        }
+    fun mapEventCategories(arr: JSONArray): List<EventCategory> = mapArray(arr) { o ->
+        EventCategory(
+            id = o.str("id").trim(),
+            title = o.str("title"),
+            slug = o.str("slug"),
+            description = o.str("description"),
+            iconKey = o.strNonBlank("iconKey", "icon_key", default = "music_note"),
+            sortOrder = o.longVal("sortOrder", "sort_order", default = 0L),
+            active = o.bool("active", default = true)
+        )
     }.distinctByNormalizedId { it.id }
 
-    fun mapArtists(arr: JSONArray): List<Artist> = buildList {
-        arr.mapObjects { o ->
-            add(
-                Artist(
-                    id = o.str("id"),
-                    categoryId = o.str("categoryId", "category_id"),
-                    name = o.str("name"),
-                    instrument = o.str("instrument"),
-                    biography = o.str("biography"),
-                    resume = o.str("resume"),
-                    imageUrl = o.str("imageUrl", "image_url"),
-                    aparatLink = o.str("aparatLink", "aparat_link"),
-                    socialLinks = o.str("socialLinks", "social_links"),
-                    contactInfo = o.str("contactInfo", "contact_info"),
-                    active = o.bool("active", default = true)
-                )
-            )
-        }
+    fun mapWorkshops(arr: JSONArray): List<Workshop> = mapArray(arr) { o ->
+        Workshop(
+            id = o.str("id").trim(),
+            title = o.str("title"),
+            instructor = o.str("instructor"),
+            free = o.bool("free", default = true),
+            priceText = o.str("priceText", "price_text"),
+            dateText = o.str("dateText", "date_text"),
+            timeText = o.str("timeText", "time_text"),
+            location = o.str("location"),
+            conditions = o.str("conditions"),
+            description = o.str("description"),
+            imageUrl = o.str("imageUrl", "image_url"),
+            registrationLink = o.str("registrationLink", "registration_link"),
+            linkedEventId = o.str("linkedEventId", "linked_event_id"),
+            capacity = o.str("capacity"),
+            categoryKey = o.strNonBlank("categoryKey", "category_key", default = "general"),
+            active = o.bool("active", default = true)
+        )
     }.distinctByNormalizedId { it.id }
 
-    fun mapVenues(arr: JSONArray): List<Venue> = buildList {
-        arr.mapObjects { o ->
-            add(
-                Venue(
-                    id = o.str("id"),
-                    venueType = o.str("venueType", "venue_type", default = "HALL"),
-                    genreKey = o.str("genreKey", "genre_key", default = "intro"),
-                    name = o.str("name"),
-                    activityType = o.str("activityType", "activity_type"),
-                    address = o.str("address"),
-                    phone = o.str("phone"),
-                    capacity = o.str("capacity"),
-                    styles = o.str("styles"),
-                    upcomingPrograms = o.str("upcomingPrograms", "upcoming_programs"),
-                    description = o.str("description"),
-                    imageUrl = o.str("imageUrl", "image_url"),
-                    registrationLink = o.str("registrationLink", "registration_link"),
-                    reservationLink = o.str("reservationLink", "reservation_link"),
-                    active = o.bool("active", default = true)
-                )
-            )
-        }
+    fun mapArtists(arr: JSONArray): List<Artist> = mapArray(arr) { o ->
+        Artist(
+            id = o.str("id").trim(),
+            categoryId = o.str("categoryId", "category_id"),
+            name = o.str("name"),
+            instrument = o.str("instrument"),
+            biography = o.str("biography"),
+            resume = o.str("resume"),
+            imageUrl = o.str("imageUrl", "image_url"),
+            aparatLink = o.str("aparatLink", "aparat_link"),
+            socialLinks = o.str("socialLinks", "social_links"),
+            contactInfo = o.str("contactInfo", "contact_info"),
+            active = o.bool("active", default = true)
+        )
     }.distinctByNormalizedId { it.id }
 
-    fun mapCampaigns(arr: JSONArray): List<Campaign> = buildList {
-        arr.mapObjects { o ->
-            val rawConditions = o.str("conditions")
-            val (cleanCond, decodedReqs, decodedVenues) = CampaignRequirementsCodec.decodeFromConditions(rawConditions)
-            add(
-                Campaign(
-                    id = o.str("id"),
-                    title = o.str("title"),
-                    colorCategory = o.str("colorCategory", "color_category", default = "RED"),
-                    ounBaMan = o.bool("ounBaMan", "oun_ba_man"),
-                    summary = o.str("summary"),
-                    description = o.str("description"),
-                    goals = o.str("goals"),
-                    conditions = cleanCond,
-                    imageUrl = o.str("imageUrl", "image_url"),
-                    startDate = o.str("startDate", "start_date"),
-                    endDate = o.str("endDate", "end_date"),
-                    registrationLink = o.str("registrationLink", "registration_link"),
-                    participationLink = o.str("participationLink", "participation_link"),
-                    contactInfo = o.str("contactInfo", "contact_info"),
-                    status = o.str("status", default = "ACTIVE"),
-                    requirements = decodedReqs,
-                    linkedVenueNames = decodedVenues
-                )
-            )
-        }
+    fun mapVenues(arr: JSONArray): List<Venue> = mapArray(arr) { o ->
+        Venue(
+            id = o.str("id").trim(),
+            venueType = o.strNonBlank("venueType", "venue_type", default = "HALL"),
+            genreKey = o.strNonBlank("genreKey", "genre_key", default = "intro"),
+            name = o.str("name"),
+            activityType = o.str("activityType", "activity_type"),
+            address = o.str("address"),
+            phone = o.str("phone"),
+            capacity = o.str("capacity"),
+            styles = o.str("styles"),
+            upcomingPrograms = o.str("upcomingPrograms", "upcoming_programs"),
+            description = o.str("description"),
+            imageUrl = o.str("imageUrl", "image_url"),
+            registrationLink = o.str("registrationLink", "registration_link"),
+            reservationLink = o.str("reservationLink", "reservation_link"),
+            active = o.bool("active", default = true)
+        )
     }.distinctByNormalizedId { it.id }
 
-    fun mapStores(arr: JSONArray): List<Store> = buildList {
-        arr.mapObjects { o ->
-            add(
-                Store(
-                    id = o.str("id"),
-                    name = o.str("name"),
-                    description = o.str("description"),
-                    logoUrl = o.str("logoUrl", "logo_url"),
-                    imageUrl = o.str("imageUrl", "image_url"),
-                    address = o.str("address"),
-                    phone = o.str("phone"),
-                    products = o.str("products"),
-                    services = o.str("services"),
-                    website = o.str("website"),
-                    socialLinks = o.str("socialLinks", "social_links"),
-                    active = o.bool("active", default = true)
+    fun mapCampaigns(arr: JSONArray): List<Campaign> = mapArray(arr) { o ->
+        val rawConditions = o.str("conditions")
+        val (cleanCond, decodedReqs, decodedVenues) = CampaignRequirementsCodec.decodeFromConditions(rawConditions)
+        val explicitReqs = o.optJSONArray("requirements")?.let { reqArr ->
+            mapArray(reqArr) { r ->
+                val inst = r.str("instrument").trim()
+                if (inst.isBlank()) null
+                else com.example.data.model.CampaignRequirement(
+                    id = r.strNonBlank("id", default = "req_${inst.hashCode()}"),
+                    instrument = inst,
+                    count = r.intVal("count", default = 1).coerceAtLeast(1),
+                    parts = r.strList("parts")
                 )
-            )
-        }
+            }
+        } ?: emptyList()
+        val explicitVenues = o.strList("linkedVenueNames", "linked_venue_names")
+        Campaign(
+            id = o.str("id").trim(),
+            title = o.str("title"),
+            colorCategory = o.strNonBlank("colorCategory", "color_category", default = "RED"),
+            ounBaMan = o.bool("ounBaMan", "oun_ba_man", default = false),
+            summary = o.str("summary"),
+            description = o.str("description"),
+            goals = o.str("goals"),
+            conditions = cleanCond,
+            imageUrl = o.str("imageUrl", "image_url"),
+            startDate = o.str("startDate", "start_date"),
+            endDate = o.str("endDate", "end_date"),
+            registrationLink = o.str("registrationLink", "registration_link"),
+            participationLink = o.str("participationLink", "participation_link"),
+            contactInfo = o.str("contactInfo", "contact_info"),
+            status = o.strNonBlank("status", default = "ACTIVE"),
+            requirements = if (explicitReqs.isNotEmpty()) explicitReqs else decodedReqs,
+            linkedVenueNames = if (explicitVenues.isNotEmpty()) explicitVenues else decodedVenues
+        )
+    }.distinctByNormalizedId { it.id }
+
+    fun mapStores(arr: JSONArray): List<Store> = mapArray(arr) { o ->
+        Store(
+            id = o.str("id").trim(),
+            name = o.str("name"),
+            description = o.str("description"),
+            logoUrl = o.str("logoUrl", "logo_url"),
+            imageUrl = o.str("imageUrl", "image_url"),
+            address = o.str("address"),
+            phone = o.str("phone"),
+            products = o.str("products"),
+            services = o.str("services"),
+            website = o.str("website"),
+            socialLinks = o.str("socialLinks", "social_links"),
+            active = o.bool("active", default = true)
+        )
     }.distinctByNormalizedId { it.id }
 
     fun mapContactSettings(arr: JSONArray): ContactSettings? {
-        val o = arr.optJSONObject(0) ?: return null
-        val d = ContactSettings()
+        val o = (0 until arr.length()).firstNotNullOfOrNull { arr.optJSONObject(it) } ?: return null
         return ContactSettings(
-            id = o.str("id", default = "default"),
-            academyName = o.str("academyName", "academy_name", default = d.academyName),
+            id = o.strNonBlank("id", default = "default"),
+            academyName = o.strNonBlank("academyName", "academy_name", default = "MOK | تشکل‌های موسیقی کرمانشاه"),
             teacherName = o.str("teacherName", "teacher_name"),
-            primaryPhone = o.str("primaryPhone", "primary_phone", default = d.primaryPhone),
-            supportText = o.str("supportText", "support_text", default = d.supportText),
-            aboutText = o.str("aboutText", "about_text", default = d.aboutText),
+            primaryPhone = o.strNonBlank("primaryPhone", "primary_phone", default = "+989183596901"),
+            supportText = o.strNonBlank("supportText", "support_text", default = "هرجا سؤال یا مشکلی داشتید، با ما تماس بگیرید."),
+            aboutText = o.strNonBlank("aboutText", "about_text", default = "MOK شبکه پیونددهنده و راهنمای تشکل‌های مستقل موسیقی کرمانشاه است."),
             workingHours = o.str("workingHours", "working_hours"),
-            address = o.str("address", default = d.address),
+            address = o.strNonBlank("address", default = "کرمانشاه"),
             socialLinks = o.str("socialLinks", "social_links")
         )
     }
 
-    fun mapOrganizations(arr: JSONArray): List<OrganizationItem> = buildList {
-        arr.mapObjects { o ->
-            add(
-                OrganizationItem(
-                    id = o.str("id"),
-                    name = o.str("name"),
-                    shortTitle = o.str("shortTitle", "short_title"),
-                    categoryType = o.str("categoryType", "category_type", default = "انجمن"),
-                    description = o.str("description"),
-                    services = o.str("services"),
-                    activities = o.str("activities"),
-                    contactInfo = o.str("contactInfo", "contact_info"),
-                    membershipLink = o.str("membershipLink", "membership_link"),
-                    imageUrl = o.str("imageUrl", "image_url"),
-                    sectorKey = o.str("sectorKey", "sector_key"),
-                    sortOrder = o.lng("sortOrder", "sort_order"),
-                    active = o.bool("active", default = true)
-                )
-            )
-        }
+    fun mapOrganizations(arr: JSONArray): List<OrganizationItem> = mapArray(arr) { o ->
+        OrganizationItem(
+            id = o.str("id").trim(),
+            name = o.str("name"),
+            shortTitle = o.str("shortTitle", "short_title"),
+            categoryType = o.strNonBlank("categoryType", "category_type", default = "انجمن"),
+            description = o.str("description"),
+            services = o.str("services"),
+            activities = o.str("activities"),
+            contactInfo = o.str("contactInfo", "contact_info"),
+            membershipLink = o.str("membershipLink", "membership_link"),
+            imageUrl = o.str("imageUrl", "image_url"),
+            sectorKey = o.str("sectorKey", "sector_key"),
+            sortOrder = o.longVal("sortOrder", "sort_order", default = 0L),
+            active = o.bool("active", default = true)
+        )
     }.distinctByNormalizedId { it.id }
 
-    fun mapFloors(arr: JSONArray): List<ElevatorFloor> = buildList {
-        arr.mapObjects { o ->
-            add(
-                ElevatorFloor(
-                    id = o.str("id"),
-                    floorNumber = o.lng("floorNumber", "floor_number", default = 1L),
-                    title = o.str("title"),
-                    sectionName = o.str("sectionName", "section_name"),
-                    intro = o.str("intro"),
-                    services = o.str("services"),
-                    audience = o.str("audience"),
-                    routeKey = o.str("routeKey", "route_key", default = "HOME"),
-                    sortOrder = o.lng("sortOrder", "sort_order"),
-                    active = o.bool("active", default = true)
-                )
-            )
-        }
+    fun mapFloors(arr: JSONArray): List<ElevatorFloor> = mapArray(arr) { o ->
+        ElevatorFloor(
+            id = o.str("id").trim(),
+            floorNumber = o.longVal("floorNumber", "floor_number", default = 1L),
+            title = o.str("title"),
+            sectionName = o.str("sectionName", "section_name"),
+            intro = o.str("intro"),
+            services = o.str("services"),
+            audience = o.str("audience"),
+            routeKey = o.strNonBlank("routeKey", "route_key", default = "HOME"),
+            sortOrder = o.longVal("sortOrder", "sort_order", default = 0L),
+            active = o.bool("active", default = true)
+        )
     }.distinctByNormalizedId { it.id }
 
-    fun mapPositions(arr: JSONArray): List<PositionConfig> = buildList {
-        arr.mapObjects { o ->
-            add(
-                PositionConfig(
-                    id = o.str("id"),
-                    positionKey = o.str("positionKey", "position_key", default = "PUBLIC"),
-                    title = o.str("title"),
-                    subtitle = o.str("subtitle"),
-                    intro = o.str("intro"),
-                    conditions = o.str("conditions"),
-                    services = o.str("services"),
-                    imageUrl = o.str("imageUrl", "image_url"),
-                    sortOrder = o.lng("sortOrder", "sort_order"),
-                    active = o.bool("active", default = true)
-                )
-            )
-        }
+    fun mapPositions(arr: JSONArray): List<PositionConfig> = mapArray(arr) { o ->
+        PositionConfig(
+            id = o.str("id").trim(),
+            positionKey = o.strNonBlank("positionKey", "position_key", default = "PUBLIC"),
+            title = o.str("title"),
+            subtitle = o.str("subtitle"),
+            intro = o.str("intro"),
+            conditions = o.str("conditions"),
+            services = o.str("services"),
+            imageUrl = o.str("imageUrl", "image_url"),
+            sortOrder = o.longVal("sortOrder", "sort_order", default = 0L),
+            active = o.bool("active", default = true)
+        )
     }.distinctByNormalizedId { it.id }
 
-    fun mapSocialLinks(arr: JSONArray): List<SocialLinkItem> = buildList {
-        arr.mapObjects { o ->
-            add(
-                SocialLinkItem(
-                    id = o.str("id"),
-                    platform = o.str("platform"),
-                    title = o.str("title"),
-                    url = o.str("url"),
-                    iconKey = o.str("iconKey", "icon_key", default = "link"),
-                    sortOrder = o.lng("sortOrder", "sort_order"),
-                    active = o.bool("active", default = true)
-                )
-            )
-        }
+    fun mapSocialLinks(arr: JSONArray): List<SocialLinkItem> = mapArray(arr) { o ->
+        SocialLinkItem(
+            id = o.str("id").trim(),
+            platform = o.str("platform"),
+            title = o.str("title"),
+            url = o.str("url"),
+            iconKey = o.strNonBlank("iconKey", "icon_key", default = "link"),
+            sortOrder = o.longVal("sortOrder", "sort_order", default = 0L),
+            active = o.bool("active", default = true)
+        )
     }.distinctByNormalizedId { it.id }
 
-    fun mapHouses(arr: JSONArray): List<InstrumentHouse> = buildList {
-        arr.mapObjects { o ->
-            add(
-                InstrumentHouse(
-                    id = o.str("id"),
-                    name = o.str("name"),
-                    instrumentName = o.str("instrumentName", "instrument_name"),
-                    description = o.str("description"),
-                    internalSpaceNote = o.str("internalSpaceNote", "internal_space_note"),
-                    coordinatorInfo = o.str("coordinatorInfo", "coordinator_info"),
-                    imageUrl = o.str("imageUrl", "image_url"),
-                    sortOrder = o.lng("sortOrder", "sort_order"),
-                    active = o.bool("active", default = true)
-                )
-            )
-        }
+    fun mapHouses(arr: JSONArray): List<InstrumentHouse> = mapArray(arr) { o ->
+        InstrumentHouse(
+            id = o.str("id").trim(),
+            name = o.str("name"),
+            instrumentName = o.str("instrumentName", "instrument_name"),
+            description = o.str("description"),
+            internalSpaceNote = o.str("internalSpaceNote", "internal_space_note"),
+            coordinatorInfo = o.str("coordinatorInfo", "coordinator_info"),
+            imageUrl = o.str("imageUrl", "image_url"),
+            sortOrder = o.longVal("sortOrder", "sort_order", default = 0L),
+            active = o.bool("active", default = true)
+        )
     }.distinctByNormalizedId { it.id }
 
-    fun mapClubs(arr: JSONArray): List<GenreClub> = buildList {
-        arr.mapObjects { o ->
-            add(
-                GenreClub(
-                    id = o.str("id"),
-                    name = o.str("name"),
-                    genreName = o.str("genreName", "genre_name"),
-                    description = o.str("description"),
-                    internalSpaceNote = o.str("internalSpaceNote", "internal_space_note"),
-                    coordinatorInfo = o.str("coordinatorInfo", "coordinator_info"),
-                    imageUrl = o.str("imageUrl", "image_url"),
-                    sortOrder = o.lng("sortOrder", "sort_order"),
-                    active = o.bool("active", default = true)
-                )
-            )
-        }
+    fun mapClubs(arr: JSONArray): List<GenreClub> = mapArray(arr) { o ->
+        GenreClub(
+            id = o.str("id").trim(),
+            name = o.str("name"),
+            genreName = o.str("genreName", "genre_name"),
+            description = o.str("description"),
+            internalSpaceNote = o.str("internalSpaceNote", "internal_space_note"),
+            coordinatorInfo = o.str("coordinatorInfo", "coordinator_info"),
+            imageUrl = o.str("imageUrl", "image_url"),
+            sortOrder = o.longVal("sortOrder", "sort_order", default = 0L),
+            active = o.bool("active", default = true)
+        )
     }.distinctByNormalizedId { it.id }
 
-    fun mapProducts(arr: JSONArray): List<ProductItem> = buildList {
-        arr.mapObjects { o ->
-            add(
-                ProductItem(
-                    id = o.str("id"),
-                    ownerType = o.str("ownerType", "owner_type", default = "STORE"),
-                    ownerId = o.str("ownerId", "owner_id"),
-                    ownerTitle = o.str("ownerTitle", "owner_title"),
-                    title = o.str("title"),
-                    description = o.str("description"),
-                    productType = o.str("productType", "product_type", default = "PHYSICAL"),
-                    categoryTitle = o.str("categoryTitle", "category_title"),
-                    priceText = o.str("priceText", "price_text"),
-                    saleStatus = o.str("saleStatus", "sale_status", default = "AVAILABLE"),
-                    purchaseLink = o.str("purchaseLink", "purchase_link"),
-                    imageUrl = o.str("imageUrl", "image_url"),
-                    mediaUrl = o.str("mediaUrl", "media_url"),
-                    relatedEventId = o.str("relatedEventId", "related_event_id"),
-                    published = o.bool("published", default = true),
-                    featuredInBargRizan = o.bool("featuredInBargRizan", "featured_in_barg_rizan"),
-                    showcaseCategory = o.str("showcaseCategory", "showcase_category"),
-                    showcaseRank = o.lng("showcaseRank", "showcase_rank"),
-                    sortOrder = o.lng("sortOrder", "sort_order"),
-                    active = o.bool("active", default = true)
-                )
-            )
-        }
+    fun mapProducts(arr: JSONArray): List<ProductItem> = mapArray(arr) { o ->
+        ProductItem(
+            id = o.str("id").trim(),
+            ownerType = o.strNonBlank("ownerType", "owner_type", default = "STORE"),
+            ownerId = o.str("ownerId", "owner_id"),
+            ownerTitle = o.str("ownerTitle", "owner_title"),
+            title = o.str("title"),
+            description = o.str("description"),
+            productType = o.strNonBlank("productType", "product_type", default = "PHYSICAL"),
+            categoryTitle = o.str("categoryTitle", "category_title"),
+            priceText = o.str("priceText", "price_text"),
+            saleStatus = o.strNonBlank("saleStatus", "sale_status", default = "AVAILABLE"),
+            purchaseLink = o.str("purchaseLink", "purchase_link"),
+            imageUrl = o.str("imageUrl", "image_url"),
+            mediaUrl = o.str("mediaUrl", "media_url"),
+            relatedEventId = o.str("relatedEventId", "related_event_id"),
+            published = o.bool("published", default = true),
+            featuredInBargRizan = o.bool("featuredInBargRizan", "featured_in_barg_rizan", default = false),
+            showcaseCategory = o.str("showcaseCategory", "showcase_category"),
+            showcaseRank = o.longVal("showcaseRank", "showcase_rank", default = 0L),
+            sortOrder = o.longVal("sortOrder", "sort_order", default = 0L),
+            active = o.bool("active", default = true)
+        )
     }.distinctByNormalizedId { it.id }
 
-    fun mapNewsPosts(arr: JSONArray): List<NewsPost> = buildList {
-        arr.mapObjects { o ->
-            add(
-                NewsPost(
-                    id = o.str("id"),
-                    title = o.str("title"),
-                    summary = o.str("summary"),
-                    body = o.str("body"),
-                    category = o.str("category", default = NewsCategory.PROGRAMS.key),
-                    publisherName = o.str("publisherName", "publisher_name", default = "روابط عمومی MOK"),
-                    publishedAtText = o.str("publishedAtText", "published_at_text", "created_at"),
-                    mediaType = o.str("mediaType", "media_type", default = "TEXT"),
-                    imageUrl = o.str("imageUrl", "image_url"),
-                    videoUrl = o.str("videoUrl", "video_url"),
-                    downloadUrl = o.str("downloadUrl", "download_url"),
-                    externalLink = o.str("externalLink", "external_link"),
-                    likesCount = o.intVal("likesCount", "likes_count"),
-                    commentsCount = o.intVal("commentsCount", "comments_count"),
-                    published = o.bool("published", default = true),
-                    pinned = o.bool("pinned"),
-                    sortOrder = o.lng("sortOrder", "sort_order")
-                )
-            )
-        }
+    fun mapNewsPosts(arr: JSONArray): List<NewsPost> = mapArray(arr) { o ->
+        NewsPost(
+            id = o.str("id").trim(),
+            title = o.str("title"),
+            summary = o.str("summary"),
+            body = o.str("body"),
+            category = o.strNonBlank("category", default = NewsCategory.PROGRAMS.key),
+            publisherName = o.strNonBlank("publisherName", "publisher_name", default = "روابط عمومی MOK"),
+            publishedAtText = o.str("publishedAtText", "published_at_text", "published_at"),
+            mediaType = o.strNonBlank("mediaType", "media_type", default = "TEXT"),
+            imageUrl = o.str("imageUrl", "image_url"),
+            videoUrl = o.str("videoUrl", "video_url"),
+            downloadUrl = o.str("downloadUrl", "download_url"),
+            externalLink = o.str("externalLink", "external_link"),
+            likesCount = o.intVal("likesCount", "likes_count", default = 0),
+            commentsCount = o.intVal("commentsCount", "comments_count", default = 0),
+            published = o.bool("published", default = true),
+            pinned = o.bool("pinned", default = false),
+            sortOrder = o.longVal("sortOrder", "sort_order", default = 0L)
+        )
     }.distinctByNormalizedId { it.id }
 
-    fun mapNewsComments(arr: JSONArray): List<NewsComment> = buildList {
-        arr.mapObjects { o ->
-            add(
-                NewsComment(
-                    id = o.str("id"),
-                    newsId = o.str("newsId", "news_id"),
-                    userId = o.str("userId", "user_id"),
-                    userName = o.str("userName", "user_name"),
-                    body = o.str("body"),
-                    createdAtText = o.str("createdAtText", "created_at_text", "created_at")
-                )
-            )
-        }
+    fun mapNewsComments(arr: JSONArray): List<NewsComment> = mapArray(arr) { o ->
+        NewsComment(
+            id = o.str("id").trim(),
+            newsId = o.str("newsId", "news_id").trim(),
+            userId = o.str("userId", "user_id").trim(),
+            userName = o.str("userName", "user_name"),
+            body = o.str("body"),
+            createdAtText = o.str("createdAtText", "created_at_text", "created_at")
+        )
     }.distinctByNormalizedId { it.id }
 
-    fun mapInternalBanners(arr: JSONArray): List<InternalBanner> = buildList {
-        arr.mapObjects { o ->
-            add(
-                InternalBanner(
-                    id = o.str("id"),
-                    title = o.str("title"),
-                    subtitle = o.str("subtitle"),
-                    ctaLabel = o.str("ctaLabel", "cta_label", default = "مشاهده"),
-                    placement = o.str("placement", default = "ALL"),
-                    targetRouteKey = o.str("targetRouteKey", "target_route_key", default = "PROGRAMS"),
-                    accentColorHex = o.lng("accentColorHex", "accent_color_hex", default = 0xFF8C1D24),
-                    active = o.bool("active", default = true),
-                    sortOrder = o.lng("sortOrder", "sort_order")
-                )
-            )
-        }
+    fun mapInternalBanners(arr: JSONArray): List<InternalBanner> = mapArray(arr) { o ->
+        InternalBanner(
+            id = o.str("id").trim(),
+            title = o.str("title"),
+            subtitle = o.str("subtitle"),
+            ctaLabel = o.strNonBlank("ctaLabel", "cta_label", default = "مشاهده"),
+            placement = o.strNonBlank("placement", default = "ALL"),
+            targetRouteKey = o.strNonBlank("targetRouteKey", "target_route_key", default = "PROGRAMS"),
+            accentColorHex = o.longVal("accentColorHex", "accent_color_hex", default = 0xFF8C1D24),
+            active = o.bool("active", default = true),
+            sortOrder = o.longVal("sortOrder", "sort_order", default = 0L)
+        )
     }.distinctByNormalizedId { it.id }
 
-    fun mapBargRizanEntries(arr: JSONArray): List<BargRizanMonthlyEntry> = buildList {
-        arr.mapObjects { o ->
-            val emojiMap = mutableMapOf<String, Int>()
-            val emojisObj = o.optJSONObject("emojiCounts") ?: o.optJSONObject("emoji_counts")
+    fun mapBargRizanEntries(arr: JSONArray): List<BargRizanMonthlyEntry> = mapArray(arr) { o ->
+        val emojisObj = o.optJSONObject("emojiCounts") ?: o.optJSONObject("emoji_counts")
+        val emojiMap = buildMap<String, Int> {
             if (emojisObj != null) {
                 val keys = emojisObj.keys()
                 while (keys.hasNext()) {
-                    val k = keys.next()
-                    emojiMap[k] = emojisObj.optInt(k, 0)
+                    val key = keys.next()
+                    put(key, emojisObj.optInt(key, 0))
                 }
             }
-            add(
-                BargRizanMonthlyEntry(
-                    id = o.str("id"),
-                    monthKey = o.str("monthKey", "month_key", default = "esfand_1404"),
-                    monthTitle = o.str("monthTitle", "month_title", default = "اسفند ۱۴۰۴"),
-                    isCurrentMonth = o.bool("isCurrentMonth", "is_current_month", default = true),
-                    performerOrGroupName = o.str("performerOrGroupName", "performer_or_group_name"),
-                    title = o.str("title"),
-                    intro = o.str("intro"),
-                    fullStory = o.str("fullStory", "full_story"),
-                    organizationTitle = o.str("organizationTitle", "organization_title"),
-                    genreOrInstrument = o.str("genreOrInstrument", "genre_or_instrument"),
-                    mediaId = o.str("mediaId", "media_id"),
-                    videoUrl = o.str("videoUrl", "video_url"),
-                    likesCount = o.intVal("likesCount", "likes_count"),
-                    commentsCount = o.intVal("commentsCount", "comments_count"),
-                    emojiCounts = emojiMap,
-                    status = o.str("status", default = "APPROVED"),
-                    challengerNote = o.str("challengerNote", "challenger_note")
-                )
-            )
         }
+        BargRizanMonthlyEntry(
+            id = o.str("id").trim(),
+            monthKey = o.strNonBlank("monthKey", "month_key", default = "esfand_1404"),
+            monthTitle = o.strNonBlank("monthTitle", "month_title", default = "اسفند ۱۴۰۴"),
+            isCurrentMonth = o.bool("isCurrentMonth", "is_current_month", default = true),
+            performerOrGroupName = o.str("performerOrGroupName", "performer_or_group_name"),
+            title = o.str("title"),
+            intro = o.str("intro"),
+            fullStory = o.str("fullStory", "full_story"),
+            organizationTitle = o.str("organizationTitle", "organization_title"),
+            genreOrInstrument = o.str("genreOrInstrument", "genre_or_instrument"),
+            mediaId = o.str("mediaId", "media_id"),
+            videoUrl = o.str("videoUrl", "video_url"),
+            likesCount = o.intVal("likesCount", "likes_count", default = 0),
+            commentsCount = o.intVal("commentsCount", "comments_count", default = 0),
+            emojiCounts = emojiMap,
+            status = o.strNonBlank("status", default = "APPROVED"),
+            challengerNote = o.str("challengerNote", "challenger_note")
+        )
     }.distinctByNormalizedId { it.id }
 
-    fun mapBargRizanComments(arr: JSONArray): List<BargRizanComment> = buildList {
-        arr.mapObjects { o ->
-            add(
-                BargRizanComment(
-                    id = o.str("id"),
-                    entryId = o.str("entryId", "entry_id"),
-                    userId = o.str("userId", "user_id"),
-                    userName = o.str("userName", "user_name"),
-                    body = o.str("body"),
-                    createdAtText = o.str("createdAtText", "created_at_text", default = "هم‌اکنون")
-                )
-            )
-        }
+    private fun mapNotableMemberObj(o: JSONObject): NotableMember = NotableMember(
+        id = o.str("id").trim(),
+        fullName = o.str("fullName", "full_name"),
+        titleOrRole = o.str("titleOrRole", "title_or_role"),
+        sector = NotableMemberSector.fromKey(o.strNonBlank("sector", default = NotableMemberSector.GOLDEN_ANGELS.key)).key,
+        organizationOrGroup = o.str("organizationOrGroup", "organization_or_group"),
+        instrumentOrSpecialty = o.str("instrumentOrSpecialty", "instrument_or_specialty"),
+        achievementQuote = o.str("achievementQuote", "achievement_quote"),
+        story = o.str("story"),
+        photoUrl = o.str("photoUrl", "photo_url"),
+        editionTitle = o.strNonBlank("editionTitle", "edition_title", default = "ویژه‌نامه افتخار MOK"),
+        featured = o.bool("featured", default = false),
+        published = o.bool("published", default = true),
+        sortOrder = o.longVal("sortOrder", "sort_order", default = 0L),
+        createdAtText = o.str("createdAtText", "created_at_text", "created_at")
+    )
+
+    fun mapNotableMembersTable(arr: JSONArray): List<NotableMember> =
+        mapArray(arr, ::mapNotableMemberObj).distinctByNormalizedId { it.id }
+
+    fun encodeNotableMembers(list: List<NotableMember>): JSONObject = JSONObject().apply {
+        put("items", JSONArray().apply {
+            list.forEach { m ->
+                put(JSONObject().apply {
+                    put("id", m.id)
+                    put("fullName", m.fullName)
+                    put("titleOrRole", m.titleOrRole)
+                    put("sector", m.sector)
+                    put("organizationOrGroup", m.organizationOrGroup)
+                    put("instrumentOrSpecialty", m.instrumentOrSpecialty)
+                    put("achievementQuote", m.achievementQuote)
+                    put("story", m.story)
+                    put("photoUrl", m.photoUrl)
+                    put("editionTitle", m.editionTitle)
+                    put("featured", m.featured)
+                    put("published", m.published)
+                    put("sortOrder", m.sortOrder)
+                    put("createdAtText", m.createdAtText)
+                })
+            }
+        })
+    }
+
+    fun mapNotableMembers(obj: JSONObject?): List<NotableMember> =
+        mapNotableMembersTable(extractItemsArray(obj, "items", "members", "notableMembers"))
+
+    private fun mapSuggestionObj(o: JSONObject): SuggestionItem = SuggestionItem(
+        id = o.str("id").trim(),
+        userId = o.str("userId", "user_id"),
+        authorName = o.str("authorName", "author_name"),
+        authorPhone = o.str("authorPhone", "author_phone"),
+        title = o.str("title"),
+        category = SuggestionCategory.fromKey(o.strNonBlank("category", default = SuggestionCategory.PLATFORM_UX.key)).key,
+        description = o.str("description"),
+        status = SuggestionStatus.fromKey(o.strNonBlank("status", default = SuggestionStatus.PENDING.key)).key,
+        adminResponse = o.str("adminResponse", "admin_response"),
+        isPublicFeatured = o.bool("isPublicFeatured", "is_public_featured", default = false),
+        createdAtText = o.str("createdAtText", "created_at_text", "created_at")
+    )
+
+    fun mapSuggestionsTable(arr: JSONArray): List<SuggestionItem> =
+        mapArray(arr, ::mapSuggestionObj).distinctByNormalizedId { it.id }
+
+    fun encodeSuggestions(list: List<SuggestionItem>): JSONObject = JSONObject().apply {
+        put("items", JSONArray().apply {
+            list.forEach { s ->
+                put(JSONObject().apply {
+                    put("id", s.id)
+                    put("userId", s.userId)
+                    put("authorName", s.authorName)
+                    put("authorPhone", s.authorPhone)
+                    put("title", s.title)
+                    put("category", s.category)
+                    put("description", s.description)
+                    put("status", s.status)
+                    put("adminResponse", s.adminResponse)
+                    put("isPublicFeatured", s.isPublicFeatured)
+                    put("createdAtText", s.createdAtText)
+                })
+            }
+        })
+    }
+
+    fun mapSuggestions(obj: JSONObject?): List<SuggestionItem> =
+        mapSuggestionsTable(extractItemsArray(obj, "items", "suggestions"))
+
+    fun mapEventCountdownTimers(arr: JSONArray): List<EventCountdownTimer> = mapArray(arr) { o ->
+        EventCountdownTimer(
+            id = o.str("id").trim(),
+            title = o.str("title"),
+            eventDateText = o.str("eventDateText", "event_date_text"),
+            eventTimeText = o.str("eventTimeText", "event_time_text"),
+            targetEpochMs = o.longVal("targetEpochMs", "target_epoch_ms", default = 0L),
+            description = o.str("description"),
+            location = o.str("location"),
+            contactPhone = o.str("contactPhone", "contact_phone"),
+            ticketUrl = o.str("ticketUrl", "ticket_url"),
+            categoryScope = CountdownScope.fromRaw(o.strNonBlank("categoryScope", "category_scope", default = CountdownScope.ALL.key)).key,
+            active = o.bool("active", default = true),
+            createdBy = o.str("createdBy", "created_by"),
+            sortOrder = o.longVal("sortOrder", "sort_order", default = 0L),
+            eventId = o.str("eventId", "event_id"),
+            displayTitle = o.str("displayTitle", "display_title"),
+            subText = o.str("subText", "sub_text"),
+            posterUrl = o.str("posterUrl", "poster_url"),
+            registrationUrl = o.str("registrationUrl", "registration_url"),
+            displayStartEpochMs = o.longVal("displayStartEpochMs", "display_start_epoch_ms", default = 0L),
+            showDays = o.bool("showDays", "show_days", default = true),
+            showHours = o.bool("showHours", "show_hours", default = true),
+            showMinutes = o.bool("showMinutes", "show_minutes", default = true),
+            showSeconds = o.bool("showSeconds", "show_seconds", default = true),
+            expiredMessage = o.strNonBlank("expiredMessage", "expired_message", default = "این رویداد هم‌اکنون در حال برگزاری یا به پایان رسیده است."),
+            cancelledMessage = o.strNonBlank("cancelledMessage", "cancelled_message", default = "این رویداد توسط برگزارکننده لغو شده است."),
+            displayPlacement = TimerDisplayPlacement.fromRaw(
+                o.strNonBlank("displayPlacement", "display_placement", default = TimerDisplayPlacement.HOME_AND_EVENT.key)
+            ).key,
+            campaignId = o.str("campaignId", "campaign_id")
+        )
     }.distinctByNormalizedId { it.id }
 
-    fun mapChatRooms(arr: JSONArray): List<ChatRoom> = buildList {
-        arr.mapObjects { o ->
-            add(
-                ChatRoom(
-                    id = o.str("id"),
-                    title = o.str("title"),
-                    roomType = o.str("roomType", "room_type", default = "HOUSE"),
-                    scopeKey = o.str("scopeKey", "scope_key"),
-                    description = o.str("description"),
-                    allowMedia = o.bool("allowMedia", "allow_media", default = true),
-                    memberIds = o.strList("memberIds", "member_ids"),
-                    createdBy = o.str("createdBy", "created_by"),
-                    active = o.bool("active", default = true)
-                )
+    private fun mapChairSpeakerList(arr: JSONArray?): List<ChairSpeaker> {
+        if (arr == null) return emptyList()
+        return mapArray(arr) { s ->
+            ChairSpeaker(
+                id = s.str("id").trim(),
+                name = s.str("name"),
+                info = s.str("info"),
+                photoUrl = s.str("photoUrl", "photo_url")
             )
         }
+    }
+
+    fun mapFreeThinkingChairs(arr: JSONArray): List<FreeThinkingChair> = mapArray(arr) { o ->
+        FreeThinkingChair(
+            id = o.str("id").trim(),
+            title = o.str("title"),
+            topic = o.str("topic"),
+            description = o.str("description"),
+            dateText = o.str("dateText", "date_text"),
+            timeText = o.str("timeText", "time_text"),
+            location = o.str("location"),
+            moderatorName = o.str("moderatorName", "moderator_name"),
+            capacity = o.intVal("capacity", default = 40),
+            status = o.strNonBlank("status", default = "UPCOMING"),
+            allowSpeakerProposal = o.bool("allowSpeakerProposal", "allow_speaker_proposal", default = true),
+            organizationId = o.str("organizationId", "organization_id"),
+            active = o.bool("active", default = true),
+            sortOrder = o.longVal("sortOrder", "sort_order", default = 0L),
+            speakers = mapChairSpeakerList(o.optJSONArray("speakers")),
+            agreeCount = o.intVal("agreeCount", "agree_count", default = 0),
+            disagreeCount = o.intVal("disagreeCount", "disagree_count", default = 0)
+        )
     }.distinctByNormalizedId { it.id }
 
-    fun mapChatMessages(arr: JSONArray): List<ChatMessage> = buildList {
-        arr.mapObjects { o ->
-            val reactionsMap = mutableMapOf<String, List<String>>()
-            val rxObj = o.optJSONObject("reactions")
-            if (rxObj != null) {
-                val keys = rxObj.keys()
+    fun mapChairRegistrations(arr: JSONArray): List<ChairRegistration> = mapArray(arr) { o ->
+        ChairRegistration(
+            id = o.str("id").trim(),
+            chairId = o.str("chairId", "chair_id").trim(),
+            chairTitle = o.str("chairTitle", "chair_title"),
+            userId = o.str("userId", "user_id").trim(),
+            fullName = o.str("fullName", "full_name"),
+            phone = o.str("phone"),
+            registrationKind = o.strNonBlank("registrationKind", "registration_kind", "submissionKind", "submission_kind", default = "ATTENDEE"),
+            proposedTopic = o.str("proposedTopic", "proposed_topic"),
+            notes = o.str("notes"),
+            status = o.strNonBlank("status", default = "PENDING"),
+            adminNote = o.str("adminNote", "admin_note"),
+            createdAtText = o.str("createdAtText", "created_at_text", "created_at")
+        )
+    }.distinctByNormalizedId { it.id }
+
+    fun mapAuditLogs(arr: JSONArray): List<AdminAuditLog> = mapArray(arr) { o ->
+        AdminAuditLog(
+            id = o.str("id").trim(),
+            actorUsername = o.str("actorUsername", "actor_username"),
+            actorRole = o.str("actorRole", "actor_role"),
+            actionType = o.str("actionType", "action_type"),
+            targetType = o.str("targetType", "target_type"),
+            targetId = o.str("targetId", "target_id"),
+            summary = o.str("summary"),
+            createdAt = o.str("createdAt", "created_at")
+        )
+    }
+
+    fun mapChatMessages(arr: JSONArray): List<ChatMessage> = mapArray(arr) { o ->
+        val reactionsObj = o.optJSONObject("reactions")
+        val reactionsMap = buildMap<String, List<String>> {
+            if (reactionsObj != null) {
+                val keys = reactionsObj.keys()
                 while (keys.hasNext()) {
-                    val k = keys.next()
-                    reactionsMap[k] = rxObj.strList(k)
+                    val key = keys.next()
+                    val list = reactionsObj.strList(key)
+                    if (list.isNotEmpty()) put(key, list)
                 }
             }
-            add(
-                ChatMessage(
-                    id = o.str("id"),
-                    roomId = o.str("roomId", "room_id"),
-                    senderId = o.str("senderId", "sender_id"),
-                    senderName = o.str("senderName", "sender_name"),
-                    senderRole = o.str("senderRole", "sender_role", default = "USER"),
-                    messageType = o.str("messageType", "message_type", default = "TEXT"),
-                    text = o.str("text", "body"),
-                    attachmentUrl = o.str("attachmentUrl", "attachment_url"),
-                    sharedWorkTitle = o.str("sharedWorkTitle", "shared_work_title"),
-                    replyToId = o.str("replyToId", "reply_to_id"),
-                    replyPreview = o.str("replyPreview", "reply_preview"),
-                    attachmentName = o.str("attachmentName", "attachment_name"),
-                    attachmentSizeBytes = o.lng("attachmentSizeBytes", "attachment_size_bytes"),
-                    attachmentMime = o.str("attachmentMime", "attachment_mime"),
-                    readBy = o.strList("readBy", "read_by"),
-                    reactions = reactionsMap,
-                    durationSec = o.intVal("durationSec", "duration_sec"),
-                    deliveryStatus = o.str("deliveryStatus", "delivery_status", default = "SENT"),
-                    createdAtText = o.str("createdAtText", "created_at_text", "created_at")
-                )
-            )
         }
+        ChatMessage(
+            id = o.str("id").trim(),
+            roomId = o.str("roomId", "room_id").trim(),
+            senderId = o.str("senderId", "sender_id").trim(),
+            senderName = o.str("senderName", "sender_name"),
+            senderRole = o.strNonBlank("senderRole", "sender_role", default = "USER"),
+            messageType = o.strNonBlank("messageType", "message_type", default = "TEXT"),
+            text = o.str("text"),
+            attachmentUrl = o.str("attachmentUrl", "attachment_url"),
+            sharedWorkTitle = o.str("sharedWorkTitle", "shared_work_title"),
+            replyToId = o.str("replyToId", "reply_to_id"),
+            replyPreview = o.str("replyPreview", "reply_preview"),
+            attachmentName = o.str("attachmentName", "attachment_name"),
+            attachmentSizeBytes = o.longVal("attachmentSizeBytes", "attachment_size_bytes", default = 0L),
+            attachmentMime = o.str("attachmentMime", "attachment_mime"),
+            readBy = o.strList("readBy", "read_by"),
+            reactions = reactionsMap,
+            durationSec = o.intVal("durationSec", "duration_sec", default = 0),
+            deliveryStatus = o.strNonBlank("deliveryStatus", "delivery_status", default = "SENT"),
+            createdAtText = o.str("createdAtText", "created_at_text", "created_at")
+        )
     }.distinctByNormalizedId { it.id }
 
-    fun mapChatReports(arr: JSONArray): List<ChatReport> = buildList {
-        arr.mapObjects { o ->
-            add(
-                ChatReport(
-                    id = o.str("id"),
-                    reporterId = o.str("reporterId", "reporter_id"),
-                    reporterName = o.str("reporterName", "reporter_name"),
-                    roomId = o.str("roomId", "room_id"),
-                    messageId = o.str("messageId", "message_id"),
-                    reportedUserId = o.str("reportedUserId", "reported_user_id"),
-                    reportedUserName = o.str("reportedUserName", "reported_user_name"),
-                    reason = o.str("reason"),
-                    status = o.str("status", default = "NEW")
-                )
-            )
-        }
+    fun mapNotifications(arr: JSONArray): List<AppNotification> = mapArray(arr) { o ->
+        val createdTxt = o.strNonBlank("createdAtText", "created_at_text", "createdAt", "created_at")
+        val publishedTxt = o.strNonBlank("publishedAtText", "published_at_text", "publishedAt", "published_at", default = createdTxt)
+        AppNotification(
+            id = o.str("id").trim(),
+            targetUserId = o.str("targetUserId", "target_user_id"),
+            targetRole = o.str("targetRole", "target_role"),
+            targetOrganizationId = o.str("targetOrganizationId", "target_organization_id"),
+            title = o.str("title"),
+            body = o.str("body"),
+            category = o.strNonBlank("category", default = "ANNOUNCEMENT"),
+            routeKey = o.strNonBlank("routeKey", "route_key", default = "HOME"),
+            imageUrl = o.str("imageUrl", "image_url"),
+            targetVersionCode = o.intVal("targetVersionCode", "target_version_code", default = 0),
+            targetVersionName = o.str("targetVersionName", "target_version_name"),
+            downloadUrl = o.str("downloadUrl", "download_url"),
+            actionLabel = o.str("actionLabel", "action_label"),
+            publishedAtText = publishedTxt,
+            status = o.strNonBlank("status", default = "PUBLISHED"),
+            scheduledAt = o.str("scheduledAt", "scheduled_at"),
+            deliveryStatus = o.strNonBlank("deliveryStatus", "delivery_status", default = "DISPATCHED_PULL_READY"),
+            deliveredCount = o.intVal("deliveredCount", "delivered_count", default = 0),
+            failedCount = o.intVal("failedCount", "failed_count", default = 0),
+            readBy = o.strList("readBy", "read_by"),
+            isRead = o.bool("isRead", "is_read", default = false),
+            createdAtText = createdTxt
+        )
     }.distinctByNormalizedId { it.id }
 
-    fun mapBlockedUsers(arr: JSONArray): List<BlockedUser> = buildList {
-        arr.mapObjects { o ->
-            add(
-                BlockedUser(
-                    id = o.str("id"),
-                    blockerId = o.str("blockerId", "blocker_id"),
-                    blockedUserId = o.str("blockedUserId", "blocked_user_id"),
-                    blockedUserName = o.str("blockedUserName", "blocked_user_name")
-                )
-            )
-        }
-    }.distinctByNormalizedId { it.id }
-
-    fun mapGroupProductions(arr: JSONArray): List<GroupProductionRequest> = buildList {
-        arr.mapObjects { o ->
-            add(
-                GroupProductionRequest(
-                    id = o.str("id"),
-                    userId = o.str("userId", "user_id"),
-                    title = o.str("title"),
-                    membersSummary = o.str("membersSummary", "members_summary"),
-                    organizationId = o.str("organizationId", "organization_id"),
-                    organizationTitle = o.str("organizationTitle", "organization_title"),
-                    activityType = o.str("activityType", "activity_type"),
-                    genre = o.str("genre"),
-                    neededInstruments = o.str("neededInstruments", "needed_instruments"),
-                    projectDetails = o.str("projectDetails", "project_details"),
-                    rehearsalVenue = o.str("rehearsalVenue", "rehearsal_venue"),
-                    status = o.str("status", default = "PENDING"),
-                    adminNote = o.str("adminNote", "admin_note")
-                )
-            )
-        }
-    }.distinctByNormalizedId { it.id }
-
-    fun mapTickets(arr: JSONArray): List<SupportTicket> = buildList {
-        arr.mapObjects { o ->
-            val internalNotes = AdminCrmJsonMappers.mapInternalNotes(o.optJSONArray("internalNotes"))
-            add(
-                SupportTicket(
-                    id = o.str("id"),
-                    ticketCode = o.str("ticketCode", "ticket_code"),
-                    userId = o.str("userId", "user_id"),
-                    userName = o.str("userName", "user_name"),
-                    phone = o.str("phone"),
-                    subject = o.str("subject"),
-                    category = o.str("category", default = "GENERAL"),
-                    status = o.str("status", default = "OPEN"),
-                    priority = o.str("priority", default = "NORMAL"),
-                    assignedAdminUsername = o.str("assignedAdminUsername", "assigned_admin_username"),
-                    assignedAdminTitle = o.str("assignedAdminTitle", "assigned_admin_title"),
-                    assignedAtText = o.str("assignedAt", "assigned_at"),
-                    lastResponseAtText = o.str("lastResponseAt", "last_response_at"),
-                    lastResponderIsAdmin = o.bool("lastResponderIsAdmin", "last_responder_is_admin"),
-                    messagesCount = o.intVal("messagesCount", "messages_count"),
-                    internalNotesCount = o.intVal("internalNotesCount", default = internalNotes.size),
-                    internalNotes = internalNotes,
-                    createdAtText = o.str("createdAtText", "created_at_text", "created_at")
-                )
-            )
-        }
-    }.distinctByNormalizedId { it.id }
-
-    fun mapTicketMessages(arr: JSONArray): List<SupportTicketMessage> = buildList {
-        arr.mapObjects { o ->
-            var body = o.str("body")
-            var messageType = o.str("messageType", "message_type", default = "TEXT")
-            var audioUrl = o.str("audioUrl", "audio_url")
-            var audioFileName = o.str("audioFileName", "audio_file_name")
-            var audioMime = o.str("audioMime", "audio_mime")
-            var audioSizeBytes = o.lng("audioSizeBytes", "audio_size_bytes")
-            var durationSec = o.intVal("durationSec", "duration_sec")
-
-            if (body.startsWith(VOICE_PREFIX) && body.endsWith(VOICE_SUFFIX)) {
-                val embedded = body.removePrefix(VOICE_PREFIX).removeSuffix(VOICE_SUFFIX).trim()
-                runCatching {
-                    val vObj = JSONObject(embedded)
-                    messageType = vObj.str("messageType", "message_type", default = "VOICE")
-                    audioUrl = vObj.str("audioUrl", "audio_url", default = audioUrl)
-                    audioFileName = vObj.str("audioFileName", "audio_file_name", default = audioFileName)
-                    audioMime = vObj.str("audioMime", "audio_mime", default = audioMime)
-                    audioSizeBytes = vObj.lng("audioSizeBytes", "audio_size_bytes", default = audioSizeBytes)
-                    durationSec = vObj.intVal("durationSec", "duration_sec", default = durationSec)
-                    body = vObj.str("caption", "body")
-                }
-            }
-
-            add(
-                SupportTicketMessage(
-                    id = o.str("id"),
-                    ticketId = o.str("ticketId", "ticket_id"),
-                    senderId = o.str("senderId", "sender_id"),
-                    senderName = o.str("senderName", "sender_name"),
-                    isAdmin = o.bool("isAdmin", "is_admin"),
-                    body = body,
-                    messageType = messageType,
-                    audioUrl = audioUrl,
-                    audioFileName = audioFileName,
-                    audioMime = audioMime,
-                    audioSizeBytes = audioSizeBytes,
-                    durationSec = durationSec,
-                    createdAtText = o.str("createdAtText", "created_at_text", "created_at")
-                )
-            )
-        }
-    }.distinctByNormalizedId { it.id }
-
-    fun mapNotifications(arr: JSONArray): List<AppNotification> = buildList {
-        arr.mapObjects { o ->
-            add(
-                AppNotification(
-                    id = o.str("id"),
-                    targetUserId = o.str("targetUserId", "target_user_id"),
-                    targetUserIds = o.strList("targetUserIds", "target_user_ids"),
-                    targetRole = o.str("targetRole", "target_role"),
-                    targetOrganizationId = o.str("targetOrganizationId", "target_organization_id"),
-                    targetSectionType = o.str("targetSectionType", "target_section_type"),
-                    targetSectionId = o.str("targetSectionId", "target_section_id"),
-                    targetMembershipStatus = o.str("targetMembershipStatus", "target_membership_status"),
-                    targetSubscriptionStatus = o.str("targetSubscriptionStatus", "target_subscription_status"),
-                    expiringWithinDays = o.intVal("expiringWithinDays", "expiring_within_days"),
-                    audienceMode = o.str("audienceMode", "audience_mode", default = "ALL"),
-                    targetSummary = o.str("targetSummary", "target_summary"),
-                    targetedRecipientsCount = o.intVal("targetedRecipientsCount", "targeted_recipients_count"),
-                    targetedTokensCount = o.intVal("targetedTokensCount", "targeted_tokens_count"),
-                    title = o.str("title"),
-                    body = o.str("body"),
-                    category = o.str("category", default = "ANNOUNCEMENT"),
-                    routeKey = o.str("routeKey", "route_key", default = "HOME"),
-                    imageUrl = o.str("imageUrl", "image_url"),
-                    targetVersionCode = o.intVal("targetVersionCode", "target_version_code"),
-                    targetVersionName = o.str("targetVersionName", "target_version_name"),
-                    downloadUrl = o.str("downloadUrl", "download_url"),
-                    actionLabel = o.str("actionLabel", "action_label"),
-                    publishedAtText = o.str("publishedAtText", "published_at_text", "published_at"),
-                    status = o.str("status", default = "PUBLISHED"),
-                    scheduledAt = o.str("scheduledAt", "scheduled_at"),
-                    deliveryStatus = o.str("deliveryStatus", "delivery_status", default = "DISPATCHED_PULL_READY"),
-                    deliveredCount = o.intVal("deliveredCount", "delivered_count"),
-                    failedCount = o.intVal("failedCount", "failed_count"),
-                    readBy = o.strList("readBy", "read_by"),
-                    isRead = o.bool("isRead", "is_read"),
-                    createdAtText = o.str("createdAtText", "created_at_text", "created_at")
-                )
-            )
-        }
-    }.distinctByNormalizedId { it.id }
-
-    fun mapUserRequest(o: JSONObject): UserRequest {
-        val history = buildList {
-            val arr = o.optJSONArray("statusHistory") ?: o.optJSONArray("status_history")
-            arr?.mapObjects { h ->
-                add(
-                    RequestStatusHistoryEntry(
-                        fromStatus = h.str("fromStatus", "from_status"),
-                        toStatus = h.str("toStatus", "to_status"),
-                        adminId = h.str("adminId", "admin_id"),
-                        adminRole = h.str("adminRole", "admin_role"),
-                        timestamp = h.str("timestamp"),
-                        codeGenerated = h.bool("codeGenerated", "code_generated"),
-                        note = h.str("note")
-                    )
-                )
-            }
-        }
-        return UserRequest(
-            id = o.str("id"),
-            userId = o.str("userId", "user_id"),
+    fun mapTickets(arr: JSONArray): List<SupportTicket> = mapArray(arr) { o ->
+        SupportTicket(
+            id = o.str("id").trim(),
+            userId = o.str("userId", "user_id").trim(),
             userName = o.str("userName", "user_name"),
             phone = o.str("phone"),
-            requestType = o.str("requestType", "request_type", default = "CONTACT"),
-            targetTitle = o.str("targetTitle", "target_title"),
-            description = o.str("description"),
-            organizationId = o.str("organizationId", "organization_id"),
-            participantRole = o.str("participantRole", "participant_role"),
-            instrument = o.str("instrument"),
-            ambassadorId = o.str("ambassadorId", "ambassador_id"),
-            ambassadorName = o.str("ambassadorName", "ambassador_name"),
-            status = o.str("status", default = "NEW"),
-            assignedTo = o.str("assignedTo", "assigned_to"),
-            reviewNotes = o.str("reviewNotes", "review_notes"),
-            oneTimeCode = o.str("oneTimeCode", "one_time_code"),
-            codeGeneratedAt = o.str("codeGeneratedAt", "code_generated_at"),
-            codeUsedAt = o.str("codeUsedAt", "code_used_at"),
-            reviewedByAdminId = o.str("reviewedByAdminId", "reviewed_by", "reviewed_by_admin_id"),
-            reviewedAt = o.str("reviewedAt", "reviewed_at"),
+            subject = o.str("subject"),
+            category = o.strNonBlank("category", default = "GENERAL"),
+            status = o.strNonBlank("status", default = "OPEN"),
+            priority = o.strNonBlank("priority", default = "NORMAL"),
+            createdAtText = o.str("createdAtText", "created_at_text", "createdAt", "created_at")
+        )
+    }.distinctByNormalizedId { it.id }
+
+    private const val VOICE_PREFIX = "[[MOK_VOICE:"
+    private const val VOICE_SUFFIX = "]]"
+
+    fun mapTicketMessages(arr: JSONArray): List<SupportTicketMessage> = mapArray(arr) { o ->
+        val rawBody = o.str("body")
+        var bodyText = rawBody
+        var messageType = o.strNonBlank("messageType", "message_type", default = "TEXT")
+        var audioUrl = o.str("audioUrl", "audio_url")
+        var audioFileName = o.str("audioFileName", "audio_file_name")
+        var audioMime = o.str("audioMime", "audio_mime")
+        var audioSizeBytes = o.longVal("audioSizeBytes", "audio_size_bytes", default = 0L)
+        var durationSec = o.intVal("durationSec", "duration_sec", default = 0)
+
+        if (rawBody.contains(VOICE_PREFIX)) {
+            val start = rawBody.indexOf(VOICE_PREFIX)
+            val end = rawBody.indexOf(VOICE_SUFFIX, start + VOICE_PREFIX.length)
+            if (start >= 0 && end > start) {
+                val jsonPayload = rawBody.substring(start + VOICE_PREFIX.length, end).trim()
+                runCatching {
+                    val v = JSONObject(jsonPayload)
+                    messageType = v.strNonBlank("messageType", "t", default = "VOICE")
+                    audioUrl = v.strNonBlank("audioUrl", "u", default = audioUrl)
+                    audioFileName = v.strNonBlank("audioFileName", "n", default = audioFileName)
+                    audioMime = v.strNonBlank("audioMime", "m", default = audioMime)
+                    val parsedSize = v.longVal("audioSizeBytes", "s", default = -1L)
+                    if (parsedSize >= 0L) audioSizeBytes = parsedSize
+                    val parsedDuration = v.intVal("durationSec", "d", default = -1)
+                    if (parsedDuration >= 0) durationSec = parsedDuration
+                    val caption = v.strNonBlank("caption", "c", default = "")
+                    val remainder = (rawBody.substring(0, start) + rawBody.substring(end + VOICE_SUFFIX.length)).trim()
+                    bodyText = caption.ifBlank { remainder.ifBlank { "پیام صوتی" } }
+                }
+            }
+        }
+
+        SupportTicketMessage(
+            id = o.str("id").trim(),
+            ticketId = o.str("ticketId", "ticket_id").trim(),
+            senderId = o.str("senderId", "sender_id").trim(),
+            senderName = o.str("senderName", "sender_name"),
+            isAdmin = o.bool("isAdmin", "is_admin", default = false),
+            body = bodyText,
+            messageType = messageType,
+            audioUrl = audioUrl,
+            audioFileName = audioFileName,
+            audioMime = audioMime,
+            audioSizeBytes = audioSizeBytes,
+            durationSec = durationSec,
+            createdAtText = o.str("createdAtText", "created_at_text", "createdAt", "created_at")
+        )
+    }.distinctByNormalizedId { it.id }
+
+    fun mapUserRequest(obj: JSONObject): UserRequest {
+        val histArr = obj.optJSONArray("statusHistory") ?: obj.optJSONArray("status_history") ?: JSONArray()
+        val history = mapArray(histArr) { h ->
+            RequestStatusHistoryEntry(
+                fromStatus = h.str("fromStatus", "from_status"),
+                toStatus = h.str("toStatus", "to_status"),
+                adminId = h.str("adminId", "admin_id"),
+                adminRole = h.str("adminRole", "admin_role"),
+                timestamp = h.str("timestamp"),
+                codeGenerated = h.bool("codeGenerated", "code_generated", default = false),
+                note = h.str("note")
+            )
+        }
+        return UserRequest(
+            id = obj.str("id").trim(),
+            userId = obj.str("userId", "user_id").trim(),
+            userName = obj.str("userName", "user_name"),
+            phone = obj.str("phone"),
+            requestType = obj.strNonBlank("requestType", "request_type", default = "CONTACT"),
+            targetTitle = obj.str("targetTitle", "target_title"),
+            description = obj.str("description"),
+            organizationId = obj.str("organizationId", "organization_id"),
+            participantRole = obj.str("participantRole", "participant_role"),
+            instrument = obj.str("instrument"),
+            ambassadorId = obj.str("ambassadorId", "ambassador_id"),
+            ambassadorName = obj.str("ambassadorName", "ambassador_name"),
+            status = obj.strNonBlank("status", default = "NEW"),
+            assignedTo = obj.str("assignedTo", "assigned_to"),
+            reviewNotes = obj.str("reviewNotes", "review_notes"),
+            oneTimeCode = obj.str("oneTimeCode", "one_time_code"),
+            codeGeneratedAt = obj.str("codeGeneratedAt", "code_generated_at"),
+            codeUsedAt = obj.str("codeUsedAt", "code_used_at"),
+            reviewedByAdminId = obj.str("reviewedByAdminId", "reviewed_by_admin_id"),
+            reviewedAt = obj.str("reviewedAt", "reviewed_at"),
             statusHistory = history
         )
     }
 
-    fun mapUserRequests(arr: JSONArray): List<UserRequest> = buildList {
-        arr.mapObjects { o -> add(mapUserRequest(o)) }
-    }.distinctByNormalizedId { it.id }
+    fun mapUserRequests(arr: JSONArray): List<UserRequest> =
+        mapArray(arr) { mapUserRequest(it) }.distinctByNormalizedId { it.id }
 
-    fun mapOrgMemberships(arr: JSONArray): List<OrganizationMembershipItem> = buildList {
-        arr.mapObjects { o ->
-            add(
-                OrganizationMembershipItem(
-                    id = o.str("id"),
-                    userId = o.str("userId", "user_id"),
-                    userName = o.str("userName", "user_name"),
-                    userPhone = o.str("userPhone", "user_phone", "phone"),
-                    organizationId = o.str("organizationId", "organization_id"),
-                    trackKey = o.str("trackKey", "track_key", default = "PUBLIC"),
-                    subUnit = o.str("subUnit", "sub_unit"),
-                    status = o.str("status", default = "PENDING"),
-                    oneTimeCode = o.str("oneTimeCode", "one_time_code"),
-                    codeGeneratedAt = o.str("codeGeneratedAt", "code_generated_at"),
-                    codeUsedAt = o.str("codeUsedAt", "code_used_at"),
-                    reviewedByAdminId = o.str("reviewedByAdminId", "reviewed_by"),
-                    reviewedAt = o.str("reviewedAt", "reviewed_at"),
-                    reviewNotes = o.str("reviewNotes", "review_notes")
+    // --- PORTAL CONFIG OBJECT MAPPERS & ENCODERS ---
+
+    fun mapOunBaManConfig(obj: JSONObject?): OunBaManConfig? {
+        if (obj == null) return null
+        val defaults = OunBaManConfig()
+        val rawBranches = obj.optJSONArray("branches")
+        val branches = if (rawBranches != null && rawBranches.length() > 0) {
+            mapArray(rawBranches) { b ->
+                OunBaManBranchConfig(
+                    key = b.strNonBlank("key", default = "DARK"),
+                    title = b.str("title"),
+                    subtitle = b.str("subtitle"),
+                    description = b.str("description")
                 )
-            )
-        }
-    }.distinctByNormalizedId { it.id }
-
-    fun mapAppUsers(arr: JSONArray): List<AppUser> = buildList {
-        arr.mapObjects { o ->
-            val id = o.str("id")
-            val permsRaw = o.optJSONArray("permissions")?.let { pArr ->
-                buildList {
-                    for (i in 0 until pArr.length()) {
-                        val s = pArr.optString(i).trim()
-                        if (s.isNotBlank()) add(s)
-                    }
-                }.joinToString(",")
-            } ?: o.str("permissions")
-            add(
-                AppUser(
-                    id = id,
-                    userId = o.str("userId", "user_id", default = id),
-                    name = o.str("name", "display_name", "displayName"),
-                    phone = o.str("phone"),
-                    role = o.str("role", default = "USER"),
-                    angelsStatus = o.str("angelsStatus", "angels_status", default = "NONE"),
-                    angelsColorGroup = o.str("angelsColorGroup", "angels_color_group", default = "NONE"),
-                    studentVerified = o.bool("studentVerified", "student_verified"),
-                    organizationId = o.str("organizationId", "organization_id"),
-                    position = o.str("position", default = "PUBLIC"),
-                    permissions = permsRaw,
-                    managedOrganizationId = o.str("managedOrganizationId", "managed_organization_id"),
-                    displayTitle = o.str("displayTitle", "display_title"),
-                    isRevoked = o.bool("isRevoked", "is_revoked"),
-                    sessionVersion = o.lng("sessionVersion", "session_version", default = 1L)
-                )
-            )
-        }
-    }.distinctByNormalizedId { it.id }
-
-    fun mapAuditLogs(arr: JSONArray): List<AdminAuditLog> = buildList {
-        arr.mapObjects { o ->
-            add(
-                AdminAuditLog(
-                    id = o.str("id"),
-                    actorUsername = o.str("actorUsername", "actor_username"),
-                    actorRole = o.str("actorRole", "actor_role"),
-                    actionType = o.str("actionType", "action_type"),
-                    targetType = o.str("targetType", "target_type"),
-                    targetId = o.str("targetId", "target_id"),
-                    summary = o.str("summary"),
-                    createdAt = o.str("createdAt", "created_at")
-                )
-            )
-        }
-    }.distinctByNormalizedId { it.id }
-
-    fun mapEventCountdownTimers(arr: JSONArray): List<EventCountdownTimer> = buildList {
-        arr.mapObjects { o ->
-            add(
-                EventCountdownTimer(
-                    id = o.str("id"),
-                    title = o.str("title"),
-                    eventDateText = o.str("eventDateText", "event_date_text"),
-                    eventTimeText = o.str("eventTimeText", "event_time_text"),
-                    targetEpochMs = o.lng("targetEpochMs", "target_epoch_ms"),
-                    description = o.str("description"),
-                    location = o.str("location"),
-                    contactPhone = o.str("contactPhone", "contact_phone"),
-                    ticketUrl = o.str("ticketUrl", "ticket_url"),
-                    categoryScope = o.str("categoryScope", "category_scope", default = CountdownScope.ALL.key),
-                    active = o.bool("active", default = true),
-                    createdBy = o.str("createdBy", "created_by"),
-                    sortOrder = o.lng("sortOrder", "sort_order"),
-                    eventId = o.str("eventId", "event_id"),
-                    displayTitle = o.str("displayTitle", "display_title"),
-                    subText = o.str("subText", "sub_text"),
-                    posterUrl = o.str("posterUrl", "poster_url"),
-                    registrationUrl = o.str("registrationUrl", "registration_url"),
-                    displayStartEpochMs = o.lng("displayStartEpochMs", "display_start_epoch_ms"),
-                    showDays = o.bool("showDays", "show_days", default = true),
-                    showHours = o.bool("showHours", "show_hours", default = true),
-                    showMinutes = o.bool("showMinutes", "show_minutes", default = true),
-                    showSeconds = o.bool("showSeconds", "show_seconds", default = true),
-                    expiredMessage = o.str("expiredMessage", "expired_message", default = "این رویداد هم‌اکنون در حال برگزاری یا به پایان رسیده است."),
-                    cancelledMessage = o.str("cancelledMessage", "cancelled_message", default = "این رویداد توسط برگزارکننده لغو شده است."),
-                    displayPlacement = o.str("displayPlacement", "display_placement", default = TimerDisplayPlacement.HOME_AND_EVENT.key),
-                    campaignId = o.str("campaignId", "campaign_id")
-                )
-            )
-        }
-    }.distinctByNormalizedId { it.id }
-
-    fun mapFreeThinkingChairs(arr: JSONArray): List<FreeThinkingChair> = buildList {
-        arr.mapObjects { o ->
-            val speakers = buildList {
-                o.optJSONArray("speakers")?.mapObjects { s ->
-                    add(
-                        ChairSpeaker(
-                            id = s.str("id"),
-                            name = s.str("name"),
-                            info = s.str("info"),
-                            photoUrl = s.str("photoUrl", "photo_url")
-                        )
-                    )
-                }
             }
-            add(
-                FreeThinkingChair(
-                    id = o.str("id"),
-                    title = o.str("title"),
-                    topic = o.str("topic"),
-                    description = o.str("description"),
-                    dateText = o.str("dateText", "date_text"),
-                    timeText = o.str("timeText", "time_text"),
-                    location = o.str("location"),
-                    moderatorName = o.str("moderatorName", "moderator_name"),
-                    capacity = o.intVal("capacity", default = 40),
-                    status = o.str("status", default = "UPCOMING"),
-                    allowSpeakerProposal = o.bool("allowSpeakerProposal", "allow_speaker_proposal", default = true),
-                    organizationId = o.str("organizationId", "organization_id"),
-                    active = o.bool("active", default = true),
-                    sortOrder = o.lng("sortOrder", "sort_order"),
-                    speakers = speakers,
-                    agreeCount = o.intVal("agreeCount", "agree_count"),
-                    disagreeCount = o.intVal("disagreeCount", "disagree_count")
-                )
+        } else {
+            defaults.branches
+        }
+        val rawTitle = obj.strNonBlank("heroTitle", "hero_title", default = defaults.heroTitle)
+        return OunBaManConfig(
+            heroTitle = normalizeOunBaManHeroTitle(rawTitle),
+            heroSubtitle = obj.strNonBlank("heroSubtitle", "hero_subtitle", default = defaults.heroSubtitle),
+            mantleTitle = obj.strNonBlank("mantleTitle", "mantle_title", default = defaults.mantleTitle),
+            mantleDescription = obj.strNonBlank("mantleDescription", "mantle_description", default = defaults.mantleDescription),
+            crustTitle = obj.strNonBlank("crustTitle", "crust_title", default = defaults.crustTitle),
+            crustDescription = obj.strNonBlank("crustDescription", "crust_description", default = defaults.crustDescription),
+            waterTitle = obj.strNonBlank("waterTitle", "water_title", default = defaults.waterTitle),
+            waterDescription = obj.strNonBlank("waterDescription", "water_description", default = defaults.waterDescription),
+            branches = branches
+        )
+    }
+
+    fun mapRegistrationFormConfig(obj: JSONObject?): RegistrationFormConfig? {
+        if (obj == null) return null
+        val fieldsArr = obj.optJSONArray("fields") ?: JSONArray()
+        val fields = mapArray(fieldsArr) { f ->
+            RegistrationFormField(
+                id = f.str("id").trim(),
+                label = f.str("label"),
+                placeholder = f.str("placeholder"),
+                fieldType = f.strNonBlank("fieldType", "field_type", default = "TEXT"),
+                step = f.intVal("step", default = 2),
+                required = f.bool("required", default = false),
+                options = f.strList("options"),
+                active = f.bool("active", default = true)
             )
         }
-    }.distinctByNormalizedId { it.id }
+        return RegistrationFormConfig(
+            enabled = obj.bool("enabled", default = true),
+            fields = fields
+        )
+    }
 
-    fun mapChairRegistrations(arr: JSONArray): List<ChairRegistration> = buildList {
-        arr.mapObjects { o ->
-            add(
-                ChairRegistration(
-                    id = o.str("id"),
-                    chairId = o.str("chairId", "chair_id"),
-                    chairTitle = o.str("chairTitle", "chair_title"),
-                    userId = o.str("userId", "user_id"),
-                    fullName = o.str("fullName", "full_name"),
-                    phone = o.str("phone"),
-                    registrationKind = o.str("registrationKind", "registration_kind", default = "ATTENDEE"),
-                    proposedTopic = o.str("proposedTopic", "proposed_topic"),
-                    notes = o.str("notes"),
-                    status = o.str("status", default = "PENDING"),
-                    adminNote = o.str("adminNote", "admin_note"),
-                    createdAtText = o.str("createdAtText", "created_at_text", "created_at")
-                )
+    fun encodeHomeEventsDisplayConfig(cfg: HomeEventsDisplayConfig): JSONObject = JSONObject().apply {
+        put("showHomeWidget", cfg.showHomeWidget)
+        put("primaryEventId", cfg.primaryEventId)
+        put("showPoster", cfg.showPoster)
+        put("showShortDescription", cfg.showShortDescription)
+        put("showLocation", cfg.showLocation)
+        put("showTicketButton", cfg.showTicketButton)
+        put("showRegistrationButton", cfg.showRegistrationButton)
+        put("showDetailsButton", cfg.showDetailsButton)
+        put("infoBlockOrder", JSONArray(cfg.infoBlockOrder))
+    }
+
+    fun mapHomeEventsDisplayConfig(obj: JSONObject?): HomeEventsDisplayConfig? {
+        if (obj == null) return null
+        val defaults = HomeEventsDisplayConfig()
+        val order = obj.strList("infoBlockOrder", "info_block_order")
+        return HomeEventsDisplayConfig(
+            showHomeWidget = obj.bool("showHomeWidget", "show_home_widget", default = defaults.showHomeWidget),
+            primaryEventId = obj.str("primaryEventId", "primary_event_id"),
+            showPoster = obj.bool("showPoster", "show_poster", default = defaults.showPoster),
+            showShortDescription = obj.bool("showShortDescription", "show_short_description", default = defaults.showShortDescription),
+            showLocation = obj.bool("showLocation", "show_location", default = defaults.showLocation),
+            showTicketButton = obj.bool("showTicketButton", "show_ticket_button", default = defaults.showTicketButton),
+            showRegistrationButton = obj.bool("showRegistrationButton", "show_registration_button", default = defaults.showRegistrationButton),
+            showDetailsButton = obj.bool("showDetailsButton", "show_details_button", default = defaults.showDetailsButton),
+            infoBlockOrder = if (order.isNotEmpty()) order else defaults.infoBlockOrder
+        )
+    }
+
+    fun encodeEventCategoriesForConfig(list: List<EventCategory>): JSONObject = JSONObject().apply {
+        put("items", JSONArray().apply {
+            list.forEach { c ->
+                put(JSONObject().apply {
+                    put("id", c.id)
+                    put("title", c.title)
+                    put("slug", c.slug)
+                    put("description", c.description)
+                    put("iconKey", c.iconKey)
+                    put("sortOrder", c.sortOrder)
+                    put("active", c.active)
+                })
+            }
+        })
+    }
+
+    fun mapEventCategoriesFromConfig(obj: JSONObject?): List<EventCategory> =
+        mapEventCategories(extractItemsArray(obj, "items", "categories", "eventCategories"))
+
+    fun encodeClubPublicPrograms(list: List<ClubPublicProgram>): JSONObject = JSONObject().apply {
+        put("items", JSONArray().apply {
+            list.forEach { p ->
+                put(JSONObject().apply {
+                    put("id", p.id)
+                    put("title", p.title)
+                    put("dateTimeText", p.dateTimeText)
+                    put("location", p.location)
+                    put("description", p.description)
+                    put("details", p.details)
+                    put("active", p.active)
+                    put("sortOrder", p.sortOrder)
+                })
+            }
+        })
+    }
+
+    fun mapClubPublicPrograms(obj: JSONObject?): List<ClubPublicProgram> =
+        mapArray(extractItemsArray(obj, "items", "programs")) { o ->
+            ClubPublicProgram(
+                id = o.str("id").trim(),
+                title = o.str("title"),
+                dateTimeText = o.str("dateTimeText", "date_time_text"),
+                location = o.str("location"),
+                description = o.str("description"),
+                details = o.str("details"),
+                active = o.bool("active", default = true),
+                sortOrder = o.longVal("sortOrder", "sort_order", default = 0L)
             )
-        }
-    }.distinctByNormalizedId { it.id }
+        }.distinctByNormalizedId { it.id }
 
-    // Delegated Portal Config Mappers & Encoders
-    fun mapOunBaManConfig(obj: JSONObject?): OunBaManConfig? = PortalConfigMappers.mapOunBaManConfig(obj)
-    fun mapRegistrationFormConfig(obj: JSONObject?): RegistrationFormConfig? = PortalConfigMappers.mapRegistrationFormConfig(obj)
-    fun mapHomeEventsDisplayConfig(obj: JSONObject?): HomeEventsDisplayConfig? = PortalConfigMappers.mapHomeEventsDisplayConfig(obj)
-    fun encodeHomeEventsDisplayConfig(config: HomeEventsDisplayConfig): JSONObject = PortalConfigMappers.encodeHomeEventsDisplayConfig(config)
-    fun mapEventCategories(arr: JSONArray): List<EventCategory> = PortalConfigMappers.mapEventCategories(arr)
-    fun mapEventCategoriesFromConfig(obj: JSONObject?): List<EventCategory> = PortalConfigMappers.mapEventCategoriesFromConfig(obj)
-    fun encodeEventCategoriesForConfig(list: List<EventCategory>): JSONObject = PortalConfigMappers.encodeEventCategoriesForConfig(list)
-    fun mapClubPublicPrograms(obj: JSONObject?): List<ClubPublicProgram> = PortalConfigMappers.mapClubPublicPrograms(obj)
-    fun encodeClubPublicPrograms(list: List<ClubPublicProgram>): JSONObject = PortalConfigMappers.encodeClubPublicPrograms(list)
-    fun mapMusicClinicProblems(obj: JSONObject?): List<MusicClinicProblemAxis> = PortalConfigMappers.mapMusicClinicProblems(obj)
-    fun encodeMusicClinicProblems(list: List<MusicClinicProblemAxis>): JSONObject = PortalConfigMappers.encodeMusicClinicProblems(list)
-    fun mapHouseSubscriptionConfigs(obj: JSONObject?): List<HouseSubscriptionConfig> = PortalConfigMappers.mapHouseSubscriptionConfigs(obj)
-    fun encodeHouseSubscriptionConfigs(list: List<HouseSubscriptionConfig>): JSONObject = PortalConfigMappers.encodeHouseSubscriptionConfigs(list)
-    fun mapClubSubscriptionConfigs(obj: JSONObject?): List<ClubSubscriptionConfig> = PortalConfigMappers.mapClubSubscriptionConfigs(obj)
-    fun encodeClubSubscriptionConfigs(list: List<ClubSubscriptionConfig>): JSONObject = PortalConfigMappers.encodeClubSubscriptionConfigs(list)
-    fun mapSpaceMemberships(obj: JSONObject?): List<SpaceSubscriptionMember> = PortalConfigMappers.mapSpaceMemberships(obj)
-    fun encodeSpaceMemberships(list: List<SpaceSubscriptionMember>): JSONObject = PortalConfigMappers.encodeSpaceMemberships(list)
-    fun mapClubExecutiveRequests(obj: JSONObject?): List<ClubExecutiveRequest> = PortalConfigMappers.mapClubExecutiveRequests(obj)
-    fun encodeClubExecutiveRequests(list: List<ClubExecutiveRequest>): JSONObject = PortalConfigMappers.encodeClubExecutiveRequests(list)
-    fun mapManagedHallBanners(obj: JSONObject?): List<ManagedHallBanner> = PortalConfigMappers.mapManagedHallBanners(obj)
-    fun encodeManagedHallBanners(list: List<ManagedHallBanner>): JSONObject = PortalConfigMappers.encodeManagedHallBanners(list)
-    fun mapBtmoShowcaseConfig(obj: JSONObject?): BtmoShowcaseConfig? = PortalConfigMappers.mapBtmoShowcaseConfig(obj)
-    fun encodeBtmoShowcaseConfig(config: BtmoShowcaseConfig): JSONObject = PortalConfigMappers.encodeBtmoShowcaseConfig(config)
-    fun mapBargRizanArchiveVideos(obj: JSONObject?): List<BargRizanArchiveVideo> = PortalConfigMappers.mapBargRizanArchiveVideos(obj)
-    fun encodeBargRizanArchiveVideos(list: List<BargRizanArchiveVideo>): JSONObject = PortalConfigMappers.encodeBargRizanArchiveVideos(list)
-    fun mapChairMetaConfigs(obj: JSONObject?): List<ChairMetaConfig> = PortalConfigMappers.mapChairMetaConfigs(obj)
-    fun encodeChairMetaConfigs(list: List<ChairMetaConfig>): JSONObject = PortalConfigMappers.encodeChairMetaConfigs(list)
-    fun mapEventBannerConfigs(obj: JSONObject?): List<EventBannerConfig> = PortalConfigMappers.mapEventBannerConfigs(obj)
-    fun encodeEventBannerConfigs(list: List<EventBannerConfig>): JSONObject = PortalConfigMappers.encodeEventBannerConfigs(list)
-    fun mapEventCalendarEntries(obj: JSONObject?): List<EventCalendarEntry> = PortalConfigMappers.mapEventCalendarEntries(obj)
-    fun encodeEventCalendarEntries(list: List<EventCalendarEntry>): JSONObject = PortalConfigMappers.encodeEventCalendarEntries(list)
-    fun mapDebateTopicConfig(obj: JSONObject?): DebateTopicConfig? = PortalConfigMappers.mapDebateTopicConfig(obj)
-    fun encodeDebateTopicConfig(config: DebateTopicConfig): JSONObject = PortalConfigMappers.encodeDebateTopicConfig(config)
-    fun mapDebateParticipants(obj: JSONObject?): List<DebateParticipantRecord> = PortalConfigMappers.mapDebateParticipants(obj)
-    fun encodeDebateParticipants(list: List<DebateParticipantRecord>): JSONObject = PortalConfigMappers.encodeDebateParticipants(list)
-    fun mapOunBaManViewpoints(obj: JSONObject?): List<OunBaManViewpoint> = PortalConfigMappers.mapOunBaManViewpoints(obj)
-    fun encodeOunBaManViewpoints(list: List<OunBaManViewpoint>): JSONObject = PortalConfigMappers.encodeOunBaManViewpoints(list)
-    fun mapOunBaManNeeds(obj: JSONObject?): List<OunBaManNeedItem> = PortalConfigMappers.mapOunBaManNeeds(obj)
-    fun encodeOunBaManNeeds(list: List<OunBaManNeedItem>): JSONObject = PortalConfigMappers.encodeOunBaManNeeds(list)
-    fun mapEventRegistrations(obj: JSONObject?): List<EventRegistrationApplication> = PortalConfigMappers.mapEventRegistrations(obj)
-    fun encodeEventRegistrations(list: List<EventRegistrationApplication>): JSONObject = PortalConfigMappers.encodeEventRegistrations(list)
-    fun mapNotableMembersTable(arr: JSONArray): List<NotableMember> = PortalConfigMappers.mapNotableMembersTable(arr)
-    fun mapNotableMembers(obj: JSONObject?): List<NotableMember> = PortalConfigMappers.mapNotableMembers(obj)
-    fun encodeNotableMembers(list: List<NotableMember>): JSONObject = PortalConfigMappers.encodeNotableMembers(list)
-    fun mapSuggestionsTable(arr: JSONArray): List<SuggestionItem> = PortalConfigMappers.mapSuggestionsTable(arr)
-    fun mapSuggestions(obj: JSONObject?): List<SuggestionItem> = PortalConfigMappers.mapSuggestions(obj)
-    fun encodeSuggestions(list: List<SuggestionItem>): JSONObject = PortalConfigMappers.encodeSuggestions(list)
+    fun encodeMusicClinicProblems(list: List<MusicClinicProblemAxis>): JSONObject = JSONObject().apply {
+        put("items", JSONArray().apply {
+            list.forEach { p ->
+                put(JSONObject().apply {
+                    put("id", p.id)
+                    put("title", p.title)
+                    put("description", p.description)
+                    put("subgroups", JSONArray(p.subgroups))
+                    put("active", p.active)
+                    put("sortOrder", p.sortOrder)
+                })
+            }
+        })
+    }
+
+    fun mapMusicClinicProblems(obj: JSONObject?): List<MusicClinicProblemAxis> =
+        mapArray(extractItemsArray(obj, "items", "problems")) { o ->
+            MusicClinicProblemAxis(
+                id = o.str("id").trim(),
+                title = o.str("title"),
+                description = o.str("description"),
+                subgroups = o.strList("subgroups"),
+                active = o.bool("active", default = true),
+                sortOrder = o.longVal("sortOrder", "sort_order", default = 0L)
+            )
+        }.distinctByNormalizedId { it.id }
+
+    fun encodeHouseSubscriptionConfigs(list: List<HouseSubscriptionConfig>): JSONObject = JSONObject().apply {
+        put("items", JSONArray().apply {
+            list.forEach { h ->
+                put(JSONObject().apply {
+                    put("houseId", h.houseId)
+                    put("monthlyFeeText", h.monthlyFeeText)
+                    put("cardNumber", h.cardNumber)
+                    put("accountHolderName", h.accountHolderName)
+                    put("contactMethod", h.contactMethod)
+                    put("subscriptionEnabled", h.subscriptionEnabled)
+                    put("durationDays", h.durationDays)
+                })
+            }
+        })
+    }
+
+    fun mapHouseSubscriptionConfigs(obj: JSONObject?): List<HouseSubscriptionConfig> =
+        mapArray(extractItemsArray(obj, "items", "configs")) { o ->
+            HouseSubscriptionConfig(
+                houseId = o.str("houseId", "house_id").trim(),
+                monthlyFeeText = o.str("monthlyFeeText", "monthly_fee_text"),
+                cardNumber = o.str("cardNumber", "card_number"),
+                accountHolderName = o.str("accountHolderName", "account_holder_name"),
+                contactMethod = o.str("contactMethod", "contact_method"),
+                subscriptionEnabled = o.bool("subscriptionEnabled", "subscription_enabled", default = true),
+                durationDays = o.intVal("durationDays", "duration_days", default = 30)
+            )
+        }.distinctByNormalizedId { it.houseId }
+
+    fun encodeClubSubscriptionConfigs(list: List<ClubSubscriptionConfig>): JSONObject = JSONObject().apply {
+        put("items", JSONArray().apply {
+            list.forEach { c ->
+                put(JSONObject().apply {
+                    put("clubId", c.clubId)
+                    put("monthlyFeeText", c.monthlyFeeText)
+                    put("cardNumber", c.cardNumber)
+                    put("accountHolderName", c.accountHolderName)
+                    put("contactMethod", c.contactMethod)
+                    put("capacityCount", c.capacityCount)
+                    put("active", c.active)
+                    put("durationDays", c.durationDays)
+                })
+            }
+        })
+    }
+
+    fun mapClubSubscriptionConfigs(obj: JSONObject?): List<ClubSubscriptionConfig> =
+        mapArray(extractItemsArray(obj, "items", "configs")) { o ->
+            ClubSubscriptionConfig(
+                clubId = o.str("clubId", "club_id").trim(),
+                monthlyFeeText = o.str("monthlyFeeText", "monthly_fee_text"),
+                cardNumber = o.str("cardNumber", "card_number"),
+                accountHolderName = o.str("accountHolderName", "account_holder_name"),
+                contactMethod = o.str("contactMethod", "contact_method"),
+                capacityCount = o.intVal("capacityCount", "capacity_count", default = 0),
+                active = o.bool("active", default = true),
+                durationDays = o.intVal("durationDays", "duration_days", default = 30)
+            )
+        }.distinctByNormalizedId { it.clubId }
+
+    fun encodeSpaceMemberships(list: List<SpaceSubscriptionMember>): JSONObject = JSONObject().apply {
+        put("items", JSONArray().apply {
+            list.forEach { m ->
+                put(JSONObject().apply {
+                    put("id", m.id)
+                    put("targetType", m.targetType)
+                    put("targetId", m.targetId)
+                    put("targetTitle", m.targetTitle)
+                    put("userId", m.userId)
+                    put("userName", m.userName)
+                    put("phone", m.phone)
+                    put("paymentReference", m.paymentReference)
+                    put("notes", m.notes)
+                    put("status", m.status)
+                    put("startedAtEpochMs", m.startedAtEpochMs)
+                    put("expiresAtEpochMs", m.expiresAtEpochMs)
+                    put("adminNote", m.adminNote)
+                    put("createdAtText", m.createdAtText)
+                })
+            }
+        })
+    }
+
+    fun mapSpaceMemberships(obj: JSONObject?): List<SpaceSubscriptionMember> =
+        mapArray(extractItemsArray(obj, "items", "memberships")) { o ->
+            SpaceSubscriptionMember(
+                id = o.str("id").trim(),
+                targetType = o.strNonBlank("targetType", "target_type", default = "HOUSE"),
+                targetId = o.str("targetId", "target_id").trim(),
+                targetTitle = o.str("targetTitle", "target_title"),
+                userId = o.str("userId", "user_id").trim(),
+                userName = o.str("userName", "user_name"),
+                phone = o.str("phone"),
+                paymentReference = o.str("paymentReference", "payment_reference"),
+                notes = o.str("notes"),
+                status = o.strNonBlank("status", default = "PENDING_APPROVAL"),
+                startedAtEpochMs = o.longVal("startedAtEpochMs", "started_at_epoch_ms", default = 0L),
+                expiresAtEpochMs = o.longVal("expiresAtEpochMs", "expires_at_epoch_ms", default = 0L),
+                adminNote = o.str("adminNote", "admin_note"),
+                createdAtText = o.str("createdAtText", "created_at_text", "created_at")
+            )
+        }.distinctByNormalizedId { it.id }
+
+    fun encodeClubExecutiveRequests(list: List<ClubExecutiveRequest>): JSONObject = JSONObject().apply {
+        put("items", JSONArray().apply {
+            list.forEach { r ->
+                put(JSONObject().apply {
+                    put("id", r.id)
+                    put("clubId", r.clubId)
+                    put("clubTitle", r.clubTitle)
+                    put("requestKind", r.requestKind)
+                    put("userId", r.userId)
+                    put("userName", r.userName)
+                    put("phone", r.phone)
+                    put("title", r.title)
+                    put("preferredVenueCity", r.preferredVenueCity)
+                    put("equipmentNeeds", r.equipmentNeeds)
+                    put("needsFilming", r.needsFilming)
+                    put("description", r.description)
+                    put("status", r.status)
+                    put("adminNote", r.adminNote)
+                    put("createdAtText", r.createdAtText)
+                    put("spaceType", r.spaceType)
+                    put("ensembleName", r.ensembleName)
+                    put("groupMembersSummary", r.groupMembersSummary)
+                    put("neededInstruments", r.neededInstruments)
+                    put("trainingSupportNote", r.trainingSupportNote)
+                    put("hallAssignment", r.hallAssignment)
+                    put("scheduledDateTimeText", r.scheduledDateTimeText)
+                    put("publishedVideoMediaId", r.publishedVideoMediaId)
+                    put("publishedVideoUrl", r.publishedVideoUrl)
+                })
+            }
+        })
+    }
+
+    fun mapClubExecutiveRequests(obj: JSONObject?): List<ClubExecutiveRequest> =
+        mapArray(extractItemsArray(obj, "items", "requests")) { o ->
+            ClubExecutiveRequest(
+                id = o.str("id").trim(),
+                clubId = o.str("clubId", "club_id").trim(),
+                clubTitle = o.str("clubTitle", "club_title"),
+                requestKind = o.strNonBlank("requestKind", "request_kind", default = "EXECUTION"),
+                userId = o.str("userId", "user_id").trim(),
+                userName = o.str("userName", "user_name"),
+                phone = o.str("phone"),
+                title = o.str("title"),
+                preferredVenueCity = o.str("preferredVenueCity", "preferred_venue_city"),
+                equipmentNeeds = o.str("equipmentNeeds", "equipment_needs"),
+                needsFilming = o.bool("needsFilming", "needs_filming", default = false),
+                description = o.str("description"),
+                status = o.strNonBlank("status", default = "NEW"),
+                adminNote = o.str("adminNote", "admin_note"),
+                createdAtText = o.str("createdAtText", "created_at_text", "created_at"),
+                spaceType = o.strNonBlank("spaceType", "space_type", default = "CLUB"),
+                ensembleName = o.str("ensembleName", "ensemble_name"),
+                groupMembersSummary = o.str("groupMembersSummary", "group_members_summary"),
+                neededInstruments = o.str("neededInstruments", "needed_instruments"),
+                trainingSupportNote = o.str("trainingSupportNote", "training_support_note"),
+                hallAssignment = o.str("hallAssignment", "hall_assignment"),
+                scheduledDateTimeText = o.str("scheduledDateTimeText", "scheduled_date_time_text"),
+                publishedVideoMediaId = o.str("publishedVideoMediaId", "published_video_media_id"),
+                publishedVideoUrl = o.str("publishedVideoUrl", "published_video_url")
+            )
+        }.distinctByNormalizedId { it.id }
+
+    fun encodeManagedHallBanners(list: List<ManagedHallBanner>): JSONObject = JSONObject().apply {
+        put("items", JSONArray().apply {
+            list.forEach { b ->
+                put(JSONObject().apply {
+                    put("id", b.id)
+                    put("title", b.title)
+                    put("bannerImageUrl", b.bannerImageUrl)
+                    put("description", b.description)
+                    put("eventDateTimeText", b.eventDateTimeText)
+                    put("ticketUrl", b.ticketUrl)
+                    put("address", b.address)
+                    put("active", b.active)
+                    put("sortOrder", b.sortOrder)
+                })
+            }
+        })
+    }
+
+    fun mapManagedHallBanners(obj: JSONObject?): List<ManagedHallBanner> =
+        mapArray(extractItemsArray(obj, "items", "halls", "banners")) { o ->
+            ManagedHallBanner(
+                id = o.str("id").trim(),
+                title = o.str("title"),
+                bannerImageUrl = o.str("bannerImageUrl", "banner_image_url"),
+                description = o.str("description"),
+                eventDateTimeText = o.str("eventDateTimeText", "event_date_time_text"),
+                ticketUrl = o.str("ticketUrl", "ticket_url"),
+                address = o.str("address"),
+                active = o.bool("active", default = false),
+                sortOrder = o.longVal("sortOrder", "sort_order", default = 0L)
+            )
+        }.distinctByNormalizedId { it.id }
+
+    fun encodeBtmoShowcaseConfig(cfg: BtmoShowcaseConfig): JSONObject = JSONObject().apply {
+        put("conceptText", cfg.conceptText)
+        put("goldenAngelsText", cfg.goldenAngelsText)
+        put("colorfulText", cfg.colorfulText)
+        put("goalsAndStructureText", cfg.goalsAndStructureText)
+        put("introVideoTitle", cfg.introVideoTitle)
+        put("introVideoUrl", cfg.introVideoUrl)
+        put("introVideoCoverUrl", cfg.introVideoCoverUrl)
+        put("introCardVideoUrl", cfg.introCardVideoUrl)
+        put("introCardCoverUrl", cfg.introCardCoverUrl)
+        put("hybridEducationVideoUrl", cfg.hybridEducationVideoUrl)
+        put("hybridEducationCoverUrl", cfg.hybridEducationCoverUrl)
+        put("colorfulAngelsVideoUrl", cfg.colorfulAngelsVideoUrl)
+        put("colorfulAngelsCoverUrl", cfg.colorfulAngelsCoverUrl)
+        put("departureVideoUrl", cfg.departureVideoUrl)
+        put("departureCoverUrl", cfg.departureCoverUrl)
+        put("orgStudentVideoUrl", cfg.orgStudentVideoUrl)
+        put("orgStudentCoverUrl", cfg.orgStudentCoverUrl)
+        put("orgUniversityVideoUrl", cfg.orgUniversityVideoUrl)
+        put("orgUniversityCoverUrl", cfg.orgUniversityCoverUrl)
+        put("orgCivicVideoUrl", cfg.orgCivicVideoUrl)
+        put("orgCivicCoverUrl", cfg.orgCivicCoverUrl)
+        put("orgMusiciansVideoUrl", cfg.orgMusiciansVideoUrl)
+        put("orgMusiciansCoverUrl", cfg.orgMusiciansCoverUrl)
+        put("orgIndependentVideoUrl", cfg.orgIndependentVideoUrl)
+        put("orgIndependentCoverUrl", cfg.orgIndependentCoverUrl)
+        put("updatedAtText", cfg.updatedAtText)
+    }
+
+    fun mapBtmoShowcaseConfig(obj: JSONObject?): BtmoShowcaseConfig? {
+        if (obj == null) return null
+        return BtmoShowcaseConfig(
+            conceptText = obj.str("conceptText", "concept_text"),
+            goldenAngelsText = obj.str("goldenAngelsText", "golden_angels_text"),
+            colorfulText = obj.str("colorfulText", "colorful_text"),
+            goalsAndStructureText = obj.str("goalsAndStructureText", "goals_and_structure_text"),
+            introVideoTitle = obj.str("introVideoTitle", "intro_video_title"),
+            introVideoUrl = obj.str("introVideoUrl", "intro_video_url"),
+            introVideoCoverUrl = obj.str("introVideoCoverUrl", "intro_video_cover_url"),
+            introCardVideoUrl = obj.str("introCardVideoUrl", "intro_card_video_url"),
+            introCardCoverUrl = obj.str("introCardCoverUrl", "intro_card_cover_url"),
+            hybridEducationVideoUrl = obj.str("hybridEducationVideoUrl", "hybrid_education_video_url"),
+            hybridEducationCoverUrl = obj.str("hybridEducationCoverUrl", "hybrid_education_cover_url"),
+            colorfulAngelsVideoUrl = obj.str("colorfulAngelsVideoUrl", "colorful_angels_video_url"),
+            colorfulAngelsCoverUrl = obj.str("colorfulAngelsCoverUrl", "colorful_angels_cover_url"),
+            departureVideoUrl = obj.str("departureVideoUrl", "departure_video_url"),
+            departureCoverUrl = obj.str("departureCoverUrl", "departure_cover_url"),
+            orgStudentVideoUrl = obj.str("orgStudentVideoUrl", "org_student_video_url"),
+            orgStudentCoverUrl = obj.str("orgStudentCoverUrl", "org_student_cover_url"),
+            orgUniversityVideoUrl = obj.str("orgUniversityVideoUrl", "org_university_video_url"),
+            orgUniversityCoverUrl = obj.str("orgUniversityCoverUrl", "org_university_cover_url"),
+            orgCivicVideoUrl = obj.str("orgCivicVideoUrl", "org_civic_video_url"),
+            orgCivicCoverUrl = obj.str("orgCivicCoverUrl", "org_civic_cover_url"),
+            orgMusiciansVideoUrl = obj.str("orgMusiciansVideoUrl", "org_musicians_video_url"),
+            orgMusiciansCoverUrl = obj.str("orgMusiciansCoverUrl", "org_musicians_cover_url"),
+            orgIndependentVideoUrl = obj.str("orgIndependentVideoUrl", "org_independent_video_url"),
+            orgIndependentCoverUrl = obj.str("orgIndependentCoverUrl", "org_independent_cover_url"),
+            updatedAtText = obj.str("updatedAtText", "updated_at_text")
+        )
+    }
+
+    fun encodeBargRizanArchiveVideos(list: List<BargRizanArchiveVideo>): JSONObject = JSONObject().apply {
+        put("items", JSONArray().apply {
+            list.forEach { v ->
+                put(JSONObject().apply {
+                    put("id", v.id)
+                    put("title", v.title)
+                    put("description", v.description)
+                    put("videoUrl", v.videoUrl)
+                    put("coverUrl", v.coverUrl)
+                    put("published", v.published)
+                    put("sortOrder", v.sortOrder)
+                    put("createdAtText", v.createdAtText)
+                })
+            }
+        })
+    }
+
+    fun mapBargRizanArchiveVideos(obj: JSONObject?): List<BargRizanArchiveVideo> =
+        mapArray(extractItemsArray(obj, "items", "videos")) { o ->
+            BargRizanArchiveVideo(
+                id = o.str("id").trim(),
+                title = o.str("title"),
+                description = o.str("description"),
+                videoUrl = o.str("videoUrl", "video_url"),
+                coverUrl = o.str("coverUrl", "cover_url"),
+                published = o.bool("published", default = true),
+                sortOrder = o.longVal("sortOrder", "sort_order", default = 0L),
+                createdAtText = o.str("createdAtText", "created_at_text", "created_at")
+            )
+        }.distinctByNormalizedId { it.id }
+
+    fun encodeChairMetaConfigs(list: List<ChairMetaConfig>): JSONObject = JSONObject().apply {
+        put("items", JSONArray().apply {
+            list.forEach { cm ->
+                put(JSONObject().apply {
+                    put("chairId", cm.chairId)
+                    put("agreeCount", cm.agreeCount)
+                    put("disagreeCount", cm.disagreeCount)
+                    put("speakers", JSONArray().apply {
+                        cm.speakers.forEach { sp ->
+                            put(JSONObject().apply {
+                                put("id", sp.id)
+                                put("name", sp.name)
+                                put("info", sp.info)
+                                put("photoUrl", sp.photoUrl)
+                            })
+                        }
+                    })
+                })
+            }
+        })
+    }
+
+    fun mapChairMetaConfigs(obj: JSONObject?): List<ChairMetaConfig> =
+        mapArray(extractItemsArray(obj, "items", "chairs")) { o ->
+            ChairMetaConfig(
+                chairId = o.str("chairId", "chair_id").trim(),
+                speakers = mapChairSpeakerList(o.optJSONArray("speakers")),
+                agreeCount = o.intVal("agreeCount", "agree_count", default = 0),
+                disagreeCount = o.intVal("disagreeCount", "disagree_count", default = 0)
+            )
+        }.distinctByNormalizedId { it.chairId }
+
+    fun encodeEventBannerConfigs(list: List<EventBannerConfig>): JSONObject = JSONObject().apply {
+        put("items", JSONArray().apply {
+            list.forEach { b ->
+                put(JSONObject().apply {
+                    put("eventKey", b.eventKey)
+                    put("headline", b.headline)
+                    put("subtitle", b.subtitle)
+                    put("imageUrl", b.imageUrl)
+                    put("badgeText", b.badgeText)
+                    put("ctaText", b.ctaText)
+                    put("descriptionOverride", b.descriptionOverride)
+                    put("active", b.active)
+                })
+            }
+        })
+    }
+
+    fun mapEventBannerConfigs(obj: JSONObject?): List<EventBannerConfig> =
+        mapArray(extractItemsArray(obj, "items", "banners")) { o ->
+            EventBannerConfig(
+                eventKey = o.str("eventKey", "event_key").trim(),
+                headline = o.str("headline"),
+                subtitle = o.str("subtitle"),
+                imageUrl = o.str("imageUrl", "image_url"),
+                badgeText = o.str("badgeText", "badge_text"),
+                ctaText = o.str("ctaText", "cta_text"),
+                descriptionOverride = o.str("descriptionOverride", "description_override"),
+                active = o.bool("active", default = true)
+            )
+        }.distinctByNormalizedId { it.eventKey }
+
+    fun encodeEventCalendarEntries(list: List<EventCalendarEntry>): JSONObject = JSONObject().apply {
+        put("items", JSONArray().apply {
+            list.forEach { e ->
+                put(JSONObject().apply {
+                    put("id", e.id)
+                    put("eventKey", e.eventKey)
+                    put("jalaliYear", e.jalaliYear)
+                    put("jalaliMonth", e.jalaliMonth)
+                    put("jalaliDay", e.jalaliDay)
+                    put("title", e.title)
+                    put("description", e.description)
+                    put("timeText", e.timeText)
+                    put("location", e.location)
+                    put("bannerImageUrl", e.bannerImageUrl)
+                    put("active", e.active)
+                })
+            }
+        })
+    }
+
+    fun mapEventCalendarEntries(obj: JSONObject?): List<EventCalendarEntry> =
+        mapArray(extractItemsArray(obj, "items", "entries")) { o ->
+            EventCalendarEntry(
+                id = o.str("id").trim(),
+                eventKey = o.str("eventKey", "event_key").trim(),
+                jalaliYear = o.intVal("jalaliYear", "jalali_year", default = 1405),
+                jalaliMonth = o.intVal("jalaliMonth", "jalali_month", default = 1),
+                jalaliDay = o.intVal("jalaliDay", "jalali_day", default = 1),
+                title = o.str("title"),
+                description = o.str("description"),
+                timeText = o.str("timeText", "time_text"),
+                location = o.str("location"),
+                bannerImageUrl = o.str("bannerImageUrl", "banner_image_url"),
+                active = o.bool("active", default = true)
+            )
+        }.distinctByNormalizedId { it.id }
+
+    fun encodeDebateTopicConfig(cfg: DebateTopicConfig): JSONObject = JSONObject().apply {
+        put("chairId", cfg.chairId)
+        put("title", cfg.title)
+        put("viewpointTitle", cfg.viewpointTitle)
+        put("viewpointText", cfg.viewpointText)
+        put("agreeTeamName", cfg.agreeTeamName)
+        put("opposeTeamName", cfg.opposeTeamName)
+        put("scheduleText", cfg.scheduleText)
+        put("judgesSummary", cfg.judgesSummary)
+        put("status", cfg.status)
+        put("winnerSide", cfg.winnerSide)
+        put("finalResultText", cfg.finalResultText)
+        put("active", cfg.active)
+    }
+
+    fun mapDebateTopicConfig(obj: JSONObject?): DebateTopicConfig? {
+        if (obj == null) return null
+        val d = DebateTopicConfig()
+        return DebateTopicConfig(
+            chairId = obj.strNonBlank("chairId", "chair_id", default = d.chairId),
+            title = obj.strNonBlank("title", default = d.title),
+            viewpointTitle = obj.str("viewpointTitle", "viewpoint_title"),
+            viewpointText = obj.str("viewpointText", "viewpoint_text"),
+            agreeTeamName = obj.strNonBlank("agreeTeamName", "agree_team_name", default = d.agreeTeamName),
+            opposeTeamName = obj.strNonBlank("opposeTeamName", "oppose_team_name", default = d.opposeTeamName),
+            scheduleText = obj.str("scheduleText", "schedule_text"),
+            judgesSummary = obj.str("judgesSummary", "judges_summary"),
+            status = obj.strNonBlank("status", default = d.status),
+            winnerSide = obj.str("winnerSide", "winner_side"),
+            finalResultText = obj.str("finalResultText", "final_result_text"),
+            active = obj.bool("active", default = true)
+        )
+    }
+
+    fun encodeDebateParticipants(list: List<DebateParticipantRecord>): JSONObject = JSONObject().apply {
+        put("items", JSONArray().apply {
+            list.forEach { p ->
+                put(JSONObject().apply {
+                    put("id", p.id)
+                    put("chairId", p.chairId)
+                    put("userId", p.userId)
+                    put("fullName", p.fullName)
+                    put("phone", p.phone)
+                    put("side", p.side)
+                    put("participationKind", p.participationKind)
+                    put("debaterSubRole", p.debaterSubRole)
+                    put("teamName", p.teamName)
+                    put("statement", p.statement)
+                    put("statusKey", p.statusKey)
+                    put("adminNote", p.adminNote)
+                    put("createdAtText", p.createdAtText)
+                })
+            }
+        })
+    }
+
+    fun mapDebateParticipants(obj: JSONObject?): List<DebateParticipantRecord> =
+        mapArray(extractItemsArray(obj, "items", "participants")) { o ->
+            DebateParticipantRecord(
+                id = o.str("id").trim(),
+                chairId = o.strNonBlank("chairId", "chair_id", default = "debate_main"),
+                userId = o.str("userId", "user_id"),
+                fullName = o.str("fullName", "full_name"),
+                phone = o.str("phone"),
+                side = o.strNonBlank("side", default = "AGREE"),
+                participationKind = o.strNonBlank("participationKind", "participation_kind", default = "VOTER"),
+                debaterSubRole = o.str("debaterSubRole", "debater_sub_role"),
+                teamName = o.str("teamName", "team_name"),
+                statement = o.str("statement"),
+                statusKey = EventApplicationStatus.fromKey(o.strNonBlank("statusKey", "status_key", default = EventApplicationStatus.PENDING.key)).key,
+                adminNote = o.str("adminNote", "admin_note"),
+                createdAtText = o.str("createdAtText", "created_at_text", "created_at")
+            )
+        }.distinctByNormalizedId { it.id }
+
+    fun encodeOunBaManViewpoints(list: List<OunBaManViewpoint>): JSONObject = JSONObject().apply {
+        put("items", JSONArray().apply {
+            list.forEach { v ->
+                put(JSONObject().apply {
+                    put("id", v.id)
+                    put("authorUserId", v.authorUserId)
+                    put("authorName", v.authorName)
+                    put("authorPhone", v.authorPhone)
+                    put("title", v.title)
+                    put("statement", v.statement)
+                    put("approved", v.approved)
+                    put("createdAtText", v.createdAtText)
+                })
+            }
+        })
+    }
+
+    fun mapOunBaManViewpoints(obj: JSONObject?): List<OunBaManViewpoint> =
+        mapArray(extractItemsArray(obj, "items", "viewpoints")) { o ->
+            OunBaManViewpoint(
+                id = o.str("id").trim(),
+                authorUserId = o.str("authorUserId", "author_user_id"),
+                authorName = o.str("authorName", "author_name"),
+                authorPhone = o.str("authorPhone", "author_phone"),
+                title = o.str("title"),
+                statement = o.str("statement"),
+                approved = o.bool("approved", default = true),
+                createdAtText = o.str("createdAtText", "created_at_text", "created_at")
+            )
+        }.distinctByNormalizedId { it.id }
+
+    fun encodeOunBaManNeeds(list: List<OunBaManNeedItem>): JSONObject = JSONObject().apply {
+        put("items", JSONArray().apply {
+            list.forEach { n ->
+                put(JSONObject().apply {
+                    put("id", n.id)
+                    put("title", n.title)
+                    put("description", n.description)
+                    put("requiredSkills", n.requiredSkills)
+                    put("participationRequirements", n.participationRequirements)
+                    put("isBandRequirement", n.isBandRequirement)
+                    put("statusKey", n.statusKey)
+                    put("responsibleUserId", n.responsibleUserId)
+                    put("responsibleName", n.responsibleName)
+                    put("responsiblePhone", n.responsiblePhone)
+                    put("acceptanceNote", n.acceptanceNote)
+                    put("adminNotes", n.adminNotes)
+                    put("sortOrder", n.sortOrder)
+                    put("active", n.active)
+                })
+            }
+        })
+    }
+
+    fun mapOunBaManNeeds(obj: JSONObject?): List<OunBaManNeedItem> =
+        mapArray(extractItemsArray(obj, "items", "needs")) { o ->
+            OunBaManNeedItem(
+                id = o.str("id").trim(),
+                title = o.str("title"),
+                description = o.str("description"),
+                requiredSkills = o.str("requiredSkills", "required_skills"),
+                participationRequirements = o.str("participationRequirements", "participation_requirements"),
+                isBandRequirement = o.bool("isBandRequirement", "is_band_requirement", default = false),
+                statusKey = OunBaManNeedStatus.fromKey(o.strNonBlank("statusKey", "status_key", default = OunBaManNeedStatus.OPEN.key)).key,
+                responsibleUserId = o.str("responsibleUserId", "responsible_user_id"),
+                responsibleName = o.str("responsibleName", "responsible_name"),
+                responsiblePhone = o.str("responsiblePhone", "responsible_phone"),
+                acceptanceNote = o.str("acceptanceNote", "acceptance_note"),
+                adminNotes = o.str("adminNotes", "admin_notes"),
+                sortOrder = o.longVal("sortOrder", "sort_order", default = 1L),
+                active = o.bool("active", default = true)
+            )
+        }.distinctByNormalizedId { it.id }
+
+    fun encodeEventRegistrations(list: List<EventRegistrationApplication>): JSONObject = JSONObject().apply {
+        put("items", JSONArray().apply {
+            list.forEach { r ->
+                put(JSONObject().apply {
+                    put("id", r.id)
+                    put("eventKey", r.eventKey)
+                    put("eventTitle", r.eventTitle)
+                    put("participationRoleKey", r.participationRoleKey)
+                    put("participationRoleLabel", r.participationRoleLabel)
+                    put("applicantUserId", r.applicantUserId)
+                    put("applicantName", r.applicantName)
+                    put("phone", r.phone)
+                    put("city", r.city)
+                    put("instrumentOrSkill", r.instrumentOrSkill)
+                    put("ensembleName", r.ensembleName)
+                    put("ensembleMemberCount", r.ensembleMemberCount)
+                    put("debaterSubRole", r.debaterSubRole)
+                    put("relatedNeedId", r.relatedNeedId)
+                    put("relatedNeedTitle", r.relatedNeedTitle)
+                    put("selectedDateLabel", r.selectedDateLabel)
+                    put("notes", r.notes)
+                    put("statusKey", r.statusKey)
+                    put("adminNotes", r.adminNotes)
+                    put("submittedAtText", r.submittedAtText)
+                    put("createdAtEpochMs", r.createdAtEpochMs)
+                })
+            }
+        })
+    }
+
+    fun mapEventRegistrations(obj: JSONObject?): List<EventRegistrationApplication> =
+        mapArray(extractItemsArray(obj, "items", "registrations")) { o ->
+            EventRegistrationApplication(
+                id = o.str("id").trim(),
+                eventKey = o.str("eventKey", "event_key"),
+                eventTitle = o.str("eventTitle", "event_title"),
+                participationRoleKey = o.str("participationRoleKey", "participation_role_key"),
+                participationRoleLabel = o.str("participationRoleLabel", "participation_role_label"),
+                applicantUserId = o.str("applicantUserId", "applicant_user_id"),
+                applicantName = o.str("applicantName", "applicant_name"),
+                phone = o.str("phone"),
+                city = o.strNonBlank("city", default = "کرمانشاه"),
+                instrumentOrSkill = o.str("instrumentOrSkill", "instrument_or_skill"),
+                ensembleName = o.str("ensembleName", "ensemble_name"),
+                ensembleMemberCount = o.str("ensembleMemberCount", "ensemble_member_count"),
+                debaterSubRole = o.str("debaterSubRole", "debater_sub_role"),
+                relatedNeedId = o.str("relatedNeedId", "related_need_id"),
+                relatedNeedTitle = o.str("relatedNeedTitle", "related_need_title"),
+                selectedDateLabel = o.str("selectedDateLabel", "selected_date_label"),
+                notes = o.str("notes"),
+                statusKey = EventApplicationStatus.fromKey(o.strNonBlank("statusKey", "status_key", default = EventApplicationStatus.PENDING.key)).key,
+                adminNotes = o.str("adminNotes", "admin_notes"),
+                submittedAtText = o.str("submittedAtText", "submitted_at_text"),
+                createdAtEpochMs = o.longVal("createdAtEpochMs", "created_at_epoch_ms", default = 0L)
+            )
+        }.distinctByNormalizedId { it.id }
 }

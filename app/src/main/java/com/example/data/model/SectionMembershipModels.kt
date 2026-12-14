@@ -68,7 +68,6 @@ data class SectionMembershipItem(
     val status: SectionMembershipStatus = SectionMembershipStatus.PENDING,
     val requestNote: String = "",
     val adminNote: String = "",
-    val allowResubmit: Boolean = false,
     val reviewedBy: String = "",
     val reviewedAt: String = "",
     val createdAt: String = "",

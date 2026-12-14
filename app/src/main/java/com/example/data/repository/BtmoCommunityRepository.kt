@@ -74,8 +74,8 @@ import com.example.data.model.TimerDisplayPlacement
 import com.example.data.model.UserPosition
 import com.example.data.model.UserRole
 import com.example.data.model.distinctByNormalizedId
-import com.example.data.model.normalizeOunBaManHeroTitle
 import com.example.data.mapper.PortalJsonMappers
+import com.example.data.model.normalizeOunBaManHeroTitle
 import com.example.util.JalaliCalendar
 import com.example.util.PosterMediaValidator
 import com.example.util.ServerClock
@@ -97,7 +97,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.URLEncoder
 
 class BtmoCommunityRepository(
     private val db: FirebaseFirestore?
@@ -861,6 +860,7 @@ class BtmoCommunityRepository(
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.listMemberships(session.token).onSuccess { list ->
                 localOrgMemberships.value = list
+                return
             }
         }
     }
@@ -1247,7 +1247,7 @@ class BtmoCommunityRepository(
             ).getOrThrow().copy(memberIds = cleanMembers)
         } else {
             val id = "room_${System.currentTimeMillis()}"
-            ChatRoom(
+            val candidate = ChatRoom(
                 id = id,
                 title = title.trim().take(160),
                 roomType = roomType,
@@ -1259,6 +1259,7 @@ class BtmoCommunityRepository(
                 createdAt = Timestamp.now(),
                 updatedAt = Timestamp.now()
             )
+            candidate
         }
         val roomId = room.id.ifBlank { "room_${System.currentTimeMillis()}" }
         val finalRoom = room.copy(id = roomId)
@@ -1992,16 +1993,8 @@ class BtmoCommunityRepository(
         category: String,
         routeKey: String,
         targetUserId: String = "",
-        targetUserIds: List<String> = emptyList(),
         targetRole: String = "",
         targetOrganizationId: String = "",
-        targetSectionType: String = "",
-        targetSectionId: String = "",
-        targetMembershipStatus: String = "",
-        targetSubscriptionStatus: String = "",
-        expiringWithinDays: Int = 7,
-        audienceMode: String = "ALL",
-        targetSummary: String = "",
         imageUrl: String = "",
         status: String = "PUBLISHED",
         scheduledAt: String = "",
@@ -2033,16 +2026,8 @@ class BtmoCommunityRepository(
                 category = normalizedCategory,
                 routeKey = resolvedRoute,
                 targetUserId = targetUserId,
-                targetUserIds = targetUserIds,
                 targetRole = targetRole,
                 targetOrganizationId = targetOrganizationId,
-                targetSectionType = targetSectionType,
-                targetSectionId = targetSectionId,
-                targetMembershipStatus = targetMembershipStatus,
-                targetSubscriptionStatus = targetSubscriptionStatus,
-                expiringWithinDays = expiringWithinDays,
-                audienceMode = audienceMode,
-                targetSummary = targetSummary,
                 imageUrl = imageUrl,
                 status = status,
                 scheduledAt = scheduledAt,
@@ -2058,17 +2043,8 @@ class BtmoCommunityRepository(
             val n = AppNotification(
                 id = nId,
                 targetUserId = targetUserId.trim(),
-                targetUserIds = targetUserIds.distinct(),
                 targetRole = targetRole.trim(),
                 targetOrganizationId = targetOrganizationId.trim(),
-                targetSectionType = targetSectionType.trim(),
-                targetSectionId = targetSectionId.trim(),
-                targetMembershipStatus = targetMembershipStatus.trim(),
-                targetSubscriptionStatus = targetSubscriptionStatus.trim(),
-                expiringWithinDays = expiringWithinDays,
-                audienceMode = audienceMode.ifBlank { "ALL" },
-                targetSummary = targetSummary.trim(),
-                targetedRecipientsCount = targetUserIds.distinct().size,
                 title = title.trim().take(160),
                 body = body.trim().take(1500),
                 category = normalizedCategory,
@@ -2096,16 +2072,8 @@ class BtmoCommunityRepository(
         category: String,
         routeKey: String,
         targetUserId: String = "",
-        targetUserIds: List<String> = emptyList(),
         targetRole: String = "",
         targetOrganizationId: String = "",
-        targetSectionType: String = "",
-        targetSectionId: String = "",
-        targetMembershipStatus: String = "",
-        targetSubscriptionStatus: String = "",
-        expiringWithinDays: Int = 7,
-        audienceMode: String = "ALL",
-        targetSummary: String = "",
         imageUrl: String = "",
         status: String = "PUBLISHED",
         scheduledAt: String = "",
@@ -2138,16 +2106,8 @@ class BtmoCommunityRepository(
                 category = normalizedCategory,
                 routeKey = resolvedRoute,
                 targetUserId = targetUserId,
-                targetUserIds = targetUserIds,
                 targetRole = targetRole,
                 targetOrganizationId = targetOrganizationId,
-                targetSectionType = targetSectionType,
-                targetSectionId = targetSectionId,
-                targetMembershipStatus = targetMembershipStatus,
-                targetSubscriptionStatus = targetSubscriptionStatus,
-                expiringWithinDays = expiringWithinDays,
-                audienceMode = audienceMode,
-                targetSummary = targetSummary,
                 imageUrl = imageUrl,
                 status = status,
                 scheduledAt = scheduledAt,
@@ -2165,16 +2125,8 @@ class BtmoCommunityRepository(
                 category = normalizedCategory,
                 routeKey = resolvedRoute,
                 targetUserId = targetUserId.trim(),
-                targetUserIds = targetUserIds.distinct(),
                 targetRole = targetRole.trim(),
                 targetOrganizationId = targetOrganizationId.trim(),
-                targetSectionType = targetSectionType.trim(),
-                targetSectionId = targetSectionId.trim(),
-                targetMembershipStatus = targetMembershipStatus.trim(),
-                targetSubscriptionStatus = targetSubscriptionStatus.trim(),
-                expiringWithinDays = expiringWithinDays,
-                audienceMode = audienceMode.ifBlank { "ALL" },
-                targetSummary = targetSummary.trim(),
                 imageUrl = imageUrl.trim(),
                 targetVersionCode = targetVersionCode.coerceAtLeast(0),
                 targetVersionName = targetVersionName.trim(),
@@ -2582,13 +2534,13 @@ class BtmoCommunityRepository(
         val cleanMime = mimeType.ifBlank { "image/jpeg" }.lowercase()
         require(cleanMime.startsWith("image/")) { "فقط فایل‌های تصویری مجاز هستند." }
         val safeName = fileName.trim().replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "member.jpg" }
-        require(AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
-            "سرور ذخیره‌سازی رسانه در دسترس نیست؛ لطفاً اتصال سرور را بررسی کنید."
+        check(AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            "سرور آپلود رسانه در دسترس نیست."
         }
         AdminAuthClient.uploadPortalMedia(
             token = session.token,
             folder = "notable-members",
-            fileName = "${System.currentTimeMillis()}_$safeName",
+            fileName = safeName,
             mimeType = cleanMime,
             bytes = bytes
         ).getOrThrow()
@@ -2606,13 +2558,13 @@ class BtmoCommunityRepository(
         val cleanMime = mimeType.ifBlank { "image/jpeg" }.lowercase()
         require(cleanMime.startsWith("image/")) { "فقط فایل‌های تصویری مجاز هستند." }
         val safeName = fileName.trim().replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "member.jpg" }
-        require(AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
-            "سرور ذخیره‌سازی رسانه در دسترس نیست؛ لطفاً اتصال سرور را بررسی کنید."
+        check(AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            "سرور آپلود رسانه در دسترس نیست."
         }
         AdminAuthClient.uploadPortalMedia(
             token = session.token,
             folder = "notable-members",
-            fileName = "${System.currentTimeMillis()}_$safeName",
+            fileName = safeName,
             mimeType = cleanMime,
             bytes = bytes
         ).getOrThrow()

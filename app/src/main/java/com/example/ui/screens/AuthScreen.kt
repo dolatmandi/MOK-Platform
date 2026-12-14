@@ -673,7 +673,7 @@ fun AuthScreen(
                                                 )
                                             } else {
                                                 Result.failure(
-                                                    IllegalStateException("نشانی سرور احراز هویت (ADMIN_AUTH_URL) تنظیم نشده است.")
+                                                    IllegalStateException("نشانی سرور احراز هویت تنظیم نشده است.")
                                                 )
                                             }
                                             registerResult.fold(
@@ -703,7 +703,7 @@ fun AuthScreen(
                                             )
                                         } else {
                                             Result.failure(
-                                                IllegalStateException("نشانی سرور احراز هویت (ADMIN_AUTH_URL) تنظیم نشده است.")
+                                                IllegalStateException("نشانی سرور احراز هویت تنظیم نشده است.")
                                             )
                                         }
                                         loginResult.fold(
@@ -878,21 +878,18 @@ fun AuthScreen(
                             } else {
                                 adminLoading = true
                                 scope.launch {
-                                    val adminLoginResult = when {
-                                        AdminAuthClient.isConfigured(overrideBaseUrl) -> {
-                                            AdminAuthClient.loginAdmin(
-                                                username = adminUsername,
-                                                password = adminPassword,
-                                                overrideBaseUrl = overrideBaseUrl
+                                    val adminLoginResult = if (AdminAuthClient.isConfigured(overrideBaseUrl)) {
+                                        AdminAuthClient.loginAdmin(
+                                            username = adminUsername,
+                                            password = adminPassword,
+                                            overrideBaseUrl = overrideBaseUrl
+                                        )
+                                    } else {
+                                        Result.failure(
+                                            IllegalStateException(
+                                                "برای ورود مدیر، سرویس احراز هویت (ADMIN_AUTH_URL) باید پیکربندی شده باشد."
                                             )
-                                        }
-                                        else -> {
-                                            Result.failure(
-                                                IllegalStateException(
-                                                    "برای ورود مدیریت، سرویس admin-auth-backend (ADMIN_AUTH_URL) را متصل کنید."
-                                                )
-                                            )
-                                        }
+                                        )
                                     }
                                     adminLoginResult.fold(
                                         onSuccess = { session ->

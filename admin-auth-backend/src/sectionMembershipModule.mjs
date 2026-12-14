@@ -117,24 +117,135 @@ export function canAdminManageSection(auth, sectionType, sectionId) {
   );
 }
 
+export const CANONICAL_CLUB_CATALOG = Object.freeze([
+  Object.freeze({
+    id: "club_traditional",
+    venueId: "venue_club_traditional",
+    roomId: "room_club_traditional",
+    genreKey: "traditional",
+    title: "کلوب سنتی",
+    roomTitle: "اتاق کلوب سنتی",
+    shortDesc: "کلوب تخصصی موسیقی سنتی و دستگاهی؛ عضویت ویژه دانشکده و جامعه موسیقی سنتی با تأیید مدیریت.",
+    isTraditionalRestricted: true,
+    order: 0,
+  }),
+  Object.freeze({
+    id: "club_pop",
+    venueId: "venue_club_pop",
+    roomId: "room_club_pop",
+    genreKey: "pop",
+    title: "کلوب پاپ",
+    roomTitle: "اتاق کلوب پاپ",
+    shortDesc: "اجرای زنده، تولید و تبادل تجربه اعضای کلوب موسیقی پاپ.",
+    isTraditionalRestricted: false,
+    order: 1,
+  }),
+  Object.freeze({
+    id: "club_rock",
+    venueId: "venue_club_rock",
+    roomId: "room_club_rock",
+    genreKey: "rock",
+    title: "کلوب راک",
+    roomTitle: "اتاق کلوب راک",
+    shortDesc: "جمع تخصصی نوازندگان، گروه‌ها و اجرای زنده کلوب راک.",
+    isTraditionalRestricted: false,
+    order: 2,
+  }),
+  Object.freeze({
+    id: "club_classic",
+    venueId: "venue_club_classic",
+    roomId: "room_club_classic",
+    genreKey: "classic",
+    title: "کلوب کلاسیک",
+    roomTitle: "اتاق کلوب کلاسیک",
+    shortDesc: "رسیتال، آنسامبل، تحلیل پارتیتور و هم‌نوازی موسیقی کلاسیک.",
+    isTraditionalRestricted: false,
+    order: 3,
+  }),
+  Object.freeze({
+    id: "club_fusion",
+    venueId: "venue_club_fusion",
+    roomId: "room_club_fusion",
+    genreKey: "fusion",
+    title: "کلوب تلفیقی",
+    roomTitle: "اتاق کلوب تلفیقی",
+    shortDesc: "هم‌آمیزی سازهای ایرانی و مدرن، بداهه‌پردازی و اجراهای تلفیقی.",
+    isTraditionalRestricted: false,
+    order: 4,
+  }),
+  Object.freeze({
+    id: "club_folk",
+    venueId: "venue_club_folk",
+    roomId: "room_club_folk",
+    genreKey: "folk",
+    title: "کلوب محلی",
+    roomTitle: "اتاق کلوب محلی",
+    shortDesc: "موسیقی مقامی، نواحی و آیین‌های بومی کرمانشاه و ایران.",
+    isTraditionalRestricted: false,
+    order: 5,
+  }),
+]);
+
+export function canonicalClubId(raw) {
+  const cleaned = String(raw || "").trim();
+  if (!cleaned) return "";
+  const lower = cleaned.toLowerCase().replace(/^(room_|venue_)+/, "");
+  if (lower.includes("traditional") || lower.includes("sonati") || cleaned.includes("سنتی")) {
+    return "club_traditional";
+  }
+  if (lower === "pop" || lower.includes("club_pop") || cleaned.includes("پاپ")) {
+    return "club_pop";
+  }
+  if (lower === "rock" || lower.includes("club_rock") || cleaned.includes("راک")) {
+    return "club_rock";
+  }
+  if (lower.includes("classic") || cleaned.includes("کلاسیک")) {
+    return "club_classic";
+  }
+  if (lower.includes("fusion") || cleaned.includes("تلفیقی")) {
+    return "club_fusion";
+  }
+  if (lower.includes("folk") || cleaned.includes("محلی") || cleaned.includes("نواحی")) {
+    return "club_folk";
+  }
+  return lower.startsWith("club_") ? lower : `club_${lower}`;
+}
+
+export function canonicalSpaceId(sectionType, raw) {
+  const cleanType = normalizeSectionType(sectionType);
+  const cleaned = String(raw || "").trim();
+  if (!cleaned) return "";
+  if (cleanType === "CLUB") {
+    return canonicalClubId(cleaned);
+  }
+  if (cleanType === "HOUSE") {
+    return cleaned.toLowerCase().replace(/^(room_|venue_)+/, "");
+  }
+  return cleaned;
+}
+
 export function formatSectionMembershipRecord(row, userMap = null) {
   if (!row) return null;
   const userId = String(row.user_id ?? row.userId ?? "").trim();
   const user = userMap?.get?.(userId);
   const status = normalizeSectionStatus(row.status) || "PENDING";
+  const sectionType = normalizeSectionType(row.section_type ?? row.sectionType);
+  const sectionId = String(row.section_id ?? row.sectionId ?? "").trim();
   return {
     id: row.id,
     userId,
     userName: row.user_name || row.userName || user?.full_name || user?.fullName || "",
     userPhone: row.user_phone || row.userPhone || user?.phone || "",
-    sectionType: normalizeSectionType(row.section_type ?? row.sectionType),
-    sectionId: String(row.section_id ?? row.sectionId ?? "").trim(),
+    sectionType,
+    sectionId,
+    canonicalSectionId: canonicalSpaceId(sectionType, sectionId),
     sectionTitle: String(row.section_title ?? row.sectionTitle ?? "").trim(),
     trackKey: String(row.track_key ?? row.trackKey ?? "PUBLIC").trim().toUpperCase(),
     subUnit: String(row.sub_unit ?? row.subUnit ?? "").trim(),
     status,
     requestNote: String(row.request_note ?? row.requestNote ?? "").trim(),
     adminNote: String(row.admin_note ?? row.adminNote ?? "").trim(),
+    allowResubmit: Boolean(row.allow_resubmit ?? row.allowResubmit ?? false),
     reviewedBy: String(row.reviewed_by ?? row.reviewedBy ?? "").trim(),
     reviewedAt: row.reviewed_at || row.reviewedAt || "",
     createdAt: row.created_at || row.createdAt || "",
@@ -201,11 +312,15 @@ export function buildSectionAuditEntry({
 export function hasActiveMembershipInSection(memberships, userId, sectionType, sectionId) {
   const cleanType = normalizeSectionType(sectionType);
   const cleanId = String(sectionId || "").trim();
+  const targetCanonical = canonicalSpaceId(cleanType, cleanId);
   const match = (memberships || []).find(
-    (m) =>
-      String(m.userId || m.user_id || "") === String(userId || "") &&
-      normalizeSectionType(m.sectionType || m.section_type) === cleanType &&
-      String(m.sectionId || m.section_id || "").trim() === cleanId
+    (m) => {
+      if (String(m.userId || m.user_id || "") !== String(userId || "")) return false;
+      const mType = normalizeSectionType(m.sectionType || m.section_type);
+      if (mType !== cleanType) return false;
+      const mId = String(m.sectionId || m.section_id || "").trim();
+      return mId === cleanId || canonicalSpaceId(mType, mId) === targetCanonical;
+    }
   );
   if (!match) return { found: false, status: "NONE", hasAccess: false, isSuspended: false };
   const status = normalizeSectionStatus(match.status);

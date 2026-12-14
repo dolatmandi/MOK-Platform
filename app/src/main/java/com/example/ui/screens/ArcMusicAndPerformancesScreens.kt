@@ -683,9 +683,16 @@ fun PerformancesScreen(
     }
 
     val filteredVenues = when (activeTypeCode) {
-        "CLUB" -> venues.filter { venue ->
-            venue.venueType == "CLUB" &&
-                (clubConfigs.firstOrNull { it.clubId == venue.id }?.active ?: true)
+        "CLUB" -> {
+            val seenClubKeys = mutableSetOf<String>()
+            venues.filter { venue ->
+                if (!venue.venueType.equals("CLUB", ignoreCase = true)) return@filter false
+                val clubKey = com.example.data.model.MokSpaceMappings.resolveGenreClubId(venue.id.ifBlank { venue.name })
+                val isConfigActive = clubConfigs.firstOrNull {
+                    it.clubId == venue.id || com.example.data.model.MokSpaceMappings.matchesSameClub(it.clubId, venue.id)
+                }?.active ?: true
+                isConfigActive && (clubKey.isBlank() || seenClubKeys.add(clubKey))
+            }
         }
         else -> emptyList()
     }
@@ -1596,7 +1603,8 @@ fun VenueDetailScreen(
     audioRooms: List<AudioRoomItem> = emptyList(),
     onRequestSectionMembership: (SectionType, String) -> Unit = { _, _ -> },
     onJoinAudioRoom: (String) -> Unit = {},
-    onCreateAudioRoom: (SectionType, String, String, AudioRoomAccessLevel) -> Unit = { _, _, _, _ -> }
+    onCreateAudioRoom: (SectionType, String, String, AudioRoomAccessLevel) -> Unit = { _, _, _, _ -> },
+    onOpenClubIntro: () -> Unit = onOpenOrgTracks
 ) {
     val context = LocalContext.current
     if (venue == null) {
@@ -1616,6 +1624,7 @@ fun VenueDetailScreen(
             contactSettings = contactSettings,
             onRequireAuth = onRequireAuth,
             onOpenClubChat = onOpenClubChat,
+            onOpenClubIntro = onOpenClubIntro,
             onSubmitSubscriptionRequest = onSubmitClubSubscription,
             onSubmitExecutiveRequest = onSubmitClubExecutiveRequest,
             onOpenEvent = onOpenEvent,

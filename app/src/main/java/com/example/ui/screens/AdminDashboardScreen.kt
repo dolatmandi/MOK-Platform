@@ -1277,11 +1277,12 @@ fun AdminDashboardScreen(
                             viewModel.refreshSectionMemberships()
                             viewModel.refreshSectionMembershipAuditLogs()
                         },
-                        onPerformAction = { item, action, note ->
+                        onPerformAction = { item, action, note, allowResubmit ->
                             viewModel.performSectionMembershipAction(
                                 membershipId = item.id,
                                 action = action,
-                                adminNote = note
+                                adminNote = note,
+                                allowResubmit = allowResubmit
                             )
                         }
                     )

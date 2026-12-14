@@ -1514,6 +1514,7 @@ export function createBetmoHttpServer(authService, storageMode, mediaStore) {
           membershipId,
           action: body.action || body.status,
           adminNote: body.adminNote,
+          allowResubmit: Boolean(body.allowResubmit),
         });
         return sendJson(
           res,

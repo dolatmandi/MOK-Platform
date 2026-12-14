@@ -4890,19 +4890,17 @@ class ExampleRobolectricTest {
     }
     composeRule.waitForIdle()
 
-    // Capacity + Welcome + 11 bullets + Limited Preview for non-subscriber
+    // Clean club page + Traditional Club notice + unified RTL membership/chat button
     val clubListTag = "club_subscription_detail_venue_club_traditional"
-    composeRule.onNodeWithTag("club_capacity_card").assertIsDisplayed()
-    composeRule.onNodeWithText("۴۵ نفر").assertIsDisplayed()
-    composeRule.onNodeWithTag(clubListTag).performScrollToNode(hasTestTag("club_mission_card"))
-    composeRule.onNodeWithTag("club_mission_card").assertIsDisplayed()
-    composeRule.onNodeWithTag(clubListTag).performScrollToNode(hasTestTag("club_limited_preview_card"))
-    composeRule.onNodeWithTag("club_limited_preview_card").assertIsDisplayed()
+    composeRule.onNodeWithTag("traditional_club_restriction_card").assertIsDisplayed()
+    composeRule.onNodeWithTag("traditional_club_intro_btn").assertIsDisplayed()
+    composeRule.onNodeWithTag(clubListTag).performScrollToNode(hasTestTag("club_membership_card"))
+    composeRule.onNodeWithTag("club_membership_card").assertIsDisplayed()
+    composeRule.onNodeWithTag(clubListTag).performScrollToNode(hasTestTag("club_unified_membership_chat_btn"))
+    composeRule.onNodeWithTag("club_unified_membership_chat_btn").assertIsDisplayed()
     composeRule.onAllNodesWithTag("club_active_member_card").assertCountEquals(0)
-    composeRule.onNodeWithTag(clubListTag).performScrollToNode(hasTestTag("club_subscribe_btn"))
-    composeRule.onNodeWithTag("club_subscribe_btn").assertIsDisplayed()
 
-    // Activate subscription -> Full member tools + Executive request with honest disclaimer
+    // Activate subscription -> Full member tools + unified button opens exclusive chat directly
     val nowMs = System.currentTimeMillis()
     clubMembership.value = SpaceSubscriptionMember(
       id = "cmem_1",
@@ -4916,13 +4914,11 @@ class ExampleRobolectricTest {
     )
     composeRule.waitForIdle()
 
-    composeRule.onAllNodesWithTag("club_limited_preview_card").assertCountEquals(0)
     composeRule.onNodeWithTag(clubListTag).performScrollToNode(hasTestTag("club_active_member_card"))
     composeRule.onNodeWithTag("club_active_member_card").assertIsDisplayed()
     composeRule.onNodeWithTag("club_submit_exec_btn").performScrollTo().performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("club_exec_request_dialog").assertIsDisplayed()
-    composeRule.onNodeWithText("به‌معنای اجرای رایگان قطعی نیست", substring = true).assertIsDisplayed()
     composeRule.onNodeWithTag("club_exec_title_input").performTextInput("شب موسیقی زاگرس")
     composeRule.onNodeWithTag("club_exec_desc_input").performTextInput("اجرای گروه سه‌تار و تنبک")
     composeRule.onNodeWithTag("club_exec_submit_confirm").performClick()
@@ -4930,8 +4926,8 @@ class ExampleRobolectricTest {
 
     composeRule.onNodeWithTag(clubListTag).performScrollToNode(hasTestTag("club_exec_req_creq_1"))
     composeRule.onNodeWithTag("club_exec_req_creq_1").assertIsDisplayed()
-    composeRule.onNodeWithTag(clubListTag).performScrollToNode(hasTestTag("club_enter_chat_btn"))
-    composeRule.onNodeWithTag("club_enter_chat_btn").performClick()
+    composeRule.onNodeWithTag(clubListTag).performScrollToNode(hasTestTag("club_unified_membership_chat_btn"))
+    composeRule.onNodeWithTag("club_unified_membership_chat_btn").performClick()
     assertTrue(chatOpened)
   }
 

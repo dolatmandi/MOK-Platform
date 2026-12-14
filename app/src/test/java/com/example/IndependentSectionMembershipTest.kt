@@ -122,7 +122,7 @@ class IndependentSectionMembershipTest {
                         showSuspendedList = showSuspended,
                         onToggleSuspendedList = { showSuspended = !showSuspended },
                         onRefresh = {},
-                        onPerformAction = { item, action, note ->
+                        onPerformAction = { item, action, note, allowResubmit ->
                             recordedActions.add(item.id to action)
                             val nextStatus = when (action) {
                                 SectionManagementAction.APPROVE -> SectionMembershipStatus.ACTIVE
@@ -132,7 +132,13 @@ class IndependentSectionMembershipTest {
                                 SectionManagementAction.SUSPEND -> SectionMembershipStatus.SUSPENDED
                             }
                             list = list.map {
-                                if (it.id == item.id) it.copy(status = nextStatus, adminNote = note) else it
+                                if (it.id == item.id) {
+                                    it.copy(
+                                        status = nextStatus,
+                                        adminNote = note,
+                                        allowResubmit = if (nextStatus == SectionMembershipStatus.REJECTED) allowResubmit else false
+                                    )
+                                } else it
                             }
                         }
                     )

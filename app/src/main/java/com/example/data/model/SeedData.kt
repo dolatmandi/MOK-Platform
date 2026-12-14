@@ -286,8 +286,8 @@ object SeedData {
         ChatRoom(id = "room_club_pop", title = "اتاق کلوب پاپ", roomType = "CLUB", scopeKey = "club_pop", memberIds = emptyList(), createdBy = "system", active = true),
         ChatRoom(id = "room_club_rock", title = "اتاق کلوب راک", roomType = "CLUB", scopeKey = "club_rock", memberIds = emptyList(), createdBy = "system", active = true),
         ChatRoom(id = "room_club_classic", title = "اتاق کلوب کلاسیک", roomType = "CLUB", scopeKey = "club_classic", memberIds = emptyList(), createdBy = "system", active = true),
-        ChatRoom(id = "room_club_fusion", title = "اتاق کلوب موسیقی تلفیقی", roomType = "CLUB", scopeKey = "club_fusion", memberIds = emptyList(), createdBy = "system", active = true),
-        ChatRoom(id = "room_club_folk", title = "اتاق کلوب موسیقی محلی کرمانشاه", roomType = "CLUB", scopeKey = "club_folk", memberIds = emptyList(), createdBy = "system", active = true)
+        ChatRoom(id = "room_club_fusion", title = "اتاق کلوب تلفیقی", roomType = "CLUB", scopeKey = "club_fusion", memberIds = emptyList(), createdBy = "system", active = true),
+        ChatRoom(id = "room_club_folk", title = "اتاق کلوب محلی", roomType = "CLUB", scopeKey = "club_folk", memberIds = emptyList(), createdBy = "system", active = true)
     )
 
     val defaultEventCategories: List<EventCategory> = listOf(
@@ -459,6 +459,32 @@ object SeedData {
             styles = "کوارتت زهی، پیانو، فلوت و رپرتوار کلاسیک",
             upcomingPrograms = "رسیتال فصلی و تمرین ارکستر مجلسی",
             description = "فضای تخصصی مطالعه و اجرای رپرتوار کلاسیک برای هنرجویان و نوازندگان.",
+            active = true
+        ),
+        Venue(
+            id = "venue_club_fusion",
+            venueType = "CLUB",
+            genreKey = "fusion",
+            name = "کلوب تلفیقی",
+            activityType = "کلوب موسیقی تلفیقی و بداهه‌پردازی",
+            address = "کرمانشاه — بخش کلوب‌های MOK",
+            capacity = "۴۰ عضو فعال",
+            styles = "تلفیق سازهای ایرانی و مدرن، جز و موسیقی معاصر",
+            upcomingPrograms = "نشست‌های هم‌نوازی تلفیقی و تولید قطعات مشترک",
+            description = "فضای تخصصی هم‌آمیزی سازهای ایرانی، بومی و سبک‌های مدرن با عضویت و گفتگوی اختصاصی تأییدشده.",
+            active = true
+        ),
+        Venue(
+            id = "venue_club_folk",
+            venueType = "CLUB",
+            genreKey = "folk",
+            name = "کلوب محلی",
+            activityType = "کلوب موسیقی محلی، مقامی و نواحی",
+            address = "کرمانشاه — بخش کلوب‌های MOK",
+            capacity = "۴۰ عضو فعال",
+            styles = "موسیقی مقامی، کردی، نواحی و سازهای بومی",
+            upcomingPrograms = "پژوهش، بازآفرینی و اجرای گروهی آثار بومی و محلی",
+            description = "کانون تخصصی نوازندگان، خوانندگان و پژوهشگران موسیقی محلی و مقامی با گفتگوی اختصاصی اعضا.",
             active = true
         ),
         Venue(

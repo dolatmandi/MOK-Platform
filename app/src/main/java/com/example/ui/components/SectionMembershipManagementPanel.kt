@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -87,7 +88,8 @@ fun LazyListScope.sectionMembershipManagementSection(
     onPerformAction: (
         membership: SectionMembershipItem,
         action: SectionManagementAction,
-        adminNote: String
+        adminNote: String,
+        allowResubmit: Boolean
     ) -> Unit
 ) {
     val filteredBySection = rememberSectionFilter(memberships, selectedSectionFilter, searchQuery)
@@ -497,11 +499,12 @@ private fun CountPill(
 @Composable
 private fun SectionMembershipRowCard(
     item: SectionMembershipItem,
-    onPerformAction: (SectionMembershipItem, SectionManagementAction, String) -> Unit,
+    onPerformAction: (SectionMembershipItem, SectionManagementAction, String, Boolean) -> Unit,
     cardTestTag: String
 ) {
     var pendingConfirmAction by remember(item.id) { mutableStateOf<SectionManagementAction?>(null) }
     var noteInput by remember(item.id) { mutableStateOf(item.adminNote) }
+    var allowResubmitInput by remember(item.id) { mutableStateOf(item.allowResubmit) }
 
     val statusColor = when (item.status) {
         SectionMembershipStatus.ACTIVE -> ApproveGreen
@@ -721,12 +724,34 @@ private fun SectionMembershipRowCard(
                             .fillMaxWidth()
                             .testTag("section_action_note_input")
                     )
+                    if (action == SectionManagementAction.REJECT) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Checkbox(
+                                checked = allowResubmitInput,
+                                onCheckedChange = { allowResubmitInput = it },
+                                modifier = Modifier.testTag("section_reject_allow_resubmit_checkbox")
+                            )
+                            Text(
+                                text = "اجازه ارسال مجدد درخواست توسط کاربر",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = DarkBrown
+                            )
+                        }
+                    }
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        onPerformAction(item, action, noteInput)
+                        onPerformAction(
+                            item,
+                            action,
+                            noteInput,
+                            if (action == SectionManagementAction.REJECT) allowResubmitInput else false
+                        )
                         pendingConfirmAction = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = actionColor, contentColor = Color.White),

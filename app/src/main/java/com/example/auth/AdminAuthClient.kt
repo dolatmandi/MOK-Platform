@@ -2528,6 +2528,7 @@ object AdminAuthClient {
         membershipId: String,
         action: SectionManagementAction,
         adminNote: String = "",
+        allowResubmit: Boolean = false,
         overrideBaseUrl: String? = null
     ): Result<SectionMembershipItem> = withContext(Dispatchers.IO) {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
@@ -2535,6 +2536,7 @@ object AdminAuthClient {
         val body = JSONObject().apply {
             put("action", action.wireValue)
             if (adminNote.isNotBlank()) put("adminNote", adminNote.trim())
+            if (action == SectionManagementAction.REJECT) put("allowResubmit", allowResubmit)
         }
         val path = "/api/admin/section-memberships/${URLEncoder.encode(membershipId.trim(), "UTF-8")}"
         requestJson("PATCH", "$baseUrl$path", body, token = token).map { obj ->
@@ -2770,6 +2772,7 @@ object AdminAuthClient {
             status = SectionMembershipStatus.fromRaw(obj.optString("status", "PENDING")),
             requestNote = obj.optString("requestNote", obj.optString("request_note", "")),
             adminNote = obj.optString("adminNote", obj.optString("admin_note", "")),
+            allowResubmit = obj.optBoolean("allowResubmit", obj.optBoolean("allow_resubmit", false)),
             reviewedBy = obj.optString("reviewedBy", obj.optString("reviewed_by", "")),
             reviewedAt = obj.optString("reviewedAt", obj.optString("reviewed_at", "")),
             createdAt = obj.optString("createdAt", obj.optString("created_at", "")),

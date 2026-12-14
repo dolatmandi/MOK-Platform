@@ -7,8 +7,11 @@ import {
   verifyIdentityRecoveryFlow,
 } from "./recoveryModule.mjs";
 import {
+  CANONICAL_CLUB_CATALOG,
   buildSectionAuditEntry,
   canAdminManageSection,
+  canonicalClubId,
+  canonicalSpaceId,
   formatSectionMembershipRecord,
   hasActiveMembershipInSection,
   mapActionToStatus,
@@ -234,6 +237,7 @@ export class BetmoAuthService {
     this.attempts = new Map();
     this._audioRoomBroadcaster = null;
     this.state = this._loadState();
+    this._ensureDefaultClubsAndRooms();
     if (tokenSecret && tokenSecret.length >= 16) {
       this.tokenSecret = tokenSecret;
     } else if (this.state.internalTokenSecret && this.state.internalTokenSecret.length >= 32) {
@@ -245,6 +249,189 @@ export class BetmoAuthService {
         this._persist();
       }
     }
+  }
+
+  _ensureDefaultClubsAndRooms() {
+    let changed = false;
+    this.state.cmsItems = this.state.cmsItems || {};
+    this.state.chatRooms = Array.isArray(this.state.chatRooms) ? this.state.chatRooms : [];
+
+    // Ensure canonical clubs (including کلوب تلفیقی & کلوب محلی) without duplicating or overwriting existing records
+    const existingClubs = Array.isArray(this.state.cmsItems.clubs) ? this.state.cmsItems.clubs : [];
+    const seenClubCanonicals = new Set(
+      existingClubs.map((c) => canonicalClubId(c?.id || c?.title || c?.name || "")).filter(Boolean)
+    );
+    const nextClubs = [...existingClubs];
+    for (const club of CANONICAL_CLUB_CATALOG) {
+      if (!seenClubCanonicals.has(club.id)) {
+        seenClubCanonicals.add(club.id);
+        nextClubs.push({
+          id: club.id,
+          name: club.title,
+          title: club.title,
+          genreKey: club.genreKey,
+          description: club.shortDesc,
+          active: true,
+          order: club.order,
+        });
+        changed = true;
+      }
+    }
+    this.state.cmsItems.clubs = nextClubs;
+
+    // Ensure canonical CLUB venues (venue_club_traditional .. venue_club_folk) without duplicating existing ones
+    const existingVenues = Array.isArray(this.state.cmsItems.venues) ? this.state.cmsItems.venues : [];
+    const seenClubVenueCanonicals = new Set(
+      existingVenues
+        .filter((v) => String(v?.venueType || "").toUpperCase() === "CLUB")
+        .map((v) => canonicalClubId(v?.id || v?.name || v?.title || ""))
+        .filter(Boolean)
+    );
+    const nextVenues = [...existingVenues];
+    for (const club of CANONICAL_CLUB_CATALOG) {
+      if (!seenClubVenueCanonicals.has(club.id)) {
+        seenClubVenueCanonicals.add(club.id);
+        nextVenues.push({
+          id: club.venueId,
+          venueType: "CLUB",
+          name: club.title,
+          title: club.title,
+          genreKey: club.genreKey,
+          description: club.shortDesc,
+          city: "کرمانشاه",
+          active: true,
+          order: club.order,
+        });
+        changed = true;
+      }
+    }
+    this.state.cmsItems.venues = nextVenues;
+
+    // Ensure exclusive club chat rooms exist for all canonical clubs without overwriting existing rooms/messages
+    const seenClubRoomCanonicals = new Set(
+      this.state.chatRooms
+        .filter((r) => String(r?.roomType || "").toUpperCase() === "CLUB" || String(r?.id || "").startsWith("room_club_"))
+        .map((r) => canonicalClubId(r?.scopeKey || r?.id || ""))
+        .filter(Boolean)
+    );
+    for (const club of CANONICAL_CLUB_CATALOG) {
+      if (!seenClubRoomCanonicals.has(club.id)) {
+        seenClubRoomCanonicals.add(club.id);
+        this.state.chatRooms.push({
+          id: club.roomId,
+          title: club.roomTitle,
+          roomType: "CLUB",
+          scopeKey: club.id,
+          active: true,
+          memberIds: [],
+          createdBy: "system",
+          createdAt: new Date(this.nowFn()).toISOString(),
+        });
+        changed = true;
+      }
+    }
+
+    if (changed && this.storePath && fs.existsSync(this.storePath)) {
+      this._persist();
+    }
+  }
+
+  _resolveRoomSpaceContext(cleanRoomId, room) {
+    const rawType = String(room?.roomType || "").trim().toUpperCase();
+    if (rawType === "CLUB" || rawType === "HOUSE") {
+      return {
+        spaceType: rawType,
+        targetId: String(room?.scopeKey || cleanRoomId).trim(),
+      };
+    }
+    const lowerId = String(cleanRoomId || "").trim().toLowerCase();
+    if (lowerId.startsWith("room_club_") || lowerId.startsWith("club_") || lowerId.startsWith("venue_club_")) {
+      return { spaceType: "CLUB", targetId: cleanRoomId };
+    }
+    if (lowerId.startsWith("room_house_") || lowerId.startsWith("venue_house_")) {
+      return { spaceType: "HOUSE", targetId: cleanRoomId };
+    }
+    return null;
+  }
+
+  _hasActiveSpaceChatAccess(auth, spaceType, cleanRoomId, room) {
+    const isMgmtActor = auth.audience === "admin" || ["Owner", "Admin"].includes(auth.user?.role);
+    if (isMgmtActor) {
+      return { allowed: true };
+    }
+    const userId = auth.user?.userId || "";
+    const userPhone = auth.user?.phone || "";
+    if (!userId) {
+      return {
+        allowed: false,
+        code: "AUTH_REQUIRED",
+        message: "برای ورود به این گفتگوی اختصاصی ابتدا وارد حساب کاربری خود شوید.",
+      };
+    }
+    const cleanType = normalizeSectionType(spaceType);
+    const targetCanonical = canonicalSpaceId(cleanType, room?.scopeKey || cleanRoomId);
+    const nowMs = this.nowFn();
+
+    // 1) Check authoritative sectionMemberships first (strictly honoring explicit restrictions)
+    const sectionMatches = (this.state.sectionMemberships || []).filter((m) => {
+      if (String(m?.userId || "") !== userId) return false;
+      if (normalizeSectionType(m?.sectionType) !== cleanType) return false;
+      return canonicalSpaceId(cleanType, m?.sectionId) === targetCanonical;
+    });
+    const matchedSection = sectionMatches[sectionMatches.length - 1] || null;
+    const sectionStatus = matchedSection ? normalizeSectionStatus(matchedSection.status) : "";
+
+    if (sectionStatus === "ACTIVE") {
+      return { allowed: true };
+    }
+    if (sectionStatus === "SUSPENDED" || sectionStatus === "REVOKED") {
+      return {
+        allowed: false,
+        code: "MEMBERSHIP_RESTRICTED",
+        message: "دسترسی شما به گفتگوی اختصاصی این بخش توسط مدیریت معلق یا لغو شده است.",
+      };
+    }
+    if (sectionStatus === "REJECTED") {
+      return {
+        allowed: false,
+        code: "MEMBERSHIP_REJECTED",
+        message: "درخواست عضویت شما در این بخش رد شده است و امکان ورود به گفتگوی اختصاصی وجود ندارد.",
+      };
+    }
+
+    // 2) Preserve existing verified memberships from legacy mok_space_memberships (without requiring re-application)
+    const legacyMemberships = Array.isArray(this.state.portalConfig?.mok_space_memberships?.items)
+      ? this.state.portalConfig.mok_space_memberships.items
+      : [];
+    const hasLegacyActive = legacyMemberships.some((m) => {
+      if (String(m?.targetType || "").toUpperCase() !== cleanType) return false;
+      const mCanonical = canonicalSpaceId(cleanType, m?.targetId);
+      if (!mCanonical || mCanonical !== targetCanonical) return false;
+      const userMatch = m.userId === userId || (userPhone && m.phone === userPhone);
+      if (!userMatch) return false;
+      if (String(m?.status || "").toUpperCase() !== "ACTIVE") return false;
+      const exp = Number(m?.expiresAtEpochMs || 0);
+      return exp <= 0 || exp >= nowMs;
+    });
+    if (hasLegacyActive) {
+      return { allowed: true };
+    }
+
+    if (sectionStatus === "PENDING" || sectionStatus === "UNDER_REVIEW") {
+      return {
+        allowed: false,
+        code: "MEMBERSHIP_PENDING",
+        message: "درخواست عضویت شما در انتظار تأیید مدیریت است. پس از تأیید، دسترسی به گفتگوی اختصاصی فعال می‌شود.",
+      };
+    }
+
+    return {
+      allowed: false,
+      code: cleanType === "CLUB" ? "CLUB_MEMBERSHIP_REQUIRED" : "SUBSCRIPTION_REQUIRED",
+      message: cleanType === "HOUSE"
+        ? "ورود به گفتگوی خانه ساز نیازمند عضویت فعال و تأییدشده است."
+        : "ورود به گفتگوی اختصاصی کلوب نیازمند عضویت تأییدشده توسط مدیریت است.",
+    };
   }
 
   _loadState() {
@@ -2549,33 +2736,15 @@ export class BetmoAuthService {
         return { ok: false, status: 403, code: "ROOM_ACCESS_DENIED", message: "شما عضو این گفتگوی خصوصی نیستید." };
       }
     }
-    if (room && (room.roomType === "HOUSE" || room.roomType === "CLUB") && auth.audience !== "admin") {
-      const nowMs = this.nowFn();
-      const memberships = Array.isArray(this.state.portalConfig?.mok_space_memberships?.items)
-        ? this.state.portalConfig.mok_space_memberships.items
-        : [];
-      const norm = (val) => String(val || "").trim().replace(/^(room_|venue_)+/, "");
-      const candidates = new Set(
-        [room.scopeKey, norm(room.scopeKey), `venue_${norm(room.scopeKey)}`, norm(room.id), `venue_${norm(room.id)}`].filter(Boolean)
-      );
-      const hasActive = memberships.some((m) => {
-        if (String(m?.targetType || "").toUpperCase() !== room.roomType) return false;
-        const mTarget = String(m?.targetId || "").trim();
-        if (!candidates.has(mTarget) && !candidates.has(norm(mTarget))) return false;
-        const userMatch = m.userId === auth.user.userId || (auth.user.phone && m.phone === auth.user.phone);
-        if (!userMatch) return false;
-        if (String(m?.status || "").toUpperCase() !== "ACTIVE") return false;
-        const exp = Number(m?.expiresAtEpochMs || 0);
-        return exp <= 0 || exp >= nowMs;
-      });
-      if (!hasActive) {
+    const spaceCtx = this._resolveRoomSpaceContext(cleanRoomId, room);
+    if (spaceCtx) {
+      const spaceCheck = this._hasActiveSpaceChatAccess(auth, spaceCtx.spaceType, cleanRoomId, room);
+      if (!spaceCheck.allowed) {
         return {
           ok: false,
           status: 403,
-          code: "SUBSCRIPTION_REQUIRED",
-          message: room.roomType === "HOUSE"
-            ? "ورود به گفتگوی خانه ساز نیازمند اشتراک ماهانه فعال و تأییدشده است."
-            : "ورود به گفتگوی کلوب نیازمند اشتراک ماهانه فعال و تأییدشده است.",
+          code: spaceCheck.code,
+          message: spaceCheck.message,
         };
       }
     }
@@ -2616,6 +2785,8 @@ export class BetmoAuthService {
   }
 
   markChatMessagesRead({ token, roomId }) {
+    const access = this.canAccessChatRoom({ token, roomId });
+    if (!access.ok) return access;
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
     const actorId = auth.audience === "user" ? auth.user.userId : auth.admin.username;
@@ -2787,6 +2958,23 @@ export class BetmoAuthService {
     }
 
     const id = item?.id || `${collection}_${crypto.randomBytes(4).toString("hex")}`;
+    // Prevent duplicate club categories when upserting clubs or CLUB-type venues
+    if (collection === "clubs" || (collection === "venues" && String(item?.venueType || "").toUpperCase() === "CLUB")) {
+      const incomingCanonical = canonicalClubId(item?.id || item?.genreKey || item?.name || item?.title || "");
+      const duplicate = list.find((x) => {
+        if (x.id === id) return false;
+        if (collection === "venues" && String(x?.venueType || "").toUpperCase() !== "CLUB") return false;
+        return canonicalClubId(x?.id || x?.genreKey || x?.name || x?.title || "") === incomingCanonical;
+      });
+      if (duplicate) {
+        return {
+          ok: false,
+          status: 409,
+          code: "DUPLICATE_CLUB_CATEGORY",
+          message: "این کلوب قبلاً ثبت شده است و امکان ایجاد دسته‌بندی تکراری وجود ندارد.",
+        };
+      }
+    }
     const saved = {
       ...item,
       ...(auth.admin.role === "Org Manager" && managedOrg && !item?.organizationId ? { organizationId: managedOrg } : {}),
@@ -3977,6 +4165,11 @@ export class BetmoAuthService {
     if (!cleanMsgId || !cleanKey) {
       return { ok: false, status: 400, code: "INVALID_REACTION", message: "شناسه پیام یا واکنش نامعتبر است." };
     }
+    const targetMsg = (this.state.chatMessages || []).find((m) => m.id === cleanMsgId);
+    if (targetMsg?.roomId) {
+      const access = this.canAccessChatRoom({ token, roomId: targetMsg.roomId });
+      if (!access.ok) return access;
+    }
     const actorId = auth.audience === "user" ? auth.user.userId : `admin:${auth.admin.username}`;
     const mod = this.state.portalConfig.mok_chat_moderation || { disabledRoomIds: [], bans: [], deletedMessageIds: [], messageReactions: {} };
     mod.messageReactions = mod.messageReactions || {};
@@ -4191,6 +4384,14 @@ export class BetmoAuthService {
       }
       return { ok: true, status: 200, data: { roomId: cleanRoomId, isPrivate: true, actorId } };
     }
+    const spaceCtx = this._resolveRoomSpaceContext(cleanRoomId, room);
+    if (spaceCtx) {
+      const spaceCheck = this._hasActiveSpaceChatAccess(auth, spaceCtx.spaceType, cleanRoomId, room);
+      if (!spaceCheck.allowed) {
+        return { ok: false, status: 403, code: spaceCheck.code, message: spaceCheck.message };
+      }
+      return { ok: true, status: 200, data: { roomId: cleanRoomId, isPrivate: true, actorId } };
+    }
     return { ok: true, status: 200, data: { roomId: cleanRoomId, isPrivate: false, actorId } };
   }
 
@@ -4219,6 +4420,13 @@ export class BetmoAuthService {
       const isMember = room.createdBy === actorId || (Array.isArray(room.memberIds) && room.memberIds.includes(actorId));
       if (!isMember) {
         return { ok: false, status: 403, code: "ROOM_ACCESS_DENIED", message: "شما عضو این گفتگوی خصوصی نیستید." };
+      }
+    }
+    const spaceCtx = this._resolveRoomSpaceContext(cleanRoomId, room);
+    if (spaceCtx) {
+      const spaceCheck = this._hasActiveSpaceChatAccess(auth, spaceCtx.spaceType, cleanRoomId, room);
+      if (!spaceCheck.allowed) {
+        return { ok: false, status: 403, code: spaceCheck.code, message: spaceCheck.message };
       }
     }
     const mod = this.state.portalConfig?.mok_chat_moderation || {};
@@ -4554,10 +4762,12 @@ export class BetmoAuthService {
       this.state.portalConfig = this.state.portalConfig || {};
       const existingCfg = this.state.portalConfig.mok_space_memberships || { items: [] };
       const items = Array.isArray(existingCfg.items) ? [...existingCfg.items] : [];
+      const canonicalTarget = canonicalSpaceId(cleanType, record.sectionId);
       const idx = items.findIndex(
         (m) =>
           String(m?.targetType || "").toUpperCase() === cleanType &&
-          String(m?.targetId || "").trim() === record.sectionId &&
+          (String(m?.targetId || "").trim() === record.sectionId ||
+            canonicalSpaceId(cleanType, m?.targetId) === canonicalTarget) &&
           (m.userId === record.userId || (userPhone && m.phone === userPhone))
       );
       const legacyStatus =
@@ -4633,7 +4843,10 @@ export class BetmoAuthService {
     }
 
     if (filterType) list = list.filter((m) => m.sectionType === filterType);
-    if (filterId) list = list.filter((m) => m.sectionId === filterId);
+    if (filterId) {
+      const targetCanonical = filterType ? canonicalSpaceId(filterType, filterId) : filterId;
+      list = list.filter((m) => m.sectionId === filterId || canonicalSpaceId(m.sectionType, m.sectionId) === targetCanonical);
+    }
     if (filterStatus) list = list.filter((m) => m.status === filterStatus);
 
     return {
@@ -4668,14 +4881,19 @@ export class BetmoAuthService {
 
     this.state.sectionMemberships = this.state.sectionMemberships || [];
     const uid = auth.user.userId;
-    const nowIso = new Date(this.nowFn()).toISOString();
+    const nowMs = this.nowFn();
+    const nowIso = new Date(nowMs).toISOString();
     const cleanTitle = String(sectionTitle || cleanId).trim().slice(0, 200);
     const cleanNote = String(requestNote || "").trim().slice(0, 1000);
     const cleanTrack = String(trackKey || "PUBLIC").trim().toUpperCase().slice(0, 40);
     const cleanSubUnit = String(subUnit || "").trim().slice(0, 120);
+    const targetCanonical = canonicalSpaceId(cleanType, cleanId);
 
     const existing = this.state.sectionMemberships.find(
-      (m) => m.userId === uid && m.sectionType === cleanType && m.sectionId === cleanId
+      (m) =>
+        m.userId === uid &&
+        normalizeSectionType(m.sectionType) === cleanType &&
+        (m.sectionId === cleanId || canonicalSpaceId(cleanType, m.sectionId) === targetCanonical)
     );
     if (existing) {
       const curStatus = normalizeSectionStatus(existing.status);
@@ -4690,13 +4908,88 @@ export class BetmoAuthService {
       if (curStatus === "ACTIVE") {
         return { ok: true, status: 200, data: formatSectionMembershipRecord(existing) };
       }
-      if (cleanNote) existing.requestNote = cleanNote;
-      if (cleanTitle) existing.sectionTitle = cleanTitle;
-      existing.status = "PENDING";
-      existing.updatedAt = nowIso;
-      this._syncSectionToLegacySpaces(existing, auth.user.phone);
-      this._persist();
-      return { ok: true, status: 200, data: formatSectionMembershipRecord(existing) };
+      if (curStatus === "PENDING" || curStatus === "UNDER_REVIEW") {
+        return {
+          ok: false,
+          status: 409,
+          code: "DUPLICATE_PENDING_REQUEST",
+          message: "درخواست عضویت شما قبلاً ثبت شده و در انتظار بررسی مدیریت است. امکان ثبت درخواست تکراری وجود ندارد.",
+        };
+      }
+      if (curStatus === "REJECTED") {
+        if (!Boolean(existing.allowResubmit)) {
+          return {
+            ok: false,
+            status: 403,
+            code: "RESUBMISSION_NOT_ALLOWED",
+            message: "درخواست عضویت شما توسط مدیریت رد شده است و ارسال مجدد تنها با مجوز مدیریت امکان‌پذیر است.",
+          };
+        }
+        if (cleanNote) existing.requestNote = cleanNote;
+        if (cleanTitle) existing.sectionTitle = cleanTitle;
+        existing.status = "PENDING";
+        existing.allowResubmit = false;
+        existing.updatedAt = nowIso;
+        this.state.sectionMembershipAuditLogs = this.state.sectionMembershipAuditLogs || [];
+        this.state.sectionMembershipAuditLogs.push(
+          buildSectionAuditEntry({
+            membershipId: existing.id,
+            userId: uid,
+            sectionType: cleanType,
+            sectionId: existing.sectionId,
+            actorUsername: auth.user.phone || uid,
+            actorRole: auth.user.role || "USER",
+            action: "RESUBMIT",
+            previousStatus: "REJECTED",
+            newStatus: "PENDING",
+            note: cleanNote,
+            nowIso,
+          })
+        );
+        this._syncSectionToLegacySpaces(existing, auth.user.phone);
+        this._persist();
+        return { ok: true, status: 200, data: formatSectionMembershipRecord(existing) };
+      }
+    }
+
+    // Preserve existing verified legacy membership without requiring user to repeat the process
+    if (cleanType === "CLUB" || cleanType === "HOUSE") {
+      const legacyItems = Array.isArray(this.state.portalConfig?.mok_space_memberships?.items)
+        ? this.state.portalConfig.mok_space_memberships.items
+        : [];
+      const verifiedLegacy = legacyItems.find((m) => {
+        if (String(m?.targetType || "").toUpperCase() !== cleanType) return false;
+        if (canonicalSpaceId(cleanType, m?.targetId) !== targetCanonical) return false;
+        const userMatch = m.userId === uid || (auth.user.phone && m.phone === auth.user.phone);
+        if (!userMatch) return false;
+        if (String(m?.status || "").toUpperCase() !== "ACTIVE") return false;
+        const exp = Number(m?.expiresAtEpochMs || 0);
+        return exp <= 0 || exp >= nowMs;
+      });
+      if (verifiedLegacy) {
+        const preserved = {
+          id: `sm_${crypto.randomBytes(6).toString("hex")}`,
+          userId: uid,
+          userName: auth.user.fullName || verifiedLegacy.userName || "",
+          userPhone: auth.user.phone || verifiedLegacy.phone || "",
+          sectionType: cleanType,
+          sectionId: cleanId,
+          sectionTitle: cleanTitle || verifiedLegacy.targetTitle || cleanId,
+          trackKey: cleanTrack,
+          subUnit: cleanSubUnit,
+          status: "ACTIVE",
+          requestNote: cleanNote,
+          adminNote: "عضویت تأییدشده قبلی حفظ شد.",
+          allowResubmit: false,
+          reviewedBy: verifiedLegacy.updatedBy || "system_preserved",
+          reviewedAt: nowIso,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+        this.state.sectionMemberships.push(preserved);
+        this._persist();
+        return { ok: true, status: 200, data: formatSectionMembershipRecord(preserved) };
+      }
     }
 
     const record = {
@@ -4712,6 +5005,7 @@ export class BetmoAuthService {
       status: "PENDING",
       requestNote: cleanNote,
       adminNote: "",
+      allowResubmit: false,
       reviewedBy: "",
       reviewedAt: "",
       createdAt: nowIso,
@@ -4739,7 +5033,7 @@ export class BetmoAuthService {
     return { ok: true, status: 201, data: formatSectionMembershipRecord(record) };
   }
 
-  updateSectionMembershipAction({ token, membershipId, action, adminNote = "" }) {
+  updateSectionMembershipAction({ token, membershipId, action, adminNote = "", allowResubmit = false }) {
     const auth = this.requireActiveAdmin(token, { allowWhenPasswordChangeRequired: false });
     if (!auth.ok) return auth;
     this.state.sectionMemberships = this.state.sectionMemberships || [];
@@ -4760,6 +5054,7 @@ export class BetmoAuthService {
     const nowIso = new Date(this.nowFn()).toISOString();
     const cleanNote = String(adminNote || "").trim().slice(0, 1000);
     target.status = transition.status;
+    target.allowResubmit = transition.status === "REJECTED" ? Boolean(allowResubmit) : false;
     target.reviewedBy = auth.admin.username;
     target.reviewedAt = nowIso;
     target.updatedAt = nowIso;
@@ -4795,6 +5090,7 @@ export class BetmoAuthService {
         sectionId: target.sectionId,
         previousStatus: prevStatus,
         newStatus: transition.status,
+        allowResubmit: target.allowResubmit,
       },
     });
     this._persist();

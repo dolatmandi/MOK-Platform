@@ -19,6 +19,7 @@ import com.example.data.model.ExternalLink
 import com.example.data.model.LiaisonContact
 import com.example.data.model.MediaItem
 import com.example.data.model.MokAccessPolicy
+import com.example.data.model.MokSpaceMappings
 import com.example.data.model.MusicEvent
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.ProfilePhotoItem
@@ -458,8 +459,27 @@ class BetmoRepository(
             if (isEditor) firestore.collection("venues")
             else firestore.collection("venues").whereEqualTo("active", true)
         }
+        val canonicalDefaultClubs = SeedData.defaultVenues.filter { it.venueType.equals("CLUB", ignoreCase = true) }
         return observeCatalogQuery("venues", query, Venue::class.java, localVenues)
-            .map { it.distinctByNormalizedId { item -> item.id } }
+            .map { rawList ->
+                val dedupedById = rawList.distinctByNormalizedId { item -> item.id }
+                val seenClubKeys = mutableSetOf<String>()
+                val merged = mutableListOf<Venue>()
+                for (venue in dedupedById) {
+                    if (venue.venueType.equals("CLUB", ignoreCase = true)) {
+                        val clubKey = MokSpaceMappings.resolveGenreClubId(venue.id.ifBlank { venue.name })
+                        if (clubKey.isNotBlank() && !seenClubKeys.add(clubKey)) continue
+                    }
+                    merged.add(venue)
+                }
+                for (defaultClub in canonicalDefaultClubs) {
+                    val clubKey = MokSpaceMappings.resolveGenreClubId(defaultClub.id)
+                    if (clubKey.isNotBlank() && seenClubKeys.add(clubKey)) {
+                        merged.add(defaultClub)
+                    }
+                }
+                merged
+            }
     }
 
     fun observeCampaigns(isEditor: Boolean): Flow<List<Campaign>> {

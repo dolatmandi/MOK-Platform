@@ -14,6 +14,7 @@ import com.example.audio.LiveAudioTransport
 import com.example.auth.AdminAuthClient
 import com.example.auth.BackendHttpException
 import com.example.data.model.AccessCheckResult
+import com.example.data.model.MokSpaceMappings
 import com.example.data.model.AudioModerationAction
 import com.example.data.model.AudioRoomAccessLevel
 import com.example.data.model.AudioRoomConnectionState
@@ -1722,7 +1723,12 @@ class BetmoViewModel(
         MokAccessPolicy.canAccessClubChat(_portalSession.value, roomType)
 
     fun checkSubscribedChatAccess(room: ChatRoom): AccessCheckResult =
-        MokAccessPolicy.canAccessSubscribedSpaceChat(_portalSession.value, room, spaceMemberships.value)
+        MokAccessPolicy.canAccessSubscribedSpaceChat(
+            session = _portalSession.value,
+            room = room,
+            spaceMemberships = spaceMemberships.value,
+            sectionMemberships = _sectionMemberships.value
+        )
 
     fun submitRequest(
         userName: String,
@@ -3991,6 +3997,44 @@ class BetmoViewModel(
                     }
                 )
             } else {
+                val existingLocal = sectionMembershipForCurrentUser(sectionType, sectionId)
+                if (existingLocal != null) {
+                    when (existingLocal.status) {
+                        SectionMembershipStatus.ACTIVE -> {
+                            _toastMessage.tryEmit("عضویت شما در این بخش هم‌اکنون فعال است.")
+                            onComplete(true)
+                            return@launch
+                        }
+                        SectionMembershipStatus.PENDING, SectionMembershipStatus.UNDER_REVIEW -> {
+                            _toastMessage.tryEmit("درخواست عضویت شما قبلاً ثبت شده و در انتظار بررسی مدیریت است.")
+                            onComplete(false)
+                            return@launch
+                        }
+                        SectionMembershipStatus.SUSPENDED, SectionMembershipStatus.REVOKED -> {
+                            _toastMessage.tryEmit("عضویت شما در این بخش معلق یا لغو شده است.")
+                            onComplete(false)
+                            return@launch
+                        }
+                        SectionMembershipStatus.REJECTED -> {
+                            if (!existingLocal.allowResubmit) {
+                                _toastMessage.tryEmit("درخواست عضویت شما رد شده است و ارسال مجدد تنها با مجوز مدیریت امکان‌پذیر است.")
+                                onComplete(false)
+                                return@launch
+                            }
+                            val resubmitted = existingLocal.copy(
+                                status = SectionMembershipStatus.PENDING,
+                                allowResubmit = false,
+                                requestNote = requestNote.ifBlank { existingLocal.requestNote }
+                            )
+                            applySectionMembershipListUpdate(
+                                listOf(resubmitted) + _sectionMemberships.value.filterNot { it.id == existingLocal.id }
+                            )
+                            _toastMessage.tryEmit("درخواست مجدد عضویت ثبت شد و در انتظار تأیید مدیریت است.")
+                            onComplete(true)
+                            return@launch
+                        }
+                    }
+                }
                 val created = SectionMembershipItem(
                     id = "secmem_${System.currentTimeMillis()}",
                     userId = session.userId,
@@ -4002,7 +4046,8 @@ class BetmoViewModel(
                     trackKey = trackKey,
                     subUnit = subUnit,
                     status = SectionMembershipStatus.PENDING,
-                    requestNote = requestNote
+                    requestNote = requestNote,
+                    allowResubmit = false
                 )
                 applySectionMembershipListUpdate(listOf(created) + _sectionMemberships.value)
                 _toastMessage.tryEmit("درخواست عضویت در لیست انتظار ثبت شد.")
@@ -4015,6 +4060,7 @@ class BetmoViewModel(
         membershipId: String,
         action: SectionManagementAction,
         adminNote: String = "",
+        allowResubmit: Boolean = false,
         overrideBaseUrl: String? = null,
         onComplete: (Boolean) -> Unit = {}
     ) {
@@ -4031,6 +4077,7 @@ class BetmoViewModel(
                     membershipId = membershipId,
                     action = action,
                     adminNote = adminNote,
+                    allowResubmit = allowResubmit,
                     overrideBaseUrl = overrideBaseUrl
                 ).fold(
                     onSuccess = { updated ->
@@ -4055,8 +4102,14 @@ class BetmoViewModel(
                     SectionManagementAction.SUSPEND -> SectionMembershipStatus.SUSPENDED
                 }
                 val next = _sectionMemberships.value.map {
-                    if (it.id == membershipId) it.copy(status = nextStatus, adminNote = adminNote, reviewedBy = session.username)
-                    else it
+                    if (it.id == membershipId) {
+                        it.copy(
+                            status = nextStatus,
+                            adminNote = adminNote,
+                            allowResubmit = if (nextStatus == SectionMembershipStatus.REJECTED) allowResubmit else false,
+                            reviewedBy = session.username
+                        )
+                    } else it
                 }
                 applySectionMembershipListUpdate(next)
                 _toastMessage.tryEmit("وضعیت عضویت به «${nextStatus.persianLabel}» تغییر یافت.")
@@ -4067,9 +4120,17 @@ class BetmoViewModel(
 
     fun sectionMembershipForCurrentUser(sectionType: SectionType, sectionId: String): SectionMembershipItem? {
         val uid = _portalSession.value.userId
-        if (uid.isBlank()) return null
-        return _sectionMemberships.value.firstOrNull {
-            it.userId == uid && it.sectionType == sectionType && it.sectionId == sectionId
+        val phone = _portalSession.value.phone
+        if (uid.isBlank() && phone.isBlank()) return null
+        return _sectionMemberships.value.firstOrNull { item ->
+            val userMatches = (uid.isNotBlank() && item.userId == uid) ||
+                (phone.isNotBlank() && item.userPhone == phone)
+            val idMatches = when (sectionType) {
+                SectionType.CLUB -> item.sectionId == sectionId || MokSpaceMappings.matchesSameClub(item.sectionId, sectionId)
+                SectionType.HOUSE -> item.sectionId == sectionId || MokSpaceMappings.matchesSameHouse(item.sectionId, sectionId)
+                else -> item.sectionId == sectionId
+            }
+            userMatches && item.sectionType == sectionType && idMatches
         }
     }
 

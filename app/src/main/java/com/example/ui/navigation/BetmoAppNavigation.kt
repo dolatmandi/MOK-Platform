@@ -3865,22 +3865,35 @@ private fun BetmoMainPortal(
                                 arguments = listOf(navArgument("venueId") { type = NavType.StringType })
                             ) { entry ->
                                 val venueId = Uri.decode(entry.arguments?.getString("venueId").orEmpty())
-                                val venue = venues.firstOrNull { it.id == venueId }
-                                val clubConfig = clubSubscriptionConfigs.firstOrNull { it.clubId == venueId }
+                                val venue = venues.firstOrNull {
+                                    it.id == venueId ||
+                                        (it.venueType.equals("CLUB", true) &&
+                                            com.example.data.model.MokSpaceMappings.matchesSameClub(it.id, venueId))
+                                }
+                                val isClubVenue = venue?.venueType.equals("CLUB", true) == true
+                                val clubConfig = clubSubscriptionConfigs.firstOrNull {
+                                    it.clubId == venueId ||
+                                        (isClubVenue && com.example.data.model.MokSpaceMappings.matchesSameClub(it.clubId, venueId))
+                                }
                                 val clubMembership = spaceMemberships.firstOrNull {
                                     it.targetType.equals("CLUB", true) &&
-                                        it.targetId == venueId &&
+                                        (it.targetId == venueId ||
+                                            com.example.data.model.MokSpaceMappings.matchesSameClub(it.targetId, venueId)) &&
                                         (it.userId == portalSession.userId ||
                                             (portalSession.phone.isNotBlank() && it.phone == portalSession.phone))
                                 }
                                 val userClubRequests = clubExecutiveRequests.filter {
-                                    it.clubId == venueId &&
+                                    (it.clubId == venueId ||
+                                        (isClubVenue && com.example.data.model.MokSpaceMappings.matchesSameClub(it.clubId, venueId))) &&
                                         (portalSession.isAdminSession || it.userId == portalSession.userId)
                                 }
                                 val hallRoomId = SeedData.hallRoomIdForVenue(venueId)
-                                LaunchedEffect(venue?.id, venue?.venueType) {
+                                LaunchedEffect(venue?.id, venue?.venueType, portalSession.authenticated) {
                                     if (venue != null && venue.venueType.equals("HALL", ignoreCase = true)) {
                                         viewModel.ensureHallRoom(venue)
+                                    }
+                                    if (venue != null && venue.venueType.equals("CLUB", ignoreCase = true) && portalSession.authenticated) {
+                                        viewModel.refreshSectionMemberships()
                                     }
                                 }
                                 val hallConfig = hallMediaConfigs[venueId]
@@ -3912,11 +3925,24 @@ private fun BetmoMainPortal(
                                         showGuestAuthDialog = true
                                     },
                                     onOpenClubChat = { v ->
-                                        val normalizedScope = v.id.removePrefix("venue_")
+                                        val canonicalClub = com.example.data.model.MokSpaceMappings.resolveGenreClubId(v.id.ifBlank { v.name })
+                                        val normalizedScope = canonicalClub.ifBlank { v.id.removePrefix("venue_") }
                                         val roomId = chatRooms.firstOrNull {
-                                            it.scopeKey == normalizedScope || it.scopeKey == v.id || it.id == "room_$normalizedScope"
-                                        }?.id.orEmpty()
+                                            it.scopeKey == normalizedScope ||
+                                                it.scopeKey == v.id ||
+                                                it.id == "room_$normalizedScope" ||
+                                                com.example.data.model.MokSpaceMappings.matchesSameClub(it.scopeKey.ifBlank { it.id }, normalizedScope)
+                                        }?.id ?: "room_$normalizedScope"
                                         navController.navigate(BetmoRoutes.chatHub(roomId)) { launchSingleTop = true }
+                                    },
+                                    onOpenClubIntro = {
+                                        val canonicalClub = com.example.data.model.MokSpaceMappings.resolveGenreClubId(venueId)
+                                        val targetIntroRoute = if (canonicalClub == "club_traditional") {
+                                            BetmoRoutes.ABOUT_BTMO
+                                        } else {
+                                            BetmoRoutes.ORG_TRACKS
+                                        }
+                                        navController.navigate(targetIntroRoute) { launchSingleTop = true }
                                     },
                                     onSubmitClubSubscription = { ref, note ->
                                         requireAuthOr(BetmoRoutes.venue(venueId)) {
@@ -3981,9 +4007,12 @@ private fun BetmoMainPortal(
                                             else -> SectionType.HALL
                                         }
                                         sectionMemberships.firstOrNull {
-                                            it.userId == portalSession.userId &&
+                                            (it.userId == portalSession.userId ||
+                                                (portalSession.phone.isNotBlank() && it.userPhone == portalSession.phone)) &&
                                                 it.sectionType == expectedType &&
-                                                it.sectionId == venueId
+                                                (it.sectionId == venueId ||
+                                                    (expectedType == SectionType.CLUB &&
+                                                        com.example.data.model.MokSpaceMappings.matchesSameClub(it.sectionId, venueId)))
                                         }
                                     },
                                     audioRooms = audioRooms,

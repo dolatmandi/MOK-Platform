@@ -1492,7 +1492,13 @@ object MokAccessPolicy {
         if (cleanType == "HALL") {
             return AccessCheckResult.Allowed
         }
-        return canAccessSubscribedSpaceChat(session, room, spaceMemberships, nowMs, teamForumAuthorizedUserIds)
+        return canAccessSubscribedSpaceChat(
+            session = session,
+            room = room,
+            spaceMemberships = spaceMemberships,
+            nowMs = nowMs,
+            teamForumAuthorizedUserIds = teamForumAuthorizedUserIds
+        )
     }
 
     fun canAccessSubscribedSpaceChat(
@@ -1500,9 +1506,16 @@ object MokAccessPolicy {
         room: ChatRoom,
         spaceMemberships: List<SpaceSubscriptionMember>,
         nowMs: Long = com.example.util.ServerClock.nowMs(),
-        teamForumAuthorizedUserIds: Set<String> = emptySet()
+        teamForumAuthorizedUserIds: Set<String> = emptySet(),
+        sectionMemberships: List<SectionMembershipItem> = emptyList()
     ): AccessCheckResult {
-        val cleanType = room.roomType.trim().uppercase()
+        val rawType = room.roomType.trim().uppercase()
+        val lowerRoomId = room.id.trim().lowercase()
+        val cleanType = when {
+            rawType == "CLUB" || lowerRoomId.startsWith("room_club_") || lowerRoomId.startsWith("club_") -> "CLUB"
+            rawType == "HOUSE" || lowerRoomId.startsWith("room_house_") -> "HOUSE"
+            else -> rawType
+        }
         if (cleanType == "MANAGEMENT" || room.id == SeedData.MANAGEMENT_CHAT_ROOM_ID) {
             return canAccessManagementChat(session)
         }
@@ -1520,7 +1533,7 @@ object MokAccessPolicy {
         if (!session.authenticated || session.userId.isBlank()) {
             val label = if (cleanType == "HOUSE") "خانه‌های تخصصی" else "کلوب‌ها"
             return AccessCheckResult.Denied(
-                "ورود به فضای گفتگوی $label منحصراً پس از ثبت اشتراک ماهانه و تأیید عضویت فعال امکان‌پذیر است."
+                "ورود به فضای گفتگوی اختصاصی $label منحصراً پس از ثبت عضویت و تأیید مدیریت امکان‌پذیر است."
             )
         }
         if (session.isAdminSession && !session.isRevoked) {
@@ -1528,29 +1541,65 @@ object MokAccessPolicy {
         }
         val normalizedScope = room.scopeKey.trim().removePrefix("venue_").removePrefix("room_")
         val normalizedRoomId = room.id.trim().removePrefix("room_").removePrefix("venue_")
+        val canonicalTarget = if (cleanType == "CLUB") {
+            MokSpaceMappings.resolveGenreClubId(room.scopeKey.ifBlank { room.id })
+        } else {
+            MokSpaceMappings.resolveHouseId(room.scopeKey.ifBlank { room.id })
+        }
         val candidateTargetIds = setOf(
             room.scopeKey.trim(),
             normalizedScope,
             "venue_$normalizedScope",
             normalizedRoomId,
-            "venue_$normalizedRoomId"
+            "venue_$normalizedRoomId",
+            canonicalTarget,
+            "venue_$canonicalTarget"
         ).filter { it.isNotBlank() }.toSet()
+
+        val expectedSectionType = if (cleanType == "CLUB") SectionType.CLUB else SectionType.HOUSE
+        val matchedSection = sectionMemberships.lastOrNull { sm ->
+            sm.sectionType == expectedSectionType &&
+                (sm.userId == session.userId || (session.phone.isNotBlank() && sm.userPhone == session.phone)) &&
+                (sm.sectionId.trim() in candidateTargetIds ||
+                    (cleanType == "CLUB" && MokSpaceMappings.matchesSameClub(sm.sectionId, canonicalTarget)) ||
+                    (cleanType == "HOUSE" && MokSpaceMappings.matchesSameHouse(sm.sectionId, canonicalTarget)))
+        }
+        if (matchedSection != null) {
+            when (matchedSection.status) {
+                SectionMembershipStatus.ACTIVE -> return AccessCheckResult.Allowed
+                SectionMembershipStatus.SUSPENDED, SectionMembershipStatus.REVOKED ->
+                    return AccessCheckResult.Denied("دسترسی شما به گفتگوی اختصاصی «${room.title}» توسط مدیریت معلق یا لغو شده است.")
+                SectionMembershipStatus.REJECTED ->
+                    return AccessCheckResult.Denied("درخواست عضویت شما در «${room.title}» رد شده است و امکان ورود به گفتگوی اختصاصی وجود ندارد.")
+                SectionMembershipStatus.PENDING, SectionMembershipStatus.UNDER_REVIEW -> {
+                    // Continue below ONLY to check if user already holds a preserved legacy verified membership
+                }
+            }
+        }
 
         val hasActiveSub = spaceMemberships.any { m ->
             m.targetType.trim().uppercase() == cleanType &&
                 (m.targetId.trim() in candidateTargetIds ||
-                    m.targetId.trim().removePrefix("venue_") in candidateTargetIds) &&
+                    m.targetId.trim().removePrefix("venue_") in candidateTargetIds ||
+                    (cleanType == "CLUB" && MokSpaceMappings.matchesSameClub(m.targetId, canonicalTarget)) ||
+                    (cleanType == "HOUSE" && MokSpaceMappings.matchesSameHouse(m.targetId, canonicalTarget))) &&
                 (m.userId == session.userId || (session.phone.isNotBlank() && m.phone == session.phone)) &&
                 m.isSubscriptionActive(nowMs)
         }
         if (hasActiveSub) return AccessCheckResult.Allowed
+
+        if (matchedSection != null && matchedSection.isPendingGroup) {
+            return AccessCheckResult.Denied(
+                "درخواست عضویت شما در «${room.title}» در انتظار بررسی و تأیید مدیریت است. پس از تأیید، دسترسی به گفتگوی اختصاصی فعال می‌شود."
+            )
+        }
         return if (cleanType == "HOUSE") {
             AccessCheckResult.Denied(
-                "ورود به گفتگوی «${room.title}» نیازمند پرداخت و تأیید اشتراک ماهانه فعال است. از بخش «اجراها ← خانه‌ها» اشتراک این خانه را فعال کنید."
+                "ورود به گفتگوی «${room.title}» نیازمند عضویت فعال و تأییدشده است. از بخش «اجراها ← خانه‌ها» عضویت این خانه را پیگیری کنید."
             )
         } else {
             AccessCheckResult.Denied(
-                "ورود به گفتگوی «${room.title}» نیازمند داشتن اشتراک فعال ماهانه است. از بخش «اجراها ← کلوب‌ها» اشتراک این کلوب را فعال کنید."
+                "ورود به گفتگوی اختصاصی «${room.title}» نیازمند عضویت تأییدشده توسط مدیریت است. از صفحه همین کلوب درخواست عضویت خود را ثبت کنید."
             )
         }
     }

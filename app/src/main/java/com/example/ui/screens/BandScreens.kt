@@ -185,16 +185,6 @@ fun BandExplorerScreen(
                     )
                 }
 
-                if (eventTimers.any { it.active && it.matchesScope(CountdownScope.BAND.key) }) {
-                    item {
-                        EventCountdownBanner(
-                            timers = eventTimers,
-                            scopeKey = CountdownScope.BAND.key,
-                            onOpenTicketUrl = onOpenInAppUrl
-                        )
-                    }
-                }
-
                 item {
                     OutlinedTextField(
                         value = searchQuery,

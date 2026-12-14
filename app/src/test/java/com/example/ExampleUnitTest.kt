@@ -853,6 +853,106 @@ class ExampleUnitTest {
       tempDir.deleteRecursively()
     }
   }
+
+  @Test
+  fun newClubs_fusionAndFolk_existIndependentlyWithoutDuplicatesAndEnforceMembershipChatAccess() = runBlocking {
+    val clubVenues = SeedData.defaultVenues.filter { it.venueType == "CLUB" }
+    assertEquals(6, clubVenues.size)
+    assertEquals(
+      setOf(
+        "venue_club_traditional",
+        "venue_club_pop",
+        "venue_club_rock",
+        "venue_club_classic",
+        "venue_club_fusion",
+        "venue_club_folk"
+      ),
+      clubVenues.map { it.id }.toSet()
+    )
+    assertEquals("کلوب تلفیقی", clubVenues.first { it.id == "venue_club_fusion" }.name)
+    assertEquals("کلوب محلی", clubVenues.first { it.id == "venue_club_folk" }.name)
+    assertEquals(6, SeedData.defaultClubSubscriptionConfigs.size)
+
+    // Repository observeVenues preserves all 6 canonical clubs with zero duplicate club categories
+    val repo = BetmoRepository(db = null)
+    val observedClubs = repo.observeVenues(isEditor = false).first().filter { it.venueType == "CLUB" }
+    assertEquals(6, observedClubs.size)
+    assertEquals(6, observedClubs.map { com.example.data.model.MokSpaceMappings.resolveGenreClubId(it.id) }.toSet().size)
+
+    // Exclusive club chat access: denied for non-member, pending, rejected; allowed for active section membership or preserved legacy membership
+    val user = PortalAuthSession(authenticated = true, userId = "u_club_test", phone = "09180001122")
+    val fusionRoom = SeedData.defaultChatRooms.first { it.id == "room_club_fusion" }
+    val folkRoom = SeedData.defaultChatRooms.first { it.id == "room_club_folk" }
+    val nowMs = 1_800_000_000_000L
+
+    assertTrue(
+      com.example.data.model.MokAccessPolicy.canAccessSubscribedSpaceChat(
+        session = user,
+        room = fusionRoom,
+        spaceMemberships = emptyList(),
+        nowMs = nowMs,
+        sectionMemberships = emptyList()
+      ) is com.example.data.model.AccessCheckResult.Denied
+    )
+
+    val pendingFusion = com.example.data.model.SectionMembershipItem(
+      id = "sm_p_1",
+      userId = user.userId,
+      sectionType = com.example.data.model.SectionType.CLUB,
+      sectionId = "venue_club_fusion",
+      status = com.example.data.model.SectionMembershipStatus.PENDING
+    )
+    assertTrue(
+      com.example.data.model.MokAccessPolicy.canAccessSubscribedSpaceChat(
+        session = user,
+        room = fusionRoom,
+        spaceMemberships = emptyList(),
+        nowMs = nowMs,
+        sectionMemberships = listOf(pendingFusion)
+      ) is com.example.data.model.AccessCheckResult.Denied
+    )
+
+    val activeFusion = pendingFusion.copy(status = com.example.data.model.SectionMembershipStatus.ACTIVE)
+    assertEquals(
+      com.example.data.model.AccessCheckResult.Allowed,
+      com.example.data.model.MokAccessPolicy.canAccessSubscribedSpaceChat(
+        session = user,
+        room = fusionRoom,
+        spaceMemberships = emptyList(),
+        nowMs = nowMs,
+        sectionMemberships = listOf(activeFusion)
+      )
+    )
+    // Independence: approved for fusion does NOT unlock folk!
+    assertTrue(
+      com.example.data.model.MokAccessPolicy.canAccessSubscribedSpaceChat(
+        session = user,
+        room = folkRoom,
+        spaceMemberships = emptyList(),
+        nowMs = nowMs,
+        sectionMemberships = listOf(activeFusion)
+      ) is com.example.data.model.AccessCheckResult.Denied
+    )
+
+    // Rejected with allowResubmit=false stays denied
+    val rejectedFolk = com.example.data.model.SectionMembershipItem(
+      id = "sm_r_1",
+      userId = user.userId,
+      sectionType = com.example.data.model.SectionType.CLUB,
+      sectionId = "venue_club_folk",
+      status = com.example.data.model.SectionMembershipStatus.REJECTED,
+      allowResubmit = false
+    )
+    assertTrue(
+      com.example.data.model.MokAccessPolicy.canAccessSubscribedSpaceChat(
+        session = user,
+        room = folkRoom,
+        spaceMemberships = emptyList(),
+        nowMs = nowMs,
+        sectionMemberships = listOf(rejectedFolk)
+      ) is com.example.data.model.AccessCheckResult.Denied
+    )
+  }
 }
 
 

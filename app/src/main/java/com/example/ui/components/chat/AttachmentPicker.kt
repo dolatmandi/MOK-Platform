@@ -41,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,6 +51,7 @@ import com.example.data.model.ChatAttachmentItem
 import com.example.data.model.ChatPendingUploadTask
 import com.example.data.model.ChatUploadConfig
 import com.example.data.model.ChatUploadTaskStatus
+import com.example.ui.components.buildAuthorizedMediaImageRequest
 import com.example.util.JalaliCalendar
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -210,11 +212,13 @@ fun ChatUploadQueuePanel(
     pendingTasks: List<ChatPendingUploadTask>,
     stagedAttachments: List<ChatAttachmentItem>,
     palette: ChatPalette,
+    authToken: String = "",
     onCancelTask: (String) -> Unit,
     onRetryTask: (String) -> Unit,
     onRemoveStagedAttachment: (String) -> Unit,
     onPreviewStagedImage: (List<String>, Int) -> Unit
 ) {
+    val context = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         pendingTasks.forEach { task ->
             val pct = JalaliCalendar.toPersianDigits("${(task.progress * 100).toInt().coerceIn(0, 100)}٪")
@@ -302,7 +306,11 @@ fun ChatUploadQueuePanel(
                                     .clickable { onPreviewStagedImage(allUrls, idx) }
                             ) {
                                 AsyncImage(
-                                    model = item.localPreviewUri.ifBlank { item.url },
+                                    model = buildAuthorizedMediaImageRequest(
+                                        context,
+                                        item.localPreviewUri.ifBlank { item.url },
+                                        authToken
+                                    ),
                                     contentDescription = item.name,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.matchParentSize()

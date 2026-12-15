@@ -61,19 +61,29 @@ fun ChatSettingsScreenDialog(
         mimeType: String,
         openStream: () -> InputStream?
     ) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    authToken: String = "",
+    pendingUploadedCustomUrl: String? = null,
+    onClearPendingCustomUrl: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var draftPrefs by remember(currentPreferences) { mutableStateOf(currentPreferences) }
 
-    // Reflect newly uploaded customBackgroundUrl returned asynchronously from ViewModel
-    LaunchedEffect(currentPreferences.customBackgroundUrl) {
-        if (currentPreferences.customBackgroundUrl.isNotBlank() &&
-            currentPreferences.customBackgroundUrl != draftPrefs.customBackgroundUrl
-        ) {
+    val dismissWithoutApplying = {
+        onClearPendingCustomUrl()
+        onDismiss()
+    }
+
+    // Reflect newly uploaded customBackgroundUrl returned asynchronously from ViewModel into draft preview
+    LaunchedEffect(pendingUploadedCustomUrl, currentPreferences.customBackgroundUrl) {
+        val uploaded = pendingUploadedCustomUrl?.takeIf { it.isNotBlank() }
+            ?: currentPreferences.customBackgroundUrl.takeIf {
+                it.isNotBlank() && it != draftPrefs.customBackgroundUrl
+            }
+        if (!uploaded.isNullOrBlank() && uploaded != draftPrefs.customBackgroundUrl) {
             draftPrefs = draftPrefs.copy(
                 backgroundId = ChatBackgroundPresets.CUSTOM_GALLERY_ID,
-                customBackgroundUrl = currentPreferences.customBackgroundUrl
+                customBackgroundUrl = uploaded
             )
         }
     }
@@ -106,10 +116,10 @@ fun ChatSettingsScreenDialog(
     }
 
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = dismissWithoutApplying,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        BackHandler(onBack = onDismiss)
+        BackHandler(onBack = dismissWithoutApplying)
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Surface(
                 color = draftPalette.composerFieldBg,
@@ -136,7 +146,7 @@ fun ChatSettingsScreenDialog(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 IconButton(
-                                    onClick = onDismiss,
+                                    onClick = dismissWithoutApplying,
                                     modifier = Modifier.size(48.dp).testTag("chat_settings_back_btn")
                                 ) {
                                     Icon(
@@ -155,6 +165,7 @@ fun ChatSettingsScreenDialog(
                             Button(
                                 onClick = {
                                     onApplyPreferences(draftPrefs)
+                                    onClearPendingCustomUrl()
                                     onDismiss()
                                 },
                                 colors = ButtonDefaults.buttonColors(
@@ -190,7 +201,8 @@ fun ChatSettingsScreenDialog(
 
                         ChatLivePreviewCard(
                             preferences = draftPrefs,
-                            previewPalette = draftPalette
+                            previewPalette = draftPalette,
+                            authToken = authToken
                         )
 
                         ChatThemeModeSection(
@@ -212,6 +224,7 @@ fun ChatSettingsScreenDialog(
                         ChatBackgroundPickerSection(
                             preferences = draftPrefs,
                             palette = draftPalette,
+                            authToken = authToken,
                             onSelectPreset = { preset ->
                                 draftPrefs = draftPrefs.copy(backgroundId = preset.id)
                             },

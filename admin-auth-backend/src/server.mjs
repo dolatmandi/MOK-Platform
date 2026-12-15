@@ -1373,13 +1373,58 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         );
       }
 
+      if (req.method === "GET" && url.pathname === "/api/admin/tickets") {
+        const query = Object.fromEntries(url.searchParams.entries());
+        const result = await authService.listAdminTickets({
+          token: extractBearer(req),
+          query,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "GET" && url.pathname.startsWith("/api/admin/tickets/")) {
+        const ticketId = decodeURIComponent(url.pathname.replace("/api/admin/tickets/", ""));
+        const result = await authService.getAdminTicketDetail({
+          token: extractBearer(req),
+          ticketId,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "POST" && url.pathname.startsWith("/api/admin/tickets/") && url.pathname.endsWith("/internal-notes")) {
+        const ticketId = decodeURIComponent(
+          url.pathname.replace("/api/admin/tickets/", "").replace(/\/internal-notes$/, "")
+        );
+        const body = await readJsonBody(req);
+        const result = await authService.addTicketInternalNote({
+          token: extractBearer(req),
+          ticketId,
+          note: body.note,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
       if (req.method === "PATCH" && url.pathname.startsWith("/api/admin/tickets/")) {
         const ticketId = decodeURIComponent(url.pathname.replace("/api/admin/tickets/", ""));
         const body = await readJsonBody(req);
-        const result = await authService.updateSupportTicketStatus({
+        const result = await authService.updateAdminTicket({
           token: extractBearer(req),
           ticketId,
           status: body.status,
+          priority: body.priority,
+          assignedAdminUsername: body.assignedAdminUsername,
         });
         return sendJson(
           res,
@@ -1424,6 +1469,32 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           token: extractBearer(req),
           limit,
           offset,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/admin/notifications/preview-audience") {
+        const body = await readJsonBody(req);
+        const result = await authService.previewNotificationAudience({
+          token: extractBearer(req),
+          ...body,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/admin/notifications/history") {
+        const limit = Number(url.searchParams.get("limit") || 50);
+        const result = await authService.listNotificationDeliveryHistory({
+          token: extractBearer(req),
+          limit,
         });
         return sendJson(
           res,
@@ -1659,6 +1730,69 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           membershipId,
           action: body.action || body.status,
           adminNote: body.adminNote,
+          allowResubmit: body.allowResubmit,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      // --- ADMIN CRM MEMBERS & MEMBERSHIPS ROUTES ---
+      if (req.method === "GET" && url.pathname === "/api/admin/crm/members") {
+        const query = Object.fromEntries(url.searchParams.entries());
+        const result = await authService.listCrmMembers({
+          token: extractBearer(req),
+          query,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/admin/crm/members/bulk-action") {
+        const body = await readJsonBody(req);
+        const result = await authService.bulkCrmMemberAction({
+          token: extractBearer(req),
+          userIds: body.userIds,
+          action: body.action,
+          adminNote: body.adminNote,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "GET" && url.pathname.startsWith("/api/admin/crm/members/")) {
+        const userId = decodeURIComponent(url.pathname.replace("/api/admin/crm/members/", ""));
+        const result = await authService.getCrmMemberDetail({
+          token: extractBearer(req),
+          userId,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "PATCH" && url.pathname.startsWith("/api/admin/crm/memberships/")) {
+        const rest = url.pathname.replace("/api/admin/crm/memberships/", "").split("/");
+        const source = decodeURIComponent(rest[0] || "");
+        const membershipId = decodeURIComponent(rest.slice(1).join("/") || "");
+        const body = await readJsonBody(req);
+        const result = await authService.reviewCrmMembership({
+          token: extractBearer(req),
+          source,
+          membershipId,
+          action: body.action || body.status,
+          adminNote: body.adminNote,
+          allowResubmit: body.allowResubmit,
         });
         return sendJson(
           res,

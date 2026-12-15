@@ -1,6 +1,9 @@
 package com.example.ui.components.chat
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -39,14 +42,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -55,6 +61,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.data.model.ChatAttachmentItem
@@ -63,7 +70,9 @@ import com.example.data.model.ChatMessage
 import com.example.data.model.OnlinePresenceUser
 import com.example.data.model.PortalAuthSession
 import com.example.ui.components.VoiceMessagePlayerRow
+import com.example.ui.components.buildAuthorizedMediaImageRequest
 import com.example.ui.screens.ProfileAvatarImage
+import com.example.ui.theme.LocalReduceMotion
 import com.example.util.JalaliCalendar
 import com.example.util.UrlUtils
 import java.util.Locale
@@ -85,9 +94,12 @@ fun MessageBubbleItem(
     onOpenImagesLightbox: (List<String>, Int, String) -> Unit,
     onPlayVideo: (title: String, url: String) -> Unit,
     onRetryFailed: (ChatMessage) -> Unit,
-    onOpenMemberProfile: ((identifier: String, displayName: String, username: String, avatarUrl: String, roleLabel: String) -> Unit)?
+    onOpenMemberProfile: ((identifier: String, displayName: String, username: String, avatarUrl: String, roleLabel: String) -> Unit)?,
+    animateEntrance: Boolean = false
 ) {
     val context = LocalContext.current
+    val reduceMotion = LocalReduceMotion.current
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val isMine = message.isMine || (portalSession.userId.isNotBlank() && message.senderId == portalSession.userId)
     val senderColor = remember(message.senderId, message.senderUsername, message.senderName, palette.isDark) {
         senderColorFor(
@@ -130,6 +142,24 @@ fun MessageBubbleItem(
     val primaryTextColor = if (isMine) palette.outgoingText else palette.incomingText
     val secondaryTextColor = if (isMine) palette.outgoingSubtext else palette.incomingSubtext
 
+    val entranceKey = message.id.ifBlank { message.clientMessageId }
+    val entranceProgress = remember(entranceKey) {
+        Animatable(if (animateEntrance && !reduceMotion) 0f else 1f)
+    }
+    LaunchedEffect(entranceKey, animateEntrance, reduceMotion) {
+        if (reduceMotion) {
+            entranceProgress.snapTo(1f)
+        } else if (animateEntrance && entranceProgress.value < 1f) {
+            entranceProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = 0.80f,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            )
+        }
+    }
+
     val bubbleShape = if (isMine) {
         RoundedCornerShape(topStart = 18.dp, topEnd = 4.dp, bottomStart = 18.dp, bottomEnd = 18.dp)
     } else {
@@ -139,6 +169,18 @@ fun MessageBubbleItem(
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                val p = entranceProgress.value.coerceIn(0f, 1f)
+                if (p < 0.999f) {
+                    val slidePx = 42.dp.toPx() * (1f - p)
+                    val dirSign = if (isRtl) (if (isMine) -1f else 1f) else (if (isMine) 1f else -1f)
+                    alpha = p
+                    translationX = slidePx * dirSign
+                    val s = 0.95f + 0.05f * p
+                    scaleX = s
+                    scaleY = s
+                }
+            }
             .background(if (isSelected) palette.selectionOverlay else Color.Transparent)
             .padding(horizontal = 8.dp, vertical = 2.dp)
     ) {
@@ -377,6 +419,7 @@ fun MessageBubbleItem(
                             preview = lp,
                             isMine = isMine,
                             palette = palette,
+                            authToken = portalSession.token,
                             primaryTextColor = primaryTextColor,
                             secondaryTextColor = secondaryTextColor,
                             onClick = {
@@ -560,7 +603,7 @@ private fun BubbleMediaContent(
                     pair.forEachIndexed { colIdx, imgUrl ->
                         val flatIdx = (rowIdx * 2) + colIdx
                         AsyncImage(
-                            model = imgUrl,
+                            model = buildAuthorizedMediaImageRequest(context, imgUrl, authToken),
                             contentDescription = "تصویر پیوست ${flatIdx + 1}",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
@@ -581,7 +624,7 @@ private fun BubbleMediaContent(
 
     if (imageAttachments.size == 1) {
         AsyncImage(
-            model = imageAttachments.first(),
+            model = buildAuthorizedMediaImageRequest(context, imageAttachments.first(), authToken),
             contentDescription = message.attachmentName.ifBlank { "تصویر ضمیمه‌شده در گفتگو" },
             contentScale = ContentScale.Crop,
             modifier = Modifier
@@ -710,11 +753,13 @@ private fun LinkPreviewBubbleCard(
     preview: ChatLinkPreview,
     isMine: Boolean,
     palette: ChatPalette,
+    authToken: String,
     primaryTextColor: Color,
     secondaryTextColor: Color,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
+    val context = LocalContext.current
     Surface(
         shape = RoundedCornerShape(10.dp),
         color = if (isMine) palette.replyBarBgOutgoing else palette.replyBarBgIncoming,
@@ -773,7 +818,7 @@ private fun LinkPreviewBubbleCard(
             }
             if (preview.imageUrl.isNotBlank()) {
                 AsyncImage(
-                    model = preview.imageUrl,
+                    model = buildAuthorizedMediaImageRequest(context, preview.imageUrl, authToken),
                     contentDescription = preview.title.ifBlank { "پیش‌نمایش لینک" },
                     contentScale = ContentScale.Crop,
                     modifier = Modifier

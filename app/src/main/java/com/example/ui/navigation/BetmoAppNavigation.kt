@@ -682,6 +682,7 @@ private fun BetmoMainPortal(
     val chatOnlineCountByRoom by viewModel.chatOnlineCountByRoom.collectAsStateWithLifecycle()
     val typingIndicatorsByRoom by viewModel.typingIndicatorsByRoom.collectAsStateWithLifecycle()
     val chatAppearancePreferences by viewModel.chatAppearancePreferences.collectAsStateWithLifecycle()
+    val stagedCustomChatBackgroundUrl by viewModel.stagedCustomChatBackgroundUrl.collectAsStateWithLifecycle()
     val chatUploadConfig by viewModel.chatUploadConfig.collectAsStateWithLifecycle()
     val pendingChatUploads by viewModel.pendingChatUploads.collectAsStateWithLifecycle()
     val stagedChatAttachments by viewModel.stagedChatAttachments.collectAsStateWithLifecycle()
@@ -3045,6 +3046,8 @@ private fun BetmoMainPortal(
                                     onUploadCustomChatBackground = { fName, fSize, fMime, openStream ->
                                         viewModel.uploadCustomChatBackground(fName, fSize, fMime, openStream)
                                     },
+                                    stagedCustomChatBackgroundUrl = stagedCustomChatBackgroundUrl,
+                                    onClearStagedCustomChatBackground = { viewModel.clearStagedCustomChatBackground() },
                                     chatConnectionStatus = chatConnectionStatus,
                                     chatOnlineCountByRoom = chatOnlineCountByRoom,
                                     typingIndicatorsByRoom = typingIndicatorsByRoom,

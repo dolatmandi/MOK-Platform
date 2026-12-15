@@ -139,6 +139,7 @@ export function formatSectionMembershipRecord(row, userMap = null) {
     reviewedAt: row.reviewed_at || row.reviewedAt || "",
     createdAt: row.created_at || row.createdAt || "",
     updatedAt: row.updated_at || row.updatedAt || "",
+    allowResubmit: Boolean(row.allow_resubmit ?? row.allowResubmit),
     hasAccess: status === "ACTIVE",
   };
 }

@@ -30,6 +30,23 @@ import {
   resolveIceServersFromEnv,
   syncLiveKitParticipantPermissions,
 } from "./audioRoomModule.mjs";
+import {
+  TICKET_PRIORITIES,
+  TICKET_STATUSES,
+  buildUnifiedCrmMembers,
+  canAdminManageTargetMembership,
+  canAdminManageTargetedNotifications,
+  canAdminManageTickets,
+  canAdminMutateUserAccount,
+  canAdminViewCrmMembers,
+  doesMemberMatchNotificationTarget,
+  doesNotificationHaveTargeting,
+  filterAndSortCrmMembers,
+  formatTicketForAdmin,
+  formatTicketForUser,
+  normalizeMembershipStatus,
+  queryAdminTickets,
+} from "./adminCrmModule.mjs";
 
 const BCRYPT_ROUNDS = 10;
 const MAX_FAILED_ATTEMPTS = 5;
@@ -51,6 +68,87 @@ export const REQUEST_STATUSES = [
   "NEW", "REVIEWED", "REVIEWING", "NEEDS_INFO",
   "APPROVED", "REJECTED", "SUSPENDED", "RESOLVED", "CLOSED",
 ];
+
+export const DEFAULT_CLUB_VENUES = Object.freeze([
+  {
+    id: "venue_club_traditional",
+    venueType: "CLUB",
+    genreKey: "traditional",
+    name: "کلوب سنتی",
+    activityType: "کلوب تخصصی ردیف و سازهای اصیل",
+    address: "کرمانشاه — بخش کلوب‌های MOK",
+    capacity: "۴۰ عضو فعال در هر نشست",
+    styles: "ردیف‌دستگاهی، تار، سنتور، دف و آواز اصیل",
+    upcomingPrograms: "نشست هم‌نوازی هفتگی و آماده‌سازی شب‌های موسیقی",
+    description: "کلوب سنتی فضای گردهمایی نوازندگان و گروه‌های موسیقی اصیل است.",
+    active: true,
+  },
+  {
+    id: "venue_club_pop",
+    venueType: "CLUB",
+    genreKey: "pop",
+    name: "کلوب پاپ",
+    activityType: "کلوب ترانه، ملودی و تنظیم معاصر",
+    address: "کرمانشاه — بخش کلوب‌های MOK",
+    capacity: "۴۵ عضو فعال",
+    styles: "پاپ معاصر، کیبورد، گیتار، آواز پاپ",
+    upcomingPrograms: "پروژه تولید تک‌آهنگ‌های گروهی",
+    description: "بستر همکاری ترانه‌سرایان، خوانندگان و تنظیم‌کنندگان پاپ.",
+    active: true,
+  },
+  {
+    id: "venue_club_rock",
+    venueType: "CLUB",
+    genreKey: "rock",
+    name: "کلوب راک",
+    activityType: "کلوب گروه‌ها و بندهای آلترناتیو و راک",
+    address: "کرمانشاه — پلاتوی بندهای مستقل",
+    capacity: "۳۰ عضو فعال",
+    styles: "راک، آلترناتیو، گیتار الکتریک، بیس و درامز",
+    upcomingPrograms: "تمرین و اجرای بندهای مستقل در شب‌های موسیقی",
+    description: "مرکز هم‌اندیشی و تمرین بندهای راک کرمانشاه.",
+    active: true,
+  },
+  {
+    id: "venue_club_classic",
+    venueType: "CLUB",
+    genreKey: "classic",
+    name: "کلوب کلاسیک",
+    activityType: "کلوب آنسامبل و موسیقی مجلسی",
+    address: "کرمانشاه — پلاتوی آنسامبل کلاسیک",
+    capacity: "۳۵ عضو فعال",
+    styles: "کوارتت زهی، پیانو، فلوت و رپرتوار کلاسیک",
+    upcomingPrograms: "رسیتال فصلی و تمرین ارکستر مجلسی",
+    description: "فضای تخصصی مطالعه و اجرای رپرتوار کلاسیک برای هنرجویان و نوازندگان.",
+    active: true,
+  },
+  {
+    id: "venue_club_fusion",
+    venueType: "CLUB",
+    genreKey: "fusion",
+    name: "کلوب تلفیقی",
+    activityType: "کلوب موسیقی تلفیقی، تجربه و ترکیب سازهای ایرانی و مدرن",
+    address: "کرمانشاه — بخش کلوب‌های MOK",
+    capacity: "۳۵ عضو فعال",
+    styles: "تلفیقی، جز-ایرانی، پرکاشن، گیتار، تار و سازهای الکترونیک",
+    upcomingPrograms: "نشست آزمایشگاهی ساخت قطعات تلفیقی و اجرای زنده",
+    description: "کلوب تلفیقی ویژه هنرمندان علاقه‌مند به ترکیب خلاقانه ردیف و سبک‌های معاصر.",
+    active: true,
+  },
+  {
+    id: "venue_club_folk",
+    venueType: "CLUB",
+    genreKey: "folk",
+    name: "کلوب محلی",
+    activityType: "کلوب موسیقی نواحی، مقامی و فولکلور",
+    address: "کرمانشاه — بخش کلوب‌های MOK",
+    capacity: "۴۰ عضو فعال",
+    styles: "مقامی، تنبور، دیوان، دوتار، سرنا، دهل و نغمه‌های محلی",
+    upcomingPrograms: "گردهمایی ماهانه پژوهش و اجرای موسیقی نواحی غرب کشور",
+    description: "کلوب محلی بستر پاسداشت و هم‌نوازی موسیقی اصیل اقوام و نواحی ایران است.",
+    active: true,
+  },
+]);
 
 // Authoritative registry of designated MOK leadership accounts (verified server-side only; zero hardcoded credentials).
 export const DESIGNATED_PRIVILEGED_ACCOUNTS = Object.freeze({
@@ -294,29 +392,7 @@ export class BetmoAuthService {
       this.tokenSecret = crypto.randomBytes(32).toString("hex");
       if (this.storePath) {
         this.state.internalTokenSecret = this.tokenSecret;
-        if (isRevoked === true && staffUser?.userId) {
-      const cfg = this.state.portalConfig?.mok_team_forum_access;
-      if (cfg && Array.isArray(cfg.authorizedUserIds)) {
-        cfg.authorizedUserIds = cfg.authorizedUserIds.filter((id) => id !== staffUser.userId);
-      }
-    }
-    this._persist();
-    if (isRevoked === true) {
-      const actorTargets = new Set([`admin:${normalized}`, normalized]);
-      if (staffUser?.userId) actorTargets.add(staffUser.userId);
-      if (target?.phone) {
-        const linked = this._findUser(target.phone);
-        if (linked?.userId) actorTargets.add(linked.userId);
-      }
-      for (const actorTarget of actorTargets) {
-        this._emitChatEvent({
-          type: "ACCESS_REVOKED",
-          roomId: "room_mok_team_forum",
-          targetActorId: actorTarget,
-          reason: "دسترسی مدیریتی شما لغو شد.",
-        });
-      }
-    }
+        this._persist();
       }
     }
   }
@@ -506,6 +582,20 @@ export class BetmoAuthService {
         }
       }
     }
+    this.state.cmsItems = this.state.cmsItems && typeof this.state.cmsItems === "object" ? this.state.cmsItems : {};
+    const currentVenues = Array.isArray(this.state.cmsItems.venues) ? [...this.state.cmsItems.venues] : [];
+    let venuesAdded = false;
+    for (const defClub of DEFAULT_CLUB_VENUES) {
+      if (!currentVenues.some((v) => v && v.id === defClub.id)) {
+        currentVenues.push({ ...defClub });
+        venuesAdded = true;
+      }
+    }
+    if (venuesAdded) {
+      this.state.cmsItems.venues = currentVenues;
+      changed = true;
+    }
+
     if (changed && this.storePath) {
       this._persist();
     }
@@ -1804,7 +1894,25 @@ export class BetmoAuthService {
       targetId: target.userId,
       summary: `تغییر نقش ${target.fullName} به ${newRole} (${roleToPersianLabel(newRole)})`,
     });
+    if (isRevoked === true && target.role !== "Owner") {
+      const cfg = this.state.portalConfig?.mok_team_forum_access;
+      if (cfg && Array.isArray(cfg.authorizedUserIds)) {
+        cfg.authorizedUserIds = cfg.authorizedUserIds.filter((id) => id !== target.userId);
+      }
+    }
     this._persist();
+    if (isRevoked === true && target.role !== "Owner") {
+      const actorTargets = new Set([target.userId, target.phone].filter(Boolean));
+      if (target.phone) actorTargets.add(`admin:${String(target.phone).toLowerCase()}`);
+      for (const actorTarget of actorTargets) {
+        this._emitChatEvent({
+          type: "ACCESS_REVOKED",
+          roomId: "room_mok_team_forum",
+          targetActorId: actorTarget,
+          reason: "دسترسی مدیریتی شما لغو شد.",
+        });
+      }
+    }
     return {
       ok: true,
       status: 200,
@@ -2761,7 +2869,32 @@ export class BetmoAuthService {
       targetId: normalized,
       summary: `به‌روزرسانی ${normalized}: نقش=${record.role}، دسترسی=[${(record.permissions || []).join(", ")}]، لغو=${Boolean(record.isRevoked)}`,
     });
+    if (isRevoked === true) {
+      const cfg = this.state.portalConfig?.mok_team_forum_access;
+      if (cfg && Array.isArray(cfg.authorizedUserIds)) {
+        const linked = staffUser || (target?.phone ? this._findUser(target.phone) : null);
+        if (linked?.userId) {
+          cfg.authorizedUserIds = cfg.authorizedUserIds.filter((id) => id !== linked.userId);
+        }
+      }
+    }
     this._persist();
+    if (isRevoked === true) {
+      const actorTargets = new Set([`admin:${normalized}`, normalized]);
+      if (staffUser?.userId) actorTargets.add(staffUser.userId);
+      if (target?.phone) {
+        const linked = this._findUser(target.phone);
+        if (linked?.userId) actorTargets.add(linked.userId);
+      }
+      for (const actorTarget of actorTargets) {
+        this._emitChatEvent({
+          type: "ACCESS_REVOKED",
+          roomId: "room_mok_team_forum",
+          targetActorId: actorTarget,
+          reason: "دسترسی مدیریتی شما لغو شد.",
+        });
+      }
+    }
     return {
       ok: true,
       status: 200,
@@ -3254,40 +3387,14 @@ export class BetmoAuthService {
         return { ok: false, status: 403, code: "ROOM_ACCESS_DENIED", message: "شما عضو این گفتگوی خصوصی نیستید." };
       }
     }
-    if (room && (room.roomType === "HOUSE" || room.roomType === "CLUB") && auth.audience !== "admin") {
-      const memberships = Array.isArray(this.state.portalConfig?.mok_space_memberships?.items)
-        ? this.state.portalConfig.mok_space_memberships.items
-        : [];
-      const sectionMemberships = Array.isArray(this.state.sectionMemberships)
-        ? this.state.sectionMemberships
-        : [];
-      const norm = (val) => String(val || "").trim().replace(/^(room_|venue_)+/, "");
-      const candidates = new Set(
-        [room.scopeKey, norm(room.scopeKey), `venue_${norm(room.scopeKey)}`, norm(room.id), `venue_${norm(room.id)}`].filter(Boolean)
-      );
-      const hasLegacyActive = memberships.some((m) => {
-        if (String(m?.targetType || "").toUpperCase() !== room.roomType) return false;
-        const mTarget = String(m?.targetId || "").trim();
-        if (!candidates.has(mTarget) && !candidates.has(norm(mTarget))) return false;
-        const userMatch = m.userId === auth.user.userId || (auth.user.phone && m.phone === auth.user.phone);
-        if (!userMatch) return false;
-        const st = String(m?.status || "").toUpperCase();
-        return st === "ACTIVE" || st === "APPROVED";
-      });
-      const hasSectionActive = sectionMemberships.some((sm) => {
-        if (String(sm?.sectionType || "").toUpperCase() !== room.roomType) return false;
-        const smTarget = String(sm?.sectionId || "").trim();
-        if (!candidates.has(smTarget) && !candidates.has(norm(smTarget))) return false;
-        const userMatch = sm.userId === auth.user.userId || (auth.user.phone && sm.userPhone === auth.user.phone);
-        if (!userMatch) return false;
-        return String(sm?.status || "").toUpperCase() === "ACTIVE";
-      });
-      if (!hasLegacyActive && !hasSectionActive) {
+    const sectionReq = this._resolveRoomSectionRequirement(cleanRoomId, room);
+    if (sectionReq && auth.audience !== "admin") {
+      if (!this._hasActiveHouseOrClubAccess(auth, sectionReq)) {
         return {
           ok: false,
           status: 403,
           code: "MEMBERSHIP_REQUIRED",
-          message: room.roomType === "HOUSE"
+          message: sectionReq.sectionType === "HOUSE"
             ? "ورود به گفتگوی خانه ساز نیازمند تأیید درخواست عضویت است."
             : "ورود به گفتگوی کلوب نیازمند تأیید درخواست عضویت است.",
         };
@@ -3555,6 +3662,25 @@ export class BetmoAuthService {
 
     const list = this.state.cmsItems[collection] || [];
     const existing = list.find((x) => x.id === item?.id);
+    if (collection === "venues" && String(item?.venueType || "").trim().toUpperCase() === "CLUB") {
+      const cleanName = String(item?.name || "").trim().toLowerCase();
+      const cleanGenre = String(item?.genreKey || "").trim().toLowerCase();
+      const dupClub = list.find((v) => {
+        if (!v || v.id === item?.id) return false;
+        if (String(v.venueType || "").trim().toUpperCase() !== "CLUB") return false;
+        const vName = String(v.name || "").trim().toLowerCase();
+        const vGenre = String(v.genreKey || "").trim().toLowerCase();
+        return (cleanName && vName === cleanName) || (cleanGenre && vGenre === cleanGenre);
+      });
+      if (dupClub) {
+        return {
+          ok: false,
+          status: 409,
+          code: "DUPLICATE_CLUB_CATEGORY",
+          message: "این دسته‌بندی کلوب قبلاً ثبت شده است و امکان ثبت تکراری وجود ندارد.",
+        };
+      }
+    }
     if (collection === "events" && auth.admin.role !== "Owner") {
       const perms = Array.isArray(auth.admin.permissions) ? auth.admin.permissions : [];
       const needed = [];
@@ -4093,8 +4219,8 @@ export class BetmoAuthService {
     if (!auth.ok) return auth;
     const ticket = this.state.tickets.find((t) => t.id === ticketId);
     if (!ticket) return { ok: false, status: 404, code: "NOT_FOUND", message: "تیکت یافت نشد." };
-    const isAdmin = auth.audience === "admin" && !auth.admin.mustChangePassword;
-    if (!isAdmin && ticket.userId !== auth.user.userId) {
+    const isAdmin = canAdminManageTickets(auth) && !auth.admin?.mustChangePassword;
+    if (!isAdmin && (!auth.user || ticket.userId !== auth.user.userId)) {
       return { ok: false, status: 403, code: "FORBIDDEN", message: "دسترسی به این تیکت مجاز نیست." };
     }
     return { ok: true, status: 200, data: { ticket, isAdmin, auth } };
@@ -4103,10 +4229,13 @@ export class BetmoAuthService {
   listSupportTickets({ token }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
-    const isAdmin = auth.audience === "admin" && !auth.admin.mustChangePassword;
-    const tickets = isAdmin
+    const isAdmin = canAdminManageTickets(auth) && !auth.admin?.mustChangePassword;
+    const rawTickets = isAdmin
       ? this.state.tickets
-      : this.state.tickets.filter((t) => t.userId === auth.user.userId);
+      : this.state.tickets.filter((t) => t.userId === auth.user?.userId);
+    const tickets = isAdmin
+      ? rawTickets.map((t) => ({ ...formatTicketForAdmin(t), messages: t.messages || [] }))
+      : rawTickets.map((t) => formatTicketForUser(t));
     const messages = tickets.flatMap((t) => t.messages || []);
     return { ok: true, status: 200, data: { tickets, messages } };
   }
@@ -4147,7 +4276,11 @@ export class BetmoAuthService {
       return { ok: false, status: 400, code: "EMPTY_MESSAGE", message: "متن پیام تیکت الزامی است." };
     }
     const id = `tkt_${crypto.randomBytes(6).toString("hex")}`;
+    const ticketCode = `MOK-${id.replace(/^tkt_/, "").slice(0, 6).toUpperCase()}`;
     const now = new Date(this.nowFn()).toISOString();
+    const safePriority = TICKET_PRIORITIES.includes(String(priority || "NORMAL").toUpperCase())
+      ? String(priority).toUpperCase()
+      : "NORMAL";
     const firstMsg = {
       id: `tmsg_${crypto.randomBytes(6).toString("hex")}`,
       ticketId: id,
@@ -4165,20 +4298,27 @@ export class BetmoAuthService {
     };
     const ticket = {
       id,
+      ticketCode,
       userId: auth.user.userId,
       userName: auth.user.fullName,
       phone: auth.user.phone,
       subject: cleanSubject,
-      category,
+      category: String(category || "GENERAL").trim().toUpperCase().slice(0, 60) || "GENERAL",
       status: "OPEN",
-      priority,
+      priority: safePriority,
+      assignedAdminUsername: "",
+      assignedAdminTitle: "",
+      assignedAt: "",
+      lastResponseAt: now,
+      lastResponderIsAdmin: false,
+      internalNotes: [],
       createdAt: now,
       updatedAt: now,
       messages: [firstMsg],
     };
     this.state.tickets.unshift(ticket);
     this._persist();
-    return { ok: true, status: 201, data: { ticket, message: firstMsg } };
+    return { ok: true, status: 201, data: { ticket: formatTicketForUser(ticket), message: firstMsg } };
   }
 
   replySupportTicket({
@@ -4225,7 +4365,13 @@ export class BetmoAuthService {
     };
     ticket.messages = ticket.messages || [];
     ticket.messages.push(msg);
-    if (isAdmin && ticket.status === "OPEN") ticket.status = "ANSWERED";
+    if (isAdmin && ticket.status !== "CLOSED") {
+      ticket.status = "ANSWERED";
+    } else if (!isAdmin && ticket.status === "ANSWERED") {
+      ticket.status = "OPEN";
+    }
+    ticket.lastResponseAt = msg.createdAt;
+    ticket.lastResponderIsAdmin = isAdmin;
     ticket.updatedAt = msg.createdAt;
     this._persist();
     return { ok: true, status: 201, data: msg };
@@ -4242,6 +4388,143 @@ export class BetmoAuthService {
     return { ok: true, status: 200, data: ticket };
   }
 
+  listAdminTickets({ token, query = {} }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (!canAdminManageTickets(auth)) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "مجوز دسترسی به داشبورد تیکت‌ها وجود ندارد." };
+    }
+    return {
+      ok: true,
+      status: 200,
+      data: queryAdminTickets(this.state.tickets || [], query),
+    };
+  }
+
+  getAdminTicketDetail({ token, ticketId }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (!canAdminManageTickets(auth)) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "مجوز دسترسی به جزئیات تیکت وجود ندارد." };
+    }
+    const ticket = (this.state.tickets || []).find((t) => t.id === ticketId);
+    if (!ticket) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "تیکت یافت نشد." };
+    }
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        ticket: {
+          ...formatTicketForAdmin(ticket),
+          messages: ticket.messages || [],
+        },
+      },
+    };
+  }
+
+  updateAdminTicket({ token, ticketId, status, priority, assignedAdminUsername }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (!canAdminManageTickets(auth)) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "مجوز بروزرسانی تیکت وجود ندارد." };
+    }
+    const ticket = (this.state.tickets || []).find((t) => t.id === ticketId);
+    if (!ticket) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "تیکت یافت نشد." };
+    }
+    const nowIso = new Date(this.nowFn()).toISOString();
+    if (typeof status === "string" && status.trim()) {
+      const cleanStatus = status.trim().toUpperCase();
+      if (!TICKET_STATUSES.includes(cleanStatus)) {
+        return { ok: false, status: 400, code: "INVALID_STATUS", message: "وضعیت تیکت معتبر نیست." };
+      }
+      ticket.status = cleanStatus === "NEW" ? "OPEN" : cleanStatus;
+    }
+    if (typeof priority === "string" && priority.trim()) {
+      const cleanPriority = priority.trim().toUpperCase();
+      if (!TICKET_PRIORITIES.includes(cleanPriority)) {
+        return { ok: false, status: 400, code: "INVALID_PRIORITY", message: "اولویت تیکت معتبر نیست." };
+      }
+      ticket.priority = cleanPriority;
+    }
+    if (typeof assignedAdminUsername === "string") {
+      const cleanAdmin = assignedAdminUsername.trim().toLowerCase();
+      if (!cleanAdmin) {
+        ticket.assignedAdminUsername = "";
+        ticket.assignedAdminTitle = "";
+        ticket.assignedAt = "";
+      } else {
+        const adm = this.state.admins?.[cleanAdmin];
+        if (!adm) {
+          return { ok: false, status: 404, code: "ADMIN_NOT_FOUND", message: "کارشناس یا مدیر انتخاب‌شده یافت نشد." };
+        }
+        ticket.assignedAdminUsername = cleanAdmin;
+        ticket.assignedAdminTitle = adm.displayTitle || [adm.firstName, adm.lastName].filter(Boolean).join(" ").trim() || adm.username;
+        ticket.assignedAt = nowIso;
+      }
+    }
+    ticket.updatedAt = nowIso;
+    this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "TICKET_UPDATE",
+      targetType: "TICKET",
+      targetId: ticket.id,
+      summary: `بروزرسانی تیکت ${ticket.ticketCode || ticket.id}: وضعیت=${ticket.status}، اولویت=${ticket.priority}`,
+    });
+    this._persist();
+    return {
+      ok: true,
+      status: 200,
+      data: formatTicketForAdmin(ticket),
+    };
+  }
+
+  addTicketInternalNote({ token, ticketId, note }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (!canAdminManageTickets(auth)) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "مجوز ثبت یادداشت محرمانه وجود ندارد." };
+    }
+    const ticket = (this.state.tickets || []).find((t) => t.id === ticketId);
+    if (!ticket) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "تیکت یافت نشد." };
+    }
+    const cleanNote = String(note || "").trim().slice(0, 2000);
+    if (!cleanNote) {
+      return { ok: false, status: 400, code: "EMPTY_NOTE", message: "متن یادداشت داخلی نمی‌تواند خالی باشد." };
+    }
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const noteEntry = {
+      id: `tnote_${crypto.randomBytes(6).toString("hex")}`,
+      note: cleanNote,
+      authorUsername: auth.admin.username,
+      authorTitle: auth.admin.displayTitle || auth.admin.username,
+      createdAt: nowIso,
+    };
+    ticket.internalNotes = Array.isArray(ticket.internalNotes) ? ticket.internalNotes : [];
+    ticket.internalNotes.push(noteEntry);
+    ticket.updatedAt = nowIso;
+    this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "TICKET_INTERNAL_NOTE",
+      targetType: "TICKET",
+      targetId: ticket.id,
+      summary: `ثبت یادداشت داخلی محرمانه برای تیکت ${ticket.ticketCode || ticket.id}`,
+    });
+    this._persist();
+    return {
+      ok: true,
+      status: 201,
+      data: {
+        ticket: formatTicketForAdmin(ticket),
+        note: noteEntry,
+      },
+    };
+  }
+
   _userApprovedOrgIds(userId) {
     if (!userId) return [];
     const fromMemberships = (this.state.orgMemberships || [])
@@ -4253,7 +4536,13 @@ export class BetmoAuthService {
     return [...new Set([...fromMemberships, ...directOrg, ...managedOrg])];
   }
 
-  _isNotificationVisibleToActor(n, { isAdmin, actorId, role, orgIds, nowMs }) {
+  _buildMemberSnapshotForUser(userId, nowMs = this.nowFn()) {
+    if (!userId) return null;
+    const allMembers = buildUnifiedCrmMembers(this.state, nowMs, null);
+    return allMembers.find((m) => m.userId === userId) || null;
+  }
+
+  _isNotificationVisibleToActor(n, { isAdmin, actorId, role, orgIds, nowMs, memberSnapshot = null }) {
     if (isAdmin) return true;
     const status = String(n.status || "PUBLISHED").toUpperCase();
     if (status === "DRAFT") return false;
@@ -4261,10 +4550,39 @@ export class BetmoAuthService {
       const scheduledMs = Date.parse(n.scheduledAt);
       if (!Number.isNaN(scheduledMs) && scheduledMs > nowMs) return false;
     }
+    if (doesNotificationHaveTargeting(n)) {
+      if (memberSnapshot) {
+        return doesMemberMatchNotificationTarget(memberSnapshot, n);
+      }
+      if (n.targetUserId && n.targetUserId !== actorId) return false;
+      if (Array.isArray(n.targetUserIds) && n.targetUserIds.length > 0 && !n.targetUserIds.includes(actorId)) return false;
+      if (n.targetRole && n.targetRole !== role) return false;
+      if (n.targetOrganizationId && !orgIds.includes(n.targetOrganizationId)) return false;
+      if (n.targetSectionType || n.targetSectionId || n.targetMembershipStatus) return false;
+      return true;
+    }
     if (n.targetUserId && n.targetUserId !== actorId) return false;
     if (n.targetRole && n.targetRole !== role) return false;
     if (n.targetOrganizationId && !orgIds.includes(n.targetOrganizationId)) return false;
     return true;
+  }
+
+  _computeTargetedNotificationRecipients(notif) {
+    const allMembers = buildUnifiedCrmMembers(this.state, this.nowFn(), null);
+    const hasTargeting = doesNotificationHaveTargeting(notif);
+    const matchedMembers = hasTargeting
+      ? allMembers.filter((m) => doesMemberMatchNotificationTarget(m, notif))
+      : allMembers;
+    const matchedIds = new Set(matchedMembers.map((m) => m.userId));
+    const allTokens = (this.state.pushTokens || []).filter((t) => t.valid !== false && t.deviceToken);
+    const matchingTokens = hasTargeting
+      ? allTokens.filter((t) => matchedIds.has(t.actorId))
+      : allTokens;
+    return {
+      matchedMembers,
+      matchedIds,
+      matchingTokens,
+    };
   }
 
   registerPushToken({ token, deviceToken, platform = "ANDROID", deviceId = "" }) {
@@ -4322,13 +4640,8 @@ export class BetmoAuthService {
   }
 
   async _dispatchMobilePushNotification(notif) {
-    const allTokens = (this.state.pushTokens || []).filter((t) => t.valid !== false && t.deviceToken);
-    const matching = allTokens.filter((t) => {
-      if (notif.targetUserId && t.actorId !== notif.targetUserId) return false;
-      if (notif.targetRole && t.role !== notif.targetRole) return false;
-      if (notif.targetOrganizationId && !(t.organizationIds || []).includes(notif.targetOrganizationId)) return false;
-      return true;
-    });
+    const { matchedMembers, matchingTokens } = this._computeTargetedNotificationRecipients(notif);
+    const matching = matchingTokens;
     const fcmServerKey = String(process.env.FCM_SERVER_KEY || "").trim();
     let delivered = 0;
     let failed = 0;
@@ -4396,6 +4709,7 @@ export class BetmoAuthService {
     notif.deliveryStatus = deliveryStatus;
     notif.deliveredCount = delivered;
     notif.failedCount = failed;
+    notif.targetedRecipientsCount = matchedMembers.length;
     notif.targetedTokensCount = matching.length;
     notif.dispatchedAt = new Date(this.nowFn()).toISOString();
 
@@ -4403,7 +4717,11 @@ export class BetmoAuthService {
     this.state.notificationDeliveryLogs.unshift({
       id: `ndlog_${crypto.randomBytes(6).toString("hex")}`,
       notificationId: notif.id,
+      title: notif.title,
+      audienceMode: notif.audienceMode || "ALL",
+      targetSummary: notif.targetSummary || "",
       status: deliveryStatus,
+      targetedRecipientsCount: matchedMembers.length,
       targetedTokensCount: matching.length,
       deliveredCount: delivered,
       failedCount: failed,
@@ -4416,6 +4734,65 @@ export class BetmoAuthService {
     return notif;
   }
 
+  previewNotificationAudience({
+    token,
+    targetUserId = "",
+    targetUserIds = [],
+    targetRole = "",
+    targetOrganizationId = "",
+    targetSectionType = "",
+    targetSectionId = "",
+    targetMembershipStatus = "",
+  }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (!canAdminManageTargetedNotifications(auth)) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "مجوز پیش‌نمایش مخاطبان اعلان وجود ندارد." };
+    }
+    const probe = {
+      targetUserId: String(targetUserId || "").trim(),
+      targetUserIds: Array.isArray(targetUserIds) ? targetUserIds.map((x) => String(x || "").trim()).filter(Boolean) : [],
+      targetRole: String(targetRole || "").trim(),
+      targetOrganizationId: String(targetOrganizationId || "").trim(),
+      targetSectionType: String(targetSectionType || "").trim(),
+      targetSectionId: String(targetSectionId || "").trim(),
+      targetMembershipStatus: String(targetMembershipStatus || "").trim(),
+    };
+    const { matchedMembers, matchingTokens } = this._computeTargetedNotificationRecipients(probe);
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        matchedCount: matchedMembers.length,
+        pushReadyTokensCount: matchingTokens.length,
+        sampleRecipients: matchedMembers.slice(0, 15).map((m) => ({
+          userId: m.userId,
+          fullName: m.fullName,
+          phone: m.phone,
+          role: m.role,
+          membershipStatusSummary: m.membershipStatusSummary,
+        })),
+      },
+    };
+  }
+
+  listNotificationDeliveryHistory({ token, limit = 100 }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (!canAdminManageTargetedNotifications(auth)) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "مجوز مشاهده سوابق ارسال اعلانات وجود ندارد." };
+    }
+    const safeLimit = Math.max(1, Math.min(300, Number(limit) || 100));
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        deliveryLogs: (this.state.notificationDeliveryLogs || []).slice(0, safeLimit),
+        notifications: (this.state.notifications || []).slice(0, safeLimit),
+      },
+    };
+  }
+
   listNotifications({ token, limit = 50, offset = 0 }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
@@ -4426,8 +4803,9 @@ export class BetmoAuthService {
       ? (auth.admin.managedOrganizationId ? [auth.admin.managedOrganizationId] : [])
       : this._userApprovedOrgIds(actorId);
     const nowMs = this.nowFn();
+    const memberSnapshot = !isAdmin ? this._buildMemberSnapshotForUser(actorId, nowMs) : null;
     const visible = (this.state.notifications || []).filter((n) =>
-      this._isNotificationVisibleToActor(n, { isAdmin, actorId, role, orgIds, nowMs })
+      this._isNotificationVisibleToActor(n, { isAdmin, actorId, role, orgIds, nowMs, memberSnapshot })
     );
     const safeLimit = Math.max(1, Math.min(200, Number(limit) || 50));
     const safeOffset = Math.max(0, Number(offset) || 0);
@@ -4454,9 +4832,15 @@ export class BetmoAuthService {
     body,
     category = "ANNOUNCEMENT",
     routeKey = "HOME",
+    audienceMode = "ALL",
     targetUserId = "",
+    targetUserIds = [],
     targetRole = "",
     targetOrganizationId = "",
+    targetSectionType = "",
+    targetSectionId = "",
+    targetMembershipStatus = "",
+    targetSummary = "",
     imageUrl = "",
     status = "PUBLISHED",
     scheduledAt = "",
@@ -4466,8 +4850,11 @@ export class BetmoAuthService {
     downloadUrl = "",
     actionLabel = "",
   }) {
-    const auth = this.requireActiveAdmin(token, { requiredPermission: "PAGES" });
+    const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
+    if (!canAdminManageTargetedNotifications(auth)) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "مجوز ارسال اعلان برای حساب شما فعال نیست." };
+    }
     const cleanTitle = String(title || "").trim().slice(0, 160);
     const cleanBody = String(body || "").trim().slice(0, 1500);
     if (!cleanTitle || !cleanBody) {
@@ -4511,9 +4898,15 @@ export class BetmoAuthService {
     const cleanActionLabel = String(actionLabel || "").trim().slice(0, 80);
     const notif = {
       id: `notif_${crypto.randomBytes(6).toString("hex")}`,
+      audienceMode: String(audienceMode || "ALL").trim().toUpperCase().slice(0, 40),
       targetUserId: String(targetUserId || "").trim().slice(0, 128),
+      targetUserIds: Array.isArray(targetUserIds) ? targetUserIds.map((x) => String(x || "").trim()).filter(Boolean) : [],
       targetRole: String(targetRole || "").trim().slice(0, 60),
       targetOrganizationId: String(targetOrganizationId || "").trim().slice(0, 128),
+      targetSectionType: String(targetSectionType || "").trim().toUpperCase().slice(0, 40),
+      targetSectionId: String(targetSectionId || "").trim().slice(0, 128),
+      targetMembershipStatus: String(targetMembershipStatus || "").trim().toUpperCase().slice(0, 40),
+      targetSummary: String(targetSummary || "").trim().slice(0, 200),
       title: cleanTitle,
       body: cleanBody,
       category: resolvedCategory,
@@ -4530,6 +4923,7 @@ export class BetmoAuthService {
       deliveryStatus: resolvedStatus === "PUBLISHED" ? "PENDING" : resolvedStatus,
       deliveredCount: 0,
       failedCount: 0,
+      targetedRecipientsCount: 0,
       targetedTokensCount: 0,
       createdBy: auth.admin.username,
       readBy: [],
@@ -4641,9 +5035,11 @@ export class BetmoAuthService {
     const orgIds = isAdmin
       ? (auth.admin.managedOrganizationId ? [auth.admin.managedOrganizationId] : [])
       : this._userApprovedOrgIds(actorId);
+    const nowMs = this.nowFn();
+    const memberSnapshot = !isAdmin ? this._buildMemberSnapshotForUser(actorId, nowMs) : null;
     const n = this.state.notifications.find((x) => x.id === notificationId);
     if (!n) return { ok: false, status: 404, code: "NOT_FOUND", message: "اعلان یافت نشد." };
-    if (!this._isNotificationVisibleToActor(n, { isAdmin, actorId, role, orgIds, nowMs: this.nowFn() })) {
+    if (!this._isNotificationVisibleToActor(n, { isAdmin, actorId, role, orgIds, nowMs, memberSnapshot })) {
       return { ok: false, status: 403, code: "FORBIDDEN", message: "دسترسی به این اعلان مجاز نیست." };
     }
     n.readBy = Array.isArray(n.readBy) ? n.readBy : [];
@@ -4663,9 +5059,10 @@ export class BetmoAuthService {
       ? (auth.admin.managedOrganizationId ? [auth.admin.managedOrganizationId] : [])
       : this._userApprovedOrgIds(actorId);
     const nowMs = this.nowFn();
+    const memberSnapshot = !isAdmin ? this._buildMemberSnapshotForUser(actorId, nowMs) : null;
     let markedCount = 0;
     for (const n of this.state.notifications || []) {
-      if (!this._isNotificationVisibleToActor(n, { isAdmin, actorId, role, orgIds, nowMs })) continue;
+      if (!this._isNotificationVisibleToActor(n, { isAdmin, actorId, role, orgIds, nowMs, memberSnapshot })) continue;
       n.readBy = Array.isArray(n.readBy) ? n.readBy : [];
       if (!n.readBy.includes(actorId)) {
         n.readBy.push(actorId);
@@ -5059,6 +5456,64 @@ export class BetmoAuthService {
     };
   }
 
+  _resolveRoomSectionRequirement(cleanRoomId, room = null) {
+    const roomType = String(room?.roomType || "").trim().toUpperCase();
+    if (roomType === "HOUSE" || roomType === "CLUB") {
+      return { sectionType: roomType, scopeKey: room?.scopeKey || cleanRoomId, roomId: cleanRoomId };
+    }
+    if (cleanRoomId.startsWith("room_club_")) {
+      return { sectionType: "CLUB", scopeKey: cleanRoomId.replace(/^room_/, ""), roomId: cleanRoomId };
+    }
+    if (cleanRoomId.startsWith("room_house_")) {
+      return { sectionType: "HOUSE", scopeKey: cleanRoomId.replace(/^room_/, ""), roomId: cleanRoomId };
+    }
+    return null;
+  }
+
+  _hasActiveHouseOrClubAccess(auth, sectionReq) {
+    if (!auth || !auth.ok || !sectionReq) return false;
+    if (auth.audience === "admin") return true;
+    const user = auth.user;
+    if (!user) return false;
+    if (["Owner", "Admin"].includes(user.role) && Boolean(user.phoneVerified)) return true;
+
+    const memberships = Array.isArray(this.state.portalConfig?.mok_space_memberships?.items)
+      ? this.state.portalConfig.mok_space_memberships.items
+      : [];
+    const sectionMemberships = Array.isArray(this.state.sectionMemberships)
+      ? this.state.sectionMemberships
+      : [];
+    const norm = (val) => String(val || "").trim().replace(/^(room_|venue_)+/, "");
+    const candidates = new Set(
+      [
+        sectionReq.scopeKey,
+        norm(sectionReq.scopeKey),
+        `venue_${norm(sectionReq.scopeKey)}`,
+        sectionReq.roomId,
+        norm(sectionReq.roomId),
+        `venue_${norm(sectionReq.roomId)}`,
+      ].filter(Boolean)
+    );
+    const hasLegacyActive = memberships.some((m) => {
+      if (String(m?.targetType || "").toUpperCase() !== sectionReq.sectionType) return false;
+      const mTarget = String(m?.targetId || "").trim();
+      if (!candidates.has(mTarget) && !candidates.has(norm(mTarget))) return false;
+      const userMatch = m.userId === user.userId || (user.phone && m.phone === user.phone);
+      if (!userMatch) return false;
+      const st = String(m?.status || "").toUpperCase();
+      return st === "ACTIVE" || st === "APPROVED";
+    });
+    const hasSectionActive = sectionMemberships.some((sm) => {
+      if (String(sm?.sectionType || "").toUpperCase() !== sectionReq.sectionType) return false;
+      const smTarget = String(sm?.sectionId || "").trim();
+      if (!candidates.has(smTarget) && !candidates.has(norm(smTarget))) return false;
+      const userMatch = sm.userId === user.userId || (user.phone && sm.userPhone === user.phone);
+      if (!userMatch) return false;
+      return String(sm?.status || "").toUpperCase() === "ACTIVE";
+    });
+    return hasLegacyActive || hasSectionActive;
+  }
+
   canAccessChatRoom({ token, roomId }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
@@ -5088,6 +5543,20 @@ export class BetmoAuthService {
       }
       return { ok: true, status: 200, data: { roomId: cleanRoomId, isPrivate: true, actorId } };
     }
+    const sectionReq = this._resolveRoomSectionRequirement(cleanRoomId, room);
+    if (sectionReq && auth.audience !== "admin") {
+      if (!this._hasActiveHouseOrClubAccess(auth, sectionReq)) {
+        return {
+          ok: false,
+          status: 403,
+          code: "MEMBERSHIP_REQUIRED",
+          message: sectionReq.sectionType === "HOUSE"
+            ? "ورود به گفتگوی خانه ساز نیازمند تأیید درخواست عضویت است."
+            : "ورود به گفتگوی کلوب نیازمند تأیید درخواست عضویت است.",
+        };
+      }
+      return { ok: true, status: 200, data: { roomId: cleanRoomId, isPrivate: true, actorId } };
+    }
     return { ok: true, status: 200, data: { roomId: cleanRoomId, isPrivate: false, actorId } };
   }
 
@@ -5113,6 +5582,19 @@ export class BetmoAuthService {
       const isMember = room.createdBy === actorId || (Array.isArray(room.memberIds) && room.memberIds.includes(actorId));
       if (!isMember) {
         return { ok: false, status: 403, code: "ROOM_ACCESS_DENIED", message: "شما عضو این گفتگوی خصوصی نیستید." };
+      }
+    }
+    const sectionReq = this._resolveRoomSectionRequirement(cleanRoomId, room);
+    if (sectionReq && auth.audience !== "admin") {
+      if (!this._hasActiveHouseOrClubAccess(auth, sectionReq)) {
+        return {
+          ok: false,
+          status: 403,
+          code: "MEMBERSHIP_REQUIRED",
+          message: sectionReq.sectionType === "HOUSE"
+            ? "ورود به گفتگوی خانه ساز نیازمند تأیید درخواست عضویت است."
+            : "ورود به گفتگوی کلوب نیازمند تأیید درخواست عضویت است.",
+        };
       }
     }
     const mod = this.state.portalConfig?.mok_chat_moderation || {};
@@ -5570,8 +6052,13 @@ export class BetmoAuthService {
     const cleanTrack = String(trackKey || "PUBLIC").trim().toUpperCase().slice(0, 40);
     const cleanSubUnit = String(subUnit || "").trim().slice(0, 120);
 
+    const normSectionAlias = (val) => String(val || "").trim().replace(/^venue_/, "");
+    const cleanAlias = normSectionAlias(cleanId);
     const existing = this.state.sectionMemberships.find(
-      (m) => m.userId === uid && m.sectionType === cleanType && m.sectionId === cleanId
+      (m) =>
+        m.userId === uid &&
+        m.sectionType === cleanType &&
+        (m.sectionId === cleanId || normSectionAlias(m.sectionId) === cleanAlias)
     );
     if (existing) {
       const curStatus = normalizeSectionStatus(existing.status);
@@ -5581,6 +6068,22 @@ export class BetmoAuthService {
           status: 403,
           code: "MEMBERSHIP_RESTRICTED",
           message: "عضویت شما در این بخش معلق یا لغو شده است. برای رفع محدودیت با مدیر بخش تماس بگیرید.",
+        };
+      }
+      if (curStatus === "PENDING" || curStatus === "UNDER_REVIEW") {
+        return {
+          ok: false,
+          status: 409,
+          code: "DUPLICATE_PENDING_REQUEST",
+          message: "درخواست عضویت شما برای این بخش هم‌اکنون در صف بررسی است.",
+        };
+      }
+      if (curStatus === "REJECTED" && !existing.allowResubmit) {
+        return {
+          ok: false,
+          status: 403,
+          code: "RESUBMISSION_NOT_ALLOWED",
+          message: "درخواست قبلی شما رد شده و امکان ارسال مجدد برای این بخش فعال نشده است.",
         };
       }
       if (curStatus === "ACTIVE") {
@@ -5610,6 +6113,7 @@ export class BetmoAuthService {
       adminNote: "",
       reviewedBy: "",
       reviewedAt: "",
+      allowResubmit: false,
       createdAt: nowIso,
       updatedAt: nowIso,
     };
@@ -5635,7 +6139,7 @@ export class BetmoAuthService {
     return { ok: true, status: 201, data: formatSectionMembershipRecord(record) };
   }
 
-  updateSectionMembershipAction({ token, membershipId, action, adminNote = "" }) {
+  updateSectionMembershipAction({ token, membershipId, action, adminNote = "", allowResubmit = undefined }) {
     const auth = this.requireActiveAdmin(token, { allowWhenPasswordChangeRequired: false });
     if (!auth.ok) return auth;
     this.state.sectionMemberships = this.state.sectionMemberships || [];
@@ -5660,6 +6164,9 @@ export class BetmoAuthService {
     target.reviewedAt = nowIso;
     target.updatedAt = nowIso;
     if (cleanNote) target.adminNote = cleanNote;
+    if (typeof allowResubmit === "boolean") {
+      target.allowResubmit = allowResubmit;
+    }
 
     const auditEntry = buildSectionAuditEntry({
       membershipId: target.id,
@@ -5702,6 +6209,228 @@ export class BetmoAuthService {
         auditEntry,
       },
     };
+  }
+
+  // --- UNIFIED ADMIN CRM & MULTI-COMMUNITY MEMBERSHIP MANAGEMENT ---
+
+  listCrmMembers({ token, query = {} }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (!canAdminViewCrmMembers(auth)) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "مجوز دسترسی به فهرست جامع اعضا وجود ندارد." };
+    }
+    const nowMs = this.nowFn();
+    const allMembers = buildUnifiedCrmMembers(this.state, nowMs, auth);
+    const result = filterAndSortCrmMembers(allMembers, query, nowMs);
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        members: result.members,
+        total: result.total,
+        page: result.page,
+        pageSize: result.pageSize,
+        totalPages: result.totalPages,
+        summary: result.summary,
+      },
+    };
+  }
+
+  getCrmMemberDetail({ token, userId }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (!canAdminViewCrmMembers(auth)) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "مجوز مشاهده پرونده عضو وجود ندارد." };
+    }
+    const cleanUserId = String(userId || "").trim();
+    const allMembers = buildUnifiedCrmMembers(this.state, this.nowFn(), auth);
+    const member = allMembers.find((m) => m.userId === cleanUserId || m.phone === cleanUserId);
+    if (!member) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "عضو مورد نظر یافت نشد یا در محدوده دسترسی شما نیست." };
+    }
+    const memberTickets = (this.state.tickets || [])
+      .filter((t) => t.userId === member.userId || (member.phone && t.phone === member.phone))
+      .map((t) => formatTicketForAdmin(t));
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        member,
+        tickets: memberTickets,
+      },
+    };
+  }
+
+  reviewCrmMembership({ token, source, membershipId, action, adminNote = "", allowResubmit = undefined }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (!canAdminViewCrmMembers(auth)) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "مجوز بررسی عضویت‌ها وجود ندارد." };
+    }
+    const cleanSource = String(source || "").trim().toUpperCase();
+    const cleanId = String(membershipId || "").trim();
+    const cleanAction = String(action || "").trim().toUpperCase();
+    const cleanNote = String(adminNote || "").trim().slice(0, 1000);
+    const nowIso = new Date(this.nowFn()).toISOString();
+
+    if (cleanSource === "SECTION") {
+      return this.updateSectionMembershipAction({ token, membershipId: cleanId, action: cleanAction, adminNote: cleanNote, allowResubmit });
+    }
+
+    if (cleanSource === "SPACE_SUBSCRIPTION") {
+      const items = this.state.portalConfig?.mok_space_memberships?.items;
+      const target = Array.isArray(items) ? items.find((x) => x.id === cleanId) : null;
+      if (!target) {
+        return { ok: false, status: 404, code: "NOT_FOUND", message: "اشتراک فضا یافت نشد." };
+      }
+      if (!canAdminManageTargetMembership(auth, target.targetType || "HOUSE", target.targetId || "")) {
+        return { ok: false, status: 403, code: "SECTION_FORBIDDEN", message: "شما مجوز مدیریت این بخش را ندارید." };
+      }
+      const nextStatus = cleanAction === "APPROVE"
+        ? "ACTIVE"
+        : cleanAction === "REJECT"
+          ? "REJECTED"
+          : cleanAction === "SUSPEND"
+            ? "SUSPENDED"
+            : cleanAction === "REVOKE"
+              ? "REVOKED"
+              : normalizeMembershipStatus(cleanAction);
+      target.status = nextStatus;
+      if (cleanNote) target.adminNote = cleanNote;
+      target.updatedBy = auth.admin.username;
+      target.updatedAtEpochMs = this.nowFn();
+      this._recordAuditLog({
+        actorUsername: auth.admin.username,
+        actorRole: auth.admin.role,
+        action: `CRM_SPACE_MEMBERSHIP_${cleanAction}`,
+        targetType: `space:${target.targetType || "HOUSE"}`,
+        targetId: cleanId,
+        summary: `تغییر وضعیت اشتراک ${target.targetTitle || target.targetId} به ${nextStatus}`,
+      });
+      this._persist();
+      return { ok: true, status: 200, data: { ...target, status: nextStatus, membership: target } };
+    }
+
+    if (cleanSource === "ORG") {
+      const target = (this.state.orgMemberships || []).find((m) => m.id === cleanId);
+      if (!target) {
+        return { ok: false, status: 404, code: "NOT_FOUND", message: "عضویت تشکل یافت نشد." };
+      }
+      if (!canAdminManageTargetMembership(auth, "ORGANIZATION", target.organizationId)) {
+        return { ok: false, status: 403, code: "SECTION_FORBIDDEN", message: "شما مجوز مدیریت این تشکل را ندارید." };
+      }
+      const mapped = cleanAction === "APPROVE" ? "APPROVED" : cleanAction === "SUSPEND" ? "SUSPENDED" : "REJECTED";
+      return this.updateOrgMembershipStatus({ token, membershipId: cleanId, status: mapped, reviewNotes: cleanNote });
+    }
+
+    if (cleanSource === "SMART_REQUEST") {
+      const target = (this.state.requests || []).find((r) => r.id === cleanId);
+      if (!target) {
+        return { ok: false, status: 404, code: "NOT_FOUND", message: "درخواست عضویت هوشمند یافت نشد." };
+      }
+      if (!canAdminManageTargetMembership(auth, "ORGANIZATION", target.organizationId || "")) {
+        return { ok: false, status: 403, code: "SECTION_FORBIDDEN", message: "شما مجوز بررسی این درخواست را ندارید." };
+      }
+      const mapped = cleanAction === "APPROVE" ? "APPROVED" : cleanAction === "SUSPEND" ? "SUSPENDED" : "REJECTED";
+      return this.updateUserRequestStatus({ token, requestId: cleanId, status: mapped, reviewNotes: cleanNote });
+    }
+
+    return { ok: false, status: 400, code: "INVALID_MEMBERSHIP_SOURCE", message: "منبع عضویت معتبر نیست." };
+  }
+
+  bulkCrmMemberAction({ token, userIds = [], action = "", adminNote = "" }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const cleanAction = String(action || "").trim().toUpperCase();
+    const targetIds = Array.isArray(userIds) ? Array.from(new Set(userIds.map((x) => String(x || "").trim()).filter(Boolean))) : [];
+    if (targetIds.length === 0) {
+      return { ok: false, status: 400, code: "USER_IDS_REQUIRED", message: "فهرست شناسه اعضا الزامی است." };
+    }
+    const cleanNote = String(adminNote || "").trim().slice(0, 1000);
+    const nowIso = new Date(this.nowFn()).toISOString();
+
+    if (cleanAction === "SUSPEND_USER" || cleanAction === "UNSUSPEND_USER" || cleanAction === "ACTIVATE_USER") {
+      if (!canAdminMutateUserAccount(auth)) {
+        return { ok: false, status: 403, code: "INSUFFICIENT_PERMISSION", message: "مجوز مسدود یا فعال‌سازی حساب کاربران را ندارید." };
+      }
+      let updatedCount = 0;
+      const suspendFlag = cleanAction === "SUSPEND_USER";
+      for (const uid of targetIds) {
+        const user = this._findUser(uid);
+        if (!user || user.role === "Owner") continue;
+        user.isRevoked = suspendFlag;
+        user.revokedAt = suspendFlag ? nowIso : "";
+        if (suspendFlag) {
+          user.tokenVersion = (user.tokenVersion || 1) + 1;
+        }
+        user.updatedAt = nowIso;
+        updatedCount++;
+      }
+      this._recordAuditLog({
+        actorUsername: auth.admin.username,
+        actorRole: auth.admin.role,
+        action: `CRM_BULK_${cleanAction}`,
+        targetType: "CRM_MEMBERS",
+        targetId: targetIds.join(","),
+        summary: `اقدام گروهی ${cleanAction} برای ${updatedCount} عضو`,
+      });
+      this._persist();
+      return { ok: true, status: 200, data: { updatedCount, action: cleanAction } };
+    }
+
+    if (cleanAction === "APPROVE_PENDING_MEMBERSHIPS") {
+      if (!canAdminViewCrmMembers(auth)) {
+        return { ok: false, status: 403, code: "FORBIDDEN", message: "مجوز تایید گروهی عضویت‌ها وجود ندارد." };
+      }
+      let updatedCount = 0;
+      for (const sm of this.state.sectionMemberships || []) {
+        if (!targetIds.includes(sm.userId)) continue;
+        const st = normalizeSectionStatus(sm.status);
+        if (st !== "PENDING" && st !== "UNDER_REVIEW") continue;
+        if (!canAdminManageTargetMembership(auth, sm.sectionType, sm.sectionId)) continue;
+        sm.status = "ACTIVE";
+        sm.reviewedBy = auth.admin.username;
+        sm.reviewedAt = nowIso;
+        sm.updatedAt = nowIso;
+        if (cleanNote) sm.adminNote = cleanNote;
+        this._syncSectionToLegacySpaces(sm, auth.admin.username);
+        updatedCount++;
+      }
+      for (const sp of this.state.portalConfig?.mok_space_memberships?.items || []) {
+        if (!targetIds.includes(sp.userId)) continue;
+        const st = normalizeMembershipStatus(sp.status);
+        if (st !== "PENDING") continue;
+        if (!canAdminManageTargetMembership(auth, sp.targetType || "HOUSE", sp.targetId || "")) continue;
+        sp.status = "ACTIVE";
+        if (cleanNote) sp.adminNote = cleanNote;
+        sp.updatedBy = auth.admin.username;
+        sp.updatedAtEpochMs = this.nowFn();
+        updatedCount++;
+      }
+      for (const om of this.state.orgMemberships || []) {
+        if (!targetIds.includes(om.userId)) continue;
+        if (normalizeMembershipStatus(om.status) !== "PENDING") continue;
+        if (!canAdminManageTargetMembership(auth, "ORGANIZATION", om.organizationId)) continue;
+        om.status = "APPROVED";
+        om.reviewedByAdminId = auth.admin.username;
+        om.reviewedAt = nowIso;
+        om.updatedAt = nowIso;
+        if (cleanNote) om.reviewNotes = cleanNote;
+        updatedCount++;
+      }
+      this._recordAuditLog({
+        actorUsername: auth.admin.username,
+        actorRole: auth.admin.role,
+        action: "CRM_BULK_APPROVE_PENDING_MEMBERSHIPS",
+        targetType: "CRM_MEMBERS",
+        targetId: targetIds.join(","),
+        summary: `تایید گروهی عضویت‌های در انتظار (${updatedCount} مورد)`,
+      });
+      this._persist();
+      return { ok: true, status: 200, data: { updatedCount, action: cleanAction } };
+    }
+
+    return { ok: false, status: 400, code: "INVALID_BULK_ACTION", message: "عملیات گروهی معتبر نیست." };
   }
 
   listSectionMembershipAuditLogs({ token, sectionType = "", sectionId = "", limit = 100 }) {

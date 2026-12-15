@@ -166,6 +166,8 @@ fun BtmoChatHubScreen(
     chatAppearancePreferences: ChatAppearancePreferences = ChatAppearancePreferences(),
     onUpdateChatAppearance: (ChatAppearancePreferences) -> Unit = {},
     onUploadCustomChatBackground: (fileName: String, sizeBytes: Long, mimeType: String, openStream: () -> InputStream?) -> Unit = { _, _, _, _ -> },
+    stagedCustomChatBackgroundUrl: String? = null,
+    onClearStagedCustomChatBackground: () -> Unit = {},
     chatConnectionStatus: ChatConnectionStatus = ChatConnectionStatus.CONNECTED,
     chatOnlineCountByRoom: Map<String, Int> = emptyMap(),
     typingIndicatorsByRoom: Map<String, List<ChatTypingIndicator>> = emptyMap(),
@@ -832,6 +834,7 @@ fun BtmoChatHubScreen(
                     ChatBackgroundLayer(
                         preferences = chatAppearancePreferences,
                         palette = palette,
+                        authToken = portalSession.token,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
@@ -903,6 +906,7 @@ fun BtmoChatHubScreen(
                             messageText = it
                             onComposerTextChangedForLinkPreview?.invoke(it)
                         },
+                        authToken = portalSession.token,
                         messageType = messageType,
                         attachmentUrl = attachmentUrl,
                         onAttachmentUrlChange = { attachmentUrl = it },
@@ -1124,7 +1128,10 @@ fun BtmoChatHubScreen(
             currentPreferences = chatAppearancePreferences,
             onApplyPreferences = onUpdateChatAppearance,
             onUploadCustomBackground = onUploadCustomChatBackground,
-            onDismiss = { showChatSettingsDialog = false }
+            onDismiss = { showChatSettingsDialog = false },
+            authToken = portalSession.token,
+            pendingUploadedCustomUrl = stagedCustomChatBackgroundUrl,
+            onClearPendingCustomUrl = onClearStagedCustomChatBackground
         )
     }
 
@@ -1133,6 +1140,7 @@ fun BtmoChatHubScreen(
             imageUrls = urls,
             initialIndex = initialIndex,
             caption = caption,
+            authToken = portalSession.token,
             onDismiss = { lightboxState = null }
         )
     }
@@ -1177,6 +1185,7 @@ fun BtmoChatHubScreen(
             title = vTitle,
             videoUrl = vUrl,
             isLiveStream = false,
+            authToken = portalSession.token,
             onDismiss = { playingVideoTarget = null }
         )
     }

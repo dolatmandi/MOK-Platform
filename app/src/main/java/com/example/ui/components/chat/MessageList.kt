@@ -1,6 +1,8 @@
 package com.example.ui.components.chat
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,18 +29,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.data.model.ChatMessage
 import com.example.data.model.OnlinePresenceUser
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.SeedData
+import com.example.ui.theme.LocalReduceMotion
 import com.example.util.JalaliCalendar
 import com.example.util.ServerClock
 import kotlinx.coroutines.launch
@@ -66,6 +73,7 @@ fun MessageList(
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
+    val reduceMotion = LocalReduceMotion.current
     val isSelectionMode = selectedMessageIds.isNotEmpty()
     val totalCount = messages.size
     val showScrollToBottom by remember(listState, totalCount) {
@@ -74,6 +82,41 @@ fun MessageList(
             else {
                 val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
                 lastVisible < totalCount - 2
+            }
+        }
+    }
+
+    var historySeeded by remember(activeRoomId) { mutableStateOf(false) }
+    val knownMessageKeys = remember(activeRoomId) { HashSet<String>() }
+    val animatedArrivalKeys = remember(activeRoomId) { HashSet<String>() }
+    var maxKnownEpochMs by remember(activeRoomId) { mutableLongStateOf(0L) }
+
+    val messageKeys = remember(messages) {
+        messages.map { it.id.ifBlank { it.clientMessageId } }
+    }
+    LaunchedEffect(activeRoomId, messageKeys) {
+        if (!historySeeded) {
+            if (messages.isNotEmpty()) {
+                messageKeys.forEach { if (it.isNotBlank()) knownMessageKeys.add(it) }
+                maxKnownEpochMs = messages.maxOfOrNull { it.createdAtEpochMs } ?: 0L
+                historySeeded = true
+            }
+        } else {
+            val tailThreshold = maxKnownEpochMs
+            messages.forEachIndexed { idx, msg ->
+                val k = msg.id.ifBlank { msg.clientMessageId }
+                if (k.isNotBlank() && k !in knownMessageKeys) {
+                    val isTailArrival = msg.createdAtEpochMs >= tailThreshold ||
+                        tailThreshold <= 0L ||
+                        idx == messages.lastIndex
+                    if (isTailArrival) {
+                        animatedArrivalKeys.add(k)
+                    }
+                    knownMessageKeys.add(k)
+                    if (msg.createdAtEpochMs > maxKnownEpochMs) {
+                        maxKnownEpochMs = msg.createdAtEpochMs
+                    }
+                }
             }
         }
     }
@@ -94,7 +137,11 @@ fun MessageList(
                 it.isMine || (portalSession.userId.isNotBlank() && it.senderId == portalSession.userId)
             } == true
             if (nearBottom || mineLast) {
-                listState.animateScrollToItem(messages.size)
+                if (reduceMotion) {
+                    listState.scrollToItem(messages.size)
+                } else {
+                    listState.animateScrollToItem(messages.size)
+                }
             }
         }
     }
@@ -172,39 +219,63 @@ fun MessageList(
                 items = messages,
                 key = { _, msg -> msg.id.ifBlank { msg.clientMessageId } }
             ) { index, msg ->
+                val msgKey = msg.id.ifBlank { msg.clientMessageId }
+                val isTailArrivalNow = historySeeded &&
+                    msgKey.isNotBlank() &&
+                    (msgKey in animatedArrivalKeys || (msgKey !in knownMessageKeys && (msg.createdAtEpochMs >= maxKnownEpochMs || maxKnownEpochMs <= 0L || index == messages.lastIndex)))
                 val currentDayLabel = resolveJalaliDateSeparator(msg.createdAtEpochMs)
                 val previousDayLabel = if (index > 0) {
                     resolveJalaliDateSeparator(messages[index - 1].createdAtEpochMs)
                 } else {
                     ""
                 }
-                if (currentDayLabel.isNotBlank() && currentDayLabel != previousDayLabel) {
-                    DateSeparatorChip(
-                        label = currentDayLabel,
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (reduceMotion) {
+                                Modifier
+                            } else {
+                                Modifier.animateItem(
+                                    fadeInSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                    placementSpec = spring<IntOffset>(
+                                        dampingRatio = 0.85f,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                )
+                            }
+                        )
+                ) {
+                    if (currentDayLabel.isNotBlank() && currentDayLabel != previousDayLabel) {
+                        DateSeparatorChip(
+                            label = currentDayLabel,
+                            palette = palette,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp)
+                        )
+                    }
+
+                    MessageBubbleItem(
+                        message = msg,
+                        portalSession = portalSession,
                         palette = palette,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp)
+                        onlinePresenceUsers = onlinePresenceUsers,
+                        isSelected = msg.id in selectedMessageIds,
+                        isSelectionMode = isSelectionMode,
+                        isHighlighted = msg.id == highlightedMessageId,
+                        onOpenContextMenu = onOpenContextMenu,
+                        onToggleSelect = onToggleSelect,
+                        onToggleReaction = { emoji -> onToggleReaction(msg.id, emoji) },
+                        onJumpToMessage = onJumpToMessage,
+                        onOpenImagesLightbox = onOpenImagesLightbox,
+                        onPlayVideo = onPlayVideo,
+                        onRetryFailed = onRetryFailed,
+                        onOpenMemberProfile = onOpenMemberProfile,
+                        animateEntrance = isTailArrivalNow
                     )
                 }
-
-                MessageBubbleItem(
-                    message = msg,
-                    portalSession = portalSession,
-                    palette = palette,
-                    onlinePresenceUsers = onlinePresenceUsers,
-                    isSelected = msg.id in selectedMessageIds,
-                    isSelectionMode = isSelectionMode,
-                    isHighlighted = msg.id == highlightedMessageId,
-                    onOpenContextMenu = onOpenContextMenu,
-                    onToggleSelect = onToggleSelect,
-                    onToggleReaction = { emoji -> onToggleReaction(msg.id, emoji) },
-                    onJumpToMessage = onJumpToMessage,
-                    onOpenImagesLightbox = onOpenImagesLightbox,
-                    onPlayVideo = onPlayVideo,
-                    onRetryFailed = onRetryFailed,
-                    onOpenMemberProfile = onOpenMemberProfile
-                )
             }
         }
 

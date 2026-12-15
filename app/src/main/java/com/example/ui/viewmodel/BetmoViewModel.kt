@@ -748,6 +748,9 @@ class BetmoViewModel(
     private val _chatAppearancePreferences = MutableStateFlow(ChatAppearancePreferences())
     val chatAppearancePreferences: StateFlow<ChatAppearancePreferences> = _chatAppearancePreferences.asStateFlow()
 
+    private val _stagedCustomChatBackgroundUrl = MutableStateFlow<String?>(null)
+    val stagedCustomChatBackgroundUrl: StateFlow<String?> = _stagedCustomChatBackgroundUrl.asStateFlow()
+
     private val _chatUploadConfig = MutableStateFlow(ChatUploadConfig())
     val chatUploadConfig: StateFlow<ChatUploadConfig> = _chatUploadConfig.asStateFlow()
 
@@ -2556,7 +2559,12 @@ class BetmoViewModel(
         _composerLinkPreview.value = null
     }
 
+    fun clearStagedCustomChatBackground() {
+        _stagedCustomChatBackgroundUrl.value = null
+    }
+
     fun updateChatAppearancePreferences(newPrefs: ChatAppearancePreferences) {
+        _stagedCustomChatBackgroundUrl.value = null
         _chatAppearancePreferences.value = newPrefs
         val session = _portalSession.value
         val accountKey = accountKeyForChatPrefs(session)
@@ -2575,7 +2583,8 @@ class BetmoViewModel(
         fileName: String,
         sizeBytes: Long,
         mimeType: String,
-        openStream: () -> InputStream?
+        openStream: () -> InputStream?,
+        applyImmediately: Boolean = false
     ) {
         ChatUploadValidator.validateChatUploadFile(fileName, sizeBytes, mimeType, _chatUploadConfig.value.maxImageBytes)
             .onFailure { err ->
@@ -2599,12 +2608,17 @@ class BetmoViewModel(
                 mimeType = mimeType
             ).fold(
                 onSuccess = { url ->
-                    val next = _chatAppearancePreferences.value.copy(
-                        backgroundId = ChatBackgroundPresets.CUSTOM_GALLERY_ID,
-                        customBackgroundUrl = url
-                    )
-                    updateChatAppearancePreferences(next)
-                    _toastMessage.tryEmit("پس‌زمینه سفارشی ذخیره شد.")
+                    if (applyImmediately) {
+                        val next = _chatAppearancePreferences.value.copy(
+                            backgroundId = ChatBackgroundPresets.CUSTOM_GALLERY_ID,
+                            customBackgroundUrl = url
+                        )
+                        updateChatAppearancePreferences(next)
+                        _toastMessage.tryEmit("پس‌زمینه سفارشی ذخیره شد.")
+                    } else {
+                        _stagedCustomChatBackgroundUrl.value = url
+                        _toastMessage.tryEmit("تصویر برای پیش‌نمایش آماده شد؛ برای ثبت نهایی «اعمال» را بزنید.")
+                    }
                 },
                 onFailure = { err ->
                     _toastMessage.tryEmit(err.localizedMessage ?: "خطا در بارگذاری تصویر پس‌زمینه")

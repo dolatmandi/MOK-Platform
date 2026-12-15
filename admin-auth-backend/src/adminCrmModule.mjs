@@ -337,10 +337,13 @@ export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null) {
     const startedMs = Number(sp.startedAtEpochMs || 0);
     const createdIso = startedMs > 0 ? new Date(startedMs).toISOString() : (sp.createdAtText || "");
 
-    const hasSectionEntry = m.memberships.some(
+    const existingSection = m.memberships.find(
       (x) => x.sectionType === sType && (x.sectionId === sId || x.sectionId === `venue_${sId}` || sId === `venue_${x.sectionId}`)
     );
-    if (!hasSectionEntry) {
+    if (existingSection && resolvedStatus === "ACTIVE" && existingSection.status !== "ACTIVE") {
+      existingSection.status = "ACTIVE";
+      existingSection.rawStatus = String(sp.status || "ACTIVE").toUpperCase();
+    } else if (!existingSection) {
       m.memberships.push({
         id: sp.id,
         source: "SPACE_MEMBERSHIP",
@@ -729,7 +732,8 @@ export function formatTicketForUser(ticket) {
   delete formatted.internalNotes;
   delete formatted.internalNotesCount;
   delete formatted.assignedAdminUsername;
-  formatted.messages = (formatted.messages || []).map((m) =>
+  const rawMsgs = Array.isArray(ticket?.messages) ? ticket.messages : [];
+  formatted.messages = rawMsgs.map((m) =>
     m?.isAdmin ? { ...m, senderId: "admin_support" } : m
   );
   return formatted;

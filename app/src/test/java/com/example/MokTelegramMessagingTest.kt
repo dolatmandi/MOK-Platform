@@ -1,5 +1,9 @@
 package com.example
 
+import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
@@ -15,6 +19,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.test.core.app.ApplicationProvider
 import com.example.data.model.AuthAudience
 import com.example.data.model.ChatAppearancePreferences
 import com.example.data.model.ChatAttachmentItem
@@ -32,12 +37,14 @@ import com.example.data.model.SeedData
 import com.example.data.model.UserPosition
 import com.example.data.model.UserRole
 import com.example.data.repository.BtmoCommunityRepository
+import com.example.data.repository.PreferencesRepository
 import com.example.ui.components.chat.ChatSettingsScreenDialog
 import com.example.ui.screens.BtmoChatHubScreen
 import com.example.ui.theme.BetmoTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -341,5 +348,168 @@ class MokTelegramMessagingTest {
         assertEquals("srv_0", list[0].id)
         assertEquals("srv_1", list[1].id)
         assertEquals("SENT", list[1].deliveryStatus)
+    }
+
+    @Test
+    fun chatAppearanceSettings_pendingCustomWallpaperPreviewDoesNotApplyOnDismiss() {
+        var appliedPrefs: ChatAppearancePreferences? = null
+        var dismissedCount = 0
+        var clearedPending = 0
+
+        composeRule.setContent {
+            BetmoTheme(reduceMotion = true) {
+                ChatSettingsScreenDialog(
+                    currentPreferences = ChatAppearancePreferences(
+                        themeMode = ChatThemeMode.LIGHT,
+                        backgroundId = "ai_emerald_calm",
+                        patternEnabled = false,
+                        dimAmount = 0.2f
+                    ),
+                    onApplyPreferences = { appliedPrefs = it },
+                    onUploadCustomBackground = { _, _, _, _ -> },
+                    onDismiss = { dismissedCount++ },
+                    pendingUploadedCustomUrl = "/api/portal/media/wallpaper_custom_preview.jpg",
+                    onClearPendingCustomUrl = { clearedPending++ }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("chat_bg_preset_${ChatBackgroundPresets.CUSTOM_GALLERY_ID}").assertExists()
+        composeRule.onNodeWithTag("chat_settings_back_btn").performClick()
+        composeRule.waitForIdle()
+
+        assertNull(appliedPrefs)
+        assertEquals(1, dismissedCount)
+        assertEquals(1, clearedPending)
+    }
+
+    @Test
+    fun chatAppearanceSettings_restoreDefaultResetsBackgroundAndAppliesOnConfirm() {
+        var appliedPrefs: ChatAppearancePreferences? = null
+
+        composeRule.setContent {
+            BetmoTheme(reduceMotion = true) {
+                ChatSettingsScreenDialog(
+                    currentPreferences = ChatAppearancePreferences(
+                        themeMode = ChatThemeMode.DARK,
+                        backgroundId = "ai_burgundy_velvet",
+                        patternEnabled = false,
+                        dimAmount = 0.55f
+                    ),
+                    onApplyPreferences = { appliedPrefs = it },
+                    onUploadCustomBackground = { _, _, _, _ -> },
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("chat_bg_restore_default_btn").performScrollTo().performClick()
+        composeRule.onNodeWithTag("chat_settings_apply_btn").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(ChatBackgroundPresets.DEFAULT_ID, appliedPrefs?.backgroundId)
+        assertEquals(true, appliedPrefs?.patternEnabled)
+        assertEquals(ChatThemeMode.DARK, appliedPrefs?.themeMode)
+    }
+
+    @Test
+    fun chatMessageList_animatesNewlyArrivingIncomingMessage_bothFullAndReducedMotion() {
+        val user = testUser()
+        val room = ChatRoom(id = "room_anim_test", title = "اتاق تمرین هم‌نوازی", roomType = "GROUP")
+        val initialMessage = ChatMessage(
+            id = "m_init_1",
+            roomId = "room_anim_test",
+            senderId = user.userId,
+            senderName = user.displayName,
+            senderUsername = user.publicUsername,
+            isMine = true,
+            messageType = "TEXT",
+            text = "پیام آغازین اتاق",
+            createdAtEpochMs = 1_760_000_000_000L
+        )
+        val incomingMessage = ChatMessage(
+            id = "m_incoming_2",
+            roomId = "room_anim_test",
+            senderId = "u_sara",
+            senderName = "سارا بهرامی",
+            senderUsername = "sara_kamancheh",
+            isMine = false,
+            messageType = "TEXT",
+            text = "پیام جدید ورودی با انیمیشن",
+            createdAtEpochMs = 1_760_000_010_000L
+        )
+
+        var currentMessages by mutableStateOf(listOf(initialMessage))
+        var reduceMotionState by mutableStateOf(false)
+
+        composeRule.setContent {
+            BetmoTheme(reduceMotion = reduceMotionState) {
+                BtmoChatHubScreen(
+                    portalSession = user,
+                    chatRooms = listOf(room),
+                    chatMessages = currentMessages,
+                    blockedUsers = emptyList(),
+                    organizations = SeedData.defaultOrganizations,
+                    groupProductions = emptyList(),
+                    initialRoomId = "room_anim_test",
+                    onOpenAuth = {},
+                    onAcceptChatRules = {},
+                    onCreateRoom = { _, _, _ -> },
+                    onPostMessage = { _, _, _, _ -> },
+                    onReportViolation = { _, _, _, _, _ -> },
+                    onBlockUser = { _, _ -> },
+                    onSubmitGroupProduction = { _, _, _, _, _, _, _, _, _ -> }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("chat_msg_card_m_init_1").assertIsDisplayed()
+
+        // Append newly arriving incoming message while reduceMotion = false (spring slide entrance runs)
+        currentMessages = listOf(initialMessage, incomingMessage)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("chat_messages_list").performScrollToNode(hasTestTag("chat_msg_card_m_incoming_2"))
+        composeRule.onNodeWithTag("chat_msg_card_m_incoming_2").assertIsDisplayed()
+        composeRule.onNodeWithText("پیام جدید ورودی با انیمیشن").assertIsDisplayed()
+
+        // Also verify reduced-motion arrival renders cleanly without delay
+        reduceMotionState = true
+        val thirdMsg = incomingMessage.copy(
+            id = "m_incoming_3",
+            text = "پیام فوری در حالت کاهش حرکت",
+            createdAtEpochMs = 1_760_000_020_000L
+        )
+        currentMessages = listOf(initialMessage, incomingMessage, thirdMsg)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("chat_messages_list").performScrollToNode(hasTestTag("chat_msg_card_m_incoming_3"))
+        composeRule.onNodeWithTag("chat_msg_card_m_incoming_3").assertIsDisplayed()
+    }
+
+    @Test
+    fun preferencesRepository_persistsAccountChatThemeAndWallpaperAcrossLogoutRelogin() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val repo = PreferencesRepository(context)
+        val accountKey = "user:u_kermanshah_1"
+        val expected = ChatAppearancePreferences(
+            themeMode = ChatThemeMode.DARK,
+            backgroundId = ChatBackgroundPresets.CUSTOM_GALLERY_ID,
+            customBackgroundUrl = "/api/portal/media/wallpapers_persisted_1.jpg",
+            patternEnabled = false,
+            dimAmount = 0.42f
+        )
+
+        repo.saveChatAppearancePreferences(accountKey, expected)
+
+        // Simulate logout (guest has default) & re-login reading user's accountKey
+        val mapAfterSave = repo.chatAppearanceByAccount.first()
+        assertEquals(ChatAppearancePreferences(), mapAfterSave["guest"] ?: ChatAppearancePreferences())
+        val restored = mapAfterSave[accountKey]
+        assertEquals(ChatThemeMode.DARK, restored?.themeMode)
+        assertEquals(ChatBackgroundPresets.CUSTOM_GALLERY_ID, restored?.backgroundId)
+        assertEquals(false, restored?.patternEnabled)
+        assertEquals(0.42f, restored?.dimAmount ?: 0f, 0.001f)
+        assertTrue(restored?.customBackgroundUrl?.endsWith("/api/portal/media/wallpapers_persisted_1.jpg") == true)
     }
 }

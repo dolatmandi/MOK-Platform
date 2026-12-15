@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -69,6 +70,7 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.example.data.model.ChatMessage
 import com.example.data.model.ChatRoom
+import com.example.ui.components.buildAuthorizedMediaImageRequest
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -373,9 +375,11 @@ fun ChatImageLightboxDialog(
     imageUrls: List<String>,
     initialIndex: Int = 0,
     caption: String = "",
+    authToken: String = "",
     onDismiss: () -> Unit
 ) {
     if (imageUrls.isEmpty()) return
+    val context = LocalContext.current
     var currentIndex by remember(imageUrls, initialIndex) {
         mutableIntStateOf(initialIndex.coerceIn(0, imageUrls.lastIndex))
     }
@@ -439,7 +443,7 @@ fun ChatImageLightboxDialog(
                         contentAlignment = Alignment.Center
                     ) {
                         AsyncImage(
-                            model = imageUrls[currentIndex],
+                            model = buildAuthorizedMediaImageRequest(context, imageUrls[currentIndex], authToken),
                             contentDescription = caption.ifBlank { "تصویر گفتگو" },
                             contentScale = ContentScale.Fit,
                             modifier = Modifier

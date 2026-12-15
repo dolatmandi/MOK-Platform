@@ -120,6 +120,7 @@ fun MessageComposer(
     onVoiceRecorded: (fileName: String, bytes: ByteArray, mimeType: String, durationSec: Int) -> Unit,
     isRoomDisabledBanner: String? = null,
     isUserBanBanner: String? = null,
+    authToken: String = "",
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -359,6 +360,7 @@ fun MessageComposer(
                     pendingTasks = pendingUploads,
                     stagedAttachments = stagedAttachments,
                     palette = palette,
+                    authToken = authToken,
                     onCancelTask = onCancelPendingTask,
                     onRetryTask = onRetryPendingTask,
                     onRemoveStagedAttachment = onRemoveStagedAttachment,

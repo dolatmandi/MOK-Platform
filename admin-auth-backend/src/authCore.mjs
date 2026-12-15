@@ -7977,67 +7977,351 @@ export class BetmoAuthService {
   restoreSystemBackup({ token, backupId, mediaStore }) {
     const auth = this.requireActiveAdmin(token, "MEDIA");
     if (!auth.ok) return auth;
-    if (!mediaStore) {
-      return { ok: false, status: 500, code: "MEDIA_STORE_UNAVAILABLE", message: "سرویس فایل در دسترس نیست." };
+
+    if (!mediaStore || !mediaStore.rootDir) {
+      return {
+        ok: false,
+        status: 500,
+        code: "MEDIA_STORE_UNAVAILABLE",
+        message: "سرویس فایل در دسترس نیست."
+      };
     }
+
     const cleanBackupId = path.basename(String(backupId || "").trim());
-    if (!cleanBackupId || !/^[a-zA-Z0-9_-]{6,80}$/.test(cleanBackupId)) {
-      return { ok: false, status: 400, code: "INVALID_BACKUP_ID", message: "شناسه نسخه پشتیبان نامعتبر است." };
+
+    if (
+      !cleanBackupId ||
+      !/^[a-zA-Z0-9_-]{6,80}$/.test(cleanBackupId)
+    ) {
+      return {
+        ok: false,
+        status: 400,
+        code: "INVALID_BACKUP_ID",
+        message: "شناسه نسخه پشتیبان نامعتبر است."
+      };
     }
+
     const backupRoot = this._resolveBackupBaseDir(mediaStore);
     const backupDir = path.join(backupRoot, cleanBackupId);
     const manifestPath = path.join(backupDir, "manifest.json");
     const snapshotPath = path.join(backupDir, "store-snapshot.json");
     const mediaBackupDir = path.join(backupDir, "media");
 
-    if (!fs.existsSync(manifestPath) || !fs.existsSync(snapshotPath)) {
-      return { ok: false, status: 404, code: "BACKUP_NOT_FOUND", message: "نسخه پشتیبان مورد نظر یافت نشد." };
-    }
+    let emergencyDir = null;
+    let previousState = null;
+    let mediaChanged = false;
+    let databaseExisted = false;
+    let databaseChanged = false;
 
-    let manifest;
     try {
-      manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
-    } catch {
-      return { ok: false, status: 500, code: "BACKUP_MANIFEST_CORRUPT", message: "سند نسخه پشتیبان آسیب دیده است." };
-    }
+      if (
+        !fs.existsSync(manifestPath) ||
+        !fs.existsSync(snapshotPath) ||
+        !fs.statSync(backupDir).isDirectory()
+      ) {
+        return {
+          ok: false,
+          status: 404,
+          code: "BACKUP_NOT_FOUND",
+          message: "نسخه پشتیبان مورد نظر یافت نشد."
+        };
+      }
 
-    const rawSnapshot = fs.readFileSync(snapshotPath, "utf8");
-    const snapshotSha = crypto.createHash("sha256").update(rawSnapshot, "utf8").digest("hex");
-    if (manifest.dbChecksumSha256 && manifest.dbChecksumSha256 !== snapshotSha) {
-      return { ok: false, status: 422, code: "BACKUP_DB_CHECKSUM_MISMATCH", message: "یکپارچگی فایل پشتیبان پایگاه داده تأیید نشد." };
-    }
+      const manifest = JSON.parse(
+        fs.readFileSync(manifestPath, "utf8")
+      );
 
-    const mediaRestore = mediaStore.restoreMediaBackupFromDir(mediaBackupDir, manifest.manifest || null);
-    if (!mediaRestore.ok) {
-      return { ok: false, status: 422, code: mediaRestore.code, message: mediaRestore.message };
-    }
+      if (
+        !manifest ||
+        typeof manifest !== "object" ||
+        (manifest.id && manifest.id !== cleanBackupId) ||
+        !Array.isArray(manifest.manifest)
+      ) {
+        return {
+          ok: false,
+          status: 422,
+          code: "BACKUP_MANIFEST_INVALID",
+          message: "ساختار سند نسخه پشتیبان معتبر نیست."
+        };
+      }
 
-    const parsedSnapshot = JSON.parse(rawSnapshot);
-    this.state = {
-      ...this._loadState(),
-      ...parsedSnapshot,
-    };
-    this._migrateState();
-    const actorUsername = auth.admin?.username || "admin";
-    this._recordAuditLog({
-      actorUsername,
-      actorRole: auth.admin?.role || "Admin",
-      action: "RESTORE_SYSTEM_BACKUP",
-      targetType: "system_backup",
-      targetId: cleanBackupId,
-      summary: `بازیابی هماهنگ پایگاه داده و ${mediaRestore.restoredCount} فایل رسانه از نسخه ${cleanBackupId}`,
-    });
-    this._persist();
-    return {
-      ok: true,
-      status: 200,
-      data: {
-        restored: true,
-        backupId: cleanBackupId,
-        restoredMediaCount: mediaRestore.restoredCount,
-        verifiedDbChecksumSha256: snapshotSha,
-      },
-    };
+      const rawSnapshot = fs.readFileSync(snapshotPath, "utf8");
+      const snapshotSha = crypto
+        .createHash("sha256")
+        .update(rawSnapshot, "utf8")
+        .digest("hex");
+
+      if (
+        !/^[a-f0-9]{64}$/i.test(manifest.dbChecksumSha256 || "") ||
+        manifest.dbChecksumSha256 !== snapshotSha
+      ) {
+        return {
+          ok: false,
+          status: 422,
+          code: "BACKUP_DB_CHECKSUM_MISMATCH",
+          message: "یکپارچگی فایل پشتیبان پایگاه داده تأیید نشد."
+        };
+      }
+
+      const parsedSnapshot = JSON.parse(rawSnapshot);
+
+      if (
+        !parsedSnapshot ||
+        typeof parsedSnapshot !== "object" ||
+        Array.isArray(parsedSnapshot)
+      ) {
+        return {
+          ok: false,
+          status: 422,
+          code: "BACKUP_DB_INVALID",
+          message: "ساختار پایگاه داده پشتیبان معتبر نیست."
+        };
+      }
+
+      // Validate every manifest entry before changing live storage.
+      for (const entry of manifest.manifest) {
+        if (
+          !entry ||
+          typeof entry.id !== "string" ||
+          !/^[a-zA-Z0-9_.-]{1,200}$/.test(entry.id) ||
+          entry.id.includes("..") ||
+          !["ACTIVE", "TRASH"].includes(entry.state) ||
+          !/^[a-f0-9]{64}$/i.test(entry.sha256 || "")
+        ) {
+          return {
+            ok: false,
+            status: 422,
+            code: "BACKUP_MEDIA_MANIFEST_INVALID",
+            message: "فهرست فایل‌های رسانه پشتیبان معتبر نیست."
+          };
+        }
+
+        const source = entry.state === "TRASH"
+          ? path.join(mediaBackupDir, ".trash", entry.id)
+          : path.join(mediaBackupDir, entry.id);
+
+        if (!fs.existsSync(source) || !fs.statSync(source).isFile()) {
+          return {
+            ok: false,
+            status: 422,
+            code: "BACKUP_MEDIA_MISSING",
+            message: "یکی از فایل‌های رسانه نسخه پشتیبان وجود ندارد."
+          };
+        }
+
+        const bytes = fs.readFileSync(source);
+        const checksum = crypto
+          .createHash("sha256")
+          .update(bytes)
+          .digest("hex");
+
+        if (checksum !== entry.sha256) {
+          return {
+            ok: false,
+            status: 422,
+            code: "BACKUP_MEDIA_CHECKSUM_MISMATCH",
+            message: "صحت یکی از فایل‌های رسانه تأیید نشد."
+          };
+        }
+
+        if (
+          Number.isFinite(Number(entry.sizeBytes)) &&
+          bytes.length !== Number(entry.sizeBytes)
+        ) {
+          return {
+            ok: false,
+            status: 422,
+            code: "BACKUP_MEDIA_SIZE_MISMATCH",
+            message: "اندازه یکی از فایل‌های رسانه با فهرست پشتیبان مطابقت ندارد."
+          };
+        }
+      }
+
+      const liveMediaDir = path.resolve(mediaStore.rootDir);
+
+      if (
+        liveMediaDir === path.parse(liveMediaDir).root ||
+        liveMediaDir.length < 8
+      ) {
+        throw new Error("Unsafe live media directory.");
+      }
+
+      // Preserve current state before touching either live store.
+      fs.mkdirSync(backupRoot, { recursive: true, mode: 0o700 });
+
+      emergencyDir = fs.mkdtempSync(
+        path.join(backupRoot, ".restore-safety-")
+      );
+
+      fs.chmodSync(emergencyDir, 0o700);
+
+      const emergencyMediaDir = path.join(emergencyDir, "media");
+      fs.cpSync(liveMediaDir, emergencyMediaDir, {
+        recursive: true,
+        preserveTimestamps: true
+      });
+
+      if (this.storePath) {
+        databaseExisted = fs.existsSync(this.storePath);
+
+        if (databaseExisted) {
+          fs.copyFileSync(
+            this.storePath,
+            path.join(emergencyDir, "database.json")
+          );
+        }
+      }
+
+      previousState = JSON.parse(JSON.stringify(this.state));
+
+      // Restore media only after all backup validation and emergency backup.
+      // Set rollback guard BEFORE media mutation begins.
+      mediaChanged = true;
+
+      const mediaRestore = mediaStore.restoreMediaBackupFromDir(
+        mediaBackupDir,
+        manifest.manifest
+      );
+
+      if (!mediaRestore.ok) {
+        throw new Error(
+          mediaRestore.message || "Media restore failed."
+        );
+      }
+
+      // Enable database rollback before changing live state.
+      databaseChanged = true;
+
+      // Apply database snapshot and persist.
+      this.state = {
+        ...this._loadState(),
+        ...parsedSnapshot
+      };
+
+      this._migrateState();
+
+      const actorUsername =
+        auth.admin?.username || auth.user?.publicUsername || "admin";
+
+      this._recordAuditLog({
+        actorUsername,
+        actorRole: auth.admin?.role || "Admin",
+        action: "RESTORE_SYSTEM_BACKUP",
+        targetType: "system_backup",
+        targetId: cleanBackupId,
+        summary:
+          `بازیابی پایگاه داده و ${mediaRestore.restoredCount} فایل رسانه از نسخه ${cleanBackupId}`
+      });
+
+      this._persist();
+
+      return {
+        ok: true,
+        status: 200,
+        data: {
+          restored: true,
+          backupId: cleanBackupId,
+          restoredMediaCount: mediaRestore.restoredCount,
+          verifiedDbChecksumSha256: snapshotSha,
+          emergencyBackup: emergencyDir
+        }
+      };
+
+    } catch (err) {
+      const rollbackErrors = [];
+
+      // Restore in-memory state and the exact original database file.
+      if (previousState) {
+        try {
+          this.state = previousState;
+        } catch (rollbackError) {
+          rollbackErrors.push(
+            "Database memory rollback: " + rollbackError.message
+          );
+        }
+      }
+
+      if (databaseChanged && this.storePath) {
+        let rollbackTemp = null;
+
+        try {
+          if (databaseExisted) {
+            const emergencyDatabase = path.join(
+              emergencyDir,
+              "database.json"
+            );
+
+            if (!fs.existsSync(emergencyDatabase)) {
+              throw new Error("Emergency database backup is missing.");
+            }
+
+            const originalMode =
+              fs.statSync(emergencyDatabase).mode & 0o777;
+
+            rollbackTemp =
+              `${this.storePath}.rollback.${process.pid}.` +
+              crypto.randomBytes(6).toString("hex");
+
+            fs.copyFileSync(emergencyDatabase, rollbackTemp);
+            fs.chmodSync(rollbackTemp, originalMode);
+            fs.renameSync(rollbackTemp, this.storePath);
+            rollbackTemp = null;
+          } else if (fs.existsSync(this.storePath)) {
+            fs.unlinkSync(this.storePath);
+          }
+        } catch (rollbackError) {
+          rollbackErrors.push(
+            "Database file rollback: " + rollbackError.message
+          );
+        } finally {
+          if (rollbackTemp && fs.existsSync(rollbackTemp)) {
+            try {
+              fs.unlinkSync(rollbackTemp);
+            } catch {}
+          }
+        }
+      }
+
+      // Restore the original media directory if it was modified.
+      if (mediaChanged && emergencyDir) {
+        try {
+          const emergencyMediaDir = path.join(emergencyDir, "media");
+
+          if (fs.existsSync(emergencyMediaDir)) {
+            const liveMediaDir = path.resolve(mediaStore.rootDir);
+
+            fs.rmSync(liveMediaDir, {
+              recursive: true,
+              force: true
+            });
+
+            fs.cpSync(emergencyMediaDir, liveMediaDir, {
+              recursive: true,
+              preserveTimestamps: true
+            });
+          }
+        } catch (rollbackError) {
+          rollbackErrors.push(
+            "Media rollback: " + rollbackError.message
+          );
+        }
+      }
+
+      return {
+        ok: false,
+        status: 500,
+        code: rollbackErrors.length
+          ? "RESTORE_FAILED_ROLLBACK_INCOMPLETE"
+          : "RESTORE_FAILED_ROLLED_BACK",
+        message:
+          "بازیابی انجام نشد. " +
+          String(err.message || err) +
+          (rollbackErrors.length
+            ? " | خطاهای بازگشت: " + rollbackErrors.join("; ")
+            : " | وضعیت قبلی بازیابی شد."),
+        emergencyBackup: emergencyDir
+      };
+    }
   }
 
   restoreSoftDeletedMedia({ token, mediaId, mediaStore }) {

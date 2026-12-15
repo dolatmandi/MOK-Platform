@@ -1134,9 +1134,15 @@ export function createPortalMediaStore(baseDir = "./data/media", options = {}) {
       const srcFile = path.join(absSrc, entry);
       if (!fs.statSync(srcFile).isFile()) continue;
       const destFile = path.join(rootDir, entry);
-      // Do not overwrite if already intact on disk
-      if (!fs.existsSync(destFile) || entry.endsWith(".meta.json")) {
-        writeFileAtomicSync(destFile, fs.readFileSync(srcFile), 0o600);
+      const sourceBuffer = fs.readFileSync(srcFile);
+      const destinationExists = fs.existsSync(destFile);
+      const destinationMatches =
+        destinationExists &&
+        fs.statSync(destFile).isFile() &&
+        fs.readFileSync(destFile).equals(sourceBuffer);
+
+      if (!destinationMatches) {
+        writeFileAtomicSync(destFile, sourceBuffer, 0o600);
         if (!entry.endsWith(".meta.json")) restoredCount += 1;
       }
     }
@@ -1147,8 +1153,15 @@ export function createPortalMediaStore(baseDir = "./data/media", options = {}) {
         const srcFile = path.join(srcTrash, entry);
         if (!fs.statSync(srcFile).isFile()) continue;
         const destFile = path.join(trashDir, entry);
-        if (!fs.existsSync(destFile) || entry.endsWith(".meta.json")) {
-          writeFileAtomicSync(destFile, fs.readFileSync(srcFile), 0o600);
+        const sourceBuffer = fs.readFileSync(srcFile);
+        const destinationExists = fs.existsSync(destFile);
+        const destinationMatches =
+          destinationExists &&
+          fs.statSync(destFile).isFile() &&
+          fs.readFileSync(destFile).equals(sourceBuffer);
+
+        if (!destinationMatches) {
+          writeFileAtomicSync(destFile, sourceBuffer, 0o600);
         }
       }
     }

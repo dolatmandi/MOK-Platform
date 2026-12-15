@@ -1,4 +1,5 @@
 import http from "node:http";
+import path from "node:path";
 import { BtmoAuthService } from "./authCore.mjs";
 import { createPortalMediaStore } from "./mediaStore.mjs";
 import { AudioRoomSfuCoordinator } from "./audioSfuServer.mjs";
@@ -7,17 +8,41 @@ import { ChatSocketCoordinator } from "./chatSocketServer.mjs";
 const PORT = Number(process.env.PORT || 8080);
 
 export function createConfiguredAuthService() {
+  const defaultStorePath = process.env.ADMIN_STORE_PATH ||
+    (process.env.MOK_STORAGE_DIR
+      ? path.join(process.env.MOK_STORAGE_DIR, "admin-auth-store.json")
+      : "./data/admin-auth-store.json");
   return {
     mode: "local-json",
     service: new BtmoAuthService({
-      storePath: process.env.ADMIN_STORE_PATH || "./data/admin-auth-store.json",
+      storePath: defaultStorePath,
       tokenSecret: process.env.ADMIN_TOKEN_SECRET,
     }),
   };
 }
 
 const { mode: defaultMode, service: defaultService } = createConfiguredAuthService();
-const defaultMediaStore = createPortalMediaStore(process.env.PORTAL_MEDIA_DIR || "./data/media");
+const defaultMediaDir = process.env.PORTAL_MEDIA_DIR ||
+  (process.env.MOK_STORAGE_DIR ? path.join(process.env.MOK_STORAGE_DIR, "media") : "./data/media");
+const defaultMediaStore = createPortalMediaStore(defaultMediaDir);
+
+function readRawBody(req, maxBytes = 12 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    req.on("data", (chunk) => {
+      total += chunk.length;
+      if (total > maxBytes) {
+        reject(new Error("Payload too large"));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks)));
+    req.on("error", reject);
+  });
+}
 
 function readJsonBody(req, maxBytes = 512 * 1024) {
   return new Promise((resolve, reject) => {
@@ -965,6 +990,7 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         const result = await authService.deleteChatMessage({
           token: extractBearer(req),
           messageId,
+          mediaStore,
         });
         return sendJson(
           res,
@@ -1021,6 +1047,212 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         );
       }
 
+      const resolveMediaUploadScope = async ({ token, auth, body = {} }) => {
+        const actorId = auth.audience === "user"
+          ? (auth.user?.userId || auth.user?.id || "")
+          : `admin:${auth.admin?.username || ""}`;
+        const uploaderPublicUsername = auth.audience === "user"
+          ? (auth.user?.publicUsername || "")
+          : (auth.admin?.publicUsername || auth.admin?.username || "");
+        let visibility = "public";
+        let scopeId = "";
+        let resolvedRoomId = String(body.roomId || "").trim();
+        const ticketId = String(body.ticketId || "").trim();
+        const folderClean = String(body.folder || "cms-media").trim().toLowerCase();
+        if (!resolvedRoomId && folderClean.startsWith("chat/")) {
+          const folderRoom = String(body.folder || "").trim().slice(5).trim();
+          if (folderRoom && folderRoom.toLowerCase() !== "general") {
+            resolvedRoomId = folderRoom;
+          }
+        }
+        if (ticketId && typeof authService.canAccessSupportTicket === "function") {
+          const ticketAccess = await authService.canAccessSupportTicket({ token, ticketId });
+          if (!ticketAccess.ok) {
+            return { ok: false, status: ticketAccess.status, code: ticketAccess.code, message: ticketAccess.message };
+          }
+          visibility = "ticket";
+          scopeId = ticketId;
+        } else if (resolvedRoomId && typeof authService.canAccessChatRoom === "function") {
+          const roomAccess = await authService.canAccessChatRoom({ token, roomId: resolvedRoomId });
+          if (!roomAccess.ok) {
+            return { ok: false, status: roomAccess.status, code: roomAccess.code, message: roomAccess.message };
+          }
+          resolvedRoomId = roomAccess.data?.roomId || resolvedRoomId;
+          if (roomAccess.data?.isPrivate) {
+            visibility = "room";
+            scopeId = resolvedRoomId;
+          }
+        } else if (folderClean === "chat-wallpapers" || folderClean === "chat-backgrounds") {
+          visibility = "private_owner";
+          scopeId = actorId;
+        }
+        return { ok: true, actorId, uploaderPublicUsername, visibility, scopeId, roomId: resolvedRoomId, ticketId };
+      };
+
+      const registerSavedMediaInDb = (savedData, scope, extra = {}) => {
+        if (savedData && typeof authService.registerMediaRecord === "function") {
+          authService.registerMediaRecord({
+            mediaData: savedData,
+            uploaderUserId: scope.actorId,
+            uploaderPublicUsername: scope.uploaderPublicUsername,
+            visibility: scope.visibility,
+            scopeId: scope.scopeId,
+            roomId: scope.roomId,
+            ticketId: scope.ticketId,
+            messageId: extra.messageId || "",
+            idempotencyKey: extra.idempotencyKey || "",
+          });
+        }
+      };
+
+      if (req.method === "POST" && url.pathname === "/api/portal/media/uploads/init") {
+        const token = extractBearer(req);
+        const auth = await authService.verifyToken(token);
+        if (!auth.ok) {
+          return sendJson(res, auth.status, { error: auth.code, message: auth.message });
+        }
+        const body = await readJsonBody(req);
+        const scope = await resolveMediaUploadScope({ token, auth, body });
+        if (!scope.ok) {
+          return sendJson(res, scope.status, { error: scope.code, message: scope.message });
+        }
+        const initRes = mediaStore.initUploadSession({
+          fileName: body.fileName,
+          mimeType: body.mimeType,
+          totalBytes: body.totalBytes,
+          expectedSha256: body.expectedSha256 || body.sha256 || "",
+          folder: body.folder || "chat",
+          visibility: scope.visibility,
+          scopeId: scope.scopeId,
+          ownerUserId: scope.actorId,
+          idempotencyKey: body.idempotencyKey || "",
+          roomId: scope.roomId,
+          ticketId: scope.ticketId,
+        });
+        if (initRes.ok && initRes.data?.deduplicated && initRes.data?.media) {
+          registerSavedMediaInDb(initRes.data.media, scope, { idempotencyKey: body.idempotencyKey || "" });
+        }
+        return sendJson(
+          res,
+          initRes.status,
+          initRes.ok
+            ? (scope.visibility === "ticket" && initRes.data?.media
+                ? { ...initRes.data, media: { ...initRes.data.media, rawUrl: initRes.data.media.url, url: initRes.data.media.signedUrl } }
+                : initRes.data)
+            : { error: initRes.code, message: initRes.message }
+        );
+      }
+
+      if ((req.method === "PUT" || req.method === "POST") && url.pathname.startsWith("/api/portal/media/uploads/") && url.pathname.endsWith("/chunk")) {
+        const token = extractBearer(req);
+        const auth = await authService.verifyToken(token);
+        if (!auth.ok) {
+          return sendJson(res, auth.status, { error: auth.code, message: auth.message });
+        }
+        const uploadId = decodeURIComponent(
+          url.pathname.replace("/api/portal/media/uploads/", "").replace(/\/chunk$/, "")
+        );
+        const actorId = auth.audience === "user"
+          ? (auth.user?.userId || auth.user?.id || "")
+          : `admin:${auth.admin?.username || ""}`;
+        const contentType = String(req.headers["content-type"] || "").toLowerCase();
+        const offsetHeader = req.headers["x-chunk-offset"] ?? url.searchParams.get("offset");
+        let chunkBuf;
+        let offset = offsetHeader;
+        if (contentType.includes("application/json")) {
+          const body = await readJsonBody(req, 12 * 1024 * 1024);
+          chunkBuf = Buffer.from(String(body.base64Chunk || body.chunkBase64 || ""), "base64");
+          if (body.offset !== undefined && body.offset !== null) offset = body.offset;
+        } else {
+          chunkBuf = await readRawBody(req, 10 * 1024 * 1024);
+        }
+        const chunkRes = mediaStore.appendUploadChunk({
+          uploadId,
+          offset,
+          chunkBuffer: chunkBuf,
+          ownerUserId: actorId,
+        });
+        return sendJson(
+          res,
+          chunkRes.status,
+          chunkRes.ok ? chunkRes.data : { error: chunkRes.code, message: chunkRes.message }
+        );
+      }
+
+      if (req.method === "POST" && url.pathname.startsWith("/api/portal/media/uploads/") && url.pathname.endsWith("/complete")) {
+        const token = extractBearer(req);
+        const auth = await authService.verifyToken(token);
+        if (!auth.ok) {
+          return sendJson(res, auth.status, { error: auth.code, message: auth.message });
+        }
+        const uploadId = decodeURIComponent(
+          url.pathname.replace("/api/portal/media/uploads/", "").replace(/\/complete$/, "")
+        );
+        const actorId = auth.audience === "user"
+          ? (auth.user?.userId || auth.user?.id || "")
+          : `admin:${auth.admin?.username || ""}`;
+        const uploaderPublicUsername = auth.audience === "user"
+          ? (auth.user?.publicUsername || "")
+          : (auth.admin?.publicUsername || auth.admin?.username || "");
+        const body = await readJsonBody(req).catch(() => ({}));
+        const statusBefore = mediaStore.getUploadSessionStatus({ uploadId, ownerUserId: actorId });
+        const finRes = mediaStore.finalizeUploadSession({
+          uploadId,
+          expectedSha256: body.expectedSha256 || body.sha256 || "",
+          ownerUserId: actorId,
+        });
+        if (finRes.ok && finRes.data) {
+          const savedData = finRes.data;
+          if (typeof authService.registerMediaRecord === "function") {
+            authService.registerMediaRecord({
+              mediaData: savedData,
+              uploaderUserId: actorId,
+              uploaderPublicUsername,
+              visibility: savedData.visibility || "public",
+              scopeId: savedData.scopeId || "",
+              roomId: body.roomId || "",
+              ticketId: body.ticketId || "",
+              idempotencyKey: body.idempotencyKey || "",
+            });
+          }
+          const finalPayload = savedData.visibility === "ticket"
+            ? { ...savedData, rawUrl: savedData.url, url: savedData.signedUrl, sessionBeforeComplete: statusBefore.data || null }
+            : savedData;
+          return sendJson(res, finRes.status, finalPayload);
+        }
+        return sendJson(res, finRes.status, { error: finRes.code, message: finRes.message });
+      }
+
+      if (req.method === "GET" && url.pathname.startsWith("/api/portal/media/uploads/") && url.pathname.endsWith("/status")) {
+        const token = extractBearer(req);
+        const auth = await authService.verifyToken(token);
+        if (!auth.ok) {
+          return sendJson(res, auth.status, { error: auth.code, message: auth.message });
+        }
+        const uploadId = decodeURIComponent(
+          url.pathname.replace("/api/portal/media/uploads/", "").replace(/\/status$/, "")
+        );
+        const actorId = auth.audience === "user"
+          ? (auth.user?.userId || auth.user?.id || "")
+          : `admin:${auth.admin?.username || ""}`;
+        const st = mediaStore.getUploadSessionStatus({ uploadId, ownerUserId: actorId });
+        return sendJson(res, st.status, st.ok ? st.data : { error: st.code, message: st.message });
+      }
+
+      if (req.method === "DELETE" && url.pathname.startsWith("/api/portal/media/uploads/")) {
+        const token = extractBearer(req);
+        const auth = await authService.verifyToken(token);
+        if (!auth.ok) {
+          return sendJson(res, auth.status, { error: auth.code, message: auth.message });
+        }
+        const uploadId = decodeURIComponent(url.pathname.replace("/api/portal/media/uploads/", ""));
+        const actorId = auth.audience === "user"
+          ? (auth.user?.userId || auth.user?.id || "")
+          : `admin:${auth.admin?.username || ""}`;
+        const ab = mediaStore.abortUploadSession({ uploadId, ownerUserId: actorId });
+        return sendJson(res, ab.status, ab.ok ? ab.data : { error: ab.code, message: ab.message });
+      }
+
       if (req.method === "POST" && url.pathname === "/api/portal/media/upload") {
         const token = extractBearer(req);
         const auth = await authService.verifyToken(token);
@@ -1028,36 +1260,9 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           return sendJson(res, auth.status, { error: auth.code, message: auth.message });
         }
         const body = await readJsonBody(req, 72 * 1024 * 1024);
-        const actorId = auth.audience === "user"
-          ? (auth.user?.userId || auth.user?.id || "")
-          : `admin:${auth.admin?.username || ""}`;
-        let visibility = "public";
-        let scopeId = "";
-        let isPrivateMedia = false;
-
-        const folderClean = String(body.folder || "cms-media").trim().toLowerCase();
-        if (body.ticketId && typeof authService.canAccessSupportTicket === "function") {
-          const ticketAccess = await authService.canAccessSupportTicket({ token, ticketId: body.ticketId });
-          if (!ticketAccess.ok) {
-            return sendJson(res, ticketAccess.status, { error: ticketAccess.code, message: ticketAccess.message });
-          }
-          visibility = "ticket";
-          scopeId = String(body.ticketId).trim();
-          isPrivateMedia = true;
-        } else if (body.roomId && typeof authService.canAccessChatRoom === "function") {
-          const roomAccess = await authService.canAccessChatRoom({ token, roomId: body.roomId });
-          if (!roomAccess.ok) {
-            return sendJson(res, roomAccess.status, { error: roomAccess.code, message: roomAccess.message });
-          }
-          if (roomAccess.data?.isPrivate) {
-            visibility = "room";
-            scopeId = roomAccess.data.roomId || String(body.roomId).trim();
-            isPrivateMedia = true;
-          }
-        } else if (folderClean === "chat-wallpapers" || folderClean === "chat-backgrounds") {
-          visibility = "private_owner";
-          scopeId = actorId;
-          isPrivateMedia = true;
+        const scope = await resolveMediaUploadScope({ token, auth, body });
+        if (!scope.ok) {
+          return sendJson(res, scope.status, { error: scope.code, message: scope.message });
         }
 
         const saved = mediaStore.saveBase64Media({
@@ -1065,18 +1270,63 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           mimeType: body.mimeType,
           base64Data: body.base64Data,
           folder: body.folder || "cms-media",
-          visibility,
-          scopeId,
-          ownerUserId: actorId,
+          visibility: scope.visibility,
+          scopeId: scope.scopeId,
+          ownerUserId: scope.actorId,
+          expectedSha256: body.expectedSha256 || body.sha256 || "",
+          idempotencyKey: body.idempotencyKey || "",
+          messageId: body.messageId || "",
+          roomId: scope.roomId,
+          ticketId: scope.ticketId,
         });
+        if (saved.ok && saved.data) {
+          registerSavedMediaInDb(saved.data, scope, {
+            messageId: body.messageId || "",
+            idempotencyKey: body.idempotencyKey || "",
+          });
+        }
         return sendJson(
           res,
           saved.status,
           saved.ok
-            ? (visibility === "ticket"
+            ? (scope.visibility === "ticket"
                 ? { ...saved.data, rawUrl: saved.data.url, url: saved.data.signedUrl }
                 : saved.data)
             : { error: saved.code, message: saved.message }
+        );
+      }
+
+      if (req.method === "POST" && url.pathname.startsWith("/api/portal/media/") && url.pathname.endsWith("/download-url")) {
+        const rawIdPart = url.pathname.replace("/api/portal/media/", "").replace(/\/download-url$/, "");
+        const mediaId = decodeURIComponent(rawIdPart);
+        const result = typeof authService.issueAuthorizedMediaDownloadUrl === "function"
+          ? await authService.issueAuthorizedMediaDownloadUrl({
+              token: extractBearer(req),
+              mediaId,
+              mediaStore,
+            })
+          : { ok: false, status: 500, code: "UNSUPPORTED", message: "قابلیت لینک امن دانلود فعال نیست." };
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "GET" && url.pathname.startsWith("/api/portal/media/") && url.pathname.endsWith("/meta")) {
+        const rawIdPart = url.pathname.replace("/api/portal/media/", "").replace(/\/meta$/, "");
+        const mediaId = decodeURIComponent(rawIdPart);
+        const result = typeof authService.getMediaMetadata === "function"
+          ? await authService.getMediaMetadata({
+              token: extractBearer(req),
+              mediaId,
+              mediaStore,
+            })
+          : { ok: false, status: 500, code: "UNSUPPORTED", message: "متادیتا در دسترس نیست." };
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
         );
       }
 
@@ -1102,7 +1352,19 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         if (!isManagement && !isOwner) {
           return sendJson(res, 403, { error: "FORBIDDEN", message: "تنها مالک فایل یا مدیران مجاز می‌توانند فایل‌های رسانه‌ای را حذف کنند." });
         }
-        const removed = mediaStore.deleteMediaById(mediaId);
+        const permanent = url.searchParams.get("permanent") === "true" && actorRole === "OWNER";
+        const removed = mediaStore.deleteMediaById(mediaId, {
+          permanent,
+          reason: "DIRECT_MEDIA_DELETE",
+          deletedBy: actorId,
+        });
+        if (removed.ok && authService.state?.mediaFiles?.[mediaId]) {
+          authService.state.mediaFiles[mediaId].uploadStatus = permanent ? "PURGED" : "SOFT_DELETED";
+          authService.state.mediaFiles[mediaId].deletedAt = new Date(nowMs()).toISOString();
+          authService.state.mediaFiles[mediaId].purgeAfterIso = removed.data?.recoverableUntil || "";
+          authService.state.mediaFiles[mediaId].deletedBy = actorId;
+          if (typeof authService._persist === "function") authService._persist();
+        }
         return sendJson(
           res,
           removed.status,
@@ -1112,53 +1374,53 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
 
       if (req.method === "GET" && url.pathname.startsWith("/api/portal/media/")) {
         const mediaId = decodeURIComponent(url.pathname.replace("/api/portal/media/", ""));
+        const dbRec = authService.state?.mediaFiles?.[mediaId] || null;
+        if (dbRec?.deletedAt) {
+          return sendJson(res, 404, { error: "MEDIA_NOT_FOUND", message: "فایل یافت نشد." });
+        }
         const media = mediaStore.readMediaById(mediaId);
         if (!media) {
           return sendJson(res, 404, { error: "MEDIA_NOT_FOUND", message: "فایل یافت نشد." });
         }
         const meta = media.meta || { visibility: "public", scopeId: "" };
-        const isRestricted = meta.visibility === "ticket" || meta.visibility === "room" || meta.visibility === "private_owner";
+        const effectiveMeta = {
+          visibility: dbRec?.visibility || meta.visibility || "public",
+          scopeId: dbRec?.scopeId || meta.scopeId || "",
+          ownerUserId: dbRec?.uploaderUserId || meta.ownerUserId || "",
+          roomId: dbRec?.roomId || meta.roomId || "",
+          ticketId: dbRec?.ticketId || meta.ticketId || "",
+        };
+        const isRestricted = effectiveMeta.visibility === "ticket" || effectiveMeta.visibility === "room" || effectiveMeta.visibility === "private_owner";
         if (isRestricted) {
           const accessSig = url.searchParams.get("access") || "";
           const expParam = url.searchParams.get("exp") || "";
-          const validSignedQuery = meta.visibility === "ticket" && mediaStore.verifyMediaQuery(mediaId, accessSig, expParam);
-          if (!validSignedQuery) {
+          const actorParam = url.searchParams.get("actor") || "";
+          const validSignedSig = mediaStore.verifyMediaQuery(mediaId, accessSig, expParam, actorParam);
+          const signedAccessAllowed =
+            validSignedSig &&
+            ((effectiveMeta.visibility === "ticket" && !actorParam) ||
+              (actorParam &&
+                typeof authService.canActorStillAccessSignedMedia === "function" &&
+                authService.canActorStillAccessSignedMedia({ actorScope: actorParam, meta: effectiveMeta })));
+
+          if (!signedAccessAllowed) {
             const token = extractBearer(req);
             if (!token) {
               return sendJson(res, 403, { error: "MEDIA_ACCESS_DENIED", message: "دسترسی به این فایل خصوصی مجاز نیست." });
             }
-            if (meta.visibility === "ticket") {
-              const ticketAccess = typeof authService.canAccessSupportTicket === "function"
-                ? await authService.canAccessSupportTicket({ token, ticketId: meta.scopeId })
-                : { ok: false };
-              if (!ticketAccess.ok) {
-                return sendJson(res, 403, { error: "MEDIA_ACCESS_DENIED", message: "فقط صاحب تیکت یا تیم پشتیبانی به فایل تیکت دسترسی دارد." });
-              }
-            } else if (meta.visibility === "room") {
-              const roomAccess = typeof authService.canAccessChatRoom === "function"
-                ? await authService.canAccessChatRoom({ token, roomId: meta.scopeId })
-                : { ok: false };
-              if (!roomAccess.ok) {
-                return sendJson(res, 403, { error: "MEDIA_ACCESS_DENIED", message: "دسترسی به فایل اتاق گفتگو مجاز نیست." });
-              }
-            } else if (meta.visibility === "private_owner") {
-              const ownerAuth = await authService.verifyToken(token);
-              if (!ownerAuth.ok) {
-                return sendJson(res, 403, { error: "MEDIA_ACCESS_DENIED", message: "احراز هویت برای دریافت این فایل الزامی است." });
-              }
-              const viewerActorId = ownerAuth.audience === "user"
-                ? (ownerAuth.user?.userId || ownerAuth.user?.id || "")
-                : `admin:${ownerAuth.admin?.username || ""}`;
-              const isOwnerViewer = Boolean(viewerActorId && meta.ownerUserId && viewerActorId === meta.ownerUserId);
-              const isHighAdmin = ownerAuth.audience === "admin" && ownerAuth.admin?.role === "Owner";
-              if (!isOwnerViewer && !isHighAdmin) {
-                return sendJson(res, 403, { error: "MEDIA_ACCESS_DENIED", message: "این فایل خصوصی متعلق به کاربر دیگری است." });
+            if (typeof authService.canAccessMediaRecord === "function") {
+              const accessCheck = await authService.canAccessMediaRecord({ token, meta: effectiveMeta });
+              if (!accessCheck.ok) {
+                return sendJson(res, 403, { error: "MEDIA_ACCESS_DENIED", message: accessCheck.message || "دسترسی به این فایل مجاز نیست." });
               }
             }
           }
         }
         const cacheControl = isRestricted ? "private, no-store" : "public, max-age=86400";
         const total = media.buffer.length;
+        const safeDispositionName = encodeURIComponent(String(media.meta?.originalName || media.id));
+        const inlineSafeMime = /^(image|audio|video)\//i.test(media.mimeType) || media.mimeType === "application/pdf";
+        const dispositionHeader = `${inlineSafeMime ? "inline" : "attachment"}; filename*=UTF-8''${safeDispositionName}`;
         const rangeHeader = req.headers.range;
         if (rangeHeader && /^bytes=\d*-\d*$/i.test(rangeHeader)) {
           const [startStr, endStr] = rangeHeader.replace(/bytes=/i, "").split("-");
@@ -1174,7 +1436,9 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
             "Content-Range": `bytes ${start}-${end}/${total}`,
             "Accept-Ranges": "bytes",
             "Content-Length": String(chunk.length),
+            "Content-Disposition": dispositionHeader,
             "Cache-Control": cacheControl,
+            ...(media.sha256 ? { ETag: `"${media.sha256}"` } : {}),
             "X-Content-Type-Options": "nosniff",
           });
           return res.end(chunk);
@@ -1183,6 +1447,8 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           "Content-Type": media.mimeType,
           "Content-Length": String(total),
           "Accept-Ranges": "bytes",
+          "Content-Disposition": dispositionHeader,
+          ...(media.sha256 ? { ETag: `"${media.sha256}"` } : {}),
           "Cache-Control": cacheControl,
           "X-Content-Type-Options": "nosniff",
         });
@@ -1341,6 +1607,15 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           scopeId: ticketId,
           ownerUserId: actorId,
         });
+        if (saved.ok && saved.data && typeof authService.registerMediaRecord === "function") {
+          authService.registerMediaRecord({
+            mediaData: saved.data,
+            uploaderUserId: actorId,
+            visibility: "ticket",
+            scopeId: ticketId,
+            ticketId,
+          });
+        }
         return sendJson(
           res,
           saved.status,
@@ -1807,6 +2082,77 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           sectionType: url.searchParams.get("sectionType") || "",
           sectionId: url.searchParams.get("sectionId") || "",
           limit: Number(url.searchParams.get("limit") || 100),
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      // --- ADMIN PERSISTENT STORAGE HEALTH & COORDINATED BACKUP ROUTES ---
+      if (req.method === "GET" && url.pathname === "/api/admin/storage/health") {
+        const result = await authService.getStorageHealth({
+          token: extractBearer(req),
+          mediaStore,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/admin/backups") {
+        const result = await authService.listSystemBackups({
+          token: extractBearer(req),
+          mediaStore,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/admin/backups") {
+        const body = await readJsonBody(req).catch(() => ({}));
+        const result = await authService.createSystemBackup({
+          token: extractBearer(req),
+          mediaStore,
+          reason: body.reason || "MANUAL",
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "POST" && url.pathname.startsWith("/api/admin/backups/") && url.pathname.endsWith("/restore")) {
+        const backupId = decodeURIComponent(
+          url.pathname.replace("/api/admin/backups/", "").replace(/\/restore$/, "")
+        );
+        const result = await authService.restoreSystemBackup({
+          token: extractBearer(req),
+          backupId,
+          mediaStore,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "POST" && url.pathname.startsWith("/api/admin/media/") && url.pathname.endsWith("/restore")) {
+        const mediaId = decodeURIComponent(
+          url.pathname.replace("/api/admin/media/", "").replace(/\/restore$/, "")
+        );
+        const result = await authService.restoreSoftDeletedMedia({
+          token: extractBearer(req),
+          mediaId,
+          mediaStore,
         });
         return sendJson(
           res,

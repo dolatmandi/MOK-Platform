@@ -1210,22 +1210,66 @@ object AdminAuthClient {
         bytes: ByteArray,
         roomId: String = "",
         ticketId: String = "",
+        idempotencyKey: String = "",
         overrideBaseUrl: String? = null
     ): Result<String> = withContext(Dispatchers.IO) {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
             ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        if (bytes.isEmpty()) {
+            return@withContext Result.failure(IllegalArgumentException("محتوای فایل خالی است."))
+        }
+        val cleanName = fileName.trim().ifBlank { "media.bin" }
+        val normalizedMime = com.example.util.ChatUploadValidator.normalizeMimeType(mimeType, cleanName)
+        val cleanFolder = folder.trim().ifBlank { "chat" }
+        val resolvedRoomId = roomId.trim().ifBlank {
+            if (cleanFolder.startsWith("chat/", ignoreCase = true)) {
+                cleanFolder.substringAfter('/').trim().takeIf { !it.equals("general", ignoreCase = true) }.orEmpty()
+            } else ""
+        }
+        val sha256 = com.example.chat.ChatMediaUploadManager.sha256Hex(bytes)
+        val resolvedIdemKey = idempotencyKey.trim().ifBlank {
+            "${sha256.take(24)}_${bytes.size}_${resolvedRoomId.ifBlank { ticketId.trim().ifBlank { cleanFolder } }}"
+        }
         val encoded = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
         val body = JSONObject().apply {
-            put("folder", folder.trim().ifBlank { "chat" })
-            put("fileName", fileName.trim().ifBlank { "media.bin" })
-            put("mimeType", mimeType.trim().ifBlank { "application/octet-stream" })
+            put("folder", cleanFolder)
+            put("fileName", cleanName)
+            put("mimeType", normalizedMime)
             put("base64Data", encoded)
-            if (roomId.isNotBlank()) put("roomId", roomId.trim())
+            put("expectedSha256", sha256)
+            put("idempotencyKey", resolvedIdemKey)
+            if (resolvedRoomId.isNotBlank()) put("roomId", resolvedRoomId)
             if (ticketId.isNotBlank()) put("ticketId", ticketId.trim())
         }
         requestJson("POST", "$baseUrl/api/portal/media/upload", body, token = token).map { obj ->
             val rawUrl = obj.optString("url", "")
             resolveServerMediaUrl(rawUrl, baseUrl)
+        }
+    }
+
+    suspend fun issueAuthorizedMediaDownloadUrl(
+        token: String,
+        mediaUrlOrId: String,
+        overrideBaseUrl: String? = null
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val marker = "/api/portal/media/"
+        val rawId = when {
+            mediaUrlOrId.contains(marker) -> mediaUrlOrId.substringAfter(marker).substringBefore("?").substringBefore("#").trim()
+            else -> mediaUrlOrId.trim()
+        }
+        if (rawId.isBlank() || rawId.contains("/") || rawId.contains("..")) {
+            return@withContext Result.failure(IllegalArgumentException("شناسه فایل رسانه معتبر نیست."))
+        }
+        requestJson(
+            "POST",
+            "$baseUrl/api/portal/media/${URLEncoder.encode(rawId, "UTF-8")}/download-url",
+            payload = JSONObject(),
+            token = token
+        ).map { obj ->
+            val signedPath = obj.optString("signedUrl", "").ifBlank { obj.optString("url", "") }
+            resolveServerMediaUrl(signedPath, baseUrl)
         }
     }
 

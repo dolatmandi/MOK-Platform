@@ -319,11 +319,17 @@ export function sanitizePublicProfileMeta(meta) {
   return copy;
 }
 
+export function isEphemeralOrUnsafeClientUrl(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return false;
+  return /^(content|file|data|blob|javascript|vbscript|intent):/i.test(s);
+}
+
 export function isSafeInternalOrHttpUrl(raw) {
   const s = String(raw || "").trim();
   if (!s) return false;
   if (isSafeHttpUrl(s)) return true;
-  return /^\/api\/portal\/media\/[a-zA-Z0-9._%+-]+(\?access=[a-f0-9]+&exp=\d+)?$/i.test(s);
+  return /^\/api\/portal\/media\/[a-zA-Z0-9._%+-]+(\?access=[a-f0-9]+&exp=\d+(&actor=[a-zA-Z0-9._:%-]+)?)?$/i.test(s);
 }
 
 export const RESERVED_PUBLIC_USERNAMES = new Set([
@@ -427,6 +433,11 @@ export class BetmoAuthService {
         audioRooms: Array.isArray(parsed.audioRooms) ? parsed.audioRooms : [],
         audioRoomParticipants: Array.isArray(parsed.audioRoomParticipants) ? parsed.audioRoomParticipants : [],
         chatPreferences: parsed.chatPreferences && typeof parsed.chatPreferences === "object" ? parsed.chatPreferences : {},
+        mediaFiles: parsed.mediaFiles && typeof parsed.mediaFiles === "object" && !Array.isArray(parsed.mediaFiles) ? parsed.mediaFiles : {},
+        mediaBackups: Array.isArray(parsed.mediaBackups) ? parsed.mediaBackups : [],
+        mediaRetentionPolicy: parsed.mediaRetentionPolicy && typeof parsed.mediaRetentionPolicy === "object"
+          ? parsed.mediaRetentionPolicy
+          : { retentionDays: 30, softDeleteEnabled: true },
         internalTokenSecret: typeof parsed.internalTokenSecret === "string" ? parsed.internalTokenSecret : "",
       };
     }
@@ -457,6 +468,9 @@ export class BetmoAuthService {
       audioRooms: [],
       audioRoomParticipants: [],
       chatPreferences: {},
+      mediaFiles: {},
+      mediaBackups: [],
+      mediaRetentionPolicy: { retentionDays: 30, softDeleteEnabled: true },
     };
   }
 
@@ -596,6 +610,132 @@ export class BetmoAuthService {
       changed = true;
     }
 
+    if (!this.state.mediaFiles || typeof this.state.mediaFiles !== "object" || Array.isArray(this.state.mediaFiles)) {
+      this.state.mediaFiles = {};
+      changed = true;
+    }
+    if (!Array.isArray(this.state.mediaBackups)) {
+      this.state.mediaBackups = [];
+      changed = true;
+    }
+    if (!this.state.mediaRetentionPolicy || typeof this.state.mediaRetentionPolicy !== "object") {
+      this.state.mediaRetentionPolicy = { retentionDays: 30, softDeleteEnabled: true };
+      changed = true;
+    }
+    const extractIdFromRef = (raw) => {
+      const m = String(raw || "").match(/\/api\/portal\/media\/([^/?#]+)/);
+      if (!m) return "";
+      try {
+        return path.basename(decodeURIComponent(m[1]));
+      } catch {
+        return "";
+      }
+    };
+    const nowIsoMig = new Date(this.nowFn()).toISOString();
+    const ensureMigratedMediaRef = (url, seed = {}) => {
+      const mediaId = extractIdFromRef(url);
+      if (!mediaId || this.state.mediaFiles[mediaId]) return;
+      this.state.mediaFiles[mediaId] = {
+        id: mediaId,
+        originalName: String(seed.originalName || mediaId).slice(0, 160),
+        fileType: String(seed.fileType || "other"),
+        mimeType: String(seed.mimeType || "application/octet-stream").slice(0, 120),
+        sizeBytes: Math.max(0, Number(seed.sizeBytes || 0)),
+        storageKey: mediaId,
+        uploaderUserId: String(seed.uploaderUserId || ""),
+        uploaderPublicUsername: String(seed.uploaderPublicUsername || ""),
+        messageId: String(seed.messageId || ""),
+        roomId: String(seed.roomId || ""),
+        ticketId: String(seed.ticketId || ""),
+        visibility: String(seed.visibility || "public"),
+        scopeId: String(seed.scopeId || ""),
+        uploadStatus: "COMPLETED",
+        sha256: String(seed.sha256 || ""),
+        idempotencyKey: "",
+        uploadedAt: String(seed.uploadedAt || nowIsoMig),
+        updatedAt: nowIsoMig,
+        deletedAt: "",
+        purgeAfterIso: "",
+        restoredAt: "",
+      };
+      changed = true;
+    };
+    for (const msg of this.state.chatMessages || []) {
+      if (!msg) continue;
+      const msgUrl = msg.attachmentUrl || msg.mediaUrl || "";
+      if (msgUrl) {
+        ensureMigratedMediaRef(msgUrl, {
+          originalName: msg.attachmentName || "",
+          mimeType: msg.attachmentMime || "",
+          sizeBytes: msg.attachmentSizeBytes || 0,
+          uploaderUserId: msg.senderId || "",
+          uploaderPublicUsername: msg.senderUsername || "",
+          messageId: msg.id || "",
+          roomId: this._canonicalRoomId(msg.roomId || ""),
+          visibility: "room",
+          scopeId: this._canonicalRoomId(msg.roomId || ""),
+          uploadedAt: msg.createdAt || nowIsoMig,
+        });
+      }
+      if (Array.isArray(msg.attachments)) {
+        for (const att of msg.attachments) {
+          if (att?.url) {
+            ensureMigratedMediaRef(att.url, {
+              originalName: att.name || "",
+              mimeType: att.mimeType || "",
+              sizeBytes: att.sizeBytes || 0,
+              uploaderUserId: msg.senderId || "",
+              uploaderPublicUsername: msg.senderUsername || "",
+              messageId: msg.id || "",
+              roomId: this._canonicalRoomId(msg.roomId || ""),
+              visibility: "room",
+              scopeId: this._canonicalRoomId(msg.roomId || ""),
+              uploadedAt: msg.createdAt || nowIsoMig,
+            });
+          }
+        }
+      }
+    }
+    for (const ticket of this.state.tickets || []) {
+      if (ticket?.audioUrl) {
+        ensureMigratedMediaRef(ticket.audioUrl, {
+          originalName: ticket.audioFileName || "support_voice.m4a",
+          mimeType: ticket.audioMime || "audio/mp4",
+          uploaderUserId: ticket.userId || "",
+          ticketId: ticket.id || "",
+          visibility: "ticket",
+          scopeId: ticket.id || "",
+          uploadedAt: ticket.createdAt || nowIsoMig,
+        });
+      }
+    }
+    for (const u of Object.values(this.state.users || {})) {
+      if (u?.avatarUrl) {
+        ensureMigratedMediaRef(u.avatarUrl, {
+          originalName: "avatar.jpg",
+          fileType: "image",
+          mimeType: "image/jpeg",
+          uploaderUserId: u.userId || "",
+          uploaderPublicUsername: u.publicUsername || "",
+          visibility: "profile_photo",
+          scopeId: u.userId || "",
+        });
+      }
+    }
+    for (const a of Object.values(this.state.admins || {})) {
+      if (a?.avatarUrl) {
+        ensureMigratedMediaRef(a.avatarUrl, {
+          originalName: "avatar.jpg",
+          fileType: "image",
+          mimeType: "image/jpeg",
+          uploaderUserId: `admin:${a.username}`,
+          uploaderPublicUsername: a.publicUsername || a.username || "",
+          visibility: "profile_photo",
+          scopeId: `admin:${a.username}`,
+        });
+      }
+    }
+
     if (changed && this.storePath) {
       this._persist();
     }
@@ -722,8 +862,18 @@ export class BetmoAuthService {
 
   _persist() {
     if (!this.storePath) return;
-    fs.mkdirSync(path.dirname(this.storePath), { recursive: true });
-    fs.writeFileSync(this.storePath, JSON.stringify(this.state, null, 2), { mode: 0o600 });
+    const dir = path.dirname(this.storePath);
+    fs.mkdirSync(dir, { recursive: true });
+    const tmpPath = `${this.storePath}.tmp.${process.pid}.${crypto.randomBytes(4).toString("hex")}`;
+    try {
+      fs.writeFileSync(tmpPath, JSON.stringify(this.state, null, 2), { mode: 0o600 });
+      fs.renameSync(tmpPath, this.storePath);
+    } catch (err) {
+      try {
+        if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+      } catch {}
+      throw err;
+    }
   }
 
   bootstrapOwnerIfNeeded({ username, initialPassword } = {}) {
@@ -2344,6 +2494,22 @@ export class BetmoAuthService {
     rec.avatarUrl = savedFull.data.url;
     rec.profileMeta = sanitizePublicProfileMeta({ ...(rec.profileMeta || {}), avatarUrl: rec.avatarUrl });
     rec.updatedAt = nowIso;
+    this.registerMediaRecord({
+      mediaData: savedFull.data,
+      uploaderUserId: owner.ownerId,
+      uploaderPublicUsername: rec.publicUsername || rec.username || "",
+      visibility: "profile_photo",
+      scopeId: owner.ownerId,
+    });
+    if (savedThumbData?.id && savedThumbData.id !== savedFull.data.id) {
+      this.registerMediaRecord({
+        mediaData: savedThumbData,
+        uploaderUserId: owner.ownerId,
+        uploaderPublicUsername: rec.publicUsername || rec.username || "",
+        visibility: "profile_photo",
+        scopeId: owner.ownerId,
+      });
+    }
     this._persist();
     return {
       ok: true,
@@ -2503,6 +2669,22 @@ export class BetmoAuthService {
     rec.avatarUrl = primary?.imageUrl || "";
     rec.profileMeta = sanitizePublicProfileMeta({ ...(rec.profileMeta || {}), avatarUrl: rec.avatarUrl });
     rec.updatedAt = nowIso;
+    this.registerMediaRecord({
+      mediaData: savedFull.data,
+      uploaderUserId: owner.ownerId,
+      uploaderPublicUsername: rec.publicUsername || rec.username || "",
+      visibility: "profile_photo",
+      scopeId: owner.ownerId,
+    });
+    if (savedThumbData?.id && savedThumbData.id !== savedFull.data.id) {
+      this.registerMediaRecord({
+        mediaData: savedThumbData,
+        uploaderUserId: owner.ownerId,
+        uploaderPublicUsername: rec.publicUsername || rec.username || "",
+        visibility: "profile_photo",
+        scopeId: owner.ownerId,
+      });
+    }
     this._persist();
     return {
       ok: true,
@@ -2602,6 +2784,22 @@ export class BetmoAuthService {
     rec.avatarUrl = primary?.imageUrl || "";
     rec.profileMeta = sanitizePublicProfileMeta({ ...(rec.profileMeta || {}), avatarUrl: rec.avatarUrl });
     rec.updatedAt = nowIso;
+    this.registerMediaRecord({
+      mediaData: savedFull.data,
+      uploaderUserId: owner.ownerId,
+      uploaderPublicUsername: rec.publicUsername || rec.username || "",
+      visibility: "profile_photo",
+      scopeId: owner.ownerId,
+    });
+    if (savedThumbData?.id && savedThumbData.id !== savedFull.data.id) {
+      this.registerMediaRecord({
+        mediaData: savedThumbData,
+        uploaderUserId: owner.ownerId,
+        uploaderPublicUsername: rec.publicUsername || rec.username || "",
+        visibility: "profile_photo",
+        scopeId: owner.ownerId,
+      });
+    }
     this._persist();
     return {
       ok: true,
@@ -3409,6 +3607,50 @@ export class BetmoAuthService {
           sizeBytes: Math.max(0, Number(a?.sizeBytes || 0)),
         })).filter((a) => a.url)
       : [];
+    if (
+      (resolvedUrl && isEphemeralOrUnsafeClientUrl(resolvedUrl)) ||
+      cleanAttachments.some((a) => isEphemeralOrUnsafeClientUrl(a.url))
+    ) {
+      return {
+        ok: false,
+        status: 400,
+        code: "EPHEMERAL_MEDIA_REJECTED",
+        message: "فایل پیوست باید ابتدا به صورت کامل روی سرور بارگذاری و ثبت شود (نشانی موقت دستگاه پذیرفته نمی‌شود).",
+      };
+    }
+    const referencedUrls = [resolvedUrl, ...cleanAttachments.map((a) => a.url)].filter(Boolean);
+    const referencedMediaIds = [];
+    for (const refUrl of referencedUrls) {
+      const mIdMatch = refUrl.match(/\/api\/portal\/media\/([^/?#]+)/);
+      if (mIdMatch) {
+        let cleanMediaId = "";
+        try {
+          cleanMediaId = path.basename(decodeURIComponent(mIdMatch[1]));
+        } catch {
+          cleanMediaId = "";
+        }
+        if (cleanMediaId) {
+          const mediaRec = this.state.mediaFiles?.[cleanMediaId];
+          if (mediaRec && mediaRec.deletedAt) {
+            return {
+              ok: false,
+              status: 410,
+              code: "MEDIA_UNAVAILABLE",
+              message: "فایل پیوست‌شده حذف شده یا منقضی است و قابل ارسال نیست.",
+            };
+          }
+          if (mediaRec && mediaRec.uploadStatus && mediaRec.uploadStatus !== "COMPLETED") {
+            return {
+              ok: false,
+              status: 409,
+              code: "MEDIA_UPLOAD_INCOMPLETE",
+              message: "بارگذاری فایل پیوست هنوز روی سرور کامل نشده است.",
+            };
+          }
+          referencedMediaIds.push(cleanMediaId);
+        }
+      }
+    }
     const sizeNum = Number(attachmentSizeBytes || 0);
     if (sizeNum > 52428800) {
       return { ok: false, status: 400, code: "FILE_TOO_LARGE", message: "حجم فایل پیوست نباید بیش از ۵۰ مگابایت باشد." };
@@ -3472,6 +3714,7 @@ export class BetmoAuthService {
       attachmentSizeBytes: Math.max(0, sizeNum),
       attachmentMime: String(attachmentMime || "").slice(0, 120),
       attachments: cleanAttachments,
+      mediaIds: Array.from(new Set(referencedMediaIds)),
       forwardedFromName: String(forwardedFromName || "").slice(0, 160),
       linkPreview: safeLinkPreview,
       durationSec: Math.max(0, Number(durationSec || 0)),
@@ -3483,6 +3726,17 @@ export class BetmoAuthService {
       createdAt: new Date(nowEpoch).toISOString(),
     };
     this.state.chatMessages.push(msg);
+    this.state.mediaFiles = this.state.mediaFiles || {};
+    const nowIsoLink = new Date(nowEpoch).toISOString();
+    for (const linkedId of msg.mediaIds) {
+      const existingRec = this.state.mediaFiles[linkedId];
+      if (existingRec) {
+        if (!existingRec.messageId) existingRec.messageId = msg.id;
+        if (!existingRec.roomId) existingRec.roomId = cleanRoomId;
+        existingRec.linkedMessageIds = Array.from(new Set([...(existingRec.linkedMessageIds || []), msg.id]));
+        existingRec.updatedAt = nowIsoLink;
+      }
+    }
     this._persist();
     this._emitChatEvent({
       type: "MESSAGE_CREATED",
@@ -6513,7 +6767,7 @@ export class BetmoAuthService {
     return { ok: true, status: 200, data: { ...formatted, message: formatted } };
   }
 
-  deleteChatMessage({ token, messageId }) {
+  deleteChatMessage({ token, messageId, mediaStore = null }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
     const cleanMsgId = String(messageId || "").trim().slice(0, 128);
@@ -6536,12 +6790,74 @@ export class BetmoAuthService {
       const access = this.canAccessChatRoom({ token, roomId: cleanRoomId });
       if (!access.ok) return access;
     }
-    this.state.chatMessages = (this.state.chatMessages || []).filter((m) => m.id !== cleanMsgId);
+    const extractMediaId = (rawUrl) => {
+      const m = String(rawUrl || "").match(/\/api\/portal\/media\/([^/?#]+)/);
+      if (!m) return "";
+      try {
+        return path.basename(decodeURIComponent(m[1]));
+      } catch {
+        return "";
+      }
+    };
+    const deletedMediaRefs = new Set([
+      extractMediaId(targetMsg.attachmentUrl || targetMsg.mediaUrl),
+      ...(Array.isArray(targetMsg.attachments) ? targetMsg.attachments.map((a) => extractMediaId(a?.url)) : []),
+      ...(Array.isArray(targetMsg.mediaIds) ? targetMsg.mediaIds : []),
+    ].filter(Boolean));
+
+    const remainingMessages = (this.state.chatMessages || []).filter((m) => m.id !== cleanMsgId);
+    this.state.chatMessages = remainingMessages;
     const mod = this.state.portalConfig.mok_chat_moderation || { disabledRoomIds: [], bans: [], deletedMessageIds: [], messageReactions: {} };
     const delSet = new Set(Array.isArray(mod.deletedMessageIds) ? mod.deletedMessageIds : []);
     delSet.add(cleanMsgId);
     mod.deletedMessageIds = Array.from(delSet);
     this.state.portalConfig.mok_chat_moderation = mod;
+
+    // Explicit retention handling: keep media intact if still referenced by other messages (e.g. forwards),
+    // otherwise move to soft-delete trash with retention hold instead of abrupt irreversible wipe.
+    const retentionDays = Math.max(1, Number(this.state.mediaRetentionPolicy?.retentionDays || 30));
+    const nowIsoDel = new Date(this.nowFn()).toISOString();
+    const purgeAfterIso = new Date(this.nowFn() + retentionDays * 24 * 60 * 60 * 1000).toISOString();
+    const retainedMediaIds = [];
+    const softDeletedMediaIds = [];
+    for (const mId of deletedMediaRefs) {
+      const stillReferencedMsg = remainingMessages.find((m) => {
+        if (!m) return false;
+        if (extractMediaId(m.attachmentUrl || m.mediaUrl) === mId) return true;
+        if (Array.isArray(m.attachments) && m.attachments.some((a) => extractMediaId(a?.url) === mId)) return true;
+        return Array.isArray(m.mediaIds) && m.mediaIds.includes(mId);
+      });
+      const rec = this.state.mediaFiles?.[mId];
+      if (stillReferencedMsg) {
+        retainedMediaIds.push(mId);
+        if (rec) {
+          rec.linkedMessageIds = (rec.linkedMessageIds || []).filter((id) => id !== cleanMsgId);
+          if (rec.messageId === cleanMsgId) {
+            rec.messageId = stillReferencedMsg.id;
+            rec.roomId = this._canonicalRoomId(stillReferencedMsg.roomId || rec.roomId);
+          }
+          rec.updatedAt = nowIsoDel;
+        }
+      } else {
+        softDeletedMediaIds.push(mId);
+        if (rec) {
+          rec.uploadStatus = "SOFT_DELETED";
+          rec.deletedAt = nowIsoDel;
+          rec.purgeAfterIso = purgeAfterIso;
+          rec.deletedBy = actorId;
+          rec.updatedAt = nowIsoDel;
+        }
+        if (mediaStore && typeof mediaStore.deleteMediaById === "function") {
+          mediaStore.deleteMediaById(mId, {
+            permanent: false,
+            reason: "CHAT_MESSAGE_DELETED",
+            deletedBy: actorId,
+            retentionDays,
+          });
+        }
+      }
+    }
+
     if (!isOwnerOfMsg && isAdminModerator) {
       this._recordAuditLog({
         actorUsername: auth.admin?.username || auth.user?.userId || actorId,
@@ -6558,7 +6874,18 @@ export class BetmoAuthService {
       roomId: cleanRoomId,
       messageId: cleanMsgId,
     });
-    return { ok: true, status: 200, data: { messageId: cleanMsgId, deleted: true, roomId: cleanRoomId } };
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        messageId: cleanMsgId,
+        deleted: true,
+        roomId: cleanRoomId,
+        retainedMediaIds,
+        softDeletedMediaIds,
+        retentionDays,
+      },
+    };
   }
 
   forwardChatMessages({ token, sourceMessageIds = [], targetRoomId = "" }) {
@@ -7215,6 +7542,522 @@ export class BetmoAuthService {
         participant: formattedTarget,
       },
     };
+  }
+
+  // --- PERSISTENT MEDIA METADATA REGISTRY, RETENTION & COORDINATED BACKUPS ---
+
+  registerMediaRecord({
+    mediaData,
+    uploaderUserId = "",
+    uploaderPublicUsername = "",
+    visibility = "public",
+    scopeId = "",
+    roomId = "",
+    ticketId = "",
+    messageId = "",
+    idempotencyKey = "",
+  }) {
+    if (!mediaData || !mediaData.id) return null;
+    this.state.mediaFiles = this.state.mediaFiles || {};
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const mime = String(mediaData.mimeType || "application/octet-stream").toLowerCase();
+    const fileType = mime.startsWith("image/")
+      ? "image"
+      : mime.startsWith("audio/")
+        ? "audio"
+        : mime.startsWith("video/")
+          ? "video"
+          : (mime.includes("pdf") || mime.includes("word") || mime.includes("excel") || mime.includes("spreadsheet") || mime.includes("powerpoint") || mime.includes("csv") || mime.includes("rtf"))
+            ? "document"
+            : mime.startsWith("text/")
+              ? "text"
+              : "other";
+    const existing = this.state.mediaFiles[mediaData.id] || {};
+    const record = {
+      id: mediaData.id,
+      originalName: String(mediaData.originalName || existing.originalName || mediaData.id).slice(0, 160),
+      fileType,
+      mimeType: mime,
+      sizeBytes: Math.max(0, Number(mediaData.sizeBytes ?? existing.sizeBytes ?? 0)),
+      storageKey: String(mediaData.storageKey || mediaData.id),
+      uploaderUserId: String(uploaderUserId || existing.uploaderUserId || ""),
+      uploaderPublicUsername: String(uploaderPublicUsername || existing.uploaderPublicUsername || ""),
+      messageId: String(messageId || existing.messageId || ""),
+      roomId: String(roomId ? this._canonicalRoomId(roomId) : existing.roomId || ""),
+      ticketId: String(ticketId || existing.ticketId || ""),
+      visibility: String(visibility || existing.visibility || "public"),
+      scopeId: String(scopeId || existing.scopeId || ""),
+      uploadStatus: String(mediaData.uploadStatus || "COMPLETED"),
+      sha256: String(mediaData.sha256 || existing.sha256 || ""),
+      idempotencyKey: String(idempotencyKey || existing.idempotencyKey || ""),
+      linkedMessageIds: Array.isArray(existing.linkedMessageIds) ? existing.linkedMessageIds : [],
+      uploadedAt: String(mediaData.uploadedAt || existing.uploadedAt || nowIso),
+      updatedAt: nowIso,
+      deletedAt: "",
+      purgeAfterIso: "",
+      restoredAt: String(existing.restoredAt || ""),
+    };
+    this.state.mediaFiles[mediaData.id] = record;
+    this._persist();
+    return record;
+  }
+
+  findMediaByIdempotencyKey({ idempotencyKey, uploaderUserId = "", scopeId = "" }) {
+    const cleanKey = String(idempotencyKey || "").trim();
+    if (!cleanKey) return null;
+    for (const rec of Object.values(this.state.mediaFiles || {})) {
+      if (!rec || rec.deletedAt || rec.uploadStatus !== "COMPLETED") continue;
+      if (rec.idempotencyKey !== cleanKey) continue;
+      if (uploaderUserId && rec.uploaderUserId && rec.uploaderUserId !== uploaderUserId) continue;
+      if (scopeId && rec.scopeId && rec.scopeId !== scopeId) continue;
+      return rec;
+    }
+    return null;
+  }
+
+  formatMediaMetadataForViewer(record, { viewerActorId = "", isMgmtViewer = false } = {}) {
+    if (!record) return null;
+    const isOwner = Boolean(viewerActorId && record.uploaderUserId && record.uploaderUserId === viewerActorId);
+    const showInternal = isMgmtViewer || isOwner;
+    return {
+      id: record.id,
+      originalName: record.originalName,
+      fileType: record.fileType,
+      mimeType: record.mimeType,
+      sizeBytes: record.sizeBytes,
+      sha256: record.sha256 || "",
+      uploadStatus: record.uploadStatus || "COMPLETED",
+      visibility: record.visibility || "public",
+      roomId: record.roomId || "",
+      messageId: record.messageId || "",
+      ticketId: record.ticketId || "",
+      uploadedAt: record.uploadedAt || "",
+      uploaderPublicUsername: record.uploaderPublicUsername || "",
+      isMine: isOwner,
+      ...(showInternal
+        ? {
+            uploaderUserId: record.uploaderUserId || "",
+            storageKey: record.storageKey || record.id,
+            scopeId: record.scopeId || "",
+            deletedAt: record.deletedAt || "",
+            purgeAfterIso: record.purgeAfterIso || "",
+          }
+        : {}),
+    };
+  }
+
+  canAccessMediaRecord({ token = "", meta = null }) {
+    const cleanMeta = meta || { visibility: "public", scopeId: "" };
+    const vis = String(cleanMeta.visibility || "public").trim();
+    if (vis === "public" || vis === "profile_photo") {
+      return { ok: true, status: 200, data: { visibility: vis, actorId: "" } };
+    }
+    if (!token) {
+      return { ok: false, status: 403, code: "MEDIA_ACCESS_DENIED", message: "دسترسی به این فایل خصوصی مجاز نیست." };
+    }
+    if (vis === "ticket") {
+      const ticketAccess = this.canAccessSupportTicket({ token, ticketId: cleanMeta.scopeId || cleanMeta.ticketId || "" });
+      if (!ticketAccess.ok) {
+        return { ok: false, status: 403, code: "MEDIA_ACCESS_DENIED", message: "فقط صاحب تیکت یا تیم پشتیبانی به فایل تیکت دسترسی دارد." };
+      }
+      return ticketAccess;
+    }
+    if (vis === "room") {
+      const roomAccess = this.canAccessChatRoom({ token, roomId: cleanMeta.scopeId || cleanMeta.roomId || "" });
+      if (!roomAccess.ok) {
+        return { ok: false, status: 403, code: "MEDIA_ACCESS_DENIED", message: "دسترسی به فایل اتاق گفتگو مجاز نیست." };
+      }
+      return roomAccess;
+    }
+    if (vis === "private_owner") {
+      const auth = this.verifyToken(token);
+      if (!auth.ok) {
+        return { ok: false, status: 403, code: "MEDIA_ACCESS_DENIED", message: "احراز هویت برای دریافت این فایل الزامی است." };
+      }
+      const viewerActorId = auth.audience === "user"
+        ? (auth.user?.userId || auth.user?.id || "")
+        : `admin:${auth.admin?.username || ""}`;
+      const isOwnerViewer = Boolean(viewerActorId && cleanMeta.ownerUserId && viewerActorId === cleanMeta.ownerUserId);
+      const isHighAdmin = auth.audience === "admin" && auth.admin?.role === "Owner";
+      if (!isOwnerViewer && !isHighAdmin) {
+        return { ok: false, status: 403, code: "MEDIA_ACCESS_DENIED", message: "این فایل خصوصی متعلق به کاربر دیگری است." };
+      }
+      return { ok: true, status: 200, data: { actorId: viewerActorId, isOwnerViewer } };
+    }
+    return { ok: false, status: 403, code: "MEDIA_ACCESS_DENIED", message: "دسترسی به این فایل مجاز نیست." };
+  }
+
+  canActorStillAccessSignedMedia({ actorScope = "", meta = null }) {
+    const cleanActor = String(actorScope || "").trim();
+    const cleanMeta = meta || { visibility: "public", scopeId: "" };
+    const vis = String(cleanMeta.visibility || "public").trim();
+    if (vis === "public" || vis === "profile_photo") return true;
+    if (vis === "ticket" && !cleanActor) return true; // legacy ticket signed URL without actor param
+    if (!cleanActor) return false;
+
+    if (cleanActor.startsWith("admin:")) {
+      const uname = cleanActor.slice(6).toLowerCase();
+      const adm = this.state.admins?.[uname];
+      if (!adm || adm.isRevoked || adm.active === false) return false;
+      if (vis === "ticket") return canAdminManageTickets(adm);
+      if (vis === "room") {
+        const roomId = this._canonicalRoomId(cleanMeta.scopeId || cleanMeta.roomId || "");
+        const room = (this.state.chatRooms || []).find((r) => r.id === roomId);
+        if (roomId === "room_mok_team_forum" || room?.roomType === "TEAM_FORUM" || room?.roomType === "MANAGEMENT") {
+          return this._canAccessTeamForum({ audience: "admin", admin: adm });
+        }
+        return true;
+      }
+      if (vis === "private_owner") {
+        return cleanActor === cleanMeta.ownerUserId || adm.role === "Owner";
+      }
+      return false;
+    }
+
+    const user = this._findUser(cleanActor);
+    if (!user || user.isRevoked || user.active === false) return false;
+    const fakeAuth = { audience: "user", user };
+    if (vis === "ticket") {
+      const t = (this.state.tickets || []).find((x) => x.id === (cleanMeta.scopeId || cleanMeta.ticketId));
+      if (!t) return false;
+      const isAdminSupport = (user.role === "Owner" || user.role === "Admin") && user.phoneVerified;
+      return isAdminSupport || t.userId === user.userId;
+    }
+    if (vis === "room") {
+      const roomId = this._canonicalRoomId(cleanMeta.scopeId || cleanMeta.roomId || "");
+      const room = (this.state.chatRooms || []).find((r) => r.id === roomId);
+      const roomType = String(room?.roomType || "").toUpperCase();
+      const isMgmtUser = (user.role === "Owner" || user.role === "Admin") && Boolean(user.phoneVerified);
+      if (roomId === "room_mok_team_forum" || roomType === "TEAM_FORUM" || roomType === "MANAGEMENT") {
+        return this._canAccessTeamForum(fakeAuth);
+      }
+      if (room && (roomType === "GROUP" || roomType === "DIRECT")) {
+        return isMgmtUser || room.createdBy === user.userId || (Array.isArray(room.memberIds) && room.memberIds.includes(user.userId));
+      }
+      const sectionReq = this._resolveRoomSectionRequirement(roomId, room);
+      if (sectionReq) {
+        return this._hasActiveHouseOrClubAccess(fakeAuth, sectionReq);
+      }
+      return true;
+    }
+    if (vis === "private_owner") {
+      return user.userId === cleanMeta.ownerUserId;
+    }
+    return false;
+  }
+
+  getMediaMetadata({ token, mediaId, mediaStore = null }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const cleanId = path.basename(String(mediaId || "").trim());
+    if (!cleanId) {
+      return { ok: false, status: 400, code: "INVALID_MEDIA_ID", message: "شناسه فایل نامعتبر است." };
+    }
+    const dbRec = this.state.mediaFiles?.[cleanId] || null;
+    const diskMedia = mediaStore ? mediaStore.readMediaById(cleanId) : null;
+    if (!dbRec && !diskMedia) {
+      return { ok: false, status: 404, code: "MEDIA_NOT_FOUND", message: "فایل یافت نشد." };
+    }
+    const effectiveMeta = {
+      visibility: dbRec?.visibility || diskMedia?.meta?.visibility || "public",
+      scopeId: dbRec?.scopeId || diskMedia?.meta?.scopeId || "",
+      ownerUserId: dbRec?.uploaderUserId || diskMedia?.meta?.ownerUserId || "",
+      roomId: dbRec?.roomId || diskMedia?.meta?.roomId || "",
+      ticketId: dbRec?.ticketId || diskMedia?.meta?.ticketId || "",
+    };
+    const access = this.canAccessMediaRecord({ token, meta: effectiveMeta });
+    if (!access.ok) return access;
+    const viewerActorId = auth.audience === "user" ? auth.user.userId : `admin:${auth.admin.username}`;
+    const isMgmtViewer = auth.audience === "admin" || (["Owner", "Admin"].includes(auth.user?.role) && auth.user?.phoneVerified);
+    const merged = dbRec || {
+      id: cleanId,
+      originalName: diskMedia?.meta?.originalName || cleanId,
+      fileType: "other",
+      mimeType: diskMedia?.mimeType || "application/octet-stream",
+      sizeBytes: diskMedia?.buffer?.length || 0,
+      storageKey: cleanId,
+      uploaderUserId: diskMedia?.meta?.ownerUserId || "",
+      uploaderPublicUsername: "",
+      messageId: "",
+      roomId: effectiveMeta.roomId,
+      ticketId: effectiveMeta.ticketId,
+      visibility: effectiveMeta.visibility,
+      scopeId: effectiveMeta.scopeId,
+      uploadStatus: "COMPLETED",
+      sha256: diskMedia?.sha256 || "",
+      uploadedAt: diskMedia?.meta?.uploadedAt || "",
+    };
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        media: this.formatMediaMetadataForViewer(merged, { viewerActorId, isMgmtViewer }),
+      },
+    };
+  }
+
+  issueAuthorizedMediaDownloadUrl({ token, mediaId, mediaStore, ttlMs = 10 * 60 * 1000 }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (!mediaStore) {
+      return { ok: false, status: 500, code: "MEDIA_STORE_UNAVAILABLE", message: "سرویس فایل در دسترس نیست." };
+    }
+    const cleanId = path.basename(String(mediaId || "").trim());
+    const media = mediaStore.readMediaById(cleanId);
+    if (!media) {
+      return { ok: false, status: 404, code: "MEDIA_NOT_FOUND", message: "فایل یافت نشد." };
+    }
+    const dbRec = this.state.mediaFiles?.[cleanId];
+    if (dbRec?.deletedAt) {
+      return { ok: false, status: 410, code: "MEDIA_DELETED", message: "این فایل در صف بازیابی/حذف قرار دارد." };
+    }
+    const effectiveMeta = {
+      visibility: dbRec?.visibility || media.meta?.visibility || "public",
+      scopeId: dbRec?.scopeId || media.meta?.scopeId || "",
+      ownerUserId: dbRec?.uploaderUserId || media.meta?.ownerUserId || "",
+      roomId: dbRec?.roomId || media.meta?.roomId || "",
+      ticketId: dbRec?.ticketId || media.meta?.ticketId || "",
+    };
+    const access = this.canAccessMediaRecord({ token, meta: effectiveMeta });
+    if (!access.ok) return access;
+    const actorScope = auth.audience === "user" ? auth.user.userId : `admin:${auth.admin.username}`;
+    const signedUrl = mediaStore.signMediaQuery(cleanId, ttlMs, actorScope);
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        id: cleanId,
+        signedUrl,
+        expiresInMs: Math.max(30_000, Number(ttlMs) || 600_000),
+      },
+    };
+  }
+
+  _resolveBackupBaseDir(mediaStore = null) {
+    if (process.env.MOK_BACKUP_DIR) return path.resolve(process.env.MOK_BACKUP_DIR);
+    if (this.storePath) return path.join(path.dirname(this.storePath), "backups");
+    if (mediaStore?.rootDir) return path.join(path.dirname(mediaStore.rootDir), "backups");
+    return path.resolve("./data/backups");
+  }
+
+  getStorageHealth({ token, mediaStore = null }) {
+    const auth = this.requireActiveAdmin(token, "MEDIA");
+    if (!auth.ok) return auth;
+    const mediaHealth = mediaStore ? mediaStore.getStorageHealth() : null;
+    const allDbMedia = Object.values(this.state.mediaFiles || {});
+    const activeDbCount = allDbMedia.filter((m) => !m.deletedAt && m.uploadStatus === "COMPLETED").length;
+    const softDeletedDbCount = allDbMedia.filter((m) => Boolean(m.deletedAt)).length;
+    const dbFileExists = this.storePath ? fs.existsSync(this.storePath) : false;
+    const dbFileBytes = dbFileExists ? fs.statSync(this.storePath).size : 0;
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        database: {
+          storePathConfigured: Boolean(this.storePath),
+          dbFileExists,
+          dbFileBytes,
+          registeredMediaCount: activeDbCount,
+          softDeletedMediaCount: softDeletedDbCount,
+          retentionPolicy: this.state.mediaRetentionPolicy || { retentionDays: 30, softDeleteEnabled: true },
+        },
+        mediaStorage: mediaHealth,
+        backupCount: Array.isArray(this.state.mediaBackups) ? this.state.mediaBackups.length : 0,
+        lastBackup: (this.state.mediaBackups || [])[0] || null,
+      },
+    };
+  }
+
+  createSystemBackup({ token, mediaStore, reason = "MANUAL" }) {
+    const auth = this.requireActiveAdmin(token, "MEDIA");
+    if (!auth.ok) return auth;
+    if (!mediaStore) {
+      return { ok: false, status: 500, code: "MEDIA_STORE_UNAVAILABLE", message: "سرویس ذخیره فایل در دسترس نیست." };
+    }
+    const actorUsername = auth.admin?.username || auth.user?.publicUsername || "admin";
+    const backupRoot = this._resolveBackupBaseDir(mediaStore);
+    const backupId = `bkp_${this.nowFn()}_${crypto.randomBytes(4).toString("hex")}`;
+    const backupDir = path.join(backupRoot, backupId);
+    const backupMediaDir = path.join(backupDir, "media");
+    const storeSnapshotPath = path.join(backupDir, "store-snapshot.json");
+    const manifestPath = path.join(backupDir, "manifest.json");
+
+    try {
+      this._persist();
+      fs.mkdirSync(backupDir, { recursive: true });
+      const stateJson = JSON.stringify(this.state, null, 2);
+      const dbChecksumSha256 = crypto.createHash("sha256").update(stateJson, "utf8").digest("hex");
+      const tmpStore = `${storeSnapshotPath}.tmp`;
+      fs.writeFileSync(tmpStore, stateJson, { mode: 0o600 });
+      fs.renameSync(tmpStore, storeSnapshotPath);
+
+      const mediaExport = mediaStore.exportMediaBackupToDir(backupMediaDir);
+      const createdAt = new Date(this.nowFn()).toISOString();
+      const backupMeta = {
+        id: backupId,
+        createdAt,
+        createdBy: actorUsername,
+        reason: String(reason || "MANUAL").slice(0, 80),
+        dbChecksumSha256,
+        mediaFileCount: mediaExport.fileCount,
+        mediaTotalBytes: mediaExport.totalBytes,
+        status: "VERIFIED",
+        manifest: mediaExport.manifest,
+      };
+      const tmpManifest = `${manifestPath}.tmp`;
+      fs.writeFileSync(tmpManifest, JSON.stringify(backupMeta, null, 2), { mode: 0o600 });
+      fs.renameSync(tmpManifest, manifestPath);
+
+      this.state.mediaBackups = this.state.mediaBackups || [];
+      this.state.mediaBackups.unshift({
+        id: backupMeta.id,
+        createdAt: backupMeta.createdAt,
+        createdBy: backupMeta.createdBy,
+        reason: backupMeta.reason,
+        dbChecksumSha256: backupMeta.dbChecksumSha256,
+        mediaFileCount: backupMeta.mediaFileCount,
+        mediaTotalBytes: backupMeta.mediaTotalBytes,
+        status: backupMeta.status,
+      });
+      if (this.state.mediaBackups.length > 50) {
+        this.state.mediaBackups = this.state.mediaBackups.slice(0, 50);
+      }
+      this._recordAuditLog({
+        actorUsername,
+        actorRole: auth.admin?.role || "Admin",
+        action: "CREATE_SYSTEM_BACKUP",
+        targetType: "system_backup",
+        targetId: backupId,
+        summary: `پشتیبان‌گیری هماهنگ پایگاه داده و ${mediaExport.fileCount} فایل رسانه با شناسه ${backupId}`,
+      });
+      this._persist();
+      return { ok: true, status: 201, data: { backup: backupMeta } };
+    } catch (err) {
+      this._recordAuditLog({
+        actorUsername,
+        actorRole: auth.admin?.role || "Admin",
+        action: "CREATE_SYSTEM_BACKUP_FAILED",
+        targetType: "system_backup",
+        targetId: backupId,
+        summary: `خطا در پشتیبان‌گیری هماهنگ: ${err.message}`,
+      });
+      this._persist();
+      return { ok: false, status: 500, code: "BACKUP_FAILED", message: `پشتیبان‌گیری با خطا مواجه شد: ${err.message}` };
+    }
+  }
+
+  listSystemBackups({ token, mediaStore = null }) {
+    const auth = this.requireActiveAdmin(token, "MEDIA");
+    if (!auth.ok) return auth;
+    const backupRoot = this._resolveBackupBaseDir(mediaStore);
+    const onDisk = [];
+    if (fs.existsSync(backupRoot)) {
+      for (const entry of fs.readdirSync(backupRoot)) {
+        const mf = path.join(backupRoot, entry, "manifest.json");
+        if (!fs.existsSync(mf)) continue;
+        try {
+          const parsed = JSON.parse(fs.readFileSync(mf, "utf8"));
+          onDisk.push({
+            id: parsed.id || entry,
+            createdAt: parsed.createdAt || "",
+            createdBy: parsed.createdBy || "",
+            reason: parsed.reason || "",
+            dbChecksumSha256: parsed.dbChecksumSha256 || "",
+            mediaFileCount: Number(parsed.mediaFileCount || 0),
+            mediaTotalBytes: Number(parsed.mediaTotalBytes || 0),
+            status: parsed.status || "VERIFIED",
+          });
+        } catch {}
+      }
+    }
+    onDisk.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    return { ok: true, status: 200, data: { backups: onDisk } };
+  }
+
+  restoreSystemBackup({ token, backupId, mediaStore }) {
+    const auth = this.requireActiveAdmin(token, "MEDIA");
+    if (!auth.ok) return auth;
+    if (!mediaStore) {
+      return { ok: false, status: 500, code: "MEDIA_STORE_UNAVAILABLE", message: "سرویس فایل در دسترس نیست." };
+    }
+    const cleanBackupId = path.basename(String(backupId || "").trim());
+    if (!cleanBackupId || !/^[a-zA-Z0-9_-]{6,80}$/.test(cleanBackupId)) {
+      return { ok: false, status: 400, code: "INVALID_BACKUP_ID", message: "شناسه نسخه پشتیبان نامعتبر است." };
+    }
+    const backupRoot = this._resolveBackupBaseDir(mediaStore);
+    const backupDir = path.join(backupRoot, cleanBackupId);
+    const manifestPath = path.join(backupDir, "manifest.json");
+    const snapshotPath = path.join(backupDir, "store-snapshot.json");
+    const mediaBackupDir = path.join(backupDir, "media");
+
+    if (!fs.existsSync(manifestPath) || !fs.existsSync(snapshotPath)) {
+      return { ok: false, status: 404, code: "BACKUP_NOT_FOUND", message: "نسخه پشتیبان مورد نظر یافت نشد." };
+    }
+
+    let manifest;
+    try {
+      manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    } catch {
+      return { ok: false, status: 500, code: "BACKUP_MANIFEST_CORRUPT", message: "سند نسخه پشتیبان آسیب دیده است." };
+    }
+
+    const rawSnapshot = fs.readFileSync(snapshotPath, "utf8");
+    const snapshotSha = crypto.createHash("sha256").update(rawSnapshot, "utf8").digest("hex");
+    if (manifest.dbChecksumSha256 && manifest.dbChecksumSha256 !== snapshotSha) {
+      return { ok: false, status: 422, code: "BACKUP_DB_CHECKSUM_MISMATCH", message: "یکپارچگی فایل پشتیبان پایگاه داده تأیید نشد." };
+    }
+
+    const mediaRestore = mediaStore.restoreMediaBackupFromDir(mediaBackupDir, manifest.manifest || null);
+    if (!mediaRestore.ok) {
+      return { ok: false, status: 422, code: mediaRestore.code, message: mediaRestore.message };
+    }
+
+    const parsedSnapshot = JSON.parse(rawSnapshot);
+    this.state = {
+      ...this._loadState(),
+      ...parsedSnapshot,
+    };
+    this._migrateState();
+    const actorUsername = auth.admin?.username || "admin";
+    this._recordAuditLog({
+      actorUsername,
+      actorRole: auth.admin?.role || "Admin",
+      action: "RESTORE_SYSTEM_BACKUP",
+      targetType: "system_backup",
+      targetId: cleanBackupId,
+      summary: `بازیابی هماهنگ پایگاه داده و ${mediaRestore.restoredCount} فایل رسانه از نسخه ${cleanBackupId}`,
+    });
+    this._persist();
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        restored: true,
+        backupId: cleanBackupId,
+        restoredMediaCount: mediaRestore.restoredCount,
+        verifiedDbChecksumSha256: snapshotSha,
+      },
+    };
+  }
+
+  restoreSoftDeletedMedia({ token, mediaId, mediaStore }) {
+    const auth = this.requireActiveAdmin(token, "MEDIA");
+    if (!auth.ok) return auth;
+    if (!mediaStore) {
+      return { ok: false, status: 500, code: "MEDIA_STORE_UNAVAILABLE", message: "سرویس فایل در دسترس نیست." };
+    }
+    const cleanId = path.basename(String(mediaId || "").trim());
+    const res = mediaStore.restoreMediaById(cleanId);
+    if (!res.ok) return res;
+    if (this.state.mediaFiles?.[cleanId]) {
+      this.state.mediaFiles[cleanId].deletedAt = "";
+      this.state.mediaFiles[cleanId].purgeAfterIso = "";
+      this.state.mediaFiles[cleanId].uploadStatus = "COMPLETED";
+      this.state.mediaFiles[cleanId].restoredAt = new Date(this.nowFn()).toISOString();
+      this.state.mediaFiles[cleanId].updatedAt = new Date(this.nowFn()).toISOString();
+      this._persist();
+    }
+    return { ok: true, status: 200, data: { restored: true, media: res.data } };
   }
 }
 

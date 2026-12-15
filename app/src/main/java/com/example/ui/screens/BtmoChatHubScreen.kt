@@ -377,26 +377,25 @@ fun BtmoChatHubScreen(
         }
     }
 
-    // Pickers (zero broad storage permissions)
+    // Pickers (zero broad storage permissions — always persist to server before sending)
     val singlePhotoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            val mime = context.contentResolver.getType(uri).orEmpty().ifBlank { "image/jpeg" }
-            val bytes = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
-            if (bytes != null && bytes.isNotEmpty() && bytes.size <= chatUploadConfig.maxImageBytes && onUploadMediaBytes != null) {
-                onUploadMediaBytes("chat", "photo_${System.currentTimeMillis()}.jpg", bytes, mime, uri.toString()) { url ->
-                    attachmentUrl = url
-                    attachmentName = "تصویر پیوست"
-                    attachmentSizeBytes = bytes.size.toLong()
-                    attachmentMime = mime
-                    messageType = "IMAGE"
+            var displayName = "photo_${System.currentTimeMillis()}.jpg"
+            var sizeBytes = 0L
+            context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (nameIdx >= 0) displayName = cursor.getString(nameIdx).orEmpty().ifBlank { displayName }
+                    if (sizeIdx >= 0) sizeBytes = cursor.getLong(sizeIdx)
                 }
-            } else {
-                attachmentUrl = uri.toString()
-                attachmentName = "تصویر پیوست"
-                attachmentMime = mime
-                messageType = "IMAGE"
+            }
+            val rawMime = context.contentResolver.getType(uri).orEmpty()
+            val mime = com.example.util.ChatUploadValidator.normalizeMimeType(rawMime.ifBlank { "image/jpeg" }, displayName)
+            onUploadFile(activeRoomId, displayName, sizeBytes, mime) {
+                context.contentResolver.openInputStream(uri)
             }
         }
     }
@@ -416,7 +415,8 @@ fun BtmoChatHubScreen(
                         if (sizeIdx >= 0) sizeBytes = cursor.getLong(sizeIdx)
                     }
                 }
-                val mime = context.contentResolver.getType(uri).orEmpty().ifBlank { "image/jpeg" }
+                val rawMime = context.contentResolver.getType(uri).orEmpty()
+                val mime = com.example.util.ChatUploadValidator.normalizeMimeType(rawMime.ifBlank { "image/jpeg" }, displayName)
                 BetmoViewModel.PickedChatUploadItem(
                     fileName = displayName,
                     sizeBytes = sizeBytes,
@@ -433,17 +433,20 @@ fun BtmoChatHubScreen(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            val mime = context.contentResolver.getType(uri).orEmpty().ifBlank { "video/mp4" }
-            attachmentUrl = uri.toString()
-            attachmentName = "ویدئو پیوست"
-            attachmentMime = mime
-            messageType = "VIDEO_LINK"
-            val bytes = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
-            if (bytes != null && bytes.isNotEmpty() && bytes.size <= chatUploadConfig.maxVideoBytes && onUploadMediaBytes != null) {
-                onUploadMediaBytes("chat", "video_${System.currentTimeMillis()}.mp4", bytes, mime, uri.toString()) { url ->
-                    attachmentUrl = url
-                    attachmentSizeBytes = bytes.size.toLong()
+            var displayName = "video_${System.currentTimeMillis()}.mp4"
+            var sizeBytes = 0L
+            context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (nameIdx >= 0) displayName = cursor.getString(nameIdx).orEmpty().ifBlank { displayName }
+                    if (sizeIdx >= 0) sizeBytes = cursor.getLong(sizeIdx)
                 }
+            }
+            val rawMime = context.contentResolver.getType(uri).orEmpty()
+            val mime = com.example.util.ChatUploadValidator.normalizeMimeType(rawMime.ifBlank { "video/mp4" }, displayName)
+            onUploadFile(activeRoomId, displayName, sizeBytes, mime) {
+                context.contentResolver.openInputStream(uri)
             }
         }
     }
@@ -462,7 +465,8 @@ fun BtmoChatHubScreen(
                     if (sizeIdx >= 0) sizeBytes = cursor.getLong(sizeIdx)
                 }
             }
-            val mimeType = context.contentResolver.getType(uri).orEmpty().ifBlank { "application/octet-stream" }
+            val rawMime = context.contentResolver.getType(uri).orEmpty()
+            val mimeType = com.example.util.ChatUploadValidator.normalizeMimeType(rawMime, displayName)
             onUploadFile(activeRoomId, displayName, sizeBytes, mimeType) {
                 context.contentResolver.openInputStream(uri)
             }
@@ -1010,21 +1014,25 @@ fun BtmoChatHubScreen(
                             }
                         },
                         onVoiceRecorded = { fileName, bytes, mime, durationSec ->
-                            val base64Fallback = "data:$mime;base64," + android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
                             val sendVoice: (String) -> Unit = { resolvedUrl ->
-                                if (onPostVoiceMessage != null) {
-                                    onPostVoiceMessage(activeRoomId, resolvedUrl, fileName, bytes.size.toLong(), durationSec)
-                                } else if (onPostMessageExtended != null) {
-                                    onPostMessageExtended(activeRoomId, "VOICE", "پیام صوتی ($durationSec ثانیه)", resolvedUrl, "", "", fileName, bytes.size.toLong(), mime)
-                                } else {
-                                    onPostMessage(activeRoomId, "VOICE", "پیام صوتی", resolvedUrl)
+                                if (resolvedUrl.isNotBlank() && !com.example.util.ChatUploadValidator.isEphemeralLocalUrl(resolvedUrl)) {
+                                    if (onPostVoiceMessage != null) {
+                                        onPostVoiceMessage(activeRoomId, resolvedUrl, fileName, bytes.size.toLong(), durationSec)
+                                    } else if (onPostMessageExtended != null) {
+                                        onPostMessageExtended(activeRoomId, "VOICE", "پیام صوتی ($durationSec ثانیه)", resolvedUrl, "", "", fileName, bytes.size.toLong(), mime)
+                                    } else {
+                                        onPostMessage(activeRoomId, "VOICE", "پیام صوتی", resolvedUrl)
+                                    }
                                 }
                             }
-                            if (onUploadMediaBytes != null) {
-                                onUploadMediaBytes("voice", fileName, bytes, mime, base64Fallback, sendVoice)
-                            } else {
-                                sendVoice(base64Fallback)
-                            }
+                            onUploadMediaBytes?.invoke(
+                                "voice/${activeRoomId.trim().ifBlank { "general" }}",
+                                fileName,
+                                bytes,
+                                mime,
+                                "",
+                                sendVoice
+                            )
                         },
                         isRoomDisabledBanner = disabledBanner,
                         isUserBanBanner = banBanner

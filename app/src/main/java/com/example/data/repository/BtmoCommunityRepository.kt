@@ -1404,6 +1404,13 @@ class BtmoCommunityRepository(
         require(text.trim().isNotEmpty() || effectiveAttachmentUrl.isNotEmpty() || attachments.isNotEmpty()) {
             "متن یا پیوست پیام نمی‌تواند خالی باشد."
         }
+        if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            val hasEphemeral = com.example.util.ChatUploadValidator.isEphemeralLocalUrl(effectiveAttachmentUrl) ||
+                attachments.any { com.example.util.ChatUploadValidator.isEphemeralLocalUrl(it.url) }
+            require(!hasEphemeral) {
+                "فایل پیوست باید ابتدا به صورت کامل روی سرور بارگذاری شود (نشانی موقت دستگاه قابل ارسال نیست)."
+            }
+        }
         val nowMs = ServerClock.nowMs()
         val cleanClientId = clientMessageId.trim().ifBlank {
             "cid_${nowMs}_${(1000..9999).random()}"
@@ -1487,7 +1494,11 @@ class BtmoCommunityRepository(
                 val errReason = err?.localizedMessage ?: "خطا در ارسال پیام به سرور"
                 val failedMsg = msg.copy(deliveryStatus = "FAILED", localFailureReason = errReason)
                 upsertChatMessageDedup(failedMsg)
-                if (cleanRoomId != SeedData.TEAM_FORUM_ROOM_ID && !cleanRoomId.startsWith("room_hall_")) {
+                if ((httpErr != null && httpErr.statusCode in 400..499) ||
+                    effectiveAttachmentUrl.isNotBlank() ||
+                    attachments.isNotEmpty() ||
+                    (cleanRoomId != SeedData.TEAM_FORUM_ROOM_ID && !cleanRoomId.startsWith("room_hall_"))
+                ) {
                     remote.getOrThrow()
                 }
                 return@runCatching

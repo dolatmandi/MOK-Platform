@@ -2061,16 +2061,20 @@ class BetmoViewModel(
         if (activeSingleUploadTaskId.isNotBlank()) {
             chatMediaUploadManager.cancelUpload(activeSingleUploadTaskId)
         }
-        val maxLimit = maxBytesForMime(mimeType)
-        ChatUploadValidator.validateChatUploadFile(fileName, sizeBytes, mimeType, maxLimit).onFailure { err ->
-            _chatUploadState.value = ChatUploadState.Error(err.localizedMessage ?: "فایل نامعتبر است.")
-            return
+        val cleanName = fileName.trim().ifBlank { "attachment.bin" }
+        val normalizedMime = ChatUploadValidator.normalizeMimeType(mimeType, cleanName)
+        val maxLimit = maxBytesForMime(normalizedMime)
+        if (sizeBytes > 0L) {
+            ChatUploadValidator.validateChatUploadFile(cleanName, sizeBytes, normalizedMime, maxLimit).onFailure { err ->
+                _chatUploadState.value = ChatUploadState.Error(err.localizedMessage ?: "فایل نامعتبر است.")
+                return
+            }
         }
         val currentSession = _portalSession.value
         val taskId = "single_${System.currentTimeMillis()}"
         activeSingleUploadTaskId = taskId
         chatUploadJob = viewModelScope.launch {
-            _chatUploadState.value = ChatUploadState.Uploading(fileName, sizeBytes, 0.05f)
+            _chatUploadState.value = ChatUploadState.Uploading(cleanName, sizeBytes.coerceAtLeast(0L), 0.05f)
             val bytes = withContext(Dispatchers.IO) {
                 runCatching { openStream()?.use { it.readBytes() } }.getOrNull()
             }
@@ -2078,32 +2082,42 @@ class BetmoViewModel(
                 _chatUploadState.value = ChatUploadState.Error("خواندن محتوای فایل انتخاب‌شده ناموفق بود.")
                 return@launch
             }
+            val actualSize = bytes.size.toLong()
+            ChatUploadValidator.validateChatUploadFile(cleanName, actualSize, normalizedMime, maxLimit).onFailure { err ->
+                _chatUploadState.value = ChatUploadState.Error(err.localizedMessage ?: "فایل نامعتبر است.")
+                return@launch
+            }
+            _chatUploadState.value = ChatUploadState.Uploading(cleanName, actualSize, 0.08f)
             val result = if (AdminAuthClient.isConfigured() && currentSession.token.isNotBlank()) {
                 chatMediaUploadManager.uploadMediaWithProgress(
                     taskId = taskId,
                     token = currentSession.token,
                     folder = "chat/${roomId.trim().ifBlank { "general" }}",
-                    fileName = fileName,
-                    mimeType = mimeType,
+                    fileName = cleanName,
+                    mimeType = normalizedMime,
                     bytes = bytes,
                     roomId = roomId.trim(),
                     onProgress = { progress ->
-                        _chatUploadState.value = ChatUploadState.Uploading(fileName, sizeBytes, progress.coerceIn(0.05f, 0.98f))
+                        _chatUploadState.value = ChatUploadState.Uploading(cleanName, actualSize, progress.coerceIn(0.08f, 0.98f))
                     }
                 )
             } else {
                 repository.community.uploadPortalChatOrProfileMedia(
                     session = currentSession,
                     folder = "chat/${roomId.trim().ifBlank { "general" }}",
-                    fileName = fileName,
+                    fileName = cleanName,
                     bytes = bytes,
-                    mimeType = mimeType
+                    mimeType = normalizedMime
                 )
             }
             result.fold(
                 onSuccess = { url ->
-                    _chatUploadState.value = ChatUploadState.Ready(url, fileName, sizeBytes, mimeType)
-                    _toastMessage.tryEmit("فایل «$fileName» آماده ارسال در گفتگو شد.")
+                    if (ChatUploadValidator.isEphemeralLocalUrl(url)) {
+                        _chatUploadState.value = ChatUploadState.Error("فایل به صورت دائمی روی سرور ثبت نشد. لطفاً دوباره تلاش کنید.")
+                    } else {
+                        _chatUploadState.value = ChatUploadState.Ready(url, cleanName, actualSize, normalizedMime)
+                        _toastMessage.tryEmit("فایل «$cleanName» با موفقیت روی سرور ذخیره شد و آماده ارسال است.")
+                    }
                 },
                 onFailure = { err ->
                     if (err is CancellationException || err is UploadCancelledException) {
@@ -2156,31 +2170,35 @@ class BetmoViewModel(
         val session = _portalSession.value
         val limited = items.take(10)
         limited.forEach { item ->
-            val maxLimit = maxBytesForMime(item.mimeType)
-            val validation = ChatUploadValidator.validateChatUploadFile(item.fileName, item.sizeBytes, item.mimeType, maxLimit)
+            val cleanName = item.fileName.trim().ifBlank { "image.jpg" }
+            val normalizedMime = ChatUploadValidator.normalizeMimeType(item.mimeType, cleanName)
+            val maxLimit = maxBytesForMime(normalizedMime)
             val taskId = "batch_${System.currentTimeMillis()}_${(1000..9999).random()}"
-            if (validation.isFailure) {
-                val errTask = ChatPendingUploadTask(
-                    id = taskId,
-                    roomId = roomId,
-                    fileName = item.fileName,
-                    mimeType = item.mimeType,
-                    sizeBytes = item.sizeBytes,
-                    mediaType = "IMAGE",
-                    localUriString = item.localUriString,
-                    progress = 0f,
-                    status = ChatUploadTaskStatus.FAILED,
-                    errorMessage = validation.exceptionOrNull()?.localizedMessage ?: "فایل نامعتبر است."
-                )
-                _pendingChatUploads.value = _pendingChatUploads.value + errTask
-                return@forEach
+            if (item.sizeBytes > 0L) {
+                val preCheck = ChatUploadValidator.validateChatUploadFile(cleanName, item.sizeBytes, normalizedMime, maxLimit)
+                if (preCheck.isFailure) {
+                    val errTask = ChatPendingUploadTask(
+                        id = taskId,
+                        roomId = roomId,
+                        fileName = cleanName,
+                        mimeType = normalizedMime,
+                        sizeBytes = item.sizeBytes,
+                        mediaType = "IMAGE",
+                        localUriString = item.localUriString,
+                        progress = 0f,
+                        status = ChatUploadTaskStatus.FAILED,
+                        errorMessage = preCheck.exceptionOrNull()?.localizedMessage ?: "فایل نامعتبر است."
+                    )
+                    _pendingChatUploads.value = _pendingChatUploads.value + errTask
+                    return@forEach
+                }
             }
             val initialTask = ChatPendingUploadTask(
                 id = taskId,
                 roomId = roomId,
-                fileName = item.fileName,
-                mimeType = item.mimeType,
-                sizeBytes = item.sizeBytes,
+                fileName = cleanName,
+                mimeType = normalizedMime,
+                sizeBytes = item.sizeBytes.coerceAtLeast(0L),
                 mediaType = "IMAGE",
                 localUriString = item.localUriString,
                 progress = 0.05f,
@@ -2197,8 +2215,21 @@ class BetmoViewModel(
                     }
                     return@launch
                 }
-                retryUploadPayloads[taskId] = Triple(item.fileName, item.mimeType, bytes)
-                executeUploadTask(session, taskId, roomId, item.fileName, item.mimeType, bytes, item.localUriString)
+                val actualSize = bytes.size.toLong()
+                val postCheck = ChatUploadValidator.validateChatUploadFile(cleanName, actualSize, normalizedMime, maxLimit)
+                if (postCheck.isFailure) {
+                    updatePendingUploadTask(taskId) {
+                        it.copy(
+                            sizeBytes = actualSize,
+                            status = ChatUploadTaskStatus.FAILED,
+                            errorMessage = postCheck.exceptionOrNull()?.localizedMessage ?: "فایل نامعتبر است."
+                        )
+                    }
+                    return@launch
+                }
+                updatePendingUploadTask(taskId) { it.copy(sizeBytes = actualSize) }
+                retryUploadPayloads[taskId] = Triple(cleanName, normalizedMime, bytes)
+                executeUploadTask(session, taskId, roomId, cleanName, normalizedMime, bytes, item.localUriString)
             }
         }
     }
@@ -2454,19 +2485,51 @@ class BetmoViewModel(
         onResult: (String) -> Unit
     ) {
         viewModelScope.launch {
-            repository.community.uploadPortalChatOrProfileMedia(
-                session = _portalSession.value,
-                folder = folder,
-                fileName = fileName,
-                bytes = bytes,
-                mimeType = mimeType
-            ).fold(
-                onSuccess = { url -> onResult(url) },
-                onFailure = {
-                    if (fallbackLocalRef.isNotBlank()) {
+            val session = _portalSession.value
+            val cleanName = fileName.trim().ifBlank { "media.bin" }
+            val normalizedMime = ChatUploadValidator.normalizeMimeType(mimeType, cleanName)
+            val inferredRoomId = when {
+                folder.startsWith("chat/", ignoreCase = true) ->
+                    folder.substringAfter('/').trim().takeIf { !it.equals("general", ignoreCase = true) }.orEmpty()
+                folder.startsWith("voice/", ignoreCase = true) ->
+                    folder.substringAfter('/').trim().takeIf { !it.equals("general", ignoreCase = true) }.orEmpty()
+                folder.equals("chat", ignoreCase = true) || folder.equals("voice", ignoreCase = true) ->
+                    _activeChatRoomId.value.trim()
+                else -> ""
+            }
+            val result = if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+                chatMediaUploadManager.uploadMediaWithProgress(
+                    taskId = "bytes_${System.currentTimeMillis()}_${(100..999).random()}",
+                    token = session.token,
+                    folder = folder,
+                    fileName = cleanName,
+                    mimeType = normalizedMime,
+                    bytes = bytes,
+                    roomId = inferredRoomId,
+                    onProgress = {}
+                )
+            } else {
+                repository.community.uploadPortalChatOrProfileMedia(
+                    session = session,
+                    folder = folder,
+                    fileName = cleanName,
+                    bytes = bytes,
+                    mimeType = normalizedMime
+                )
+            }
+            result.fold(
+                onSuccess = { url ->
+                    if (ChatUploadValidator.isEphemeralLocalUrl(url)) {
+                        _toastMessage.tryEmit("فایل به صورت دائمی روی سرور ثبت نشد. لطفاً دوباره تلاش کنید.")
+                    } else {
+                        onResult(url)
+                    }
+                },
+                onFailure = { err ->
+                    if (fallbackLocalRef.isNotBlank() && !ChatUploadValidator.isEphemeralLocalUrl(fallbackLocalRef)) {
                         onResult(fallbackLocalRef)
                     } else {
-                        _toastMessage.tryEmit("خطا در بارگذاری فایل رسانه.")
+                        _toastMessage.tryEmit(err.localizedMessage ?: "خطا در بارگذاری فایل رسانه روی سرور.")
                     }
                 }
             )

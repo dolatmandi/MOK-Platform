@@ -699,7 +699,7 @@ private fun BubbleMediaContent(
         else -> {
             val fileTitle = name.ifBlank { url.substringAfterLast('/').ifBlank { "فایل پیوست" } }
             Surface(
-                onClick = { UrlUtils.openExternalBrowser(context, url) },
+                onClick = { UrlUtils.downloadAuthenticatedMedia(context, url, fileTitle, authToken) },
                 shape = RoundedCornerShape(12.dp),
                 color = if (isMine) palette.replyBarBgOutgoing else palette.replyBarBgIncoming,
                 border = BorderStroke(0.8.dp, palette.accent.copy(alpha = 0.35f)),

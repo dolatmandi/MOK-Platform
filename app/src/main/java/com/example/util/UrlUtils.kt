@@ -98,10 +98,26 @@ object UrlUtils {
         }
     }
 
+    private val SUPPORTED_DOWNLOAD_EXTS = setOf(
+        "jpg", "jpeg", "png", "webp", "gif",
+        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "csv", "rtf", "txt",
+        "mp3", "m4a", "aac", "wav", "ogg",
+        "mp4", "mov", "3gp", "mkv", "webm"
+    )
+
     fun downloadMediaUrl(context: Context, rawUrl: String, title: String) {
+        downloadAuthenticatedMedia(context = context, rawUrl = rawUrl, title = title, authToken = "")
+    }
+
+    fun downloadAuthenticatedMedia(
+        context: Context,
+        rawUrl: String,
+        title: String,
+        authToken: String = ""
+    ) {
         val url = rawUrl.trim()
         if (!isSafeWebUrl(url)) {
-            Toast.makeText(context, "فایل قابل دانلودی برای این خبر ثبت نشده است.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "فایل قابل دانلودی برای این پیام ثبت نشده است.", Toast.LENGTH_SHORT).show()
             return
         }
         if (url.contains("aparat.com/v/", ignoreCase = true) || url.contains("aparat.com/video/", ignoreCase = true)) {
@@ -112,27 +128,37 @@ object UrlUtils {
         try {
             val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
             if (dm == null) {
-                openExternalBrowser(context, url)
+                if (url.contains("/api/portal/media/") && authToken.isNotBlank()) {
+                    Toast.makeText(context, "امکان دانلود فایل محافظت‌شده در این دستگاه وجود ندارد.", Toast.LENGTH_SHORT).show()
+                } else {
+                    openExternalBrowser(context, url)
+                }
                 return
             }
             val safeName = title.trim()
-                .replace(Regex("[^\\p{L}\\p{N}_\\-]"), "_")
+                .replace(Regex("[^\\p{L}\\p{N}_\\-.]"), "_")
                 .take(40)
-                .ifBlank { "mok_news_media" }
-            val ext = url.substringBefore('?').substringAfterLast('.', "")
-                .lowercase()
-                .takeIf { it in setOf("jpg", "jpeg", "png", "webp", "pdf", "mp3", "mp4") }
-                ?: "bin"
+                .ifBlank { "mok_media" }
+            val extFromTitle = title.substringAfterLast('.', "").lowercase().takeIf { it in SUPPORTED_DOWNLOAD_EXTS }
+            val extFromUrl = url.substringBefore('?').substringAfterLast('.', "").lowercase().takeIf { it in SUPPORTED_DOWNLOAD_EXTS }
+            val ext = extFromUrl ?: extFromTitle ?: "bin"
             val request = DownloadManager.Request(Uri.parse(url)).apply {
-                setTitle(title.ifBlank { "فایل خبری MOK" })
-                setDescription("در حال دریافت از MOK")
+                setTitle(title.ifBlank { "فایل MOK" })
+                setDescription("در حال دریافت فایل از سرور MOK")
                 setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                if (authToken.isNotBlank() && url.contains("/api/portal/media/")) {
+                    addRequestHeader("Authorization", "Bearer $authToken")
+                }
                 setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "MOK_${safeName}_${System.currentTimeMillis()}.$ext")
             }
             dm.enqueue(request)
-            Toast.makeText(context, "دانلود در پوشه Downloads دستگاه آغاز شد.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "دانلود فایل در پوشه Downloads دستگاه آغاز شد.", Toast.LENGTH_SHORT).show()
         } catch (_: Exception) {
-            openExternalBrowser(context, url)
+            if (url.contains("/api/portal/media/") && authToken.isNotBlank()) {
+                Toast.makeText(context, "شروع دانلود با خطا مواجه شد. لطفاً مجدداً تلاش کنید.", Toast.LENGTH_SHORT).show()
+            } else {
+                openExternalBrowser(context, url)
+            }
         }
     }
 

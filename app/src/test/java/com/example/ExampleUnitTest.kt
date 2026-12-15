@@ -603,34 +603,32 @@ class ExampleUnitTest {
     assertTrue(com.example.data.model.MokAccessPolicy.canAccessSubscribedSpaceChat(guest, houseRoom, emptyList(), nowMs) is com.example.data.model.AccessCheckResult.Denied)
     assertTrue(com.example.data.model.MokAccessPolicy.canAccessSubscribedSpaceChat(guest, groupRoom, emptyList(), nowMs) is com.example.data.model.AccessCheckResult.Denied)
 
-    // User without active subscription blocked on HOUSE & CLUB, allowed on GROUP
+    // User without active membership blocked on HOUSE & CLUB, allowed on GROUP
     assertTrue(com.example.data.model.MokAccessPolicy.canAccessSubscribedSpaceChat(user, houseRoom, emptyList(), nowMs) is com.example.data.model.AccessCheckResult.Denied)
     assertTrue(com.example.data.model.MokAccessPolicy.canAccessSubscribedSpaceChat(user, clubRoom, emptyList(), nowMs) is com.example.data.model.AccessCheckResult.Denied)
     assertEquals(com.example.data.model.AccessCheckResult.Allowed, com.example.data.model.MokAccessPolicy.canAccessSubscribedSpaceChat(user, groupRoom, emptyList(), nowMs))
 
-    // Pending or expired membership stays denied
+    // Pending or rejected membership stays denied
     val pendingHouseMem = com.example.data.model.SpaceSubscriptionMember(
       id = "m_pend",
       targetType = "HOUSE",
       targetId = "house_violin",
       userId = "u_sub_1",
-      status = "PENDING_APPROVAL",
-      expiresAtEpochMs = nowMs + 86_400_000L
+      status = "PENDING_APPROVAL"
     )
-    val expiredClubMem = com.example.data.model.SpaceSubscriptionMember(
-      id = "m_exp",
+    val rejectedClubMem = com.example.data.model.SpaceSubscriptionMember(
+      id = "m_rej",
       targetType = "CLUB",
       targetId = "venue_club_traditional",
       userId = "u_sub_1",
-      status = "ACTIVE",
-      expiresAtEpochMs = nowMs - 1_000L
+      status = "REJECTED"
     )
     assertTrue(com.example.data.model.MokAccessPolicy.canAccessSubscribedSpaceChat(user, houseRoom, listOf(pendingHouseMem), nowMs) is com.example.data.model.AccessCheckResult.Denied)
-    assertTrue(com.example.data.model.MokAccessPolicy.canAccessSubscribedSpaceChat(user, clubRoom, listOf(expiredClubMem), nowMs) is com.example.data.model.AccessCheckResult.Denied)
+    assertTrue(com.example.data.model.MokAccessPolicy.canAccessSubscribedSpaceChat(user, clubRoom, listOf(rejectedClubMem), nowMs) is com.example.data.model.AccessCheckResult.Denied)
 
-    // Active non-expired membership unlocks HOUSE & CLUB; Admin always allowed
+    // Active approved membership unlocks HOUSE & CLUB; Admin always allowed
     val activeHouseMem = pendingHouseMem.copy(id = "m_act_h", status = "ACTIVE")
-    val activeClubMem = expiredClubMem.copy(id = "m_act_c", expiresAtEpochMs = nowMs + 86_400_000L)
+    val activeClubMem = rejectedClubMem.copy(id = "m_act_c", status = "ACTIVE")
     assertEquals(com.example.data.model.AccessCheckResult.Allowed, com.example.data.model.MokAccessPolicy.canAccessSubscribedSpaceChat(user, houseRoom, listOf(activeHouseMem), nowMs))
     assertEquals(com.example.data.model.AccessCheckResult.Allowed, com.example.data.model.MokAccessPolicy.canAccessSubscribedSpaceChat(user, clubRoom, listOf(activeClubMem), nowMs))
     assertEquals(com.example.data.model.AccessCheckResult.Allowed, com.example.data.model.MokAccessPolicy.canAccessSubscribedSpaceChat(admin, houseRoom, emptyList(), nowMs))

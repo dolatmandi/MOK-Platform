@@ -1006,7 +1006,7 @@ fun PerformancesScreen(
                                                     )
                                                 }
                                                 Text(
-                                                    text = "عضویت اشتراکی، گفت‌وگوی تخصصی و ثبت درخواست اجرا",
+                                                    text = "درخواست عضویت، گفت‌وگوی تخصصی و ثبت درخواست اجرا",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = DarkBrown.copy(alpha = 0.78f),
                                                     maxLines = 1,
@@ -1582,7 +1582,7 @@ fun VenueDetailScreen(
     clubExecutiveRequests: List<ClubExecutiveRequest> = emptyList(),
     onRequireAuth: () -> Unit = {},
     onOpenClubChat: (Venue) -> Unit = {},
-    onSubmitClubSubscription: (String, String) -> Unit = { _, _ -> },
+    onSubmitClubSubscription: (String) -> Unit = {},
     onSubmitClubExecutiveRequest: (String, String, String, String, Boolean, String) -> Unit = { _, _, _, _, _, _ -> },
     hallMediaConfig: HallMediaConfig? = null,
     hallMessages: List<ChatMessage> = emptyList(),

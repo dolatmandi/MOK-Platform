@@ -17,19 +17,6 @@ data class CrmMembershipEntry(
     val trackKey: String = ""
 )
 
-data class CrmSubscriptionEntry(
-    val id: String = "",
-    val targetType: String = "",
-    val targetId: String = "",
-    val targetTitle: String = "",
-    val status: String = "NONE",
-    val purchaseDate: String = "",
-    val startedAtEpochMs: Long = 0L,
-    val expiresAtEpochMs: Long = 0L,
-    val expiresAt: String = "",
-    val remainingDays: Int = 0
-)
-
 data class CrmMemberRecord(
     val userId: String = "",
     val fullName: String = "",
@@ -57,14 +44,9 @@ data class CrmMemberRecord(
     val membershipCount: Int = 0,
     val activeMembershipCount: Int = 0,
     val pendingMembershipCount: Int = 0,
-    val subscriptionStatus: String = "NONE", // ACTIVE, EXPIRING_SOON, EXPIRED, PENDING, SUSPENDED, NONE
-    val subscriptionPurchaseDate: String = "",
-    val subscriptionExpiresAt: String = "",
-    val remainingSubscriptionDays: Int? = null,
     val ticketCount: Int = 0,
     val openTicketCount: Int = 0,
-    val memberships: List<CrmMembershipEntry> = emptyList(),
-    val subscriptions: List<CrmSubscriptionEntry> = emptyList()
+    val memberships: List<CrmMembershipEntry> = emptyList()
 )
 
 data class CrmSummaryCounters(
@@ -73,9 +55,7 @@ data class CrmSummaryCounters(
     val inactiveAccounts: Int = 0,
     val suspendedAccounts: Int = 0,
     val activeMemberships: Int = 0,
-    val pendingMemberships: Int = 0,
-    val expiringSoonSubscriptions: Int = 0,
-    val expiredSubscriptions: Int = 0
+    val pendingMemberships: Int = 0
 )
 
 data class CrmFacetOption(
@@ -113,8 +93,6 @@ data class CrmFilterQuery(
     val sectionId: String = "",
     val membershipStatus: String = "ALL",
     val accountStatus: String = "ALL",
-    val subscriptionStatus: String = "ALL",
-    val expiringWithinDays: String = "",
     val role: String = "ALL",
     val registeredFrom: String = "",
     val registeredTo: String = "",

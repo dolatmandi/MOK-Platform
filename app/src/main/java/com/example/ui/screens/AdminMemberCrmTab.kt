@@ -152,7 +152,7 @@ fun LazyListScope.adminMemberCrmSection(
                     label = "کل اعضا",
                     count = page.summary.totalUsers,
                     accent = MokRoyalNavy,
-                    selected = query.accountStatus == "ALL" && query.membershipStatus == "ALL" && query.subscriptionStatus == "ALL",
+                    selected = query.accountStatus == "ALL" && query.membershipStatus == "ALL",
                     tag = "crm_kpi_total",
                     onClick = { onQueryChange { CrmFilterQuery(pageSize = it.pageSize) } }
                 )
@@ -179,14 +179,6 @@ fun LazyListScope.adminMemberCrmSection(
                     selected = query.accountStatus == "SUSPENDED",
                     tag = "crm_kpi_suspended_accounts",
                     onClick = { onQueryChange { it.copy(accountStatus = if (it.accountStatus == "SUSPENDED") "ALL" else "SUSPENDED", page = 1) } }
-                )
-                CrmKpiChip(
-                    label = "اشتراک رو به اتمام",
-                    count = page.summary.expiringSoonSubscriptions,
-                    accent = DeepGold,
-                    selected = query.subscriptionStatus == "EXPIRING_SOON",
-                    tag = "crm_kpi_expiring_subs",
-                    onClick = { onQueryChange { it.copy(subscriptionStatus = if (it.subscriptionStatus == "EXPIRING_SOON") "ALL" else "EXPIRING_SOON", expiringWithinDays = "7", page = 1) } }
                 )
             }
         }
@@ -414,30 +406,8 @@ private fun CrmSearchAndFiltersCard(
                     }
                 }
 
-                Text("اشتراک، تاریخ ثبت‌نام و فعالیت:", style = MaterialTheme.typography.labelSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                Text("تاریخ ثبت‌نام و فعالیت:", style = MaterialTheme.typography.labelSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf(
-                        "ALL" to "همه اشتراک‌ها",
-                        "ACTIVE" to "اشتراک فعال",
-                        "EXPIRING_SOON" to "رو به اتمام (<=۷ روز)",
-                        "EXPIRED" to "منقضی‌شده",
-                        "NONE" to "بدون اشتراک"
-                    ).forEach { (st, lbl) ->
-                        FilterChip(
-                            selected = query.subscriptionStatus == st,
-                            onClick = {
-                                onQueryChange {
-                                    it.copy(
-                                        subscriptionStatus = st,
-                                        expiringWithinDays = if (st == "EXPIRING_SOON") "7" else "",
-                                        page = 1
-                                    )
-                                }
-                            },
-                            label = { Text(lbl, style = MaterialTheme.typography.labelSmall) },
-                            modifier = Modifier.testTag("crm_filter_sub_$st")
-                        )
-                    }
                     FilterChip(
                         selected = query.registeredFrom.isNotBlank(),
                         onClick = {
@@ -554,18 +524,6 @@ private fun CrmBulkActionsBar(
                         colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade, contentColor = WarmWhite),
                         modifier = Modifier.heightIn(min = 48.dp).testTag("crm_bulk_approve_memberships_btn")
                     ) { Text("تأیید عضویت‌های معلق", style = MaterialTheme.typography.labelSmall) }
-                    Button(
-                        onClick = {
-                            pendingConfirm = PendingBulkConfirm(
-                                action = "EXTEND_SUBSCRIPTION_30D",
-                                title = "تمدید گروهی اشتراک (۳۰ روز)",
-                                message = "اعتبار اشتراک ۳۰ روزه برای ${selectedCount} عضو انتخاب‌شده ثبت یا تمدید شود؟",
-                                durationDays = 30
-                            )
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = MokDeepNavy),
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("crm_bulk_extend_30d_btn")
-                    ) { Text("تمدید ۳۰ روزه اشتراک", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) }
                 }
                 if (canSendNotifications) {
                     Button(
@@ -678,9 +636,6 @@ private fun CrmSpreadsheetTableCard(
                     CrmHeaderCell("دسته و مقصد عضویت", 210.dp)
                     CrmSortHeaderCell("تاریخ ثبت‌نام / عضویت", "createdAt", 150.dp, query, onToggleSort)
                     CrmSortHeaderCell("وضعیت عضویت", "membershipStatus", 120.dp, query, onToggleSort)
-                    CrmSortHeaderCell("وضعیت اشتراک", "subscriptionStatus", 125.dp, query, onToggleSort)
-                    CrmHeaderCell("تاریخ خرید اشتراک", 130.dp)
-                    CrmSortHeaderCell("روزهای باقیمانده", "remainingDays", 115.dp, query, onToggleSort)
                     CrmSortHeaderCell("وضعیت فعالیت حساب", "accountStatus", 130.dp, query, onToggleSort)
                     CrmHeaderCell("آخرین فعالیت", 145.dp)
                 }
@@ -703,7 +658,6 @@ private fun CrmSpreadsheetTableCard(
                         val rowBg = if (idx % 2 == 0) WarmWhite else CreamBg
                         val isSelected = member.userId in selectedUserIds
                         val (memLbl, memClr) = crmMembershipStatusLabel(member.membershipStatusSummary)
-                        val (subLbl, subClr) = crmSubscriptionStatusLabel(member.subscriptionStatus)
                         val (accLbl, accClr) = crmAccountStatusLabel(member.accountActivityStatus)
 
                         Row(
@@ -799,39 +753,7 @@ private fun CrmSpreadsheetTableCard(
                                 CrmStatusPill(memLbl, memClr)
                             }
 
-                            // 6. Subscription status
-                            Box(modifier = Modifier.width(125.dp)) {
-                                CrmStatusPill(subLbl, subClr)
-                            }
-
-                            // 7. Subscription purchase date
-                            Text(
-                                text = formatCrmDate(member.subscriptionPurchaseDate),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = DarkBrown,
-                                modifier = Modifier.width(130.dp),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-
-                            // 8. Remaining subscription days
-                            val remDaysText = member.remainingSubscriptionDays?.let {
-                                "${JalaliCalendar.toPersianDigits(it.toString())} روز"
-                            } ?: "—"
-                            Text(
-                                text = remDaysText,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = when {
-                                    member.remainingSubscriptionDays == null -> DarkBrown.copy(alpha = 0.55f)
-                                    member.remainingSubscriptionDays <= 0 -> ErrorRed
-                                    member.remainingSubscriptionDays <= 7 -> FestivalAmber
-                                    else -> TraditionalJade
-                                },
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.width(115.dp)
-                            )
-
-                            // 9. Account activity status
+                            // 6. Account activity status
                             Box(modifier = Modifier.width(130.dp)) {
                                 CrmStatusPill(accLbl, accClr)
                             }

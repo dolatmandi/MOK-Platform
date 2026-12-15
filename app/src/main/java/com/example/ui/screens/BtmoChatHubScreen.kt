@@ -677,7 +677,7 @@ fun BtmoChatHubScreen(
                                     text = if (activeRoomAccess.isAtlasUser) {
                                         "محدودیت دسترسی اطلس هنرمندان"
                                     } else {
-                                        "اشتراک فعال ${activeRoom?.title.orEmpty()} مورد نیاز است"
+                                        "تأیید عضویت در ${activeRoom?.title.orEmpty()} مورد نیاز است"
                                     },
                                     style = MaterialTheme.typography.titleMedium,
                                     color = DarkBrown,
@@ -696,7 +696,7 @@ fun BtmoChatHubScreen(
                                             .fillMaxWidth()
                                             .testTag("chat_subscribe_space_btn")
                                     ) {
-                                        Text("مشاهده شرایط و تهیه اشتراک ماهانه", fontWeight = FontWeight.Bold)
+                                        Text("مشاهده صفحه و درخواست عضویت", fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }

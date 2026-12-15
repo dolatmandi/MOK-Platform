@@ -460,7 +460,7 @@ test("Addendum 1: Server Time Endpoint, Granular Event RBAC, Category Owner Guar
   }
 });
 
-test("Master Prompt: HOUSE & CLUB chat rooms enforce SUBSCRIPTION_REQUIRED until active membership", async () => {
+test("Master Prompt: HOUSE & CLUB chat rooms enforce MEMBERSHIP_REQUIRED until active membership", async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "mok-sub-chat-"));
   const storePath = path.join(tmpDir, "store.json");
   let now = 1_750_000_000_000;
@@ -497,7 +497,7 @@ test("Master Prompt: HOUSE & CLUB chat rooms enforce SUBSCRIPTION_REQUIRED until
     scopeKey: "house_violin",
   });
 
-  // Unsubscribed user blocked with 403 SUBSCRIPTION_REQUIRED
+  // Unapproved user blocked with 403 MEMBERSHIP_REQUIRED
   const blocked = service.postChatMessage({
     token: userToken,
     roomId: "room_house_violin",
@@ -505,9 +505,9 @@ test("Master Prompt: HOUSE & CLUB chat rooms enforce SUBSCRIPTION_REQUIRED until
   });
   assert.equal(blocked.ok, false);
   assert.equal(blocked.status, 403);
-  assert.equal(blocked.code, "SUBSCRIPTION_REQUIRED");
+  assert.equal(blocked.code, "MEMBERSHIP_REQUIRED");
 
-  // Pending membership stays blocked; Active non-expired unlocks
+  // Pending membership stays blocked; Active unlocks without expiration
   service.savePortalConfig({
     token: ownerToken,
     key: "mok_space_memberships",
@@ -519,14 +519,13 @@ test("Master Prompt: HOUSE & CLUB chat rooms enforce SUBSCRIPTION_REQUIRED until
           targetId: "house_violin",
           userId,
           status: "PENDING_APPROVAL",
-          expiresAtEpochMs: now + 86400000,
         },
       ],
     },
   });
   assert.equal(
     service.postChatMessage({ token: userToken, roomId: "room_house_violin", text: "پیام اول" }).code,
-    "SUBSCRIPTION_REQUIRED"
+    "MEMBERSHIP_REQUIRED"
   );
 
   service.savePortalConfig({
@@ -540,7 +539,6 @@ test("Master Prompt: HOUSE & CLUB chat rooms enforce SUBSCRIPTION_REQUIRED until
           targetId: "house_violin",
           userId,
           status: "ACTIVE",
-          expiresAtEpochMs: now + 86400000,
         },
       ],
     },

@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.ShoppingBag
@@ -91,7 +90,6 @@ import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.MokMidnight
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
-import com.example.util.JalaliCalendar
 
 @Composable
 fun ProductPreviewCard(
@@ -418,7 +416,7 @@ fun HouseDetailScreen(
     subscriptionConfig: HouseSubscriptionConfig? = null,
     currentMembership: SpaceSubscriptionMember? = null,
     onRequireAuth: () -> Unit = {},
-    onSubmitSubscriptionRequest: (paymentReference: String, notes: String) -> Unit = { _, _ -> },
+    onSubmitSubscriptionRequest: (notes: String) -> Unit = {},
     onOpenInternalChat: (InstrumentHouse) -> Unit = {},
     onOpenContact: () -> Unit = {},
     sectionMembership: SectionMembershipItem? = null,
@@ -441,27 +439,20 @@ fun HouseDetailScreen(
         return
     }
 
-    var showPaymentDialog by remember { mutableStateOf(false) }
+    var showMembershipRequestDialog by remember { mutableStateOf(false) }
 
     val effectiveStatus = currentMembership?.effectiveStatus() ?: "NONE"
     val sectionRestricted = sectionMembership?.status == SectionMembershipStatus.SUSPENDED ||
         sectionMembership?.status == SectionMembershipStatus.REVOKED ||
         sectionMembership?.status == SectionMembershipStatus.REJECTED
     val isActiveMember = !sectionRestricted &&
-        (currentMembership?.isSubscriptionActive() == true || sectionMembership?.status == SectionMembershipStatus.ACTIVE)
-    val isPending = effectiveStatus == "PENDING_APPROVAL" || effectiveStatus == "PENDING_PAYMENT"
-    val isExpired = effectiveStatus == "EXPIRED"
+        (currentMembership?.isMembershipActive() == true || sectionMembership?.status == SectionMembershipStatus.ACTIVE)
+    val isPending = effectiveStatus == "PENDING_APPROVAL"
+    val isRejected = effectiveStatus == "REJECTED" || effectiveStatus == "REVOKED" || effectiveStatus == "CANCELLED"
     val canAccessChat = isActiveMember || portalSession.isAdminSession
 
     val instrumentLabel = house.instrumentName.ifBlank { house.name }
     val artworkRes = instrumentDrawableForKey(house.id.removePrefix("house_"))
-    val feeDisplay = subscriptionConfig?.monthlyFeeText?.trim()?.ifBlank { "…… تومان" }
-        ?: "…… تومان"
-    val cardDisplay = subscriptionConfig?.cardNumber?.trim()?.ifBlank { "شماره کارت توسط مدیریت تنظیم می‌شود" }
-        ?: "شماره کارت توسط مدیریت تنظیم می‌شود"
-    val accountHolderDisplay = subscriptionConfig?.accountHolderName?.trim().orEmpty()
-    val contactMethodDisplay = subscriptionConfig?.contactMethod?.trim().orEmpty()
-    val durationDays = (subscriptionConfig?.durationDays ?: 30).coerceIn(1, 365)
 
     val houseBullets = listOf(
         "فضای گفت‌وگوی تخصصی نوازندگان ${house.instrumentName.ifBlank { "این ساز" }}",
@@ -578,34 +569,13 @@ fun HouseDetailScreen(
 
                     HorizontalDivider(color = DeepGold.copy(alpha = 0.25f))
 
-                    SubscriptionInfoRow(
-                        label = "هزینه اشتراک ماهانه ($durationDays روز):",
-                        value = feeDisplay
+                    Text(
+                        text = "قوانین و روند عضویت: عضویت در ${house.name} از طریق ثبت درخواست عضویت و بررسی و تأیید مدیریت انجام می‌شود.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DarkBrown.copy(alpha = 0.85f)
                     )
-                    SubscriptionInfoRow(
-                        label = "شماره کارت جهت پرداخت:",
-                        value = cardDisplay
-                    )
-                    if (accountHolderDisplay.isNotBlank()) {
-                        SubscriptionInfoRow(
-                            label = "نام صاحب حساب:",
-                            value = accountHolderDisplay
-                        )
-                    }
-                    if (contactMethodDisplay.isNotBlank()) {
-                        SubscriptionInfoRow(
-                            label = "راه ارتباطی / پیگیری:",
-                            value = contactMethodDisplay
-                        )
-                    }
 
-                    if (isActiveMember && currentMembership != null) {
-                        val expiryText = if (currentMembership.expiresAtEpochMs > 0L) {
-                            JalaliCalendar.formatEpochJalaliDate(currentMembership.expiresAtEpochMs)
-                        } else {
-                            "—"
-                        }
-                        val remaining = currentMembership.remainingDays()
+                    if (isActiveMember) {
                         Surface(
                             color = TraditionalJade.copy(alpha = 0.12f),
                             shape = RoundedCornerShape(12.dp),
@@ -620,13 +590,13 @@ fun HouseDetailScreen(
                                 Icon(Icons.Default.Verified, contentDescription = null, tint = TraditionalJade)
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(
-                                        text = "اشتراک شما فعال است",
+                                        text = "عضویت شما در ${house.name} فعال است",
                                         style = MaterialTheme.typography.titleSmall,
                                         color = TraditionalJade,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "اعتبار تا $expiryText (${JalaliCalendar.toPersianDigits(remaining.toString())} روز باقی‌مانده)",
+                                        text = "دسترسی شما به گفت‌وگوی تخصصی و تعامل با اعضای خانه فعال است.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = DarkBrown
                                     )
@@ -641,13 +611,13 @@ fun HouseDetailScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "درخواست عضویت اشتراکی شما ثبت شده و در انتظار بررسی و تأیید مدیریت است. پس از تأیید مدیر، دسترسی به فضای گفت‌وگوی تخصصی خانه فعال خواهد شد.",
+                                text = "درخواست عضویت شما ثبت شده و در انتظار بررسی و تأیید مدیریت است. پس از تأیید مدیر، دسترسی به فضای گفت‌وگوی تخصصی خانه فعال خواهد شد.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = DarkBrown,
                                 modifier = Modifier.padding(12.dp)
                             )
                         }
-                    } else if (isExpired) {
+                    } else if (isRejected) {
                         Surface(
                             color = Color(0xFF9C2B2E).copy(alpha = 0.10f),
                             shape = RoundedCornerShape(12.dp),
@@ -655,18 +625,12 @@ fun HouseDetailScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "مهلت اشتراک یک‌ماهه شما به پایان رسیده است. برای ادامه فعالیت در ${house.name} اشتراک خود را تمدید کنید.",
+                                text = "درخواست عضویت قبلی شما تأیید نشده یا لغو شده است. در صورت نیاز می‌توانید مجدداً درخواست عضویت خود را برای بررسی مدیریت ثبت کنید.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color(0xFF7A1C1F),
                                 modifier = Modifier.padding(12.dp)
                             )
                         }
-                    } else {
-                        Text(
-                            text = "پس از پرداخت و تأیید عضویت، امکان ورود به فضای گفت‌وگوی تخصصی خانه فراهم می‌شود.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = DarkBrown.copy(alpha = 0.85f)
-                        )
                     }
 
                     if (canAccessChat) {
@@ -687,13 +651,13 @@ fun HouseDetailScreen(
                         }
                     }
 
-                    if (!isActiveMember) {
+                    if (!isActiveMember && (subscriptionConfig?.membershipEnabled != false)) {
                         LuxuryGoldButton(
                             onClick = {
                                 if (!portalSession.authenticated) {
                                     onRequireAuth()
                                 } else {
-                                    showPaymentDialog = true
+                                    showMembershipRequestDialog = true
                                 }
                             },
                             darkStyle = false,
@@ -702,16 +666,12 @@ fun HouseDetailScreen(
                                 .testTag("house_subscribe_btn")
                         ) {
                             Icon(
-                                imageVector = if (isPending) Icons.Default.CreditCard else Icons.Default.Lock,
+                                imageVector = Icons.Default.Lock,
                                 contentDescription = null
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = when {
-                                    isExpired -> "تمدید اشتراک ماهانه و ورود به ${house.name}"
-                                    isPending -> "ارسال یا ویرایش اطلاعات پرداخت اشتراک"
-                                    else -> "پرداخت اشتراک و ورود به ${house.name}"
-                                },
+                                text = if (isPending) "به‌روزرسانی درخواست عضویت" else "درخواست عضویت",
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -741,7 +701,7 @@ fun HouseDetailScreen(
                 portalSession = portalSession,
                 rooms = audioRooms,
                 currentSectionStatus = sectionMembership?.status,
-                legacySectionActive = currentMembership?.isSubscriptionActive() == true,
+                legacySectionActive = currentMembership?.isMembershipActive() == true,
                 onRequireAuth = onRequireAuth,
                 onJoinRoom = onJoinAudioRoom,
                 onCreateRoom = onCreateAudioRoom,
@@ -759,18 +719,13 @@ fun HouseDetailScreen(
         }
     }
 
-    if (showPaymentDialog) {
-        SpaceSubscriptionPaymentDialog(
+    if (showMembershipRequestDialog) {
+        SpaceMembershipRequestDialog(
             spaceTitle = house.name,
-            monthlyFeeText = feeDisplay,
-            cardNumber = cardDisplay,
-            accountHolderName = "",
-            contactMethod = contactSettings.primaryPhone,
-            durationDays = durationDays,
-            onDismiss = { showPaymentDialog = false },
-            onSubmit = { ref, note ->
-                onSubmitSubscriptionRequest(ref, note)
-                showPaymentDialog = false
+            onDismiss = { showMembershipRequestDialog = false },
+            onSubmit = { note ->
+                onSubmitSubscriptionRequest(note)
+                showMembershipRequestDialog = false
             }
         )
     }
@@ -786,11 +741,10 @@ internal fun SpaceMembershipStatusPill(
     val (label, bgColor, fgColor) = when {
         status == "ACTIVE" -> Triple("عضویت فعال", TraditionalJade.copy(alpha = 0.16f), TraditionalJade)
         status == "PENDING_APPROVAL" -> Triple("در انتظار تأیید", FestivalAmber.copy(alpha = 0.22f), DarkBrown)
-        status == "PENDING_PAYMENT" -> Triple("در انتظار پرداخت", FestivalAmber.copy(alpha = 0.16f), DarkBrown)
-        status == "EXPIRED" -> Triple("منقضی‌شده", Color(0xFF9C2B2E).copy(alpha = 0.14f), Color(0xFF8C1D24))
-        status == "CANCELLED" -> Triple("لغوشده", Color(0xFF9C2B2E).copy(alpha = 0.12f), Color(0xFF8C1D24))
+        status == "REJECTED" -> Triple("ردشده", Color(0xFF9C2B2E).copy(alpha = 0.14f), Color(0xFF8C1D24))
+        status == "REVOKED" || status == "CANCELLED" -> Triple("لغوشده", Color(0xFF9C2B2E).copy(alpha = 0.12f), Color(0xFF8C1D24))
         isAdmin -> Triple("دسترسی مدیریت", DeepGold.copy(alpha = 0.2f), DarkBrown)
-        else -> Triple("بدون اشتراک", DarkBrown.copy(alpha = 0.08f), DarkBrown.copy(alpha = 0.8f))
+        else -> Triple("عضو نشده", DarkBrown.copy(alpha = 0.08f), DarkBrown.copy(alpha = 0.8f))
     }
     Surface(
         color = bgColor,
@@ -808,45 +762,19 @@ internal fun SpaceMembershipStatusPill(
 }
 
 @Composable
-internal fun SubscriptionInfoRow(
-    label: String,
-    value: String
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = DarkBrown.copy(alpha = 0.72f)
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            color = DarkBrown,
-            fontWeight = FontWeight.SemiBold
-        )
-    }
-}
-
-@Composable
-fun SpaceSubscriptionPaymentDialog(
+fun SpaceMembershipRequestDialog(
     spaceTitle: String,
-    monthlyFeeText: String,
-    cardNumber: String,
-    accountHolderName: String,
-    contactMethod: String,
-    durationDays: Int,
     onDismiss: () -> Unit,
-    onSubmit: (paymentReference: String, notes: String) -> Unit
+    onSubmit: (notes: String) -> Unit
 ) {
-    var paymentRef by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        modifier = Modifier.testTag("subscription_payment_dialog"),
+        modifier = Modifier.testTag("space_membership_request_dialog"),
         title = {
             Text(
-                text = "ثبت پرداخت اشتراک $spaceTitle",
+                text = "درخواست عضویت در $spaceTitle",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = DarkBrown
@@ -854,80 +782,30 @@ fun SpaceSubscriptionPaymentDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Surface(
-                    color = GoldLight.copy(alpha = 0.35f),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = "مدت اشتراک: ${JalaliCalendar.toPersianDigits(durationDays.toString())} روز",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "مبلغ: $monthlyFeeText",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = DarkBrown
-                        )
-                        Text(
-                            text = "شماره کارت: $cardNumber",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = DarkBrown
-                        )
-                        if (accountHolderName.isNotBlank()) {
-                            Text(
-                                text = "نام صاحب حساب: $accountHolderName",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = DarkBrown
-                            )
-                        }
-                        if (contactMethod.isNotBlank()) {
-                            Text(
-                                text = "راه ارتباطی / پیگیری: $contactMethod",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = DarkBrown
-                            )
-                        }
-                    }
-                }
-
                 Text(
-                    text = "پس از واریز وجه، شماره پیگیری یا ۴ رقم آخر کارت واریزی را وارد کنید. اشتراک پس از بررسی و تأیید مدیریت فعال خواهد شد.",
+                    text = "با ثبت این فرم، درخواست عضویت شما برای بررسی به مدیر مربوطه ارسال می‌شود و پس از تأیید مدیریت، عضویت شما فعال خواهد شد.",
                     style = MaterialTheme.typography.bodySmall,
                     color = DarkBrown.copy(alpha = 0.85f)
                 )
 
                 OutlinedTextField(
-                    value = paymentRef,
-                    onValueChange = { paymentRef = it },
-                    label = { Text("شماره پیگیری / ارجاع پرداخت") },
-                    placeholder = { Text("مثال: شماره پیگیری فیش یا ۴ رقم آخر کارت") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("subscription_payment_ref_input")
-                )
-
-                OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
-                    label = { Text("توضیحات تکمیلی (اختیاری)") },
+                    label = { Text("توضیحات یا معرفی کوتاه (اختیاری)") },
                     maxLines = 3,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("subscription_payment_notes_input")
+                        .testTag("membership_request_notes_input")
                 )
             }
         },
         confirmButton = {
             Button(
-                onClick = { onSubmit(paymentRef.trim(), notes.trim()) },
+                onClick = { onSubmit(notes.trim()) },
                 colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
-                modifier = Modifier.testTag("subscription_payment_submit_btn")
+                modifier = Modifier.testTag("membership_request_submit_btn")
             ) {
-                Text("ثبت درخواست اشتراک", fontWeight = FontWeight.Bold)
+                Text("درخواست عضویت", fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {

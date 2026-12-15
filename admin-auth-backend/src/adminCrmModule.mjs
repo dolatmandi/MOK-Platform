@@ -13,14 +13,6 @@ export const CRM_MEMBERSHIP_STATUSES = [
   "NONE",
 ];
 
-export const CRM_SUBSCRIPTION_STATUSES = [
-  "ACTIVE",
-  "EXPIRING_SOON",
-  "EXPIRED",
-  "PENDING",
-  "SUSPENDED",
-  "NONE",
-];
 
 export const TICKET_STATUSES = [
   "NEW",
@@ -183,29 +175,21 @@ function resolveSectionTitleLookup(state) {
   return map;
 }
 
-function resolveSpaceSubscriptionStatus(item, nowMs) {
+function resolveSpaceMembershipStatus(item) {
   const raw = String(item?.status || "").trim().toUpperCase();
-  const expiresMs = Number(item?.expiresAtEpochMs || 0);
   if (raw === "SUSPENDED" || raw === "REVOKED") {
-    return { status: "SUSPENDED", remainingDays: expiresMs > 0 ? Math.ceil((expiresMs - nowMs) / DAY_MS) : 0 };
+    return "SUSPENDED";
   }
-  if (raw === "REJECTED") {
-    return { status: "REJECTED", remainingDays: 0 };
+  if (raw === "REJECTED" || raw === "CANCELLED") {
+    return "REJECTED";
   }
-  if (raw === "PENDING" || raw === "PENDING_APPROVAL") {
-    return { status: "PENDING", remainingDays: 0 };
+  if (raw === "PENDING" || raw === "PENDING_APPROVAL" || raw === "PENDING_PAYMENT") {
+    return "PENDING";
   }
   if (raw === "ACTIVE" || raw === "APPROVED") {
-    if (expiresMs > 0 && expiresMs <= nowMs) {
-      return { status: "EXPIRED", remainingDays: 0 };
-    }
-    const rem = expiresMs > 0 ? Math.max(0, Math.ceil((expiresMs - nowMs) / DAY_MS)) : 30;
-    return { status: rem <= 7 ? "EXPIRING_SOON" : "ACTIVE", remainingDays: rem };
+    return "ACTIVE";
   }
-  if (expiresMs > 0 && expiresMs <= nowMs) {
-    return { status: "EXPIRED", remainingDays: 0 };
-  }
-  return { status: raw || "PENDING", remainingDays: 0 };
+  return normalizeMembershipStatus(raw || "PENDING");
 }
 
 export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null) {
@@ -269,7 +253,6 @@ export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null) {
       daysSinceActive,
       accountActivityStatus,
       memberships: [],
-      subscriptions: [],
       ticketsCount: 0,
       openTicketsCount: 0,
     });
@@ -340,7 +323,7 @@ export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null) {
     });
   }
 
-  // 3. Space subscription memberships (HOUSE, CLUB)
+  // 3. Space memberships (HOUSE, CLUB)
   const spaceItems = Array.isArray(state.portalConfig?.mok_space_memberships?.items)
     ? state.portalConfig.mok_space_memberships.items
     : [];
@@ -350,47 +333,25 @@ export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null) {
     const sType = String(sp.targetType || "HOUSE").trim().toUpperCase();
     const sId = String(sp.targetId || "").trim();
     const sTitle = String(sp.targetTitle || "").trim() || titleMap.get(`${sType}:${sId}`) || sId;
-    const subEval = resolveSpaceSubscriptionStatus(sp, nowMs);
+    const resolvedStatus = resolveSpaceMembershipStatus(sp);
     const startedMs = Number(sp.startedAtEpochMs || 0);
-    const expiresMs = Number(sp.expiresAtEpochMs || 0);
     const createdIso = startedMs > 0 ? new Date(startedMs).toISOString() : (sp.createdAtText || "");
 
-    const subRecord = {
-      id: sp.id,
-      source: "SPACE_SUBSCRIPTION",
-      sectionType: sType,
-      categoryLabel: sectionTypeLabelFa(sType),
-      sectionId: sId,
-      sectionTitle: sTitle,
-      status: subEval.status,
-      rawStatus: String(sp.status || "PENDING_APPROVAL").toUpperCase(),
-      startedAtEpochMs: startedMs,
-      expiresAtEpochMs: expiresMs,
-      purchaseDate: createdIso,
-      expiresAt: expiresMs > 0 ? new Date(expiresMs).toISOString() : "",
-      remainingDays: subEval.remainingDays,
-      paymentReference: sp.paymentReference || "",
-      adminNote: sp.adminNote || "",
-      notes: sp.notes || "",
-      createdAtText: sp.createdAtText || "",
-    };
-    m.subscriptions.push(subRecord);
-    // Also surface subscription membership in unified memberships list if not duplicated
     const hasSectionEntry = m.memberships.some(
       (x) => x.sectionType === sType && (x.sectionId === sId || x.sectionId === `venue_${sId}` || sId === `venue_${x.sectionId}`)
     );
     if (!hasSectionEntry) {
       m.memberships.push({
         id: sp.id,
-        source: "SPACE_SUBSCRIPTION",
+        source: "SPACE_MEMBERSHIP",
         sectionType: sType,
         categoryLabel: sectionTypeLabelFa(sType),
         sectionId: sId,
         sectionTitle: sTitle,
-        trackKey: "SUBSCRIPTION",
+        trackKey: "MEMBERSHIP",
         subUnit: "",
-        status: subEval.status === "EXPIRING_SOON" ? "ACTIVE" : subEval.status === "EXPIRED" ? "INACTIVE" : normalizeMembershipStatus(sp.status),
-        rawStatus: subRecord.rawStatus,
+        status: resolvedStatus,
+        rawStatus: String(sp.status || "PENDING_APPROVAL").toUpperCase(),
         createdAt: createdIso,
         reviewedAt: "",
         adminNote: sp.adminNote || "",
@@ -455,9 +416,6 @@ export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null) {
       m.memberships = m.memberships.filter(
         (mem) => canAdminManageSection(auth, mem.sectionType, mem.sectionId)
       );
-      m.subscriptions = m.subscriptions.filter(
-        (sub) => canAdminManageSection(auth, sub.sectionType, sub.sectionId)
-      );
     }
 
     const categories = Array.from(new Set(m.memberships.map((x) => x.categoryLabel).filter(Boolean)));
@@ -482,32 +440,6 @@ export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null) {
     else if (statusSet.includes("REJECTED")) membershipStatusSummary = "REJECTED";
     else if (statusSet.includes("REVOKED")) membershipStatusSummary = "REVOKED";
 
-    // Subscription aggregate
-    const activeSubs = m.subscriptions.filter((s) => s.status === "ACTIVE" || s.status === "EXPIRING_SOON");
-    const pendingSubs = m.subscriptions.filter((s) => s.status === "PENDING");
-    const expiredSubs = m.subscriptions.filter((s) => s.status === "EXPIRED");
-    const suspendedSubs = m.subscriptions.filter((s) => s.status === "SUSPENDED");
-
-    let subscriptionStatus = "NONE";
-    let primarySub = null;
-    if (activeSubs.length > 0) {
-      // Pick active subscription with longest remaining days (or soonest expiring if checking expiring)
-      activeSubs.sort((a, b) => (b.remainingDays || 0) - (a.remainingDays || 0));
-      primarySub = activeSubs[0];
-      const soonest = [...activeSubs].sort((a, b) => (a.remainingDays || 0) - (b.remainingDays || 0))[0];
-      subscriptionStatus = soonest.status === "EXPIRING_SOON" ? "EXPIRING_SOON" : "ACTIVE";
-    } else if (pendingSubs.length > 0) {
-      primarySub = pendingSubs[0];
-      subscriptionStatus = "PENDING";
-    } else if (suspendedSubs.length > 0) {
-      primarySub = suspendedSubs[0];
-      subscriptionStatus = "SUSPENDED";
-    } else if (expiredSubs.length > 0) {
-      expiredSubs.sort((a, b) => (b.expiresAtEpochMs || 0) - (a.expiresAtEpochMs || 0));
-      primarySub = expiredSubs[0];
-      subscriptionStatus = "EXPIRED";
-    }
-
     const membershipDates = m.memberships.map((x) => parseTimestampMs(x.createdAt)).filter((ms) => ms > 0);
     const latestMembershipAtMs = membershipDates.length > 0 ? Math.max(...membershipDates) : m.createdAtMs;
     const latestMembershipAt = latestMembershipAtMs > 0 ? new Date(latestMembershipAtMs).toISOString() : m.createdAt;
@@ -523,14 +455,6 @@ export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null) {
       membershipCount: m.memberships.length,
       latestMembershipAt,
       latestMembershipAtMs,
-      subscriptionStatus,
-      subscriptionPurchaseDate: primarySub?.purchaseDate || "",
-      subscriptionPurchaseMs: primarySub?.startedAtEpochMs || 0,
-      subscriptionExpiresAtEpochMs: primarySub?.expiresAtEpochMs || 0,
-      subscriptionExpiresAt: primarySub?.expiresAt || "",
-      remainingSubscriptionDays: primarySub
-        ? (primarySub.status === "EXPIRED" ? 0 : (primarySub.remainingDays ?? -1))
-        : -1,
     });
   }
 
@@ -543,11 +467,7 @@ export function filterAndSortCrmMembers(allMembers, query = {}, nowMs = Date.now
   const sectionId = String(query.sectionId || "").trim();
   const membershipStatus = String(query.membershipStatus || "ALL").trim().toUpperCase();
   const accountStatus = String(query.accountStatus || "ALL").trim().toUpperCase();
-  const subscriptionStatus = String(query.subscriptionStatus || "ALL").trim().toUpperCase();
   const roleFilter = String(query.role || "ALL").trim();
-  const expiringWithinDays = query.expiringWithinDays !== undefined && query.expiringWithinDays !== ""
-    ? Number(query.expiringWithinDays)
-    : null;
   const regFromMs = parseTimestampMs(query.registeredFrom);
   const regToMs = parseTimestampMs(query.registeredTo);
   const activeFromMs = parseTimestampMs(query.lastActiveFrom);
@@ -613,23 +533,6 @@ export function filterAndSortCrmMembers(allMembers, query = {}, nowMs = Date.now
       if (m.accountActivityStatus !== accountStatus) return false;
     }
 
-    if (subscriptionStatus !== "ALL" && subscriptionStatus) {
-      if (subscriptionStatus === "EXPIRING_SOON") {
-        const threshold = Number.isFinite(expiringWithinDays) && expiringWithinDays > 0 ? expiringWithinDays : 7;
-        const hasExpiring = m.subscriptions.some(
-          (s) => (s.status === "ACTIVE" || s.status === "EXPIRING_SOON") && s.remainingDays >= 0 && s.remainingDays <= threshold
-        );
-        if (!hasExpiring) return false;
-      } else if (m.subscriptionStatus !== subscriptionStatus) {
-        return false;
-      }
-    } else if (Number.isFinite(expiringWithinDays) && expiringWithinDays >= 0) {
-      const hasExpiring = m.subscriptions.some(
-        (s) => (s.status === "ACTIVE" || s.status === "EXPIRING_SOON") && s.remainingDays >= 0 && s.remainingDays <= expiringWithinDays
-      );
-      if (!hasExpiring) return false;
-    }
-
     if (roleFilter !== "ALL" && roleFilter) {
       if (String(m.role || "").toUpperCase() !== roleFilter.toUpperCase()) return false;
     }
@@ -664,15 +567,6 @@ export function filterAndSortCrmMembers(allMembers, query = {}, nowMs = Date.now
       case "membershipStatus":
         cmp = String(a.membershipStatusSummary || "").localeCompare(String(b.membershipStatusSummary || ""));
         break;
-      case "subscriptionStatus":
-        cmp = String(a.subscriptionStatus || "").localeCompare(String(b.subscriptionStatus || ""));
-        break;
-      case "purchaseDate":
-        cmp = (a.subscriptionPurchaseMs || 0) - (b.subscriptionPurchaseMs || 0);
-        break;
-      case "remainingDays":
-        cmp = (a.remainingSubscriptionDays ?? -1) - (b.remainingSubscriptionDays ?? -1);
-        break;
       case "lastActiveAt":
         cmp = (a.lastActiveAtMs || 0) - (b.lastActiveAtMs || 0);
         break;
@@ -705,8 +599,6 @@ export function filterAndSortCrmMembers(allMembers, query = {}, nowMs = Date.now
     inactiveMembers: allMembers.filter((m) => m.accountActivityStatus === "INACTIVE").length,
     suspendedMembers: allMembers.filter((m) => m.isRevoked || m.membershipStatuses.includes("SUSPENDED")).length,
     pendingMemberships: allMembers.filter((m) => m.membershipStatuses.includes("PENDING")).length,
-    activeSubscriptions: allMembers.filter((m) => m.subscriptionStatus === "ACTIVE" || m.subscriptionStatus === "EXPIRING_SOON").length,
-    expiringSoonSubscriptions: allMembers.filter((m) => m.subscriptionStatus === "EXPIRING_SOON").length,
   };
 
   return {
@@ -729,7 +621,6 @@ export function doesNotificationHaveTargeting(notif) {
   if (notif.targetSectionType) return true;
   if (notif.targetSectionId) return true;
   if (notif.targetMembershipStatus) return true;
-  if (notif.targetSubscriptionStatus) return true;
   return false;
 }
 
@@ -793,19 +684,6 @@ export function doesMemberMatchNotificationTarget(member, notif) {
     if (memStatusFilter === "NONE") {
       if (member.memberships.length > 0) return false;
     } else if (!member.membershipStatuses.includes(memStatusFilter) && member.membershipStatusSummary !== memStatusFilter) {
-      return false;
-    }
-  }
-
-  if (notif.targetSubscriptionStatus && notif.targetSubscriptionStatus !== "ALL") {
-    const subFilter = String(notif.targetSubscriptionStatus || "").trim().toUpperCase();
-    const expDays = Number(notif.expiringWithinDays || 7);
-    if (subFilter === "EXPIRING_SOON") {
-      const matchesExpiring = member.subscriptions.some(
-        (s) => (s.status === "ACTIVE" || s.status === "EXPIRING_SOON") && s.remainingDays >= 0 && s.remainingDays <= expDays
-      );
-      if (!matchesExpiring) return false;
-    } else if (member.subscriptionStatus !== subFilter) {
       return false;
     }
   }

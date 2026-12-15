@@ -91,15 +91,6 @@ internal fun crmMembershipStatusLabel(status: String): Pair<String, Color> = whe
     else -> "بدون عضویت" to ClassicalNavy
 }
 
-internal fun crmSubscriptionStatusLabel(status: String): Pair<String, Color> = when (status.uppercase()) {
-    "ACTIVE" -> "اشتراک فعال" to SuccessGreen
-    "EXPIRING_SOON" -> "رو به اتمام" to FestivalAmber
-    "EXPIRED" -> "منقضی‌شده" to ErrorRed
-    "SUSPENDED" -> "اشتراک معلق" to ErrorRed
-    "PENDING" -> "در انتظار تأیید" to DeepGold
-    else -> "بدون اشتراک" to ClassicalNavy.copy(alpha = 0.72f)
-}
-
 internal fun crmAccountStatusLabel(status: String): Pair<String, Color> = when (status.uppercase()) {
     "ACTIVE" -> "فعال" to SuccessGreen
     "INACTIVE" -> "کم‌فعالیت" to FestivalAmber
@@ -203,7 +194,6 @@ fun CrmMemberDetailDialog(
 
                     // Contact & Status Overview
                     val (accLabel, accColor) = crmAccountStatusLabel(resolvedMember.accountActivityStatus)
-                    val (subLabel, subColor) = crmSubscriptionStatusLabel(resolvedMember.subscriptionStatus)
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = CreamBg,
@@ -216,13 +206,6 @@ fun CrmMemberDetailDialog(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 CrmStatusPill("حساب: $accLabel", accColor)
-                                CrmStatusPill("اشتراک: $subLabel", subColor)
-                                resolvedMember.remainingSubscriptionDays?.let { rem ->
-                                    CrmStatusPill(
-                                        text = "باقیمانده: ${JalaliCalendar.toPersianDigits(rem.toString())} روز",
-                                        color = if (rem <= 7) FestivalAmber else TraditionalJade
-                                    )
-                                }
                                 CrmStatusPill("عضویت‌ها: ${JalaliCalendar.toPersianDigits(resolvedMember.membershipCount.toString())}", ClassicalNavy)
                                 CrmStatusPill("تیکت‌ها: ${JalaliCalendar.toPersianDigits(resolvedMember.ticketCount.toString())}", DeepGold)
                             }
@@ -347,80 +330,6 @@ fun CrmMemberDetailDialog(
                                     }
                                 }
                             )
-                        }
-                    }
-
-                    // Subscriptions History
-                    Text(
-                        text = "اشتراک‌ها و اعتبار زمانی (${JalaliCalendar.toPersianDigits(resolvedMember.subscriptions.size.toString())})",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Bold
-                    )
-                    if (resolvedMember.subscriptions.isEmpty()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("اشتراک فعالی ثبت نشده است.", style = MaterialTheme.typography.bodySmall, color = DeepGold)
-                            if (canManageMemberships) {
-                                OutlinedButton(
-                                    onClick = {
-                                        pendingConfirm = Triple(
-                                            "فعال‌سازی اشتراک ۳۰ روزه",
-                                            "اشتراک ۳۰ روزه جدید برای «${resolvedMember.fullName}» ثبت و فعال شود؟"
-                                        ) {
-                                            onBulkUserAction(listOf(resolvedMember.userId), "EXTEND_SUBSCRIPTION_30D", 30, noteInput)
-                                        }
-                                    },
-                                    border = BorderStroke(1.dp, GoldAccent),
-                                    modifier = Modifier.heightIn(min = 48.dp)
-                                ) {
-                                    Text("اعطای اشتراک ۳۰ روزه", color = DarkBrown, style = MaterialTheme.typography.labelSmall)
-                                }
-                            }
-                        }
-                    } else {
-                        resolvedMember.subscriptions.forEach { sub ->
-                            val (sLbl, sClr) = crmSubscriptionStatusLabel(sub.status)
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = CreamBg,
-                                border = BorderStroke(1.dp, sClr.copy(alpha = 0.4f)),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(10.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text("${sub.targetTitle.ifBlank { sub.targetId }} (${sub.targetType})", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
-                                        Text(
-                                            text = "وضعیت: $sLbl • خرید: ${formatCrmDate(sub.purchaseDate)} • انقضا: ${formatCrmDate(sub.expiresAt)} • باقیمانده: ${JalaliCalendar.toPersianDigits(sub.remainingDays.toString())} روز",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = sClr
-                                        )
-                                    }
-                                    if (canManageMemberships) {
-                                        OutlinedButton(
-                                            onClick = {
-                                                pendingConfirm = Triple(
-                                                    "تمدید ۳۰ روزه اشتراک",
-                                                    "آیا ۳۰ روز به اعتبار اشتراک «${sub.targetTitle}» افزوده شود؟"
-                                                ) {
-                                                    onReviewMembership("SPACE_SUBSCRIPTION", sub.id, "ACTIVATE", noteInput, 30)
-                                                }
-                                            },
-                                            border = BorderStroke(1.dp, TraditionalJade),
-                                            modifier = Modifier.heightIn(min = 48.dp).testTag("crm_extend_sub_${sub.id}")
-                                        ) {
-                                            Text("+۳۰ روز", color = TraditionalJade, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                        }
-                                    }
-                                }
-                            }
                         }
                     }
 

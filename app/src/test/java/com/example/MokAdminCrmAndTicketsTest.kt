@@ -29,7 +29,6 @@ import com.example.data.model.CrmMemberDetail
 import com.example.data.model.CrmMemberRecord
 import com.example.data.model.CrmMembersPage
 import com.example.data.model.CrmMembershipEntry
-import com.example.data.model.CrmSubscriptionEntry
 import com.example.data.model.CrmSummaryCounters
 import com.example.data.model.NotificationAudiencePreview
 import com.example.data.model.NotificationDeliveryLog
@@ -106,10 +105,9 @@ class MokAdminCrmAndTicketsTest {
                 id = "sub_1",
                 userId = "u_1",
                 targetType = "CLUB",
-                targetId = "club_classical",
-                targetTitle = "کلوب موسیقی کلاسیک",
-                status = "ACTIVE",
-                expiresAtEpochMs = nowMs + 4L * 24L * 60L * 60L * 1000L
+                targetId = "club_chamber",
+                targetTitle = "کلوب موسیقی مجلسی",
+                status = "ACTIVE"
             )
         )
 
@@ -130,12 +128,10 @@ class MokAdminCrmAndTicketsTest {
         )
         assertEquals(2, pageAll.members.size)
         val sara = pageAll.members.first { it.userId == "u_1" }
-        assertEquals(3, sara.membershipCount)
-        assertEquals("EXPIRING_SOON", sara.subscriptionStatus)
-        assertEquals(4, sara.remainingSubscriptionDays)
+        assertEquals(4, sara.membershipCount)
 
-        val expiringPage = AdminCrmProjectionHelper.buildMembersPageFromLocalState(
-            query = CrmFilterQuery(subscriptionStatus = "EXPIRING_SOON", expiringWithinDays = "7"),
+        val clubPendingPage = AdminCrmProjectionHelper.buildMembersPageFromLocalState(
+            query = CrmFilterQuery(sectionType = "CLUB", membershipStatus = "PENDING"),
             users = users,
             sectionMemberships = sectionMemberships,
             orgMemberships = orgMemberships,
@@ -149,8 +145,8 @@ class MokAdminCrmAndTicketsTest {
             managedHalls = emptyList(),
             nowMs = nowMs
         )
-        assertEquals(1, expiringPage.total)
-        assertEquals("u_1", expiringPage.members.first().userId)
+        assertEquals(1, clubPendingPage.total)
+        assertEquals("u_1", clubPendingPage.members.first().userId)
     }
 
     @Test
@@ -170,10 +166,7 @@ class MokAdminCrmAndTicketsTest {
             categoriesSummary = "خانه‌ها، کلوب‌ها",
             destinationsSummary = "خانه دف، کلوب ردیف",
             membershipStatusSummary = "ACTIVE",
-            membershipCount = 2,
-            subscriptionStatus = "EXPIRING_SOON",
-            subscriptionPurchaseDate = "2026-11-15T10:00:00Z",
-            remainingSubscriptionDays = 5
+            membershipCount = 2
         )
         val samplePage = CrmMembersPage(
             members = listOf(sampleMember),
@@ -181,7 +174,7 @@ class MokAdminCrmAndTicketsTest {
             page = 1,
             pageSize = 15,
             totalPages = 1,
-            summary = CrmSummaryCounters(totalUsers = 1, activeAccounts = 1, expiringSoonSubscriptions = 1),
+            summary = CrmSummaryCounters(totalUsers = 1, activeAccounts = 1),
             facets = CrmFacets(
                 organizations = listOf(CrmFacetOption("org_1", "انجمن کرمانشاه"))
             )
@@ -222,14 +215,14 @@ class MokAdminCrmAndTicketsTest {
         // Multi-select triggers bulk bar and confirmation dialog
         composeRule.onNodeWithTag("crm_row_checkbox_u_100").performClick()
         composeRule.onNodeWithTag("crm_bulk_bar").assertIsDisplayed()
-        composeRule.onNodeWithTag("crm_bulk_extend_30d_btn").performClick()
+        composeRule.onNodeWithTag("crm_bulk_approve_memberships_btn").performClick()
         composeRule.onNodeWithTag("crm_bulk_confirm_dialog").assertIsDisplayed()
         composeRule.onNodeWithTag("crm_bulk_confirm_execute_btn").performClick()
-        assertEquals("EXTEND_SUBSCRIPTION_30D", executedBulkAction)
+        assertEquals("APPROVE_PENDING_MEMBERSHIPS", executedBulkAction)
     }
 
     @Test
-    fun crmMemberDetailDialog_displaysMembershipsSubscriptionsAndContactActions() {
+    fun crmMemberDetailDialog_displaysMembershipsAndContactActions() {
         var reviewCalled = false
         val member = CrmMemberRecord(
             userId = "u_detail",
@@ -239,8 +232,6 @@ class MokAdminCrmAndTicketsTest {
             registrationDate = "2026-09-01T10:00:00Z",
             lastActiveAt = "2026-12-12T10:00:00Z",
             accountActivityStatus = "ACTIVE",
-            subscriptionStatus = "ACTIVE",
-            remainingSubscriptionDays = 25,
             memberships = listOf(
                 CrmMembershipEntry(
                     source = "SECTION",
@@ -251,18 +242,6 @@ class MokAdminCrmAndTicketsTest {
                     sectionTitle = "خانه سنتور",
                     status = "PENDING",
                     createdAt = "2026-12-10T10:00:00Z"
-                )
-            ),
-            subscriptions = listOf(
-                CrmSubscriptionEntry(
-                    id = "sub_77",
-                    targetType = "CLUB",
-                    targetId = "c_1",
-                    targetTitle = "کلوب سنتی",
-                    status = "ACTIVE",
-                    purchaseDate = "2026-11-18T10:00:00Z",
-                    expiresAt = "2027-01-10T10:00:00Z",
-                    remainingDays = 25
                 )
             )
         )
@@ -448,19 +427,17 @@ class MokAdminCrmAndTicketsTest {
             put("page", 1)
             put("pageSize", 15)
             put("totalPages", 1)
-            put("summary", JSONObject().put("totalUsers", 1).put("expiringSoonSubscriptions", 1))
+            put("summary", JSONObject().put("totalUsers", 1).put("activeAccounts", 1))
             put("members", JSONArray().put(JSONObject().apply {
                 put("userId", "u_json_1")
                 put("fullName", "دارا شمس")
                 put("phone", "09129990011")
-                put("subscriptionStatus", "EXPIRING_SOON")
-                put("remainingSubscriptionDays", 3)
                 put("membershipCount", 2)
             }))
         }
         val parsedPage = AdminCrmJsonMappers.mapCrmMembersPage(crmJson)
         assertEquals(1, parsedPage.total)
-        assertEquals(3, parsedPage.members.first().remainingSubscriptionDays)
+        assertEquals(2, parsedPage.members.first().membershipCount)
 
         val ticketObj = JSONObject().apply {
             put("id", "t_j_1")

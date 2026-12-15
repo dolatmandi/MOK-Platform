@@ -44,6 +44,7 @@ import com.example.data.model.InternalBanner
 import com.example.data.model.ManagedHallBanner
 import com.example.data.model.MokAccessPolicy
 import com.example.data.model.MokEventKey
+import com.example.data.model.MokSpaceMappings
 import com.example.data.model.MusicClinicProblemAxis
 import com.example.data.model.MusicEvent
 import com.example.data.model.NewsCategory
@@ -62,6 +63,9 @@ import com.example.data.model.PortalAuthSession
 import com.example.data.model.PositionConfig
 import com.example.data.model.ProductItem
 import com.example.data.model.RegistrationFormConfig
+import com.example.data.model.SectionMembershipItem
+import com.example.data.model.SectionMembershipStatus
+import com.example.data.model.SectionType
 import com.example.data.model.SeedData
 import com.example.data.model.SocialLinkItem
 import com.example.data.model.SpaceSubscriptionMember
@@ -1218,7 +1222,8 @@ class BtmoCommunityRepository(
         roomType: String,
         scopeKey: String,
         memberIds: List<String> = emptyList(),
-        description: String = ""
+        description: String = "",
+        sectionMemberships: List<SectionMembershipItem> = emptyList()
     ): Result<ChatRoom> = runCatching {
         check(session.authenticated && session.userId.isNotBlank()) { "برای ایجاد اتاق گفتگو وارد حساب شوید." }
         val cleanType = roomType.trim().uppercase()
@@ -1226,7 +1231,8 @@ class BtmoCommunityRepository(
             MokAccessPolicy.canAccessSubscribedSpaceChat(
                 session = session,
                 room = ChatRoom(title = title, roomType = cleanType, scopeKey = scopeKey),
-                spaceMemberships = localSpaceMemberships.value
+                spaceMemberships = localSpaceMemberships.value,
+                sectionMemberships = sectionMemberships
             )
         } else {
             MokAccessPolicy.canAccessClubChat(session, roomType)
@@ -1323,7 +1329,8 @@ class BtmoCommunityRepository(
         attachmentName: String = "",
         attachmentSizeBytes: Long = 0L,
         attachmentMime: String = "",
-        durationSec: Int = 0
+        durationSec: Int = 0,
+        sectionMemberships: List<SectionMembershipItem> = emptyList()
     ): Result<Unit> = runCatching {
         check(session.authenticated && session.userId.isNotBlank()) { "برای ارسال پیام وارد شوید." }
         val cleanRoomId = roomId.trim()
@@ -1346,7 +1353,8 @@ class BtmoCommunityRepository(
                 room = room,
                 spaceMemberships = localSpaceMemberships.value,
                 moderationState = localChatModeration.value,
-                teamForumAuthorizedUserIds = localTeamForumAuthorizedUserIds.value
+                teamForumAuthorizedUserIds = localTeamForumAuthorizedUserIds.value,
+                sectionMemberships = sectionMemberships
             )
             if (sendAccess is AccessCheckResult.Denied) {
                 error(sendAccess.message)
@@ -3236,31 +3244,28 @@ class BtmoCommunityRepository(
         recordLocalAudit(session, "DELETE_CLINIC_PROBLEM", "btmo_system_state", id, "حذف محور کلینیک موسیقی $id")
     }
 
-    // --- HOUSE & CLUB SUBSCRIPTIONS, CLUB EXECUTIVE REQUESTS, MANAGED HALL BANNERS ---
+    // --- HOUSE & CLUB MEMBERSHIPS, CLUB EXECUTIVE REQUESTS, MANAGED HALL BANNERS ---
 
     suspend fun submitSpaceSubscriptionRequest(
         session: PortalAuthSession,
         targetType: String, // HOUSE, CLUB
         targetId: String,
         targetTitle: String,
-        paymentReference: String,
         notes: String = ""
     ): Result<SpaceSubscriptionMember> = runCatching {
         check(session.authenticated && session.userId.isNotBlank()) {
-            "برای ثبت درخواست اشتراک، لطفاً ابتدا وارد حساب کاربری خود شوید."
+            "برای ثبت درخواست عضویت، لطفاً ابتدا وارد حساب کاربری خود شوید."
         }
         val cleanType = targetType.trim().uppercase()
-        require(cleanType == "HOUSE" || cleanType == "CLUB") { "نوع فضای اشتراک نامعتبر است." }
+        require(cleanType == "HOUSE" || cleanType == "CLUB") { "نوع فضای عضویت نامعتبر است." }
         val cleanTargetId = targetId.trim()
         require(cleanTargetId.isNotBlank()) { "فضای مورد نظر انتخاب نشده است." }
-        val cleanRef = paymentReference.trim().take(120)
         val cleanNotes = notes.trim().take(1000)
         val nowMs = ServerClock.nowMs()
-        val initialStatus = if (cleanRef.isNotBlank()) "PENDING_APPROVAL" else "PENDING_PAYMENT"
         val existing = localSpaceMemberships.value.firstOrNull {
             it.userId == session.userId && it.targetType == cleanType && it.targetId == cleanTargetId
         }
-        val id = existing?.takeIf { !it.isSubscriptionActive(nowMs) }?.id ?: "sub_${System.currentTimeMillis()}"
+        val id = existing?.takeIf { !it.isMembershipActive() }?.id ?: "sub_${System.currentTimeMillis()}"
         val member = SpaceSubscriptionMember(
             id = id,
             targetType = cleanType,
@@ -3269,11 +3274,9 @@ class BtmoCommunityRepository(
             userId = session.userId,
             userName = session.displayName.ifBlank { session.phone.ifBlank { "عضو MOK" } }.take(120),
             phone = session.phone.take(40),
-            paymentReference = cleanRef,
             notes = cleanNotes,
-            status = initialStatus,
+            status = "PENDING_APPROVAL",
             startedAtEpochMs = 0L,
-            expiresAtEpochMs = 0L,
             adminNote = "",
             createdAtText = JalaliCalendar.formatEpochJalaliDate(nowMs)
         )
@@ -3289,12 +3292,11 @@ class BtmoCommunityRepository(
                 token = session.token,
                 userName = member.userName,
                 phone = member.phone.ifBlank { "09000000000" },
-                requestType = if (cleanType == "HOUSE") "HOUSE_SUBSCRIPTION" else "CLUB_SUBSCRIPTION",
+                requestType = if (cleanType == "HOUSE") "HOUSE_MEMBERSHIP" else "CLUB_MEMBERSHIP",
                 targetTitle = member.targetTitle,
                 description = buildString {
-                    append("کد اشتراک: ").append(id)
+                    append("کد درخواست عضویت: ").append(id)
                     append("\nشناسه فضا: ").append(cleanTargetId)
-                    append("\nرسید/پیگیری: ").append(cleanRef.ifBlank { "در انتظار پرداخت" })
                     if (cleanNotes.isNotBlank()) append("\nتوضیحات: ").append(cleanNotes)
                 }
             )
@@ -3309,10 +3311,7 @@ class BtmoCommunityRepository(
         requireAdminSession(session, "PAGES")
         require(config.houseId.isNotBlank()) { "شناسه خانه ساز الزامی است." }
         val clean = config.copy(
-            houseId = config.houseId.trim(),
-            monthlyFeeText = config.monthlyFeeText.trim().take(80),
-            cardNumber = config.cardNumber.trim().take(40),
-            durationDays = config.durationDays.coerceIn(1, 365)
+            houseId = config.houseId.trim()
         )
         localHouseSubscriptionConfigs.upsertLocal(clean.houseId, { it.houseId }, clean)
         persistPortalConfigList(
@@ -3320,7 +3319,7 @@ class BtmoCommunityRepository(
             "mok_house_subscriptions",
             PortalJsonMappers.encodeHouseSubscriptionConfigs(localHouseSubscriptionConfigs.value)
         )
-        recordLocalAudit(session, "SAVE_HOUSE_SUB_CONFIG", "btmo_system_state", clean.houseId, "به‌روزرسانی تعرفه/کارت خانه ${clean.houseId}")
+        recordLocalAudit(session, "SAVE_HOUSE_SUB_CONFIG", "btmo_system_state", clean.houseId, "به‌روزرسانی تنظیمات عضویت خانه ${clean.houseId}")
     }
 
     suspend fun saveClubSubscriptionConfig(
@@ -3331,12 +3330,7 @@ class BtmoCommunityRepository(
         require(config.clubId.isNotBlank()) { "شناسه کلوب الزامی است." }
         val clean = config.copy(
             clubId = config.clubId.trim(),
-            monthlyFeeText = config.monthlyFeeText.trim().take(80),
-            cardNumber = config.cardNumber.trim().take(40),
-            accountHolderName = config.accountHolderName.trim().take(120),
-            contactMethod = config.contactMethod.trim().take(160),
-            capacityCount = config.capacityCount.coerceAtLeast(0),
-            durationDays = config.durationDays.coerceIn(1, 365)
+            capacityCount = config.capacityCount.coerceAtLeast(0)
         )
         localClubSubscriptionConfigs.upsertLocal(clean.clubId, { it.clubId }, clean)
         persistPortalConfigList(
@@ -3344,40 +3338,36 @@ class BtmoCommunityRepository(
             "mok_club_subscriptions",
             PortalJsonMappers.encodeClubSubscriptionConfigs(localClubSubscriptionConfigs.value)
         )
-        recordLocalAudit(session, "SAVE_CLUB_SUB_CONFIG", "btmo_system_state", clean.clubId, "به‌روزرسانی ظرفیت/تعرفه کلوب ${clean.clubId}")
+        recordLocalAudit(session, "SAVE_CLUB_SUB_CONFIG", "btmo_system_state", clean.clubId, "به‌روزرسانی ظرفیت کلوب ${clean.clubId}")
     }
 
     suspend fun updateSpaceMembershipStatus(
         session: PortalAuthSession,
         membershipId: String,
         newStatus: String,
-        durationDays: Int = 30,
         adminNote: String = ""
     ): Result<Unit> = runCatching {
         requireAdminSession(session, "PAGES")
-        val normalized = newStatus.trim().uppercase()
-        require(normalized in setOf("PENDING_PAYMENT", "PENDING_APPROVAL", "ACTIVE", "EXPIRED", "CANCELLED")) {
-            "وضعیت اشتراک نامعتبر است."
+        val normalized = when (newStatus.trim().uppercase()) {
+            "APPROVED" -> "ACTIVE"
+            "PENDING", "PENDING_PAYMENT" -> "PENDING_APPROVAL"
+            "EXPIRED" -> "REVOKED"
+            else -> newStatus.trim().uppercase()
+        }
+        require(normalized in setOf("PENDING_APPROVAL", "ACTIVE", "REJECTED", "REVOKED", "CANCELLED")) {
+            "وضعیت عضویت نامعتبر است."
         }
         val existing = localSpaceMemberships.value.firstOrNull { it.id == membershipId }
-            ?: error("رکورد اشتراک یافت نشد.")
+            ?: error("رکورد عضویت یافت نشد.")
         val nowMs = ServerClock.nowMs()
-        val safeDays = durationDays.coerceIn(1, 365)
         val startedAt = when (normalized) {
             "ACTIVE" -> nowMs
-            "CANCELLED" -> 0L
+            "REJECTED", "REVOKED", "CANCELLED" -> 0L
             else -> existing.startedAtEpochMs
-        }
-        val expiresAt = when (normalized) {
-            "ACTIVE" -> nowMs + safeDays * 86_400_000L
-            "EXPIRED" -> if (existing.expiresAtEpochMs in 1L..nowMs) existing.expiresAtEpochMs else (nowMs - 1000L)
-            "CANCELLED" -> 0L
-            else -> existing.expiresAtEpochMs
         }
         val updated = existing.copy(
             status = normalized,
             startedAtEpochMs = startedAt,
-            expiresAtEpochMs = expiresAt,
             adminNote = adminNote.trim().take(500)
         )
         localSpaceMemberships.upsertLocal(membershipId, { it.id }, updated)
@@ -3386,7 +3376,7 @@ class BtmoCommunityRepository(
             "mok_space_memberships",
             PortalJsonMappers.encodeSpaceMemberships(localSpaceMemberships.value)
         )
-        recordLocalAudit(session, "UPDATE_SPACE_SUBSCRIPTION", "btmo_system_state", membershipId, "تغییر وضعیت اشتراک ${existing.targetTitle} به $normalized")
+        recordLocalAudit(session, "UPDATE_SPACE_MEMBERSHIP", "btmo_system_state", membershipId, "تغییر وضعیت عضویت ${existing.targetTitle} به $normalized")
     }
 
     suspend fun createOrActivateSpaceMembershipForUser(
@@ -3397,14 +3387,12 @@ class BtmoCommunityRepository(
         userId: String,
         userName: String,
         phone: String,
-        durationDays: Int = 30,
         adminNote: String = ""
     ): Result<SpaceSubscriptionMember> = runCatching {
         requireAdminSession(session, "PAGES")
         val cleanType = targetType.trim().uppercase()
         require(cleanType == "HOUSE" || cleanType == "CLUB")
         val nowMs = ServerClock.nowMs()
-        val safeDays = durationDays.coerceIn(1, 365)
         val id = "sub_${System.currentTimeMillis()}"
         val member = SpaceSubscriptionMember(
             id = id,
@@ -3414,10 +3402,8 @@ class BtmoCommunityRepository(
             userId = userId.trim().ifBlank { phone.trim() },
             userName = userName.trim().ifBlank { "عضو MOK" },
             phone = phone.trim(),
-            paymentReference = "تایید مستقیم مدیر",
             status = "ACTIVE",
             startedAtEpochMs = nowMs,
-            expiresAtEpochMs = nowMs + safeDays * 86_400_000L,
             adminNote = adminNote.trim().take(500),
             createdAtText = JalaliCalendar.formatEpochJalaliDate(nowMs)
         )
@@ -3427,7 +3413,7 @@ class BtmoCommunityRepository(
             "mok_space_memberships",
             PortalJsonMappers.encodeSpaceMemberships(localSpaceMemberships.value)
         )
-        recordLocalAudit(session, "ACTIVATE_SPACE_SUBSCRIPTION", "btmo_system_state", id, "فعال‌سازی اشتراک ${member.targetTitle} برای ${member.userName}")
+        recordLocalAudit(session, "ACTIVATE_SPACE_MEMBERSHIP", "btmo_system_state", id, "فعال‌سازی عضویت ${member.targetTitle} برای ${member.userName}")
         member
     }
 
@@ -3440,7 +3426,8 @@ class BtmoCommunityRepository(
         preferredVenueCity: String = "",
         equipmentNeeds: String = "",
         needsFilming: Boolean = false,
-        description: String
+        description: String,
+        sectionMemberships: List<SectionMembershipItem> = emptyList()
     ): Result<ClubExecutiveRequest> = runCatching {
         check(session.authenticated && session.userId.isNotBlank()) {
             "برای ثبت درخواست اجرایی یا ایده موسیقی، ابتدا وارد حساب کاربری خود شوید."
@@ -3451,12 +3438,18 @@ class BtmoCommunityRepository(
         val hasClubAccess = (session.isAdminSession && !session.isRevoked) ||
             localSpaceMemberships.value.any {
                 it.targetType == "CLUB" &&
-                    it.targetId == cleanClubId &&
+                    (it.targetId == cleanClubId || MokSpaceMappings.matchesSameClub(it.targetId, cleanClubId)) &&
                     (it.userId == session.userId || (session.phone.isNotBlank() && it.phone == session.phone)) &&
-                    it.isSubscriptionActive(nowMs)
+                    it.isMembershipActive()
+            } ||
+            sectionMemberships.any {
+                it.sectionType == SectionType.CLUB &&
+                    (it.sectionId == cleanClubId || MokSpaceMappings.matchesSameClub(it.sectionId, cleanClubId)) &&
+                    (it.userId == session.userId || (session.phone.isNotBlank() && it.userPhone == session.phone)) &&
+                    it.status == SectionMembershipStatus.ACTIVE
             }
         check(hasClubAccess) {
-            "این بخش پس از تأیید اشتراک فعال ماهانه «$clubTitle» برای شما باز می‌شود."
+            "این بخش پس از تأیید درخواست عضویت «$clubTitle» برای شما باز می‌شود."
         }
         val cleanTitle = title.trim()
         val cleanDesc = description.trim()

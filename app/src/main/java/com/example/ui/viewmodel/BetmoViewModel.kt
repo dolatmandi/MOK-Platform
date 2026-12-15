@@ -438,7 +438,7 @@ class BetmoViewModel(
 
     val houseSubscriptionConfigs: StateFlow<List<HouseSubscriptionConfig>> =
         repository.community.observeHouseSubscriptionConfigs()
-            .safeState(SeedData.defaultHouseSubscriptionConfigs, "تعرفه خانه‌های ساز")
+            .safeState(SeedData.defaultHouseSubscriptionConfigs, "تنظیمات خانه‌های ساز")
 
     val clubSubscriptionConfigs: StateFlow<List<ClubSubscriptionConfig>> =
         repository.community.observeClubSubscriptionConfigs()
@@ -446,7 +446,7 @@ class BetmoViewModel(
 
     val spaceMemberships: StateFlow<List<SpaceSubscriptionMember>> = _portalSession.flatMapLatest { session ->
         repository.community.observeSpaceMemberships(session)
-    }.safeState(emptyList(), "اشتراک خانه‌ها و کلوب‌ها")
+    }.safeState(emptyList(), "عضویت خانه‌ها و کلوب‌ها")
 
     val clubExecutiveRequests: StateFlow<List<ClubExecutiveRequest>> = _portalSession.flatMapLatest { session ->
         repository.community.observeClubExecutiveRequests(session)
@@ -1718,7 +1718,12 @@ class BetmoViewModel(
         MokAccessPolicy.canAccessClubChat(_portalSession.value, roomType)
 
     fun checkSubscribedChatAccess(room: ChatRoom): AccessCheckResult =
-        MokAccessPolicy.canAccessSubscribedSpaceChat(_portalSession.value, room, spaceMemberships.value)
+        MokAccessPolicy.canAccessSubscribedSpaceChat(
+            session = _portalSession.value,
+            room = room,
+            spaceMemberships = spaceMemberships.value,
+            sectionMemberships = sectionMemberships.value
+        )
 
     fun submitRequest(
         userName: String,
@@ -1956,7 +1961,13 @@ class BetmoViewModel(
     ) {
         viewModelScope.launch {
             repository.community.createChatRoom(
-                _portalSession.value, title, roomType, scopeKey, memberIds, description
+                session = _portalSession.value,
+                title = title,
+                roomType = roomType,
+                scopeKey = scopeKey,
+                memberIds = memberIds,
+                description = description,
+                sectionMemberships = _sectionMemberships.value
             ).fold(
                 onSuccess = { _toastMessage.tryEmit("اتاق گفتگوی «${it.title}» ایجاد شد.") },
                 onFailure = { _toastMessage.tryEmit(it.localizedMessage ?: "خطا در ایجاد اتاق گفتگو") }
@@ -2153,7 +2164,8 @@ class BetmoViewModel(
             attachmentName = attachmentName,
             attachmentSizeBytes = attachmentSizeBytes,
             attachmentMime = attachmentMime,
-            durationSec = durationSec
+            durationSec = durationSec,
+            sectionMemberships = _sectionMemberships.value
         )
     }
 
@@ -2530,33 +2542,27 @@ class BetmoViewModel(
         targetType: String,
         targetId: String,
         targetTitle: String,
-        paymentReference: String,
         notes: String = "",
         onSuccessSubmitted: () -> Unit = {}
     ) {
         viewModelScope.launch {
             repository.community.submitSpaceSubscriptionRequest(
-                _portalSession.value, targetType, targetId, targetTitle, paymentReference, notes
+                _portalSession.value, targetType, targetId, targetTitle, notes
             ).fold(
                 onSuccess = {
-                    val label = if (it.status == "PENDING_APPROVAL") {
-                        "درخواست عضویت اشتراکی شما ثبت شد و پس از بررسی مدیریت فعال می‌شود."
-                    } else {
-                        "درخواست عضویت ثبت شد و در انتظار ثبت اطلاعات پرداخت است."
-                    }
-                    _toastMessage.tryEmit(label)
+                    _toastMessage.tryEmit("درخواست عضویت شما ثبت شد و پس از بررسی و تأیید مدیریت فعال می‌شود.")
                     refreshMemberships()
                     onSuccessSubmitted()
                 },
                 onFailure = { err ->
-                    _toastMessage.tryEmit(err.localizedMessage ?: "ثبت درخواست اشتراک ناموفق بود.")
+                    _toastMessage.tryEmit(err.localizedMessage ?: "ثبت درخواست عضویت ناموفق بود.")
                 }
             )
         }
     }
 
     fun saveHouseSubscriptionConfig(config: HouseSubscriptionConfig) =
-        runMutation("تعرفه و اطلاعات کارت خانه ساز ذخیره شد.") {
+        runMutation("تنظیمات عضویت خانه ساز ذخیره شد.") {
             repository.community.saveHouseSubscriptionConfig(_portalSession.value, config)
         }
 
@@ -2568,10 +2574,9 @@ class BetmoViewModel(
     fun updateSpaceMembershipStatus(
         membershipId: String,
         newStatus: String,
-        durationDays: Int = 30,
         adminNote: String = ""
-    ) = runMutation("وضعیت عضویت اشتراکی به‌روزرسانی شد.") {
-        repository.community.updateSpaceMembershipStatus(_portalSession.value, membershipId, newStatus, durationDays, adminNote)
+    ) = runMutation("وضعیت درخواست عضویت به‌روزرسانی شد.") {
+        repository.community.updateSpaceMembershipStatus(_portalSession.value, membershipId, newStatus, adminNote)
     }
 
     fun createOrActivateSpaceMembershipForUser(
@@ -2581,11 +2586,10 @@ class BetmoViewModel(
         userId: String,
         userName: String,
         phone: String,
-        durationDays: Int = 30,
         adminNote: String = ""
-    ) = runMutation("عضویت اشتراکی فعال شد.") {
+    ) = runMutation("عضویت با موفقیت فعال شد.") {
         repository.community.createOrActivateSpaceMembershipForUser(
-            _portalSession.value, targetType, targetId, targetTitle, userId, userName, phone, durationDays, adminNote
+            _portalSession.value, targetType, targetId, targetTitle, userId, userName, phone, adminNote
         ).map { Unit }
     }
 
@@ -2602,15 +2606,16 @@ class BetmoViewModel(
     ) {
         viewModelScope.launch {
             repository.community.submitClubExecutiveRequest(
-                _portalSession.value,
-                clubId,
-                clubTitle,
-                requestKind,
-                title,
-                preferredVenueCity,
-                equipmentNeeds,
-                needsFilming,
-                description
+                session = _portalSession.value,
+                clubId = clubId,
+                clubTitle = clubTitle,
+                requestKind = requestKind,
+                title = title,
+                preferredVenueCity = preferredVenueCity,
+                equipmentNeeds = equipmentNeeds,
+                needsFilming = needsFilming,
+                description = description,
+                sectionMemberships = _sectionMemberships.value
             ).fold(
                 onSuccess = {
                     val msg = if (requestKind.equals("MUSIC_IDEA", ignoreCase = true)) {

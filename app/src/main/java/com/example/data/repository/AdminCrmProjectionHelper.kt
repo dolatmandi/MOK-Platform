@@ -11,7 +11,6 @@ import com.example.data.model.CrmFacets
 import com.example.data.model.CrmMemberRecord
 import com.example.data.model.CrmMembersPage
 import com.example.data.model.CrmMembershipEntry
-import com.example.data.model.CrmSubscriptionEntry
 import com.example.data.model.CrmSummaryCounters
 import com.example.data.model.GenreClub
 import com.example.data.model.InstrumentHouse
@@ -72,13 +71,10 @@ object AdminCrmProjectionHelper {
             inactiveAccounts = unified.count { it.accountActivityStatus == "INACTIVE" },
             suspendedAccounts = unified.count { it.accountActivityStatus == "SUSPENDED" },
             activeMemberships = unified.count { it.membershipStatusSummary == "ACTIVE" },
-            pendingMemberships = unified.count { it.pendingMembershipCount > 0 || it.membershipStatusSummary == "PENDING" },
-            expiringSoonSubscriptions = unified.count { it.subscriptionStatus == "EXPIRING_SOON" },
-            expiredSubscriptions = unified.count { it.subscriptionStatus == "EXPIRED" }
+            pendingMemberships = unified.count { it.pendingMembershipCount > 0 || it.membershipStatusSummary == "PENDING" }
         )
 
         val qLower = query.q.trim().lowercase()
-        val expLimit = query.expiringWithinDays.trim().toIntOrNull()
         val inactiveMin = query.inactiveDaysMin.trim().toIntOrNull()
 
         val filtered = unified.filter { m ->
@@ -88,38 +84,25 @@ object AdminCrmProjectionHelper {
                 m.destinationsSummary.lowercase().contains(qLower) ||
                 m.userId.lowercase().contains(qLower)
             val matchSectionType = query.sectionType == "ALL" || query.sectionType.isBlank() ||
-                m.memberships.any { it.sectionType.equals(query.sectionType, true) } ||
-                m.subscriptions.any { it.targetType.equals(query.sectionType, true) }
+                m.memberships.any { it.sectionType.equals(query.sectionType, true) }
             val matchSectionId = query.sectionId.isBlank() ||
-                m.memberships.any { it.sectionId == query.sectionId } ||
-                m.subscriptions.any { it.targetId == query.sectionId }
+                m.memberships.any { it.sectionId == query.sectionId }
             val matchMembershipStatus = query.membershipStatus == "ALL" || query.membershipStatus.isBlank() ||
                 m.membershipStatusSummary.equals(query.membershipStatus, true) ||
                 m.memberships.any { it.status.equals(query.membershipStatus, true) }
             val matchAccountStatus = query.accountStatus == "ALL" || query.accountStatus.isBlank() ||
                 m.accountActivityStatus.equals(query.accountStatus, true)
-            val matchSubStatus = query.subscriptionStatus == "ALL" || query.subscriptionStatus.isBlank() ||
-                m.subscriptionStatus.equals(query.subscriptionStatus, true)
-            val matchExpiring = expLimit == null || (
-                m.remainingSubscriptionDays != null &&
-                    m.remainingSubscriptionDays >= 0 &&
-                    m.remainingSubscriptionDays <= expLimit &&
-                    m.subscriptionStatus in setOf("ACTIVE", "EXPIRING_SOON")
-                )
             val matchRole = query.role == "ALL" || query.role.isBlank() || m.role.equals(query.role, true)
             val matchInactive = inactiveMin == null || m.inactiveDays >= inactiveMin
 
             matchQ && matchSectionType && matchSectionId && matchMembershipStatus &&
-                matchAccountStatus && matchSubStatus && matchExpiring && matchRole && matchInactive
+                matchAccountStatus && matchRole && matchInactive
         }
 
         val sorted = when (query.sortBy) {
             "fullName" -> if (query.sortDir == "asc") filtered.sortedBy { it.fullName } else filtered.sortedByDescending { it.fullName }
             "phone" -> if (query.sortDir == "asc") filtered.sortedBy { it.phone } else filtered.sortedByDescending { it.phone }
-            "remainingDays" -> if (query.sortDir == "asc") filtered.sortedBy { it.remainingSubscriptionDays ?: Int.MAX_VALUE }
-            else filtered.sortedByDescending { it.remainingSubscriptionDays ?: -1 }
             "membershipStatus" -> if (query.sortDir == "asc") filtered.sortedBy { it.membershipStatusSummary } else filtered.sortedByDescending { it.membershipStatusSummary }
-            "subscriptionStatus" -> if (query.sortDir == "asc") filtered.sortedBy { it.subscriptionStatus } else filtered.sortedByDescending { it.subscriptionStatus }
             "accountStatus" -> if (query.sortDir == "asc") filtered.sortedBy { it.accountActivityStatus } else filtered.sortedByDescending { it.accountActivityStatus }
             else -> if (query.sortDir == "asc") filtered.sortedBy { it.registrationDate } else filtered.sortedByDescending { it.registrationDate }
         }
@@ -165,9 +148,7 @@ object AdminCrmProjectionHelper {
         targetOrganizationId: String,
         targetSectionType: String,
         targetSectionId: String,
-        targetMembershipStatus: String,
-        targetSubscriptionStatus: String,
-        expiringWithinDays: Int
+        targetMembershipStatus: String
     ): NotificationAudiencePreview {
         val all = buildUnifiedMembers(users, sectionMemberships, orgMemberships, spaceMemberships, requests, tickets, organizations)
         val idSet = targetUserIds.filter { it.isNotBlank() }.toSet()
@@ -185,14 +166,6 @@ object AdminCrmProjectionHelper {
                 if (!hasSec) return@filter false
             } else if (targetMembershipStatus.isNotBlank() && !m.membershipStatusSummary.equals(targetMembershipStatus, true)) {
                 return@filter false
-            }
-            if (targetSubscriptionStatus.isNotBlank()) {
-                if (targetSubscriptionStatus.equals("EXPIRING_SOON", true)) {
-                    val rem = m.remainingSubscriptionDays ?: return@filter false
-                    if (rem < 0 || rem > expiringWithinDays.coerceAtLeast(1)) return@filter false
-                } else if (!m.subscriptionStatus.equals(targetSubscriptionStatus, true)) {
-                    return@filter false
-                }
             }
             true
         }
@@ -381,7 +354,41 @@ object AdminCrmProjectionHelper {
             }
         }
 
-        val subsByUser = spaceMemberships.groupBy { it.userId }
+        spaceMemberships.forEach { sp ->
+            if (sp.userId.isNotBlank()) {
+                val sType = sp.targetType.trim().uppercase()
+                val alreadyInSection = byUserId[sp.userId]?.any {
+                    it.sectionType.equals(sType, true) &&
+                        (it.sectionId == sp.targetId || it.sectionId == "venue_${sp.targetId}" || sp.targetId == "venue_${it.sectionId}")
+                } == true
+                if (!alreadyInSection) {
+                    val eff = sp.effectiveStatus()
+                    val normSt = when (eff) {
+                        "ACTIVE" -> "ACTIVE"
+                        "PENDING_APPROVAL" -> "PENDING"
+                        "REJECTED" -> "REJECTED"
+                        "REVOKED", "CANCELLED" -> "REVOKED"
+                        else -> eff
+                    }
+                    bucketFor(sp.userId).add(
+                        CrmMembershipEntry(
+                            source = "SPACE_MEMBERSHIP",
+                            id = sp.id,
+                            sectionType = sType,
+                            sectionTypeLabel = if (sType == "HOUSE") "خانه‌ها" else "کلوب‌ها / باشگاه‌ها",
+                            sectionId = sp.targetId,
+                            sectionTitle = sp.targetTitle.ifBlank { sp.targetId },
+                            status = normSt,
+                            rawStatus = sp.status,
+                            createdAt = sp.createdAtText,
+                            adminNote = sp.adminNote,
+                            trackKey = "MEMBERSHIP"
+                        )
+                    )
+                }
+            }
+        }
+
         val userMap = linkedMapOf<String, AppUser>()
         users.forEach { u ->
             val uid = u.userId.ifBlank { u.id }
@@ -391,47 +398,14 @@ object AdminCrmProjectionHelper {
         return userMap.values.map { u ->
             val uid = u.userId.ifBlank { u.id }
             val mList = byUserId[uid].orEmpty()
-            val sList = subsByUser[uid].orEmpty().map { s ->
-                val remDays = if (s.expiresAtEpochMs > 0L) {
-                    ceil((s.expiresAtEpochMs - nowMs).toDouble() / DAY_MS.toDouble()).toInt()
-                } else 0
-                val effStatus = when {
-                    s.status.equals("SUSPENDED", true) -> "SUSPENDED"
-                    s.status.equals("PENDING", true) -> "PENDING"
-                    s.expiresAtEpochMs in 1..nowMs -> "EXPIRED"
-                    remDays in 0..7 && s.expiresAtEpochMs > 0L -> "EXPIRING_SOON"
-                    else -> "ACTIVE"
-                }
-                CrmSubscriptionEntry(
-                    id = s.id,
-                    targetType = s.targetType,
-                    targetId = s.targetId,
-                    targetTitle = s.targetTitle,
-                    status = effStatus,
-                    purchaseDate = s.createdAtText,
-                    startedAtEpochMs = s.startedAtEpochMs,
-                    expiresAtEpochMs = s.expiresAtEpochMs,
-                    expiresAt = if (s.expiresAtEpochMs > 0L) JalaliCalendar.formatEpochJalaliDate(s.expiresAtEpochMs) else "",
-                    remainingDays = remDays
-                )
-            }
             val membershipStatusSummary = when {
                 mList.any { it.status == "ACTIVE" } -> "ACTIVE"
                 mList.any { it.status == "PENDING" } -> "PENDING"
                 mList.any { it.status == "SUSPENDED" } -> "SUSPENDED"
                 mList.any { it.status == "REJECTED" } -> "REJECTED"
+                mList.any { it.status == "REVOKED" } -> "REVOKED"
                 else -> "NONE"
             }
-            val subSummary = when {
-                sList.any { it.status == "EXPIRING_SOON" } -> "EXPIRING_SOON"
-                sList.any { it.status == "ACTIVE" } -> "ACTIVE"
-                sList.any { it.status == "PENDING" } -> "PENDING"
-                sList.any { it.status == "SUSPENDED" } -> "SUSPENDED"
-                sList.any { it.status == "EXPIRED" } -> "EXPIRED"
-                else -> "NONE"
-            }
-            val activeRemDays = sList.filter { it.status == "ACTIVE" || it.status == "EXPIRING_SOON" }
-                .maxOfOrNull { it.remainingDays } ?: sList.firstOrNull()?.remainingDays
             val uTickets = tickets.filter { it.userId == uid || (u.phone.isNotBlank() && it.phone == u.phone) }
             CrmMemberRecord(
                 userId = uid,
@@ -452,14 +426,9 @@ object AdminCrmProjectionHelper {
                 membershipCount = mList.size,
                 activeMembershipCount = mList.count { it.status == "ACTIVE" },
                 pendingMembershipCount = mList.count { it.status == "PENDING" },
-                subscriptionStatus = subSummary,
-                subscriptionPurchaseDate = sList.firstOrNull()?.purchaseDate.orEmpty(),
-                subscriptionExpiresAt = sList.firstOrNull()?.expiresAt.orEmpty(),
-                remainingSubscriptionDays = activeRemDays,
                 ticketCount = uTickets.size,
                 openTicketCount = uTickets.count { !it.status.equals("CLOSED", true) },
-                memberships = mList,
-                subscriptions = sList
+                memberships = mList
             )
         }
     }

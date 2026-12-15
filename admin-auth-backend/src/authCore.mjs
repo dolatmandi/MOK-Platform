@@ -2550,32 +2550,41 @@ export class BetmoAuthService {
       }
     }
     if (room && (room.roomType === "HOUSE" || room.roomType === "CLUB") && auth.audience !== "admin") {
-      const nowMs = this.nowFn();
       const memberships = Array.isArray(this.state.portalConfig?.mok_space_memberships?.items)
         ? this.state.portalConfig.mok_space_memberships.items
+        : [];
+      const sectionMemberships = Array.isArray(this.state.sectionMemberships)
+        ? this.state.sectionMemberships
         : [];
       const norm = (val) => String(val || "").trim().replace(/^(room_|venue_)+/, "");
       const candidates = new Set(
         [room.scopeKey, norm(room.scopeKey), `venue_${norm(room.scopeKey)}`, norm(room.id), `venue_${norm(room.id)}`].filter(Boolean)
       );
-      const hasActive = memberships.some((m) => {
+      const hasLegacyActive = memberships.some((m) => {
         if (String(m?.targetType || "").toUpperCase() !== room.roomType) return false;
         const mTarget = String(m?.targetId || "").trim();
         if (!candidates.has(mTarget) && !candidates.has(norm(mTarget))) return false;
         const userMatch = m.userId === auth.user.userId || (auth.user.phone && m.phone === auth.user.phone);
         if (!userMatch) return false;
-        if (String(m?.status || "").toUpperCase() !== "ACTIVE") return false;
-        const exp = Number(m?.expiresAtEpochMs || 0);
-        return exp <= 0 || exp >= nowMs;
+        const st = String(m?.status || "").toUpperCase();
+        return st === "ACTIVE" || st === "APPROVED";
       });
-      if (!hasActive) {
+      const hasSectionActive = sectionMemberships.some((sm) => {
+        if (String(sm?.sectionType || "").toUpperCase() !== room.roomType) return false;
+        const smTarget = String(sm?.sectionId || "").trim();
+        if (!candidates.has(smTarget) && !candidates.has(norm(smTarget))) return false;
+        const userMatch = sm.userId === auth.user.userId || (auth.user.phone && sm.userPhone === auth.user.phone);
+        if (!userMatch) return false;
+        return String(sm?.status || "").toUpperCase() === "ACTIVE";
+      });
+      if (!hasLegacyActive && !hasSectionActive) {
         return {
           ok: false,
           status: 403,
-          code: "SUBSCRIPTION_REQUIRED",
+          code: "MEMBERSHIP_REQUIRED",
           message: room.roomType === "HOUSE"
-            ? "ورود به گفتگوی خانه ساز نیازمند اشتراک ماهانه فعال و تأییدشده است."
-            : "ورود به گفتگوی کلوب نیازمند اشتراک ماهانه فعال و تأییدشده است.",
+            ? "ورود به گفتگوی خانه ساز نیازمند تأیید درخواست عضویت است."
+            : "ورود به گفتگوی کلوب نیازمند تأیید درخواست عضویت است.",
         };
       }
     }
@@ -4580,7 +4589,7 @@ export class BetmoAuthService {
         targetId: record.sectionId,
         targetTitle: record.sectionTitle || record.sectionId,
         status: legacyStatus,
-        expiresAtEpochMs: cleanStatus === "ACTIVE" ? nowMs + 365 * 24 * 60 * 60 * 1000 : 0,
+        expiresAtEpochMs: 0,
         updatedBy: actorUsername,
         updatedAtEpochMs: nowMs,
       };

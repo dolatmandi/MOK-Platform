@@ -958,10 +958,7 @@ object SeedData {
         defaultHouses.map { h ->
             HouseSubscriptionConfig(
                 houseId = h.id,
-                monthlyFeeText = "",
-                cardNumber = "",
-                subscriptionEnabled = true,
-                durationDays = 30
+                membershipEnabled = true
             )
         }
     }
@@ -970,13 +967,8 @@ object SeedData {
         defaultVenues.filter { it.venueType == "CLUB" }.map { c ->
             ClubSubscriptionConfig(
                 clubId = c.id,
-                monthlyFeeText = "",
-                cardNumber = "",
-                accountHolderName = "",
-                contactMethod = "",
                 capacityCount = 0,
-                active = true,
-                durationDays = 30
+                active = true
             )
         }
     }

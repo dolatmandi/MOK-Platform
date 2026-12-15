@@ -1723,8 +1723,6 @@ private fun NotificationComposerCard(
     var targetSectionType by remember(editingNotification) { mutableStateOf("") }
     var targetSectionId by remember(editingNotification) { mutableStateOf("") }
     var targetMembershipStatus by remember(editingNotification) { mutableStateOf("") }
-    var targetSubscriptionStatus by remember(editingNotification) { mutableStateOf("") }
-    var expiringWithinDays by remember(editingNotification) { mutableStateOf(7) }
     var imageUrl by remember(editingNotification) { mutableStateOf(editingNotification?.imageUrl.orEmpty()) }
     var publishStatus by remember(editingNotification) { mutableStateOf(editingNotification?.status?.ifBlank { "PUBLISHED" } ?: "PUBLISHED") }
     var scheduledAt by remember(editingNotification) { mutableStateOf(editingNotification?.scheduledAt.orEmpty()) }
@@ -1799,9 +1797,7 @@ private fun NotificationComposerCard(
             },
             targetSectionType = if (audienceMode == "SECTION" || audienceMode == "CUSTOM") targetSectionType.trim() else "",
             targetSectionId = if (audienceMode == "SECTION" || audienceMode == "CUSTOM") targetSectionId.trim() else "",
-            targetMembershipStatus = if (audienceMode == "MEMBERSHIP" || audienceMode == "CUSTOM") targetMembershipStatus.trim() else "",
-            targetSubscriptionStatus = if (audienceMode == "SUBSCRIPTION" || audienceMode == "CUSTOM") targetSubscriptionStatus.trim() else "",
-            expiringWithinDays = expiringWithinDays
+            targetMembershipStatus = if (audienceMode == "MEMBERSHIP" || audienceMode == "CUSTOM") targetMembershipStatus.trim() else ""
         )
     }
 
@@ -1935,10 +1931,6 @@ private fun NotificationComposerCard(
                 onTargetSectionIdChange = { targetSectionId = it },
                 targetMembershipStatus = targetMembershipStatus,
                 onTargetMembershipStatusChange = { targetMembershipStatus = it },
-                targetSubscriptionStatus = targetSubscriptionStatus,
-                onTargetSubscriptionStatusChange = { targetSubscriptionStatus = it },
-                expiringWithinDays = expiringWithinDays,
-                onExpiringWithinDaysChange = { expiringWithinDays = it },
                 selectedUsers = preselectedAudienceUsers,
                 onRemoveSelectedUser = onRemovePreselectedUser,
                 onClearSelectedUsers = onClearPreselectedUsers,

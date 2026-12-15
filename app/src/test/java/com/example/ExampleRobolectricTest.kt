@@ -1318,11 +1318,7 @@ class ExampleRobolectricTest {
             house = house,
             contactSettings = SeedData.defaultContactSettings,
             portalSession = PortalAuthSession(),
-            subscriptionConfig = HouseSubscriptionConfig(
-              houseId = house.id,
-              monthlyFeeText = "۱۵۰,۰۰۰ تومان",
-              cardNumber = "6037-0000-1111-2222"
-            ),
+            subscriptionConfig = HouseSubscriptionConfig(houseId = house.id),
             currentMembership = null
           )
         }
@@ -4751,7 +4747,7 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun houseDetailScreen_enforcesSubscriptionGateAndNeverAutoActivates() {
+  fun houseDetailScreen_enforcesMembershipGateAndNeverAutoActivates() {
     val house = SeedData.defaultHouses.first { it.id == "house_violin" }
     val session = mutableStateOf(
       PortalAuthSession(
@@ -4763,7 +4759,7 @@ class ExampleRobolectricTest {
       )
     )
     val membershipState = mutableStateOf<SpaceSubscriptionMember?>(null)
-    var submittedRef = ""
+    var submittedNote = ""
     var chatOpened = false
 
     composeRule.setContent {
@@ -4772,15 +4768,10 @@ class ExampleRobolectricTest {
           house = house,
           contactSettings = SeedData.defaultContactSettings,
           portalSession = session.value,
-          subscriptionConfig = HouseSubscriptionConfig(
-            houseId = house.id,
-            monthlyFeeText = "۲۵۰,۰۰۰ تومان",
-            cardNumber = "6037-9979-0000-1234",
-            durationDays = 30
-          ),
+          subscriptionConfig = HouseSubscriptionConfig(houseId = house.id),
           currentMembership = membershipState.value,
-          onSubmitSubscriptionRequest = { ref, note ->
-            submittedRef = ref
+          onSubmitSubscriptionRequest = { note ->
+            submittedNote = note
             // Mimic repository: never auto-activate; set PENDING_APPROVAL
             membershipState.value = SpaceSubscriptionMember(
               id = "mem_1",
@@ -4789,7 +4780,6 @@ class ExampleRobolectricTest {
               targetTitle = house.name,
               userId = session.value.userId,
               userName = session.value.displayName,
-              paymentReference = ref,
               notes = note,
               status = "PENDING_APPROVAL"
             )
@@ -4800,34 +4790,34 @@ class ExampleRobolectricTest {
     }
     composeRule.waitForIdle()
 
-    // Shows 4 features + admin price/card, chat button locked
+    // Shows 4 features + membership request button, no fees/cards, chat button locked
     composeRule.onNodeWithText("امکانات خانه ویولن").assertIsDisplayed()
     composeRule.onNodeWithTag("house_detail_house_violin").performScrollToNode(hasTestTag("house_subscription_card"))
-    composeRule.onNodeWithText("۲۵۰,۰۰۰ تومان").assertIsDisplayed()
-    composeRule.onNodeWithText("6037-9979-0000-1234").assertIsDisplayed()
+    composeRule.onNodeWithText("درخواست عضویت").assertIsDisplayed()
+    composeRule.onAllNodesWithText("…… تومان").assertCountEquals(0)
+    composeRule.onAllNodesWithText("شماره کارت توسط مدیریت تنظیم می‌شود").assertCountEquals(0)
     composeRule.onAllNodesWithTag("house_enter_chat_btn").assertCountEquals(0)
     composeRule.onAllNodesWithText("انتخاب به‌عنوان خانه تخصصی اصلی من").assertCountEquals(0)
     composeRule.onAllNodesWithText("نمایش در برگریزان").assertCountEquals(0)
     composeRule.onAllNodesWithText("نمایش در برگ\u200Cریزان").assertCountEquals(0)
 
-    // Submit payment -> PENDING_APPROVAL (still NOT active!)
+    // Submit membership request -> PENDING_APPROVAL (still NOT active!)
     composeRule.onNodeWithTag("house_subscribe_btn").performScrollTo().performClick()
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("subscription_payment_dialog").assertIsDisplayed()
-    composeRule.onNodeWithTag("subscription_payment_ref_input").performTextInput("REF-9911")
-    composeRule.onNodeWithTag("subscription_payment_submit_btn").performClick()
+    composeRule.onNodeWithTag("space_membership_request_dialog").assertIsDisplayed()
+    composeRule.onNodeWithTag("membership_request_notes_input").performTextInput("نوازنده ویولن ایرانی")
+    composeRule.onNodeWithTag("membership_request_submit_btn").performClick()
     composeRule.waitForIdle()
 
-    assertEquals("REF-9911", submittedRef)
+    assertEquals("نوازنده ویولن ایرانی", submittedNote)
     composeRule.onNodeWithText("در انتظار تأیید").assertIsDisplayed()
     composeRule.onAllNodesWithTag("house_enter_chat_btn").assertCountEquals(0)
 
-    // Admin approves -> ACTIVE -> chat unlocked with Jalali expiry
+    // Admin approves -> ACTIVE -> chat unlocked without expiry
     val nowMs = System.currentTimeMillis()
     membershipState.value = membershipState.value!!.copy(
       status = "ACTIVE",
-      startedAtEpochMs = nowMs,
-      expiresAtEpochMs = nowMs + 30L * 86_400_000L
+      startedAtEpochMs = nowMs
     )
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("house_detail_house_violin").performScrollToNode(hasTestTag("house_enter_chat_btn"))
@@ -4860,10 +4850,6 @@ class ExampleRobolectricTest {
           ),
           clubConfig = ClubSubscriptionConfig(
             clubId = clubVenue.id,
-            monthlyFeeText = "۳۰۰,۰۰۰ تومان",
-            cardNumber = "5022-2910-0000-4455",
-            accountHolderName = "انجمن موسیقی",
-            contactMethod = "09180001122",
             capacityCount = 45,
             active = true
           ),
@@ -4890,7 +4876,7 @@ class ExampleRobolectricTest {
     }
     composeRule.waitForIdle()
 
-    // Capacity + Welcome + 11 bullets + Limited Preview for non-subscriber
+    // Capacity + Welcome + Limited Preview + Membership Request button for non-member
     val clubListTag = "club_subscription_detail_venue_club_traditional"
     composeRule.onNodeWithTag("club_capacity_card").assertIsDisplayed()
     composeRule.onNodeWithText("۴۵ نفر").assertIsDisplayed()
@@ -4901,8 +4887,9 @@ class ExampleRobolectricTest {
     composeRule.onAllNodesWithTag("club_active_member_card").assertCountEquals(0)
     composeRule.onNodeWithTag(clubListTag).performScrollToNode(hasTestTag("club_subscribe_btn"))
     composeRule.onNodeWithTag("club_subscribe_btn").assertIsDisplayed()
+    composeRule.onNodeWithText("درخواست عضویت").assertIsDisplayed()
 
-    // Activate subscription -> Full member tools + Executive request with honest disclaimer
+    // Approve membership -> Full member tools + Executive request with honest disclaimer
     val nowMs = System.currentTimeMillis()
     clubMembership.value = SpaceSubscriptionMember(
       id = "cmem_1",
@@ -4911,8 +4898,7 @@ class ExampleRobolectricTest {
       targetTitle = clubVenue.name,
       userId = "u_club_1",
       status = "ACTIVE",
-      startedAtEpochMs = nowMs,
-      expiresAtEpochMs = nowMs + 30L * 86_400_000L
+      startedAtEpochMs = nowMs
     )
     composeRule.waitForIdle()
 
@@ -4936,18 +4922,17 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun spaceSubscriptionLogic_expiryAndRepositoryRulesWorkCorrectly() = kotlinx.coroutines.test.runTest {
-    val baseNow = 1_750_000_000_000L
+  fun spaceMembershipLogic_approvalAndRepositoryRulesWorkCorrectly() = kotlinx.coroutines.test.runTest {
     val activeMember = SpaceSubscriptionMember(
-      id = "m_exp",
+      id = "m_act",
       status = "ACTIVE",
-      startedAtEpochMs = baseNow,
-      expiresAtEpochMs = baseNow + 30L * 86_400_000L
+      startedAtEpochMs = 1_750_000_000_000L
     )
-    assertEquals("ACTIVE", activeMember.effectiveStatus(baseNow + 86_400_000L))
-    assertEquals(29, activeMember.remainingDays(baseNow + 86_400_000L))
-    assertEquals("EXPIRED", activeMember.effectiveStatus(baseNow + 31L * 86_400_000L))
-    assertFalse(activeMember.isSubscriptionActive(baseNow + 31L * 86_400_000L))
+    assertEquals("ACTIVE", activeMember.effectiveStatus())
+    assertTrue(activeMember.isMembershipActive())
+    val rejectedMember = activeMember.copy(status = "REJECTED")
+    assertEquals("REJECTED", rejectedMember.effectiveStatus())
+    assertFalse(rejectedMember.isMembershipActive())
 
     val context = ApplicationProvider.getApplicationContext<Context>()
     val repo = BetmoRepository(context).community
@@ -4974,13 +4959,13 @@ class ExampleRobolectricTest {
       targetType = "CLUB",
       targetId = "venue_club_pop",
       targetTitle = "کلوب پاپ",
-      paymentReference = "PAY-7788"
+      notes = "درخواست عضویت در کلوب پاپ"
     )
     assertTrue(subResult.isSuccess)
     val created = subResult.getOrThrow()
     assertEquals("PENDING_APPROVAL", created.status)
 
-    // Executive request blocked while subscription is not ACTIVE
+    // Executive request blocked while membership is not ACTIVE
     val blockedExec = repo.submitClubExecutiveRequest(
       session = userSession,
       clubId = "venue_club_pop",
@@ -4991,8 +4976,21 @@ class ExampleRobolectricTest {
     )
     assertTrue(blockedExec.isFailure)
 
-    // Admin activates subscription -> executive request succeeds
-    val activateRes = repo.updateSpaceMembershipStatus(adminSession, created.id, "ACTIVE", 30, "تأیید واریزی")
+    // Admin rejects -> still blocked; Admin approves -> executive request succeeds
+    val rejectRes = repo.updateSpaceMembershipStatus(adminSession, created.id, "REJECTED", "نیاز به تکمیل اطلاعات")
+    assertTrue(rejectRes.isSuccess)
+    assertTrue(
+      repo.submitClubExecutiveRequest(
+        session = userSession,
+        clubId = "venue_club_pop",
+        clubTitle = "کلوب پاپ",
+        requestKind = "EXECUTION",
+        title = "اجرای آزمایشی",
+        description = "توضیح"
+      ).isFailure
+    )
+
+    val activateRes = repo.updateSpaceMembershipStatus(adminSession, created.id, "ACTIVE", "تأیید عضویت")
     assertTrue(activateRes.isSuccess)
 
     val allowedExec = repo.submitClubExecutiveRequest(
@@ -5057,7 +5055,7 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun houseDetailScreen_displaysCleanFourBulletsAndBlankAdminPlaceholders() {
+  fun houseDetailScreen_displaysCleanFourBulletsAndPaymentFreeMembershipRequest() {
     val house = SeedData.defaultHouses.first { it.id == "house_violin" }
     composeRule.setContent {
       BetmoTheme(reduceMotion = true) {
@@ -5075,12 +5073,13 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithText("فضای گفت‌وگوی تخصصی نوازندگان ویولن").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithText("فضای چت و تعامل اعضای خانه").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("house_detail_house_violin").performScrollToNode(hasTestTag("house_subscription_card"))
-    composeRule.onNodeWithText("…… تومان").assertIsDisplayed()
-    composeRule.onNodeWithText("شماره کارت توسط مدیریت تنظیم می‌شود").assertIsDisplayed()
+    composeRule.onNodeWithText("درخواست عضویت").assertIsDisplayed()
+    composeRule.onAllNodesWithText("…… تومان").assertCountEquals(0)
+    composeRule.onAllNodesWithText("شماره کارت توسط مدیریت تنظیم می‌شود").assertCountEquals(0)
   }
 
   @Test
-  fun btmoChatHubScreen_locksHouseRoomWithoutSubscriptionAndUnlocksWhenAllowed() {
+  fun btmoChatHubScreen_locksHouseRoomWithoutMembershipAndUnlocksWhenAllowed() {
     val houseRoom = ChatRoom(
       id = "room_house_violin",
       title = "خانه ویولن",
@@ -5116,7 +5115,7 @@ class ExampleRobolectricTest {
           onSubmitGroupProduction = { _, _, _, _, _, _, _, _, _ -> },
           onCheckSubscribedChatAccess = { _ ->
             if (allowChat.value) AccessCheckResult.Allowed
-            else AccessCheckResult.Denied("ورود به گفتگوی خانه ویولن نیازمند اشتراک ماهانه فعال است.")
+            else AccessCheckResult.Denied("ورود به گفتگوی خانه ویولن نیازمند تأیید درخواست عضویت است.")
           },
           onOpenSubscriptionSpace = { subscribeRoom = it }
         )

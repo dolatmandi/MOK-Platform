@@ -612,12 +612,12 @@ fun ProfileScreen(
                                 ProfileInfoRow("تشکل فعال حساب", activeOrgName)
                             }
                             spaceMemberships.forEach { space ->
-                                val statusFa = when (space.status.uppercase()) {
-                                    "ACTIVE" -> "فعال"
+                                val statusFa = when (space.effectiveStatus()) {
+                                    "ACTIVE" -> "عضویت فعال"
                                     "PENDING_APPROVAL" -> "در انتظار تأیید"
-                                    "PENDING_PAYMENT" -> "در انتظار پرداخت"
-                                    "EXPIRED" -> "منقضی‌شده"
-                                    else -> space.status
+                                    "REJECTED" -> "ردشده"
+                                    "REVOKED", "CANCELLED" -> "لغوشده"
+                                    else -> space.statusTitleFa()
                                 }
                                 val typeFa = if (space.targetType.equals("HOUSE", ignoreCase = true)) "سرا" else "کلوب"
                                 ProfileInfoRow(

@@ -172,7 +172,7 @@ test("CRM Unified Member Identity, Multi-Community Memberships, Filtering, Sorti
   });
   assert.equal(aHall.ok, true);
 
-  // Add Space subscriptions: Sara expiring in 4 days (EXPIRING_SOON), Amir expired 2 days ago (EXPIRED)
+  // Add House/Club space memberships: Sara ACTIVE in کلوب موسیقی مجلسی, Amir PENDING_APPROVAL in خانه ویولن
   service.state.portalConfig.mok_space_memberships = {
     items: [
       {
@@ -185,7 +185,6 @@ test("CRM Unified Member Identity, Multi-Community Memberships, Filtering, Sorti
         phone: "09121112233",
         status: "ACTIVE",
         startedAtEpochMs: now - 26 * DAY_MS,
-        expiresAtEpochMs: now + 4 * DAY_MS,
         createdAtText: new Date(now - 26 * DAY_MS).toISOString(),
       },
       {
@@ -196,10 +195,8 @@ test("CRM Unified Member Identity, Multi-Community Memberships, Filtering, Sorti
         userId: u2Id,
         userName: "امیر کریمی",
         phone: "09122223344",
-        status: "ACTIVE",
-        startedAtEpochMs: now - 35 * DAY_MS,
-        expiresAtEpochMs: now - 2 * DAY_MS,
-        createdAtText: new Date(now - 35 * DAY_MS).toISOString(),
+        status: "PENDING_APPROVAL",
+        createdAtText: new Date(now - 2 * DAY_MS).toISOString(),
       },
     ],
   };
@@ -231,25 +228,23 @@ test("CRM Unified Member Identity, Multi-Community Memberships, Filtering, Sorti
     const saraRow = searchSara.data.members[0];
     assert.equal(saraRow.userId, u1Id);
     assert.ok(saraRow.membershipCount >= 3);
-    assert.equal(saraRow.subscriptionStatus, "EXPIRING_SOON");
-    assert.equal(saraRow.remainingSubscriptionDays, 4);
+    assert.equal(saraRow.membershipStatusSummary, "ACTIVE");
 
-    // 3. Combined filters: CLUB + EXPIRING_SOON + expiringWithinDays=5
-    const clubExpiring = await httpJson(
+    // 3. Combined filters: CLUB + ACTIVE
+    const clubActive = await httpJson(
       baseUrl,
       "GET",
-      "/api/admin/crm/members?sectionType=CLUB&subscriptionStatus=EXPIRING_SOON&expiringWithinDays=5",
+      "/api/admin/crm/members?sectionType=CLUB&membershipStatus=ACTIVE",
       ownerToken
     );
-    assert.equal(clubExpiring.status, 200);
-    assert.equal(clubExpiring.data.total, 1);
-    assert.equal(clubExpiring.data.members[0].userId, u1Id);
+    assert.equal(clubActive.status, 200);
+    assert.equal(clubActive.data.total, 1);
+    assert.equal(clubActive.data.members[0].userId, u1Id);
 
-    // 4. Filter EXPIRED subscriptions & inactive users
-    const expiredSub = await httpJson(baseUrl, "GET", "/api/admin/crm/members?subscriptionStatus=EXPIRED", ownerToken);
-    assert.equal(expiredSub.status, 200);
-    assert.equal(expiredSub.data.total, 1);
-    assert.equal(expiredSub.data.members[0].userId, u2Id);
+    // 4. Filter PENDING memberships & inactive users
+    const pendingMem = await httpJson(baseUrl, "GET", "/api/admin/crm/members?membershipStatus=PENDING", ownerToken);
+    assert.equal(pendingMem.status, 200);
+    assert.ok(pendingMem.data.members.some((m) => m.userId === u2Id));
 
     const inactiveUsers = await httpJson(baseUrl, "GET", "/api/admin/crm/members?accountStatus=INACTIVE", ownerToken);
     assert.equal(inactiveUsers.status, 200);
@@ -286,21 +281,20 @@ test("CRM Unified Member Identity, Multi-Community Memberships, Filtering, Sorti
     assert.equal(approveHouse.status, 200);
     assert.equal(approveHouse.data.membership.status, "ACTIVE");
 
-    const extendSub = await httpJson(
+    const approveSpaceHouse = await httpJson(
       baseUrl,
       "PATCH",
-      "/api/admin/crm/memberships/SPACE_SUBSCRIPTION/sub_sara_1",
+      "/api/admin/crm/memberships/SPACE_SUBSCRIPTION/sub_amir_1",
       ownerToken,
-      { action: "EXTEND", extendDays: 30, adminNote: "تمدید هدیه ۳۰ روزه" }
+      { action: "APPROVE", adminNote: "تایید درخواست عضویت خانه ویولن" }
     );
-    assert.equal(extendSub.status, 200);
-    assert.equal(extendSub.data.status, "ACTIVE");
+    assert.equal(approveSpaceHouse.status, 200);
+    assert.equal(approveSpaceHouse.data.status, "ACTIVE");
 
-    // Verify Sara's club subscription is now 34 days left (ACTIVE)
-    const saraAfterExtend = await httpJson(baseUrl, "GET", `/api/admin/crm/members/${u1Id}`, ownerToken);
-    assert.equal(saraAfterExtend.data.member.subscriptionStatus, "ACTIVE");
-    const clubSub = saraAfterExtend.data.member.subscriptions.find((s) => s.id === "sub_sara_1");
-    assert.equal(clubSub?.remainingDays, 34);
+    // Verify Amir's house membership is now ACTIVE
+    const amirAfterApprove = await httpJson(baseUrl, "GET", `/api/admin/crm/members/${u2Id}`, ownerToken);
+    const amirHouseMem = amirAfterApprove.data.member.memberships.find((m) => m.id === "sub_amir_1");
+    assert.equal(amirHouseMem?.status, "ACTIVE");
 
     // 7. Bulk actions: suspend Nazanin & approve Amir pending memberships
     const bulkApprove = await httpJson(baseUrl, "POST", "/api/admin/crm/members/bulk-action", ownerToken, {

@@ -279,7 +279,7 @@ fun AdminDashboardScreen(
             add(AdminGridTileSpec("ADMIN_OVERVIEW", "نمای کلی", Icons.Default.BarChart, ClassicalNavy))
         }
         if (hasPerm("PAGES")) {
-            add(AdminGridTileSpec("SPACE_SUBSCRIPTIONS", "اشتراک تالارها و کلوب‌ها", Icons.Default.Apartment, TraditionalJade))
+            add(AdminGridTileSpec("SPACE_SUBSCRIPTIONS", "مدیریت خانه‌ها، کلوب‌ها و تالارها", Icons.Default.Apartment, TraditionalJade))
             add(AdminGridTileSpec("BTMO_STRUCTURE", "تشکل‌ها، طبقات و لینک‌ها", Icons.Default.AccountTree, ClassicalNavy))
             add(AdminGridTileSpec("EXPANSION_CMS", "اون با من و بنرها", Icons.Default.Campaign, StageBurgundy))
             add(AdminGridTileSpec("PAGES", "صفحات", Icons.Default.Article, DeepGold))
@@ -1639,13 +1639,12 @@ fun AdminDashboardScreen(
         houses = houses,
         venues = venues,
         managedUsers = managedUsers,
-        onSaveHouseConfig = { viewModel.saveHouseSubscriptionConfig(it) },
         onSaveClubConfig = { viewModel.saveClubSubscriptionConfig(it) },
-        onUpdateMembershipStatus = { id, status, days, note ->
-            viewModel.updateSpaceMembershipStatus(id, status, days, note)
+        onUpdateMembershipStatus = { id, status, note ->
+            viewModel.updateSpaceMembershipStatus(id, status, note)
         },
-        onGrantMembership = { type, id, title, uid, uname, phone, days, note ->
-            viewModel.createOrActivateSpaceMembershipForUser(type, id, title, uid, uname, phone, days, note)
+        onGrantMembership = { type, id, title, uid, uname, phone, note ->
+            viewModel.createOrActivateSpaceMembershipForUser(type, id, title, uid, uname, phone, note)
         },
         onUpdateExecRequestStatus = { reqId, st, note ->
             viewModel.updateClubExecutiveRequestStatus(reqId, st, note)

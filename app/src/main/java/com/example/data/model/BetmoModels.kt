@@ -1476,7 +1476,8 @@ object MokAccessPolicy {
         spaceMemberships: List<SpaceSubscriptionMember>,
         moderationState: ChatModerationState = ChatModerationState(),
         nowMs: Long = com.example.util.ServerClock.nowMs(),
-        teamForumAuthorizedUserIds: Set<String> = emptySet()
+        teamForumAuthorizedUserIds: Set<String> = emptySet(),
+        sectionMemberships: List<SectionMembershipItem> = emptyList()
     ): AccessCheckResult {
         if (!session.authenticated || session.isRevoked) {
             return AccessCheckResult.Denied("برای ارسال پیام ابتدا با حساب کاربری خود وارد شوید.")
@@ -1503,7 +1504,14 @@ object MokAccessPolicy {
         if (cleanType == "HALL") {
             return AccessCheckResult.Allowed
         }
-        return canAccessSubscribedSpaceChat(session, room, spaceMemberships, nowMs, teamForumAuthorizedUserIds)
+        return canAccessSubscribedSpaceChat(
+            session = session,
+            room = room,
+            spaceMemberships = spaceMemberships,
+            nowMs = nowMs,
+            teamForumAuthorizedUserIds = teamForumAuthorizedUserIds,
+            sectionMemberships = sectionMemberships
+        )
     }
 
     fun canAccessSubscribedSpaceChat(
@@ -1511,7 +1519,8 @@ object MokAccessPolicy {
         room: ChatRoom,
         spaceMemberships: List<SpaceSubscriptionMember>,
         nowMs: Long = com.example.util.ServerClock.nowMs(),
-        teamForumAuthorizedUserIds: Set<String> = emptySet()
+        teamForumAuthorizedUserIds: Set<String> = emptySet(),
+        sectionMemberships: List<SectionMembershipItem> = emptyList()
     ): AccessCheckResult {
         val cleanType = room.roomType.trim().uppercase()
         if (cleanType == "MANAGEMENT" || room.id == SeedData.MANAGEMENT_CHAT_ROOM_ID) {
@@ -1531,7 +1540,7 @@ object MokAccessPolicy {
         if (!session.authenticated || session.userId.isBlank()) {
             val label = if (cleanType == "HOUSE") "خانه‌های تخصصی" else "کلوب‌ها"
             return AccessCheckResult.Denied(
-                "ورود به فضای گفتگوی $label منحصراً پس از ثبت اشتراک ماهانه و تأیید عضویت فعال امکان‌پذیر است."
+                "ورود به فضای گفتگوی $label منحصراً پس از ثبت درخواست عضویت و تأیید آن توسط مدیریت امکان‌پذیر است."
             )
         }
         if (session.isAdminSession && !session.isRevoked) {
@@ -1547,21 +1556,28 @@ object MokAccessPolicy {
             "venue_$normalizedRoomId"
         ).filter { it.isNotBlank() }.toSet()
 
-        val hasActiveSub = spaceMemberships.any { m ->
+        val hasActiveSpace = spaceMemberships.any { m ->
             m.targetType.trim().uppercase() == cleanType &&
                 (m.targetId.trim() in candidateTargetIds ||
                     m.targetId.trim().removePrefix("venue_") in candidateTargetIds) &&
                 (m.userId == session.userId || (session.phone.isNotBlank() && m.phone == session.phone)) &&
-                m.isSubscriptionActive(nowMs)
+                m.isMembershipActive()
         }
-        if (hasActiveSub) return AccessCheckResult.Allowed
+        val hasActiveSection = sectionMemberships.any { sm ->
+            sm.sectionType.wireValue == cleanType &&
+                (sm.sectionId.trim() in candidateTargetIds ||
+                    sm.sectionId.trim().removePrefix("venue_") in candidateTargetIds) &&
+                (sm.userId == session.userId || (session.phone.isNotBlank() && sm.userPhone == session.phone)) &&
+                sm.status == SectionMembershipStatus.ACTIVE
+        }
+        if (hasActiveSpace || hasActiveSection) return AccessCheckResult.Allowed
         return if (cleanType == "HOUSE") {
             AccessCheckResult.Denied(
-                "ورود به گفتگوی «${room.title}» نیازمند پرداخت و تأیید اشتراک ماهانه فعال است. از بخش «اجراها ← خانه‌ها» اشتراک این خانه را فعال کنید."
+                "ورود به گفتگوی «${room.title}» نیازمند تأیید درخواست عضویت است. از بخش «اجراها ← خانه‌ها» درخواست عضویت خود را ثبت کنید."
             )
         } else {
             AccessCheckResult.Denied(
-                "ورود به گفتگوی «${room.title}» نیازمند داشتن اشتراک فعال ماهانه است. از بخش «اجراها ← کلوب‌ها» اشتراک این کلوب را فعال کنید."
+                "ورود به گفتگوی «${room.title}» نیازمند تأیید درخواست عضویت است. از بخش «اجراها ← کلوب‌ها» درخواست عضویت خود را ثبت کنید."
             )
         }
     }
@@ -1926,23 +1942,13 @@ data class StudentOnboardingData(
 
 data class HouseSubscriptionConfig(
     val houseId: String = "",
-    val monthlyFeeText: String = "",
-    val cardNumber: String = "",
-    val accountHolderName: String = "",
-    val contactMethod: String = "",
-    val subscriptionEnabled: Boolean = true,
-    val durationDays: Int = 30
+    val membershipEnabled: Boolean = true
 )
 
 data class ClubSubscriptionConfig(
     val clubId: String = "",
-    val monthlyFeeText: String = "",
-    val cardNumber: String = "",
-    val accountHolderName: String = "",
-    val contactMethod: String = "",
     val capacityCount: Int = 0,
-    val active: Boolean = true,
-    val durationDays: Int = 30
+    val active: Boolean = true
 )
 
 data class SpaceSubscriptionMember(
@@ -1953,39 +1959,32 @@ data class SpaceSubscriptionMember(
     val userId: String = "",
     val userName: String = "",
     val phone: String = "",
-    val paymentReference: String = "",
     val notes: String = "",
-    val status: String = "PENDING_APPROVAL", // PENDING_PAYMENT, PENDING_APPROVAL, ACTIVE, EXPIRED, CANCELLED
+    val status: String = "PENDING_APPROVAL", // PENDING_APPROVAL, ACTIVE, REJECTED, REVOKED, CANCELLED
     val startedAtEpochMs: Long = 0L,
-    val expiresAtEpochMs: Long = 0L,
     val adminNote: String = "",
     val createdAtText: String = ""
 ) {
-    fun effectiveStatus(nowMs: Long = com.example.util.ServerClock.nowMs()): String {
+    fun effectiveStatus(): String {
         val raw = status.trim().uppercase()
-        return if (raw == "ACTIVE" && expiresAtEpochMs > 0L && nowMs > expiresAtEpochMs) {
-            "EXPIRED"
-        } else {
-            raw.ifBlank { "NONE" }
+        return when (raw) {
+            "APPROVED" -> "ACTIVE"
+            "PENDING", "PENDING_PAYMENT" -> "PENDING_APPROVAL"
+            "EXPIRED" -> "REVOKED"
+            "" -> "NONE"
+            else -> raw
         }
     }
 
-    fun isSubscriptionActive(nowMs: Long = com.example.util.ServerClock.nowMs()): Boolean =
-        effectiveStatus(nowMs) == "ACTIVE"
+    fun isMembershipActive(): Boolean = effectiveStatus() == "ACTIVE"
 
-    fun remainingDays(nowMs: Long = com.example.util.ServerClock.nowMs()): Int {
-        if (!isSubscriptionActive(nowMs) || expiresAtEpochMs <= nowMs) return 0
-        return ((expiresAtEpochMs - nowMs) / 86_400_000L).toInt().coerceAtLeast(1)
-    }
-
-    fun statusTitleFa(nowMs: Long = com.example.util.ServerClock.nowMs()): String =
-        when (effectiveStatus(nowMs)) {
+    fun statusTitleFa(): String =
+        when (effectiveStatus()) {
             "ACTIVE" -> "عضویت فعال"
-            "PENDING_PAYMENT" -> "در انتظار پرداخت"
             "PENDING_APPROVAL" -> "در انتظار تأیید"
-            "EXPIRED" -> "منقضی‌شده"
-            "CANCELLED" -> "لغوشده"
-            else -> "بدون اشتراک"
+            "REJECTED" -> "ردشده"
+            "REVOKED", "CANCELLED" -> "لغوشده"
+            else -> "عضو نشده"
         }
 }
 

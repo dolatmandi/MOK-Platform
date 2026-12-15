@@ -291,12 +291,7 @@ internal object PortalConfigMappers {
             add(
                 HouseSubscriptionConfig(
                     houseId = o.str("houseId", "house_id"),
-                    monthlyFeeText = o.str("monthlyFeeText", "monthly_fee_text"),
-                    cardNumber = o.str("cardNumber", "card_number"),
-                    accountHolderName = o.str("accountHolderName", "account_holder_name"),
-                    contactMethod = o.str("contactMethod", "contact_method"),
-                    subscriptionEnabled = o.bool("subscriptionEnabled", "subscription_enabled", default = true),
-                    durationDays = o.intVal("durationDays", "duration_days", default = 30)
+                    membershipEnabled = o.bool("membershipEnabled", "subscriptionEnabled", "subscription_enabled", default = true)
                 )
             )
         }
@@ -307,12 +302,7 @@ internal object PortalConfigMappers {
             list.forEach { c ->
                 put(JSONObject().apply {
                     put("houseId", c.houseId)
-                    put("monthlyFeeText", c.monthlyFeeText)
-                    put("cardNumber", c.cardNumber)
-                    put("accountHolderName", c.accountHolderName)
-                    put("contactMethod", c.contactMethod)
-                    put("subscriptionEnabled", c.subscriptionEnabled)
-                    put("durationDays", c.durationDays)
+                    put("membershipEnabled", c.membershipEnabled)
                 })
             }
         })
@@ -322,13 +312,8 @@ internal object PortalConfigMappers {
             add(
                 ClubSubscriptionConfig(
                     clubId = o.str("clubId", "club_id"),
-                    monthlyFeeText = o.str("monthlyFeeText", "monthly_fee_text"),
-                    cardNumber = o.str("cardNumber", "card_number"),
-                    accountHolderName = o.str("accountHolderName", "account_holder_name"),
-                    contactMethod = o.str("contactMethod", "contact_method"),
                     capacityCount = o.intVal("capacityCount", "capacity_count"),
-                    active = o.bool("active", default = true),
-                    durationDays = o.intVal("durationDays", "duration_days", default = 30)
+                    active = o.bool("active", default = true)
                 )
             )
         }
@@ -339,19 +324,21 @@ internal object PortalConfigMappers {
             list.forEach { c ->
                 put(JSONObject().apply {
                     put("clubId", c.clubId)
-                    put("monthlyFeeText", c.monthlyFeeText)
-                    put("cardNumber", c.cardNumber)
-                    put("accountHolderName", c.accountHolderName)
-                    put("contactMethod", c.contactMethod)
                     put("capacityCount", c.capacityCount)
                     put("active", c.active)
-                    put("durationDays", c.durationDays)
                 })
             }
         })
 
     fun mapSpaceMemberships(obj: JSONObject?): List<SpaceSubscriptionMember> = buildList {
         obj?.optJSONArray("items")?.mapObjects { o ->
+            val rawStatus = o.str("status", default = "PENDING_APPROVAL").uppercase()
+            val cleanStatus = when (rawStatus) {
+                "PENDING_PAYMENT", "PENDING" -> "PENDING_APPROVAL"
+                "EXPIRED" -> "REVOKED"
+                "APPROVED" -> "ACTIVE"
+                else -> rawStatus
+            }
             add(
                 SpaceSubscriptionMember(
                     id = o.str("id"),
@@ -361,11 +348,9 @@ internal object PortalConfigMappers {
                     userId = o.str("userId", "user_id"),
                     userName = o.str("userName", "user_name"),
                     phone = o.str("phone"),
-                    paymentReference = o.str("paymentReference", "payment_reference"),
                     notes = o.str("notes"),
-                    status = o.str("status", default = "PENDING_APPROVAL"),
+                    status = cleanStatus,
                     startedAtEpochMs = o.lng("startedAtEpochMs", "started_at_epoch_ms"),
-                    expiresAtEpochMs = o.lng("expiresAtEpochMs", "expires_at_epoch_ms"),
                     adminNote = o.str("adminNote", "admin_note"),
                     createdAtText = o.str("createdAtText", "created_at_text")
                 )
@@ -384,11 +369,9 @@ internal object PortalConfigMappers {
                     put("userId", m.userId)
                     put("userName", m.userName)
                     put("phone", m.phone)
-                    put("paymentReference", m.paymentReference)
                     put("notes", m.notes)
                     put("status", m.status)
                     put("startedAtEpochMs", m.startedAtEpochMs)
-                    put("expiresAtEpochMs", m.expiresAtEpochMs)
                     put("adminNote", m.adminNote)
                     put("createdAtText", m.createdAtText)
                 })

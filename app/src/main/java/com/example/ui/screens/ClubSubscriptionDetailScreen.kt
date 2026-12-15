@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Lightbulb
@@ -92,7 +91,7 @@ fun ClubSubscriptionDetailScreen(
     contactSettings: ContactSettings,
     onRequireAuth: () -> Unit = {},
     onOpenClubChat: (Venue) -> Unit = {},
-    onSubmitSubscriptionRequest: (paymentReference: String, notes: String) -> Unit = { _, _ -> },
+    onSubmitSubscriptionRequest: (notes: String) -> Unit = {},
     onSubmitExecutiveRequest: (
         requestKind: String,
         title: String,
@@ -109,7 +108,7 @@ fun ClubSubscriptionDetailScreen(
     onJoinAudioRoom: (roomId: String) -> Unit = {},
     onCreateAudioRoom: (title: String, description: String, accessLevel: AudioRoomAccessLevel) -> Unit = { _, _, _ -> }
 ) {
-    var showPaymentDialog by remember { mutableStateOf(false) }
+    var showMembershipRequestDialog by remember { mutableStateOf(false) }
     var requestDialogKind by remember { mutableStateOf<String?>(null) } // "EXECUTION" or "MUSIC_IDEA"
 
     val effectiveStatus = currentMembership?.effectiveStatus() ?: "NONE"
@@ -117,9 +116,9 @@ fun ClubSubscriptionDetailScreen(
         sectionMembership?.status == SectionMembershipStatus.REVOKED ||
         sectionMembership?.status == SectionMembershipStatus.REJECTED
     val isActiveMember = !sectionRestricted &&
-        (currentMembership?.isSubscriptionActive() == true || sectionMembership?.status == SectionMembershipStatus.ACTIVE)
-    val isPending = effectiveStatus == "PENDING_APPROVAL" || effectiveStatus == "PENDING_PAYMENT"
-    val isExpired = effectiveStatus == "EXPIRED"
+        (currentMembership?.isMembershipActive() == true || sectionMembership?.status == SectionMembershipStatus.ACTIVE)
+    val isPending = effectiveStatus == "PENDING_APPROVAL"
+    val isRejected = effectiveStatus == "REJECTED" || effectiveStatus == "REVOKED" || effectiveStatus == "CANCELLED"
     val canAccessChat = isActiveMember || portalSession.isAdminSession
 
     val stageAccent = venueAccentForType(venue.venueType)
@@ -129,16 +128,6 @@ fun ClubSubscriptionDetailScreen(
     } else {
         "— نفر"
     }
-    val durationDays = (clubConfig?.durationDays ?: 30).coerceIn(1, 365)
-    val feeDisplay = clubConfig?.monthlyFeeText?.trim()?.ifBlank { "در انتظار اعلام توسط مدیریت" }
-        ?: "در انتظار اعلام توسط مدیریت"
-    val cardDisplay = clubConfig?.cardNumber?.trim()?.ifBlank { "شماره کارت توسط مدیریت تنظیم می‌شود" }
-        ?: "شماره کارت توسط مدیریت تنظیم می‌شود"
-    val accountHolderDisplay = clubConfig?.accountHolderName?.trim()?.ifBlank { "تعیین‌شده توسط مدیریت" }
-        ?: "تعیین‌شده توسط مدیریت"
-    val contactDisplay = clubConfig?.contactMethod?.trim()?.ifBlank {
-        contactSettings.primaryPhone.ifBlank { "پشتیبانی سامانه MOK" }
-    } ?: contactSettings.primaryPhone.ifBlank { "پشتیبانی سامانه MOK" }
 
     val clubWelcomeSummary = clubWelcomeForGenre(venue)
     val clubMissionBullets = clubMissionBulletsForGenre(venue)
@@ -322,13 +311,13 @@ fun ClubSubscriptionDetailScreen(
                             Icon(Icons.Default.Lock, contentDescription = null, tint = Color(0xFF9C2B2E))
                         }
                         Text(
-                            text = "تا پیش از فعال‌سازی اشتراک ماهانه، تنها به پیش‌نمایش محدود این بخش دسترسی دارید:",
+                            text = "تا پیش از تأیید درخواست عضویت، تنها به پیش‌نمایش محدود این بخش دسترسی دارید:",
                             style = MaterialTheme.typography.bodySmall,
                             color = DarkBrown.copy(alpha = 0.85f)
                         )
                         listOf(
                             "خلاصه‌ای از فضای ${venue.name}",
-                            "بخشی محدود از گفت‌وگوها (ارسال پیام و فایل پس از فعال‌سازی اشتراک)",
+                            "بخشی محدود از گفت‌وگوها (ارسال پیام و فایل پس از تأیید عضویت)",
                             "نمونه و خلاصه‌ای از ویدئوهای اجراها",
                             "آشنایی با امکانات و فعالیت‌های کلوب"
                         ).forEach { line ->
@@ -549,7 +538,7 @@ fun ClubSubscriptionDetailScreen(
                     ) {
                         Column {
                             Text(
-                                text = "عضویت ویژه",
+                                text = "عضویت در کلوب",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = DeepGold,
                                 fontWeight = FontWeight.Bold
@@ -570,30 +559,13 @@ fun ClubSubscriptionDetailScreen(
 
                     HorizontalDivider(color = DeepGold.copy(alpha = 0.25f))
 
-                    SubscriptionInfoRow(
-                        label = "مبلغ اشتراک ماهانه ($durationDays روز):",
-                        value = feeDisplay
-                    )
-                    SubscriptionInfoRow(
-                        label = "شماره کارت جهت واریز:",
-                        value = cardDisplay
-                    )
-                    SubscriptionInfoRow(
-                        label = "نام صاحب حساب:",
-                        value = accountHolderDisplay
-                    )
-                    SubscriptionInfoRow(
-                        label = "راه ارتباطی / پیگیری:",
-                        value = contactDisplay
+                    Text(
+                        text = "قوانین و روند عضویت: عضویت در ${venue.name} پس از ثبت درخواست عضویت و بررسی و تأیید مدیریت فعال می‌شود.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DarkBrown.copy(alpha = 0.85f)
                     )
 
-                    if (isActiveMember && currentMembership != null) {
-                        val expiryText = if (currentMembership.expiresAtEpochMs > 0L) {
-                            JalaliCalendar.formatEpochJalaliDate(currentMembership.expiresAtEpochMs)
-                        } else {
-                            "—"
-                        }
-                        val remaining = currentMembership.remainingDays()
+                    if (isActiveMember) {
                         Surface(
                             color = TraditionalJade.copy(alpha = 0.12f),
                             shape = RoundedCornerShape(12.dp),
@@ -607,7 +579,7 @@ fun ClubSubscriptionDetailScreen(
                             ) {
                                 Icon(Icons.Default.CheckCircle, contentDescription = null, tint = TraditionalJade)
                                 Text(
-                                    text = "اشتراک ماهانه فعال است • اعتبار تا $expiryText (${JalaliCalendar.toPersianDigits(remaining.toString())} روز باقی‌مانده)",
+                                    text = "عضویت شما در ${venue.name} فعال است • دسترسی کامل به گفت‌وگو و ثبت درخواست‌های اجرایی کلوب برای شما باز است.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = DarkBrown,
                                     fontWeight = FontWeight.SemiBold
@@ -628,7 +600,7 @@ fun ClubSubscriptionDetailScreen(
                                 modifier = Modifier.padding(12.dp)
                             )
                         }
-                    } else if (isExpired) {
+                    } else if (isRejected) {
                         Surface(
                             color = Color(0xFF9C2B2E).copy(alpha = 0.10f),
                             shape = RoundedCornerShape(12.dp),
@@ -636,7 +608,7 @@ fun ClubSubscriptionDetailScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "اعتبار اشتراک یک‌ماهه شما به پایان رسیده است. برای بازیابی دسترسی کامل کلوب، اشتراک ماهانه خود را تمدید کنید.",
+                                text = "درخواست عضویت قبلی شما تأیید نشده یا لغو شده است. در صورت نیاز می‌توانید مجدداً درخواست عضویت ثبت کنید.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color(0xFF7A1C1F),
                                 modifier = Modifier.padding(12.dp)
@@ -650,7 +622,7 @@ fun ClubSubscriptionDetailScreen(
                                 if (!portalSession.authenticated) {
                                     onRequireAuth()
                                 } else {
-                                    showPaymentDialog = true
+                                    showMembershipRequestDialog = true
                                 }
                             },
                             darkStyle = false,
@@ -658,14 +630,10 @@ fun ClubSubscriptionDetailScreen(
                                 .fillMaxWidth()
                                 .testTag("club_subscribe_btn")
                         ) {
-                            Icon(Icons.Default.CreditCard, contentDescription = null)
+                            Icon(Icons.Default.Lock, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = when {
-                                    isExpired -> "تمدید اشتراک ماهانه"
-                                    isPending -> "ثبت یا ویرایش شماره پیگیری پرداخت"
-                                    else -> "پرداخت اشتراک و عضویت"
-                                },
+                                text = if (isPending) "به‌روزرسانی درخواست عضویت" else "درخواست عضویت",
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -695,7 +663,7 @@ fun ClubSubscriptionDetailScreen(
                 portalSession = portalSession,
                 rooms = audioRooms,
                 currentSectionStatus = sectionMembership?.status,
-                legacySectionActive = currentMembership?.isSubscriptionActive() == true,
+                legacySectionActive = currentMembership?.isMembershipActive() == true,
                 onRequireAuth = onRequireAuth,
                 onJoinRoom = onJoinAudioRoom,
                 onCreateRoom = onCreateAudioRoom,
@@ -713,18 +681,13 @@ fun ClubSubscriptionDetailScreen(
         }
     }
 
-    if (showPaymentDialog) {
-        SpaceSubscriptionPaymentDialog(
+    if (showMembershipRequestDialog) {
+        SpaceMembershipRequestDialog(
             spaceTitle = venue.name,
-            monthlyFeeText = feeDisplay,
-            cardNumber = cardDisplay,
-            accountHolderName = clubConfig?.accountHolderName.orEmpty(),
-            contactMethod = contactDisplay,
-            durationDays = durationDays,
-            onDismiss = { showPaymentDialog = false },
-            onSubmit = { ref, note ->
-                onSubmitSubscriptionRequest(ref, note)
-                showPaymentDialog = false
+            onDismiss = { showMembershipRequestDialog = false },
+            onSubmit = { note ->
+                onSubmitSubscriptionRequest(note)
+                showMembershipRequestDialog = false
             }
         )
     }

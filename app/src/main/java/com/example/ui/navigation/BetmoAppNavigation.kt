@@ -3917,13 +3917,12 @@ private fun BetmoMainPortal(
                                         }?.id.orEmpty()
                                         navController.navigate(BetmoRoutes.chatHub(roomId)) { launchSingleTop = true }
                                     },
-                                    onSubmitClubSubscription = { ref, note ->
+                                    onSubmitClubSubscription = { note ->
                                         requireAuthOr(BetmoRoutes.venue(venueId)) {
                                             viewModel.submitSpaceSubscriptionRequest(
                                                 targetType = "CLUB",
                                                 targetId = venueId,
                                                 targetTitle = venue?.name.orEmpty(),
-                                                paymentReference = ref,
                                                 notes = note
                                             )
                                         }
@@ -4600,13 +4599,12 @@ private fun BetmoMainPortal(
                                         pendingAuthRoute = BetmoRoutes.house(houseId)
                                         showGuestAuthDialog = true
                                     },
-                                    onSubmitSubscriptionRequest = { ref, note ->
+                                    onSubmitSubscriptionRequest = { note ->
                                         requireAuthOr(BetmoRoutes.house(houseId)) {
                                             viewModel.submitSpaceSubscriptionRequest(
                                                 targetType = "HOUSE",
                                                 targetId = houseId,
                                                 targetTitle = house?.name.orEmpty(),
-                                                paymentReference = ref,
                                                 notes = note
                                             )
                                         }

@@ -65,11 +65,10 @@ import com.example.util.JalaliCalendar
 
 @Stable
 class AdminSpaceSubscriptionsState {
-    var activeSubTab by mutableStateOf("HOUSES_CFG")
-    var membershipFilter by mutableStateOf("ALL") // ALL, HOUSE, CLUB, PENDING, ACTIVE, EXPIRED
+    var activeSubTab by mutableStateOf("MEMBERSHIPS")
+    var membershipFilter by mutableStateOf("ALL") // ALL, HOUSE, CLUB, PENDING, ACTIVE, REJECTED
     var execRequestKindFilter by mutableStateOf("ALL") // ALL, EXECUTION, MUSIC_IDEA
     var execRequestClubFilter by mutableStateOf("ALL") // ALL or clubId
-    var editingHouseConfig by mutableStateOf<Pair<InstrumentHouse, HouseSubscriptionConfig>?>(null)
     var editingClubConfig by mutableStateOf<Pair<Venue, ClubSubscriptionConfig>?>(null)
     var reviewingMembership by mutableStateOf<SpaceSubscriptionMember?>(null)
     var showGrantMembershipDialog by mutableStateOf(false)
@@ -110,9 +109,8 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             listOf(
-                "HOUSES_CFG" to "تعرفه خانه‌ها (${houses.size})",
-                "CLUBS_CFG" to "تنظیمات کلوب‌ها (${clubs.size})",
-                "MEMBERSHIPS" to "اعضای اشتراکی (${memberships.size})",
+                "MEMBERSHIPS" to "اعضای خانه‌ها و کلوب‌ها (${memberships.size})",
+                "CLUBS_CFG" to "ظرفیت و نمایش کلوب‌ها (${clubs.size})",
                 "EXEC_REQUESTS" to "درخواست‌های اجرا (${execRequests.size})",
                 "PIECE_PROPOSALS" to "پیشنهاد قطعات (${pieceProposals.size})",
                 "ARCHIVE_COMMENTS" to "نظرات آرشیو (${archiveComments.size})",
@@ -129,38 +127,6 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
     }
 
     when (state.activeSubTab) {
-        "HOUSES_CFG" -> {
-            items(houses, key = { "admin_hcfg_${it.id}" }) { house ->
-                val cfg = houseConfigs.firstOrNull { it.houseId == house.id }
-                    ?: HouseSubscriptionConfig(houseId = house.id)
-                BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(house.name, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
-                            Text(
-                                text = "مبلغ: ${cfg.monthlyFeeText.ifBlank { "تنظیم‌نشده" }} | کارت: ${cfg.cardNumber.ifBlank { "تنظیم‌نشده" }}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = DarkBrown.copy(alpha = 0.8f)
-                            )
-                            Text(
-                                text = "مدت: ${cfg.durationDays} روز | وضعیت: ${if (cfg.subscriptionEnabled) "فعال" else "غیرفعال"}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = DeepGold
-                            )
-                        }
-                        IconButton(onClick = { state.editingHouseConfig = house to cfg }) {
-                            Icon(Icons.Default.Edit, contentDescription = "ویرایش تعرفه خانه", tint = DeepGold)
-                        }
-                    }
-                }
-            }
-        }
 
         "CLUBS_CFG" -> {
             items(clubs, key = { "admin_ccfg_${it.id}" }) { club ->
@@ -177,12 +143,12 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(club.name, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
                             Text(
-                                text = "ظرفیت: ${if (cfg.capacityCount > 0) "${cfg.capacityCount} نفر" else "—"} | مبلغ: ${cfg.monthlyFeeText.ifBlank { "تنظیم‌نشده" }}",
+                                text = "ظرفیت پذیرش: ${if (cfg.capacityCount > 0) "${cfg.capacityCount} نفر" else "—"}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = DarkBrown.copy(alpha = 0.8f)
                             )
                             Text(
-                                text = "کارت: ${cfg.cardNumber.ifBlank { "تنظیم‌نشده" }} | صاحب حساب: ${cfg.accountHolderName.ifBlank { "—" }}",
+                                text = "وضعیت نمایش: ${if (cfg.active) "فعال در بخش اجراها" else "پنهان"}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = DeepGold
                             )
@@ -204,7 +170,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                 ) {
                     Icon(Icons.Default.Add, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
-                    Text("فعال‌سازی یا اعطای مستقیم اشتراک برای کاربر")
+                    Text("فعال‌سازی یا اعطای مستقیم عضویت برای کاربر")
                 }
             }
             item {
@@ -220,7 +186,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                         "CLUB" to "کلوب‌ها",
                         "PENDING" to "در انتظار تأیید",
                         "ACTIVE" to "فعال",
-                        "EXPIRED" to "منقضی"
+                        "REJECTED" to "ردشده / لغوشده"
                     ).forEach { (key, label) ->
                         FilterChip(
                             selected = state.membershipFilter == key,
@@ -236,9 +202,9 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                 when (state.membershipFilter) {
                     "HOUSE" -> mem.targetType.equals("HOUSE", true)
                     "CLUB" -> mem.targetType.equals("CLUB", true)
-                    "PENDING" -> eff == "PENDING_APPROVAL" || eff == "PENDING_PAYMENT"
+                    "PENDING" -> eff == "PENDING_APPROVAL"
                     "ACTIVE" -> eff == "ACTIVE"
-                    "EXPIRED" -> eff == "EXPIRED"
+                    "REJECTED" -> eff == "REJECTED" || eff == "REVOKED" || eff == "CANCELLED"
                     else -> true
                 }
             }
@@ -246,7 +212,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                 item {
                     BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
                         Text(
-                            text = if (memberships.isEmpty()) "هنوز درخواست یا عضویت اشتراکی ثبت نشده است." else "موردی مطابق فیلتر انتخاب‌شده یافت نشد.",
+                            text = if (memberships.isEmpty()) "هنوز درخواست یا عضویتی برای خانه‌ها و کلوب‌ها ثبت نشده است." else "موردی مطابق فیلتر انتخاب‌شده یافت نشد.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = DarkBrown,
                             modifier = Modifier.padding(16.dp)
@@ -275,15 +241,8 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                                 }
                                 SpaceMembershipStatusPill(membership = mem)
                             }
-                            if (mem.paymentReference.isNotBlank()) {
-                                Text("شماره پیگیری پرداخت: ${mem.paymentReference}", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
-                            }
-                            if (mem.expiresAtEpochMs > 0L) {
-                                Text(
-                                    text = "تاریخ انقضا: ${JalaliCalendar.formatEpochJalaliDate(mem.expiresAtEpochMs)} (${mem.remainingDays()} روز مانده)",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TraditionalJade
-                                )
+                            if (mem.notes.isNotBlank()) {
+                                Text("توضیحات کاربر: ${mem.notes}", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                 OutlinedButton(
@@ -291,7 +250,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                                     border = BorderStroke(1.dp, DeepGold),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text("مدیریت / تأیید / تمدید عضویت", color = DarkBrown)
+                                    Text("بررسی / تأیید / رد درخواست", color = DarkBrown)
                                 }
                                 if (onDeleteSpaceMembership != null) {
                                     IconButton(
@@ -614,9 +573,8 @@ fun AdminSpaceSubscriptionsDialogs(
     houses: List<InstrumentHouse>,
     venues: List<Venue>,
     managedUsers: List<AppUser>,
-    onSaveHouseConfig: (HouseSubscriptionConfig) -> Unit,
     onSaveClubConfig: (ClubSubscriptionConfig) -> Unit,
-    onUpdateMembershipStatus: (membershipId: String, newStatus: String, durationDays: Int, adminNote: String) -> Unit,
+    onUpdateMembershipStatus: (membershipId: String, newStatus: String, adminNote: String) -> Unit,
     onGrantMembership: (
         targetType: String,
         targetId: String,
@@ -624,7 +582,6 @@ fun AdminSpaceSubscriptionsDialogs(
         userId: String,
         userName: String,
         phone: String,
-        durationDays: Int,
         adminNote: String
     ) -> Unit,
     onUpdateExecRequestStatus: (requestId: String, status: String, adminNote: String) -> Unit,
@@ -648,91 +605,8 @@ fun AdminSpaceSubscriptionsDialogs(
         description: String
     ) -> Unit)? = null
 ) {
-    state.editingHouseConfig?.let { (house, initial) ->
-        var fee by remember(house.id) { mutableStateOf(initial.monthlyFeeText) }
-        var card by remember(house.id) { mutableStateOf(initial.cardNumber) }
-        var accountHolder by remember(house.id) { mutableStateOf(initial.accountHolderName) }
-        var contactMethod by remember(house.id) { mutableStateOf(initial.contactMethod) }
-        var days by remember(house.id) { mutableStateOf(initial.durationDays.toString()) }
-        var enabled by remember(house.id) { mutableStateOf(initial.subscriptionEnabled) }
-
-        AlertDialog(
-            onDismissRequest = { state.editingHouseConfig = null },
-            title = { Text("تعرفه عضویت ${house.name}", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = fee,
-                        onValueChange = { fee = it },
-                        label = { Text("مبلغ اشتراک ماهانه") },
-                        placeholder = { Text("مثال: ۲۰۰,۰۰۰ تومان") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = card,
-                        onValueChange = { card = it },
-                        label = { Text("شماره کارت بانکی") },
-                        placeholder = { Text("شماره کارت ۱۶ رقمی") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = accountHolder,
-                        onValueChange = { accountHolder = it },
-                        label = { Text("نام صاحب حساب (اختیاری)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = contactMethod,
-                        onValueChange = { contactMethod = it },
-                        label = { Text("راه ارتباطی / پیگیری (اختیاری)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = days,
-                        onValueChange = { days = it.filter { ch -> ch.isDigit() } },
-                        label = { Text("مدت اشتراک (روز)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = enabled, onCheckedChange = { enabled = it })
-                        Text("پذیرش عضویت اشتراکی فعال باشد", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    onSaveHouseConfig(
-                        initial.copy(
-                            houseId = house.id,
-                            monthlyFeeText = fee.trim(),
-                            cardNumber = card.trim(),
-                            accountHolderName = accountHolder.trim(),
-                            contactMethod = contactMethod.trim(),
-                            durationDays = days.toIntOrNull()?.coerceIn(1, 365) ?: 30,
-                            subscriptionEnabled = enabled
-                        )
-                    )
-                    state.editingHouseConfig = null
-                }) { Text("ذخیره") }
-            },
-            dismissButton = {
-                TextButton(onClick = { state.editingHouseConfig = null }) { Text("انصراف") }
-            }
-        )
-    }
-
     state.editingClubConfig?.let { (club, initial) ->
-        var fee by remember(club.id) { mutableStateOf(initial.monthlyFeeText) }
-        var card by remember(club.id) { mutableStateOf(initial.cardNumber) }
-        var holder by remember(club.id) { mutableStateOf(initial.accountHolderName) }
-        var contact by remember(club.id) { mutableStateOf(initial.contactMethod) }
         var capacity by remember(club.id) { mutableStateOf(if (initial.capacityCount > 0) initial.capacityCount.toString() else "") }
-        var days by remember(club.id) { mutableStateOf(initial.durationDays.toString()) }
         var active by remember(club.id) { mutableStateOf(initial.active) }
 
         AlertDialog(
@@ -750,41 +624,6 @@ fun AdminSpaceSubscriptionsDialogs(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
-                        value = fee,
-                        onValueChange = { fee = it },
-                        label = { Text("مبلغ اشتراک ماهانه") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = card,
-                        onValueChange = { card = it },
-                        label = { Text("شماره کارت") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = holder,
-                        onValueChange = { holder = it },
-                        label = { Text("نام صاحب حساب") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = contact,
-                        onValueChange = { contact = it },
-                        label = { Text("راه ارتباطی / پیگیری") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = days,
-                        onValueChange = { days = it.filter { ch -> ch.isDigit() } },
-                        label = { Text("مدت اعتبار (روز)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = active, onCheckedChange = { active = it })
                         Text("کلوب در بخش اجراها نمایش داده شود", style = MaterialTheme.typography.bodySmall)
@@ -796,12 +635,7 @@ fun AdminSpaceSubscriptionsDialogs(
                     onSaveClubConfig(
                         initial.copy(
                             clubId = club.id,
-                            monthlyFeeText = fee.trim(),
-                            cardNumber = card.trim(),
-                            accountHolderName = holder.trim(),
-                            contactMethod = contact.trim(),
                             capacityCount = capacity.toIntOrNull()?.coerceAtLeast(0) ?: 0,
-                            durationDays = days.toIntOrNull()?.coerceIn(1, 365) ?: 30,
                             active = active
                         )
                     )
@@ -816,7 +650,6 @@ fun AdminSpaceSubscriptionsDialogs(
 
     state.reviewingMembership?.let { mem ->
         var adminNote by remember(mem.id) { mutableStateOf(mem.adminNote) }
-        var durationDays by remember(mem.id) { mutableStateOf("30") }
 
         AlertDialog(
             onDismissRequest = { state.reviewingMembership = null },
@@ -824,19 +657,9 @@ fun AdminSpaceSubscriptionsDialogs(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("${mem.targetTitle} • وضعیت فعلی: ${mem.statusTitleFa()}", style = MaterialTheme.typography.bodySmall)
-                    if (mem.paymentReference.isNotBlank()) {
-                        Text("ارجاع پرداخت: ${mem.paymentReference}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
-                    }
                     if (mem.notes.isNotBlank()) {
                         Text("توضیحات کاربر: ${mem.notes}", style = MaterialTheme.typography.bodySmall)
                     }
-                    OutlinedTextField(
-                        value = durationDays,
-                        onValueChange = { durationDays = it.filter { ch -> ch.isDigit() } },
-                        label = { Text("مدت فعال‌سازی / تمدید (روز)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
                     OutlinedTextField(
                         value = adminNote,
                         onValueChange = { adminNote = it },
@@ -845,32 +668,31 @@ fun AdminSpaceSubscriptionsDialogs(
                         modifier = Modifier.fillMaxWidth()
                     )
                     HorizontalDivider()
-                    val days = durationDays.toIntOrNull()?.coerceIn(1, 365) ?: 30
                     Button(
                         onClick = {
-                            onUpdateMembershipStatus(mem.id, "ACTIVE", days, adminNote.trim())
+                            onUpdateMembershipStatus(mem.id, "ACTIVE", adminNote.trim())
                             state.reviewingMembership = null
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade),
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("تأیید و فعال‌سازی / تمدید ($days روز)") }
+                        modifier = Modifier.fillMaxWidth().testTag("admin_space_approve_btn")
+                    ) { Text("تأیید درخواست") }
                     OutlinedButton(
                         onClick = {
-                            onUpdateMembershipStatus(mem.id, "PENDING_APPROVAL", days, adminNote.trim())
+                            onUpdateMembershipStatus(mem.id, "REJECTED", adminNote.trim())
+                            state.reviewingMembership = null
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("admin_space_reject_btn")
+                    ) { Text("رد درخواست") }
+                    OutlinedButton(
+                        onClick = {
+                            onUpdateMembershipStatus(mem.id, "PENDING_APPROVAL", adminNote.trim())
                             state.reviewingMembership = null
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("قرار دادن در انتظار تأیید") }
                     OutlinedButton(
                         onClick = {
-                            onUpdateMembershipStatus(mem.id, "EXPIRED", days, adminNote.trim())
-                            state.reviewingMembership = null
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("علامت‌گذاری به‌عنوان منقضی") }
-                    OutlinedButton(
-                        onClick = {
-                            onUpdateMembershipStatus(mem.id, "CANCELLED", days, adminNote.trim())
+                            onUpdateMembershipStatus(mem.id, "CANCELLED", adminNote.trim())
                             state.reviewingMembership = null
                         },
                         modifier = Modifier.fillMaxWidth()
@@ -891,12 +713,11 @@ fun AdminSpaceSubscriptionsDialogs(
         var userId by remember { mutableStateOf(managedUsers.firstOrNull()?.let { it.userId.ifBlank { it.id } }.orEmpty()) }
         var userName by remember { mutableStateOf(managedUsers.firstOrNull()?.name.orEmpty()) }
         var phone by remember { mutableStateOf(managedUsers.firstOrNull()?.phone.orEmpty()) }
-        var days by remember { mutableStateOf("30") }
         var note by remember { mutableStateOf("فعال‌سازی مستقیم توسط مدیریت") }
 
         AlertDialog(
             onDismissRequest = { state.showGrantMembershipDialog = false },
-            title = { Text("اعطای مستقیم اشتراک", fontWeight = FontWeight.Bold) },
+            title = { Text("اعطای مستقیم عضویت", fontWeight = FontWeight.Bold) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -964,13 +785,6 @@ fun AdminSpaceSubscriptionsDialogs(
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
-                        value = days,
-                        onValueChange = { days = it.filter { ch -> ch.isDigit() } },
-                        label = { Text("مدت اعتبار (روز)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
                         value = note,
                         onValueChange = { note = it },
                         label = { Text("توضیح مدیریت") },
@@ -995,13 +809,12 @@ fun AdminSpaceSubscriptionsDialogs(
                                 userId.trim().ifBlank { phone.trim() },
                                 userName.trim().ifBlank { userId.trim() },
                                 phone.trim(),
-                                days.toIntOrNull()?.coerceIn(1, 365) ?: 30,
                                 note.trim()
                             )
                             state.showGrantMembershipDialog = false
                         }
                     }
-                ) { Text("فعال‌سازی اشتراک") }
+                ) { Text("فعال‌سازی عضویت") }
             },
             dismissButton = {
                 TextButton(onClick = { state.showGrantMembershipDialog = false }) { Text("انصراف") }

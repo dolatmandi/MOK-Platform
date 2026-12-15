@@ -1149,12 +1149,7 @@ object PortalJsonMappers {
             list.forEach { h ->
                 put(JSONObject().apply {
                     put("houseId", h.houseId)
-                    put("monthlyFeeText", h.monthlyFeeText)
-                    put("cardNumber", h.cardNumber)
-                    put("accountHolderName", h.accountHolderName)
-                    put("contactMethod", h.contactMethod)
-                    put("subscriptionEnabled", h.subscriptionEnabled)
-                    put("durationDays", h.durationDays)
+                    put("membershipEnabled", h.membershipEnabled)
                 })
             }
         })
@@ -1164,12 +1159,7 @@ object PortalJsonMappers {
         mapArray(extractItemsArray(obj, "items", "configs")) { o ->
             HouseSubscriptionConfig(
                 houseId = o.str("houseId", "house_id").trim(),
-                monthlyFeeText = o.str("monthlyFeeText", "monthly_fee_text"),
-                cardNumber = o.str("cardNumber", "card_number"),
-                accountHolderName = o.str("accountHolderName", "account_holder_name"),
-                contactMethod = o.str("contactMethod", "contact_method"),
-                subscriptionEnabled = o.bool("subscriptionEnabled", "subscription_enabled", default = true),
-                durationDays = o.intVal("durationDays", "duration_days", default = 30)
+                membershipEnabled = o.bool("membershipEnabled", "subscriptionEnabled", "subscription_enabled", default = true)
             )
         }.distinctByNormalizedId { it.houseId }
 
@@ -1178,13 +1168,8 @@ object PortalJsonMappers {
             list.forEach { c ->
                 put(JSONObject().apply {
                     put("clubId", c.clubId)
-                    put("monthlyFeeText", c.monthlyFeeText)
-                    put("cardNumber", c.cardNumber)
-                    put("accountHolderName", c.accountHolderName)
-                    put("contactMethod", c.contactMethod)
                     put("capacityCount", c.capacityCount)
                     put("active", c.active)
-                    put("durationDays", c.durationDays)
                 })
             }
         })
@@ -1194,13 +1179,8 @@ object PortalJsonMappers {
         mapArray(extractItemsArray(obj, "items", "configs")) { o ->
             ClubSubscriptionConfig(
                 clubId = o.str("clubId", "club_id").trim(),
-                monthlyFeeText = o.str("monthlyFeeText", "monthly_fee_text"),
-                cardNumber = o.str("cardNumber", "card_number"),
-                accountHolderName = o.str("accountHolderName", "account_holder_name"),
-                contactMethod = o.str("contactMethod", "contact_method"),
                 capacityCount = o.intVal("capacityCount", "capacity_count", default = 0),
-                active = o.bool("active", default = true),
-                durationDays = o.intVal("durationDays", "duration_days", default = 30)
+                active = o.bool("active", default = true)
             )
         }.distinctByNormalizedId { it.clubId }
 
@@ -1215,11 +1195,9 @@ object PortalJsonMappers {
                     put("userId", m.userId)
                     put("userName", m.userName)
                     put("phone", m.phone)
-                    put("paymentReference", m.paymentReference)
                     put("notes", m.notes)
                     put("status", m.status)
                     put("startedAtEpochMs", m.startedAtEpochMs)
-                    put("expiresAtEpochMs", m.expiresAtEpochMs)
                     put("adminNote", m.adminNote)
                     put("createdAtText", m.createdAtText)
                 })
@@ -1229,6 +1207,13 @@ object PortalJsonMappers {
 
     fun mapSpaceMemberships(obj: JSONObject?): List<SpaceSubscriptionMember> =
         mapArray(extractItemsArray(obj, "items", "memberships")) { o ->
+            val rawStatus = o.strNonBlank("status", default = "PENDING_APPROVAL").uppercase()
+            val cleanStatus = when (rawStatus) {
+                "PENDING_PAYMENT", "PENDING" -> "PENDING_APPROVAL"
+                "EXPIRED" -> "REVOKED"
+                "APPROVED" -> "ACTIVE"
+                else -> rawStatus
+            }
             SpaceSubscriptionMember(
                 id = o.str("id").trim(),
                 targetType = o.strNonBlank("targetType", "target_type", default = "HOUSE"),
@@ -1237,11 +1222,9 @@ object PortalJsonMappers {
                 userId = o.str("userId", "user_id").trim(),
                 userName = o.str("userName", "user_name"),
                 phone = o.str("phone"),
-                paymentReference = o.str("paymentReference", "payment_reference"),
                 notes = o.str("notes"),
-                status = o.strNonBlank("status", default = "PENDING_APPROVAL"),
+                status = cleanStatus,
                 startedAtEpochMs = o.longVal("startedAtEpochMs", "started_at_epoch_ms", default = 0L),
-                expiresAtEpochMs = o.longVal("expiresAtEpochMs", "expires_at_epoch_ms", default = 0L),
                 adminNote = o.str("adminNote", "admin_note"),
                 createdAtText = o.str("createdAtText", "created_at_text", "created_at")
             )

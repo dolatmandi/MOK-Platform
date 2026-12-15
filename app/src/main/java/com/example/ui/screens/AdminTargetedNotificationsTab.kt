@@ -78,8 +78,6 @@ data class TargetedAudiencePayload(
     val targetSectionType: String = "",
     val targetSectionId: String = "",
     val targetMembershipStatus: String = "",
-    val targetSubscriptionStatus: String = "",
-    val expiringWithinDays: Int = 7,
     val targetSummary: String = ""
 )
 
@@ -100,10 +98,6 @@ fun TargetedNotificationAudienceSelector(
     onTargetSectionIdChange: (String) -> Unit,
     targetMembershipStatus: String,
     onTargetMembershipStatusChange: (String) -> Unit,
-    targetSubscriptionStatus: String,
-    onTargetSubscriptionStatusChange: (String) -> Unit,
-    expiringWithinDays: Int,
-    onExpiringWithinDaysChange: (Int) -> Unit,
     selectedUsers: List<CrmMemberRecord>,
     onRemoveSelectedUser: (String) -> Unit,
     onClearSelectedUsers: () -> Unit,
@@ -117,7 +111,6 @@ fun TargetedNotificationAudienceSelector(
         "SECTION" to "کلوب/خانه/تشکل",
         "ORG" to "تشکل خاص",
         "MEMBERSHIP" to "وضعیت عضویت",
-        "SUBSCRIPTION" to "وضعیت اشتراک",
         "ROLE" to "نقش خاص",
         "USER" to "کاربر خاص",
         "SELECTED_USERS" to "منتخبین CRM (${selectedUsers.size})",
@@ -258,38 +251,6 @@ fun TargetedNotificationAudienceSelector(
                         label = { Text(lbl, style = MaterialTheme.typography.labelSmall) },
                         modifier = Modifier.testTag("admin_notif_mem_status_$st")
                     )
-                }
-            }
-        }
-
-        if (audienceMode == "SUBSCRIPTION" || audienceMode == "CUSTOM") {
-            Text("وضعیت اشتراک مخاطبان:", style = MaterialTheme.typography.labelSmall, color = DeepGold, fontWeight = FontWeight.Bold)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                listOf(
-                    "ACTIVE" to "اشتراک فعال",
-                    "EXPIRING_SOON" to "رو به اتمام",
-                    "EXPIRED" to "منقضی‌شده",
-                    "NONE" to "بدون اشتراک"
-                ).forEach { (st, lbl) ->
-                    FilterChip(
-                        selected = targetSubscriptionStatus == st,
-                        onClick = {
-                            onTargetSubscriptionStatusChange(if (targetSubscriptionStatus == st && audienceMode == "CUSTOM") "" else st)
-                        },
-                        label = { Text(lbl, style = MaterialTheme.typography.labelSmall) },
-                        modifier = Modifier.testTag("admin_notif_sub_status_$st")
-                    )
-                }
-            }
-            if (targetSubscriptionStatus == "EXPIRING_SOON") {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(3, 7, 14, 30).forEach { d ->
-                        FilterChip(
-                            selected = expiringWithinDays == d,
-                            onClick = { onExpiringWithinDaysChange(d) },
-                            label = { Text("تا ${JalaliCalendar.toPersianDigits(d.toString())} روز آینده", style = MaterialTheme.typography.labelSmall) }
-                        )
-                    }
                 }
             }
         }

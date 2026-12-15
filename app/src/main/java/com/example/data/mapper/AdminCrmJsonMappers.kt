@@ -9,7 +9,6 @@ import com.example.data.model.CrmMemberDetail
 import com.example.data.model.CrmMemberRecord
 import com.example.data.model.CrmMembersPage
 import com.example.data.model.CrmMembershipEntry
-import com.example.data.model.CrmSubscriptionEntry
 import com.example.data.model.CrmSummaryCounters
 import com.example.data.model.NotificationAudiencePreview
 import com.example.data.model.NotificationDeliveryLog
@@ -43,29 +42,6 @@ object AdminCrmJsonMappers {
                 )
             }
         }
-        val subscriptions = buildList {
-            o.optJSONArray("subscriptions")?.mapObjects { s ->
-                add(
-                    CrmSubscriptionEntry(
-                        id = s.str("id"),
-                        targetType = s.str("targetType"),
-                        targetId = s.str("targetId"),
-                        targetTitle = s.str("targetTitle"),
-                        status = s.str("status", default = "NONE"),
-                        purchaseDate = s.str("purchaseDate"),
-                        startedAtEpochMs = s.lng("startedAtEpochMs"),
-                        expiresAtEpochMs = s.lng("expiresAtEpochMs"),
-                        expiresAt = s.str("expiresAt"),
-                        remainingDays = s.intVal("remainingDays")
-                    )
-                )
-            }
-        }
-        val remainingDaysValue = if (o.has("remainingSubscriptionDays") && !o.isNull("remainingSubscriptionDays")) {
-            o.optInt("remainingSubscriptionDays")
-        } else {
-            null
-        }
         return CrmMemberRecord(
             userId = o.str("userId", "id"),
             fullName = o.str("fullName", "name"),
@@ -93,14 +69,9 @@ object AdminCrmJsonMappers {
             membershipCount = o.intVal("membershipCount"),
             activeMembershipCount = o.intVal("activeMembershipCount"),
             pendingMembershipCount = o.intVal("pendingMembershipCount"),
-            subscriptionStatus = o.str("subscriptionStatus", default = "NONE"),
-            subscriptionPurchaseDate = o.str("subscriptionPurchaseDate"),
-            subscriptionExpiresAt = o.str("subscriptionExpiresAt"),
-            remainingSubscriptionDays = remainingDaysValue,
             ticketCount = o.intVal("ticketCount"),
             openTicketCount = o.intVal("openTicketCount"),
-            memberships = memberships,
-            subscriptions = subscriptions
+            memberships = memberships
         )
     }
 
@@ -128,9 +99,7 @@ object AdminCrmJsonMappers {
                 inactiveAccounts = sumObj.intVal("inactiveAccounts"),
                 suspendedAccounts = sumObj.intVal("suspendedAccounts"),
                 activeMemberships = sumObj.intVal("activeMemberships"),
-                pendingMemberships = sumObj.intVal("pendingMemberships"),
-                expiringSoonSubscriptions = sumObj.intVal("expiringSoonSubscriptions"),
-                expiredSubscriptions = sumObj.intVal("expiredSubscriptions")
+                pendingMemberships = sumObj.intVal("pendingMemberships")
             ),
             facets = CrmFacets(
                 organizations = mapFacetList(facetsObj.optJSONArray("organizations")),

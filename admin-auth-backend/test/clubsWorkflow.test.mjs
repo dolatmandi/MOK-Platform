@@ -124,7 +124,6 @@ test("Clubs & Membership Workflow: two new clubs persisted without duplicates, b
               targetId: "venue_club_traditional",
               targetTitle: "کلوب سنتی",
               status: "ACTIVE",
-              expiresAtEpochMs: Date.now() + 90 * 86400_000,
             },
           ],
         },

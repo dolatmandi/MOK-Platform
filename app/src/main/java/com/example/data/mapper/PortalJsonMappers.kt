@@ -812,12 +812,29 @@ object PortalJsonMappers {
                 }
             }
         }
+        val rawRoomId = o.str("roomId", "room_id").trim()
+        val canonicalRoomId = if (rawRoomId == com.example.data.model.SeedData.MANAGEMENT_CHAT_ROOM_ID) {
+            com.example.data.model.SeedData.TEAM_FORUM_ROOM_ID
+        } else rawRoomId
+        val rawAvatar = o.str("senderAvatarUrl", "sender_avatar_url", "avatarUrl", "avatar_url").trim()
+        val resolvedAvatar = if (rawAvatar.startsWith("/")) {
+            val base = com.example.auth.AdminAuthClient.baseUrlOrNull()
+            if (!base.isNullOrBlank()) "${base.trimEnd('/')}$rawAvatar" else rawAvatar
+        } else rawAvatar
+        val readByList = o.strList("readBy", "read_by")
+        val senderId = o.str("senderId", "sender_id").trim()
         ChatMessage(
             id = o.str("id").trim(),
-            roomId = o.str("roomId", "room_id").trim(),
-            senderId = o.str("senderId", "sender_id").trim(),
+            roomId = canonicalRoomId,
+            senderId = senderId,
             senderName = o.str("senderName", "sender_name"),
+            senderUsername = com.example.util.IdentityValidators.normalizePublicUsername(
+                o.str("senderUsername", "sender_username", "publicUsername", "public_username")
+            ),
+            senderAvatarUrl = resolvedAvatar,
             senderRole = o.strNonBlank("senderRole", "sender_role", default = "USER"),
+            isMine = o.optBoolean("isMine", false),
+            isReadByOthers = o.optBoolean("isReadByOthers", readByList.any { it != senderId }),
             messageType = o.strNonBlank("messageType", "message_type", default = "TEXT"),
             text = o.str("text"),
             attachmentUrl = o.str("attachmentUrl", "attachment_url"),
@@ -827,7 +844,7 @@ object PortalJsonMappers {
             attachmentName = o.str("attachmentName", "attachment_name"),
             attachmentSizeBytes = o.longVal("attachmentSizeBytes", "attachment_size_bytes", default = 0L),
             attachmentMime = o.str("attachmentMime", "attachment_mime"),
-            readBy = o.strList("readBy", "read_by"),
+            readBy = readByList,
             reactions = reactionsMap,
             durationSec = o.intVal("durationSec", "duration_sec", default = 0),
             deliveryStatus = o.strNonBlank("deliveryStatus", "delivery_status", default = "SENT"),

@@ -721,6 +721,15 @@ class BetmoViewModel(
     val chatUploadState: StateFlow<ChatUploadState> = _chatUploadState.asStateFlow()
     private var chatUploadJob: Job? = null
 
+    data class PublicMemberProfileUiState(
+        val loading: Boolean = false,
+        val profile: com.example.data.model.PublicMemberProfile? = null,
+        val errorMessage: String? = null
+    )
+
+    private val _publicMemberProfileState = MutableStateFlow<PublicMemberProfileUiState?>(null)
+    val publicMemberProfileState: StateFlow<PublicMemberProfileUiState?> = _publicMemberProfileState.asStateFlow()
+
     // --- SECTION 2: PASSWORDLESS IDENTITY ACCOUNT RECOVERY STATE ---
     private val _recoveryLoading = MutableStateFlow(false)
     val recoveryLoading: StateFlow<Boolean> = _recoveryLoading.asStateFlow()
@@ -1256,13 +1265,13 @@ class BetmoViewModel(
         }
     }
 
-    fun addProfilePhotoFromUri(uri: Uri, setAsPrimary: Boolean = false) {
+    fun setSingleProfileAvatarFromUri(uri: Uri) {
         val ctx = appContext
         if (ctx == null) {
             _profilePhotoUploadState.value = ProfilePhotoUploadState.Error("دسترسی به فایل در این حالت فعال نیست.", canRetry = false)
             return
         }
-        lastFailedPhotoAction = { addProfilePhotoFromUri(uri, setAsPrimary) }
+        lastFailedPhotoAction = { setSingleProfileAvatarFromUri(uri) }
         viewModelScope.launch {
             _profilePhotoUploadState.value = ProfilePhotoUploadState.Uploading(
                 progress = 0.25f,
@@ -1277,85 +1286,27 @@ class BetmoViewModel(
                 )
                 return@launch
             }
-            addProfilePhotoProcessed(
-                fileName = "profile_${System.currentTimeMillis()}.jpg",
-                processed = processed,
-                setAsPrimary = setAsPrimary
+            setSingleProfileAvatarProcessed(
+                fileName = "avatar_${System.currentTimeMillis()}.jpg",
+                processed = processed
             )
         }
     }
 
-    fun addProfilePhotoProcessed(
+    fun setSingleProfileAvatarProcessed(
         fileName: String,
-        processed: ProcessedProfileImage,
-        setAsPrimary: Boolean = false
+        processed: ProcessedProfileImage
     ) {
-        lastFailedPhotoAction = { addProfilePhotoProcessed(fileName, processed, setAsPrimary) }
+        lastFailedPhotoAction = { setSingleProfileAvatarProcessed(fileName, processed) }
         viewModelScope.launch {
             _profilePhotoUploadState.value = ProfilePhotoUploadState.Uploading(
-                progress = 0.68f,
-                message = "در حال ارسال تصویر به سرور..."
+                progress = 0.7f,
+                message = "در حال ذخیره تصویر پروفایل..."
             )
             val cur = _portalSession.value
-            repository.addOwnProfilePhoto(
+            repository.setSingleOwnProfileAvatar(
                 session = cur,
                 fileName = fileName,
-                processed = processed,
-                setAsPrimary = setAsPrimary
-            ).fold(
-                onSuccess = { res ->
-                    val merged = _portalSession.value.copy(
-                        profilePhotos = res.photos,
-                        avatarUrl = res.avatarUrl.ifBlank { _portalSession.value.avatarUrl }
-                    )
-                    _portalSession.value = merged
-                    if (merged.authenticated && merged.token.isNotBlank()) {
-                        preferencesRepository?.saveSessionJson(merged)
-                    }
-                    _profilePhotoUploadState.value = ProfilePhotoUploadState.Idle
-                    lastFailedPhotoAction = null
-                    _toastMessage.tryEmit("تصویر جدید به گالری پروفایل اضافه شد.")
-                },
-                onFailure = { err ->
-                    _profilePhotoUploadState.value = ProfilePhotoUploadState.Error(
-                        message = err.localizedMessage ?: "بارگذاری تصویر ناموفق بود.",
-                        canRetry = true
-                    )
-                }
-            )
-        }
-    }
-
-    fun replaceProfilePhotoFromUri(photoId: String, uri: Uri) {
-        val ctx = appContext
-        if (ctx == null) {
-            _profilePhotoUploadState.value = ProfilePhotoUploadState.Error("دسترسی به فایل در این حالت فعال نیست.", canRetry = false)
-            return
-        }
-        lastFailedPhotoAction = { replaceProfilePhotoFromUri(photoId, uri) }
-        viewModelScope.launch {
-            _profilePhotoUploadState.value = ProfilePhotoUploadState.Uploading(
-                progress = 0.28f,
-                message = "در حال آماده‌سازی تصویر جایگزین..."
-            )
-            val processed = withContext(Dispatchers.IO) {
-                ProfileImageProcessor.processFromUri(ctx, uri)
-            }.getOrElse { err ->
-                _profilePhotoUploadState.value = ProfilePhotoUploadState.Error(
-                    message = err.localizedMessage ?: "خطا در پردازش تصویر.",
-                    canRetry = true
-                )
-                return@launch
-            }
-            _profilePhotoUploadState.value = ProfilePhotoUploadState.Uploading(
-                progress = 0.72f,
-                message = "در حال جایگزینی تصویر در پروفایل..."
-            )
-            val cur = _portalSession.value
-            repository.replaceOwnProfilePhoto(
-                session = cur,
-                photoId = photoId,
-                fileName = "profile_${System.currentTimeMillis()}.jpg",
                 processed = processed
             ).fold(
                 onSuccess = { res ->
@@ -1369,11 +1320,11 @@ class BetmoViewModel(
                     }
                     _profilePhotoUploadState.value = ProfilePhotoUploadState.Idle
                     lastFailedPhotoAction = null
-                    _toastMessage.tryEmit("تصویر پروفایل با موفقیت جایگزین شد.")
+                    _toastMessage.tryEmit("تصویر پروفایل با موفقیت به‌روزرسانی شد.")
                 },
                 onFailure = { err ->
                     _profilePhotoUploadState.value = ProfilePhotoUploadState.Error(
-                        message = err.localizedMessage ?: "جایگزینی تصویر ناموفق بود.",
+                        message = err.localizedMessage ?: "ذخیره تصویر پروفایل ناموفق بود.",
                         canRetry = true
                     )
                 }
@@ -1381,28 +1332,34 @@ class BetmoViewModel(
         }
     }
 
-    fun setPrimaryProfilePhoto(photoId: String) {
+    fun deleteSingleProfileAvatar() {
         viewModelScope.launch {
             _profilePhotoUploadState.value = ProfilePhotoUploadState.Uploading(
                 progress = 0.6f,
-                message = "در حال تنظیم تصویر اصلی..."
+                message = "در حال حذف تصویر پروفایل..."
             )
-            repository.setPrimaryOwnProfilePhoto(_portalSession.value, photoId).fold(
-                onSuccess = { res ->
-                    val merged = _portalSession.value.copy(
-                        profilePhotos = res.photos,
-                        avatarUrl = res.avatarUrl
+            repository.deleteSingleOwnProfileAvatar(_portalSession.value).fold(
+                onSuccess = { _ ->
+                    val cur = _portalSession.value
+                    val cleanedMeta = cur.profileMeta.toMutableMap().apply {
+                        remove("avatarUrl")
+                        remove("avatar_url")
+                    }
+                    val merged = cur.copy(
+                        profilePhotos = emptyList(),
+                        avatarUrl = "",
+                        profileMeta = cleanedMeta
                     )
                     _portalSession.value = merged
                     if (merged.authenticated && merged.token.isNotBlank()) {
                         preferencesRepository?.saveSessionJson(merged)
                     }
                     _profilePhotoUploadState.value = ProfilePhotoUploadState.Idle
-                    _toastMessage.tryEmit("تصویر اصلی پروفایل تغییر یافت.")
+                    _toastMessage.tryEmit("تصویر پروفایل حذف شد.")
                 },
                 onFailure = { err ->
                     _profilePhotoUploadState.value = ProfilePhotoUploadState.Error(
-                        message = err.localizedMessage ?: "تغییر تصویر اصلی ناموفق بود.",
+                        message = err.localizedMessage ?: "حذف تصویر پروفایل ناموفق بود.",
                         canRetry = false
                     )
                 }
@@ -1410,33 +1367,95 @@ class BetmoViewModel(
         }
     }
 
-    fun deleteProfilePhoto(photoId: String) {
+    fun addProfilePhotoFromUri(uri: Uri, setAsPrimary: Boolean = true) =
+        setSingleProfileAvatarFromUri(uri)
+
+    fun addProfilePhotoProcessed(
+        fileName: String,
+        processed: ProcessedProfileImage,
+        setAsPrimary: Boolean = true
+    ) = setSingleProfileAvatarProcessed(fileName, processed)
+
+    fun replaceProfilePhotoFromUri(photoId: String, uri: Uri) =
+        setSingleProfileAvatarFromUri(uri)
+
+    fun setPrimaryProfilePhoto(photoId: String) =
+        refreshProfilePhotos()
+
+    fun deleteProfilePhoto(photoId: String) =
+        deleteSingleProfileAvatar()
+
+    fun updateOwnPublicUsername(
+        newPublicUsername: String,
+        onComplete: (Boolean, String?) -> Unit = { _, _ -> }
+    ) {
         viewModelScope.launch {
-            _profilePhotoUploadState.value = ProfilePhotoUploadState.Uploading(
-                progress = 0.6f,
-                message = "در حال حذف تصویر از گالری..."
-            )
-            repository.deleteOwnProfilePhoto(_portalSession.value, photoId).fold(
-                onSuccess = { res ->
-                    val merged = _portalSession.value.copy(
-                        profilePhotos = res.photos,
-                        avatarUrl = res.avatarUrl
+            val prev = _portalSession.value
+            repository.updateOwnPublicUsername(prev, newPublicUsername).fold(
+                onSuccess = { updated ->
+                    val merged = updated.copy(
+                        token = updated.token.ifBlank { prev.token },
+                        nationalId = updated.resolvedNationalId.ifBlank { prev.resolvedNationalId },
+                        profilePhotos = if (updated.profilePhotos.isNotEmpty()) updated.profilePhotos else prev.profilePhotos
                     )
                     _portalSession.value = merged
                     if (merged.authenticated && merged.token.isNotBlank()) {
                         preferencesRepository?.saveSessionJson(merged)
                     }
-                    _profilePhotoUploadState.value = ProfilePhotoUploadState.Idle
-                    _toastMessage.tryEmit("تصویر از گالری پروفایل حذف شد.")
+                    repository.community.seedUserSnapshotForOfflineManagement(merged)
+                    _toastMessage.tryEmit("نام کاربری عمومی شما به @${merged.resolvedPublicUsername} تغییر یافت.")
+                    onComplete(true, null)
                 },
                 onFailure = { err ->
-                    _profilePhotoUploadState.value = ProfilePhotoUploadState.Error(
-                        message = err.localizedMessage ?: "حذف تصویر ناموفق بود.",
-                        canRetry = false
+                    val msg = err.localizedMessage ?: "امکان تغییر نام کاربری وجود ندارد."
+                    _toastMessage.tryEmit(msg)
+                    onComplete(false, msg)
+                }
+            )
+        }
+    }
+
+    fun openPublicMemberProfile(
+        identifier: String,
+        fallbackDisplayName: String = "",
+        fallbackUsername: String = "",
+        fallbackAvatarUrl: String = "",
+        fallbackRoleLabel: String = ""
+    ) {
+        val lookup = identifier.trim().ifBlank { fallbackUsername.trim() }
+        val fallbackProfile = com.example.data.model.PublicMemberProfile(
+            identifier = lookup,
+            publicUsername = fallbackUsername.trim().removePrefix("@"),
+            displayName = fallbackDisplayName.ifBlank { "عضو موک" },
+            roleLabel = fallbackRoleLabel,
+            avatarUrl = fallbackAvatarUrl
+        )
+        _publicMemberProfileState.value = PublicMemberProfileUiState(
+            loading = lookup.isNotBlank(),
+            profile = fallbackProfile
+        )
+        if (lookup.isBlank()) return
+        viewModelScope.launch {
+            repository.fetchPublicMemberProfile(_portalSession.value, lookup).fold(
+                onSuccess = { profile ->
+                    _publicMemberProfileState.value = PublicMemberProfileUiState(
+                        loading = false,
+                        profile = profile
+                    )
+                },
+                onFailure = { err ->
+                    _publicMemberProfileState.value = PublicMemberProfileUiState(
+                        loading = false,
+                        profile = fallbackProfile,
+                        errorMessage = err.localizedMessage
                     )
                 }
             )
         }
+    }
+
+    fun dismissPublicMemberProfile() {
+        _publicMemberProfileState.value = null
     }
 
     fun changeAdminPassword(
@@ -2169,9 +2188,24 @@ class BetmoViewModel(
         )
     }
 
-    fun reportChatViolation(roomId: String, messageId: String, reportedUserId: String, reportedUserName: String, reason: String) =
+    fun reportChatViolation(
+        roomId: String,
+        messageId: String,
+        reportedUserId: String,
+        reportedUserName: String,
+        reason: String,
+        reportedUsername: String = ""
+    ) =
         runMutation("گزارش تخلف برای بررسی مدیران ثبت شد.") {
-            repository.community.reportChatViolation(_portalSession.value, roomId, messageId, reportedUserId, reportedUserName, reason)
+            repository.community.reportChatViolation(
+                session = _portalSession.value,
+                roomId = roomId,
+                messageId = messageId,
+                reportedUserId = reportedUserId,
+                reportedUserName = reportedUserName,
+                reason = reason,
+                reportedUsername = reportedUsername
+            )
         }
 
     fun updateChatReportStatus(reportId: String, status: String) =
@@ -2179,9 +2213,9 @@ class BetmoViewModel(
             repository.community.updateChatReportStatus(_portalSession.value, reportId, status)
         }
 
-    fun blockChatUser(targetUserId: String, targetUserName: String) =
+    fun blockChatUser(targetUserId: String, targetUserName: String, targetUsername: String = "") =
         runMutation("کاربر مسدود شد.") {
-            repository.community.blockChatUser(_portalSession.value, targetUserId, targetUserName)
+            repository.community.blockChatUser(_portalSession.value, targetUserId, targetUserName, targetUsername)
         }
 
     fun unblockChatUser(targetUserId: String) =
@@ -3307,6 +3341,7 @@ class BetmoViewModel(
                 onSuccess = { updated ->
                     val merged = updated.copy(
                         token = updated.token.ifBlank { prev.token },
+                        publicUsername = updated.publicUsername.ifBlank { prev.publicUsername },
                         nationalId = updated.resolvedNationalId.ifBlank { prev.resolvedNationalId },
                         profilePhotos = if (updated.profilePhotos.isNotEmpty()) updated.profilePhotos else prev.profilePhotos
                     )

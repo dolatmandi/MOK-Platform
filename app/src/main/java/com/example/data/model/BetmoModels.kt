@@ -177,6 +177,7 @@ data class PortalAuthSession(
     val phone: String = "",
     val phoneVerified: Boolean = false,
     val username: String = "",
+    val publicUsername: String = "",
     val role: UserRole = UserRole.GUEST,
     val roleLabel: String = "بازدیدکننده مهمان",
     val angelsStatus: AngelsStatus = AngelsStatus.NONE,
@@ -203,6 +204,15 @@ data class PortalAuthSession(
     val missingIdentityFields: List<String> = emptyList(),
     val profilePhotos: List<ProfilePhotoItem> = emptyList()
 ) {
+    val resolvedPublicUsername: String
+        get() = com.example.util.IdentityValidators.normalizePublicUsername(
+            publicUsername.ifBlank { profileMeta["publicUsername"].orEmpty() }
+                .ifBlank { if (isAdminSession) username else "" }
+        )
+
+    val formattedPublicUsername: String
+        get() = resolvedPublicUsername.takeIf { it.isNotBlank() }?.let { "@$it" } ?: ""
+
     val resolvedNationalId: String
         get() = nationalId.trim().ifBlank {
             profileMeta["nationalId"]?.trim().orEmpty()
@@ -280,6 +290,7 @@ data class PortalAuthSession(
 
 data class BackendAdminAccount(
     val username: String,
+    val publicUsername: String = "",
     val role: String,
     val permissions: List<String>,
     val mustChangePassword: Boolean,
@@ -312,6 +323,8 @@ data class AppUser(
     @DocumentId val id: String = "",
     val userId: String = "",
     val name: String = "",
+    val publicUsername: String = "",
+    val avatarUrl: String = "",
     val phone: String = "",
     val role: String = "USER",
     val angelsStatus: String = "NONE",
@@ -1070,7 +1083,11 @@ data class ChatMessage(
     val roomId: String = "",
     val senderId: String = "",
     val senderName: String = "",
+    val senderUsername: String = "",
+    val senderAvatarUrl: String = "",
     val senderRole: String = "USER",
+    val isMine: Boolean = false,
+    val isReadByOthers: Boolean = false,
     val messageType: String = "TEXT",
     val text: String = "",
     val attachmentUrl: String = "",
@@ -1087,6 +1104,25 @@ data class ChatMessage(
     val createdAtText: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null
 )
+
+@Keep
+data class PublicMemberProfile(
+    val identifier: String = "",
+    val publicUsername: String = "",
+    val displayName: String = "",
+    val role: String = "USER",
+    val roleLabel: String = "",
+    val avatarUrl: String = "",
+    val primaryInstrument: String = "",
+    val ageGroup: String = "",
+    val goalSummary: String = "",
+    val organizationId: String = "",
+    val positionLabel: String = "",
+    val internalUserId: String = ""
+) {
+    val formattedUsername: String
+        get() = publicUsername.trim().removePrefix("@").takeIf { it.isNotBlank() }?.let { "@$it" } ?: ""
+}
 
 @Keep
 @IgnoreExtraProperties
@@ -1110,6 +1146,7 @@ data class BlockedUser(
     @DocumentId val id: String = "",
     val blockerId: String = "",
     val blockedUserId: String = "",
+    val blockedUsername: String = "",
     val blockedUserName: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null
 )
@@ -1442,7 +1479,7 @@ object MokAccessPolicy {
     fun canAccessManagementChat(session: PortalAuthSession): AccessCheckResult {
         if (session.canAccessManagementChat) return AccessCheckResult.Allowed
         return AccessCheckResult.Denied(
-            "چت اختصاصی تیم مدیریت موک منحصراً ویژه مالک، ادمین‌ها و مدیران مجاز سامانه است."
+            "تالار هم‌اندیشی و مدیریت موک منحصراً ویژه مالک، ادمین‌ها و اعضای مجاز مدیریت است."
         )
     }
 
@@ -1452,20 +1489,19 @@ object MokAccessPolicy {
     ): AccessCheckResult {
         if (!session.authenticated || session.isRevoked) {
             return AccessCheckResult.Denied(
-                "تالار هم‌اندیشی و مدیریت MOK منحصراً ویژه اعضای مجاز تیم اجرایی و سفیران است."
+                "تالار هم‌اندیشی و مدیریت موک منحصراً ویژه مالک و اعضای مجاز مدیریت است."
             )
         }
         val roleAllowed = session.canAccessManagementChat ||
             session.role == UserRole.OWNER ||
             session.role == UserRole.ADMIN ||
-            session.role == UserRole.ORG_MANAGER ||
-            session.role == UserRole.AMBASSADOR
+            session.role == UserRole.ORG_MANAGER
         val explicitAllowed = session.userId.isNotBlank() && session.userId in authorizedUserIds
         return if (roleAllowed || explicitAllowed) {
             AccessCheckResult.Allowed
         } else {
             AccessCheckResult.Denied(
-                "تالار هم‌اندیشی و مدیریت MOK منحصراً ویژه مالک، مدیران مجاز، سفیران تأییدشده و اعضای منتخب تیم اجرایی است."
+                "ورود به تالار هم‌اندیشی و مدیریت موک منحصراً برای مالک و اعضای مجاز مدیریت امکان‌پذیر است."
             )
         }
     }

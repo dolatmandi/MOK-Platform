@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -139,16 +140,17 @@ class MokOrgAndTeamForumTest {
         assertTrue(MokAccessPolicy.canAccessTeamForum(owner) is AccessCheckResult.Allowed)
         assertTrue(MokAccessPolicy.canAccessTeamForum(admin) is AccessCheckResult.Allowed)
         assertTrue(MokAccessPolicy.canAccessTeamForum(orgManager) is AccessCheckResult.Allowed)
-        assertTrue(MokAccessPolicy.canAccessTeamForum(ambassador) is AccessCheckResult.Allowed)
+        assertTrue(MokAccessPolicy.canAccessTeamForum(ambassador) is AccessCheckResult.Denied)
 
-        // Regular user denied unless explicitly authorized by Owner
+        // Regular user and ambassador denied unless explicitly authorized by Owner
         assertTrue(MokAccessPolicy.canAccessTeamForum(explicitTeamMember, emptySet()) is AccessCheckResult.Denied)
         assertTrue(MokAccessPolicy.canAccessTeamForum(explicitTeamMember, setOf("ops_user_9")) is AccessCheckResult.Allowed)
+        assertTrue(MokAccessPolicy.canAccessTeamForum(ambassador, setOf("amb_1")) is AccessCheckResult.Allowed)
 
         // Room-level send check also enforces TEAM_FORUM
         val teamForumRoom = SeedData.defaultChatRooms.first { it.id == SeedData.TEAM_FORUM_ROOM_ID }
         assertTrue(MokAccessPolicy.canSendInRoom(regularUser, teamForumRoom, emptyList()) is AccessCheckResult.Denied)
-        assertTrue(MokAccessPolicy.canSendInRoom(ambassador, teamForumRoom, emptyList()) is AccessCheckResult.Allowed)
+        assertTrue(MokAccessPolicy.canSendInRoom(ambassador, teamForumRoom, emptyList()) is AccessCheckResult.Denied)
         assertTrue(
             MokAccessPolicy.canSendInRoom(
                 session = explicitTeamMember,
@@ -182,7 +184,7 @@ class MokOrgAndTeamForumTest {
     }
 
     @Test
-    fun communityOrganizationsScreen_showsPrivateTeamForumCardForAuthorizedAmbassador() {
+    fun communityOrganizationsScreen_showsPrivateTeamForumCardForAuthorizedTeamWithSingleButton() {
         var openedTeamForum = false
         composeRule.setContent {
             BetmoTheme(reduceMotion = true) {
@@ -201,8 +203,9 @@ class MokOrgAndTeamForumTest {
         composeRule.onNodeWithTag("community_list").performScrollToNode(hasTestTag("organizations_team_forum_card"))
         composeRule.onNodeWithTag("organizations_team_forum_card").assertIsDisplayed()
         composeRule.onNodeWithText("تالار هم‌اندیشی و مدیریت MOK").assertIsDisplayed()
-        composeRule.onNodeWithText("فضای اختصاصی تعامل، هم‌اندیشی و هماهنگی تیم اجرایی و سفیران MOK").assertIsDisplayed()
-        composeRule.onNodeWithTag("organizations_team_forum_card").performClick()
+        composeRule.onNodeWithText("ورود به تالار (مخصوص اعضای مجاز)").assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithText("محرمانه • اعضای مجاز").fetchSemanticsNodes().size)
+        composeRule.onNodeWithTag("open_team_forum_btn").performClick()
         assertTrue(openedTeamForum)
     }
 
@@ -236,29 +239,31 @@ class MokOrgAndTeamForumTest {
         }
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag("management_hall_access_denied_card").assertIsDisplayed()
         assertEquals(0, composeRule.onAllNodesWithTag("chat_cat_chip_TEAM_FORUM").fetchSemanticsNodes().size)
         assertEquals(0, composeRule.onAllNodesWithTag("chat_room_chip_${SeedData.TEAM_FORUM_ROOM_ID}").fetchSemanticsNodes().size)
-        assertEquals(0, composeRule.onAllNodesWithTag("team_forum_room_subtitle").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithTag("chat_messages_list").fetchSemanticsNodes().size)
     }
 
     @Test
-    fun chatHub_ownerSeesTeamForumSubtitlePaginationRoleBadgeAndAccessDialog() {
+    fun chatHub_ownerSeesFocusedManagementHallWithoutExtraChrome() {
         val owner = PortalAuthSession(
             authenticated = true,
             userId = "owner_1",
             displayName = "مالک MOK",
+            publicUsername = "soheil_mok",
             role = UserRole.OWNER,
             chatRulesAccepted = true
         )
         var loadedOlderRoomId = ""
-        var grantedUid = ""
         val sampleMessages = listOf(
             ChatMessage(
                 id = "msg_tf_1",
                 roomId = SeedData.TEAM_FORUM_ROOM_ID,
-                senderId = "amb_1",
-                senderName = "سفیر هماهنگی",
-                senderRole = "AMBASSADOR",
+                senderId = "mgr_1",
+                senderName = "مدیر هماهنگی",
+                senderUsername = "mgr_kermanshah",
+                senderRole = "ADMIN",
                 messageType = "TEXT",
                 text = "گزارش هماهنگی برنامه هفته آینده آماده شد.",
                 createdAtText = "10:15"
@@ -285,18 +290,26 @@ class MokOrgAndTeamForumTest {
                     managedUsers = listOf(AppUser(id = "ops_member_2", name = "عضو اجرایی دوم")),
                     teamForumAuthorizedUserIds = setOf("ops_member_1"),
                     chatRoomHasMore = mapOf(SeedData.TEAM_FORUM_ROOM_ID to true),
-                    onUpdateTeamForumAccess = { uid, grant -> if (grant) grantedUid = uid },
+                    onUpdateTeamForumAccess = { _, _ -> },
                     onLoadOlderMessages = { rid, _ -> loadedOlderRoomId = rid }
                 )
             }
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("team_forum_room_subtitle").assertIsDisplayed()
+        // Focused Management Hall keeps clean header + online count + messages, removes search/tabs/category chips/subtitle
+        composeRule.onNodeWithTag("chat_active_room_title").assertIsDisplayed()
+        composeRule.onNodeWithTag("chat_online_members_count").assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithTag("chat_room_search_input").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithTag("chat_room_category_row").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithTag("chat_hub_tab_rooms").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithTag("team_forum_room_subtitle").fetchSemanticsNodes().size)
+
         composeRule.onNodeWithTag("chat_load_older_messages_btn").assertIsDisplayed().performClick()
         assertEquals(SeedData.TEAM_FORUM_ROOM_ID, loadedOlderRoomId)
-        composeRule.onNodeWithTag("chat_messages_list").performScrollToNode(hasText("سفیر MOK"))
-        composeRule.onNodeWithText("سفیر MOK").assertIsDisplayed()
+        composeRule.onNodeWithTag("chat_messages_list").performScrollToNode(hasText("@mgr_kermanshah"))
+        composeRule.onNodeWithText("@mgr_kermanshah").assertIsDisplayed()
+        composeRule.onNodeWithTag("chat_msg_avatar_msg_tf_1").assertIsDisplayed()
 
         // Owner sees the dedicated Team Forum access management action button
         composeRule.onNodeWithTag("team_forum_access_manage_btn").assertIsDisplayed()

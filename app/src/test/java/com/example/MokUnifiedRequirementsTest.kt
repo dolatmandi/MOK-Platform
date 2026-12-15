@@ -103,9 +103,8 @@ class MokUnifiedRequirementsTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("band_header_banner").assertIsDisplayed()
-        composeRule.onNodeWithTag("band_explorer_list").performScrollToNode(hasTestTag("event_countdown_card_timer_kermanshah_nights"))
-        composeRule.onNodeWithTag("event_countdown_card_timer_kermanshah_nights").assertIsDisplayed()
-        composeRule.onNodeWithText("مرکز رویداد جشنواره شب‌های موسیقی کرمانشاه", substring = true).assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithTag("event_countdown_card_timer_kermanshah_nights").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithTag("relocated_event_countdown_banner").fetchSemanticsNodes().size)
 
         assertEquals(0, composeRule.onAllNodesWithText("همایش گروه‌نوازی پاییزه و باشگاهی", substring = true).fetchSemanticsNodes().size)
         assertEquals(0, composeRule.onAllNodesWithTag("event_countdown_card_timer_band_showcase").fetchSemanticsNodes().size)

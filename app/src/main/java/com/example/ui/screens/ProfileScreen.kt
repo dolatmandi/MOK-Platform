@@ -81,25 +81,16 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
 import android.net.Uri
-import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.AddPhotoAlternate
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.AlternateEmail
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import com.example.ui.components.ProfileAvatarFullscreenViewerDialog
+import com.example.ui.components.PublicUsernameEditDialog
+import com.example.ui.components.TelegramAvatarActionSheetDialog
 import com.example.data.model.AngelsColorGroup
 import com.example.data.model.AngelsStatus
 import com.example.data.model.ContactSettings
@@ -109,7 +100,6 @@ import com.example.data.model.OrganizationItem
 import com.example.data.model.OrganizationMembershipItem
 import com.example.data.model.OrganizationMembershipStatus
 import com.example.data.model.PortalAuthSession
-import com.example.data.model.ProfilePhotoItem
 import com.example.data.model.ProfilePhotoUploadState
 import com.example.data.model.SmartMembershipSubmission
 import com.example.data.model.SpaceSubscriptionMember
@@ -206,12 +196,11 @@ fun ProfileScreen(
     smartMembershipProfile: SmartMembershipSubmission? = null,
     onOpenSmartMembership: ((showResults: Boolean) -> Unit)? = null,
     onUploadAvatarBytes: ((fileName: String, bytes: ByteArray, mimeType: String, fallbackDataUri: String, onUploaded: (String) -> Unit) -> Unit)? = null,
-    onOpenManagementChat: (() -> Unit)? = null,
     profilePhotoUploadState: ProfilePhotoUploadState = ProfilePhotoUploadState.Idle,
-    onAddProfilePhotoUri: ((Uri) -> Unit)? = null,
-    onReplaceProfilePhotoUri: ((photoId: String, Uri) -> Unit)? = null,
-    onSetPrimaryProfilePhoto: ((photoId: String) -> Unit)? = null,
-    onDeleteProfilePhoto: ((photoId: String) -> Unit)? = null,
+    onSetSingleAvatarUri: ((Uri) -> Unit)? = null,
+    onDeleteSingleAvatar: (() -> Unit)? = null,
+    onUpdatePublicUsername: ((newUsername: String, onDone: (Boolean, String?) -> Unit) -> Unit)? = null,
+    onShowFeedbackMessage: ((String) -> Unit)? = null,
     onRetryProfilePhotoUpload: (() -> Unit)? = null,
     onDismissProfilePhotoError: (() -> Unit)? = null,
     onOpenAboutUs: () -> Unit = {}
@@ -224,23 +213,15 @@ fun ProfileScreen(
     var revealNationalId by remember { mutableStateOf(false) }
 
     var showEditDialog by remember { mutableStateOf(false) }
-    var previewPhotoIndex by remember { mutableStateOf<Int?>(null) }
-    var replacingPhotoId by remember { mutableStateOf<String?>(null) }
+    var showAvatarOptionsDialog by remember { mutableStateOf(false) }
+    var showAvatarFullscreenDialog by remember { mutableStateOf(false) }
+    var showUsernameEditDialog by remember { mutableStateOf(false) }
 
-    val addGalleryPhotoLauncher = rememberLauncherForActivityResult(
+    val singleAvatarPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            onAddProfilePhotoUri?.invoke(uri)
-        }
-    }
-    val replaceGalleryPhotoLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        val targetId = replacingPhotoId
-        replacingPhotoId = null
-        if (uri != null && !targetId.isNullOrBlank()) {
-            onReplaceProfilePhotoUri?.invoke(targetId, uri)
+            onSetSingleAvatarUri?.invoke(uri)
         }
     }
 
@@ -288,11 +269,11 @@ fun ProfileScreen(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(64.dp)
+                                .size(68.dp)
                                 .clip(CircleShape)
                                 .background(GoldLight.copy(alpha = 0.22f))
                                 .then(
-                                    if (portalSession.authenticated) Modifier.clickable { showEditDialog = true }
+                                    if (portalSession.authenticated) Modifier.clickable { showAvatarOptionsDialog = true }
                                     else Modifier
                                 )
                                 .testTag("profile_avatar_box"),
@@ -314,7 +295,7 @@ fun ProfileScreen(
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
                                             imageVector = Icons.Default.CameraAlt,
-                                            contentDescription = "تغییر تصویر پروفایل",
+                                            contentDescription = "مدیریت تصویر پروفایل",
                                             tint = GoldLight,
                                             modifier = Modifier.size(12.dp)
                                         )
@@ -329,7 +310,7 @@ fun ProfileScreen(
                             )
                             Text(
                                 text = if (portalSession.authenticated) {
-                                    portalSession.displayName.ifBlank { portalSession.username.ifBlank { "کاربر MOK" } }
+                                    portalSession.displayName.ifBlank { portalSession.resolvedPublicUsername.ifBlank { "کاربر MOK" } }
                                 } else {
                                     "بازدیدکننده مهمان MOK"
                                 },
@@ -338,6 +319,15 @@ fun ProfileScreen(
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.testTag("profile_display_name")
                             )
+                            if (portalSession.authenticated && portalSession.resolvedPublicUsername.isNotBlank()) {
+                                Text(
+                                    text = portalSession.formattedPublicUsername,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = GoldLight,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.testTag("profile_public_username_badge")
+                                )
+                            }
                             if (portalSession.phone.isNotBlank()) {
                                 Text(
                                     text = "شماره موبایل: ${portalSession.phone}",
@@ -543,6 +533,45 @@ fun ProfileScreen(
                                     }
                                 }
                             }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "نام کاربری عمومی",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = DarkBrown.copy(alpha = 0.72f),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = portalSession.formattedPublicUsername.ifBlank { "تعیین‌نشده" },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = DeepGold,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.testTag("profile_public_username_value")
+                                    )
+                                    if (onUpdatePublicUsername != null) {
+                                        TextButton(
+                                            onClick = { showUsernameEditDialog = true },
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("profile_edit_username_btn")
+                                        ) {
+                                            Icon(Icons.Default.AlternateEmail, contentDescription = null, tint = DeepGold, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(2.dp))
+                                            Text("تغییر", color = DarkBrown, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                            if (portalSession.isAdminOrOwner) {
+                                ProfileInfoRow("شناسه داخلی سیستم (فقط مدیریت)", portalSession.userId)
+                            }
                             ProfileInfoRow("دسته‌بندی عضویت", portalSession.position.titleFa)
                             ProfileInfoRow("سطح کاربری", portalSession.roleLabel)
                             ProfileInfoRow("تشکل فعال", activeOrgName)
@@ -554,28 +583,65 @@ fun ProfileScreen(
                     }
                 }
 
-                item {
-                    ProfilePhotosGalleryCard(
-                        photos = portalSession.profilePhotos,
-                        uploadState = profilePhotoUploadState,
-                        canInteract = onAddProfilePhotoUri != null,
-                        onAddPhoto = {
-                            addGalleryPhotoLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        },
-                        onPreviewPhoto = { index -> previewPhotoIndex = index },
-                        onSetPrimary = { photoId -> onSetPrimaryProfilePhoto?.invoke(photoId) },
-                        onReplacePhoto = { photoId ->
-                            replacingPhotoId = photoId
-                            replaceGalleryPhotoLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        },
-                        onDeletePhoto = { photoId -> onDeleteProfilePhoto?.invoke(photoId) },
-                        onRetryUpload = { onRetryProfilePhotoUpload?.invoke() },
-                        onDismissError = { onDismissProfilePhotoError?.invoke() }
-                    )
+                if (profilePhotoUploadState is ProfilePhotoUploadState.Uploading || profilePhotoUploadState is ProfilePhotoUploadState.Error) {
+                    item {
+                        BetmoLuxuryGlassCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("profile_avatar_upload_status_card"),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                when (profilePhotoUploadState) {
+                                    is ProfilePhotoUploadState.Uploading -> {
+                                        LinearProgressIndicator(
+                                            progress = { profilePhotoUploadState.progress.coerceIn(0f, 1f) },
+                                            color = DeepGold,
+                                            trackColor = GoldHairline,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(6.dp)
+                                                .clip(RoundedCornerShape(4.dp))
+                                        )
+                                        Text(
+                                            text = profilePhotoUploadState.message,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = DeepGold,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    }
+                                    is ProfilePhotoUploadState.Error -> {
+                                        Text(
+                                            text = profilePhotoUploadState.message,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            if (profilePhotoUploadState.canRetry) {
+                                                OutlinedButton(
+                                                    onClick = { onRetryProfilePhotoUpload?.invoke() },
+                                                    modifier = Modifier
+                                                        .heightIn(min = 48.dp)
+                                                        .testTag("profile_photo_retry_btn")
+                                                ) {
+                                                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text("تلاش مجدد", style = MaterialTheme.typography.labelMedium)
+                                                }
+                                            }
+                                            TextButton(
+                                                onClick = { onDismissProfilePhotoError?.invoke() },
+                                                modifier = Modifier.heightIn(min = 48.dp)
+                                            ) {
+                                                Text("بستن", style = MaterialTheme.typography.labelMedium)
+                                            }
+                                        }
+                                    }
+                                    ProfilePhotoUploadState.Idle -> Unit
+                                }
+                            }
+                        }
+                    }
                 }
 
                 item {
@@ -850,81 +916,7 @@ fun ProfileScreen(
                 }
             }
 
-            // Dedicated Management Team Group Chat — visible ONLY to authorized management roles (Owner/Admin/Managers)
-            if (portalSession.canAccessManagementChat && onOpenManagementChat != null) {
-                item {
-                    BetmoLuxuryGlassCard(
-                        shape = RoundedCornerShape(18.dp),
-                        containerColor = MokDeepNavy,
-                        borderStroke = BorderStroke(1.3.dp, GoldAccent),
-                        onClick = onOpenManagementChat,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("profile_management_chat_card")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = GoldAccent.copy(alpha = 0.20f),
-                                border = BorderStroke(1.dp, GoldLight),
-                                modifier = Modifier.size(48.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.Forum,
-                                        contentDescription = "چت اختصاصی تیم مدیریت موک",
-                                        tint = GoldLight,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
-                            }
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.VerifiedUser,
-                                        contentDescription = null,
-                                        tint = GoldLight,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = "دسترسی اختصاصی مدیریت",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = GoldLight,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                                Text(
-                                    text = "چت اختصاصی تیم مدیریت موک",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = WarmWhite,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "ارسال متن، ویس، تصویر و ویدئو به‌صورت امن ویژه مالک و مدیران مجاز",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = WarmWhite.copy(alpha = 0.84f)
-                                )
-                            }
-                            LuxuryGoldButton(
-                                onClick = onOpenManagementChat,
-                                darkStyle = false,
-                                modifier = Modifier.testTag("profile_open_management_chat_btn")
-                            ) {
-                                Text("ورود", fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
-            }
+
             item {
                 BetmoLuxuryGlassCard(
                     shape = RoundedCornerShape(18.dp),
@@ -1024,19 +1016,46 @@ fun ProfileScreen(
         )
     }
 
-    val activePreviewIdx = previewPhotoIndex
-    if (activePreviewIdx != null && portalSession.profilePhotos.isNotEmpty()) {
-        ProfilePhotoZoomPreviewDialog(
-            photos = portalSession.profilePhotos,
-            initialIndex = activePreviewIdx.coerceIn(0, portalSession.profilePhotos.lastIndex),
-            onSetPrimary = { photoId -> onSetPrimaryProfilePhoto?.invoke(photoId) },
-            onDelete = { photoId ->
-                onDeleteProfilePhoto?.invoke(photoId)
-                if (portalSession.profilePhotos.size <= 1) {
-                    previewPhotoIndex = null
-                }
+    if (showAvatarOptionsDialog && portalSession.authenticated) {
+        TelegramAvatarActionSheetDialog(
+            avatarUrl = portalSession.resolvedAvatarUrl,
+            displayName = portalSession.displayName.ifBlank { portalSession.resolvedPublicUsername },
+            publicUsername = portalSession.resolvedPublicUsername,
+            isUploading = profilePhotoUploadState is ProfilePhotoUploadState.Uploading,
+            onViewFullScreen = { showAvatarFullscreenDialog = true },
+            onChangePhoto = {
+                singleAvatarPicker.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
             },
-            onDismiss = { previewPhotoIndex = null }
+            onDeletePhoto = { onDeleteSingleAvatar?.invoke() },
+            onFeedbackMessage = { msg -> onShowFeedbackMessage?.invoke(msg) },
+            onDismiss = { showAvatarOptionsDialog = false }
+        )
+    }
+
+    if (showAvatarFullscreenDialog && portalSession.resolvedAvatarUrl.isNotBlank()) {
+        ProfileAvatarFullscreenViewerDialog(
+            avatarUrl = portalSession.resolvedAvatarUrl,
+            displayName = portalSession.displayName.ifBlank { portalSession.resolvedPublicUsername },
+            publicUsername = portalSession.resolvedPublicUsername,
+            canEdit = true,
+            onChangePhoto = {
+                singleAvatarPicker.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+            },
+            onDeletePhoto = { onDeleteSingleAvatar?.invoke() },
+            onFeedbackMessage = { msg -> onShowFeedbackMessage?.invoke(msg) },
+            onDismiss = { showAvatarFullscreenDialog = false }
+        )
+    }
+
+    if (showUsernameEditDialog && portalSession.authenticated && onUpdatePublicUsername != null) {
+        PublicUsernameEditDialog(
+            currentUsername = portalSession.resolvedPublicUsername,
+            onSaveUsername = onUpdatePublicUsername,
+            onDismiss = { showUsernameEditDialog = false }
         )
     }
 }
@@ -1572,440 +1591,5 @@ private fun ProfileInfoRow(label: String, value: String) {
     ) {
         Text(text = label, style = MaterialTheme.typography.bodySmall, color = DarkBrown.copy(alpha = 0.72f))
         Text(text = value, style = MaterialTheme.typography.bodyMedium, color = DarkBrown, fontWeight = FontWeight.SemiBold)
-    }
-}
-
-@Composable
-private fun ProfilePhotosGalleryCard(
-    photos: List<ProfilePhotoItem>,
-    uploadState: ProfilePhotoUploadState,
-    canInteract: Boolean,
-    onAddPhoto: () -> Unit,
-    onPreviewPhoto: (Int) -> Unit,
-    onSetPrimary: (String) -> Unit,
-    onReplacePhoto: (String) -> Unit,
-    onDeletePhoto: (String) -> Unit,
-    onRetryUpload: () -> Unit,
-    onDismissError: () -> Unit
-) {
-    val isUploading = uploadState is ProfilePhotoUploadState.Uploading
-    val canAddMore = photos.size < 5 && !isUploading && canInteract
-
-    BetmoLuxuryGlassCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("profile_photos_gallery_card"),
-        shape = RoundedCornerShape(20.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "گالری تصاویر پروفایل (${photos.size} از ۵)",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.testTag("profile_photos_gallery_title")
-                    )
-                    Text(
-                        text = "تا ۵ تصویر با بهینه‌سازی خودکار. تصویر اصلی به‌عنوان آواتار شما نمایش داده می‌شود.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = DarkBrown.copy(alpha = 0.70f)
-                    )
-                }
-                OutlinedButton(
-                    enabled = canAddMore,
-                    onClick = onAddPhoto,
-                    border = BorderStroke(1.dp, if (canAddMore) DeepGold else GoldHairline),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("profile_photo_add_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.AddPhotoAlternate,
-                        contentDescription = null,
-                        tint = if (canAddMore) DeepGold else TextSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = if (photos.size >= 5) "تکمیل (۵)" else "افزودن تصویر",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (canAddMore) DarkBrown else TextSecondary,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-
-            if (uploadState is ProfilePhotoUploadState.Uploading) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("profile_photo_upload_progress")
-                ) {
-                    LinearProgressIndicator(
-                        progress = { uploadState.progress.coerceIn(0f, 1f) },
-                        color = DeepGold,
-                        trackColor = GoldHairline,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                    )
-                    Text(
-                        text = uploadState.message,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = DeepGold,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-            }
-
-            if (uploadState is ProfilePhotoUploadState.Error) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("profile_photo_upload_error")
-                ) {
-                    Column(
-                        modifier = Modifier.padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = uploadState.message,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (uploadState.canRetry) {
-                                OutlinedButton(
-                                    onClick = onRetryUpload,
-                                    modifier = Modifier
-                                        .heightIn(min = 48.dp)
-                                        .testTag("profile_photo_retry_btn")
-                                ) {
-                                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("تلاش مجدد", style = MaterialTheme.typography.labelMedium)
-                                }
-                            }
-                            TextButton(
-                                onClick = onDismissError,
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("profile_photo_error_dismiss_btn")
-                            ) {
-                                Text("بستن", style = MaterialTheme.typography.labelMedium)
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (photos.isEmpty()) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = CreamBg,
-                    border = BorderStroke(1.dp, GoldHairline),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("profile_photos_empty_state")
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = "هنوز تصویری در گالری پروفایل ثبت نشده است.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = DarkBrown.copy(alpha = 0.78f)
-                        )
-                    }
-                }
-            } else {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("profile_photos_row")
-                ) {
-                    itemsIndexed(photos, key = { idx, item -> item.id.ifBlank { "slot_$idx" } }) { idx, photo ->
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = CreamBg,
-                            border = BorderStroke(
-                                width = if (photo.isPrimary) 1.6.dp else 1.dp,
-                                color = if (photo.isPrimary) DeepGold else GoldHairline
-                            ),
-                            modifier = Modifier
-                                .width(152.dp)
-                                .testTag("profile_photo_slot_$idx")
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(112.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(MokDeepNavy)
-                                        .clickable { onPreviewPhoto(idx) }
-                                        .testTag("profile_photo_thumb_$idx")
-                                ) {
-                                    ProfileAvatarImage(
-                                        avatarUrl = photo.thumbnailUrl.ifBlank { photo.imageUrl },
-                                        modifier = Modifier.fillMaxSize(),
-                                        applyDefaultTag = false
-                                    )
-                                    if (photo.isPrimary) {
-                                        Surface(
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = MokDeepNavy.copy(alpha = 0.88f),
-                                            border = BorderStroke(1.dp, GoldLight),
-                                            modifier = Modifier
-                                                .align(Alignment.TopStart)
-                                                .padding(6.dp)
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Star,
-                                                    contentDescription = null,
-                                                    tint = GoldLight,
-                                                    modifier = Modifier.size(12.dp)
-                                                )
-                                                Text(
-                                                    text = "تصویر اصلی",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = GoldLight,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    if (!photo.isPrimary) {
-                                        IconButton(
-                                            enabled = !isUploading && canInteract,
-                                            onClick = { onSetPrimary(photo.id) },
-                                            modifier = Modifier
-                                                .size(48.dp)
-                                                .testTag("profile_photo_primary_btn_$idx")
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Star,
-                                                contentDescription = "انتخاب به‌عنوان تصویر اصلی",
-                                                tint = DeepGold
-                                            )
-                                        }
-                                    } else {
-                                        Spacer(Modifier.size(48.dp))
-                                    }
-                                    IconButton(
-                                        enabled = !isUploading && canInteract,
-                                        onClick = { onReplacePhoto(photo.id) },
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .testTag("profile_photo_replace_btn_$idx")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.SwapHoriz,
-                                            contentDescription = "جایگزینی تصویر",
-                                            tint = ClassicalNavy
-                                        )
-                                    }
-                                    IconButton(
-                                        enabled = !isUploading && canInteract,
-                                        onClick = { onDeletePhoto(photo.id) },
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .testTag("profile_photo_delete_btn_$idx")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Delete,
-                                            contentDescription = "حذف تصویر",
-                                            tint = MaterialTheme.colorScheme.error
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ProfilePhotoZoomPreviewDialog(
-    photos: List<ProfilePhotoItem>,
-    initialIndex: Int,
-    onSetPrimary: (String) -> Unit,
-    onDelete: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    var currentIndex by remember(photos.size, initialIndex) {
-        mutableStateOf(initialIndex.coerceIn(0, (photos.size - 1).coerceAtLeast(0)))
-    }
-    var scale by remember(currentIndex) { mutableStateOf(1f) }
-    var offsetX by remember(currentIndex) { mutableStateOf(0f) }
-    var offsetY by remember(currentIndex) { mutableStateOf(0f) }
-    val photo = photos.getOrNull(currentIndex) ?: return
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            Surface(
-                color = LuxuryBlack,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .testTag("profile_photo_preview_dialog")
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "تصویر ${currentIndex + 1} از ${photos.size}" +
-                                if (photo.isPrimary) " • تصویر اصلی" else "",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = GoldLight,
-                            fontWeight = FontWeight.Bold
-                        )
-                        IconButton(
-                            onClick = onDismiss,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("profile_photo_preview_close_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "بستن پیش‌نمایش",
-                                tint = WarmWhite
-                            )
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .pointerInput(currentIndex) {
-                                detectTransformGestures { _, pan, zoom, _ ->
-                                    val newScale = (scale * zoom).coerceIn(1f, 4f)
-                                    scale = newScale
-                                    if (newScale > 1f) {
-                                        offsetX += pan.x
-                                        offsetY += pan.y
-                                    } else {
-                                        offsetX = 0f
-                                        offsetY = 0f
-                                    }
-                                }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        ProfileAvatarImage(
-                            avatarUrl = photo.imageUrl.ifBlank { photo.thumbnailUrl },
-                            contentScale = ContentScale.Fit,
-                            applyDefaultTag = false,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer(
-                                    scaleX = scale,
-                                    scaleY = scale,
-                                    translationX = offsetX,
-                                    translationY = offsetY
-                                )
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            IconButton(
-                                enabled = currentIndex > 0,
-                                onClick = { currentIndex = (currentIndex - 1).coerceAtLeast(0) },
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("profile_photo_preview_prev_btn")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                    contentDescription = "تصویر قبلی",
-                                    tint = if (currentIndex > 0) GoldLight else Color.Gray
-                                )
-                            }
-                            IconButton(
-                                enabled = currentIndex < photos.lastIndex,
-                                onClick = { currentIndex = (currentIndex + 1).coerceAtMost(photos.lastIndex) },
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("profile_photo_preview_next_btn")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                    contentDescription = "تصویر بعدی",
-                                    tint = if (currentIndex < photos.lastIndex) GoldLight else Color.Gray
-                                )
-                            }
-                        }
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (!photo.isPrimary) {
-                                OutlinedButton(
-                                    onClick = { onSetPrimary(photo.id) },
-                                    border = BorderStroke(1.dp, GoldLight),
-                                    modifier = Modifier.heightIn(min = 48.dp)
-                                ) {
-                                    Text("تنظیم اصلی", color = GoldLight)
-                                }
-                            }
-                            OutlinedButton(
-                                onClick = { onDelete(photo.id) },
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
-                                modifier = Modifier.heightIn(min = 48.dp)
-                            ) {
-                                Text("حذف", color = MaterialTheme.colorScheme.error)
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 }

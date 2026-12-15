@@ -226,6 +226,55 @@ export function isSafeInternalOrHttpUrl(raw) {
   return /^\/api\/portal\/media\/[a-zA-Z0-9._%+-]+(\?access=[a-f0-9]+&exp=\d+)?$/i.test(s);
 }
 
+export const RESERVED_PUBLIC_USERNAMES = new Set([
+  "admin", "owner", "mok", "btmo", "system", "support", "moderator",
+  "staff", "root", "null", "undefined", "me", "api", "guest", "user",
+]);
+
+export function normalizePublicUsername(raw) {
+  return String(raw || "")
+    .trim()
+    .replace(/^@+/, "")
+    .toLowerCase();
+}
+
+export function validatePublicUsername(raw, { required = false } = {}) {
+  const clean = normalizePublicUsername(raw);
+  if (!clean) {
+    return {
+      valid: !required,
+      normalized: "",
+      code: required ? "PUBLIC_USERNAME_REQUIRED" : "EMPTY",
+      message: required ? "وارد کردن نام کاربری عمومی الزامی است." : "",
+    };
+  }
+  if (!/^[a-z][a-z0-9_]{2,23}$/.test(clean)) {
+    return {
+      valid: false,
+      normalized: clean,
+      code: "INVALID_PUBLIC_USERNAME",
+      message: "نام کاربری عمومی باید با حرف انگلیسی شروع شود و شامل ۳ تا ۲۴ کاراکتر (حروف کوچک انگلیسی، عدد یا _) باشد.",
+    };
+  }
+  if (clean.includes("__")) {
+    return {
+      valid: false,
+      normalized: clean,
+      code: "INVALID_PUBLIC_USERNAME",
+      message: "استفاده از دو خط زیر پیاپی (__) در نام کاربری مجاز نیست.",
+    };
+  }
+  if (RESERVED_PUBLIC_USERNAMES.has(clean)) {
+    return {
+      valid: false,
+      normalized: clean,
+      code: "RESERVED_PUBLIC_USERNAME",
+      message: "این نام کاربری رزرو شده است و قابل انتخاب نیست.",
+    };
+  }
+  return { valid: true, normalized: clean, code: "OK", message: "" };
+}
+
 export class BetmoAuthService {
   constructor({ storePath = null, tokenSecret, recoveryWebhookUrl = null, nowFn = () => Date.now() } = {}) {
     this.storePath = storePath ? path.resolve(storePath) : null;
@@ -234,6 +283,7 @@ export class BetmoAuthService {
     this.attempts = new Map();
     this._audioRoomBroadcaster = null;
     this.state = this._loadState();
+    this._migrateState();
     if (tokenSecret && tokenSecret.length >= 16) {
       this.tokenSecret = tokenSecret;
     } else if (this.state.internalTokenSecret && this.state.internalTokenSecret.length >= 32) {
@@ -308,6 +358,212 @@ export class BetmoAuthService {
     };
   }
 
+  _isPublicUsernameTaken(normalizedUsername, excludeActorId = "") {
+    const clean = normalizePublicUsername(normalizedUsername);
+    if (!clean) return false;
+    for (const u of Object.values(this.state.users || {})) {
+      if (excludeActorId && u.userId === excludeActorId) continue;
+      if (normalizePublicUsername(u.publicUsername) === clean) return true;
+    }
+    for (const a of Object.values(this.state.admins || {})) {
+      const adminActorId = `admin:${a.username}`;
+      if (excludeActorId && adminActorId === excludeActorId) continue;
+      if (normalizePublicUsername(a.publicUsername || a.username) === clean) return true;
+      if (normalizePublicUsername(a.username) === clean) return true;
+    }
+    return false;
+  }
+
+  _generateDefaultPublicUsername(hint = "", seed = "", excludeActorId = "", allowReserved = false) {
+    const asciiBase = String(hint || "")
+      .toLowerCase()
+      .replace(/[^a-z0-9_]+/g, "_")
+      .replace(/_+/g, "_")
+      .replace(/^[^a-z]+/, "")
+      .replace(/_+$/, "");
+    const fallbackSeed = String(seed || crypto.randomBytes(3).toString("hex"))
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "")
+      .slice(-6) || "member";
+    let base = asciiBase.length >= 3 ? asciiBase.slice(0, 18) : `mok_${fallbackSeed}`.slice(0, 18);
+    if (!/^[a-z]/.test(base)) base = `u_${base}`.slice(0, 18);
+    if (base.length < 3) base = `${base}_mok`.slice(0, 18);
+    if (!allowReserved && RESERVED_PUBLIC_USERNAMES.has(base)) {
+      base = `${base}_mok`.slice(0, 18);
+    }
+    let candidate = base;
+    let counter = 1;
+    while (
+      (!allowReserved && RESERVED_PUBLIC_USERNAMES.has(candidate)) ||
+      this._isPublicUsernameTaken(candidate, excludeActorId)
+    ) {
+      const suffix = `_${counter++}`;
+      candidate = `${base.slice(0, 24 - suffix.length)}${suffix}`;
+    }
+    return candidate;
+  }
+
+  _migrateState() {
+    let changed = false;
+    for (const user of Object.values(this.state.users || {})) {
+      const current = normalizePublicUsername(user.publicUsername || "");
+      const check = validatePublicUsername(current, { required: true });
+      if (!current || !check.valid) {
+        user.publicUsername = this._generateDefaultPublicUsername(
+          user.fullName || user.firstName || "",
+          user.userId || user.phone || "",
+          user.userId
+        );
+        changed = true;
+      } else if (user.publicUsername !== current) {
+        user.publicUsername = current;
+        changed = true;
+      }
+    }
+    for (const admin of Object.values(this.state.admins || {})) {
+      const adminActorId = `admin:${admin.username}`;
+      const current = normalizePublicUsername(admin.publicUsername || "");
+      if (!current || !/^[a-z][a-z0-9_]{2,23}$/.test(current) || current.includes("__")) {
+        const preferred = normalizePublicUsername(admin.username || "");
+        if (/^[a-z][a-z0-9_]{2,23}$/.test(preferred) && !preferred.includes("__") && !RESERVED_PUBLIC_USERNAMES.has(preferred) && !this._isPublicUsernameTaken(preferred, adminActorId)) {
+          admin.publicUsername = preferred;
+        } else {
+          admin.publicUsername = this._generateDefaultPublicUsername(
+            admin.username === "owner" ? "owner_mok" : (admin.username || "admin_mok"),
+            admin.username || "",
+            adminActorId,
+            true
+          );
+        }
+        changed = true;
+      } else if (admin.publicUsername !== current) {
+        admin.publicUsername = current;
+        changed = true;
+      }
+    }
+
+    // Consolidate legacy duplicate management chat into the single Management Hall
+    if (Array.isArray(this.state.chatMessages)) {
+      for (const msg of this.state.chatMessages) {
+        if (msg && msg.roomId === "room_mok_management") {
+          msg.roomId = "room_mok_team_forum";
+          changed = true;
+        }
+        if (msg && !msg.senderUsername && msg.senderId) {
+          const info = this._resolveSenderDisplayInfo(msg.senderId);
+          if (info.publicUsername) {
+            msg.senderUsername = info.publicUsername;
+            changed = true;
+          }
+          if (info.avatarUrl && !msg.senderAvatarUrl) {
+            msg.senderAvatarUrl = info.avatarUrl;
+            changed = true;
+          }
+        }
+      }
+    }
+    if (Array.isArray(this.state.chatRooms)) {
+      const beforeLen = this.state.chatRooms.length;
+      this.state.chatRooms = this.state.chatRooms.filter(
+        (r) => r && r.id !== "room_mok_management" && String(r.roomType || "").toUpperCase() !== "MANAGEMENT"
+      );
+      if (this.state.chatRooms.length !== beforeLen) changed = true;
+      const forumRoom = this.state.chatRooms.find((r) => r.id === "room_mok_team_forum");
+      if (forumRoom) {
+        if (forumRoom.title !== "تالار هم‌اندیشی و مدیریت MOK") {
+          forumRoom.title = "تالار هم‌اندیشی و مدیریت MOK";
+          changed = true;
+        }
+        if (!forumRoom.description || forumRoom.description.length > 90) {
+          forumRoom.description = "گفتگو و هماهنگی اعضای مجاز مدیریت";
+          changed = true;
+        }
+      }
+    }
+    if (changed && this.storePath) {
+      this._persist();
+    }
+  }
+
+  _canonicalRoomId(roomId) {
+    const clean = String(roomId || "").trim().slice(0, 128);
+    if (clean === "room_mok_management") return "room_mok_team_forum";
+    return clean;
+  }
+
+  _resolveSenderDisplayInfo(senderId) {
+    const clean = String(senderId || "").trim();
+    if (!clean) return { publicUsername: "", avatarUrl: "", fullName: "", role: "" };
+    if (clean.startsWith("admin:")) {
+      const uname = clean.slice(6).toLowerCase();
+      const adm = this.state.admins?.[uname];
+      if (adm) {
+        const photos = Array.isArray(adm.profilePhotos) ? adm.profilePhotos : [];
+        const primary = photos.find((p) => p.isPrimary) || photos[0] || null;
+        return {
+          publicUsername: adm.publicUsername || adm.username || "",
+          avatarUrl: primary?.imageUrl || adm.avatarUrl || adm.profileMeta?.avatarUrl || "",
+          fullName: adm.displayTitle || [adm.firstName, adm.lastName].filter(Boolean).join(" ").trim() || adm.username,
+          role: adm.role || "Admin",
+        };
+      }
+    }
+    const adminDirect = this.state.admins?.[clean.toLowerCase()];
+    if (adminDirect) {
+      const photos = Array.isArray(adminDirect.profilePhotos) ? adminDirect.profilePhotos : [];
+      const primary = photos.find((p) => p.isPrimary) || photos[0] || null;
+      return {
+        publicUsername: adminDirect.publicUsername || adminDirect.username || "",
+        avatarUrl: primary?.imageUrl || adminDirect.avatarUrl || adminDirect.profileMeta?.avatarUrl || "",
+        fullName: adminDirect.displayTitle || [adminDirect.firstName, adminDirect.lastName].filter(Boolean).join(" ").trim() || adminDirect.username,
+        role: adminDirect.role || "Admin",
+      };
+    }
+    const user = this._findUser(clean);
+    if (user) {
+      const photos = Array.isArray(user.profilePhotos) ? user.profilePhotos : [];
+      const primary = photos.find((p) => p.isPrimary) || photos[0] || null;
+      return {
+        publicUsername: user.publicUsername || "",
+        avatarUrl: primary?.imageUrl || user.avatarUrl || user.profileMeta?.avatarUrl || "",
+        fullName: user.fullName || [user.firstName, user.lastName].filter(Boolean).join(" ").trim() || "",
+        role: user.role || "USER",
+      };
+    }
+    return { publicUsername: "", avatarUrl: "", fullName: "", role: "" };
+  }
+
+  _formatChatMessageForViewer(msg, { viewerActorId = "", isMgmtViewer = false } = {}) {
+    if (!msg || typeof msg !== "object") return msg;
+    const rawSenderId = String(msg.senderId || "").trim();
+    const senderInfo = this._resolveSenderDisplayInfo(rawSenderId);
+    const normalizedViewer = String(viewerActorId || "").trim();
+    const isMine = Boolean(
+      normalizedViewer && (
+        rawSenderId === normalizedViewer ||
+        `admin:${rawSenderId}` === normalizedViewer ||
+        rawSenderId === `admin:${normalizedViewer}`
+      )
+    );
+    const readByArr = Array.isArray(msg.readBy) ? msg.readBy : [];
+    const isReadByOthers = readByArr.some((id) => id && id !== rawSenderId && `admin:${id}` !== rawSenderId);
+    const resolvedUsername = senderInfo.publicUsername || msg.senderUsername || "";
+    const resolvedAvatar = senderInfo.avatarUrl || msg.senderAvatarUrl || "";
+    const resolvedName = senderInfo.fullName || msg.senderName || "";
+    return {
+      ...msg,
+      roomId: this._canonicalRoomId(msg.roomId),
+      senderId: isMgmtViewer || isMine ? rawSenderId : "",
+      senderName: resolvedName,
+      senderUsername: resolvedUsername,
+      senderAvatarUrl: resolvedAvatar,
+      isMine,
+      isReadByOthers,
+      readCount: readByArr.length,
+      readBy: isMgmtViewer ? readByArr : [],
+    };
+  }
+
   _recordAuditLog({ actorUsername, actorRole = "", action, targetType = "", targetId = "", summary = "", metadata = {} }) {
     this.state.auditLogs = this.state.auditLogs || [];
     const entry = {
@@ -355,6 +611,12 @@ export class BetmoAuthService {
 
     this.state.admins[normalized] = {
       username: normalized,
+      publicUsername: this._generateDefaultPublicUsername(
+        normalized === "owner" ? "owner_mok" : normalized,
+        normalized,
+        `admin:${normalized}`,
+        true
+      ),
       role: "Owner",
       permissions: ["ALL"],
       mustChangePassword: true,
@@ -487,6 +749,7 @@ export class BetmoAuthService {
     nationalId,
     password,
     confirmPassword,
+    publicUsername,
     role = "USER",
     organizationId = "",
     position = "PUBLIC",
@@ -530,11 +793,34 @@ export class BetmoAuthService {
       return { ok: false, status: 409, code: "DUPLICATE_NATIONAL_ID", message: "این کد ملی قبلاً در سامانه ثبت شده است." };
     }
 
-    const safeRole = role === "STUDENT" ? "STUDENT" : "USER";
+    const rawPublicUsername = publicUsername !== undefined ? publicUsername : rawMeta.publicUsername;
+    const hasExplicitUsername = String(rawPublicUsername || "").trim().length > 0;
     const userId = `u_${crypto.randomBytes(8).toString("hex")}`;
+    let resolvedPublicUsername = "";
+    if (hasExplicitUsername) {
+      const uCheck = validatePublicUsername(rawPublicUsername, { required: true });
+      if (!uCheck.valid) {
+        return { ok: false, status: 400, code: uCheck.code, message: uCheck.message };
+      }
+      if (this._isPublicUsernameTaken(uCheck.normalized, userId)) {
+        return {
+          ok: false,
+          status: 409,
+          code: "DUPLICATE_PUBLIC_USERNAME",
+          message: "این نام کاربری قبلاً انتخاب شده است. لطفاً نام کاربری دیگری انتخاب کنید.",
+        };
+      }
+      resolvedPublicUsername = uCheck.normalized;
+    } else {
+      resolvedPublicUsername = this._generateDefaultPublicUsername(`${fName}_${lName}`, userId, userId);
+    }
+
+    const safeRole = role === "STUDENT" ? "STUDENT" : "USER";
     const cleanMeta = sanitizePublicProfileMeta(rawMeta);
+    delete cleanMeta.publicUsername;
     const userRecord = {
       userId,
+      publicUsername: resolvedPublicUsername,
       firstName: fName.slice(0, 80),
       lastName: lName.slice(0, 80),
       fullName: `${fName} ${lName}`.trim().slice(0, 160),
@@ -582,6 +868,7 @@ export class BetmoAuthService {
     lastName,
     phone,
     nationalId,
+    publicUsername,
     position,
     organizationId,
     role,
@@ -632,6 +919,26 @@ export class BetmoAuthService {
       }
     }
 
+    const rawPublicUsername = publicUsername !== undefined ? publicUsername : mergedMetaInput.publicUsername;
+    delete mergedMetaInput.publicUsername;
+    let validatedPublicUsername = undefined;
+    if (rawPublicUsername !== undefined && String(rawPublicUsername).trim().length > 0) {
+      const actorId = auth.user ? auth.user.userId : `admin:${auth.admin.username}`;
+      const uCheck = validatePublicUsername(rawPublicUsername, { required: true });
+      if (!uCheck.valid) {
+        return { ok: false, status: 400, code: uCheck.code, message: uCheck.message };
+      }
+      if (this._isPublicUsernameTaken(uCheck.normalized, actorId)) {
+        return {
+          ok: false,
+          status: 409,
+          code: "DUPLICATE_PUBLIC_USERNAME",
+          message: "این نام کاربری قبلاً انتخاب شده است. لطفاً نام کاربری دیگری انتخاب کنید.",
+        };
+      }
+      validatedPublicUsername = uCheck.normalized;
+    }
+
     if (auth.audience === "admin" && !auth.user) {
       const admin = auth.admin;
       if (admin.mustChangePassword) {
@@ -667,6 +974,9 @@ export class BetmoAuthService {
       admin.firstName = fName;
       admin.lastName = lName;
       admin.displayTitle = `${fName} ${lName}`.trim().slice(0, 120);
+      if (validatedPublicUsername !== undefined) {
+        admin.publicUsername = validatedPublicUsername;
+      }
       if (organizationId !== undefined) {
         admin.managedOrganizationId = String(organizationId || "").trim().slice(0, 128);
       }
@@ -701,13 +1011,21 @@ export class BetmoAuthService {
       }
       if (profileMeta?.avatarUrl !== undefined) {
         const cleanAv = String(profileMeta.avatarUrl || "").trim().slice(0, 350000);
-        if (cleanAv) nextMeta.avatarUrl = cleanAv;
-        else delete nextMeta.avatarUrl;
+        if (cleanAv) {
+          nextMeta.avatarUrl = cleanAv;
+          admin.avatarUrl = cleanAv;
+        } else {
+          delete nextMeta.avatarUrl;
+          admin.avatarUrl = "";
+          admin.profilePhotos = [];
+        }
+      } else {
+        const photos = Array.isArray(admin.profilePhotos) ? admin.profilePhotos : [];
+        const primaryPhoto = photos.find((p) => p.isPrimary) || photos[0] || null;
+        admin.avatarUrl = primaryPhoto?.imageUrl || admin.avatarUrl || nextMeta.avatarUrl || "";
       }
       admin.profileMeta = nextMeta;
       const photos = Array.isArray(admin.profilePhotos) ? admin.profilePhotos : [];
-      const primaryPhoto = photos.find((p) => p.isPrimary) || photos[0] || null;
-      admin.avatarUrl = primaryPhoto?.imageUrl || nextMeta.avatarUrl || "";
       admin.updatedAt = new Date(this.nowFn()).toISOString();
       this._persist();
       return {
@@ -719,6 +1037,7 @@ export class BetmoAuthService {
           audience: "admin",
           userId: `admin:${admin.username}`,
           username: admin.username,
+          publicUsername: admin.publicUsername || "",
           firstName: admin.firstName || "",
           lastName: admin.lastName || "",
           fullName: admin.displayTitle || admin.username,
@@ -830,6 +1149,9 @@ export class BetmoAuthService {
     u.firstName = fName;
     u.lastName = lName;
     u.fullName = `${fName} ${lName}`.trim().slice(0, 160);
+    if (validatedPublicUsername !== undefined) {
+      u.publicUsername = validatedPublicUsername;
+    }
     u.nationalId = userNidCheck.normalized;
     u.ageGroup = String(ageGroup ?? u.ageGroup ?? "").trim().slice(0, 60);
     u.primaryInstrument = String(primaryInstrument ?? u.primaryInstrument ?? "").trim().slice(0, 120);
@@ -840,10 +1162,23 @@ export class BetmoAuthService {
     if (position !== undefined) {
       u.position = String(position).trim().toUpperCase();
     }
-    u.profileMeta = sanitizePublicProfileMeta({ ...(u.profileMeta || {}), ...mergedMetaInput });
-    const photos = Array.isArray(u.profilePhotos) ? u.profilePhotos : [];
-    const primaryPhoto = photos.find((p) => p.isPrimary) || photos[0] || null;
-    u.avatarUrl = primaryPhoto?.imageUrl || u.avatarUrl || u.profileMeta.avatarUrl || "";
+    const nextMeta = sanitizePublicProfileMeta({ ...(u.profileMeta || {}), ...mergedMetaInput });
+    if (profileMeta?.avatarUrl !== undefined) {
+      const cleanAv = String(profileMeta.avatarUrl || "").trim().slice(0, 350000);
+      if (cleanAv) {
+        nextMeta.avatarUrl = cleanAv;
+        u.avatarUrl = cleanAv;
+      } else {
+        delete nextMeta.avatarUrl;
+        u.avatarUrl = "";
+        u.profilePhotos = [];
+      }
+    } else {
+      const photos = Array.isArray(u.profilePhotos) ? u.profilePhotos : [];
+      const primaryPhoto = photos.find((p) => p.isPrimary) || photos[0] || null;
+      u.avatarUrl = primaryPhoto?.imageUrl || u.avatarUrl || nextMeta.avatarUrl || "";
+    }
+    u.profileMeta = nextMeta;
     if (isAdminActor) {
       if (role !== undefined && USER_ROLES.includes(String(role).trim())) {
         u.role = String(role).trim();
@@ -919,6 +1254,7 @@ export class BetmoAuthService {
       audience: isVerifiedStaff ? "admin" : "user",
       userId: user.userId,
       username: isVerifiedStaff ? user.phone : "",
+      publicUsername: user.publicUsername || "",
       firstName: user.firstName,
       lastName: user.lastName,
       fullName: user.fullName,
@@ -977,6 +1313,7 @@ export class BetmoAuthService {
         audience: "admin",
         userId: `admin:${admin.username}`,
         username: admin.username,
+        publicUsername: admin.publicUsername || "",
         firstName: admin.firstName || "",
         lastName: admin.lastName || "",
         fullName: admin.displayTitle || admin.username,
@@ -1046,12 +1383,17 @@ export class BetmoAuthService {
       summary: `ورود مدیر ${admin.username} (${admin.role})`,
     });
     this._persist();
+    const photos = Array.isArray(admin.profilePhotos) ? admin.profilePhotos : [];
+    const primaryPhoto = photos.find((p) => p.isPrimary) || photos[0] || null;
+    const resolvedAvatar = primaryPhoto?.imageUrl || admin.avatarUrl || admin.profileMeta?.avatarUrl || "";
     return {
       ok: true,
       status: 200,
       data: {
         token,
+        userId: `admin:${admin.username}`,
         username: admin.username,
+        publicUsername: admin.publicUsername || "",
         firstName: admin.firstName || "",
         lastName: admin.lastName || "",
         phone: admin.phone || "",
@@ -1069,6 +1411,8 @@ export class BetmoAuthService {
         ageGroup: admin.ageGroup || "",
         primaryInstrument: admin.primaryInstrument || "",
         goalSummary: admin.goalSummary || "",
+        avatarUrl: resolvedAvatar,
+        profilePhotos: photos,
         profileMeta: admin.profileMeta || {},
       },
     };
@@ -1243,6 +1587,7 @@ export class BetmoAuthService {
       membershipStatus: a.membershipStatus || (a.isRevoked ? "INACTIVE" : "ACTIVE"),
       notes: a.notes || "",
       linkedUserId: a.linkedUserId || "",
+      publicUsername: a.publicUsername || "",
       accountSource: "ADMIN_ACCOUNT",
       isRevoked: Boolean(a.isRevoked),
       revokedAt: a.revokedAt || "",
@@ -1271,6 +1616,7 @@ export class BetmoAuthService {
           membershipStatus: u.membershipStatus || (u.isRevoked ? "INACTIVE" : "ACTIVE"),
           notes: u.notes || "",
           linkedUserId: u.userId || "",
+          publicUsername: u.publicUsername || "",
           accountSource: "USER_ROLE",
           isRevoked: Boolean(u.isRevoked),
           revokedAt: u.revokedAt || "",
@@ -1308,6 +1654,7 @@ export class BetmoAuthService {
       if (!isValidNationalId(resolvedNid, { required: true }).valid) missingIdentityFields.push("nationalId");
       return {
         userId: u.userId,
+        publicUsername: u.publicUsername || "",
         fullName: u.fullName,
         phone: u.phone,
         phoneVerified: Boolean(u.phoneVerified),
@@ -1320,6 +1667,7 @@ export class BetmoAuthService {
         managedOrganizationId: u.managedOrganizationId || "",
         assignedOrgTitle: u.assignedOrgTitle || "",
         position: u.position || "PUBLIC",
+        avatarUrl: u.avatarUrl || "",
         isRevoked: Boolean(u.isRevoked),
         createdAt: u.createdAt,
       };
@@ -1610,9 +1958,272 @@ export class BetmoAuthService {
       if (!adm) return { ok: false, status: 404, code: "USER_NOT_FOUND", message: "کاربر یافت نشد." };
       return { ok: true, kind: "admin", record: adm, ownerId: `admin:${adm.username}` };
     }
-    const targetUser = this._findUser(cleanTarget);
+    const adminByHandle = Object.values(this.state.admins || {}).find(
+      (a) => normalizePublicUsername(a.publicUsername) === normalizePublicUsername(cleanTarget)
+    );
+    if (adminByHandle) {
+      return { ok: true, kind: "admin", record: adminByHandle, ownerId: `admin:${adminByHandle.username}` };
+    }
+    const targetUser = this._findUser(cleanTarget) || Object.values(this.state.users || {}).find(
+      (u) => normalizePublicUsername(u.publicUsername) === normalizePublicUsername(cleanTarget)
+    );
     if (!targetUser) return { ok: false, status: 404, code: "USER_NOT_FOUND", message: "کاربر یافت نشد." };
     return { ok: true, kind: "user", record: targetUser, ownerId: targetUser.userId };
+  }
+
+  checkPublicUsername({ token = null, username = "" }) {
+    let excludeActorId = "";
+    if (token) {
+      const auth = this.verifyToken(token);
+      if (auth.ok) {
+        excludeActorId = auth.user ? auth.user.userId : `admin:${auth.admin.username}`;
+      }
+    }
+    const check = validatePublicUsername(username, { required: true });
+    if (!check.valid) {
+      return {
+        ok: true,
+        status: 200,
+        data: {
+          valid: false,
+          available: false,
+          normalized: check.normalized,
+          code: check.code,
+          message: check.message,
+        },
+      };
+    }
+    const taken = this._isPublicUsernameTaken(check.normalized, excludeActorId);
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        valid: true,
+        available: !taken,
+        normalized: check.normalized,
+        code: taken ? "DUPLICATE_PUBLIC_USERNAME" : "AVAILABLE",
+        message: taken ? "این نام کاربری قبلاً انتخاب شده است." : "این نام کاربری آزاد و قابل انتخاب است.",
+      },
+    };
+  }
+
+  updateOwnPublicUsername({ token, publicUsername = "" }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const actorId = auth.user ? auth.user.userId : `admin:${auth.admin.username}`;
+    const check = validatePublicUsername(publicUsername, { required: true });
+    if (!check.valid) {
+      return { ok: false, status: 400, code: check.code, message: check.message };
+    }
+    if (this._isPublicUsernameTaken(check.normalized, actorId)) {
+      return {
+        ok: false,
+        status: 409,
+        code: "DUPLICATE_PUBLIC_USERNAME",
+        message: "این نام کاربری قبلاً انتخاب شده است. لطفاً نام کاربری دیگری انتخاب کنید.",
+      };
+    }
+    const record = auth.user ? auth.user : (this.state.admins[auth.admin.username] || auth.admin);
+    record.publicUsername = check.normalized;
+    record.updatedAt = new Date(this.nowFn()).toISOString();
+    this._persist();
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        publicUsername: check.normalized,
+        session: auth.user
+          ? this._formatUserSessionResponse(auth.user, token)
+          : {
+              ...this.getSession({ token }).data,
+              publicUsername: check.normalized,
+            },
+      },
+    };
+  }
+
+  getPublicUserProfile({ token, identifier = "" }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const isMgmtViewer = auth.audience === "admin" || (["Owner", "Admin"].includes(auth.user?.role) && auth.user?.phoneVerified);
+    const clean = String(identifier || "").trim();
+    if (!clean) {
+      return { ok: false, status: 400, code: "IDENTIFIER_REQUIRED", message: "نام کاربری عضو الزامی است." };
+    }
+    const normHandle = normalizePublicUsername(clean);
+    let targetRecord = null;
+    let internalId = "";
+    let isTargetAdmin = false;
+
+    const matchedAdmin = Object.values(this.state.admins || {}).find((a) =>
+      normalizePublicUsername(a.publicUsername) === normHandle ||
+      (clean.startsWith("admin:") && a.username === clean.slice(6).toLowerCase()) ||
+      normalizePublicUsername(a.username) === normHandle
+    );
+    if (matchedAdmin) {
+      targetRecord = matchedAdmin;
+      internalId = `admin:${matchedAdmin.username}`;
+      isTargetAdmin = true;
+    } else {
+      const matchedUser = Object.values(this.state.users || {}).find((u) =>
+        normalizePublicUsername(u.publicUsername) === normHandle ||
+        u.userId === clean ||
+        (isMgmtViewer && u.phone === clean)
+      );
+      if (matchedUser) {
+        targetRecord = matchedUser;
+        internalId = matchedUser.userId;
+      }
+    }
+
+    if (!targetRecord || targetRecord.isRevoked) {
+      return { ok: false, status: 404, code: "USER_NOT_FOUND", message: "پروفایل عضو مورد نظر یافت نشد." };
+    }
+    const photos = Array.isArray(targetRecord.profilePhotos) ? targetRecord.profilePhotos : [];
+    const primary = photos.find((p) => p.isPrimary) || photos[0] || null;
+    const avatarUrl = primary?.imageUrl || targetRecord.avatarUrl || targetRecord.profileMeta?.avatarUrl || "";
+    const displayName = isTargetAdmin
+      ? (targetRecord.displayTitle || [targetRecord.firstName, targetRecord.lastName].filter(Boolean).join(" ").trim() || targetRecord.username)
+      : (targetRecord.fullName || [targetRecord.firstName, targetRecord.lastName].filter(Boolean).join(" ").trim() || "عضو MOK");
+    const role = targetRecord.role || "USER";
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        publicUsername: targetRecord.publicUsername || "",
+        displayName,
+        avatarUrl,
+        role,
+        roleLabel: roleToPersianLabel(role),
+        primaryInstrument: targetRecord.primaryInstrument || "",
+        ageGroup: targetRecord.ageGroup || "",
+        organizationId: targetRecord.organizationId || targetRecord.managedOrganizationId || "",
+        goalSummary: targetRecord.goalSummary || "",
+        angelsStatus: targetRecord.angelsStatus || (isTargetAdmin ? "APPROVED" : "NONE"),
+        ...(isMgmtViewer ? { userId: internalId } : {}),
+      },
+    };
+  }
+
+  setSingleProfilePhoto({
+    token,
+    mediaStore,
+    fileName = "avatar.jpg",
+    mimeType = "image/jpeg",
+    base64Data = "",
+    thumbBase64Data = "",
+    thumbMimeType = "",
+    width = 0,
+    height = 0,
+  }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (!mediaStore) {
+      return { ok: false, status: 500, code: "MEDIA_STORE_UNAVAILABLE", message: "سرویس ذخیره تصویر فعال نیست." };
+    }
+    const owner = this._resolvePhotoOwner(auth, "me");
+    if (!owner.ok) return owner;
+    const rec = owner.record;
+    const cleanMime = String(mimeType || "image/jpeg").trim().toLowerCase();
+    if (!cleanMime.startsWith("image/")) {
+      return { ok: false, status: 400, code: "UNSUPPORTED_MEDIA_TYPE", message: "فقط فایل تصویری مجاز است." };
+    }
+    const savedFull = mediaStore.saveBase64Media({
+      fileName: fileName || "profile_photo.jpg",
+      mimeType: cleanMime,
+      base64Data,
+      folder: "profile_photos",
+      visibility: "profile_photo",
+      scopeId: owner.ownerId,
+      ownerUserId: owner.ownerId,
+    });
+    if (!savedFull.ok) return savedFull;
+
+    let savedThumbData = savedFull.data;
+    if (String(thumbBase64Data || "").trim()) {
+      const cleanThumbMime = String(thumbMimeType || cleanMime || "image/jpeg").trim().toLowerCase();
+      if (cleanThumbMime.startsWith("image/")) {
+        const savedThumb = mediaStore.saveBase64Media({
+          fileName: `thumb_${fileName || "profile_photo.jpg"}`,
+          mimeType: cleanThumbMime,
+          base64Data: thumbBase64Data,
+          folder: "profile_thumbs",
+          visibility: "profile_photo",
+          scopeId: owner.ownerId,
+          ownerUserId: owner.ownerId,
+        });
+        if (savedThumb.ok) savedThumbData = savedThumb.data;
+      }
+    }
+
+    const oldPhotos = Array.isArray(rec.profilePhotos) ? rec.profilePhotos : [];
+    for (const old of oldPhotos) {
+      if (old.mediaId && old.mediaId !== savedFull.data.id) mediaStore.deleteMediaById(old.mediaId);
+      if (old.thumbMediaId && old.thumbMediaId !== savedThumbData.id) mediaStore.deleteMediaById(old.thumbMediaId);
+    }
+
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const photoItem = {
+      id: `pimg_${crypto.randomBytes(6).toString("hex")}`,
+      userId: owner.ownerId,
+      imageUrl: savedFull.data.url,
+      thumbnailUrl: savedThumbData.url,
+      mediaId: savedFull.data.id,
+      thumbMediaId: savedThumbData.id === savedFull.data.id ? "" : savedThumbData.id,
+      mimeType: savedFull.data.mimeType,
+      width: Math.max(0, Number(width) || 0),
+      height: Math.max(0, Number(height) || 0),
+      sizeBytes: savedFull.data.sizeBytes,
+      thumbSizeBytes: savedThumbData.sizeBytes,
+      sortOrder: 0,
+      isPrimary: true,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    rec.profilePhotos = [photoItem];
+    rec.avatarUrl = savedFull.data.url;
+    rec.profileMeta = sanitizePublicProfileMeta({ ...(rec.profileMeta || {}), avatarUrl: rec.avatarUrl });
+    rec.updatedAt = nowIso;
+    this._persist();
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        photo: photoItem,
+        photos: [photoItem],
+        avatarUrl: rec.avatarUrl,
+      },
+    };
+  }
+
+  deleteSingleProfilePhoto({ token, mediaStore = null }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const owner = this._resolvePhotoOwner(auth, "me");
+    if (!owner.ok) return owner;
+    const rec = owner.record;
+    const photos = Array.isArray(rec.profilePhotos) ? rec.profilePhotos : [];
+    if (mediaStore) {
+      for (const p of photos) {
+        if (p.mediaId) mediaStore.deleteMediaById(p.mediaId);
+        if (p.thumbMediaId) mediaStore.deleteMediaById(p.thumbMediaId);
+      }
+    }
+    rec.profilePhotos = [];
+    rec.avatarUrl = "";
+    const nextMeta = sanitizePublicProfileMeta(rec.profileMeta || {});
+    delete nextMeta.avatarUrl;
+    rec.profileMeta = nextMeta;
+    rec.updatedAt = new Date(this.nowFn()).toISOString();
+    this._persist();
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        avatarUrl: "",
+        photos: [],
+      },
+    };
   }
 
   listProfilePhotos({ token, userId = "me" }) {
@@ -1620,16 +2231,21 @@ export class BetmoAuthService {
     if (!auth.ok) return auth;
     const target = this._resolvePhotoOwner(auth, userId);
     if (!target.ok) return target;
-    const photos = Array.isArray(target.record.profilePhotos) ? [...target.record.profilePhotos] : [];
-    photos.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
-    const primary = photos.find((p) => p.isPrimary) || photos[0] || null;
+    const isMgmtViewer = auth.audience === "admin" || (["Owner", "Admin"].includes(auth.user?.role) && auth.user?.phoneVerified);
+    const actorId = auth.user ? auth.user.userId : `admin:${auth.admin.username}`;
+    const showInternalId = isMgmtViewer || target.ownerId === actorId;
+    const rawPhotos = Array.isArray(target.record.profilePhotos) ? [...target.record.profilePhotos] : [];
+    rawPhotos.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+    const photos = showInternalId ? rawPhotos : rawPhotos.map((p) => ({ ...p, userId: "" }));
+    const primary = rawPhotos.find((p) => p.isPrimary) || rawPhotos[0] || null;
     return {
       ok: true,
       status: 200,
       data: {
-        userId: target.ownerId,
+        ...(showInternalId ? { userId: target.ownerId } : {}),
+        publicUsername: target.record.publicUsername || "",
         photos,
-        maxPhotos: 5,
+        maxPhotos: 1,
         avatarUrl: primary?.imageUrl || target.record.avatarUrl || "",
       },
     };
@@ -1965,6 +2581,7 @@ export class BetmoAuthService {
 
     this.state.admins[normalized] = {
       username: normalized,
+      publicUsername: this._generateDefaultPublicUsername(normalized, normalized, `admin:${normalized}`, true),
       role: targetRole,
       permissions: perms,
       managedOrganizationId: String(managedOrganizationId || "").trim().slice(0, 128),
@@ -2492,7 +3109,7 @@ export class BetmoAuthService {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
     const actorId = auth.audience === "user" ? auth.user.userId : `admin:${auth.admin.username}`;
-    const isMgmtActor = auth.audience === "admin" || ["Owner", "Admin"].includes(auth.user?.role);
+    const isMgmtActor = auth.audience === "admin" || (["Owner", "Admin"].includes(auth.user?.role) && Boolean(auth.user?.phoneVerified));
     if (auth.audience === "user" && !auth.user.chatRulesAccepted && !isMgmtActor) {
       return {
         ok: false,
@@ -2501,22 +3118,14 @@ export class BetmoAuthService {
         message: "ابتدا باید قوانین تالار گفتگو و شبکه اجتماعی BTMO را بپذیرید.",
       };
     }
-    const cleanRoomId = String(roomId || "").trim().slice(0, 128);
+    const cleanRoomId = this._canonicalRoomId(roomId);
     const room = (this.state.chatRooms || []).find((r) => r.id === cleanRoomId);
-    if ((cleanRoomId === "room_mok_management" || room?.roomType === "MANAGEMENT") && !isMgmtActor) {
-      return {
-        ok: false,
-        status: 403,
-        code: "MANAGEMENT_ONLY",
-        message: "چت اختصاصی تیم مدیریت موک منحصراً ویژه مالک، ادمین‌ها و مدیران مجاز است.",
-      };
-    }
-    if ((cleanRoomId === "room_mok_team_forum" || room?.roomType === "TEAM_FORUM") && !this._canAccessTeamForum(auth)) {
+    if ((cleanRoomId === "room_mok_team_forum" || room?.roomType === "TEAM_FORUM" || room?.roomType === "MANAGEMENT") && !this._canAccessTeamForum(auth)) {
       return {
         ok: false,
         status: 403,
         code: "TEAM_FORUM_ONLY",
-        message: "تالار هم‌اندیشی و مدیریت MOK منحصراً ویژه مالک، مدیران مجاز، سفیران تأییدشده و اعضای منتخب تیم اجرایی است.",
+        message: "تالار هم‌اندیشی و مدیریت MOK منحصراً ویژه مالک و اعضای مجاز تیم مدیریت است.",
       };
     }
     const modState = this.state.portalConfig?.mok_chat_moderation || {};
@@ -2598,12 +3207,15 @@ export class BetmoAuthService {
       return { ok: false, status: 400, code: "EMPTY_MESSAGE", message: "متن یا رسانه پیام نمی‌تواند خالی باشد." };
     }
     const senderId = auth.audience === "user" ? auth.user.userId : auth.admin.username;
+    const senderInfo = this._resolveSenderDisplayInfo(actorId);
     const senderRole = auth.audience === "user" ? (auth.user.role || "USER") : (auth.admin.role || "Admin");
     const msg = {
       id: `msg_${crypto.randomBytes(6).toString("hex")}`,
       roomId: cleanRoomId,
       senderId,
-      senderName: auth.audience === "user" ? auth.user.fullName : auth.admin.username,
+      senderName: senderInfo.fullName || (auth.audience === "user" ? auth.user.fullName : auth.admin.username),
+      senderUsername: senderInfo.publicUsername || "",
+      senderAvatarUrl: senderInfo.avatarUrl || "",
       senderRole,
       text: cleanText.slice(0, 2000),
       mediaType: String(mediaType || "TEXT").slice(0, 20),
@@ -2621,16 +3233,23 @@ export class BetmoAuthService {
     };
     this.state.chatMessages.push(msg);
     this._persist();
-    return { ok: true, status: 201, data: msg };
+    return {
+      ok: true,
+      status: 201,
+      data: this._formatChatMessageForViewer(msg, { viewerActorId: actorId, isMgmtViewer: isMgmtActor }),
+    };
   }
 
   markChatMessagesRead({ token, roomId }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
+    const cleanRoomId = this._canonicalRoomId(roomId);
+    const access = this.canAccessChatRoom({ token, roomId: cleanRoomId });
+    if (!access.ok) return access;
     const actorId = auth.audience === "user" ? auth.user.userId : auth.admin.username;
     let updatedCount = 0;
     for (const m of this.state.chatMessages) {
-      if (m.roomId === roomId) {
+      if (this._canonicalRoomId(m.roomId) === cleanRoomId) {
         m.readBy = Array.isArray(m.readBy) ? m.readBy : [];
         if (!m.readBy.includes(actorId)) {
           m.readBy.push(actorId);
@@ -2642,21 +3261,40 @@ export class BetmoAuthService {
     return { ok: true, status: 200, data: { updatedCount } };
   }
 
-  reportChatViolation({ token, roomId, messageId = "", reportedUserId = "", reportedUserName = "", reason }) {
+  reportChatViolation({ token, roomId, messageId = "", reportedUserId = "", reportedUsername = "", reportedUserName = "", reason }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
     const cleanReason = String(reason || "").trim();
     if (!cleanReason) {
       return { ok: false, status: 400, code: "REASON_REQUIRED", message: "علت گزارش تخلف را وارد کنید." };
     }
+    const cleanMessageId = String(messageId || "").trim().slice(0, 128);
+    let resolvedUserId = String(reportedUserId || "").trim().slice(0, 128);
+    let resolvedUserName = String(reportedUserName || "").trim().slice(0, 120);
+    if (cleanMessageId && !resolvedUserId) {
+      const targetMsg = (this.state.chatMessages || []).find((m) => m.id === cleanMessageId);
+      if (targetMsg) {
+        resolvedUserId = String(targetMsg.senderId || "").slice(0, 128);
+        if (!resolvedUserName) resolvedUserName = String(targetMsg.senderName || "").slice(0, 120);
+      }
+    }
+    if (!resolvedUserId && reportedUsername) {
+      const normU = normalizePublicUsername(reportedUsername);
+      const uMatch = Object.values(this.state.users || {}).find((u) => normalizePublicUsername(u.publicUsername) === normU);
+      if (uMatch) resolvedUserId = uMatch.userId;
+      else {
+        const aMatch = Object.values(this.state.admins || {}).find((a) => normalizePublicUsername(a.publicUsername || a.username) === normU);
+        if (aMatch) resolvedUserId = `admin:${aMatch.username}`;
+      }
+    }
     const report = {
       id: `rep_${crypto.randomBytes(6).toString("hex")}`,
       reporterId: auth.audience === "user" ? auth.user.userId : auth.admin.username,
       reporterName: auth.audience === "user" ? auth.user.fullName : auth.admin.username,
-      roomId: String(roomId || "").slice(0, 128),
-      messageId: String(messageId || "").slice(0, 128),
-      reportedUserId: String(reportedUserId || "").slice(0, 128),
-      reportedUserName: String(reportedUserName || "").slice(0, 120),
+      roomId: this._canonicalRoomId(roomId).slice(0, 128),
+      messageId: cleanMessageId,
+      reportedUserId: resolvedUserId,
+      reportedUserName: resolvedUserName,
       reason: cleanReason.slice(0, 1000),
       status: "NEW",
       createdAt: new Date(this.nowFn()).toISOString(),
@@ -3943,35 +4581,55 @@ export class BetmoAuthService {
     const now = this.nowFn();
     if (!this._presenceMap) this._presenceMap = new Map();
     const userId = auth.audience === "user" ? auth.user.userId : `admin:${auth.admin.username}`;
-    const displayName = auth.audience === "user"
-      ? (auth.user.fullName || auth.user.phone || userId)
-      : (auth.admin.displayTitle || auth.admin.username);
+    const info = this._resolveSenderDisplayInfo(userId);
+    const displayName = info.fullName || (
+      auth.audience === "user"
+        ? (auth.user.fullName || auth.user.publicUsername || "عضو MOK")
+        : (auth.admin.displayTitle || auth.admin.username)
+    );
     const role = auth.audience === "user" ? (auth.user.role || "USER") : (auth.admin.role || "Admin");
     this._presenceMap.set(userId, {
       userId,
+      publicUsername: info.publicUsername || "",
+      avatarUrl: info.avatarUrl || "",
       displayName,
       role,
-      roomId: String(roomId || "").trim().slice(0, 128),
+      roomId: this._canonicalRoomId(roomId).slice(0, 128),
       lastSeenMs: now,
     });
     return this.getOnlinePresence({ token, roomId });
   }
 
-  getOnlinePresence({ token, roomId = "" } = {}) {
+  getOnlinePresence({ token, roomId = "", includeInternalIds = false } = {}) {
+    let isMgmtViewer = Boolean(includeInternalIds);
+    let viewerActorId = "";
     if (token) {
       const auth = this.verifyToken(token);
       if (!auth.ok) return auth;
+      viewerActorId = auth.user ? auth.user.userId : `admin:${auth.admin.username}`;
+      if (auth.audience === "admin" || (["Owner", "Admin"].includes(auth.user?.role) && auth.user?.phoneVerified)) {
+        isMgmtViewer = true;
+      }
     }
     const now = this.nowFn();
     const ttlMs = 90_000;
-    const cleanRoom = String(roomId || "").trim();
+    const cleanRoom = this._canonicalRoomId(roomId);
     const users = [];
     if (this._presenceMap) {
       for (const [k, entry] of this._presenceMap.entries()) {
         if (now - entry.lastSeenMs > ttlMs) {
           this._presenceMap.delete(k);
         } else if (!cleanRoom || entry.roomId === cleanRoom) {
-          users.push(entry);
+          const fresh = this._resolveSenderDisplayInfo(entry.userId);
+          users.push({
+            userId: isMgmtViewer || entry.userId === viewerActorId ? entry.userId : "",
+            publicUsername: fresh.publicUsername || entry.publicUsername || "",
+            avatarUrl: fresh.avatarUrl || entry.avatarUrl || "",
+            displayName: fresh.fullName || entry.displayName,
+            role: entry.role,
+            roomId: entry.roomId,
+            lastSeenMs: entry.lastSeenMs,
+          });
         }
       }
     }
@@ -3985,6 +4643,11 @@ export class BetmoAuthService {
     const cleanKey = String(reactionKey || "").trim().toUpperCase().slice(0, 40);
     if (!cleanMsgId || !cleanKey) {
       return { ok: false, status: 400, code: "INVALID_REACTION", message: "شناسه پیام یا واکنش نامعتبر است." };
+    }
+    const targetMsg = (this.state.chatMessages || []).find((m) => m.id === cleanMsgId);
+    if (targetMsg) {
+      const access = this.canAccessChatRoom({ token, roomId: targetMsg.roomId });
+      if (!access.ok) return access;
     }
     const actorId = auth.audience === "user" ? auth.user.userId : `admin:${auth.admin.username}`;
     const mod = this.state.portalConfig.mok_chat_moderation || { disabledRoomIds: [], bans: [], deletedMessageIds: [], messageReactions: {} };
@@ -4096,9 +4759,13 @@ export class BetmoAuthService {
 
   _canAccessTeamForum(auth) {
     if (!auth || !auth.ok) return false;
+    if (auth.admin?.isRevoked || auth.user?.isRevoked) return false;
     if (auth.audience === "admin") return true;
     const roleUpper = String(auth.user?.role || "").trim().toUpperCase();
-    if (["OWNER", "ADMIN", "ORG_MANAGER", "ORGMANAGER", "AMBASSADOR"].includes(roleUpper)) {
+    if (["ORG_MANAGER", "ORGMANAGER", "CONTENT MANAGER", "ORG MANAGER"].includes(roleUpper)) {
+      return true;
+    }
+    if (["OWNER", "ADMIN"].includes(roleUpper) && Boolean(auth.user?.phoneVerified)) {
       return true;
     }
     const uid = String(auth.user?.userId || auth.user?.id || "").trim();
@@ -4110,7 +4777,7 @@ export class BetmoAuthService {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
     const canAccess = this._canAccessTeamForum(auth);
-    const isAdmin = auth.audience === "admin" || ["OWNER", "ADMIN"].includes(String(auth.user?.role || "").toUpperCase());
+    const isAdmin = auth.audience === "admin" || (["OWNER", "ADMIN"].includes(String(auth.user?.role || "").toUpperCase()) && auth.user?.phoneVerified);
     return {
       ok: true,
       status: 200,
@@ -4168,27 +4835,21 @@ export class BetmoAuthService {
   canAccessChatRoom({ token, roomId }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
-    const cleanRoomId = String(roomId || "").trim().slice(0, 128);
+    const cleanRoomId = this._canonicalRoomId(roomId);
     if (!cleanRoomId) {
       return { ok: false, status: 400, code: "ROOM_REQUIRED", message: "شناسه اتاق گفتگو الزامی است." };
     }
     const actorId = auth.audience === "user" ? auth.user.userId : `admin:${auth.admin.username}`;
-    const isMgmtActor = auth.audience === "admin" || ["Owner", "Admin"].includes(auth.user?.role);
+    const isMgmtActor = auth.audience === "admin" || (["Owner", "Admin"].includes(auth.user?.role) && auth.user?.phoneVerified);
     const room = (this.state.chatRooms || []).find((r) => r.id === cleanRoomId);
     const roomType = String(room?.roomType || "").toUpperCase();
-    if (cleanRoomId === "room_mok_management" || roomType === "MANAGEMENT") {
-      if (!isMgmtActor) {
-        return { ok: false, status: 403, code: "MANAGEMENT_ONLY", message: "دسترسی به چت تیم مدیریت مجاز نیست." };
-      }
-      return { ok: true, status: 200, data: { roomId: cleanRoomId, isPrivate: true, actorId } };
-    }
-    if (cleanRoomId === "room_mok_team_forum" || roomType === "TEAM_FORUM") {
+    if (cleanRoomId === "room_mok_team_forum" || roomType === "TEAM_FORUM" || roomType === "MANAGEMENT") {
       if (!this._canAccessTeamForum(auth)) {
         return {
           ok: false,
           status: 403,
           code: "TEAM_FORUM_ONLY",
-          message: "تالار هم‌اندیشی و مدیریت MOK منحصراً ویژه اعضای مجاز تیم اجرایی و سفیران است.",
+          message: "تالار هم‌اندیشی و مدیریت MOK منحصراً ویژه مالک و اعضای مجاز تیم مدیریت است.",
         };
       }
       return { ok: true, status: 200, data: { roomId: cleanRoomId, isPrivate: true, actorId } };
@@ -4206,22 +4867,19 @@ export class BetmoAuthService {
   listChatMessages({ token, roomId, limit = 30, beforeId = "" }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
-    const cleanRoomId = String(roomId || "").trim().slice(0, 128);
+    const cleanRoomId = this._canonicalRoomId(roomId);
     if (!cleanRoomId) {
       return { ok: false, status: 400, code: "ROOM_REQUIRED", message: "شناسه اتاق گفتگو الزامی است." };
     }
     const actorId = auth.audience === "user" ? auth.user.userId : `admin:${auth.admin.username}`;
-    const isMgmtActor = auth.audience === "admin" || ["Owner", "Admin"].includes(auth.user?.role);
+    const isMgmtActor = auth.audience === "admin" || (["Owner", "Admin"].includes(auth.user?.role) && auth.user?.phoneVerified);
     const room = (this.state.chatRooms || []).find((r) => r.id === cleanRoomId);
-    if ((cleanRoomId === "room_mok_management" || room?.roomType === "MANAGEMENT") && !isMgmtActor) {
-      return { ok: false, status: 403, code: "MANAGEMENT_ONLY", message: "دسترسی به چت تیم مدیریت مجاز نیست." };
-    }
-    if ((cleanRoomId === "room_mok_team_forum" || room?.roomType === "TEAM_FORUM") && !this._canAccessTeamForum(auth)) {
+    if ((cleanRoomId === "room_mok_team_forum" || room?.roomType === "TEAM_FORUM" || room?.roomType === "MANAGEMENT") && !this._canAccessTeamForum(auth)) {
       return {
         ok: false,
         status: 403,
         code: "TEAM_FORUM_ONLY",
-        message: "تالار هم‌اندیشی و مدیریت MOK منحصراً ویژه اعضای مجاز تیم اجرایی و سفیران است.",
+        message: "تالار هم‌اندیشی و مدیریت MOK منحصراً ویژه مالک و اعضای مجاز تیم مدیریت است.",
       };
     }
     if (room && (room.roomType === "GROUP" || room.roomType === "DIRECT") && !isMgmtActor) {
@@ -4233,7 +4891,7 @@ export class BetmoAuthService {
     const mod = this.state.portalConfig?.mok_chat_moderation || {};
     const deletedSet = new Set(Array.isArray(mod.deletedMessageIds) ? mod.deletedMessageIds : []);
     const allRoomMsgs = (this.state.chatMessages || [])
-      .filter((m) => m.roomId === cleanRoomId && !deletedSet.has(m.id));
+      .filter((m) => this._canonicalRoomId(m.roomId) === cleanRoomId && !deletedSet.has(m.id));
     const safeLimit = Math.max(1, Math.min(100, Number(limit) || 30));
     let endIdx = allRoomMsgs.length;
     const cleanBeforeId = String(beforeId || "").trim();
@@ -4242,7 +4900,9 @@ export class BetmoAuthService {
       if (foundIdx >= 0) endIdx = foundIdx;
     }
     const startIdx = Math.max(0, endIdx - safeLimit);
-    const page = allRoomMsgs.slice(startIdx, endIdx);
+    const page = allRoomMsgs
+      .slice(startIdx, endIdx)
+      .map((m) => this._formatChatMessageForViewer(m, { viewerActorId: actorId, isMgmtViewer: isMgmtActor }));
     return {
       ok: true,
       status: 200,
@@ -4258,7 +4918,7 @@ export class BetmoAuthService {
   getAdminChatOversight({ token }) {
     const auth = this.requireActiveAdmin(token);
     if (!auth.ok) return auth;
-    const presence = this.getOnlinePresence({});
+    const presence = this.getOnlinePresence({ includeInternalIds: true });
     return {
       ok: true,
       status: 200,

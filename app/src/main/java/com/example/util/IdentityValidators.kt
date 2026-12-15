@@ -69,6 +69,42 @@ object IdentityValidators {
         return (digits[9] - '0') == expectedCheckDigit
     }
 
+    private val PUBLIC_USERNAME_REGEX = Regex("^[a-z][a-z0-9_]{2,23}$")
+    private val RESERVED_PUBLIC_USERNAMES = setOf(
+        "admin", "administrator", "owner", "root", "system", "support",
+        "mok", "btmo", "official", "moderator", "mod", "staff", "manager",
+        "me", "null", "undefined", "guest", "visitor"
+    )
+
+    fun normalizePublicUsername(raw: String): String {
+        return raw.trim().removePrefix("@").lowercase()
+    }
+
+    fun validatePublicUsername(raw: String): Pair<String?, String?> {
+        val clean = normalizePublicUsername(raw)
+        if (clean.isBlank()) {
+            return null to "نام کاربری عمومی نمی‌تواند خالی باشد."
+        }
+        if (clean.length < 3 || clean.length > 24) {
+            return null to "نام کاربری باید بین ۳ تا ۲۴ کاراکتر باشد."
+        }
+        if (!PUBLIC_USERNAME_REGEX.matches(clean)) {
+            return null to "نام کاربری باید با حرف انگلیسی شروع شود و فقط شامل حروف کوچک انگلیسی، عدد و زیرخط (_) باشد."
+        }
+        if (clean.contains("__")) {
+            return null to "نام کاربری نمی‌تواند دارای دو زیرخط متوالی (__) باشد."
+        }
+        if (clean.endsWith("_")) {
+            return null to "نام کاربری نمی‌تواند با زیرخط (_) تمام شود."
+        }
+        if (clean in RESERVED_PUBLIC_USERNAMES) {
+            return null to "این نام کاربری رزرو شده است و قابل انتخاب نیست."
+        }
+        return clean to null
+    }
+
+    fun isValidPublicUsername(raw: String): Boolean = validatePublicUsername(raw).first != null
+
     fun maskNationalId(raw: String): String {
         val digits = normalizeNationalId(raw)
         return when {

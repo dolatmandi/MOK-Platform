@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -144,8 +145,6 @@ class MokComprehensivePlatformTest {
             displayName = "مالک موک",
             role = UserRole.OWNER
         )
-        var openedManagementChat = false
-
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalMokGlobalBannerData provides MokGlobalBannerData(
@@ -172,8 +171,7 @@ class MokComprehensivePlatformTest {
                     onOpenNotifications = {},
                     onOpenTickets = {},
                     onOpenAdmin = {},
-                    onOpenContact = {},
-                    onOpenManagementChat = { openedManagementChat = true }
+                    onOpenContact = {}
                 )
             }
         }
@@ -182,12 +180,11 @@ class MokComprehensivePlatformTest {
         composeRule.onNodeWithTag("global_mok_news_banner").assertDoesNotExist()
         composeRule.onNodeWithTag("relocated_event_countdown_banner").assertDoesNotExist()
 
-        // Management Team Chat card IS visible for Owner inside LazyColumn
-        composeRule.onNode(hasScrollAction())
-            .performScrollToNode(hasTestTag("profile_management_chat_card"))
-        composeRule.onNodeWithTag("profile_management_chat_card").assertExists()
-        composeRule.onNodeWithTag("profile_open_management_chat_btn").performClick()
-        assertTrue(openedManagementChat)
+        // Duplicate Profile Management Chat card MUST NOT exist even for Owner (consolidated in Organizations Management Hall)
+        composeRule.onNodeWithTag("profile_management_chat_card").assertDoesNotExist()
+        // Owner CAN see internal userId in Profile summary
+        composeRule.onNodeWithTag("profile_screen_list").performScrollToNode(hasText("owner_1"))
+        composeRule.onNodeWithText("owner_1").assertExists()
     }
 
     @Test
@@ -236,7 +233,8 @@ class MokComprehensivePlatformTest {
         assertTrue(MokAccessPolicy.canAccessManagementChat(guest) is AccessCheckResult.Denied)
 
         val defaultRooms = SeedData.defaultChatRooms
-        assertTrue(defaultRooms.any { it.id == SeedData.MANAGEMENT_CHAT_ROOM_ID && it.roomType == "MANAGEMENT" })
+        assertTrue(defaultRooms.any { it.id == SeedData.TEAM_FORUM_ROOM_ID && it.roomType == "TEAM_FORUM" })
+        assertTrue(defaultRooms.none { it.id == SeedData.MANAGEMENT_CHAT_ROOM_ID })
         val clubRooms = defaultRooms.filter { it.roomType == "CLUB" }
         val houseRooms = defaultRooms.filter { it.roomType == "HOUSE" }
         assertTrue("Expected at least 4 independent clubs", clubRooms.size >= 4)
@@ -308,7 +306,7 @@ class MokComprehensivePlatformTest {
                     chatMessages = listOf(
                         ChatMessage(
                             id = "m1",
-                            roomId = SeedData.MANAGEMENT_CHAT_ROOM_ID,
+                            roomId = SeedData.TEAM_FORUM_ROOM_ID,
                             senderId = "owner_1",
                             senderName = "مالک",
                             text = "جلسه هماهنگی مدیریت"
@@ -319,7 +317,7 @@ class MokComprehensivePlatformTest {
                     managedUsers = emptyList(),
                     moderationState = ChatModerationState(),
                     onlinePresenceUsers = listOf(
-                        OnlinePresenceUser(userId = "owner_1", displayName = "مالک موک", role = "OWNER", roomId = SeedData.MANAGEMENT_CHAT_ROOM_ID)
+                        OnlinePresenceUser(userId = "owner_1", displayName = "مالک موک", publicUsername = "owner", role = "OWNER", roomId = SeedData.TEAM_FORUM_ROOM_ID)
                     ),
                     onRefreshPresence = {},
                     onSetRoomActive = { rId, active ->
@@ -336,13 +334,13 @@ class MokComprehensivePlatformTest {
 
         composeRule.onNodeWithTag("admin_chat_oversight_header").assertIsDisplayed()
         composeRule.onNodeWithTag("admin_online_presence_card").assertIsDisplayed()
-        composeRule.onNodeWithTag("admin_oversight_filter_MANAGEMENT").assertExists()
+        composeRule.onNodeWithTag("admin_oversight_filter_TEAM_FORUM").assertExists()
         composeRule.onNodeWithTag("admin_oversight_filter_HALL").assertExists()
         composeRule.onNodeWithTag("admin_oversight_filter_CLUB").assertExists()
         composeRule.onNodeWithTag("admin_oversight_filter_HOUSE").assertExists()
 
-        composeRule.onNodeWithTag("admin_room_toggle_${SeedData.MANAGEMENT_CHAT_ROOM_ID}").performClick()
-        assertEquals(SeedData.MANAGEMENT_CHAT_ROOM_ID, toggledRoom)
+        composeRule.onNodeWithTag("admin_room_toggle_${SeedData.TEAM_FORUM_ROOM_ID}").performClick()
+        assertEquals(SeedData.TEAM_FORUM_ROOM_ID, toggledRoom)
         assertFalse(toggledActive)
     }
 

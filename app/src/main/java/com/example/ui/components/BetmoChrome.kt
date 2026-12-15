@@ -1037,7 +1037,8 @@ fun BetmoContactFooter(
     contactSettings: ContactSettings,
     onOpenContactPage: () -> Unit,
     modifier: Modifier = Modifier,
-    onOpenNewsPage: (() -> Unit)? = null
+    onOpenNewsPage: (() -> Unit)? = null,
+    showEventBanner: Boolean = true
 ) {
     @Suppress("UNUSED_VARIABLE")
     val ignoredSettings = contactSettings
@@ -1068,7 +1069,7 @@ fun BetmoContactFooter(
         }
     }
 
-    if (activeTimers.isEmpty()) {
+    if (!showEventBanner || activeTimers.isEmpty()) {
         Surface(
             onClick = handleOpenNews,
             modifier = modifier

@@ -279,31 +279,25 @@ fun CommunityScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "فضای اختصاصی تعامل، هم‌اندیشی و هماهنگی تیم اجرایی و سفیران MOK",
+                                    text = "فضای اختصاصی تعامل، هم‌اندیشی و هماهنگی مالک و اعضای مجاز مدیریت MOK",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = WarmWhite.copy(alpha = 0.92f)
                                 )
                             }
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        Button(
+                            onClick = onOpenTeamForum,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = GoldAccent,
+                                contentColor = LuxuryBlack
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("open_team_forum_btn")
                         ) {
-                            BetmoAccentBadge(text = "محرمانه • اعضای مجاز", accentColor = GoldAccent)
-                            Button(
-                                onClick = onOpenTeamForum,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = GoldAccent,
-                                    contentColor = LuxuryBlack
-                                ),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .height(48.dp)
-                                    .testTag("open_team_forum_btn")
-                            ) {
-                                Text("ورود به تالار", fontWeight = FontWeight.Bold)
-                            }
+                            Text("ورود به تالار (مخصوص اعضای مجاز)", fontWeight = FontWeight.Bold)
                         }
                     }
                 }

@@ -143,7 +143,7 @@ fun SplashScreen(
     }
     val extraPerformanceTiles = remember {
         listOf(
-            SplashQuickTileSpec("ABOUT_BTMO", "BTMO", Icons.Default.Hub, MokNavySlate, GoldLight, "آموزش و موسیقی", showSubtitle = true),
+            SplashQuickTileSpec("ABOUT_BTMO", "BTMO", Icons.Default.Hub, MokNavySlate, GoldLight, "آموزش موسیقی", showSubtitle = true),
             SplashQuickTileSpec("PERFORMANCES_CLUB", "کلوب", Icons.Default.Groups, ClassicalNavy, GoldLight, "ارتباط هنرمندان"),
             SplashQuickTileSpec("PERFORMANCES_HOUSE", "سرای نوازنده‌ها", Icons.Default.MusicNote, TraditionalJade, WarmWhite, "خانه‌های تخصصی سازها"),
             SplashQuickTileSpec("PERFORMANCES_HALL", "تالار", Icons.Default.Stadium, DeepGold, WarmWhite, "مکان‌های اجرای موسیقی")

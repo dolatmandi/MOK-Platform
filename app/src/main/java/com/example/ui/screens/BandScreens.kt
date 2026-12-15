@@ -185,16 +185,6 @@ fun BandExplorerScreen(
                     )
                 }
 
-                if (eventTimers.any { it.active && it.matchesScope(CountdownScope.BAND.key) }) {
-                    item {
-                        EventCountdownBanner(
-                            timers = eventTimers,
-                            scopeKey = CountdownScope.BAND.key,
-                            onOpenTicketUrl = onOpenInAppUrl
-                        )
-                    }
-                }
-
                 item {
                     OutlinedTextField(
                         value = searchQuery,
@@ -287,7 +277,8 @@ fun BandExplorerScreen(
                 item {
                     BetmoContactFooter(
                         contactSettings = contactSettings,
-                        onOpenContactPage = onOpenContact
+                        onOpenContactPage = onOpenContact,
+                        showEventBanner = false
                     )
                 }
                 item { Spacer(Modifier.height(72.dp)) }
@@ -625,7 +616,8 @@ fun BandPathDetailScreen(
 
                 BetmoContactFooter(
                     contactSettings = contactSettings,
-                    onOpenContactPage = onOpenContact
+                    onOpenContactPage = onOpenContact,
+                    showEventBanner = false
                 )
                 Spacer(Modifier.height(72.dp))
             }

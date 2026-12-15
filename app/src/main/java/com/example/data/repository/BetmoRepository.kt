@@ -210,6 +210,7 @@ class BetmoRepository(
                         lastName = fresh.lastName.ifBlank { session.lastName },
                         displayName = fresh.displayName.ifBlank { session.displayName },
                         username = fresh.username.ifBlank { session.username },
+                        publicUsername = fresh.publicUsername.ifBlank { session.publicUsername },
                         audience = if (preserveStaffPrivileges) session.audience else fresh.audience,
                         role = if (preserveStaffPrivileges) session.role else fresh.role,
                         roleLabel = if (preserveStaffPrivileges) session.roleLabel else fresh.roleLabel,
@@ -1884,6 +1885,7 @@ class BetmoRepository(
                 onSuccess = { updated ->
                     Result.success(
                         updated.copy(
+                            publicUsername = updated.publicUsername.ifBlank { session.publicUsername },
                             avatarUrl = updated.resolvedAvatarUrl.ifBlank { resolvedAvatar },
                             nationalId = updated.resolvedNationalId.ifBlank { cleanNationalId },
                             profilePhotos = if (updated.profilePhotos.isNotEmpty()) updated.profilePhotos else session.profilePhotos
@@ -2004,92 +2006,106 @@ class BetmoRepository(
         }
     }
 
+    suspend fun updateOwnPublicUsername(
+        session: PortalAuthSession,
+        rawPublicUsername: String
+    ): Result<PortalAuthSession> {
+        if (!session.authenticated || session.isRevoked) {
+            return Result.failure(IllegalStateException("ابتدا وارد حساب کاربری خود شوید."))
+        }
+        val (cleanUsername, errMsg) = IdentityValidators.validatePublicUsername(rawPublicUsername)
+        if (cleanUsername == null) {
+            return Result.failure(IllegalArgumentException(errMsg ?: "نام کاربری معتبر نیست."))
+        }
+        if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            return AdminAuthClient.updateOwnPublicUsername(session.token, cleanUsername).map { updated ->
+                val merged = updated.copy(
+                    token = updated.token.ifBlank { session.token },
+                    publicUsername = updated.publicUsername.ifBlank { cleanUsername }
+                )
+                community.refreshOwnMessagesMetadata(merged, previousPublicUsername = session.resolvedPublicUsername)
+                merged
+            }
+        }
+        val existingUsers = community.observeManagedUsers(true) // fallback offline uniqueness check is in localUsers
+        val mergedMeta = session.profileMeta.toMutableMap().apply { put("publicUsername", cleanUsername) }
+        val localUpdated = session.copy(publicUsername = cleanUsername, profileMeta = mergedMeta)
+        community.refreshOwnMessagesMetadata(localUpdated, previousPublicUsername = session.resolvedPublicUsername)
+        return Result.success(localUpdated)
+    }
+
+    suspend fun fetchPublicMemberProfile(
+        session: PortalAuthSession,
+        identifier: String
+    ): Result<com.example.data.model.PublicMemberProfile> {
+        val clean = identifier.trim().removePrefix("@")
+        if (clean.isBlank()) {
+            return Result.failure(IllegalArgumentException("شناسه کاربر مشخص نیست."))
+        }
+        if (AdminAuthClient.isConfigured()) {
+            val remote = AdminAuthClient.fetchPublicUserProfile(
+                identifier = clean,
+                token = session.token.takeIf { session.authenticated && it.isNotBlank() }
+            )
+            if (remote.isSuccess) return remote
+        }
+        // Fallback if current user opened their own profile offline
+        if (clean.equals(session.resolvedPublicUsername, ignoreCase = true) || clean == session.userId) {
+            return Result.success(
+                com.example.data.model.PublicMemberProfile(
+                    identifier = session.resolvedPublicUsername.ifBlank { session.displayName },
+                    publicUsername = session.resolvedPublicUsername,
+                    displayName = session.displayName.ifBlank { "عضو موک" },
+                    role = session.role.backendValue,
+                    roleLabel = session.roleLabel,
+                    avatarUrl = session.resolvedAvatarUrl,
+                    primaryInstrument = session.primaryInstrument,
+                    ageGroup = session.ageGroup,
+                    goalSummary = session.goalSummary,
+                    organizationId = session.organizationId,
+                    positionLabel = session.position.titleFa,
+                    internalUserId = if (session.isAdminOrOwner) session.userId else ""
+                )
+            )
+        }
+        return Result.failure(IllegalStateException("امکان دریافت اطلاعات عمومی عضو وجود ندارد."))
+    }
+
     suspend fun fetchOwnProfilePhotos(session: PortalAuthSession): Result<AdminAuthClient.ProfilePhotosResult> {
         if (!session.authenticated || session.token.isBlank()) {
+            val single = session.profilePhotos.take(1)
             return Result.success(
                 AdminAuthClient.ProfilePhotosResult(
-                    photos = session.profilePhotos,
+                    photos = single,
                     avatarUrl = session.resolvedAvatarUrl
                 )
             )
         }
         return if (AdminAuthClient.isConfigured()) {
-            AdminAuthClient.fetchProfilePhotos(token = session.token, userIdOrMe = "me")
+            AdminAuthClient.fetchProfilePhotos(token = session.token, userIdOrMe = "me").map { res ->
+                res.copy(photos = res.photos.take(1))
+            }
         } else {
             Result.success(
                 AdminAuthClient.ProfilePhotosResult(
-                    photos = session.profilePhotos,
+                    photos = session.profilePhotos.take(1),
                     avatarUrl = session.resolvedAvatarUrl
                 )
             )
         }
     }
 
-    suspend fun addOwnProfilePhoto(
+    suspend fun setSingleOwnProfileAvatar(
         session: PortalAuthSession,
-        fileName: String,
-        processed: ProcessedProfileImage,
-        setAsPrimary: Boolean
-    ): Result<AdminAuthClient.ProfilePhotosResult> {
-        if (!session.authenticated) {
-            return Result.failure(IllegalStateException("ابتدا وارد حساب کاربری خود شوید."))
-        }
-        if (session.profilePhotos.size >= 5) {
-            return Result.failure(IllegalArgumentException("حداکثر ۵ تصویر پروفایل برای هر حساب مجاز است."))
-        }
-        return if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
-            AdminAuthClient.addProfilePhoto(
-                token = session.token,
-                fileName = fileName,
-                mimeType = processed.mimeType,
-                fullBase64 = processed.fullBase64,
-                thumbBase64 = processed.thumbBase64,
-                thumbMimeType = processed.thumbMimeType,
-                width = processed.width,
-                height = processed.height,
-                setAsPrimary = setAsPrimary
-            )
-        } else {
-            val shouldBePrimary = setAsPrimary || session.profilePhotos.isEmpty()
-            val newPhoto = ProfilePhotoItem(
-                id = "local_photo_${System.currentTimeMillis()}",
-                userId = session.userId,
-                imageUrl = processed.fullDataUri,
-                thumbnailUrl = "data:image/jpeg;base64,${processed.thumbBase64}",
-                mimeType = processed.mimeType,
-                width = processed.width,
-                height = processed.height,
-                sizeBytes = processed.fullBytes.size.toLong(),
-                sortOrder = session.profilePhotos.size,
-                isPrimary = shouldBePrimary
-            )
-            val updatedList = if (shouldBePrimary) {
-                session.profilePhotos.map { it.copy(isPrimary = false) } + newPhoto
-            } else {
-                session.profilePhotos + newPhoto
-            }
-            Result.success(
-                AdminAuthClient.ProfilePhotosResult(
-                    photos = updatedList,
-                    avatarUrl = updatedList.firstOrNull { it.isPrimary }?.imageUrl ?: newPhoto.imageUrl
-                )
-            )
-        }
-    }
-
-    suspend fun replaceOwnProfilePhoto(
-        session: PortalAuthSession,
-        photoId: String,
         fileName: String,
         processed: ProcessedProfileImage
     ): Result<AdminAuthClient.ProfilePhotosResult> {
         if (!session.authenticated) {
             return Result.failure(IllegalStateException("ابتدا وارد حساب کاربری خود شوید."))
         }
-        return if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
-            AdminAuthClient.replaceProfilePhoto(
+        val result = if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            AdminAuthClient.setSingleProfileAvatar(
                 token = session.token,
-                photoId = photoId,
                 fileName = fileName,
                 mimeType = processed.mimeType,
                 fullBase64 = processed.fullBase64,
@@ -2099,71 +2115,71 @@ class BetmoRepository(
                 height = processed.height
             )
         } else {
-            val updatedList = session.profilePhotos.map { item ->
-                if (item.id == photoId) {
-                    item.copy(
-                        imageUrl = processed.fullDataUri,
-                        thumbnailUrl = "data:image/jpeg;base64,${processed.thumbBase64}",
-                        width = processed.width,
-                        height = processed.height,
-                        sizeBytes = processed.fullBytes.size.toLong()
-                    )
-                } else item
-            }
+            val newPhoto = ProfilePhotoItem(
+                id = "avatar_${System.currentTimeMillis()}",
+                userId = session.userId,
+                imageUrl = processed.fullDataUri,
+                thumbnailUrl = "data:image/jpeg;base64,${processed.thumbBase64}",
+                mimeType = processed.mimeType,
+                width = processed.width,
+                height = processed.height,
+                sizeBytes = processed.fullBytes.size.toLong(),
+                sortOrder = 0,
+                isPrimary = true
+            )
             Result.success(
                 AdminAuthClient.ProfilePhotosResult(
-                    photos = updatedList,
-                    avatarUrl = updatedList.firstOrNull { it.isPrimary }?.imageUrl ?: session.resolvedAvatarUrl
+                    photos = listOf(newPhoto),
+                    avatarUrl = newPhoto.imageUrl
                 )
             )
         }
+        return result.map { res ->
+            community.refreshOwnMessagesMetadata(session.copy(avatarUrl = res.avatarUrl, profilePhotos = res.photos.take(1)))
+            res.copy(photos = res.photos.take(1))
+        }
     }
+
+    suspend fun deleteSingleOwnProfileAvatar(
+        session: PortalAuthSession
+    ): Result<AdminAuthClient.ProfilePhotosResult> {
+        if (!session.authenticated) {
+            return Result.failure(IllegalStateException("ابتدا وارد حساب کاربری خود شوید."))
+        }
+        val result = if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            AdminAuthClient.deleteSingleProfileAvatar(token = session.token)
+        } else {
+            Result.success(AdminAuthClient.ProfilePhotosResult(photos = emptyList(), avatarUrl = ""))
+        }
+        return result.map { res ->
+            community.refreshOwnMessagesMetadata(session.copy(avatarUrl = "", profilePhotos = emptyList()))
+            AdminAuthClient.ProfilePhotosResult(photos = emptyList(), avatarUrl = "")
+        }
+    }
+
+    suspend fun addOwnProfilePhoto(
+        session: PortalAuthSession,
+        fileName: String,
+        processed: ProcessedProfileImage,
+        setAsPrimary: Boolean
+    ): Result<AdminAuthClient.ProfilePhotosResult> = setSingleOwnProfileAvatar(session, fileName, processed)
+
+    suspend fun replaceOwnProfilePhoto(
+        session: PortalAuthSession,
+        photoId: String,
+        fileName: String,
+        processed: ProcessedProfileImage
+    ): Result<AdminAuthClient.ProfilePhotosResult> = setSingleOwnProfileAvatar(session, fileName, processed)
 
     suspend fun setPrimaryOwnProfilePhoto(
         session: PortalAuthSession,
         photoId: String
-    ): Result<AdminAuthClient.ProfilePhotosResult> {
-        if (!session.authenticated) {
-            return Result.failure(IllegalStateException("ابتدا وارد حساب کاربری خود شوید."))
-        }
-        return if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
-            AdminAuthClient.setPrimaryProfilePhoto(token = session.token, photoId = photoId)
-        } else {
-            val updatedList = session.profilePhotos.map { it.copy(isPrimary = it.id == photoId) }
-            Result.success(
-                AdminAuthClient.ProfilePhotosResult(
-                    photos = updatedList,
-                    avatarUrl = updatedList.firstOrNull { it.isPrimary }?.imageUrl ?: session.resolvedAvatarUrl
-                )
-            )
-        }
-    }
+    ): Result<AdminAuthClient.ProfilePhotosResult> = fetchOwnProfilePhotos(session)
 
     suspend fun deleteOwnProfilePhoto(
         session: PortalAuthSession,
         photoId: String
-    ): Result<AdminAuthClient.ProfilePhotosResult> {
-        if (!session.authenticated) {
-            return Result.failure(IllegalStateException("ابتدا وارد حساب کاربری خود شوید."))
-        }
-        return if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
-            AdminAuthClient.deleteProfilePhoto(token = session.token, photoId = photoId)
-        } else {
-            val remaining = session.profilePhotos.filterNot { it.id == photoId }
-                .mapIndexed { idx, item -> item.copy(sortOrder = idx) }
-            val adjusted = if (remaining.isNotEmpty() && remaining.none { it.isPrimary }) {
-                remaining.mapIndexed { idx, item -> item.copy(isPrimary = idx == 0) }
-            } else {
-                remaining
-            }
-            Result.success(
-                AdminAuthClient.ProfilePhotosResult(
-                    photos = adjusted,
-                    avatarUrl = adjusted.firstOrNull { it.isPrimary }?.imageUrl.orEmpty()
-                )
-            )
-        }
-    }
+    ): Result<AdminAuthClient.ProfilePhotosResult> = deleteSingleOwnProfileAvatar(session)
 
     suspend fun submitStudentOnboarding(
         session: PortalAuthSession,

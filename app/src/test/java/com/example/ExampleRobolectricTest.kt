@@ -538,10 +538,8 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithTag("programs_tab_2").assertIsDisplayed()
     composeRule.onNodeWithTag("programs_tab_3").assertIsDisplayed()
 
-    composeRule.onNodeWithTag("programs_list").performScrollToNode(hasTestTag("programs_events_subsection_icons"))
-    composeRule.onNodeWithTag("programs_events_contest_icon").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithTag("programs_events_oun_ba_man_icon").performScrollTo().assertIsDisplayed()
-
+    assertEquals(0, composeRule.onAllNodesWithTag("programs_events_subsection_icons").fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithTag("programs_chairs_entry_card").fetchSemanticsNodes().size)
     assertEquals(0, composeRule.onAllNodesWithText("تهیه بلیت").fetchSemanticsNodes().size)
     assertEquals(0, composeRule.onAllNodesWithTag("event_register_btn_event_kermanshah_nights").fetchSemanticsNodes().size)
     assertEquals(0, composeRule.onAllNodesWithText("جشنواره شب‌های موسیقی کرمانشاه").fetchSemanticsNodes().size)
@@ -1416,8 +1414,8 @@ class ExampleRobolectricTest {
     }
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("band_header_banner").assertIsDisplayed()
-    composeRule.onNodeWithTag("band_explorer_list").performScrollToNode(hasTestTag("event_countdown_card_timer_kermanshah_nights"))
-    composeRule.onNodeWithTag("event_countdown_card_timer_kermanshah_nights").assertIsDisplayed()
+    assertEquals(0, composeRule.onAllNodesWithTag("event_countdown_card_timer_kermanshah_nights").fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithTag("relocated_event_countdown_banner").fetchSemanticsNodes().size)
     assertEquals(0, composeRule.onAllNodesWithTag("event_countdown_card_timer_band_showcase").fetchSemanticsNodes().size)
     assertEquals(0, composeRule.onAllNodesWithTag("band_oun_ba_man_section").fetchSemanticsNodes().size)
     assertEquals(0, composeRule.onAllNodesWithTag("oun_branch_DARK").fetchSemanticsNodes().size)
@@ -3956,7 +3954,7 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithTag("splash_clubs_card").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("splash_quick_BAND").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("splash_quick_ABOUT_BTMO").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithText("آموزش و موسیقی").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithText("آموزش موسیقی").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("splash_enter_button").performScrollTo().assertIsDisplayed()
     assertEquals(0, composeRule.onAllNodesWithTag("home_hero_banner").fetchSemanticsNodes().size)
     assertEquals(0, composeRule.onAllNodesWithTag("bottom_tab_home").fetchSemanticsNodes().size)
@@ -4039,7 +4037,7 @@ class ExampleRobolectricTest {
       composeRule.onNodeWithTag("splash_quick_$key").performScrollTo().assertIsDisplayed()
     }
     composeRule.onNodeWithText("BTMO").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithText("آموزش و موسیقی").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithText("آموزش موسیقی").performScrollTo().assertIsDisplayed()
     assertEquals(0, composeRule.onAllNodesWithTag("splash_register_button").fetchSemanticsNodes().size)
     composeRule.onNodeWithTag("splash_enter_button").performScrollTo().assertIsDisplayed()
     assertEquals(0, composeRule.onAllNodesWithText("بستر یکپارچه", substring = true).fetchSemanticsNodes().size)

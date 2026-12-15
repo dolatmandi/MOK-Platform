@@ -365,6 +365,7 @@ class PreferencesRepository(private val context: Context) {
                 put("phone", session.phone)
                 put("phoneVerified", session.phoneVerified)
                 put("username", session.username)
+                put("publicUsername", session.resolvedPublicUsername)
                 put("role", session.role.backendValue)
                 put("roleLabel", session.roleLabel)
                 put("angelsStatus", session.angelsStatus.key)
@@ -506,6 +507,7 @@ class PreferencesRepository(private val context: Context) {
                     phone = phone,
                     phoneVerified = phoneVerified,
                     username = if (effectiveAudience == AuthAudience.ADMIN) o.optString("username", "") else "",
+                    publicUsername = o.optString("publicUsername", metaMap["publicUsername"].orEmpty()),
                     role = effectiveRole,
                     roleLabel = o.optString("roleLabel", effectiveRole.persianLabel).ifBlank { effectiveRole.persianLabel },
                     angelsStatus = AngelsStatus.fromRaw(o.optString("angelsStatus", "NONE")),

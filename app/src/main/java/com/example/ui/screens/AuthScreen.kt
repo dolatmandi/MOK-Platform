@@ -121,6 +121,7 @@ fun AuthScreen(
     var userIsRegisterMode by remember(initialRegisterMode) { mutableStateOf(initialRegisterMode) }
     var firstName by remember { mutableStateOf("") }
     var lastName by remember { mutableStateOf("") }
+    var registerPublicUsername by remember { mutableStateOf("") }
     var userPhone by remember { mutableStateOf("") }
     var userNationalId by remember { mutableStateOf("") }
     var userPassword by remember { mutableStateOf("") }
@@ -365,6 +366,30 @@ fun AuthScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("register_last_name_input")
+                        )
+                        val usernameLiveError = if (registerPublicUsername.isNotBlank()) {
+                            IdentityValidators.validatePublicUsername(registerPublicUsername).second
+                        } else null
+                        OutlinedTextField(
+                            value = registerPublicUsername,
+                            onValueChange = {
+                                registerPublicUsername = it.lowercase()
+                                userError = null
+                            },
+                            label = { Text("نام کاربری عمومی (اختیاری، مثال: soheil_mok)") },
+                            prefix = { Text("@", fontWeight = FontWeight.Bold, color = DeepGold) },
+                            supportingText = {
+                                Text(
+                                    text = usernameLiveError
+                                        ?: "برای نمایش کنار پیام‌ها و پروفایل عمومی (حروف انگلیسی، اعداد و زیرخط)"
+                                )
+                            },
+                            isError = usernameLiveError != null,
+                            singleLine = true,
+                            enabled = !userLoading,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("register_public_username_input")
                         )
                     }
 
@@ -641,9 +666,17 @@ fun AuthScreen(
                             if (userIsRegisterMode) {
                                 val normalizedMobile = IdentityValidators.normalizeIranianMobile(userPhone)
                                 val normalizedNid = IdentityValidators.normalizeNationalId(userNationalId)
+                                val normalizedUsername = if (registerPublicUsername.isNotBlank()) {
+                                    IdentityValidators.normalizePublicUsername(registerPublicUsername)
+                                } else ""
+                                val usernameValidationErr = if (registerPublicUsername.isNotBlank()) {
+                                    IdentityValidators.validatePublicUsername(registerPublicUsername).second
+                                } else null
                                 when {
                                     firstName.trim().length < 2 || lastName.trim().length < 2 ->
                                         userError = "نام و نام خانوادگی معتبر وارد کنید."
+                                    usernameValidationErr != null ->
+                                        userError = usernameValidationErr
                                     normalizedMobile == null ->
                                         userError = "شماره موبایل معتبر ۱۱ رقمی (شروع با 09) وارد کنید."
                                     !IdentityValidators.isValidIranianNationalId(normalizedNid) ->
@@ -669,6 +702,7 @@ fun AuthScreen(
                                                     primaryInstrument = primaryInstrument,
                                                     goalSummary = goalSummary,
                                                     profileMeta = dynamicFieldValues.filterValues { it.isNotBlank() },
+                                                    publicUsername = normalizedUsername,
                                                     overrideBaseUrl = overrideBaseUrl
                                                 )
                                             } else {

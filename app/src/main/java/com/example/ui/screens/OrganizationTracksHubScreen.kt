@@ -664,7 +664,7 @@ fun OrganizationCategoryHubScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "فضای اختصاصی تعامل، هم‌اندیشی و هماهنگی تیم اجرایی و سفیران MOK",
+                                text = "فضای اختصاصی تعامل، هم‌اندیشی و هماهنگی مالک و اعضای مجاز مدیریت MOK",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = WarmWhite.copy(alpha = 0.92f)
                             )
@@ -679,7 +679,7 @@ fun OrganizationCategoryHubScreen(
                                     .height(48.dp)
                                     .testTag("org_hub_open_team_forum_btn")
                             ) {
-                                Text("ورود به تالار هم‌اندیشی و مدیریت MOK", fontWeight = FontWeight.Bold)
+                                Text("ورود به تالار (مخصوص اعضای مجاز)", fontWeight = FontWeight.Bold)
                             }
                         }
                     }

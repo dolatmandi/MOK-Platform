@@ -179,6 +179,7 @@ import com.example.ui.components.MetallicGoldBrush
 import com.example.ui.components.MokGlobalBannerData
 import com.example.ui.components.MusicalRhythmDivider
 import com.example.ui.components.PersistentSupportFab
+import com.example.ui.components.PublicMemberProfileDialog
 import com.example.ui.components.PublicSpecializedRedirectDialog
 import com.example.ui.components.QuickAccessFloatingButton
 import com.example.ui.components.SupportHelpDialog
@@ -676,6 +677,7 @@ private fun BetmoMainPortal(
     val chatRoomHasMore by viewModel.chatRoomHasMore.collectAsStateWithLifecycle()
     val hallMediaConfigs by viewModel.hallMediaConfigs.collectAsStateWithLifecycle()
     val profilePhotoUploadState by viewModel.profilePhotoUploadState.collectAsStateWithLifecycle()
+    val publicMemberProfileState by viewModel.publicMemberProfileState.collectAsStateWithLifecycle()
     val sectionMemberships by viewModel.sectionMemberships.collectAsStateWithLifecycle()
     val audioRooms by viewModel.audioRooms.collectAsStateWithLifecycle()
     val activeAudioRoom by viewModel.activeAudioRoom.collectAsStateWithLifecycle()
@@ -3020,6 +3022,15 @@ private fun BetmoMainPortal(
                                     },
                                     onLoadOlderMessages = { rId, beforeId ->
                                         viewModel.loadOlderChatMessages(rId, beforeId)
+                                    },
+                                    onOpenMemberProfile = { identifier, displayName, username, avatarUrl, roleLabel ->
+                                        viewModel.openPublicMemberProfile(
+                                            identifier = identifier,
+                                            fallbackDisplayName = displayName,
+                                            fallbackUsername = username,
+                                            fallbackAvatarUrl = avatarUrl,
+                                            fallbackRoleLabel = roleLabel
+                                        )
                                     }
                                 )
                             }
@@ -3218,21 +3229,14 @@ private fun BetmoMainPortal(
                                             onResult = done
                                         )
                                     },
-                                    onOpenManagementChat = {
-                                        navController.navigate(
-                                            BetmoRoutes.chatHub(SeedData.MANAGEMENT_CHAT_ROOM_ID)
-                                        ) { launchSingleTop = true }
-                                    },
                                     profilePhotoUploadState = profilePhotoUploadState,
-                                    onAddProfilePhotoUri = { uri -> viewModel.addProfilePhotoFromUri(uri) },
-                                    onReplaceProfilePhotoUri = { photoId, uri ->
-                                        viewModel.replaceProfilePhotoFromUri(photoId, uri)
+                                    onSetSingleAvatarUri = { uri -> viewModel.setSingleProfileAvatarFromUri(uri) },
+                                    onDeleteSingleAvatar = { viewModel.deleteSingleProfileAvatar() },
+                                    onUpdatePublicUsername = { newUsername, onDone ->
+                                        viewModel.updateOwnPublicUsername(newUsername, onDone)
                                     },
-                                    onSetPrimaryProfilePhoto = { photoId ->
-                                        viewModel.setPrimaryProfilePhoto(photoId)
-                                    },
-                                    onDeleteProfilePhoto = { photoId ->
-                                        viewModel.deleteProfilePhoto(photoId)
+                                    onShowFeedbackMessage = { msg ->
+                                        scope.launch { snackbarHostState.showSnackbar(msg) }
                                     },
                                     onRetryProfilePhotoUpload = {
                                         viewModel.retryLastProfilePhotoAction()
@@ -5146,6 +5150,14 @@ private fun BetmoMainPortal(
                 pendingAuthRoute = null
                 onOpenAuth(false, target)
             }
+        )
+    }
+
+    publicMemberProfileState?.let { memberState ->
+        PublicMemberProfileDialog(
+            state = memberState,
+            viewerIsAdminOrOwner = portalSession.isAdminOrOwner,
+            onDismiss = { viewModel.dismissPublicMemberProfile() }
         )
     }
 

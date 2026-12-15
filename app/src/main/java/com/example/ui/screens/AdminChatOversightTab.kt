@@ -110,14 +110,10 @@ fun LazyListScope.adminChatOversightSection(
 ) {
     val mergedRooms = buildList {
         val byId = linkedMapOf<String, ChatRoom>()
-        (chatRooms.ifEmpty { SeedData.defaultChatRooms }).forEach { byId[it.id] = it }
-        // Ensure Management Team Chat is always listed
-        if (!byId.containsKey(SeedData.MANAGEMENT_CHAT_ROOM_ID)) {
-            SeedData.defaultChatRooms.firstOrNull { it.id == SeedData.MANAGEMENT_CHAT_ROOM_ID }?.let {
-                byId[it.id] = it
-            }
-        }
-        // Ensure Private MOK Team Forum is always listed for authorized management oversight
+        (chatRooms.ifEmpty { SeedData.defaultChatRooms })
+            .filterNot { it.id == SeedData.MANAGEMENT_CHAT_ROOM_ID || it.roomType.equals("MANAGEMENT", ignoreCase = true) }
+            .forEach { byId[it.id] = it }
+        // Ensure Private MOK Management Hall is always listed for authorized management oversight
         if (!byId.containsKey(SeedData.TEAM_FORUM_ROOM_ID)) {
             SeedData.defaultChatRooms.firstOrNull { it.id == SeedData.TEAM_FORUM_ROOM_ID }?.let {
                 byId[it.id] = it
@@ -137,7 +133,6 @@ fun LazyListScope.adminChatOversightSection(
         "TEAM_FORUM" -> mergedRooms.filter {
             it.roomType.equals("TEAM_FORUM", true) || it.id == SeedData.TEAM_FORUM_ROOM_ID
         }
-        "MANAGEMENT" -> mergedRooms.filter { it.roomType.equals("MANAGEMENT", true) }
         "HALL" -> mergedRooms.filter { it.roomType.equals("HALL", true) }
         "CLUB" -> mergedRooms.filter { it.roomType.equals("CLUB", true) }
         "HOUSE" -> mergedRooms.filter { it.roomType.equals("HOUSE", true) }
@@ -213,13 +208,14 @@ fun LazyListScope.adminChatOversightSection(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 onlinePresenceUsers.take(12).forEach { user ->
+                                    val handleSuffix = if (user.publicUsername.isNotBlank()) " @${user.publicUsername}" else ""
                                     Surface(
                                         shape = RoundedCornerShape(10.dp),
                                         color = TraditionalJade.copy(alpha = 0.14f),
                                         border = BorderStroke(0.8.dp, TraditionalJade.copy(alpha = 0.5f))
                                     ) {
                                         Text(
-                                            text = "● ${user.displayName.ifBlank { user.userId }} (${user.role})",
+                                            text = "● ${user.displayName.ifBlank { user.userId }}$handleSuffix (${user.role})",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = DarkBrown,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -268,7 +264,7 @@ fun LazyListScope.adminChatOversightSection(
                         }
                     }
                     Text(
-                        text = "مالک، مدیران مجاز، مدیران تشکل‌ها و سفیران تأییدشده به‌صورت خودکار دسترسی دارند. از این بخش می‌توانید برای اعضای اجرایی منتخب نیز دسترسی اختصاصی تعریف یا لغو کنید.",
+                        text = "این تالار ویژه مالک و اعضای مجاز مدیریت موک است. از این بخش می‌توانید برای اعضای منتخب تیم مدیریت دسترسی اختصاصی تعریف یا لغو کنید.",
                         style = MaterialTheme.typography.labelSmall,
                         color = DarkBrown.copy(alpha = 0.78f)
                     )
@@ -332,12 +328,11 @@ fun LazyListScope.adminChatOversightSection(
         }
     }
 
-    // 2. Category Filter Bar (All / Team Forum / Management / Halls / 4 Clubs / 9 Houses / Groups)
+    // 2. Category Filter Bar (All / Management Hall / Halls / 4 Clubs / 9 Houses / Groups)
     item(key = "oversight_filters") {
         val cats = listOf(
             "ALL" to "همه (${mergedRooms.size})",
-            "TEAM_FORUM" to "تالار هم‌اندیشی MOK",
-            "MANAGEMENT" to "تیم مدیریت",
+            "TEAM_FORUM" to "تالار هم‌اندیشی و مدیریت موک",
             "HALL" to "تالارها (${mergedRooms.count { it.roomType.equals("HALL", true) }})",
             "CLUB" to "کلوب‌ها (${mergedRooms.count { it.roomType.equals("CLUB", true) }})",
             "HOUSE" to "خانه‌ها (${mergedRooms.count { it.roomType.equals("HOUSE", true) }})",

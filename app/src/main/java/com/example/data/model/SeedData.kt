@@ -252,22 +252,11 @@ object SeedData {
 
     val defaultChatRooms: List<ChatRoom> = listOf(
         ChatRoom(
-            id = MANAGEMENT_CHAT_ROOM_ID,
-            title = "چت اختصاصی تیم مدیریت موک",
-            roomType = "MANAGEMENT",
-            scopeKey = "mok_management",
-            description = "اتاق گفتگوی محرمانه مالک، ادمین‌ها و مدیران مجاز سامانه MOK",
-            allowMedia = true,
-            memberIds = emptyList(),
-            createdBy = "system",
-            active = true
-        ),
-        ChatRoom(
             id = TEAM_FORUM_ROOM_ID,
-            title = "تالار هم‌اندیشی و مدیریت MOK",
+            title = "تالار هم‌اندیشی و مدیریت موک",
             roomType = "TEAM_FORUM",
             scopeKey = "mok_team_forum",
-            description = "فضای اختصاصی تعامل، هم‌اندیشی و هماهنگی تیم اجرایی و سفیران MOK",
+            description = "گفتگو و هماهنگی اعضای مجاز مدیریت",
             allowMedia = true,
             memberIds = emptyList(),
             createdBy = "system",

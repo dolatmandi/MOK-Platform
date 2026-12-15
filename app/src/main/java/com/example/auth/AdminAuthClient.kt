@@ -111,6 +111,7 @@ object AdminAuthClient {
         profileMeta: Map<String, String> = emptyMap(),
         role: String = "USER",
         nationalId: String = "",
+        publicUsername: String = "",
         overrideBaseUrl: String? = null
     ): Result<PortalAuthSession> = withContext(Dispatchers.IO) {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
@@ -121,6 +122,7 @@ object AdminAuthClient {
         val normalizedNid = IdentityValidators.normalizeNationalId(
             nationalId.ifBlank { profileMeta["nationalId"].orEmpty() }
         )
+        val normalizedPublicUsername = IdentityValidators.normalizePublicUsername(publicUsername)
         val cleanMeta = profileMeta.filterKeys {
             !it.equals("nationalId", ignoreCase = true) && !it.equals("national_id", ignoreCase = true)
         }
@@ -129,6 +131,7 @@ object AdminAuthClient {
             put("lastName", lastName.trim())
             put("phone", normalizedPhone)
             if (normalizedNid.isNotBlank()) put("nationalId", normalizedNid)
+            if (normalizedPublicUsername.isNotBlank()) put("publicUsername", normalizedPublicUsername)
             put("password", password)
             put("confirmPassword", confirmPassword)
             if (role.isNotBlank()) put("role", role.trim())
@@ -338,6 +341,7 @@ object AdminAuthClient {
                     add(
                         BackendAdminAccount(
                             username = obj.optString("username"),
+                            publicUsername = obj.optString("publicUsername", obj.optString("username")),
                             role = obj.optString("role", "Content Manager"),
                             permissions = perms,
                             mustChangePassword = obj.optBoolean("mustChangePassword", false),
@@ -407,6 +411,7 @@ object AdminAuthClient {
             }
             BackendAdminAccount(
                 username = obj.optString("username", username.trim()),
+                publicUsername = obj.optString("publicUsername", obj.optString("username", username.trim())),
                 role = obj.optString("role", role),
                 permissions = perms,
                 mustChangePassword = obj.optBoolean("mustChangePassword", true),
@@ -549,6 +554,8 @@ object AdminAuthClient {
                             id = uid,
                             userId = uid,
                             name = obj.optString("fullName", ""),
+                            publicUsername = obj.optString("publicUsername", ""),
+                            avatarUrl = resolveServerMediaUrl(obj.optString("avatarUrl", ""), baseUrl),
                             phone = obj.optString("phone", ""),
                             role = obj.optString("role", "USER"),
                             angelsStatus = obj.optString("angelsStatus", "NONE"),
@@ -759,6 +766,136 @@ object AdminAuthClient {
         val photos: List<ProfilePhotoItem>,
         val avatarUrl: String
     )
+
+    data class UsernameAvailabilityResult(
+        val normalizedUsername: String,
+        val available: Boolean,
+        val reason: String? = null
+    )
+
+    suspend fun checkPublicUsername(
+        username: String,
+        token: String? = null,
+        overrideBaseUrl: String? = null
+    ): Result<UsernameAvailabilityResult> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val encoded = URLEncoder.encode(username.trim(), "UTF-8")
+        requestJson(
+            "GET",
+            "$baseUrl/api/users/check-username?username=$encoded",
+            payload = null,
+            token = token?.takeIf { it.isNotBlank() }
+        ).map { obj ->
+            UsernameAvailabilityResult(
+                normalizedUsername = obj.optString("username", IdentityValidators.normalizePublicUsername(username)),
+                available = obj.optBoolean("available", false),
+                reason = obj.optString("reason", "").takeIf { it.isNotBlank() }
+            )
+        }
+    }
+
+    suspend fun updateOwnPublicUsername(
+        token: String,
+        publicUsername: String,
+        overrideBaseUrl: String? = null
+    ): Result<PortalAuthSession> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val clean = IdentityValidators.normalizePublicUsername(publicUsername)
+        val body = JSONObject().put("publicUsername", clean)
+        requestJson("PATCH", "$baseUrl/api/users/me/username", body, token = token).map { json ->
+            if (json.optString("audience").equals("admin", ignoreCase = true) ||
+                (json.optString("username").isNotBlank() && json.optString("id").isBlank() && json.optJSONObject("user") == null)
+            ) {
+                parseAdminSession(json, fallbackUsername = json.optString("username", ""), baseUrl = baseUrl).let { parsed ->
+                    if (parsed.token.isBlank()) parsed.copy(token = token) else parsed
+                }
+            } else {
+                parseUserSession(json, fallbackToken = token, baseUrl = baseUrl)
+            }
+        }
+    }
+
+    suspend fun fetchPublicUserProfile(
+        identifier: String,
+        token: String? = null,
+        overrideBaseUrl: String? = null
+    ): Result<com.example.data.model.PublicMemberProfile> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val encoded = URLEncoder.encode(identifier.trim().removePrefix("@"), "UTF-8")
+        requestJson(
+            "GET",
+            "$baseUrl/api/users/public/$encoded",
+            payload = null,
+            token = token?.takeIf { it.isNotBlank() }
+        ).map { obj ->
+            val roleStr = obj.optString("role", "USER")
+            val parsedRole = UserRole.fromRaw(roleStr)
+            val parsedPos = UserPosition.fromRaw(obj.optString("position", "PUBLIC"))
+            com.example.data.model.PublicMemberProfile(
+                identifier = obj.optString("publicUsername", identifier),
+                publicUsername = obj.optString("publicUsername", ""),
+                displayName = obj.optString("displayName", "عضو موک"),
+                role = roleStr,
+                roleLabel = parsedRole.persianLabel,
+                avatarUrl = resolveServerMediaUrl(obj.optString("avatarUrl", ""), baseUrl),
+                primaryInstrument = obj.optString("primaryInstrument", ""),
+                ageGroup = obj.optString("ageGroup", ""),
+                goalSummary = obj.optString("goalSummary", ""),
+                organizationId = obj.optString("organizationId", ""),
+                positionLabel = parsedPos.titleFa,
+                internalUserId = obj.optString("userId", "")
+            )
+        }
+    }
+
+    suspend fun setSingleProfileAvatar(
+        token: String,
+        fileName: String,
+        mimeType: String,
+        fullBase64: String,
+        thumbBase64: String = "",
+        thumbMimeType: String = mimeType,
+        width: Int = 0,
+        height: Int = 0,
+        overrideBaseUrl: String? = null
+    ): Result<ProfilePhotosResult> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            put("fileName", fileName.trim().ifBlank { "profile_avatar.jpg" })
+            put("mimeType", mimeType.trim().ifBlank { "image/jpeg" })
+            put("base64Data", fullBase64)
+            if (thumbBase64.isNotBlank()) put("thumbBase64Data", thumbBase64)
+            if (thumbMimeType.isNotBlank()) put("thumbMimeType", thumbMimeType)
+            if (width > 0) put("width", width)
+            if (height > 0) put("height", height)
+        }
+        requestJson("PUT", "$baseUrl/api/users/me/avatar", body, token = token).map { obj ->
+            val photos = parseProfilePhotos(obj.optJSONArray("photos"), baseUrl)
+            val avatar = resolveServerMediaUrl(obj.optString("avatarUrl", ""), baseUrl)
+                .ifBlank { photos.firstOrNull { it.isPrimary }?.imageUrl.orEmpty() }
+                .ifBlank { photos.firstOrNull()?.imageUrl.orEmpty() }
+            ProfilePhotosResult(photos = photos, avatarUrl = avatar)
+        }
+    }
+
+    suspend fun deleteSingleProfileAvatar(
+        token: String,
+        overrideBaseUrl: String? = null
+    ): Result<ProfilePhotosResult> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJson("DELETE", "$baseUrl/api/users/me/avatar", payload = null, token = token).map { obj ->
+            val photos = parseProfilePhotos(obj.optJSONArray("photos"), baseUrl)
+            ProfilePhotosResult(
+                photos = photos,
+                avatarUrl = resolveServerMediaUrl(obj.optString("avatarUrl", ""), baseUrl)
+            )
+        }
+    }
 
     private fun resolveServerMediaUrl(rawUrl: String, baseUrl: String?): String {
         val trimmed = rawUrl.trim()
@@ -985,7 +1122,7 @@ object AdminAuthClient {
             ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
         val body = JSONObject().put("roomId", roomId.trim())
         requestJson("POST", "$baseUrl/api/portal/presence/heartbeat", body, token = token).map { json ->
-            parseOnlineUsers(json.optJSONArray("users") ?: JSONArray())
+            parseOnlineUsers(json.optJSONArray("users") ?: JSONArray(), baseUrl)
         }
     }
 
@@ -998,7 +1135,7 @@ object AdminAuthClient {
             ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
         val suffix = if (roomId.isNotBlank()) "?roomId=${URLEncoder.encode(roomId.trim(), "UTF-8")}" else ""
         requestJson("GET", "$baseUrl/api/portal/presence$suffix", payload = null, token = token).map { json ->
-            parseOnlineUsers(json.optJSONArray("users") ?: JSONArray())
+            parseOnlineUsers(json.optJSONArray("users") ?: JSONArray(), baseUrl)
         }
     }
 
@@ -1086,15 +1223,19 @@ object AdminAuthClient {
         requestJson("GET", "$baseUrl/api/admin/chat/oversight", payload = null, token = token)
     }
 
-    private fun parseOnlineUsers(arr: JSONArray): List<com.example.data.model.OnlinePresenceUser> = buildList {
+    private fun parseOnlineUsers(arr: JSONArray, baseUrl: String? = null): List<com.example.data.model.OnlinePresenceUser> = buildList {
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
             val uid = o.optString("userId", "").trim()
-            if (uid.isBlank()) continue
+            val uname = o.optString("publicUsername", "").trim()
+            val disp = o.optString("displayName", uname.ifBlank { "عضو آنلاین" }).trim()
+            if (uid.isBlank() && uname.isBlank() && disp.isBlank()) continue
             add(
                 com.example.data.model.OnlinePresenceUser(
                     userId = uid,
-                    displayName = o.optString("displayName", uid),
+                    displayName = disp,
+                    publicUsername = uname,
+                    avatarUrl = resolveServerMediaUrl(o.optString("avatarUrl", ""), baseUrl),
                     role = o.optString("role", "USER"),
                     roomId = o.optString("roomId", ""),
                     lastSeenMs = o.optLong("lastSeenMs", 0L)
@@ -1170,6 +1311,7 @@ object AdminAuthClient {
         messageId: String,
         reportedUserId: String,
         reason: String,
+        reportedUsername: String = "",
         overrideBaseUrl: String? = null
     ): Result<JSONObject> = withContext(Dispatchers.IO) {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
@@ -1177,7 +1319,8 @@ object AdminAuthClient {
         val body = JSONObject().apply {
             put("roomId", roomId.trim())
             put("messageId", messageId.trim())
-            put("reportedUserId", reportedUserId.trim())
+            if (reportedUserId.isNotBlank()) put("reportedUserId", reportedUserId.trim())
+            if (reportedUsername.isNotBlank()) put("reportedUsername", reportedUsername.trim())
             put("reason", reason.trim())
         }
         requestJson("POST", "$baseUrl/api/portal/chat/reports", body, token = token)
@@ -1442,6 +1585,9 @@ object AdminAuthClient {
         } else {
             missingFields.isEmpty()
         }
+        val serverPublicUsername = IdentityValidators.normalizePublicUsername(
+            userObj.optString("publicUsername", json.optString("publicUsername", profileMeta["publicUsername"].orEmpty()))
+        )
         return PortalAuthSession(
             authenticated = true,
             audience = effectiveAudience,
@@ -1452,6 +1598,7 @@ object AdminAuthClient {
             phone = phone,
             phoneVerified = phoneVerified,
             username = if (grantedAdminAudience) json.optString("username", phone) else "",
+            publicUsername = serverPublicUsername,
             role = effectiveRole,
             roleLabel = effectiveRole.persianLabel,
             angelsStatus = angelsStatus,
@@ -2137,16 +2284,33 @@ object AdminAuthClient {
                             readArr.optString(j).takeIf { it.isNotBlank() }?.let(::add)
                         }
                     }
+                    val rawMsgRoom = m.optString("roomId", m.optString("room_id", roomId))
+                    val canonicalMsgRoom = if (rawMsgRoom == com.example.data.model.SeedData.MANAGEMENT_CHAT_ROOM_ID) {
+                        com.example.data.model.SeedData.TEAM_FORUM_ROOM_ID
+                    } else rawMsgRoom
+                    val senderId = m.optString("senderId", m.optString("sender_id", ""))
                     add(
                         ChatMessage(
                             id = m.optString("id"),
-                            roomId = m.optString("roomId", m.optString("room_id", roomId)),
-                            senderId = m.optString("senderId", m.optString("sender_id", "")),
+                            roomId = canonicalMsgRoom,
+                            senderId = senderId,
                             senderName = m.optString("senderName", m.optString("sender_name", "")),
+                            senderUsername = IdentityValidators.normalizePublicUsername(
+                                m.optString("senderUsername", m.optString("sender_username", m.optString("publicUsername", "")))
+                            ),
+                            senderAvatarUrl = resolveServerMediaUrl(
+                                m.optString("senderAvatarUrl", m.optString("sender_avatar_url", "")),
+                                baseUrl
+                            ),
                             senderRole = m.optString("senderRole", m.optString("sender_role", "USER")),
+                            isMine = m.optBoolean("isMine", false),
+                            isReadByOthers = m.optBoolean("isReadByOthers", readBy.any { it != senderId }),
                             messageType = m.optString("messageType", m.optString("message_type", m.optString("mediaType", "TEXT"))),
                             text = m.optString("text", ""),
-                            attachmentUrl = m.optString("attachmentUrl", m.optString("attachment_url", m.optString("mediaUrl", ""))),
+                            attachmentUrl = resolveServerMediaUrl(
+                                m.optString("attachmentUrl", m.optString("attachment_url", m.optString("mediaUrl", ""))),
+                                baseUrl
+                            ),
                             replyToId = m.optString("replyToId", m.optString("reply_to_id", "")),
                             replyPreview = m.optString("replyPreview", m.optString("reply_preview", "")),
                             attachmentName = m.optString("attachmentName", m.optString("attachment_name", "")),
@@ -2154,7 +2318,8 @@ object AdminAuthClient {
                             attachmentMime = m.optString("attachmentMime", m.optString("attachment_mime", "")),
                             readBy = readBy,
                             durationSec = m.optInt("durationSec", m.optInt("duration_sec", 0)),
-                            deliveryStatus = m.optString("deliveryStatus", "DELIVERED")
+                            deliveryStatus = m.optString("deliveryStatus", "DELIVERED"),
+                            createdAtText = m.optString("createdAtText", m.optString("created_at_text", m.optString("createdAt", "")))
                         )
                     )
                 }
@@ -2196,6 +2361,9 @@ object AdminAuthClient {
         val resolvedAvatar = resolveServerMediaUrl(rawAvatar, baseUrl)
             .ifBlank { profilePhotos.firstOrNull { it.isPrimary }?.imageUrl.orEmpty() }
             .ifBlank { profilePhotos.firstOrNull()?.imageUrl.orEmpty() }
+        val adminPublicUsername = IdentityValidators.normalizePublicUsername(
+            json.optString("publicUsername", meta["publicUsername"].orEmpty().ifBlank { username })
+        )
         return PortalAuthSession(
             authenticated = true,
             audience = AuthAudience.ADMIN,
@@ -2206,6 +2374,7 @@ object AdminAuthClient {
             phone = phone,
             phoneVerified = phoneVerified,
             username = username,
+            publicUsername = adminPublicUsername,
             role = parsedRole,
             roleLabel = parsedRole.persianLabel,
             angelsStatus = AngelsStatus.APPROVED,

@@ -24,6 +24,8 @@ data class ChatRoomBanRecord(
 data class OnlinePresenceUser(
     val userId: String = "",
     val displayName: String = "",
+    val publicUsername: String = "",
+    val avatarUrl: String = "",
     val role: String = "USER",
     val roomId: String = "",
     val lastSeenMs: Long = 0L

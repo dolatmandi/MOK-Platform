@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -288,18 +289,21 @@ class IdentityAndProfileGalleryTest {
             PortalAuthSession(
                 authenticated = true,
                 userId = "u_gallery",
+                username = "sepehr_mok",
+                publicUsername = "sepehr_mok",
                 firstName = "سپهر",
                 lastName = "اکبری",
                 displayName = "سپهر اکبری",
                 phone = "09123456789",
                 nationalId = "1234567891",
                 identityComplete = true,
+                avatarUrl = "data:image/png;base64,iVBORw0KGgo=",
                 profilePhotos = fivePhotos
             )
         )
         val uploadState = mutableStateOf<ProfilePhotoUploadState>(ProfilePhotoUploadState.Idle)
         var retried = false
-        var primarySelectedId = ""
+        var deletedAvatar = false
 
         composeRule.setContent {
             BetmoTheme(reduceMotion = true) {
@@ -318,56 +322,60 @@ class IdentityAndProfileGalleryTest {
                     onOpenAdmin = {},
                     onOpenContact = {},
                     profilePhotoUploadState = uploadState.value,
-                    onAddProfilePhotoUri = {},
-                    onSetPrimaryProfilePhoto = { primarySelectedId = it },
-                    onDeleteProfilePhoto = {},
+                    onSetSingleAvatarUri = {},
+                    onDeleteSingleAvatar = { deletedAvatar = true },
+                    onUpdatePublicUsername = { _, done -> done(true, null) },
                     onRetryProfilePhotoUpload = { retried = true }
                 )
             }
         }
         composeRule.waitForIdle()
 
-        // Complete identity -> incomplete banner hidden; National ID masked by default until toggled
+        // Complete identity -> incomplete banner hidden; National ID masked; @username displayed; internal ID hidden from ordinary users
         assertEquals(0, composeRule.onAllNodesWithTag("profile_incomplete_identity_banner").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithTag("profile_photos_gallery_card").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithText("u_gallery", substring = true).fetchSemanticsNodes().size)
+        composeRule.onNodeWithTag("profile_public_username_badge").assertIsDisplayed()
+        composeRule.onAllNodesWithText("@sepehr_mok").apply {
+            assertTrue(fetchSemanticsNodes().isNotEmpty())
+        }
+        composeRule.onNodeWithTag("profile_screen_list").performScrollToNode(hasTestTag("profile_public_username_value"))
+        composeRule.onNodeWithTag("profile_public_username_value").assertIsDisplayed()
         composeRule.onNodeWithTag("profile_screen_list").performScrollToNode(hasTestTag("profile_national_id_value"))
         composeRule.onNodeWithText("123****891").assertIsDisplayed()
         composeRule.onNodeWithTag("profile_national_id_toggle_btn").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("1234567891").assertIsDisplayed()
 
-        // Gallery with 5/5 photos -> Add button disabled
-        composeRule.onNodeWithTag("profile_screen_list").performScrollToNode(hasTestTag("profile_photos_gallery_card"))
-        composeRule.onNodeWithTag("profile_photo_add_btn").assertIsNotEnabled()
-
-        // Tap thumbnail -> opens full-screen zoom/swipe preview dialog
-        composeRule.onNodeWithTag("profile_photo_thumb_0").performClick()
+        // Tap avatar -> Telegram-style avatar options dialog with View, Change, Save, Share, Delete
+        composeRule.onNodeWithTag("profile_screen_list").performScrollToNode(hasTestTag("profile_avatar_box"))
+        composeRule.onNodeWithTag("profile_avatar_box").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("profile_photo_preview_dialog").assertIsDisplayed()
-        composeRule.onNodeWithTag("profile_photo_preview_next_btn").performClick()
+        composeRule.onNodeWithTag("profile_avatar_options_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("avatar_action_view").assertIsDisplayed()
+        composeRule.onNodeWithTag("avatar_action_change").assertIsDisplayed()
+        composeRule.onNodeWithTag("avatar_action_save").assertIsDisplayed()
+        composeRule.onNodeWithTag("avatar_action_share").assertIsDisplayed()
+        composeRule.onNodeWithTag("avatar_action_delete").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("profile_photo_preview_close_btn").performClick()
+        composeRule.onNodeWithTag("avatar_action_delete_confirm").performClick()
         composeRule.waitForIdle()
-
-        // Set secondary photo primary from gallery slot 1
-        composeRule.onNodeWithTag("profile_photo_primary_btn_1").performClick()
-        assertEquals("ph_2", primarySelectedId)
+        assertTrue(deletedAvatar)
 
         // Show upload error & retry trigger
         uploadState.value = ProfilePhotoUploadState.Error("خطا در آپلود", canRetry = true)
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("profile_screen_list").performScrollToNode(hasTestTag("profile_photo_retry_btn"))
         composeRule.onNodeWithTag("profile_photo_retry_btn").performClick()
         assertTrue(retried)
 
-        // Incomplete identity session shows alert banner & reduces photos below 5 enabling Add button
+        // Incomplete identity session shows alert banner
         sessionState.value = sessionState.value.copy(
             nationalId = "",
-            identityComplete = false,
-            profilePhotos = fivePhotos.take(2)
+            identityComplete = false
         )
         uploadState.value = ProfilePhotoUploadState.Idle
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("profile_screen_list").performScrollToNode(hasTestTag("profile_photo_add_btn"))
-        composeRule.onNodeWithTag("profile_photo_add_btn").assertIsEnabled()
         composeRule.onNodeWithTag("profile_screen_list").performScrollToNode(hasTestTag("profile_incomplete_identity_banner"))
         composeRule.onNodeWithTag("profile_incomplete_identity_banner").assertIsDisplayed()
     }

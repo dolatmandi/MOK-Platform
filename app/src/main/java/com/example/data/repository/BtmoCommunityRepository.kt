@@ -299,9 +299,8 @@ class BtmoCommunityRepository(
             localTeamForumAuthorizedUserIds
         ) { rooms, mod, teamForumIds ->
             val canAccessTeamForum = MokAccessPolicy.canAccessTeamForum(session, teamForumIds) is AccessCheckResult.Allowed
-            var merged = rooms
-            if (session.canAccessManagementChat && merged.none { it.id == SeedData.MANAGEMENT_CHAT_ROOM_ID }) {
-                merged = listOf(SeedData.defaultChatRooms.first { it.id == SeedData.MANAGEMENT_CHAT_ROOM_ID }) + merged
+            var merged = rooms.filterNot {
+                it.id == SeedData.MANAGEMENT_CHAT_ROOM_ID || it.roomType.equals("MANAGEMENT", ignoreCase = true)
             }
             if (canAccessTeamForum && merged.none { it.id == SeedData.TEAM_FORUM_ROOM_ID }) {
                 merged = listOf(SeedData.defaultChatRooms.first { it.id == SeedData.TEAM_FORUM_ROOM_ID }) + merged
@@ -310,7 +309,7 @@ class BtmoCommunityRepository(
                 if (mod.isRoomDisabled(r.id)) r.copy(active = false) else r
             }.filter { room ->
                 when (room.roomType.trim().uppercase()) {
-                    "MANAGEMENT" -> session.canAccessManagementChat
+                    "MANAGEMENT" -> false
                     "TEAM_FORUM" -> canAccessTeamForum
                     "HOUSE", "CLUB", "HALL" -> session.canAccessManagementChat || room.active
                     else -> session.canAccessManagementChat || session.userId in room.memberIds || room.createdBy == session.userId
@@ -329,13 +328,21 @@ class BtmoCommunityRepository(
             val canAccessTeamForum = MokAccessPolicy.canAccessTeamForum(session, teamForumIds) is AccessCheckResult.Allowed
             messages
                 .filter { it.id !in mod.deletedMessageIds }
-                .filter { msg ->
-                    (msg.roomId != SeedData.MANAGEMENT_CHAT_ROOM_ID || session.canAccessManagementChat) &&
-                        (msg.roomId != SeedData.TEAM_FORUM_ROOM_ID || canAccessTeamForum)
-                }
                 .map { msg ->
+                    val canonicalRoom = if (msg.roomId == SeedData.MANAGEMENT_CHAT_ROOM_ID) SeedData.TEAM_FORUM_ROOM_ID else msg.roomId
+                    val isMineComputed = msg.isMine ||
+                        (msg.senderId.isNotBlank() && msg.senderId == session.userId) ||
+                        (msg.senderUsername.isNotBlank() && msg.senderUsername.equals(session.resolvedPublicUsername, ignoreCase = true))
                     val mergedReactions = mod.messageReactions[msg.id]
-                    if (mergedReactions != null) msg.copy(reactions = mergedReactions) else msg
+                    msg.copy(
+                        roomId = canonicalRoom,
+                        isMine = isMineComputed,
+                        isReadByOthers = msg.isReadByOthers || msg.readBy.any { it.isNotBlank() && it != session.userId && it != msg.senderId },
+                        reactions = mergedReactions ?: msg.reactions
+                    )
+                }
+                .filter { msg ->
+                    msg.roomId != SeedData.TEAM_FORUM_ROOM_ID || canAccessTeamForum
                 }
         }
     }
@@ -936,25 +943,42 @@ class BtmoCommunityRepository(
 
     fun seedUserSnapshotForOfflineManagement(session: PortalAuthSession) {
         if (!session.authenticated || session.userId.isBlank()) return
-        val current = localUsers.value.toMutableList()
-        if (current.none { it.userId == session.userId || it.id == session.userId }) {
-            current.add(
-                AppUser(
-                    id = session.userId,
-                    userId = session.userId,
-                    name = session.displayName.ifBlank { session.phone },
-                    phone = session.phone,
-                    role = session.role.backendValue,
-                    angelsStatus = session.angelsStatus.key,
-                    organizationId = session.organizationId,
-                    position = session.position.key,
-                    permissions = session.permissions.joinToString(","),
-                    managedOrganizationId = session.managedOrganizationId,
-                    displayTitle = session.displayTitle,
-                    isRevoked = session.isRevoked
+        val snapshot = AppUser(
+            id = session.userId,
+            userId = session.userId,
+            name = session.displayName.ifBlank { session.phone },
+            publicUsername = session.resolvedPublicUsername,
+            avatarUrl = session.resolvedAvatarUrl,
+            phone = session.phone,
+            role = session.role.backendValue,
+            angelsStatus = session.angelsStatus.key,
+            organizationId = session.organizationId,
+            position = session.position.key,
+            permissions = session.permissions.joinToString(","),
+            managedOrganizationId = session.managedOrganizationId,
+            displayTitle = session.displayTitle,
+            isRevoked = session.isRevoked
+        )
+        localUsers.upsertLocal(session.userId, { it.userId.ifBlank { it.id } }, snapshot)
+    }
+
+    fun refreshOwnMessagesMetadata(session: PortalAuthSession, previousPublicUsername: String = "") {
+        val currentUsername = session.resolvedPublicUsername
+        val currentAvatar = session.resolvedAvatarUrl
+        val currentDisplayName = session.displayName.ifBlank { session.phone.ifBlank { "کاربر عضو" } }
+        localChatMessages.value = localChatMessages.value.map { msg ->
+            val isOwn = msg.isMine ||
+                (session.userId.isNotBlank() && msg.senderId == session.userId) ||
+                (currentUsername.isNotBlank() && msg.senderUsername.equals(currentUsername, ignoreCase = true)) ||
+                (previousPublicUsername.isNotBlank() && msg.senderUsername.equals(previousPublicUsername, ignoreCase = true))
+            if (isOwn) {
+                msg.copy(
+                    senderName = currentDisplayName,
+                    senderUsername = currentUsername,
+                    senderAvatarUrl = currentAvatar,
+                    isMine = true
                 )
-            )
-            localUsers.value = current
+            } else msg
         }
     }
 
@@ -1333,12 +1357,13 @@ class BtmoCommunityRepository(
         sectionMemberships: List<SectionMembershipItem> = emptyList()
     ): Result<Unit> = runCatching {
         check(session.authenticated && session.userId.isNotBlank()) { "برای ارسال پیام وارد شوید." }
-        val cleanRoomId = roomId.trim()
-        require(cleanRoomId.isNotBlank()) { "اتاق گفتگو مشخص نشده است." }
-        if (cleanRoomId == SeedData.MANAGEMENT_CHAT_ROOM_ID) {
-            val mgmtCheck = MokAccessPolicy.canAccessManagementChat(session)
-            if (mgmtCheck is AccessCheckResult.Denied) error(mgmtCheck.message)
+        val rawRoomId = roomId.trim()
+        val cleanRoomId = if (rawRoomId == SeedData.MANAGEMENT_CHAT_ROOM_ID) {
+            SeedData.TEAM_FORUM_ROOM_ID
+        } else {
+            rawRoomId
         }
+        require(cleanRoomId.isNotBlank()) { "اتاق گفتگو مشخص نشده است." }
         if (cleanRoomId == SeedData.TEAM_FORUM_ROOM_ID) {
             val teamCheck = MokAccessPolicy.canAccessTeamForum(session, localTeamForumAuthorizedUserIds.value)
             if (teamCheck is AccessCheckResult.Denied) error(teamCheck.message)
@@ -1372,7 +1397,11 @@ class BtmoCommunityRepository(
             roomId = cleanRoomId,
             senderId = session.userId,
             senderName = session.displayName.ifBlank { session.phone.ifBlank { "کاربر عضو" } },
+            senderUsername = session.resolvedPublicUsername,
+            senderAvatarUrl = session.resolvedAvatarUrl,
             senderRole = session.role.backendValue,
+            isMine = true,
+            isReadByOthers = false,
             messageType = messageType,
             text = text.trim().take(2000),
             attachmentUrl = attachmentUrl.trim().take(2500),
@@ -1386,6 +1415,7 @@ class BtmoCommunityRepository(
             deliveryStatus = "SENT",
             createdAt = Timestamp.now()
         )
+        var finalMsg = msg
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             val remote = AdminAuthClient.postChatMessage(
                 token = session.token,
@@ -1400,35 +1430,47 @@ class BtmoCommunityRepository(
                 attachmentMime = attachmentMime,
                 durationSec = durationSec
             )
-            if (remote.isFailure) {
+            if (remote.isSuccess) {
+                val remoteObj = remote.getOrNull()?.optJSONObject("message")
+                val remoteId = remoteObj?.optString("id").orEmpty().ifBlank { msg.id }
+                val remoteAvatar = remoteObj?.optString("senderAvatarUrl").orEmpty().ifBlank { msg.senderAvatarUrl }
+                val remoteUsername = remoteObj?.optString("senderUsername").orEmpty().ifBlank { msg.senderUsername }
+                finalMsg = msg.copy(
+                    id = remoteId,
+                    senderUsername = remoteUsername,
+                    senderAvatarUrl = remoteAvatar,
+                    deliveryStatus = remoteObj?.optString("deliveryStatus").orEmpty().ifBlank { "DELIVERED" }
+                )
+            } else {
                 val err = remote.exceptionOrNull()
                 val httpErr = err as? com.example.auth.BackendHttpException
-                // Enforce backend authorization denials (403/401) strictly; only allow optimistic local echo if room is a new Hall/Management/TeamForum room not yet seeded on older remote server.
                 if (httpErr != null && httpErr.statusCode in listOf(401, 403)) {
                     throw httpErr
                 }
-                if (cleanRoomId != SeedData.MANAGEMENT_CHAT_ROOM_ID && cleanRoomId != SeedData.TEAM_FORUM_ROOM_ID && !cleanRoomId.startsWith("room_hall_")) {
+                if (cleanRoomId != SeedData.TEAM_FORUM_ROOM_ID && !cleanRoomId.startsWith("room_hall_")) {
                     remote.getOrThrow()
                 }
             }
         }
-        localChatMessages.upsertLocal(id, { it.id }, msg)
+        localChatMessages.upsertLocal(finalMsg.id, { it.id }, finalMsg)
         runCatching {
-            db?.collection("chat_messages")?.document(id)?.set(
+            db?.collection("chat_messages")?.document(finalMsg.id)?.set(
                 mapOf(
-                    "roomId" to msg.roomId,
-                    "senderId" to msg.senderId,
-                    "senderName" to msg.senderName,
-                    "senderRole" to msg.senderRole,
-                    "messageType" to msg.messageType,
-                    "text" to msg.text,
-                    "attachmentUrl" to msg.attachmentUrl,
-                    "replyToId" to msg.replyToId,
-                    "replyPreview" to msg.replyPreview,
-                    "attachmentName" to msg.attachmentName,
-                    "attachmentSizeBytes" to msg.attachmentSizeBytes,
-                    "attachmentMime" to msg.attachmentMime,
-                    "readBy" to msg.readBy,
+                    "roomId" to finalMsg.roomId,
+                    "senderId" to finalMsg.senderId,
+                    "senderName" to finalMsg.senderName,
+                    "senderUsername" to finalMsg.senderUsername,
+                    "senderAvatarUrl" to finalMsg.senderAvatarUrl,
+                    "senderRole" to finalMsg.senderRole,
+                    "messageType" to finalMsg.messageType,
+                    "text" to finalMsg.text,
+                    "attachmentUrl" to finalMsg.attachmentUrl,
+                    "replyToId" to finalMsg.replyToId,
+                    "replyPreview" to finalMsg.replyPreview,
+                    "attachmentName" to finalMsg.attachmentName,
+                    "attachmentSizeBytes" to finalMsg.attachmentSizeBytes,
+                    "attachmentMime" to finalMsg.attachmentMime,
+                    "readBy" to finalMsg.readBy,
                     "createdAt" to FieldValue.serverTimestamp()
                 )
             )?.await()
@@ -1441,26 +1483,36 @@ class BtmoCommunityRepository(
         messageId: String,
         reportedUserId: String,
         reportedUserName: String,
-        reason: String
+        reason: String,
+        reportedUsername: String = ""
     ): Result<Unit> = runCatching {
         check(session.authenticated && session.userId.isNotBlank()) { "برای ثبت گزارش تخلف وارد شوید." }
         require(reason.trim().length >= 3) { "توضیح گزارش تخلف باید حداقل ۳ کاراکتر باشد." }
+        val cleanReportedId = reportedUserId.trim()
+        val cleanReportedUsername = reportedUsername.trim().removePrefix("@").lowercase()
         val id = "rep_${System.currentTimeMillis()}"
         val report = ChatReport(
             id = id,
             reporterId = session.userId,
             reporterName = session.displayName.ifBlank { "عضو" },
-            roomId = roomId,
+            roomId = if (roomId == SeedData.MANAGEMENT_CHAT_ROOM_ID) SeedData.TEAM_FORUM_ROOM_ID else roomId,
             messageId = messageId,
-            reportedUserId = reportedUserId,
-            reportedUserName = reportedUserName.ifBlank { reportedUserId },
+            reportedUserId = cleanReportedId,
+            reportedUserName = reportedUserName.ifBlank { cleanReportedUsername.ifBlank { "کاربر" } },
             reason = reason.trim().take(1000),
             status = "NEW",
             createdAt = Timestamp.now(),
             updatedAt = Timestamp.now()
         )
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
-            AdminAuthClient.reportChatViolation(session.token, roomId, messageId, reportedUserId, reason).getOrThrow()
+            AdminAuthClient.reportChatViolation(
+                token = session.token,
+                roomId = report.roomId,
+                messageId = messageId,
+                reportedUserId = cleanReportedId,
+                reason = reason,
+                reportedUsername = cleanReportedUsername
+            ).getOrThrow()
         }
         localChatReports.upsertLocal(id, { it.id }, report)
         runCatching {
@@ -1495,17 +1547,35 @@ class BtmoCommunityRepository(
         }
     }
 
-    suspend fun blockChatUser(session: PortalAuthSession, targetUserId: String, targetUserName: String): Result<Unit> = runCatching {
+    suspend fun blockChatUser(
+        session: PortalAuthSession,
+        targetUserId: String,
+        targetUserName: String,
+        targetUsername: String = ""
+    ): Result<Unit> = runCatching {
         check(session.authenticated && session.userId.isNotBlank()) { "ابتدا وارد حساب کاربری شوید." }
-        require(targetUserId.isNotBlank() && targetUserId != session.userId) { "کاربر معتبر برای مسدودسازی انتخاب کنید." }
-        val id = "${session.userId}_$targetUserId"
-        val blocked = BlockedUser(id, session.userId, targetUserId, targetUserName.ifBlank { targetUserId }, Timestamp.now())
+        val cleanId = targetUserId.trim()
+        val cleanUsername = targetUsername.trim().removePrefix("@").lowercase()
+        val targetKey = cleanId.ifBlank { cleanUsername }
+        require(targetKey.isNotBlank() && cleanId != session.userId && (cleanUsername.isBlank() || cleanUsername != session.resolvedPublicUsername)) {
+            "کاربر معتبر برای مسدودسازی انتخاب کنید."
+        }
+        val id = "${session.userId}_$targetKey"
+        val blocked = BlockedUser(
+            id = id,
+            blockerId = session.userId,
+            blockedUserId = cleanId,
+            blockedUsername = cleanUsername,
+            blockedUserName = targetUserName.ifBlank { cleanUsername.ifBlank { "کاربر" } },
+            createdAt = Timestamp.now()
+        )
         localBlockedUsers.upsertLocal(id, { it.id }, blocked)
         runCatching {
             db?.collection("blocked_users")?.document(id)?.set(
                 mapOf(
                     "blockerId" to session.userId,
-                    "blockedUserId" to targetUserId,
+                    "blockedUserId" to cleanId,
+                    "blockedUsername" to cleanUsername,
                     "blockedUserName" to blocked.blockedUserName,
                     "createdAt" to FieldValue.serverTimestamp()
                 )
@@ -1513,10 +1583,18 @@ class BtmoCommunityRepository(
         }
     }
 
-    suspend fun unblockChatUser(session: PortalAuthSession, targetUserId: String): Result<Unit> = runCatching {
+    suspend fun unblockChatUser(
+        session: PortalAuthSession,
+        targetUserIdOrUsername: String
+    ): Result<Unit> = runCatching {
         check(session.authenticated)
-        val id = "${session.userId}_$targetUserId"
-        localBlockedUsers.value = localBlockedUsers.value.filterNot { it.id == id }
+        val cleanKey = targetUserIdOrUsername.trim().removePrefix("@").lowercase()
+        val id = "${session.userId}_${targetUserIdOrUsername.trim()}"
+        localBlockedUsers.value = localBlockedUsers.value.filterNot {
+            it.id == id ||
+                (it.blockedUserId.isNotBlank() && it.blockedUserId == targetUserIdOrUsername.trim()) ||
+                (it.blockedUsername.isNotBlank() && it.blockedUsername.equals(cleanKey, ignoreCase = true))
+        }
         runCatching { db?.collection("blocked_users")?.document(id)?.delete()?.await() }
     }
 
@@ -4469,12 +4547,13 @@ class BtmoCommunityRepository(
                 return
             }
         }
-        // Keep current authenticated user's real local presence entry visible without inventing fake users.
         val selfEntry = com.example.data.model.OnlinePresenceUser(
             userId = session.userId,
             displayName = session.displayName.ifBlank { session.username.ifBlank { session.phone } },
+            publicUsername = session.resolvedPublicUsername,
+            avatarUrl = session.resolvedAvatarUrl,
             role = session.role.backendValue,
-            roomId = roomId.trim(),
+            roomId = if (roomId.trim() == SeedData.MANAGEMENT_CHAT_ROOM_ID) SeedData.TEAM_FORUM_ROOM_ID else roomId.trim(),
             lastSeenMs = now
         )
         val filtered = localOnlinePresence.value.filter {
@@ -4715,13 +4794,13 @@ class BtmoCommunityRepository(
         beforeId: String = ""
     ): Result<AdminAuthClient.ChatMessagesPage> = runCatching {
         check(session.authenticated && !session.isRevoked) { "ابتدا وارد حساب کاربری خود شوید." }
-        val cleanRoomId = roomId.trim()
+        val cleanRoomId = if (roomId.trim() == SeedData.MANAGEMENT_CHAT_ROOM_ID) {
+            SeedData.TEAM_FORUM_ROOM_ID
+        } else {
+            roomId.trim()
+        }
         if (cleanRoomId == SeedData.TEAM_FORUM_ROOM_ID) {
             val checkRes = MokAccessPolicy.canAccessTeamForum(session, localTeamForumAuthorizedUserIds.value)
-            if (checkRes is AccessCheckResult.Denied) error(checkRes.message)
-        }
-        if (cleanRoomId == SeedData.MANAGEMENT_CHAT_ROOM_ID) {
-            val checkRes = MokAccessPolicy.canAccessManagementChat(session)
             if (checkRes is AccessCheckResult.Denied) error(checkRes.message)
         }
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {

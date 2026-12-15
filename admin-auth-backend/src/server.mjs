@@ -93,6 +93,7 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           nationalId: body.nationalId,
           password: body.password,
           confirmPassword: body.confirmPassword,
+          publicUsername: body.publicUsername,
           role: body.role,
           organizationId: body.organizationId,
           position: body.position,
@@ -159,6 +160,86 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           token: extractBearer(req),
           ...body,
         });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/users/check-username") {
+        const result = typeof authService.checkPublicUsername === "function"
+          ? await authService.checkPublicUsername({
+              token: extractBearer(req) || null,
+              username: url.searchParams.get("username") || "",
+            })
+          : { ok: false, status: 501, code: "NOT_IMPLEMENTED", message: "این مسیر فعال نیست." };
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if ((req.method === "PATCH" || req.method === "PUT" || req.method === "POST") && url.pathname === "/api/users/me/username") {
+        const body = await readJsonBody(req);
+        const result = typeof authService.updateOwnPublicUsername === "function"
+          ? await authService.updateOwnPublicUsername({
+              token: extractBearer(req),
+              publicUsername: body.publicUsername ?? body.username ?? "",
+            })
+          : { ok: false, status: 501, code: "NOT_IMPLEMENTED", message: "این مسیر فعال نیست." };
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "GET" && url.pathname.startsWith("/api/users/public/")) {
+        const identifier = decodeURIComponent(url.pathname.replace("/api/users/public/", ""));
+        const result = typeof authService.getPublicUserProfile === "function"
+          ? await authService.getPublicUserProfile({
+              token: extractBearer(req),
+              identifier,
+            })
+          : { ok: false, status: 501, code: "NOT_IMPLEMENTED", message: "این مسیر فعال نیست." };
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if ((req.method === "PUT" || req.method === "POST") && url.pathname === "/api/users/me/avatar") {
+        const body = await readJsonBody(req, 18 * 1024 * 1024);
+        const result = typeof authService.setSingleProfilePhoto === "function"
+          ? await authService.setSingleProfilePhoto({
+              token: extractBearer(req),
+              mediaStore,
+              fileName: body.fileName,
+              mimeType: body.mimeType,
+              base64Data: body.base64Data,
+              thumbBase64Data: body.thumbBase64Data || body.thumbnailBase64Data,
+              thumbMimeType: body.thumbMimeType,
+              width: body.width,
+              height: body.height,
+            })
+          : { ok: false, status: 501, code: "NOT_IMPLEMENTED", message: "آپلود تصویر پروفایل فعال نیست." };
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "DELETE" && url.pathname === "/api/users/me/avatar") {
+        const result = typeof authService.deleteSingleProfilePhoto === "function"
+          ? await authService.deleteSingleProfilePhoto({
+              token: extractBearer(req),
+              mediaStore,
+            })
+          : { ok: false, status: 501, code: "NOT_IMPLEMENTED", message: "حذف تصویر پروفایل فعال نیست." };
         return sendJson(
           res,
           result.status,

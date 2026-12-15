@@ -27,7 +27,8 @@ object ChatUploadValidator {
     fun validateChatUploadFile(
         fileName: String,
         sizeBytes: Long,
-        mimeType: String
+        mimeType: String,
+        maxAllowedBytes: Long = MAX_UPLOAD_BYTES
     ): Result<Unit> {
         val cleanName = fileName.trim()
         if (cleanName.isBlank()) {
@@ -36,8 +37,10 @@ object ChatUploadValidator {
         if (sizeBytes <= 0L) {
             return Result.failure(IllegalArgumentException("فایل انتخاب‌شده خالی است."))
         }
-        if (sizeBytes > MAX_UPLOAD_BYTES) {
-            return Result.failure(IllegalArgumentException("حداکثر حجم مجاز فایل ۵۰ مگابایت است."))
+        val effectiveMax = maxAllowedBytes.coerceAtLeast(1024L)
+        if (sizeBytes > effectiveMax) {
+            val maxMb = (effectiveMax / (1024L * 1024L)).coerceAtLeast(1L)
+            return Result.failure(IllegalArgumentException("حداکثر حجم مجاز این نوع فایل $maxMb مگابایت است."))
         }
         val ext = cleanName.substringAfterLast('.', "").lowercase()
         if (ext in BLOCKED_EXTENSIONS) {

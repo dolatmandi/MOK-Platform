@@ -1,5 +1,7 @@
 import crypto from "node:crypto";
+import dns from "node:dns/promises";
 import fs from "node:fs";
+import net from "node:net";
 import path from "node:path";
 import bcrypt from "bcryptjs";
 import {
@@ -40,7 +42,7 @@ export const SELF_REGISTER_ROLES = ["USER", "STUDENT"];
 export const ADMIN_PERMISSION_KEYS = [
   "PAGES", "ARTISTS", "MEDIA", "EVENTS",
   "EVENTS_VIEW", "EVENTS_CREATE", "EVENTS_EDIT", "EVENTS_PUBLISH", "EVENTS_POSTERS", "EVENTS_DELETE", "EVENT_CATEGORIES",
-  "VENUES", "CAMPAIGNS", "REQUESTS", "TIMERS", "CHAIRS", "USERS",
+  "VENUES", "CAMPAIGNS", "REQUESTS", "TIMERS", "CHAIRS", "USERS", "CHAT",
 ];
 export const ANGELS_STATUSES = ["NONE", "PENDING", "APPROVED", "REJECTED"];
 export const USER_POSITIONS = ["PUBLIC", "SPECIALIZED", "ATLAS", "ANGELS"];
@@ -62,7 +64,7 @@ export const DESIGNATED_PRIVILEGED_ACCOUNTS = Object.freeze({
     fullName: "زهرا آرام",
     role: "Admin",
     roleLabel: "مدیر / ادمین",
-    permissions: Object.freeze(["PAGES", "ARTISTS", "MEDIA", "EVENTS", "VENUES", "CAMPAIGNS", "REQUESTS", "TIMERS", "CHAIRS"]),
+    permissions: Object.freeze(["PAGES", "ARTISTS", "MEDIA", "EVENTS", "VENUES", "CAMPAIGNS", "REQUESTS", "TIMERS", "CHAIRS", "CHAT"]),
   }),
 });
 
@@ -94,7 +96,7 @@ export function defaultPermissionsForAdminRole(role) {
     case "Owner":
       return ["ALL"];
     case "Admin":
-      return ["PAGES", "ARTISTS", "MEDIA", "EVENTS", "VENUES", "CAMPAIGNS", "REQUESTS", "TIMERS", "CHAIRS"];
+      return ["PAGES", "ARTISTS", "MEDIA", "EVENTS", "VENUES", "CAMPAIGNS", "REQUESTS", "TIMERS", "CHAIRS", "CHAT"];
     case "Org Manager":
       return ["EVENTS", "REQUESTS", "CHAIRS"];
     default:
@@ -292,7 +294,29 @@ export class BetmoAuthService {
       this.tokenSecret = crypto.randomBytes(32).toString("hex");
       if (this.storePath) {
         this.state.internalTokenSecret = this.tokenSecret;
-        this._persist();
+        if (isRevoked === true && staffUser?.userId) {
+      const cfg = this.state.portalConfig?.mok_team_forum_access;
+      if (cfg && Array.isArray(cfg.authorizedUserIds)) {
+        cfg.authorizedUserIds = cfg.authorizedUserIds.filter((id) => id !== staffUser.userId);
+      }
+    }
+    this._persist();
+    if (isRevoked === true) {
+      const actorTargets = new Set([`admin:${normalized}`, normalized]);
+      if (staffUser?.userId) actorTargets.add(staffUser.userId);
+      if (target?.phone) {
+        const linked = this._findUser(target.phone);
+        if (linked?.userId) actorTargets.add(linked.userId);
+      }
+      for (const actorTarget of actorTargets) {
+        this._emitChatEvent({
+          type: "ACCESS_REVOKED",
+          roomId: "room_mok_team_forum",
+          targetActorId: actorTarget,
+          reason: "دسترسی مدیریتی شما لغو شد.",
+        });
+      }
+    }
       }
     }
   }
@@ -326,6 +350,7 @@ export class BetmoAuthService {
         sectionMembershipAuditLogs: Array.isArray(parsed.sectionMembershipAuditLogs) ? parsed.sectionMembershipAuditLogs : [],
         audioRooms: Array.isArray(parsed.audioRooms) ? parsed.audioRooms : [],
         audioRoomParticipants: Array.isArray(parsed.audioRoomParticipants) ? parsed.audioRoomParticipants : [],
+        chatPreferences: parsed.chatPreferences && typeof parsed.chatPreferences === "object" ? parsed.chatPreferences : {},
         internalTokenSecret: typeof parsed.internalTokenSecret === "string" ? parsed.internalTokenSecret : "",
       };
     }
@@ -355,6 +380,7 @@ export class BetmoAuthService {
       sectionMembershipAuditLogs: [],
       audioRooms: [],
       audioRoomParticipants: [],
+      chatPreferences: {},
     };
   }
 
@@ -550,6 +576,13 @@ export class BetmoAuthService {
     const resolvedUsername = senderInfo.publicUsername || msg.senderUsername || "";
     const resolvedAvatar = senderInfo.avatarUrl || msg.senderAvatarUrl || "";
     const resolvedName = senderInfo.fullName || msg.senderName || "";
+    const modReactions = this.state.portalConfig?.mok_chat_moderation?.messageReactions?.[msg.id];
+    const mergedReactions = (modReactions && typeof modReactions === "object")
+      ? modReactions
+      : (msg.reactions && typeof msg.reactions === "object" ? msg.reactions : {});
+    const resolvedType = String(msg.messageType || msg.mediaType || "TEXT").trim() || "TEXT";
+    const resolvedAttachment = String(msg.attachmentUrl || msg.mediaUrl || "").trim();
+    const parsedEpoch = msg.createdAtEpochMs || (msg.createdAt ? Date.parse(msg.createdAt) || 0 : 0);
     return {
       ...msg,
       roomId: this._canonicalRoomId(msg.roomId),
@@ -557,6 +590,19 @@ export class BetmoAuthService {
       senderName: resolvedName,
       senderUsername: resolvedUsername,
       senderAvatarUrl: resolvedAvatar,
+      messageType: resolvedType,
+      mediaType: resolvedType,
+      attachmentUrl: resolvedAttachment,
+      mediaUrl: resolvedAttachment,
+      clientMessageId: String(msg.clientMessageId || ""),
+      editedAt: String(msg.editedAt || ""),
+      isEdited: Boolean(msg.isEdited || msg.editedAt),
+      forwardedFromName: String(msg.forwardedFromName || ""),
+      replyToSenderName: String(msg.replyToSenderName || ""),
+      linkPreview: msg.linkPreview && typeof msg.linkPreview === "object" ? msg.linkPreview : null,
+      attachments: Array.isArray(msg.attachments) ? msg.attachments : [],
+      reactions: mergedReactions,
+      createdAtEpochMs: parsedEpoch,
       isMine,
       isReadByOthers,
       readCount: readByArr.length,
@@ -1551,6 +1597,12 @@ export class BetmoAuthService {
     auth.admin.tokenVersion += 1;
     auth.admin.updatedAt = new Date(this.nowFn()).toISOString();
     this._persist();
+    this._emitChatEvent({
+      type: "ACCESS_REVOKED",
+      roomId: "room_mok_team_forum",
+      targetActorId: `admin:${auth.admin.username}`,
+      reason: "همه نشست‌های فعال شما توسط مدیر لغو شد.",
+    });
     const freshToken = this._issueToken({
       subject: auth.admin.username,
       audience: "admin",
@@ -2823,6 +2875,10 @@ export class BetmoAuthService {
     // Revoke any push tokens bound to this removed admin identity
     const removedAdminActorId = `admin:${normalized}`;
     this.state.pushTokens = (this.state.pushTokens || []).filter((t) => t.actorId !== removedAdminActorId);
+    if (linkedUser?.userId && this.state.portalConfig?.mok_team_forum_access?.authorizedUserIds) {
+      this.state.portalConfig.mok_team_forum_access.authorizedUserIds =
+        this.state.portalConfig.mok_team_forum_access.authorizedUserIds.filter((id) => id !== linkedUser.userId);
+    }
 
     this._recordAuditLog({
       actorUsername: auth.admin.username,
@@ -2833,6 +2889,16 @@ export class BetmoAuthService {
       summary: `برکناری و حذف دسترسی مدیر ${normalized}${preservedUser ? " (حساب کاربری عادی حفظ شد)" : ""}`,
     });
     this._persist();
+    const removedTargets = new Set([removedAdminActorId, normalized]);
+    if (linkedUser?.userId) removedTargets.add(linkedUser.userId);
+    for (const actorTarget of removedTargets) {
+      this._emitChatEvent({
+        type: "ACCESS_REVOKED",
+        roomId: "room_mok_team_forum",
+        targetActorId: actorTarget,
+        reason: "دسترسی مدیریتی شما توسط مالک برکنار شد.",
+      });
+    }
     return {
       ok: true,
       status: 200,
@@ -3048,17 +3114,41 @@ export class BetmoAuthService {
     return { ok: true, status: 200, data: { chatRulesAccepted: true } };
   }
 
-  createChatRoom({ token, title, roomType = "GROUP", scopeKey = "", memberIds = [], description = "" }) {
+  createChatRoom({ token, title, roomType = "GROUP", scopeKey = "", memberIds = [], description = "", targetUsername = "" }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
-    const cleanTitle = String(title || "").trim();
-    if (!cleanTitle) return { ok: false, status: 400, code: "TITLE_REQUIRED", message: "عنوان اتاق گفتگو الزامی است." };
     const validType = ["MANAGEMENT", "TEAM_FORUM", "HALL", "HOUSE", "CLUB", "GROUP", "DIRECT"].includes(roomType) ? roomType : "GROUP";
     if ((validType === "MANAGEMENT" || validType === "TEAM_FORUM" || validType === "HALL" || validType === "HOUSE" || validType === "CLUB") && auth.audience !== "admin") {
       return { ok: false, status: 403, code: "ADMIN_REQUIRED", message: "ساخت اتاق رسمی مدیریت، تالار هم‌اندیشی، تالار، خانه یا کلوب فقط توسط مدیر مجاز است." };
     }
     const actorId = auth.audience === "user" ? auth.user.userId : `admin:${auth.admin.username}`;
-    const members = Array.from(new Set([actorId, ...(Array.isArray(memberIds) ? memberIds.map(String) : [])].filter(Boolean)));
+    const resolvedExtraMembers = [];
+    if (targetUsername) {
+      const normU = normalizePublicUsername(targetUsername);
+      const uMatch = Object.values(this.state.users || {}).find((u) => normalizePublicUsername(u.publicUsername) === normU);
+      if (uMatch) resolvedExtraMembers.push(uMatch.userId);
+      else {
+        const aMatch = Object.values(this.state.admins || {}).find((a) => normalizePublicUsername(a.publicUsername || a.username) === normU);
+        if (aMatch) resolvedExtraMembers.push(`admin:${aMatch.username}`);
+      }
+    }
+    const members = Array.from(
+      new Set([actorId, ...(Array.isArray(memberIds) ? memberIds.map(String) : []), ...resolvedExtraMembers].filter(Boolean))
+    );
+    if (validType === "DIRECT" && members.length === 2) {
+      const existingDirect = (this.state.chatRooms || []).find(
+        (r) =>
+          r.roomType === "DIRECT" &&
+          Array.isArray(r.memberIds) &&
+          r.memberIds.length === 2 &&
+          members.every((m) => r.memberIds.includes(m))
+      );
+      if (existingDirect) {
+        return { ok: true, status: 200, data: existingDirect };
+      }
+    }
+    const cleanTitle = String(title || "").trim() || (validType === "DIRECT" ? "گفتگوی خصوصی" : "");
+    if (!cleanTitle) return { ok: false, status: 400, code: "TITLE_REQUIRED", message: "عنوان اتاق گفتگو الزامی است." };
     const room = {
       id: `room_${crypto.randomBytes(6).toString("hex")}`,
       title: cleanTitle.slice(0, 160),
@@ -3096,15 +3186,21 @@ export class BetmoAuthService {
     roomId,
     text = "",
     mediaType = "TEXT",
+    messageType = "",
     mediaUrl = "",
     attachmentUrl = "",
     sharedWorkTitle = "",
     replyToId = "",
     replyPreview = "",
+    replyToSenderName = "",
     attachmentName = "",
     attachmentSizeBytes = 0,
     attachmentMime = "",
     durationSec = 0,
+    clientMessageId = "",
+    forwardedFromName = "",
+    linkPreview = null,
+    attachments = [],
   }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
@@ -3198,45 +3294,99 @@ export class BetmoAuthService {
       }
     }
     const resolvedUrl = String(attachmentUrl || mediaUrl || "").trim();
+    const cleanAttachments = Array.isArray(attachments)
+      ? attachments.slice(0, 10).map((a) => ({
+          url: String(a?.url || "").trim().slice(0, 1000),
+          name: String(a?.name || "").trim().slice(0, 180),
+          mimeType: String(a?.mimeType || "").trim().slice(0, 120),
+          sizeBytes: Math.max(0, Number(a?.sizeBytes || 0)),
+        })).filter((a) => a.url)
+      : [];
     const sizeNum = Number(attachmentSizeBytes || 0);
     if (sizeNum > 52428800) {
       return { ok: false, status: 400, code: "FILE_TOO_LARGE", message: "حجم فایل پیوست نباید بیش از ۵۰ مگابایت باشد." };
     }
     const cleanText = String(text || "").trim();
-    if (!cleanText && !resolvedUrl) {
+    if (!cleanText && !resolvedUrl && cleanAttachments.length === 0) {
       return { ok: false, status: 400, code: "EMPTY_MESSAGE", message: "متن یا رسانه پیام نمی‌تواند خالی باشد." };
     }
     const senderId = auth.audience === "user" ? auth.user.userId : auth.admin.username;
+    const cleanClientId = String(clientMessageId || "").trim().slice(0, 128);
+    if (cleanClientId) {
+      const existingDup = (this.state.chatMessages || []).find(
+        (m) =>
+          this._canonicalRoomId(m.roomId) === cleanRoomId &&
+          m.senderId === senderId &&
+          m.clientMessageId === cleanClientId
+      );
+      if (existingDup) {
+        const formattedDup = this._formatChatMessageForViewer(existingDup, { viewerActorId: actorId, isMgmtViewer: isMgmtActor });
+        return {
+          ok: true,
+          status: 200,
+          data: { ...formattedDup, message: formattedDup, deduplicated: true },
+        };
+      }
+    }
+
     const senderInfo = this._resolveSenderDisplayInfo(actorId);
     const senderRole = auth.audience === "user" ? (auth.user.role || "USER") : (auth.admin.role || "Admin");
+    const effectiveType = String(messageType || mediaType || "TEXT").trim().slice(0, 24) || "TEXT";
+    const nowEpoch = this.nowFn();
+    const safeLinkPreview = linkPreview && typeof linkPreview === "object" && isSafeHttpUrl(linkPreview.url)
+      ? {
+          url: String(linkPreview.url || "").slice(0, 1000),
+          domain: String(linkPreview.domain || "").slice(0, 160),
+          title: String(linkPreview.title || "").slice(0, 240),
+          description: String(linkPreview.description || "").slice(0, 400),
+          imageUrl: isSafePosterImageUrl(linkPreview.imageUrl) ? String(linkPreview.imageUrl || "").slice(0, 1000) : "",
+        }
+      : null;
+
     const msg = {
       id: `msg_${crypto.randomBytes(6).toString("hex")}`,
+      clientMessageId: cleanClientId,
       roomId: cleanRoomId,
       senderId,
       senderName: senderInfo.fullName || (auth.audience === "user" ? auth.user.fullName : auth.admin.username),
       senderUsername: senderInfo.publicUsername || "",
       senderAvatarUrl: senderInfo.avatarUrl || "",
       senderRole,
-      text: cleanText.slice(0, 2000),
-      mediaType: String(mediaType || "TEXT").slice(0, 20),
+      text: cleanText.slice(0, 4000),
+      messageType: effectiveType,
+      mediaType: effectiveType,
       mediaUrl: resolvedUrl.slice(0, 1000),
+      attachmentUrl: resolvedUrl.slice(0, 1000),
       sharedWorkTitle: String(sharedWorkTitle || "").slice(0, 160),
       replyToId: String(replyToId || "").slice(0, 128),
       replyPreview: String(replyPreview || "").slice(0, 240),
+      replyToSenderName: String(replyToSenderName || "").slice(0, 120),
       attachmentName: String(attachmentName || "").slice(0, 180),
       attachmentSizeBytes: Math.max(0, sizeNum),
       attachmentMime: String(attachmentMime || "").slice(0, 120),
+      attachments: cleanAttachments,
+      forwardedFromName: String(forwardedFromName || "").slice(0, 160),
+      linkPreview: safeLinkPreview,
       durationSec: Math.max(0, Number(durationSec || 0)),
       deliveryStatus: "DELIVERED",
+      isEdited: false,
+      editedAt: "",
       readBy: [senderId],
-      createdAt: new Date(this.nowFn()).toISOString(),
+      createdAtEpochMs: nowEpoch,
+      createdAt: new Date(nowEpoch).toISOString(),
     };
     this.state.chatMessages.push(msg);
     this._persist();
+    this._emitChatEvent({
+      type: "MESSAGE_CREATED",
+      roomId: cleanRoomId,
+      rawMessage: msg,
+    });
+    const formatted = this._formatChatMessageForViewer(msg, { viewerActorId: actorId, isMgmtViewer: isMgmtActor });
     return {
       ok: true,
       status: 201,
-      data: this._formatChatMessageForViewer(msg, { viewerActorId: actorId, isMgmtViewer: isMgmtActor }),
+      data: { ...formatted, message: formatted },
     };
   }
 
@@ -3247,18 +3397,31 @@ export class BetmoAuthService {
     const access = this.canAccessChatRoom({ token, roomId: cleanRoomId });
     if (!access.ok) return access;
     const actorId = auth.audience === "user" ? auth.user.userId : auth.admin.username;
+    const info = this._resolveSenderDisplayInfo(auth.audience === "user" ? actorId : `admin:${actorId}`);
     let updatedCount = 0;
+    const readMessageIds = [];
     for (const m of this.state.chatMessages) {
       if (this._canonicalRoomId(m.roomId) === cleanRoomId) {
         m.readBy = Array.isArray(m.readBy) ? m.readBy : [];
         if (!m.readBy.includes(actorId)) {
           m.readBy.push(actorId);
           updatedCount += 1;
+          readMessageIds.push(m.id);
         }
       }
     }
     this._persist();
-    return { ok: true, status: 200, data: { updatedCount } };
+    if (updatedCount > 0) {
+      this._emitChatEvent({
+        type: "ROOM_READ",
+        roomId: cleanRoomId,
+        readerActorId: actorId,
+        readerPublicUsername: info.publicUsername || "",
+        readMessageIds,
+        updatedCount,
+      });
+    }
+    return { ok: true, status: 200, data: { updatedCount, readMessageIds } };
   }
 
   reportChatViolation({ token, roomId, messageId = "", reportedUserId = "", reportedUsername = "", reportedUserName = "", reason }) {
@@ -4652,21 +4815,52 @@ export class BetmoAuthService {
     const actorId = auth.audience === "user" ? auth.user.userId : `admin:${auth.admin.username}`;
     const mod = this.state.portalConfig.mok_chat_moderation || { disabledRoomIds: [], bans: [], deletedMessageIds: [], messageReactions: {} };
     mod.messageReactions = mod.messageReactions || {};
-    const perMsg = mod.messageReactions[cleanMsgId] || {};
+    const perMsg = { ...(mod.messageReactions[cleanMsgId] || {}) };
     const list = Array.isArray(perMsg[cleanKey]) ? [...perMsg[cleanKey]] : [];
     const idx = list.indexOf(actorId);
     if (idx >= 0) list.splice(idx, 1);
     else list.push(actorId);
     perMsg[cleanKey] = list;
     mod.messageReactions[cleanMsgId] = perMsg;
+    if (targetMsg) {
+      targetMsg.reactions = perMsg;
+    }
     this.state.portalConfig.mok_chat_moderation = mod;
     this._persist();
+    if (targetMsg) {
+      this._emitChatEvent({
+        type: "REACTION_UPDATED",
+        roomId: this._canonicalRoomId(targetMsg.roomId),
+        messageId: cleanMsgId,
+        reactions: perMsg,
+      });
+    }
     return { ok: true, status: 200, data: { messageId: cleanMsgId, reactions: perMsg } };
   }
 
+  _hasChatModerationPermission(auth) {
+    if (!auth || !auth.ok) return false;
+    if (auth.admin?.isRevoked || auth.user?.isRevoked) return false;
+    if (auth.audience === "admin") {
+      if (auth.admin?.role === "Owner") return true;
+      if (auth.admin?.role !== "Admin") return false;
+      const perms = Array.isArray(auth.admin.permissions) ? auth.admin.permissions : [];
+      return hasEffectivePermission(perms, "CHAT") || hasEffectivePermission(perms, "USERS");
+    }
+    if (auth.user?.role === "Owner" && Boolean(auth.user?.phoneVerified)) return true;
+    if (auth.user?.role === "Admin" && Boolean(auth.user?.phoneVerified)) {
+      const perms = Array.isArray(auth.user.permissions) ? auth.user.permissions : [];
+      return perms.length === 0 || hasEffectivePermission(perms, "CHAT") || hasEffectivePermission(perms, "USERS");
+    }
+    return false;
+  }
+
   adminSetChatRoomStatus({ token, roomId, active }) {
-    const auth = this.requireActiveAdmin(token);
+    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"] });
     if (!auth.ok) return auth;
+    if (!this._hasChatModerationPermission(auth)) {
+      return { ok: false, status: 403, code: "INSUFFICIENT_PERMISSION", message: "مجوز مدیریت اتاق‌های گفتگو برای حساب شما فعال نیست." };
+    }
     const cleanRoomId = String(roomId || "").trim().slice(0, 128);
     if (!cleanRoomId) return { ok: false, status: 400, code: "ROOM_REQUIRED", message: "شناسه اتاق الزامی است." };
     const mod = this.state.portalConfig.mok_chat_moderation || { disabledRoomIds: [], bans: [], deletedMessageIds: [], messageReactions: {} };
@@ -4690,10 +4884,15 @@ export class BetmoAuthService {
   }
 
   adminDeleteChatMessage({ token, messageId }) {
-    const auth = this.requireActiveAdmin(token);
+    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"] });
     if (!auth.ok) return auth;
+    if (!this._hasChatModerationPermission(auth)) {
+      return { ok: false, status: 403, code: "INSUFFICIENT_PERMISSION", message: "مجوز حذف پیام‌های دیگران برای حساب شما فعال نیست." };
+    }
     const cleanMsgId = String(messageId || "").trim().slice(0, 128);
     if (!cleanMsgId) return { ok: false, status: 400, code: "MESSAGE_REQUIRED", message: "شناسه پیام الزامی است." };
+    const targetMsg = (this.state.chatMessages || []).find((m) => m.id === cleanMsgId);
+    const targetRoomId = targetMsg ? this._canonicalRoomId(targetMsg.roomId) : "";
     this.state.chatMessages = (this.state.chatMessages || []).filter((m) => m.id !== cleanMsgId);
     const mod = this.state.portalConfig.mok_chat_moderation || { disabledRoomIds: [], bans: [], deletedMessageIds: [], messageReactions: {} };
     const delSet = new Set(Array.isArray(mod.deletedMessageIds) ? mod.deletedMessageIds : []);
@@ -4709,12 +4908,22 @@ export class BetmoAuthService {
       summary: `حذف پیام گفتگو ${cleanMsgId}`,
     });
     this._persist();
-    return { ok: true, status: 200, data: { messageId: cleanMsgId, deleted: true } };
+    if (targetRoomId) {
+      this._emitChatEvent({
+        type: "MESSAGE_DELETED",
+        roomId: targetRoomId,
+        messageId: cleanMsgId,
+      });
+    }
+    return { ok: true, status: 200, data: { messageId: cleanMsgId, deleted: true, roomId: targetRoomId } };
   }
 
   adminUpsertChatBan({ token, roomId, userId, userName = "", banned = false, muted = false, reason = "" }) {
-    const auth = this.requireActiveAdmin(token);
+    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"] });
     if (!auth.ok) return auth;
+    if (!this._hasChatModerationPermission(auth)) {
+      return { ok: false, status: 403, code: "INSUFFICIENT_PERMISSION", message: "مجوز مسدودسازی کاربران گفتگو برای حساب شما فعال نیست." };
+    }
     const cleanRoomId = String(roomId || "").trim().slice(0, 128);
     const cleanUserId = String(userId || "").trim().slice(0, 128);
     if (!cleanRoomId || !cleanUserId) {
@@ -4747,6 +4956,14 @@ export class BetmoAuthService {
       summary: `${banned ? "مسدودسازی" : muted ? "محدودسازی پیام" : "رفع محدودیت"} کاربر ${userName || cleanUserId} در اتاق ${cleanRoomId}`,
     });
     this._persist();
+    if (banned) {
+      this._emitChatEvent({
+        type: "ACCESS_REVOKED",
+        roomId: cleanRoomId,
+        targetActorId: cleanUserId,
+        reason: "دسترسی شما به این اتاق گفتگو توسط مدیریت مسدود شد.",
+      });
+    }
     return { ok: true, status: 200, data: { moderation: mod } };
   }
 
@@ -4792,7 +5009,8 @@ export class BetmoAuthService {
   updateTeamForumAccess({ token, userId = "", grant = true, authorizedUserIds = null }) {
     const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner"] });
     if (!auth.ok) return auth;
-    let nextIds = this._getTeamForumAuthorizedUserIds();
+    const previousIds = this._getTeamForumAuthorizedUserIds();
+    let nextIds = [...previousIds];
     if (Array.isArray(authorizedUserIds)) {
       nextIds = Array.from(new Set(authorizedUserIds.map((x) => String(x || "").trim()).filter(Boolean)));
     } else {
@@ -4822,6 +5040,15 @@ export class BetmoAuthService {
         : `به‌روزرسانی فهرست اعضای مجاز تالار هم‌اندیشی (${nextIds.length} نفر)`,
     });
     this._persist();
+    const removedIds = previousIds.filter((id) => !nextIds.includes(id));
+    for (const removedId of removedIds) {
+      this._emitChatEvent({
+        type: "ACCESS_REVOKED",
+        roomId: "room_mok_team_forum",
+        targetActorId: removedId,
+        reason: "دسترسی شما به تالار هم‌اندیشی و مدیریت MOK لغو شد.",
+      });
+    }
     return {
       ok: true,
       status: 200,
@@ -5497,6 +5724,336 @@ export class BetmoAuthService {
       status: 200,
       data: { logs: logs.slice(-safeLimit).reverse() },
     };
+  }
+
+  // --- REAL-TIME CHAT WEBSOCKET BROADCAST, EDIT/DELETE/FORWARD, PREFERENCES & SAFE LINK PREVIEW ---
+
+  setChatBroadcaster(fn) {
+    this._chatBroadcaster = typeof fn === "function" ? fn : null;
+  }
+
+  _emitChatEvent(event) {
+    if (typeof this._chatBroadcaster === "function") {
+      try {
+        this._chatBroadcaster(event);
+      } catch {
+        // ignore broadcaster error
+      }
+    }
+  }
+
+  editChatMessage({ token, messageId, text }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const cleanMsgId = String(messageId || "").trim().slice(0, 128);
+    const cleanText = String(text || "").trim();
+    if (!cleanMsgId || !cleanText) {
+      return { ok: false, status: 400, code: "INVALID_EDIT", message: "شناسه پیام و متن جدید الزامی است." };
+    }
+    const targetMsg = (this.state.chatMessages || []).find((m) => m.id === cleanMsgId);
+    if (!targetMsg) {
+      return { ok: false, status: 404, code: "MESSAGE_NOT_FOUND", message: "پیام یافت نشد." };
+    }
+    const actorId = auth.audience === "user" ? auth.user.userId : `admin:${auth.admin.username}`;
+    const rawSenderId = String(targetMsg.senderId || "").trim();
+    const isOwnerOfMsg = rawSenderId === actorId || `admin:${rawSenderId}` === actorId || rawSenderId === `admin:${actorId}`;
+    if (!isOwnerOfMsg) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "تنها فرستنده پیام می‌تواند متن پیام خود را ویرایش کند." };
+    }
+    const cleanRoomId = this._canonicalRoomId(targetMsg.roomId);
+    const access = this.canAccessChatRoom({ token, roomId: cleanRoomId });
+    if (!access.ok) return access;
+    const isMgmtActor = auth.audience === "admin" || (["Owner", "Admin"].includes(auth.user?.role) && Boolean(auth.user?.phoneVerified));
+    const modState = this.state.portalConfig?.mok_chat_moderation || {};
+    const activeBan = !isMgmtActor
+      ? (Array.isArray(modState.bans) ? modState.bans : []).find((b) => b.roomId === cleanRoomId && b.userId === actorId && (b.banned || b.muted))
+      : null;
+    if (activeBan) {
+      return { ok: false, status: 403, code: "USER_RESTRICTED", message: "در وضعیت محدودیت، امکان ویرایش پیام ندارید." };
+    }
+    targetMsg.text = cleanText.slice(0, 4000);
+    targetMsg.isEdited = true;
+    targetMsg.editedAt = new Date(this.nowFn()).toISOString();
+    this._persist();
+    this._emitChatEvent({
+      type: "MESSAGE_UPDATED",
+      roomId: cleanRoomId,
+      rawMessage: targetMsg,
+    });
+    const formatted = this._formatChatMessageForViewer(targetMsg, { viewerActorId: actorId, isMgmtViewer: isMgmtActor });
+    return { ok: true, status: 200, data: { ...formatted, message: formatted } };
+  }
+
+  deleteChatMessage({ token, messageId }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const cleanMsgId = String(messageId || "").trim().slice(0, 128);
+    if (!cleanMsgId) {
+      return { ok: false, status: 400, code: "MESSAGE_REQUIRED", message: "شناسه پیام الزامی است." };
+    }
+    const targetMsg = (this.state.chatMessages || []).find((m) => m.id === cleanMsgId);
+    if (!targetMsg) {
+      return { ok: false, status: 404, code: "MESSAGE_NOT_FOUND", message: "پیام یافت نشد." };
+    }
+    const actorId = auth.audience === "user" ? auth.user.userId : `admin:${auth.admin.username}`;
+    const rawSenderId = String(targetMsg.senderId || "").trim();
+    const isOwnerOfMsg = rawSenderId === actorId || `admin:${rawSenderId}` === actorId || rawSenderId === `admin:${actorId}`;
+    const isAdminModerator = this._hasChatModerationPermission(auth);
+    if (!isOwnerOfMsg && !isAdminModerator) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "شما مجوز حذف این پیام را ندارید." };
+    }
+    const cleanRoomId = this._canonicalRoomId(targetMsg.roomId);
+    if (!isAdminModerator) {
+      const access = this.canAccessChatRoom({ token, roomId: cleanRoomId });
+      if (!access.ok) return access;
+    }
+    this.state.chatMessages = (this.state.chatMessages || []).filter((m) => m.id !== cleanMsgId);
+    const mod = this.state.portalConfig.mok_chat_moderation || { disabledRoomIds: [], bans: [], deletedMessageIds: [], messageReactions: {} };
+    const delSet = new Set(Array.isArray(mod.deletedMessageIds) ? mod.deletedMessageIds : []);
+    delSet.add(cleanMsgId);
+    mod.deletedMessageIds = Array.from(delSet);
+    this.state.portalConfig.mok_chat_moderation = mod;
+    if (!isOwnerOfMsg && isAdminModerator) {
+      this._recordAuditLog({
+        actorUsername: auth.admin?.username || auth.user?.userId || actorId,
+        actorRole: auth.admin?.role || auth.user?.role || "Admin",
+        action: "DELETE_CHAT_MESSAGE",
+        targetType: "chat_message",
+        targetId: cleanMsgId,
+        summary: `حذف مدیریتی پیام گفتگو ${cleanMsgId} در اتاق ${cleanRoomId}`,
+      });
+    }
+    this._persist();
+    this._emitChatEvent({
+      type: "MESSAGE_DELETED",
+      roomId: cleanRoomId,
+      messageId: cleanMsgId,
+    });
+    return { ok: true, status: 200, data: { messageId: cleanMsgId, deleted: true, roomId: cleanRoomId } };
+  }
+
+  forwardChatMessages({ token, sourceMessageIds = [], targetRoomId = "" }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const ids = Array.isArray(sourceMessageIds)
+      ? Array.from(new Set(sourceMessageIds.map((x) => String(x || "").trim()).filter(Boolean))).slice(0, 20)
+      : [];
+    const cleanTargetRoom = this._canonicalRoomId(targetRoomId);
+    if (ids.length === 0 || !cleanTargetRoom) {
+      return { ok: false, status: 400, code: "INVALID_FORWARD", message: "پیام‌ها و اتاق مقصد برای هدایت الزامی است." };
+    }
+    const created = [];
+    for (const srcId of ids) {
+      const src = (this.state.chatMessages || []).find((m) => m.id === srcId);
+      if (!src) continue;
+      const srcAccess = this.canAccessChatRoom({ token, roomId: src.roomId });
+      if (!srcAccess.ok) {
+        return { ok: false, status: 403, code: "SOURCE_ROOM_FORBIDDEN", message: "شما دسترسی به پیام مبدا برای هدایت ندارید." };
+      }
+      const srcSenderInfo = this._resolveSenderDisplayInfo(src.senderId);
+      const fwdFrom = srcSenderInfo.fullName || src.senderName || "عضو MOK";
+      const res = this.postChatMessage({
+        token,
+        roomId: cleanTargetRoom,
+        text: src.text || "",
+        messageType: src.messageType || src.mediaType || "TEXT",
+        attachmentUrl: src.attachmentUrl || src.mediaUrl || "",
+        attachmentName: src.attachmentName || "",
+        attachmentSizeBytes: src.attachmentSizeBytes || 0,
+        attachmentMime: src.attachmentMime || "",
+        durationSec: src.durationSec || 0,
+        forwardedFromName: fwdFrom,
+        linkPreview: src.linkPreview || null,
+        attachments: Array.isArray(src.attachments) ? src.attachments : [],
+      });
+      if (!res.ok) return res;
+      created.push(res.data?.message || res.data);
+    }
+    return { ok: true, status: 201, data: { messages: created } };
+  }
+
+  getChatAppearancePreferences({ token }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const actorKey = auth.audience === "user" ? auth.user.userId : `admin:${auth.admin.username}`;
+    const stored = this.state.chatPreferences?.[actorKey] || {};
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        preferences: {
+          themeMode: ["LIGHT", "DARK", "AUTO"].includes(String(stored.themeMode || "").toUpperCase())
+            ? String(stored.themeMode).toUpperCase()
+            : "AUTO",
+          backgroundId: String(stored.backgroundId || "default"),
+          customBackgroundUrl: String(stored.customBackgroundUrl || ""),
+          patternEnabled: stored.patternEnabled !== false,
+          dimAmount: typeof stored.dimAmount === "number" ? Math.min(0.75, Math.max(0, stored.dimAmount)) : 0.15,
+          updatedAt: String(stored.updatedAt || ""),
+        },
+      },
+    };
+  }
+
+  saveChatAppearancePreferences({ token, preferences = {} }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const actorKey = auth.audience === "user" ? auth.user.userId : `admin:${auth.admin.username}`;
+    const themeRaw = String(preferences.themeMode || "AUTO").trim().toUpperCase();
+    const themeMode = ["LIGHT", "DARK", "AUTO"].includes(themeRaw) ? themeRaw : "AUTO";
+    const backgroundId = String(preferences.backgroundId || "default").trim().slice(0, 80) || "default";
+    const rawCustomUrl = String(preferences.customBackgroundUrl || "").trim().slice(0, 1000);
+    const safeCustomUrl = (!rawCustomUrl || rawCustomUrl.startsWith("/api/portal/media/") || isSafePosterImageUrl(rawCustomUrl))
+      ? rawCustomUrl
+      : "";
+    const dimNum = Number(preferences.dimAmount);
+    const dimAmount = Number.isFinite(dimNum) ? Math.min(0.75, Math.max(0, dimNum)) : 0.15;
+    const nextPref = {
+      themeMode,
+      backgroundId,
+      customBackgroundUrl: safeCustomUrl,
+      patternEnabled: preferences.patternEnabled !== false,
+      dimAmount,
+      updatedAt: new Date(this.nowFn()).toISOString(),
+    };
+    this.state.chatPreferences = this.state.chatPreferences || {};
+    this.state.chatPreferences[actorKey] = nextPref;
+    this._persist();
+    return { ok: true, status: 200, data: { preferences: nextPref } };
+  }
+
+  getChatConfig() {
+    const stored = this.state.portalConfig?.mok_chat_config || {};
+    const clampCap = (val, max) => {
+      const n = Number(val);
+      return Number.isFinite(n) && n > 0 ? Math.min(n, max) : max;
+    };
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        maxUploadBytesByCategory: {
+          image: clampCap(stored.maxImageBytes, 10 * 1024 * 1024),
+          audio: clampCap(stored.maxAudioBytes, 15 * 1024 * 1024),
+          video: clampCap(stored.maxVideoBytes, 50 * 1024 * 1024),
+          application: clampCap(stored.maxFileBytes, 15 * 1024 * 1024),
+          text: clampCap(stored.maxTextBytes, 5 * 1024 * 1024),
+        },
+        maxGeneralUploadBytes: clampCap(stored.maxGeneralBytes, 50 * 1024 * 1024),
+        allowedReactions: ["👍", "❤️", "😂", "😮", "😢", "👏🎉", "🔥", "🙏"],
+      },
+    };
+  }
+
+  async fetchLinkPreview({ token, rawUrl }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const trimmed = String(rawUrl || "").trim().slice(0, 1000);
+    if (!isSafeHttpUrl(trimmed) || !/^https?:\/\//i.test(trimmed)) {
+      return { ok: false, status: 400, code: "INVALID_URL", message: "نشانی پیوند باید با http یا https معتبر باشد." };
+    }
+    let parsed;
+    try {
+      parsed = new URL(trimmed);
+    } catch {
+      return { ok: false, status: 400, code: "INVALID_URL", message: "نشانی پیوند نامعتبر است." };
+    }
+    const hostname = parsed.hostname.toLowerCase();
+    const isPrivateIp = (ip) => {
+      if (!net.isIP(ip)) return true;
+      if (net.isIPv4(ip)) {
+        const parts = ip.split(".").map(Number);
+        if (parts[0] === 10 || parts[0] === 127 || parts[0] === 0) return true;
+        if (parts[0] === 169 && parts[1] === 254) return true;
+        if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
+        if (parts[0] === 192 && parts[1] === 168) return true;
+        if (parts[0] >= 224) return true;
+        return false;
+      }
+      const lower = ip.toLowerCase();
+      return (
+        lower === "::1" ||
+        lower === "::" ||
+        lower.startsWith("fe80:") ||
+        lower.startsWith("fc") ||
+        lower.startsWith("fd") ||
+        lower.startsWith("::ffff:127.") ||
+        lower.startsWith("::ffff:10.") ||
+        lower.startsWith("::ffff:192.168.") ||
+        lower.startsWith("::ffff:169.254.")
+      );
+    };
+    if (
+      hostname === "localhost" ||
+      hostname.endsWith(".local") ||
+      hostname.endsWith(".internal") ||
+      (net.isIP(hostname) && isPrivateIp(hostname))
+    ) {
+      return { ok: false, status: 403, code: "BLOCKED_URL_HOST", message: "پیش‌نمایش برای نشانی‌های داخلی مجاز نیست." };
+    }
+    try {
+      const resolved = await dns.lookup(hostname, { all: true });
+      if (!resolved.length || resolved.some((r) => isPrivateIp(r.address))) {
+        return { ok: false, status: 403, code: "BLOCKED_URL_HOST", message: "پیش‌نمایش برای نشانی‌های شبکه داخلی مجاز نیست." };
+      }
+    } catch {
+      return {
+        ok: true,
+        status: 200,
+        data: { url: trimmed, domain: hostname, title: hostname, description: "", imageUrl: "" },
+      };
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
+    try {
+      const resp = await fetch(parsed.toString(), {
+        method: "GET",
+        redirect: "manual",
+        signal: controller.signal,
+        headers: { "User-Agent": "MOK-LinkPreview/1.0", Accept: "text/html,application/xhtml+xml" },
+      });
+      const contentType = String(resp.headers.get("content-type") || "").toLowerCase();
+      if (!resp.ok || !contentType.includes("text/html")) {
+        return {
+          ok: true,
+          status: 200,
+          data: { url: trimmed, domain: hostname, title: hostname, description: "", imageUrl: "" },
+        };
+      }
+      const html = (await resp.text()).slice(0, 200_000);
+      const extractMeta = (prop) => {
+        const re = new RegExp(`<meta[^>]+(?:property|name)=["']${prop}["'][^>]+content=["']([^"']+)["']`, "i");
+        const reRev = new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["']${prop}["']`, "i");
+        return (html.match(re)?.[1] || html.match(reRev)?.[1] || "").replace(/<[^>]*>/g, "").trim();
+      };
+      const rawTitle = extractMeta("og:title") || extractMeta("twitter:title") || (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || "");
+      const title = rawTitle.replace(/\s+/g, " ").replace(/<[^>]*>/g, "").trim().slice(0, 200) || hostname;
+      const description = (extractMeta("og:description") || extractMeta("description")).replace(/\s+/g, " ").trim().slice(0, 320);
+      const rawImg = extractMeta("og:image") || extractMeta("twitter:image");
+      let imageUrl = "";
+      if (rawImg) {
+        try {
+          const absImg = new URL(rawImg, parsed).toString();
+          if (isSafePosterImageUrl(absImg) && /^https?:\/\//i.test(absImg)) imageUrl = absImg.slice(0, 1000);
+        } catch {
+          imageUrl = "";
+        }
+      }
+      return {
+        ok: true,
+        status: 200,
+        data: { url: trimmed, domain: hostname, title, description, imageUrl },
+      };
+    } catch {
+      return {
+        ok: true,
+        status: 200,
+        data: { url: trimmed, domain: hostname, title: hostname, description: "", imageUrl: "" },
+      };
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   // --- SECTION 4: LIVE AUDIO CONFERENCE ROOMS (WEBRTC + SFU) ---

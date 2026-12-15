@@ -12,7 +12,13 @@ import com.example.data.model.CategoryNode
 import com.example.data.model.ChairMetaConfig
 import com.example.data.model.ChairRegistration
 import com.example.data.model.ChairSpeaker
+import com.example.data.model.ChatAppearancePreferences
+import com.example.data.model.ChatAttachmentItem
+import com.example.data.model.ChatBackgroundPresets
+import com.example.data.model.ChatLinkPreview
 import com.example.data.model.ChatMessage
+import com.example.data.model.ChatThemeMode
+import com.example.data.model.ChatUploadConfig
 import com.example.data.model.ClubExecutiveRequest
 import com.example.data.model.ClubPublicProgram
 import com.example.data.model.ClubSubscriptionConfig
@@ -800,7 +806,29 @@ object PortalJsonMappers {
         )
     }
 
-    fun mapChatMessages(arr: JSONArray): List<ChatMessage> = mapArray(arr) { o ->
+    fun mapLinkPreview(o: JSONObject?, mediaBaseUrl: String? = null): ChatLinkPreview? {
+        if (o == null) return null
+        val url = o.str("url").trim()
+        if (url.isBlank()) return null
+        val rawImg = o.str("imageUrl", "image_url").trim()
+        val resolvedImg = if (rawImg.startsWith("/")) {
+            val base = mediaBaseUrl?.takeIf { it.isNotBlank() } ?: com.example.auth.AdminAuthClient.baseUrlOrNull()
+            if (!base.isNullOrBlank()) "${base.trimEnd('/')}$rawImg" else rawImg
+        } else rawImg
+        return ChatLinkPreview(
+            url = url,
+            domain = o.str("domain"),
+            title = o.str("title"),
+            description = o.str("description"),
+            imageUrl = resolvedImg
+        )
+    }
+
+    fun mapChatMessage(
+        o: JSONObject,
+        fallbackRoomId: String = "",
+        mediaBaseUrl: String? = null
+    ): ChatMessage {
         val reactionsObj = o.optJSONObject("reactions")
         val reactionsMap = buildMap<String, List<String>> {
             if (reactionsObj != null) {
@@ -812,18 +840,37 @@ object PortalJsonMappers {
                 }
             }
         }
-        val rawRoomId = o.str("roomId", "room_id").trim()
+        val rawRoomId = o.str("roomId", "room_id", default = fallbackRoomId).trim()
         val canonicalRoomId = if (rawRoomId == com.example.data.model.SeedData.MANAGEMENT_CHAT_ROOM_ID) {
             com.example.data.model.SeedData.TEAM_FORUM_ROOM_ID
         } else rawRoomId
+        val base = mediaBaseUrl?.takeIf { it.isNotBlank() } ?: com.example.auth.AdminAuthClient.baseUrlOrNull()
+        fun resolveUrl(raw: String): String =
+            if (raw.startsWith("/") && !base.isNullOrBlank()) "${base.trimEnd('/')}$raw" else raw
+
         val rawAvatar = o.str("senderAvatarUrl", "sender_avatar_url", "avatarUrl", "avatar_url").trim()
-        val resolvedAvatar = if (rawAvatar.startsWith("/")) {
-            val base = com.example.auth.AdminAuthClient.baseUrlOrNull()
-            if (!base.isNullOrBlank()) "${base.trimEnd('/')}$rawAvatar" else rawAvatar
-        } else rawAvatar
+        val rawAttach = o.str("attachmentUrl", "attachment_url", "mediaUrl", "media_url").trim()
+        val attachmentsArr = o.optJSONArray("attachments")
+        val attachments = buildList {
+            if (attachmentsArr != null) {
+                for (i in 0 until attachmentsArr.length()) {
+                    val ao = attachmentsArr.optJSONObject(i) ?: continue
+                    val aUrl = resolveUrl(ao.str("url", "attachmentUrl").trim())
+                    if (aUrl.isBlank()) continue
+                    add(
+                        ChatAttachmentItem(
+                            url = aUrl,
+                            name = ao.str("name", "attachmentName"),
+                            mimeType = ao.str("mimeType", "mime_type"),
+                            sizeBytes = ao.longVal("sizeBytes", "size_bytes", default = 0L)
+                        )
+                    )
+                }
+            }
+        }
         val readByList = o.strList("readBy", "read_by")
         val senderId = o.str("senderId", "sender_id").trim()
-        ChatMessage(
+        return ChatMessage(
             id = o.str("id").trim(),
             roomId = canonicalRoomId,
             senderId = senderId,
@@ -831,13 +878,13 @@ object PortalJsonMappers {
             senderUsername = com.example.util.IdentityValidators.normalizePublicUsername(
                 o.str("senderUsername", "sender_username", "publicUsername", "public_username")
             ),
-            senderAvatarUrl = resolvedAvatar,
+            senderAvatarUrl = resolveUrl(rawAvatar),
             senderRole = o.strNonBlank("senderRole", "sender_role", default = "USER"),
             isMine = o.optBoolean("isMine", false),
             isReadByOthers = o.optBoolean("isReadByOthers", readByList.any { it != senderId }),
-            messageType = o.strNonBlank("messageType", "message_type", default = "TEXT"),
+            messageType = o.strNonBlank("messageType", "message_type", "mediaType", "media_type", default = "TEXT"),
             text = o.str("text"),
-            attachmentUrl = o.str("attachmentUrl", "attachment_url"),
+            attachmentUrl = resolveUrl(rawAttach),
             sharedWorkTitle = o.str("sharedWorkTitle", "shared_work_title"),
             replyToId = o.str("replyToId", "reply_to_id"),
             replyPreview = o.str("replyPreview", "reply_preview"),
@@ -848,9 +895,71 @@ object PortalJsonMappers {
             reactions = reactionsMap,
             durationSec = o.intVal("durationSec", "duration_sec", default = 0),
             deliveryStatus = o.strNonBlank("deliveryStatus", "delivery_status", default = "SENT"),
-            createdAtText = o.str("createdAtText", "created_at_text", "created_at")
+            createdAtText = o.str("createdAtText", "created_at_text", "createdAt", "created_at"),
+            clientMessageId = o.str("clientMessageId", "client_message_id"),
+            isEdited = o.bool("isEdited", "is_edited", default = false),
+            editedAtText = o.str("editedAt", "edited_at", "editedAtText"),
+            forwardedFromName = o.str("forwardedFromName", "forwarded_from_name"),
+            replyToSenderName = o.str("replyToSenderName", "reply_to_sender_name"),
+            linkPreview = mapLinkPreview(o.optJSONObject("linkPreview"), mediaBaseUrl),
+            attachments = attachments,
+            createdAtEpochMs = o.longVal("createdAtEpochMs", "created_at_epoch_ms", default = 0L)
         )
+    }
+
+    fun mapChatMessages(arr: JSONArray): List<ChatMessage> = mapArray(arr) { o ->
+        mapChatMessage(o)
     }.distinctByNormalizedId { it.id }
+
+    fun mapChatAppearancePreferences(o: JSONObject?, mediaBaseUrl: String? = null): ChatAppearancePreferences {
+        if (o == null) return ChatAppearancePreferences()
+        val src = o.optJSONObject("preferences") ?: o
+        val rawCustom = src.str("customBackgroundUrl", "custom_background_url").trim()
+        val base = mediaBaseUrl?.takeIf { it.isNotBlank() } ?: com.example.auth.AdminAuthClient.baseUrlOrNull()
+        val resolvedCustom = if (rawCustom.startsWith("/") && !base.isNullOrBlank()) "${base.trimEnd('/')}$rawCustom" else rawCustom
+        val rawDim = src.optDouble("dimAmount", 0.15)
+        val safeDim = if (rawDim.isNaN()) 0.15f else rawDim.toFloat().coerceIn(0f, 0.75f)
+        return ChatAppearancePreferences(
+            themeMode = ChatThemeMode.fromRaw(src.strNonBlank("themeMode", "theme_mode", default = "AUTO")),
+            backgroundId = src.strNonBlank("backgroundId", "background_id", default = ChatBackgroundPresets.DEFAULT_ID),
+            customBackgroundUrl = resolvedCustom,
+            patternEnabled = src.bool("patternEnabled", "pattern_enabled", default = true),
+            dimAmount = safeDim,
+            updatedAt = src.str("updatedAt", "updated_at")
+        )
+    }
+
+    fun encodeChatAppearancePreferences(prefs: ChatAppearancePreferences): JSONObject = JSONObject().apply {
+        put("themeMode", prefs.themeMode.key)
+        put("backgroundId", prefs.backgroundId)
+        put("customBackgroundUrl", prefs.customBackgroundUrl)
+        put("patternEnabled", prefs.patternEnabled)
+        put("dimAmount", prefs.dimAmount.toDouble())
+        put("updatedAt", prefs.updatedAt)
+    }
+
+    fun mapChatUploadConfig(o: JSONObject?): ChatUploadConfig {
+        if (o == null) return ChatUploadConfig()
+        val byCat = o.optJSONObject("maxUploadBytesByCategory")
+        val reactArr = o.optJSONArray("allowedReactions")
+        val reactions = if (reactArr != null && reactArr.length() > 0) {
+            buildList {
+                for (i in 0 until reactArr.length()) {
+                    reactArr.optString(i).takeIf { it.isNotBlank() }?.let(::add)
+                }
+            }
+        } else {
+            ChatUploadConfig().allowedReactions
+        }
+        return ChatUploadConfig(
+            maxImageBytes = byCat?.optLong("image", 10L * 1024 * 1024) ?: (10L * 1024 * 1024),
+            maxAudioBytes = byCat?.optLong("audio", 15L * 1024 * 1024) ?: (15L * 1024 * 1024),
+            maxVideoBytes = byCat?.optLong("video", 50L * 1024 * 1024) ?: (50L * 1024 * 1024),
+            maxFileBytes = byCat?.optLong("application", 15L * 1024 * 1024) ?: (15L * 1024 * 1024),
+            maxGeneralBytes = o.optLong("maxGeneralUploadBytes", 50L * 1024 * 1024),
+            allowedReactions = reactions
+        )
+    }
 
     fun mapNotifications(arr: JSONArray): List<AppNotification> = mapArray(arr) { o ->
         val createdTxt = o.strNonBlank("createdAtText", "created_at_text", "createdAt", "created_at")

@@ -388,12 +388,19 @@ fun VoiceMessagePlayerRow(
     durationSec: Int = 0,
     title: String = "پیام صوتی",
     authToken: String = "",
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    containerColor: Color = GoldLight.copy(alpha = 0.22f),
+    borderColor: Color = DeepGold.copy(alpha = 0.45f),
+    contentColor: Color = DarkBrown,
+    accentColor: Color = DeepGold
 ) {
     val context = LocalContext.current
     var isPlaying by remember(audioUrl) { mutableStateOf(false) }
     var isPreparing by remember(audioUrl) { mutableStateOf(false) }
+    var isPrepared by remember(audioUrl) { mutableStateOf(false) }
     var progress by remember(audioUrl) { mutableFloatStateOf(0f) }
+    var currentSec by remember(audioUrl) { mutableIntStateOf(0) }
+    var resolvedDurationSec by remember(audioUrl, durationSec) { mutableIntStateOf(durationSec) }
     var playError by remember(audioUrl) { mutableStateOf<String?>(null) }
     var player by remember(audioUrl) { mutableStateOf<MediaPlayer?>(null) }
     var tempFile by remember(audioUrl) { mutableStateOf<File?>(null) }
@@ -409,16 +416,24 @@ fun VoiceMessagePlayerRow(
         player = null
         isPlaying = false
         isPreparing = false
+        isPrepared = false
         progress = 0f
+        currentSec = 0
     }
 
     LaunchedEffect(isPlaying) {
         while (isPlaying) {
             val mp = player
             if (mp != null && mp.isPlaying && mp.duration > 0) {
-                progress = (mp.currentPosition.toFloat() / mp.duration.toFloat()).coerceIn(0f, 1f)
+                val durMs = mp.duration
+                val posMs = mp.currentPosition
+                progress = (posMs.toFloat() / durMs.toFloat()).coerceIn(0f, 1f)
+                currentSec = (posMs / 1000).coerceAtLeast(0)
+                if (resolvedDurationSec <= 0) {
+                    resolvedDurationSec = (durMs / 1000).coerceAtLeast(1)
+                }
             }
-            delay(250L)
+            delay(200L)
         }
     }
 
@@ -437,7 +452,7 @@ fun VoiceMessagePlayerRow(
             isPlaying = false
             return
         }
-        if (current != null && !isPlaying && !isPreparing) {
+        if (current != null && !isPlaying && !isPreparing && isPrepared) {
             runCatching { current.start() }
             isPlaying = true
             return
@@ -466,16 +481,23 @@ fun VoiceMessagePlayerRow(
             }
             mp.setOnPreparedListener { ready ->
                 isPreparing = false
+                isPrepared = true
+                if (ready.duration > 0 && resolvedDurationSec <= 0) {
+                    resolvedDurationSec = (ready.duration / 1000).coerceAtLeast(1)
+                }
                 ready.start()
                 isPlaying = true
             }
             mp.setOnCompletionListener {
                 isPlaying = false
-                progress = 1f
+                progress = 0f
+                currentSec = 0
+                runCatching { it.seekTo(0) }
             }
             mp.setOnErrorListener { _, _, _ ->
                 isPreparing = false
                 isPlaying = false
+                isPrepared = false
                 playError = "پخش فایل صوتی با خطا مواجه شد."
                 true
             }
@@ -484,19 +506,31 @@ fun VoiceMessagePlayerRow(
         } catch (_: Exception) {
             isPreparing = false
             isPlaying = false
+            isPrepared = false
             playError = "امکان پخش این فایل صوتی وجود ندارد."
+        }
+    }
+
+    fun seekToFraction(fraction: Float) {
+        val clamped = fraction.coerceIn(0f, 1f)
+        progress = clamped
+        val mp = player
+        if (mp != null && isPrepared && mp.duration > 0) {
+            val targetMs = (mp.duration * clamped).toInt()
+            runCatching { mp.seekTo(targetMs) }
+            currentSec = (targetMs / 1000).coerceAtLeast(0)
         }
     }
 
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = GoldLight.copy(alpha = 0.22f),
-        border = BorderStroke(1.dp, DeepGold.copy(alpha = 0.45f)),
+        color = containerColor,
+        border = BorderStroke(0.9.dp, borderColor),
         modifier = modifier
             .fillMaxWidth()
             .testTag("voice_message_player")
     ) {
-        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -504,16 +538,16 @@ fun VoiceMessagePlayerRow(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = DarkBrown,
+                    color = accentColor,
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(44.dp)
                         .clickable { togglePlayback() }
                         .testTag("voice_play_toggle_btn")
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         if (isPreparing) {
                             CircularProgressIndicator(
-                                color = GoldLight,
+                                color = Color.White,
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -521,13 +555,13 @@ fun VoiceMessagePlayerRow(
                             Icon(
                                 imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                                 contentDescription = if (isPlaying) "توقف پخش" else "پخش پیام صوتی",
-                                tint = GoldLight,
+                                tint = Color.White,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
                     }
                 }
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(modifier = Modifier.weight(1f)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -536,25 +570,42 @@ fun VoiceMessagePlayerRow(
                         Text(
                             text = title,
                             style = MaterialTheme.typography.labelMedium,
-                            color = DarkBrown,
+                            color = contentColor,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
-                        if (durationSec > 0) {
+                        val durLabel = when {
+                            isPlaying && resolvedDurationSec > 0 -> "${formatDurationSec(currentSec)} / ${formatDurationSec(resolvedDurationSec)}"
+                            resolvedDurationSec > 0 -> formatDurationSec(resolvedDurationSec)
+                            isPlaying -> formatDurationSec(currentSec)
+                            else -> ""
+                        }
+                        if (durLabel.isNotBlank()) {
                             Text(
-                                text = formatDurationSec(durationSec),
+                                text = durLabel,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = DeepGold,
+                                color = accentColor,
                                 fontWeight = FontWeight.Bold
                             )
                         }
                     }
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier.fillMaxWidth().height(4.dp),
-                        color = DeepGold,
-                        trackColor = DarkBrown.copy(alpha = 0.14f)
+                    androidx.compose.material3.Slider(
+                        value = progress,
+                        onValueChange = { seekToFraction(it) },
+                        enabled = isPrepared || isPlaying,
+                        colors = androidx.compose.material3.SliderDefaults.colors(
+                            thumbColor = accentColor,
+                            activeTrackColor = accentColor,
+                            inactiveTrackColor = contentColor.copy(alpha = 0.2f),
+                            disabledThumbColor = accentColor.copy(alpha = 0.6f),
+                            disabledActiveTrackColor = accentColor.copy(alpha = 0.5f),
+                            disabledInactiveTrackColor = contentColor.copy(alpha = 0.16f)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(24.dp)
                     )
                 }
             }
@@ -563,6 +614,20 @@ fun VoiceMessagePlayerRow(
             }
         }
     }
+}
+
+fun buildAuthorizedMediaImageRequest(
+    context: android.content.Context,
+    rawUrl: String,
+    authToken: String
+): Any {
+    if (authToken.isNotBlank() && rawUrl.contains("/api/portal/media/")) {
+        return coil.request.ImageRequest.Builder(context)
+            .data(rawUrl)
+            .addHeader("Authorization", "Bearer $authToken")
+            .build()
+    }
+    return rawUrl
 }
 
 /**
@@ -574,6 +639,7 @@ fun VideoPlayerDialog(
     title: String,
     videoUrl: String,
     isLiveStream: Boolean = false,
+    authToken: String = "",
     onDismiss: () -> Unit
 ) {
     var reloadNonce by remember { mutableIntStateOf(0) }
@@ -667,12 +733,30 @@ fun VideoPlayerDialog(
                                         }
                                         true
                                     }
-                                    setVideoURI(Uri.parse(videoUrl))
+                                    val videoHeaders = if (authToken.isNotBlank() && videoUrl.contains("/api/portal/media/")) {
+                                        mapOf("Authorization" to "Bearer $authToken")
+                                    } else {
+                                        null
+                                    }
+                                    if (videoHeaders != null) {
+                                        setVideoURI(Uri.parse(videoUrl), videoHeaders)
+                                    } else {
+                                        setVideoURI(Uri.parse(videoUrl))
+                                    }
                                 }
                             },
                             update = { view ->
                                 if (reloadNonce > 0 && !view.isPlaying && playbackError == null) {
-                                    view.setVideoURI(Uri.parse(videoUrl))
+                                    val videoHeaders = if (authToken.isNotBlank() && videoUrl.contains("/api/portal/media/")) {
+                                        mapOf("Authorization" to "Bearer $authToken")
+                                    } else {
+                                        null
+                                    }
+                                    if (videoHeaders != null) {
+                                        view.setVideoURI(Uri.parse(videoUrl), videoHeaders)
+                                    } else {
+                                        view.setVideoURI(Uri.parse(videoUrl))
+                                    }
                                 }
                             },
                             modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)

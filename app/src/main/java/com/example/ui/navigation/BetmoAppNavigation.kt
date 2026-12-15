@@ -678,6 +678,14 @@ private fun BetmoMainPortal(
     val hallMediaConfigs by viewModel.hallMediaConfigs.collectAsStateWithLifecycle()
     val profilePhotoUploadState by viewModel.profilePhotoUploadState.collectAsStateWithLifecycle()
     val publicMemberProfileState by viewModel.publicMemberProfileState.collectAsStateWithLifecycle()
+    val chatConnectionStatus by viewModel.chatConnectionStatus.collectAsStateWithLifecycle()
+    val chatOnlineCountByRoom by viewModel.chatOnlineCountByRoom.collectAsStateWithLifecycle()
+    val typingIndicatorsByRoom by viewModel.typingIndicatorsByRoom.collectAsStateWithLifecycle()
+    val chatAppearancePreferences by viewModel.chatAppearancePreferences.collectAsStateWithLifecycle()
+    val chatUploadConfig by viewModel.chatUploadConfig.collectAsStateWithLifecycle()
+    val pendingChatUploads by viewModel.pendingChatUploads.collectAsStateWithLifecycle()
+    val stagedChatAttachments by viewModel.stagedChatAttachments.collectAsStateWithLifecycle()
+    val composerLinkPreview by viewModel.composerLinkPreview.collectAsStateWithLifecycle()
     val sectionMemberships by viewModel.sectionMemberships.collectAsStateWithLifecycle()
     val audioRooms by viewModel.audioRooms.collectAsStateWithLifecycle()
     val activeAudioRoom by viewModel.activeAudioRoom.collectAsStateWithLifecycle()
@@ -3031,7 +3039,49 @@ private fun BetmoMainPortal(
                                             fallbackAvatarUrl = avatarUrl,
                                             fallbackRoleLabel = roleLabel
                                         )
-                                    }
+                                    },
+                                    chatAppearancePreferences = chatAppearancePreferences,
+                                    onUpdateChatAppearance = { prefs -> viewModel.updateChatAppearancePreferences(prefs) },
+                                    onUploadCustomChatBackground = { fName, fSize, fMime, openStream ->
+                                        viewModel.uploadCustomChatBackground(fName, fSize, fMime, openStream)
+                                    },
+                                    chatConnectionStatus = chatConnectionStatus,
+                                    chatOnlineCountByRoom = chatOnlineCountByRoom,
+                                    typingIndicatorsByRoom = typingIndicatorsByRoom,
+                                    chatUploadConfig = chatUploadConfig,
+                                    pendingChatUploads = pendingChatUploads,
+                                    stagedChatAttachments = stagedChatAttachments,
+                                    composerLinkPreview = composerLinkPreview,
+                                    onUploadMultipleImages = { rId, items ->
+                                        viewModel.uploadMultipleChatImages(rId, items)
+                                    },
+                                    onCancelPendingUpload = { taskId -> viewModel.cancelPendingChatUpload(taskId) },
+                                    onRetryPendingUpload = { taskId -> viewModel.retryPendingChatUpload(taskId) },
+                                    onRemoveStagedAttachment = { url -> viewModel.removeStagedChatAttachment(url) },
+                                    onPostMessageWithAttachments = { rId, mType, text, attachments, replyId, replyPrev, replySenderName ->
+                                        viewModel.postChatMessage(
+                                            roomId = rId,
+                                            messageType = mType,
+                                            text = text,
+                                            attachmentUrl = attachments.firstOrNull()?.url.orEmpty(),
+                                            replyToId = replyId,
+                                            replyPreview = replyPrev,
+                                            attachmentName = attachments.firstOrNull()?.name.orEmpty(),
+                                            attachmentSizeBytes = attachments.sumOf { it.sizeBytes },
+                                            attachmentMime = attachments.firstOrNull()?.mimeType.orEmpty(),
+                                            replyToSenderName = replySenderName,
+                                            attachments = attachments
+                                        )
+                                    },
+                                    onEditMessage = { mId, newText -> viewModel.editChatMessage(mId, newText) },
+                                    onDeleteMessage = { _, mId -> viewModel.deleteChatMessage(mId) },
+                                    onForwardMessages = { msgs, targetRoomId -> viewModel.forwardChatMessages(msgs, targetRoomId) },
+                                    onRetryFailedMessage = { failed -> viewModel.retryFailedChatMessage(failed) },
+                                    onConnectRoomRealtime = { rId -> viewModel.connectToChatRoomRealtime(rId) },
+                                    onDisconnectRealtime = { viewModel.disconnectChatRealtime() },
+                                    onSendTyping = { rId, isTyping -> viewModel.sendChatTyping(rId, isTyping) },
+                                    onComposerTextChangedForLinkPreview = { txt -> viewModel.onComposerTextChangedForLinkPreview(txt) },
+                                    onDismissLinkPreview = { viewModel.dismissComposerLinkPreview() }
                                 )
                             }
 
@@ -5154,9 +5204,32 @@ private fun BetmoMainPortal(
     }
 
     publicMemberProfileState?.let { memberState ->
+        val prof = memberState.profile
+        val isSelf = prof != null && (
+            (prof.internalUserId.isNotBlank() && prof.internalUserId == portalSession.userId) ||
+                (prof.publicUsername.isNotBlank() && prof.publicUsername.equals(portalSession.publicUsername, ignoreCase = true))
+            )
+        val canDm = portalSession.authenticated &&
+            prof != null &&
+            !isSelf &&
+            (prof.publicUsername.isNotBlank() || prof.internalUserId.isNotBlank() || prof.identifier.isNotBlank())
         PublicMemberProfileDialog(
             state = memberState,
             viewerIsAdminOrOwner = portalSession.isAdminOrOwner,
+            canStartDirectChat = canDm,
+            onStartDirectChat = if (canDm && prof != null) {
+                {
+                    viewModel.startDirectChatWithMember(
+                        targetUsername = prof.publicUsername,
+                        targetDisplayName = prof.displayName,
+                        targetUserId = prof.internalUserId.ifBlank { prof.identifier }
+                    ) { room ->
+                        navController.navigate(BetmoRoutes.chatHub(room.id)) {
+                            launchSingleTop = true
+                        }
+                    }
+                }
+            } else null,
             onDismiss = { viewModel.dismissPublicMemberProfile() }
         )
     }

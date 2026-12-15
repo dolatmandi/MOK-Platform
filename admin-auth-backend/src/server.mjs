@@ -2,6 +2,7 @@ import http from "node:http";
 import { BtmoAuthService } from "./authCore.mjs";
 import { createPortalMediaStore } from "./mediaStore.mjs";
 import { AudioRoomSfuCoordinator } from "./audioSfuServer.mjs";
+import { ChatSocketCoordinator } from "./chatSocketServer.mjs";
 
 const PORT = Number(process.env.PORT || 8080);
 
@@ -59,6 +60,10 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
   const sfuCoordinator = new AudioRoomSfuCoordinator(authService);
   if (typeof authService?.setAudioRoomBroadcaster === "function") {
     authService.setAudioRoomBroadcaster((roomId, event) => sfuCoordinator.broadcastRoomEvent(roomId, event));
+  }
+  const chatCoordinator = new ChatSocketCoordinator(authService);
+  if (typeof authService?.setChatBroadcaster === "function") {
+    authService.setChatBroadcaster((event) => chatCoordinator.dispatchEvent(event));
   }
   const server = http.createServer(async (req, res) => {
     const overrideHeader = String(req.headers["x-http-method-override"] || "").trim().toUpperCase();
@@ -349,6 +354,32 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
               mediaStore,
             })
           : { ok: false, status: 501, code: "NOT_IMPLEMENTED", message: "حذف تصویر پروفایل فعال نیست." };
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/users/me/chat-preferences") {
+        const result = typeof authService.getChatAppearancePreferences === "function"
+          ? await authService.getChatAppearancePreferences({ token: extractBearer(req) })
+          : { ok: false, status: 501, code: "NOT_IMPLEMENTED", message: "تنظیمات گفتگو فعال نیست." };
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if ((req.method === "PUT" || req.method === "PATCH") && url.pathname === "/api/users/me/chat-preferences") {
+        const body = await readJsonBody(req);
+        const result = typeof authService.saveChatAppearancePreferences === "function"
+          ? await authService.saveChatAppearancePreferences({
+              token: extractBearer(req),
+              preferences: body.preferences || body,
+            })
+          : { ok: false, status: 501, code: "NOT_IMPLEMENTED", message: "ذخیره تنظیمات گفتگو فعال نیست." };
         return sendJson(
           res,
           result.status,
@@ -900,6 +931,69 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         );
       }
 
+      if (req.method === "POST" && url.pathname === "/api/portal/chat/messages/forward") {
+        const body = await readJsonBody(req);
+        const result = await authService.forwardChatMessages({
+          token: extractBearer(req),
+          sourceMessageIds: body.sourceMessageIds,
+          targetRoomId: body.targetRoomId,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "PATCH" && url.pathname.startsWith("/api/portal/chat/messages/") && !url.pathname.endsWith("/read")) {
+        const messageId = decodeURIComponent(url.pathname.replace("/api/portal/chat/messages/", ""));
+        const body = await readJsonBody(req);
+        const result = await authService.editChatMessage({
+          token: extractBearer(req),
+          messageId,
+          text: body.text,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "DELETE" && url.pathname.startsWith("/api/portal/chat/messages/")) {
+        const messageId = decodeURIComponent(url.pathname.replace("/api/portal/chat/messages/", ""));
+        const result = await authService.deleteChatMessage({
+          token: extractBearer(req),
+          messageId,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/portal/chat/config") {
+        const result = await authService.getChatConfig();
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/portal/chat/link-preview") {
+        const result = await authService.fetchLinkPreview({
+          token: extractBearer(req),
+          rawUrl: url.searchParams.get("url") || "",
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
       if (req.method === "POST" && url.pathname === "/api/portal/presence/heartbeat") {
         const body = await readJsonBody(req);
         const result = await authService.recordPresenceHeartbeat({
@@ -941,6 +1035,7 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         let scopeId = "";
         let isPrivateMedia = false;
 
+        const folderClean = String(body.folder || "cms-media").trim().toLowerCase();
         if (body.ticketId && typeof authService.canAccessSupportTicket === "function") {
           const ticketAccess = await authService.canAccessSupportTicket({ token, ticketId: body.ticketId });
           if (!ticketAccess.ok) {
@@ -956,9 +1051,13 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           }
           if (roomAccess.data?.isPrivate) {
             visibility = "room";
-            scopeId = String(body.roomId).trim();
+            scopeId = roomAccess.data.roomId || String(body.roomId).trim();
             isPrivateMedia = true;
           }
+        } else if (folderClean === "chat-wallpapers" || folderClean === "chat-backgrounds") {
+          visibility = "private_owner";
+          scopeId = actorId;
+          isPrivateMedia = true;
         }
 
         const saved = mediaStore.saveBase64Media({
@@ -974,7 +1073,9 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           res,
           saved.status,
           saved.ok
-            ? (isPrivateMedia ? { ...saved.data, rawUrl: saved.data.url, url: saved.data.signedUrl } : saved.data)
+            ? (visibility === "ticket"
+                ? { ...saved.data, rawUrl: saved.data.url, url: saved.data.signedUrl }
+                : saved.data)
             : { error: saved.code, message: saved.message }
         );
       }
@@ -1016,11 +1117,11 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           return sendJson(res, 404, { error: "MEDIA_NOT_FOUND", message: "فایل یافت نشد." });
         }
         const meta = media.meta || { visibility: "public", scopeId: "" };
-        const isRestricted = meta.visibility === "ticket" || meta.visibility === "room";
+        const isRestricted = meta.visibility === "ticket" || meta.visibility === "room" || meta.visibility === "private_owner";
         if (isRestricted) {
           const accessSig = url.searchParams.get("access") || "";
           const expParam = url.searchParams.get("exp") || "";
-          const validSignedQuery = mediaStore.verifyMediaQuery(mediaId, accessSig, expParam);
+          const validSignedQuery = meta.visibility === "ticket" && mediaStore.verifyMediaQuery(mediaId, accessSig, expParam);
           if (!validSignedQuery) {
             const token = extractBearer(req);
             if (!token) {
@@ -1039,6 +1140,19 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
                 : { ok: false };
               if (!roomAccess.ok) {
                 return sendJson(res, 403, { error: "MEDIA_ACCESS_DENIED", message: "دسترسی به فایل اتاق گفتگو مجاز نیست." });
+              }
+            } else if (meta.visibility === "private_owner") {
+              const ownerAuth = await authService.verifyToken(token);
+              if (!ownerAuth.ok) {
+                return sendJson(res, 403, { error: "MEDIA_ACCESS_DENIED", message: "احراز هویت برای دریافت این فایل الزامی است." });
+              }
+              const viewerActorId = ownerAuth.audience === "user"
+                ? (ownerAuth.user?.userId || ownerAuth.user?.id || "")
+                : `admin:${ownerAuth.admin?.username || ""}`;
+              const isOwnerViewer = Boolean(viewerActorId && meta.ownerUserId && viewerActorId === meta.ownerUserId);
+              const isHighAdmin = ownerAuth.audience === "admin" && ownerAuth.admin?.role === "Owner";
+              if (!isOwnerViewer && !isHighAdmin) {
+                return sendJson(res, 403, { error: "MEDIA_ACCESS_DENIED", message: "این فایل خصوصی متعلق به کاربر دیگری است." });
               }
             }
           }
@@ -1703,7 +1817,12 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
   });
 
   server.on("upgrade", (req, socket) => {
-    sfuCoordinator.handleUpgrade(req, socket);
+    const upgradeUrl = new URL(req.url || "/", "http://localhost");
+    if (upgradeUrl.pathname === "/ws/chat") {
+      chatCoordinator.handleUpgrade(req, socket);
+    } else {
+      sfuCoordinator.handleUpgrade(req, socket);
+    }
   });
 
   return server;

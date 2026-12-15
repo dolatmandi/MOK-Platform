@@ -1102,7 +1102,16 @@ data class ChatMessage(
     val durationSec: Int = 0,
     val deliveryStatus: String = "SENT",
     val createdAtText: String = "",
-    @ServerTimestamp val createdAt: Timestamp? = null
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    val clientMessageId: String = "",
+    val isEdited: Boolean = false,
+    val editedAtText: String = "",
+    val forwardedFromName: String = "",
+    val replyToSenderName: String = "",
+    val linkPreview: ChatLinkPreview? = null,
+    val attachments: List<ChatAttachmentItem> = emptyList(),
+    val createdAtEpochMs: Long = 0L,
+    val localFailureReason: String = ""
 )
 
 @Keep

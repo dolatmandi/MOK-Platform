@@ -17,8 +17,12 @@ import com.example.data.model.AudioRoomStatus
 import com.example.data.model.AuthAudience
 import com.example.data.model.BackendAdminAccount
 import com.example.data.model.ChairRegistration
+import com.example.data.model.ChatAppearancePreferences
+import com.example.data.model.ChatAttachmentItem
+import com.example.data.model.ChatLinkPreview
 import com.example.data.model.ChatMessage
 import com.example.data.model.ChatRoom
+import com.example.data.model.ChatUploadConfig
 import com.example.data.model.EventCategory
 import com.example.data.model.HomeEventsDisplayConfig
 import com.example.data.model.IdentityChangeRequestItem
@@ -743,7 +747,12 @@ object AdminAuthClient {
         attachmentSizeBytes: Long = 0L,
         attachmentMime: String = "",
         durationSec: Int = 0,
-        overrideBaseUrl: String? = null
+        overrideBaseUrl: String? = null,
+        clientMessageId: String = "",
+        replyToSenderName: String = "",
+        forwardedFromName: String = "",
+        linkPreview: ChatLinkPreview? = null,
+        attachments: List<ChatAttachmentItem> = emptyList()
     ): Result<JSONObject> = withContext(Dispatchers.IO) {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
             ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
@@ -754,12 +763,142 @@ object AdminAuthClient {
             if (attachmentUrl.isNotBlank()) put("attachmentUrl", attachmentUrl.trim())
             if (replyToId.isNotBlank()) put("replyToId", replyToId.trim())
             if (replyPreview.isNotBlank()) put("replyPreview", replyPreview.trim())
+            if (replyToSenderName.isNotBlank()) put("replyToSenderName", replyToSenderName.trim())
+            if (forwardedFromName.isNotBlank()) put("forwardedFromName", forwardedFromName.trim())
             if (attachmentName.isNotBlank()) put("attachmentName", attachmentName.trim())
             if (attachmentSizeBytes > 0L) put("attachmentSizeBytes", attachmentSizeBytes)
             if (attachmentMime.isNotBlank()) put("attachmentMime", attachmentMime.trim())
             if (durationSec > 0) put("durationSec", durationSec)
+            if (clientMessageId.isNotBlank()) put("clientMessageId", clientMessageId.trim())
+            if (linkPreview != null && linkPreview.url.isNotBlank()) {
+                put("linkPreview", JSONObject().apply {
+                    put("url", linkPreview.url)
+                    put("domain", linkPreview.domain)
+                    put("title", linkPreview.title)
+                    put("description", linkPreview.description)
+                    if (linkPreview.imageUrl.isNotBlank()) put("imageUrl", linkPreview.imageUrl)
+                })
+            }
+            if (attachments.isNotEmpty()) {
+                put("attachments", JSONArray().apply {
+                    attachments.forEach { a ->
+                        put(JSONObject().apply {
+                            put("url", a.url)
+                            put("name", a.name)
+                            put("mimeType", a.mimeType)
+                            put("sizeBytes", a.sizeBytes)
+                        })
+                    }
+                })
+            }
         }
         requestJson("POST", "$baseUrl/api/portal/chat/messages", body, token = token)
+    }
+
+    suspend fun editChatMessage(
+        token: String,
+        messageId: String,
+        text: String,
+        overrideBaseUrl: String? = null
+    ): Result<ChatMessage> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().put("text", text.trim())
+        requestJson(
+            "PATCH",
+            "$baseUrl/api/portal/chat/messages/${URLEncoder.encode(messageId.trim(), "UTF-8")}",
+            body,
+            token = token
+        ).map { obj ->
+            val msgObj = obj.optJSONObject("message") ?: obj
+            PortalJsonMappers.mapChatMessage(msgObj, mediaBaseUrl = baseUrl)
+        }
+    }
+
+    suspend fun deleteChatMessage(
+        token: String,
+        messageId: String,
+        overrideBaseUrl: String? = null
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJson(
+            "DELETE",
+            "$baseUrl/api/portal/chat/messages/${URLEncoder.encode(messageId.trim(), "UTF-8")}",
+            payload = null,
+            token = token
+        )
+    }
+
+    suspend fun forwardChatMessages(
+        token: String,
+        sourceMessageIds: List<String>,
+        targetRoomId: String,
+        overrideBaseUrl: String? = null
+    ): Result<List<ChatMessage>> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            put("sourceMessageIds", JSONArray(sourceMessageIds))
+            put("targetRoomId", targetRoomId.trim())
+        }
+        requestJson("POST", "$baseUrl/api/portal/chat/messages/forward", body, token = token).map { obj ->
+            val arr = obj.optJSONArray("messages") ?: JSONArray()
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val m = arr.optJSONObject(i) ?: continue
+                    add(PortalJsonMappers.mapChatMessage(m, targetRoomId, baseUrl))
+                }
+            }
+        }
+    }
+
+    suspend fun fetchChatConfig(
+        overrideBaseUrl: String? = null
+    ): Result<ChatUploadConfig> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJson("GET", "$baseUrl/api/portal/chat/config", payload = null, token = null).map { obj ->
+            PortalJsonMappers.mapChatUploadConfig(obj)
+        }
+    }
+
+    suspend fun fetchLinkPreview(
+        token: String,
+        rawUrl: String,
+        overrideBaseUrl: String? = null
+    ): Result<ChatLinkPreview> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val qUrl = URLEncoder.encode(rawUrl.trim(), "UTF-8")
+        requestJson("GET", "$baseUrl/api/portal/chat/link-preview?url=$qUrl", payload = null, token = token).map { obj ->
+            PortalJsonMappers.mapLinkPreview(obj, baseUrl)
+                ?: ChatLinkPreview(url = rawUrl.trim(), domain = rawUrl.trim(), title = rawUrl.trim())
+        }
+    }
+
+    suspend fun fetchChatAppearancePreferences(
+        token: String,
+        overrideBaseUrl: String? = null
+    ): Result<ChatAppearancePreferences> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJson("GET", "$baseUrl/api/users/me/chat-preferences", payload = null, token = token).map { obj ->
+            PortalJsonMappers.mapChatAppearancePreferences(obj, baseUrl)
+        }
+    }
+
+    suspend fun saveChatAppearancePreferences(
+        token: String,
+        preferences: ChatAppearancePreferences,
+        overrideBaseUrl: String? = null
+    ): Result<ChatAppearancePreferences> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = PortalJsonMappers.encodeChatAppearancePreferences(preferences)
+        requestJson("PUT", "$baseUrl/api/users/me/chat-preferences", body, token = token).map { obj ->
+            PortalJsonMappers.mapChatAppearancePreferences(obj, baseUrl)
+        }
     }
 
     data class ProfilePhotosResult(
@@ -897,7 +1036,7 @@ object AdminAuthClient {
         }
     }
 
-    private fun resolveServerMediaUrl(rawUrl: String, baseUrl: String?): String {
+    fun resolveServerMediaUrl(rawUrl: String, baseUrl: String?): String {
         val trimmed = rawUrl.trim()
         if (trimmed.isBlank()) return ""
         return if (trimmed.startsWith("/") && !baseUrl.isNullOrBlank()) {
@@ -1251,7 +1390,8 @@ object AdminAuthClient {
         scopeKey: String,
         memberIds: List<String> = emptyList(),
         description: String = "",
-        overrideBaseUrl: String? = null
+        overrideBaseUrl: String? = null,
+        targetUsername: String = ""
     ): Result<ChatRoom> = withContext(Dispatchers.IO) {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
             ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
@@ -1261,14 +1401,22 @@ object AdminAuthClient {
             put("scopeKey", scopeKey.trim())
             put("memberIds", JSONArray(memberIds))
             if (description.isNotBlank()) put("description", description.trim())
+            if (targetUsername.isNotBlank()) put("targetUsername", targetUsername.trim())
         }
         requestJson("POST", "$baseUrl/api/portal/chat/rooms", body, token = token).map { obj ->
+            val memArr = obj.optJSONArray("memberIds") ?: JSONArray()
+            val members = buildList {
+                for (i in 0 until memArr.length()) {
+                    memArr.optString(i).takeIf { it.isNotBlank() }?.let(::add)
+                }
+            }
             ChatRoom(
                 id = obj.optString("id"),
                 title = obj.optString("title", title),
                 roomType = obj.optString("room_type", obj.optString("roomType", roomType)),
                 scopeKey = obj.optString("scope_key", obj.optString("scopeKey", scopeKey)),
                 description = obj.optString("description", description),
+                memberIds = members,
                 createdBy = obj.optString("created_by", obj.optString("createdBy", ""))
             )
         }
@@ -2278,50 +2426,7 @@ object AdminAuthClient {
             val list = buildList {
                 for (i in 0 until arr.length()) {
                     val m = arr.optJSONObject(i) ?: continue
-                    val readArr = m.optJSONArray("readBy") ?: m.optJSONArray("read_by") ?: JSONArray()
-                    val readBy = buildList {
-                        for (j in 0 until readArr.length()) {
-                            readArr.optString(j).takeIf { it.isNotBlank() }?.let(::add)
-                        }
-                    }
-                    val rawMsgRoom = m.optString("roomId", m.optString("room_id", roomId))
-                    val canonicalMsgRoom = if (rawMsgRoom == com.example.data.model.SeedData.MANAGEMENT_CHAT_ROOM_ID) {
-                        com.example.data.model.SeedData.TEAM_FORUM_ROOM_ID
-                    } else rawMsgRoom
-                    val senderId = m.optString("senderId", m.optString("sender_id", ""))
-                    add(
-                        ChatMessage(
-                            id = m.optString("id"),
-                            roomId = canonicalMsgRoom,
-                            senderId = senderId,
-                            senderName = m.optString("senderName", m.optString("sender_name", "")),
-                            senderUsername = IdentityValidators.normalizePublicUsername(
-                                m.optString("senderUsername", m.optString("sender_username", m.optString("publicUsername", "")))
-                            ),
-                            senderAvatarUrl = resolveServerMediaUrl(
-                                m.optString("senderAvatarUrl", m.optString("sender_avatar_url", "")),
-                                baseUrl
-                            ),
-                            senderRole = m.optString("senderRole", m.optString("sender_role", "USER")),
-                            isMine = m.optBoolean("isMine", false),
-                            isReadByOthers = m.optBoolean("isReadByOthers", readBy.any { it != senderId }),
-                            messageType = m.optString("messageType", m.optString("message_type", m.optString("mediaType", "TEXT"))),
-                            text = m.optString("text", ""),
-                            attachmentUrl = resolveServerMediaUrl(
-                                m.optString("attachmentUrl", m.optString("attachment_url", m.optString("mediaUrl", ""))),
-                                baseUrl
-                            ),
-                            replyToId = m.optString("replyToId", m.optString("reply_to_id", "")),
-                            replyPreview = m.optString("replyPreview", m.optString("reply_preview", "")),
-                            attachmentName = m.optString("attachmentName", m.optString("attachment_name", "")),
-                            attachmentSizeBytes = m.optLong("attachmentSizeBytes", m.optLong("attachment_size_bytes", 0L)),
-                            attachmentMime = m.optString("attachmentMime", m.optString("attachment_mime", "")),
-                            readBy = readBy,
-                            durationSec = m.optInt("durationSec", m.optInt("duration_sec", 0)),
-                            deliveryStatus = m.optString("deliveryStatus", "DELIVERED"),
-                            createdAtText = m.optString("createdAtText", m.optString("created_at_text", m.optString("createdAt", "")))
-                        )
-                    )
+                    add(PortalJsonMappers.mapChatMessage(m, roomId, baseUrl))
                 }
             }
             ChatMessagesPage(

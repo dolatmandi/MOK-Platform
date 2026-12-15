@@ -15,6 +15,9 @@ import com.example.data.model.BtmoShowcaseConfig
 import com.example.data.model.ChairMetaConfig
 import com.example.data.model.ChairRegistration
 import com.example.data.model.ChairSpeaker
+import com.example.data.mapper.PortalJsonMappers
+import com.example.data.model.ChatAttachmentItem
+import com.example.data.model.ChatLinkPreview
 import com.example.data.model.ChatMessage
 import com.example.data.model.ChatReport
 import com.example.data.model.ChatRoom
@@ -78,7 +81,6 @@ import com.example.data.model.TimerDisplayPlacement
 import com.example.data.model.UserPosition
 import com.example.data.model.UserRole
 import com.example.data.model.distinctByNormalizedId
-import com.example.data.mapper.PortalJsonMappers
 import com.example.data.model.normalizeOunBaManHeroTitle
 import com.example.util.JalaliCalendar
 import com.example.util.PosterMediaValidator
@@ -1247,7 +1249,8 @@ class BtmoCommunityRepository(
         scopeKey: String,
         memberIds: List<String> = emptyList(),
         description: String = "",
-        sectionMemberships: List<SectionMembershipItem> = emptyList()
+        sectionMemberships: List<SectionMembershipItem> = emptyList(),
+        targetUsername: String = ""
     ): Result<ChatRoom> = runCatching {
         check(session.authenticated && session.userId.isNotBlank()) { "برای ایجاد اتاق گفتگو وارد حساب شوید." }
         val cleanType = roomType.trim().uppercase()
@@ -1267,14 +1270,16 @@ class BtmoCommunityRepository(
         require(title.trim().isNotEmpty()) { "عنوان گفتگو الزامی است." }
         val cleanMembers = (listOf(session.userId) + memberIds.map { it.trim() }.filter { it.isNotBlank() }).distinct()
         val room = if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
-            AdminAuthClient.createChatRoom(
+            val remoteRoom = AdminAuthClient.createChatRoom(
                 token = session.token,
                 title = title.trim(),
                 roomType = roomType,
                 scopeKey = scopeKey.trim(),
                 memberIds = cleanMembers,
-                description = description.trim()
-            ).getOrThrow().copy(memberIds = cleanMembers)
+                description = description.trim(),
+                targetUsername = targetUsername.trim()
+            ).getOrThrow()
+            if (remoteRoom.memberIds.isEmpty()) remoteRoom.copy(memberIds = cleanMembers) else remoteRoom
         } else {
             val id = "room_${System.currentTimeMillis()}"
             val candidate = ChatRoom(
@@ -1354,7 +1359,12 @@ class BtmoCommunityRepository(
         attachmentSizeBytes: Long = 0L,
         attachmentMime: String = "",
         durationSec: Int = 0,
-        sectionMemberships: List<SectionMembershipItem> = emptyList()
+        sectionMemberships: List<SectionMembershipItem> = emptyList(),
+        clientMessageId: String = "",
+        replyToSenderName: String = "",
+        forwardedFromName: String = "",
+        linkPreview: ChatLinkPreview? = null,
+        attachments: List<ChatAttachmentItem> = emptyList()
     ): Result<Unit> = runCatching {
         check(session.authenticated && session.userId.isNotBlank()) { "برای ارسال پیام وارد شوید." }
         val rawRoomId = roomId.trim()
@@ -1390,8 +1400,15 @@ class BtmoCommunityRepository(
         check(session.chatRulesAccepted || hasAcceptedChatRulesLocal(session.userId) || session.canAccessManagementChat || isTeamForumAllowed || room?.roomType == "HALL") {
             "ابتدا باید قوانین ۷گانه گفتگو را بپذیرید."
         }
-        require(text.trim().isNotEmpty() || attachmentUrl.trim().isNotEmpty()) { "متن یا پیوست پیام نمی‌تواند خالی باشد." }
-        val id = "msg_${System.currentTimeMillis()}_${(100..999).random()}"
+        val effectiveAttachmentUrl = attachmentUrl.trim().ifBlank { attachments.firstOrNull()?.url.orEmpty() }
+        require(text.trim().isNotEmpty() || effectiveAttachmentUrl.isNotEmpty() || attachments.isNotEmpty()) {
+            "متن یا پیوست پیام نمی‌تواند خالی باشد."
+        }
+        val nowMs = ServerClock.nowMs()
+        val cleanClientId = clientMessageId.trim().ifBlank {
+            "cid_${nowMs}_${(1000..9999).random()}"
+        }
+        val id = "msg_${nowMs}_${(100..999).random()}"
         val msg = ChatMessage(
             id = id,
             roomId = cleanRoomId,
@@ -1403,18 +1420,26 @@ class BtmoCommunityRepository(
             isMine = true,
             isReadByOthers = false,
             messageType = messageType,
-            text = text.trim().take(2000),
-            attachmentUrl = attachmentUrl.trim().take(2500),
+            text = text.trim().take(4000),
+            attachmentUrl = effectiveAttachmentUrl.take(2500),
             replyToId = replyToId.trim().take(128),
-            replyPreview = replyPreview.trim().take(180),
+            replyPreview = replyPreview.trim().take(240),
             attachmentName = attachmentName.trim().take(200),
             attachmentSizeBytes = attachmentSizeBytes.coerceAtLeast(0L),
             attachmentMime = attachmentMime.trim().take(120),
             readBy = listOf(session.userId),
             durationSec = durationSec.coerceAtLeast(0),
-            deliveryStatus = "SENT",
-            createdAt = Timestamp.now()
+            deliveryStatus = if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) "PENDING" else "SENT",
+            createdAt = Timestamp.now(),
+            clientMessageId = cleanClientId,
+            forwardedFromName = forwardedFromName.trim().take(160),
+            replyToSenderName = replyToSenderName.trim().take(120),
+            linkPreview = linkPreview,
+            attachments = attachments,
+            createdAtEpochMs = nowMs
         )
+        upsertChatMessageDedup(msg)
+
         var finalMsg = msg
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             val remote = AdminAuthClient.postChatMessage(
@@ -1422,37 +1447,53 @@ class BtmoCommunityRepository(
                 roomId = cleanRoomId,
                 messageType = messageType,
                 text = text,
-                attachmentUrl = attachmentUrl,
+                attachmentUrl = effectiveAttachmentUrl,
                 replyToId = replyToId,
                 replyPreview = replyPreview,
                 attachmentName = attachmentName,
                 attachmentSizeBytes = attachmentSizeBytes,
                 attachmentMime = attachmentMime,
-                durationSec = durationSec
+                durationSec = durationSec,
+                clientMessageId = cleanClientId,
+                replyToSenderName = replyToSenderName,
+                forwardedFromName = forwardedFromName,
+                linkPreview = linkPreview,
+                attachments = attachments
             )
             if (remote.isSuccess) {
-                val remoteObj = remote.getOrNull()?.optJSONObject("message")
-                val remoteId = remoteObj?.optString("id").orEmpty().ifBlank { msg.id }
-                val remoteAvatar = remoteObj?.optString("senderAvatarUrl").orEmpty().ifBlank { msg.senderAvatarUrl }
-                val remoteUsername = remoteObj?.optString("senderUsername").orEmpty().ifBlank { msg.senderUsername }
-                finalMsg = msg.copy(
-                    id = remoteId,
-                    senderUsername = remoteUsername,
-                    senderAvatarUrl = remoteAvatar,
-                    deliveryStatus = remoteObj?.optString("deliveryStatus").orEmpty().ifBlank { "DELIVERED" }
-                )
+                val respObj = remote.getOrNull()
+                val remoteObj = respObj?.optJSONObject("message") ?: respObj
+                if (remoteObj != null && remoteObj.optString("id").isNotBlank()) {
+                    val mapped = PortalJsonMappers.mapChatMessage(remoteObj, cleanRoomId)
+                    finalMsg = mapped.copy(
+                        isMine = true,
+                        deliveryStatus = mapped.deliveryStatus.ifBlank { "DELIVERED" },
+                        clientMessageId = mapped.clientMessageId.ifBlank { cleanClientId },
+                        attachments = if (mapped.attachments.isNotEmpty()) mapped.attachments else attachments,
+                        linkPreview = mapped.linkPreview ?: linkPreview
+                    )
+                } else {
+                    finalMsg = msg.copy(deliveryStatus = "DELIVERED")
+                }
             } else {
                 val err = remote.exceptionOrNull()
                 val httpErr = err as? com.example.auth.BackendHttpException
                 if (httpErr != null && httpErr.statusCode in listOf(401, 403)) {
+                    localChatMessages.value = localChatMessages.value.filterNot {
+                        it.id == msg.id || (cleanClientId.isNotBlank() && it.clientMessageId == cleanClientId)
+                    }
                     throw httpErr
                 }
+                val errReason = err?.localizedMessage ?: "خطا در ارسال پیام به سرور"
+                val failedMsg = msg.copy(deliveryStatus = "FAILED", localFailureReason = errReason)
+                upsertChatMessageDedup(failedMsg)
                 if (cleanRoomId != SeedData.TEAM_FORUM_ROOM_ID && !cleanRoomId.startsWith("room_hall_")) {
                     remote.getOrThrow()
                 }
+                return@runCatching
             }
         }
-        localChatMessages.upsertLocal(finalMsg.id, { it.id }, finalMsg)
+        upsertChatMessageDedup(finalMsg)
         runCatching {
             db?.collection("chat_messages")?.document(finalMsg.id)?.set(
                 mapOf(
@@ -1475,6 +1516,162 @@ class BtmoCommunityRepository(
                 )
             )?.await()
         }
+    }
+
+    private fun upsertChatMessageDedup(incoming: ChatMessage) {
+        val current = localChatMessages.value.toMutableList()
+        val matchIdx = current.indexOfFirst { existing ->
+            (incoming.id.isNotBlank() && existing.id == incoming.id) ||
+                (incoming.clientMessageId.isNotBlank() && existing.clientMessageId == incoming.clientMessageId)
+        }
+        if (matchIdx >= 0) {
+            current[matchIdx] = incoming
+        } else {
+            current.add(incoming)
+        }
+        localChatMessages.value = sortMessagesChronologically(current)
+    }
+
+    private fun sortMessagesChronologically(list: List<ChatMessage>): List<ChatMessage> {
+        val withEpoch = list.count { it.createdAtEpochMs > 0L }
+        if (withEpoch == 0) return list
+        return list.sortedWith(compareBy<ChatMessage>(
+            { if (it.createdAtEpochMs > 0L) it.createdAtEpochMs else (it.createdAt?.toDate()?.time ?: Long.MAX_VALUE) },
+            { it.id }
+        ))
+    }
+
+    fun applyIncomingChatMessage(incoming: ChatMessage, currentSession: PortalAuthSession?) {
+        val isMineResolved = incoming.isMine ||
+            (currentSession != null && (
+                (incoming.senderId.isNotBlank() && incoming.senderId == currentSession.userId) ||
+                    (incoming.senderUsername.isNotBlank() &&
+                        currentSession.resolvedPublicUsername.isNotBlank() &&
+                        incoming.senderUsername.equals(currentSession.resolvedPublicUsername, ignoreCase = true))
+                ))
+        upsertChatMessageDedup(incoming.copy(isMine = isMineResolved))
+    }
+
+    fun applyMessageUpdated(updated: ChatMessage, currentSession: PortalAuthSession?) {
+        applyIncomingChatMessage(updated, currentSession)
+    }
+
+    fun applyMessageDeleted(messageId: String) {
+        if (messageId.isBlank()) return
+        val current = localChatModeration.value
+        localChatModeration.value = current.copy(deletedMessageIds = current.deletedMessageIds + messageId)
+        localChatMessages.value = localChatMessages.value.filterNot { it.id == messageId }
+    }
+
+    fun applyReactionUpdated(messageId: String, reactions: Map<String, List<String>>) {
+        if (messageId.isBlank()) return
+        val current = localChatModeration.value
+        val nextReactions = current.messageReactions.toMutableMap().apply { put(messageId, reactions) }
+        localChatModeration.value = current.copy(messageReactions = nextReactions)
+        localChatMessages.value = localChatMessages.value.map { msg ->
+            if (msg.id == messageId) msg.copy(reactions = reactions) else msg
+        }
+    }
+
+    fun applyRoomRead(roomId: String, readMessageIds: List<String>) {
+        if (roomId.isBlank()) return
+        val readSet = readMessageIds.toSet()
+        localChatMessages.value = localChatMessages.value.map { msg ->
+            if (msg.roomId == roomId && (readSet.isEmpty() || msg.id in readSet)) {
+                msg.copy(isReadByOthers = true, deliveryStatus = "READ")
+            } else msg
+        }
+    }
+
+    suspend fun editChatMessage(
+        session: PortalAuthSession,
+        messageId: String,
+        newText: String
+    ): Result<ChatMessage> = runCatching {
+        check(session.authenticated && !session.isRevoked) { "ابتدا وارد حساب کاربری خود شوید." }
+        val cleanText = newText.trim()
+        require(cleanText.isNotEmpty()) { "متن پیام نمی‌تواند خالی باشد." }
+        val updated = if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            AdminAuthClient.editChatMessage(session.token, messageId, cleanText).getOrThrow()
+        } else {
+            val target = localChatMessages.value.firstOrNull { it.id == messageId }
+                ?: error("پیام یافت نشد.")
+            target.copy(text = cleanText.take(4000), isEdited = true, editedAtText = "هم‌اکنون")
+        }
+        applyMessageUpdated(updated, session)
+        updated
+    }
+
+    suspend fun deleteChatMessage(
+        session: PortalAuthSession,
+        messageId: String
+    ): Result<Unit> = runCatching {
+        check(session.authenticated && !session.isRevoked) { "ابتدا وارد حساب کاربری خود شوید." }
+        if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            AdminAuthClient.deleteChatMessage(session.token, messageId).getOrThrow()
+        }
+        applyMessageDeleted(messageId)
+    }
+
+    suspend fun forwardChatMessages(
+        session: PortalAuthSession,
+        sourceMessages: List<ChatMessage>,
+        targetRoomId: String,
+        sectionMemberships: List<SectionMembershipItem> = emptyList()
+    ): Result<Unit> = runCatching {
+        check(session.authenticated && !session.isRevoked) { "ابتدا وارد حساب کاربری خود شوید." }
+        require(sourceMessages.isNotEmpty() && targetRoomId.isNotBlank()) { "پیام و اتاق مقصد الزامی است." }
+        if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            val created = AdminAuthClient.forwardChatMessages(
+                token = session.token,
+                sourceMessageIds = sourceMessages.map { it.id },
+                targetRoomId = targetRoomId
+            ).getOrThrow()
+            created.forEach { applyIncomingChatMessage(it, session) }
+        } else {
+            sourceMessages.forEach { src ->
+                postChatMessage(
+                    session = session,
+                    roomId = targetRoomId,
+                    messageType = src.messageType,
+                    text = src.text,
+                    attachmentUrl = src.attachmentUrl,
+                    attachmentName = src.attachmentName,
+                    attachmentSizeBytes = src.attachmentSizeBytes,
+                    attachmentMime = src.attachmentMime,
+                    durationSec = src.durationSec,
+                    sectionMemberships = sectionMemberships,
+                    forwardedFromName = src.senderName.ifBlank { "عضو MOK" },
+                    linkPreview = src.linkPreview,
+                    attachments = src.attachments
+                ).getOrThrow()
+            }
+        }
+    }
+
+    suspend fun startDirectChat(
+        session: PortalAuthSession,
+        targetUsername: String,
+        targetDisplayName: String,
+        targetUserId: String = ""
+    ): Result<ChatRoom> {
+        val existing = localChatRooms.value.firstOrNull { r ->
+            r.roomType == "DIRECT" && (
+                (targetUserId.isNotBlank() && targetUserId in r.memberIds) ||
+                    (targetUsername.isNotBlank() && r.scopeKey.equals("dm:${targetUsername.trim().lowercase()}", ignoreCase = true))
+                )
+        }
+        if (existing != null) return Result.success(existing)
+        val cleanTitle = targetDisplayName.trim().ifBlank { "@${targetUsername.trim()}" }
+        return createChatRoom(
+            session = session,
+            title = "گفتگو با $cleanTitle",
+            roomType = "DIRECT",
+            scopeKey = "dm:${targetUsername.trim().lowercase().ifBlank { targetUserId }}",
+            memberIds = listOfNotNull(targetUserId.takeIf { it.isNotBlank() }),
+            description = "گفتگوی خصوصی MOK",
+            targetUsername = targetUsername
+        )
     }
 
     suspend fun reportChatViolation(
@@ -4817,9 +5014,17 @@ class BtmoCommunityRepository(
                     localChatMessages.value.forEach { mergedById[it.id] = it }
                 } else {
                     localChatMessages.value.forEach { mergedById[it.id] = it }
-                    page.messages.forEach { mergedById[it.id] = it }
+                    page.messages.forEach { msg ->
+                        if (msg.clientMessageId.isNotBlank()) {
+                            val staleKeys = mergedById.entries
+                                .filter { it.value.clientMessageId == msg.clientMessageId && it.key != msg.id }
+                                .map { it.key }
+                            staleKeys.forEach { mergedById.remove(it) }
+                        }
+                        mergedById[msg.id] = msg
+                    }
                 }
-                localChatMessages.value = mergedById.values.toList()
+                localChatMessages.value = sortMessagesChronologically(mergedById.values.toList())
             }
             localChatRoomHasMore.value = localChatRoomHasMore.value + (cleanRoomId to page.hasMore)
             page

@@ -41,10 +41,23 @@ import com.example.data.model.Campaign
 import com.example.data.model.CategoryNode
 import com.example.data.model.ChairMetaConfig
 import com.example.data.model.ChairRegistration
+import com.example.chat.ChatMediaUploadManager
+import com.example.chat.ChatSocketEvent
+import com.example.chat.ChatWebSocketClient
+import com.example.chat.UploadCancelledException
+import com.example.data.model.ChatAppearancePreferences
+import com.example.data.model.ChatAttachmentItem
+import com.example.data.model.ChatBackgroundPresets
+import com.example.data.model.ChatConnectionStatus
+import com.example.data.model.ChatLinkPreview
 import com.example.data.model.ChatMessage
+import com.example.data.model.ChatPendingUploadTask
 import com.example.data.model.ChatReport
 import com.example.data.model.ChatRoom
+import com.example.data.model.ChatTypingIndicator
+import com.example.data.model.ChatUploadConfig
 import com.example.data.model.ChatUploadState
+import com.example.data.model.ChatUploadTaskStatus
 import com.example.data.model.ClubExecutiveRequest
 import com.example.data.model.ClubPublicProgram
 import com.example.data.model.ClubSubscriptionConfig
@@ -720,6 +733,34 @@ class BetmoViewModel(
     private val _chatUploadState = MutableStateFlow<ChatUploadState>(ChatUploadState.Idle)
     val chatUploadState: StateFlow<ChatUploadState> = _chatUploadState.asStateFlow()
     private var chatUploadJob: Job? = null
+    private var activeSingleUploadTaskId: String = ""
+
+    private val chatWebSocketClient = ChatWebSocketClient()
+    private val chatMediaUploadManager = ChatMediaUploadManager()
+
+    val chatConnectionStatus: StateFlow<ChatConnectionStatus> = chatWebSocketClient.connectionStatus
+    private val _activeChatRoomId = MutableStateFlow("")
+    private val _chatOnlineCountByRoom = MutableStateFlow<Map<String, Int>>(emptyMap())
+    val chatOnlineCountByRoom: StateFlow<Map<String, Int>> = _chatOnlineCountByRoom.asStateFlow()
+    private val _typingIndicatorsByRoom = MutableStateFlow<Map<String, List<ChatTypingIndicator>>>(emptyMap())
+    val typingIndicatorsByRoom: StateFlow<Map<String, List<ChatTypingIndicator>>> = _typingIndicatorsByRoom.asStateFlow()
+
+    private val _chatAppearancePreferences = MutableStateFlow(ChatAppearancePreferences())
+    val chatAppearancePreferences: StateFlow<ChatAppearancePreferences> = _chatAppearancePreferences.asStateFlow()
+
+    private val _chatUploadConfig = MutableStateFlow(ChatUploadConfig())
+    val chatUploadConfig: StateFlow<ChatUploadConfig> = _chatUploadConfig.asStateFlow()
+
+    private val _pendingChatUploads = MutableStateFlow<List<ChatPendingUploadTask>>(emptyList())
+    val pendingChatUploads: StateFlow<List<ChatPendingUploadTask>> = _pendingChatUploads.asStateFlow()
+
+    private val _stagedChatAttachments = MutableStateFlow<List<ChatAttachmentItem>>(emptyList())
+    val stagedChatAttachments: StateFlow<List<ChatAttachmentItem>> = _stagedChatAttachments.asStateFlow()
+
+    private val _composerLinkPreview = MutableStateFlow<ChatLinkPreview?>(null)
+    val composerLinkPreview: StateFlow<ChatLinkPreview?> = _composerLinkPreview.asStateFlow()
+    private var linkPreviewJob: Job? = null
+    private val retryUploadPayloads = mutableMapOf<String, Triple<String, String, ByteArray>>()
 
     data class PublicMemberProfileUiState(
         val loading: Boolean = false,
@@ -810,6 +851,7 @@ class BetmoViewModel(
             viewModelScope.launch { mgr.speakerphoneOn.collect { _audioSpeakerphoneOn.value = it } }
             viewModelScope.launch { mgr.serverWarning.collect { _audioServerWarning.value = it } }
         }
+        startChatRealtimeCollectors()
         registerNetworkConnectivityObserver()
         if (preferencesRepository != null) {
             val prefs = preferencesRepository
@@ -2013,13 +2055,19 @@ class BetmoViewModel(
         openStream: () -> InputStream?
     ) {
         chatUploadJob?.cancel()
-        ChatUploadValidator.validateChatUploadFile(fileName, sizeBytes, mimeType).onFailure { err ->
+        if (activeSingleUploadTaskId.isNotBlank()) {
+            chatMediaUploadManager.cancelUpload(activeSingleUploadTaskId)
+        }
+        val maxLimit = maxBytesForMime(mimeType)
+        ChatUploadValidator.validateChatUploadFile(fileName, sizeBytes, mimeType, maxLimit).onFailure { err ->
             _chatUploadState.value = ChatUploadState.Error(err.localizedMessage ?: "فایل نامعتبر است.")
             return
         }
         val currentSession = _portalSession.value
+        val taskId = "single_${System.currentTimeMillis()}"
+        activeSingleUploadTaskId = taskId
         chatUploadJob = viewModelScope.launch {
-            _chatUploadState.value = ChatUploadState.Uploading(fileName, sizeBytes, 0.15f)
+            _chatUploadState.value = ChatUploadState.Uploading(fileName, sizeBytes, 0.05f)
             val bytes = withContext(Dispatchers.IO) {
                 runCatching { openStream()?.use { it.readBytes() } }.getOrNull()
             }
@@ -2027,20 +2075,35 @@ class BetmoViewModel(
                 _chatUploadState.value = ChatUploadState.Error("خواندن محتوای فایل انتخاب‌شده ناموفق بود.")
                 return@launch
             }
-            _chatUploadState.value = ChatUploadState.Uploading(fileName, sizeBytes, 0.6f)
-            repository.community.uploadPortalChatOrProfileMedia(
-                session = currentSession,
-                folder = "chat/${roomId.trim().ifBlank { "general" }}",
-                fileName = fileName,
-                bytes = bytes,
-                mimeType = mimeType
-            ).fold(
+            val result = if (AdminAuthClient.isConfigured() && currentSession.token.isNotBlank()) {
+                chatMediaUploadManager.uploadMediaWithProgress(
+                    taskId = taskId,
+                    token = currentSession.token,
+                    folder = "chat/${roomId.trim().ifBlank { "general" }}",
+                    fileName = fileName,
+                    mimeType = mimeType,
+                    bytes = bytes,
+                    roomId = roomId.trim(),
+                    onProgress = { progress ->
+                        _chatUploadState.value = ChatUploadState.Uploading(fileName, sizeBytes, progress.coerceIn(0.05f, 0.98f))
+                    }
+                )
+            } else {
+                repository.community.uploadPortalChatOrProfileMedia(
+                    session = currentSession,
+                    folder = "chat/${roomId.trim().ifBlank { "general" }}",
+                    fileName = fileName,
+                    bytes = bytes,
+                    mimeType = mimeType
+                )
+            }
+            result.fold(
                 onSuccess = { url ->
                     _chatUploadState.value = ChatUploadState.Ready(url, fileName, sizeBytes, mimeType)
                     _toastMessage.tryEmit("فایل «$fileName» آماده ارسال در گفتگو شد.")
                 },
                 onFailure = { err ->
-                    if (err is CancellationException) {
+                    if (err is CancellationException || err is UploadCancelledException) {
                         _chatUploadState.value = ChatUploadState.Idle
                     } else {
                         _chatUploadState.value = ChatUploadState.Error(
@@ -2053,6 +2116,10 @@ class BetmoViewModel(
     }
 
     fun cancelChatUpload() {
+        if (activeSingleUploadTaskId.isNotBlank()) {
+            chatMediaUploadManager.cancelUpload(activeSingleUploadTaskId)
+            activeSingleUploadTaskId = ""
+        }
         chatUploadJob?.cancel()
         chatUploadJob = null
         _chatUploadState.value = ChatUploadState.Idle
@@ -2060,6 +2127,184 @@ class BetmoViewModel(
 
     fun clearChatUploadState() {
         _chatUploadState.value = ChatUploadState.Idle
+    }
+
+    private fun maxBytesForMime(mimeType: String): Long {
+        val cfg = _chatUploadConfig.value
+        val lower = mimeType.trim().lowercase()
+        return when {
+            lower.startsWith("image/") -> cfg.maxImageBytes
+            lower.startsWith("audio/") -> cfg.maxAudioBytes
+            lower.startsWith("video/") -> cfg.maxVideoBytes
+            else -> cfg.maxFileBytes
+        }.coerceAtLeast(1024L * 1024L)
+    }
+
+    data class PickedChatUploadItem(
+        val fileName: String,
+        val sizeBytes: Long,
+        val mimeType: String,
+        val localUriString: String = "",
+        val openStream: () -> InputStream?
+    )
+
+    fun uploadMultipleChatImages(roomId: String, items: List<PickedChatUploadItem>) {
+        if (items.isEmpty()) return
+        val session = _portalSession.value
+        val limited = items.take(10)
+        limited.forEach { item ->
+            val maxLimit = maxBytesForMime(item.mimeType)
+            val validation = ChatUploadValidator.validateChatUploadFile(item.fileName, item.sizeBytes, item.mimeType, maxLimit)
+            val taskId = "batch_${System.currentTimeMillis()}_${(1000..9999).random()}"
+            if (validation.isFailure) {
+                val errTask = ChatPendingUploadTask(
+                    id = taskId,
+                    roomId = roomId,
+                    fileName = item.fileName,
+                    mimeType = item.mimeType,
+                    sizeBytes = item.sizeBytes,
+                    mediaType = "IMAGE",
+                    localUriString = item.localUriString,
+                    progress = 0f,
+                    status = ChatUploadTaskStatus.FAILED,
+                    errorMessage = validation.exceptionOrNull()?.localizedMessage ?: "فایل نامعتبر است."
+                )
+                _pendingChatUploads.value = _pendingChatUploads.value + errTask
+                return@forEach
+            }
+            val initialTask = ChatPendingUploadTask(
+                id = taskId,
+                roomId = roomId,
+                fileName = item.fileName,
+                mimeType = item.mimeType,
+                sizeBytes = item.sizeBytes,
+                mediaType = "IMAGE",
+                localUriString = item.localUriString,
+                progress = 0.05f,
+                status = ChatUploadTaskStatus.UPLOADING
+            )
+            _pendingChatUploads.value = _pendingChatUploads.value + initialTask
+            viewModelScope.launch {
+                val bytes = withContext(Dispatchers.IO) {
+                    runCatching { item.openStream()?.use { it.readBytes() } }.getOrNull()
+                }
+                if (bytes == null || bytes.isEmpty()) {
+                    updatePendingUploadTask(taskId) {
+                        it.copy(status = ChatUploadTaskStatus.FAILED, errorMessage = "خواندن فایل تصویر ناموفق بود.")
+                    }
+                    return@launch
+                }
+                retryUploadPayloads[taskId] = Triple(item.fileName, item.mimeType, bytes)
+                executeUploadTask(session, taskId, roomId, item.fileName, item.mimeType, bytes, item.localUriString)
+            }
+        }
+    }
+
+    private suspend fun executeUploadTask(
+        session: PortalAuthSession,
+        taskId: String,
+        roomId: String,
+        fileName: String,
+        mimeType: String,
+        bytes: ByteArray,
+        localUriString: String
+    ) {
+        updatePendingUploadTask(taskId) {
+            it.copy(status = ChatUploadTaskStatus.UPLOADING, progress = 0.05f, errorMessage = "")
+        }
+        val result = if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            chatMediaUploadManager.uploadMediaWithProgress(
+                taskId = taskId,
+                token = session.token,
+                folder = "chat/${roomId.trim().ifBlank { "general" }}",
+                fileName = fileName,
+                mimeType = mimeType,
+                bytes = bytes,
+                roomId = roomId.trim(),
+                onProgress = { progress ->
+                    updatePendingUploadTask(taskId) { it.copy(progress = progress) }
+                }
+            )
+        } else {
+            repository.community.uploadPortalChatOrProfileMedia(
+                session = session,
+                folder = "chat/${roomId.trim().ifBlank { "general" }}",
+                fileName = fileName,
+                bytes = bytes,
+                mimeType = mimeType
+            )
+        }
+        result.fold(
+            onSuccess = { url ->
+                retryUploadPayloads.remove(taskId)
+                updatePendingUploadTask(taskId) {
+                    it.copy(status = ChatUploadTaskStatus.COMPLETED, progress = 1f, uploadedUrl = url)
+                }
+                val newItem = ChatAttachmentItem(
+                    url = url,
+                    name = fileName,
+                    mimeType = mimeType,
+                    sizeBytes = bytes.size.toLong(),
+                    localPreviewUri = localUriString
+                )
+                _stagedChatAttachments.value = _stagedChatAttachments.value + newItem
+                _pendingChatUploads.value = _pendingChatUploads.value.filterNot { it.id == taskId }
+            },
+            onFailure = { err ->
+                if (err is CancellationException || err is UploadCancelledException) {
+                    _pendingChatUploads.value = _pendingChatUploads.value.filterNot { it.id == taskId }
+                    retryUploadPayloads.remove(taskId)
+                } else {
+                    updatePendingUploadTask(taskId) {
+                        it.copy(
+                            status = ChatUploadTaskStatus.FAILED,
+                            errorMessage = err.localizedMessage ?: "خطا در بارگذاری تصویر"
+                        )
+                    }
+                }
+            }
+        )
+    }
+
+    private fun updatePendingUploadTask(
+        taskId: String,
+        transform: (ChatPendingUploadTask) -> ChatPendingUploadTask
+    ) {
+        _pendingChatUploads.value = _pendingChatUploads.value.map { if (it.id == taskId) transform(it) else it }
+    }
+
+    fun cancelPendingChatUpload(taskId: String) {
+        chatMediaUploadManager.cancelUpload(taskId)
+        retryUploadPayloads.remove(taskId)
+        _pendingChatUploads.value = _pendingChatUploads.value.filterNot { it.id == taskId }
+    }
+
+    fun retryPendingChatUpload(taskId: String) {
+        val task = _pendingChatUploads.value.firstOrNull { it.id == taskId } ?: return
+        val payload = retryUploadPayloads[taskId] ?: run {
+            _toastMessage.tryEmit("فایل برای تلاش مجدد در دسترس نیست؛ لطفاً دوباره انتخاب کنید.")
+            return
+        }
+        val session = _portalSession.value
+        viewModelScope.launch {
+            executeUploadTask(
+                session = session,
+                taskId = taskId,
+                roomId = task.roomId,
+                fileName = payload.first,
+                mimeType = payload.second,
+                bytes = payload.third,
+                localUriString = task.localUriString
+            )
+        }
+    }
+
+    fun removeStagedChatAttachment(url: String) {
+        _stagedChatAttachments.value = _stagedChatAttachments.value.filterNot { it.url == url }
+    }
+
+    fun clearStagedChatAttachments() {
+        _stagedChatAttachments.value = emptyList()
     }
 
     val chatModerationState: StateFlow<com.example.data.model.ChatModerationState> =
@@ -2099,8 +2344,73 @@ class BetmoViewModel(
 
     fun adminDeleteChatMessage(messageId: String) =
         runMutation("پیام حذف شد.") {
-            repository.community.adminDeleteChatMessage(_portalSession.value, messageId)
+            repository.community.deleteChatMessage(_portalSession.value, messageId)
         }
+
+    fun deleteChatMessage(messageId: String) =
+        runMutation("پیام حذف شد.") {
+            repository.community.deleteChatMessage(_portalSession.value, messageId)
+        }
+
+    fun editChatMessage(messageId: String, newText: String) =
+        runMutation("پیام ویرایش شد.") {
+            repository.community.editChatMessage(_portalSession.value, messageId, newText).map { }
+        }
+
+    fun forwardChatMessages(sourceMessages: List<ChatMessage>, targetRoomId: String) =
+        runMutation("پیام‌ها به اتاق مقصد هدایت شدند.") {
+            repository.community.forwardChatMessages(
+                session = _portalSession.value,
+                sourceMessages = sourceMessages,
+                targetRoomId = targetRoomId,
+                sectionMemberships = _sectionMemberships.value
+            )
+        }
+
+    fun retryFailedChatMessage(failedMessage: ChatMessage) {
+        viewModelScope.launch {
+            repository.community.postChatMessage(
+                session = _portalSession.value,
+                roomId = failedMessage.roomId,
+                messageType = failedMessage.messageType,
+                text = failedMessage.text,
+                attachmentUrl = failedMessage.attachmentUrl,
+                replyToId = failedMessage.replyToId,
+                replyPreview = failedMessage.replyPreview,
+                attachmentName = failedMessage.attachmentName,
+                attachmentSizeBytes = failedMessage.attachmentSizeBytes,
+                attachmentMime = failedMessage.attachmentMime,
+                durationSec = failedMessage.durationSec,
+                sectionMemberships = _sectionMemberships.value,
+                clientMessageId = failedMessage.clientMessageId,
+                replyToSenderName = failedMessage.replyToSenderName,
+                forwardedFromName = failedMessage.forwardedFromName,
+                linkPreview = failedMessage.linkPreview,
+                attachments = failedMessage.attachments
+            )
+        }
+    }
+
+    fun startDirectChatWithMember(
+        targetUsername: String,
+        targetDisplayName: String,
+        targetUserId: String = "",
+        onRoomReady: (ChatRoom) -> Unit
+    ) {
+        viewModelScope.launch {
+            repository.community.startDirectChat(
+                session = _portalSession.value,
+                targetUsername = targetUsername,
+                targetDisplayName = targetDisplayName,
+                targetUserId = targetUserId
+            ).fold(
+                onSuccess = { room -> onRoomReady(room) },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "امکان شروع گفتگوی خصوصی وجود ندارد.")
+                }
+            )
+        }
+    }
 
     fun adminSetChatUserBan(
         roomId: String,
@@ -2170,7 +2480,11 @@ class BetmoViewModel(
         attachmentName: String = "",
         attachmentSizeBytes: Long = 0L,
         attachmentMime: String = "",
-        durationSec: Int = 0
+        durationSec: Int = 0,
+        replyToSenderName: String = "",
+        forwardedFromName: String = "",
+        linkPreview: ChatLinkPreview? = null,
+        attachments: List<ChatAttachmentItem> = emptyList()
     ) = runMutation("پیام ارسال شد.") {
         repository.community.postChatMessage(
             session = _portalSession.value,
@@ -2184,8 +2498,230 @@ class BetmoViewModel(
             attachmentSizeBytes = attachmentSizeBytes,
             attachmentMime = attachmentMime,
             durationSec = durationSec,
-            sectionMemberships = _sectionMemberships.value
-        )
+            sectionMemberships = _sectionMemberships.value,
+            replyToSenderName = replyToSenderName,
+            forwardedFromName = forwardedFromName,
+            linkPreview = linkPreview ?: _composerLinkPreview.value,
+            attachments = attachments
+        ).onSuccess {
+            _composerLinkPreview.value = null
+            if (attachments.isNotEmpty()) clearStagedChatAttachments()
+        }
+    }
+
+    fun connectToChatRoomRealtime(roomId: String) {
+        val clean = roomId.trim()
+        if (clean.isBlank()) return
+        _activeChatRoomId.value = clean
+        val session = _portalSession.value
+        val baseUrl = AdminAuthClient.baseUrlOrNull()
+        if (AdminAuthClient.isConfigured() && !baseUrl.isNullOrBlank() && session.authenticated && !session.isRevoked && session.token.isNotBlank()) {
+            chatWebSocketClient.connect(baseUrl, session.token, clean)
+        }
+        sendPresenceHeartbeat(clean)
+    }
+
+    fun disconnectChatRealtime() {
+        _activeChatRoomId.value = ""
+        chatWebSocketClient.disconnect()
+    }
+
+    fun sendChatTyping(roomId: String, isTyping: Boolean) {
+        if (roomId.isBlank()) return
+        chatWebSocketClient.sendTyping(roomId, isTyping)
+    }
+
+    fun onComposerTextChangedForLinkPreview(text: String) {
+        val urlRegex = Regex("https?://[\\w\\-._~:/?#\\[\\]@!$&'()*+,;=%]+", RegexOption.IGNORE_CASE)
+        val firstUrl = urlRegex.find(text)?.value.orEmpty()
+        if (firstUrl.isBlank()) {
+            linkPreviewJob?.cancel()
+            _composerLinkPreview.value = null
+            return
+        }
+        if (_composerLinkPreview.value?.url == firstUrl) return
+        val token = _portalSession.value.token
+        if (!AdminAuthClient.isConfigured() || token.isBlank()) return
+        linkPreviewJob?.cancel()
+        linkPreviewJob = viewModelScope.launch {
+            delay(550L)
+            AdminAuthClient.fetchLinkPreview(token, firstUrl).onSuccess { preview ->
+                _composerLinkPreview.value = preview
+            }
+        }
+    }
+
+    fun dismissComposerLinkPreview() {
+        linkPreviewJob?.cancel()
+        _composerLinkPreview.value = null
+    }
+
+    fun updateChatAppearancePreferences(newPrefs: ChatAppearancePreferences) {
+        _chatAppearancePreferences.value = newPrefs
+        val session = _portalSession.value
+        val accountKey = accountKeyForChatPrefs(session)
+        viewModelScope.launch {
+            preferencesRepository?.saveChatAppearancePreferences(accountKey, newPrefs)
+            if (AdminAuthClient.isConfigured() && session.authenticated && session.token.isNotBlank()) {
+                AdminAuthClient.saveChatAppearancePreferences(session.token, newPrefs).onSuccess { synced ->
+                    _chatAppearancePreferences.value = synced
+                    preferencesRepository?.saveChatAppearancePreferences(accountKey, synced)
+                }
+            }
+        }
+    }
+
+    fun uploadCustomChatBackground(
+        fileName: String,
+        sizeBytes: Long,
+        mimeType: String,
+        openStream: () -> InputStream?
+    ) {
+        ChatUploadValidator.validateChatUploadFile(fileName, sizeBytes, mimeType, _chatUploadConfig.value.maxImageBytes)
+            .onFailure { err ->
+                _toastMessage.tryEmit(err.localizedMessage ?: "تصویر انتخاب‌شده معتبر نیست.")
+                return
+            }
+        val session = _portalSession.value
+        viewModelScope.launch {
+            val bytes = withContext(Dispatchers.IO) {
+                runCatching { openStream()?.use { it.readBytes() } }.getOrNull()
+            }
+            if (bytes == null || bytes.isEmpty()) {
+                _toastMessage.tryEmit("خواندن تصویر پس‌زمینه ناموفق بود.")
+                return@launch
+            }
+            repository.community.uploadPortalChatOrProfileMedia(
+                session = session,
+                folder = "chat-wallpapers",
+                fileName = fileName,
+                bytes = bytes,
+                mimeType = mimeType
+            ).fold(
+                onSuccess = { url ->
+                    val next = _chatAppearancePreferences.value.copy(
+                        backgroundId = ChatBackgroundPresets.CUSTOM_GALLERY_ID,
+                        customBackgroundUrl = url
+                    )
+                    updateChatAppearancePreferences(next)
+                    _toastMessage.tryEmit("پس‌زمینه سفارشی ذخیره شد.")
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "خطا در بارگذاری تصویر پس‌زمینه")
+                }
+            )
+        }
+    }
+
+    private fun accountKeyForChatPrefs(session: PortalAuthSession): String {
+        if (!session.authenticated) return "guest"
+        return if (session.isAdminSession && session.username.isNotBlank()) {
+            "admin:${session.username.trim().lowercase()}"
+        } else {
+            "user:${session.userId.trim()}"
+        }
+    }
+
+    private fun startChatRealtimeCollectors() {
+        // Hydrate chat appearance preferences per active account + fetch chat config
+        viewModelScope.launch {
+            _portalSession
+                .map { it to accountKeyForChatPrefs(it) }
+                .distinctUntilChanged()
+                .collect { (session, accountKey) ->
+                    val cachedMap = preferencesRepository?.chatAppearanceByAccount?.firstOrNull().orEmpty()
+                    _chatAppearancePreferences.value = cachedMap[accountKey] ?: ChatAppearancePreferences()
+
+                    if (!session.authenticated || session.isRevoked) {
+                        chatWebSocketClient.disconnect()
+                    } else if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+                        AdminAuthClient.fetchChatAppearancePreferences(session.token).onSuccess { serverPref ->
+                            _chatAppearancePreferences.value = serverPref
+                            preferencesRepository?.saveChatAppearancePreferences(accountKey, serverPref)
+                        }
+                        AdminAuthClient.fetchChatConfig().onSuccess { cfg ->
+                            _chatUploadConfig.value = cfg
+                        }
+                        val activeRoom = _activeChatRoomId.value
+                        if (activeRoom.isNotBlank()) {
+                            val base = AdminAuthClient.baseUrlOrNull()
+                            if (!base.isNullOrBlank()) {
+                                chatWebSocketClient.connect(base, session.token, activeRoom)
+                            }
+                        }
+                    }
+                }
+        }
+
+        viewModelScope.launch {
+            chatWebSocketClient.events.collect { event ->
+                when (event) {
+                    is ChatSocketEvent.Connected -> {
+                        val room = event.roomId.ifBlank { _activeChatRoomId.value }
+                        if (room.isNotBlank() && _portalSession.value.authenticated) {
+                            repository.community.fetchChatMessagesPage(_portalSession.value, room, limit = 30)
+                        }
+                    }
+                    is ChatSocketEvent.Subscribed -> {
+                        _chatOnlineCountByRoom.value = _chatOnlineCountByRoom.value + (event.roomId to event.onlineCount)
+                    }
+                    is ChatSocketEvent.PresenceUpdated -> {
+                        _chatOnlineCountByRoom.value = _chatOnlineCountByRoom.value + (event.roomId to event.onlineCount)
+                    }
+                    is ChatSocketEvent.MessageCreated -> {
+                        repository.community.applyIncomingChatMessage(event.message, _portalSession.value)
+                        if (event.roomId == _activeChatRoomId.value && !event.message.isMine) {
+                            chatWebSocketClient.sendReadRoom(event.roomId)
+                        }
+                    }
+                    is ChatSocketEvent.MessageUpdated -> {
+                        repository.community.applyMessageUpdated(event.message, _portalSession.value)
+                    }
+                    is ChatSocketEvent.MessageDeleted -> {
+                        repository.community.applyMessageDeleted(event.messageId)
+                    }
+                    is ChatSocketEvent.ReactionUpdated -> {
+                        repository.community.applyReactionUpdated(event.messageId, event.reactions)
+                    }
+                    is ChatSocketEvent.RoomRead -> {
+                        repository.community.applyRoomRead(event.roomId, event.readMessageIds)
+                    }
+                    is ChatSocketEvent.TypingUpdate -> {
+                        val currentList = _typingIndicatorsByRoom.value[event.roomId].orEmpty()
+                            .filterNot { it.displayName == event.displayName }
+                        val nextList = if (event.isTyping) {
+                            currentList + ChatTypingIndicator(
+                                roomId = event.roomId,
+                                displayName = event.displayName,
+                                publicUsername = event.publicUsername,
+                                updatedAtMs = event.atMs
+                            )
+                        } else {
+                            currentList
+                        }
+                        _typingIndicatorsByRoom.value = _typingIndicatorsByRoom.value + (event.roomId to nextList)
+                        if (event.isTyping) {
+                            viewModelScope.launch {
+                                delay(4000L)
+                                val now = System.currentTimeMillis()
+                                val pruned = _typingIndicatorsByRoom.value[event.roomId].orEmpty()
+                                    .filter { (now - it.updatedAtMs) < 3900L }
+                                _typingIndicatorsByRoom.value = _typingIndicatorsByRoom.value + (event.roomId to pruned)
+                            }
+                        }
+                    }
+                    is ChatSocketEvent.AccessRevoked -> {
+                        _toastMessage.tryEmit(event.reason)
+                        if (event.roomId.isNotBlank()) {
+                            _chatOnlineCountByRoom.value = _chatOnlineCountByRoom.value - event.roomId
+                        }
+                    }
+                    is ChatSocketEvent.RoomAccessDenied -> {
+                        _toastMessage.tryEmit(event.message)
+                    }
+                }
+            }
+        }
     }
 
     fun reportChatViolation(
@@ -4348,6 +4884,7 @@ class BetmoViewModel(
         isAppInForeground = false
         autoSyncJob?.cancel()
         autoSyncJob = null
+        chatWebSocketClient.disconnect()
         liveAudioRoomManager?.stopSession()
         runCatching {
             val cm = connectivityManagerRef

@@ -630,6 +630,8 @@ fun PublicUsernameEditDialog(
 fun PublicMemberProfileDialog(
     state: BetmoViewModel.PublicMemberProfileUiState,
     viewerIsAdminOrOwner: Boolean,
+    canStartDirectChat: Boolean = false,
+    onStartDirectChat: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     var showFullAvatar by remember { mutableStateOf(false) }
@@ -766,6 +768,26 @@ fun PublicMemberProfileDialog(
                             style = MaterialTheme.typography.labelSmall,
                             color = DarkBrown.copy(alpha = 0.65f)
                         )
+                    }
+
+                    if (canStartDirectChat && onStartDirectChat != null) {
+                        Button(
+                            onClick = {
+                                onDismiss()
+                                onStartDirectChat()
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = DarkBrown,
+                                contentColor = GoldLight
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("public_member_direct_chat_btn")
+                        ) {
+                            Text("ارسال پیام خصوصی", fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }

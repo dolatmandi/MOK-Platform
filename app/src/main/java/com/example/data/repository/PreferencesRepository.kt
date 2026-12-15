@@ -8,9 +8,11 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.data.mapper.PortalJsonMappers
 import com.example.data.model.AngelsColorGroup
 import com.example.data.model.AngelsStatus
 import com.example.data.model.AuthAudience
+import com.example.data.model.ChatAppearancePreferences
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.UserPosition
 import com.example.data.model.UserRole
@@ -63,6 +65,7 @@ class PreferencesRepository(private val context: Context) {
     private val shownOsNotificationIdsKey = stringSetPreferencesKey("mok_shown_os_notification_ids")
     private val pushDeviceTokenKey = stringPreferencesKey("mok_push_device_token")
     private val notificationsEnabledKey = booleanPreferencesKey("mok_notifications_enabled")
+    private val chatAppearanceByAccountJsonKey = stringPreferencesKey("mok_chat_appearance_by_account_json")
 
     val savedSessionJson: Flow<String> = context.betmoDataStore.data.map { prefs ->
         prefs[authSessionJsonKey] ?: ""
@@ -86,6 +89,22 @@ class PreferencesRepository(private val context: Context) {
 
     val notificationsEnabled: Flow<Boolean> = context.betmoDataStore.data.map { prefs ->
         prefs[notificationsEnabledKey] ?: true
+    }
+
+    val chatAppearanceByAccount: Flow<Map<String, ChatAppearancePreferences>> = context.betmoDataStore.data.map { prefs ->
+        val raw = prefs[chatAppearanceByAccountJsonKey] ?: ""
+        if (raw.isBlank()) return@map emptyMap()
+        runCatching {
+            val root = JSONObject(raw)
+            buildMap {
+                val keys = root.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val obj = root.optJSONObject(key) ?: continue
+                    put(key, PortalJsonMappers.mapChatAppearancePreferences(obj))
+                }
+            }
+        }.getOrDefault(emptyMap())
     }
 
     val skipWelcome: Flow<Boolean> = context.betmoDataStore.data.map { prefs ->
@@ -318,6 +337,16 @@ class PreferencesRepository(private val context: Context) {
     suspend fun setNotificationsEnabled(enabled: Boolean) {
         context.betmoDataStore.edit { prefs ->
             prefs[notificationsEnabledKey] = enabled
+        }
+    }
+
+    suspend fun saveChatAppearancePreferences(accountKey: String, appearance: ChatAppearancePreferences) {
+        val cleanKey = accountKey.trim().ifBlank { "guest" }
+        context.betmoDataStore.edit { prefs ->
+            val currentRaw = prefs[chatAppearanceByAccountJsonKey] ?: "{}"
+            val root = runCatching { JSONObject(currentRaw) }.getOrElse { JSONObject() }
+            root.put(cleanKey, PortalJsonMappers.encodeChatAppearancePreferences(appearance))
+            prefs[chatAppearanceByAccountJsonKey] = root.toString()
         }
     }
 

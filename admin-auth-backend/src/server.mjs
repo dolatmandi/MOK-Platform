@@ -2203,6 +2203,76 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         );
       }
 
+      if (req.method === "GET" && url.pathname === "/api/admin/section-memberships/audit-logs") {
+        const result = await authService.listSectionMembershipAuditLogs({
+          token: extractBearer(req),
+          sectionType: url.searchParams.get("sectionType") || "",
+          sectionId: url.searchParams.get("sectionId") || "",
+          limit: Number(url.searchParams.get("limit") || 100),
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/admin/section-memberships/bulk-action") {
+        const body = await readJsonBody(req);
+        const result = await authService.bulkCrmMemberAction({
+          token: extractBearer(req),
+          membershipIds: body.membershipIds,
+          items: body.items,
+          userIds: body.userIds,
+          action: body.action,
+          adminNote: body.adminNote,
+          reason: body.reason,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if ((req.method === "POST" || req.method === "PATCH") && url.pathname.startsWith("/api/admin/section-memberships/") && url.pathname.endsWith("/renew")) {
+        const membershipId = decodeURIComponent(
+          url.pathname.replace("/api/admin/section-memberships/", "").replace(/\/renew$/, "")
+        );
+        const body = await readJsonBody(req).catch(() => ({}));
+        const result = await authService.updateSectionMembershipAction({
+          token: extractBearer(req),
+          membershipId,
+          action: "RENEW",
+          adminNote: body.adminNote || body.reason || "",
+          reason: body.reason || body.adminNote || "",
+          expectedStatus: body.expectedStatus || "",
+          expectedVersion: body.expectedVersion,
+          durationDays: body.durationDays || 30,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "GET" && url.pathname.startsWith("/api/admin/section-memberships/") && url.pathname.endsWith("/detail")) {
+        const membershipId = decodeURIComponent(
+          url.pathname.replace("/api/admin/section-memberships/", "").replace(/\/detail$/, "")
+        );
+        const result = await authService.getUnifiedMembershipDossier({
+          token: extractBearer(req),
+          source: url.searchParams.get("source") || "SECTION",
+          membershipId,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
       if (req.method === "PATCH" && url.pathname.startsWith("/api/admin/section-memberships/")) {
         const membershipId = decodeURIComponent(
           url.pathname.replace("/api/admin/section-memberships/", "")
@@ -2213,13 +2283,108 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           membershipId,
           action: body.action || body.status,
           adminNote: body.adminNote,
+          reason: body.reason,
           allowResubmit: body.allowResubmit,
+          expectedStatus: body.expectedStatus || "",
+          expectedVersion: body.expectedVersion,
+          durationDays: body.durationDays || 30,
         });
         return sendJson(
           res,
           result.status,
           result.ok ? result.data : { error: result.code, message: result.message }
         );
+      }
+
+      // --- UNIFIED ADMINISTRATION CENTER ROUTES ---
+      if (req.method === "GET" && url.pathname === "/api/admin/unified/structures") {
+        const result = await authService.getUnifiedStructureCatalog({
+          token: extractBearer(req),
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "GET" && url.pathname.startsWith("/api/admin/unified/structures/")) {
+        const parts = url.pathname.replace("/api/admin/unified/structures/", "").split("/");
+        const sectionType = decodeURIComponent(parts[0] || "");
+        const sectionId = decodeURIComponent(parts.slice(1).join("/") || "");
+        const result = await authService.getUnifiedStructureDetail({
+          token: extractBearer(req),
+          sectionType,
+          sectionId,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "PATCH" && url.pathname.startsWith("/api/admin/unified/structures/")) {
+        const parts = url.pathname.replace("/api/admin/unified/structures/", "").split("/");
+        const sectionType = decodeURIComponent(parts[0] || "");
+        const sectionId = decodeURIComponent(parts.slice(1).join("/") || "");
+        const body = await readJsonBody(req);
+        const result = await authService.updateUnifiedStructureSettings({
+          token: extractBearer(req),
+          sectionType,
+          sectionId,
+          settings: body,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/admin/unified/memberships") {
+        const query = Object.fromEntries(url.searchParams.entries());
+        const result = await authService.listUnifiedMemberships({
+          token: extractBearer(req),
+          query,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/admin/unified/reports") {
+        const result = await authService.getUnifiedAnalyticsReport({
+          token: extractBearer(req),
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/admin/unified/export.csv") {
+        const query = Object.fromEntries(url.searchParams.entries());
+        const result = await authService.exportUnifiedMembershipsCsv({
+          token: extractBearer(req),
+          query,
+        });
+        if (!result.ok) {
+          return sendJson(res, result.status, { error: result.code, message: result.message });
+        }
+        if (url.searchParams.get("format") === "json") {
+          return sendJson(res, 200, result.data);
+        }
+        res.writeHead(200, {
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": `attachment; filename="${result.data.filename}"`,
+          "Cache-Control": "no-store",
+        });
+        res.end(result.data.csv);
+        return;
       }
 
       // --- ADMIN CRM MEMBERS & MEMBERSHIPS ROUTES ---
@@ -2241,8 +2406,11 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         const result = await authService.bulkCrmMemberAction({
           token: extractBearer(req),
           userIds: body.userIds,
+          membershipIds: body.membershipIds,
+          items: body.items,
           action: body.action,
           adminNote: body.adminNote,
+          reason: body.reason,
         });
         return sendJson(
           res,
@@ -2264,6 +2432,28 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         );
       }
 
+      if ((req.method === "POST" || req.method === "PATCH") && url.pathname.startsWith("/api/admin/crm/memberships/") && url.pathname.endsWith("/renew")) {
+        const trimmed = url.pathname.replace("/api/admin/crm/memberships/", "").replace(/\/renew$/, "");
+        const rest = trimmed.split("/");
+        const source = decodeURIComponent(rest[0] || "");
+        const membershipId = decodeURIComponent(rest.slice(1).join("/") || "");
+        const body = await readJsonBody(req).catch(() => ({}));
+        const result = await authService.reviewCrmMembership({
+          token: extractBearer(req),
+          source,
+          membershipId,
+          action: "RENEW",
+          adminNote: body.adminNote || body.reason || "",
+          reason: body.reason || body.adminNote || "",
+          durationDays: body.durationDays || 30,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
       if (req.method === "PATCH" && url.pathname.startsWith("/api/admin/crm/memberships/")) {
         const rest = url.pathname.replace("/api/admin/crm/memberships/", "").split("/");
         const source = decodeURIComponent(rest[0] || "");
@@ -2275,21 +2465,9 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           membershipId,
           action: body.action || body.status,
           adminNote: body.adminNote,
+          reason: body.reason,
           allowResubmit: body.allowResubmit,
-        });
-        return sendJson(
-          res,
-          result.status,
-          result.ok ? result.data : { error: result.code, message: result.message }
-        );
-      }
-
-      if (req.method === "GET" && url.pathname === "/api/admin/section-memberships/audit-logs") {
-        const result = await authService.listSectionMembershipAuditLogs({
-          token: extractBearer(req),
-          sectionType: url.searchParams.get("sectionType") || "",
-          sectionId: url.searchParams.get("sectionId") || "",
-          limit: Number(url.searchParams.get("limit") || 100),
+          durationDays: body.durationDays || 30,
         });
         return sendJson(
           res,

@@ -71,7 +71,9 @@ object AdminCrmProjectionHelper {
             inactiveAccounts = unified.count { it.accountActivityStatus == "INACTIVE" },
             suspendedAccounts = unified.count { it.accountActivityStatus == "SUSPENDED" },
             activeMemberships = unified.count { it.membershipStatusSummary == "ACTIVE" },
-            pendingMemberships = unified.count { it.pendingMembershipCount > 0 || it.membershipStatusSummary == "PENDING" }
+            pendingMemberships = unified.count { it.pendingMembershipCount > 0 || it.membershipStatusSummary == "PENDING" },
+            expiringSoonMemberships = unified.sumOf { u -> u.memberships.count { it.isExpiringSoon } },
+            expiredMemberships = unified.sumOf { u -> u.memberships.count { it.status == "EXPIRED" } }
         )
 
         val qLower = query.q.trim().lowercase()
@@ -275,8 +277,10 @@ object AdminCrmProjectionHelper {
         fun bucketFor(uid: String) = byUserId.getOrPut(uid) { mutableListOf() }
 
         sectionMemberships.forEach { sm ->
-            val st = when (sm.status.wireValue.uppercase()) {
+            val eff = sm.effectiveStatus(nowMs)
+            val st = when (eff.wireValue.uppercase()) {
                 "ACTIVE" -> "ACTIVE"
+                "EXPIRED" -> "EXPIRED"
                 "SUSPENDED" -> "SUSPENDED"
                 "REJECTED" -> "REJECTED"
                 "REVOKED" -> "REVOKED"
@@ -297,7 +301,17 @@ object AdminCrmProjectionHelper {
                     reviewedBy = sm.reviewedBy,
                     adminNote = sm.adminNote,
                     subUnit = sm.subUnit,
-                    trackKey = sm.trackKey
+                    trackKey = sm.trackKey,
+                    startAt = sm.startAt,
+                    endAt = sm.endAt,
+                    startAtMs = sm.startAtMs,
+                    endAtMs = sm.endAtMs,
+                    daysRemaining = sm.remainingDaysAt(nowMs),
+                    isExpiringSoon = sm.isExpiringSoonAt(nowMs),
+                    rejectionReason = sm.rejectionReason,
+                    cancellationReason = sm.cancellationReason,
+                    renewalCount = sm.renewalCount,
+                    requestNote = sm.requestNote
                 )
             )
         }
@@ -362,9 +376,10 @@ object AdminCrmProjectionHelper {
                         (it.sectionId == sp.targetId || it.sectionId == "venue_${sp.targetId}" || sp.targetId == "venue_${it.sectionId}")
                 } == true
                 if (!alreadyInSection) {
-                    val eff = sp.effectiveStatus()
+                    val eff = sp.effectiveStatus(nowMs)
                     val normSt = when (eff) {
                         "ACTIVE" -> "ACTIVE"
+                        "EXPIRED" -> "EXPIRED"
                         "PENDING_APPROVAL" -> "PENDING"
                         "REJECTED" -> "REJECTED"
                         "REVOKED", "CANCELLED" -> "REVOKED"
@@ -382,7 +397,14 @@ object AdminCrmProjectionHelper {
                             rawStatus = sp.status,
                             createdAt = sp.createdAtText,
                             adminNote = sp.adminNote,
-                            trackKey = "MEMBERSHIP"
+                            trackKey = "MEMBERSHIP",
+                            startAtMs = sp.startedAtEpochMs,
+                            endAtMs = sp.expiresAtEpochMs,
+                            daysRemaining = sp.daysRemaining(nowMs),
+                            isExpiringSoon = sp.daysRemaining(nowMs) in 1..5,
+                            rejectionReason = sp.rejectionReason,
+                            cancellationReason = sp.cancellationReason,
+                            renewalCount = sp.renewalCount
                         )
                     )
                 }
@@ -401,6 +423,7 @@ object AdminCrmProjectionHelper {
             val membershipStatusSummary = when {
                 mList.any { it.status == "ACTIVE" } -> "ACTIVE"
                 mList.any { it.status == "PENDING" } -> "PENDING"
+                mList.any { it.status == "EXPIRED" } -> "EXPIRED"
                 mList.any { it.status == "SUSPENDED" } -> "SUSPENDED"
                 mList.any { it.status == "REJECTED" } -> "REJECTED"
                 mList.any { it.status == "REVOKED" } -> "REVOKED"

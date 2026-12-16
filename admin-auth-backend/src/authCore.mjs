@@ -9,15 +9,30 @@ import {
   verifyIdentityRecoveryFlow,
 } from "./recoveryModule.mjs";
 import {
+  applyApprovalValidityDates,
+  applyRenewalValidityDates,
   buildSectionAuditEntry,
   canAdminManageSection,
+  canAdminViewApplicantPii,
+  evaluateSectionMembershipExpiry,
   formatSectionMembershipRecord,
   hasActiveMembershipInSection,
   mapActionToStatus,
   normalizeSectionStatus,
   normalizeSectionType,
+  parseValidityEpochMs,
   partitionSectionMemberships,
+  THIRTY_DAYS_MS,
 } from "./sectionMembershipModule.mjs";
+import {
+  buildAdminAnalyticsReport,
+  buildDynamicStructureCatalog,
+  buildMembershipDetailDossier,
+  buildMembershipsCsv,
+  canonicalStructureId,
+  collectUnifiedMembershipRecords,
+  queryUnifiedMemberships,
+} from "./unifiedAdminModule.mjs";
 import {
   AUDIO_MODERATION_ACTIONS,
   AUDIO_ROOM_ACCESS_LEVELS,
@@ -8358,12 +8373,82 @@ export class BetmoAuthService {
     return null;
   }
 
+  _expireTimedOutMemberships({ persist = true } = {}) {
+    const nowMs = this.nowFn();
+    let changed = false;
+    const newlyExpired = [];
+
+    for (const sm of this.state.sectionMemberships || []) {
+      const res = evaluateSectionMembershipExpiry(sm, nowMs);
+      if (res.expiredNow) {
+        changed = true;
+        newlyExpired.push({
+          membershipId: sm.id,
+          userId: sm.userId,
+          sectionType: sm.sectionType,
+          sectionId: sm.sectionId,
+          endMs: res.endMs,
+        });
+        this._syncSectionToLegacySpaces(sm, "system_expiry");
+        this.state.sectionMembershipAuditLogs = this.state.sectionMembershipAuditLogs || [];
+        this.state.sectionMembershipAuditLogs.push(
+          buildSectionAuditEntry({
+            membershipId: sm.id,
+            userId: sm.userId,
+            sectionType: sm.sectionType,
+            sectionId: sm.sectionId,
+            actorUsername: "system_expiry",
+            actorRole: "SYSTEM",
+            action: "EXPIRE",
+            previousStatus: "ACTIVE",
+            newStatus: "EXPIRED",
+            note: "انقضای خودکار پس از پایان اعتبار ۳۰ روزه",
+            nowIso: new Date(nowMs).toISOString(),
+          })
+        );
+      }
+    }
+
+    for (const om of this.state.orgMemberships || []) {
+      const curSt = String(om?.status || "").toUpperCase();
+      const endMs = Number(om?.endAtMs || parseValidityEpochMs(om?.endAt || "")) || 0;
+      if ((curSt === "APPROVED" || curSt === "ACTIVE") && endMs > 0 && nowMs >= endMs) {
+        om.status = "EXPIRED";
+        om.expiredAt = om.expiredAt || new Date(endMs).toISOString();
+        om.updatedAt = new Date(nowMs).toISOString();
+        changed = true;
+      }
+    }
+
+    const spaceItems = this.state.portalConfig?.mok_space_memberships?.items;
+    if (Array.isArray(spaceItems)) {
+      for (const sp of spaceItems) {
+        const curSt = String(sp?.status || "").toUpperCase();
+        const endMs = Number(sp?.expiresAtEpochMs || 0);
+        if ((curSt === "ACTIVE" || curSt === "APPROVED") && endMs > 0 && nowMs >= endMs) {
+          sp.status = "EXPIRED";
+          sp.updatedBy = "system_expiry";
+          sp.updatedAtEpochMs = nowMs;
+          changed = true;
+        }
+      }
+    }
+
+    if (changed && persist) {
+      this._persist();
+    }
+    return { changed, newlyExpired };
+  }
+
   _hasActiveHouseOrClubAccess(auth, sectionReq) {
     if (!auth || !auth.ok || !sectionReq) return false;
     if (auth.audience === "admin") return true;
     const user = auth.user;
     if (!user) return false;
     if (["Owner", "Admin"].includes(user.role) && Boolean(user.phoneVerified)) return true;
+
+    this._expireTimedOutMemberships();
+    const nowMs = this.nowFn();
 
     const memberships = Array.isArray(this.state.portalConfig?.mok_space_memberships?.items)
       ? this.state.portalConfig.mok_space_memberships.items
@@ -8389,7 +8474,9 @@ export class BetmoAuthService {
       const userMatch = m.userId === user.userId || (user.phone && m.phone === user.phone);
       if (!userMatch) return false;
       const st = String(m?.status || "").toUpperCase();
-      return st === "ACTIVE" || st === "APPROVED";
+      if (st !== "ACTIVE" && st !== "APPROVED") return false;
+      const exp = Number(m?.expiresAtEpochMs || 0);
+      return exp <= 0 || nowMs < exp;
     });
     const hasSectionActive = sectionMemberships.some((sm) => {
       if (String(sm?.sectionType || "").toUpperCase() !== sectionReq.sectionType) return false;
@@ -8397,7 +8484,9 @@ export class BetmoAuthService {
       if (!candidates.has(smTarget) && !candidates.has(norm(smTarget))) return false;
       const userMatch = sm.userId === user.userId || (user.phone && sm.userPhone === user.phone);
       if (!userMatch) return false;
-      return String(sm?.status || "").toUpperCase() === "ACTIVE";
+      if (String(sm?.status || "").toUpperCase() !== "ACTIVE") return false;
+      const exp = Number(sm?.endAtMs || sm?.expiresAtEpochMs || parseValidityEpochMs(sm?.endAt || "")) || 0;
+      return exp <= 0 || nowMs < exp;
     });
     return hasLegacyActive || hasSectionActive;
   }
@@ -8601,7 +8690,7 @@ export class BetmoAuthService {
           .map((m) => this._enrichMembership(m));
         const restoredSectionMemberships = (this.state.sectionMemberships || [])
           .filter((m) => m.userId === uid)
-          .map((m) => formatSectionMembershipRecord(m));
+          .map((m) => formatSectionMembershipRecord(m, null, this.nowFn()));
         const restoredRequests = (this.state.requests || []).filter((r) => r.userId === uid);
         const rawSpace = Array.isArray(this.state.portalConfig?.mok_space_memberships?.items)
           ? this.state.portalConfig.mok_space_memberships.items
@@ -8825,6 +8914,8 @@ export class BetmoAuthService {
     const user = this._findUser(record.userId);
     const userName = record.userName || user?.fullName || "";
     const userPhone = record.userPhone || user?.phone || "";
+    const startAtMs = Number(record.startAtMs || parseValidityEpochMs(record.startAt || "")) || 0;
+    const endAtMs = Number(record.endAtMs || record.expiresAtEpochMs || parseValidityEpochMs(record.endAt || "")) || 0;
 
     if (cleanType === "HOUSE" || cleanType === "CLUB") {
       this.state.portalConfig = this.state.portalConfig || {};
@@ -8833,19 +8924,22 @@ export class BetmoAuthService {
       const idx = items.findIndex(
         (m) =>
           String(m?.targetType || "").toUpperCase() === cleanType &&
-          String(m?.targetId || "").trim() === record.sectionId &&
+          (String(m?.targetId || "").trim() === record.sectionId ||
+            canonicalStructureId(cleanType, m?.targetId) === canonicalStructureId(cleanType, record.sectionId)) &&
           (m.userId === record.userId || (userPhone && m.phone === userPhone))
       );
       const legacyStatus =
         cleanStatus === "ACTIVE"
           ? "ACTIVE"
-          : cleanStatus === "SUSPENDED"
-            ? "SUSPENDED"
-            : cleanStatus === "REJECTED"
-              ? "REJECTED"
-              : cleanStatus === "REVOKED"
-                ? "REVOKED"
-                : "PENDING";
+          : cleanStatus === "EXPIRED"
+            ? "EXPIRED"
+            : cleanStatus === "SUSPENDED"
+              ? "SUSPENDED"
+              : cleanStatus === "REJECTED"
+                ? "REJECTED"
+                : cleanStatus === "REVOKED"
+                  ? "REVOKED"
+                  : "PENDING";
       const nextEntry = {
         ...(idx >= 0 ? items[idx] : {}),
         id: idx >= 0 ? items[idx].id : `sm_sync_${record.id}`,
@@ -8856,7 +8950,12 @@ export class BetmoAuthService {
         targetId: record.sectionId,
         targetTitle: record.sectionTitle || record.sectionId,
         status: legacyStatus,
-        expiresAtEpochMs: 0,
+        startedAtEpochMs: startAtMs || (idx >= 0 ? Number(items[idx].startedAtEpochMs || 0) : 0),
+        expiresAtEpochMs: endAtMs,
+        renewalCount: Number(record.renewalCount || 0),
+        renewalHistory: Array.isArray(record.renewalHistory) ? record.renewalHistory : [],
+        rejectionReason: record.rejectionReason || "",
+        cancellationReason: record.cancellationReason || "",
         updatedBy: actorUsername,
         updatedAtEpochMs: nowMs,
       };
@@ -8868,16 +8967,24 @@ export class BetmoAuthService {
       const legacyOrgStatus =
         cleanStatus === "ACTIVE"
           ? "APPROVED"
-          : cleanStatus === "SUSPENDED"
-            ? "SUSPENDED"
-            : cleanStatus === "REJECTED" || cleanStatus === "REVOKED"
-              ? "REJECTED"
-              : "PENDING";
+          : cleanStatus === "EXPIRED"
+            ? "EXPIRED"
+            : cleanStatus === "SUSPENDED"
+              ? "SUSPENDED"
+              : cleanStatus === "REJECTED" || cleanStatus === "REVOKED"
+                ? "REJECTED"
+                : "PENDING";
       const idx = this.state.orgMemberships.findIndex(
         (m) => m.userId === record.userId && m.organizationId === record.sectionId
       );
       if (idx >= 0) {
         this.state.orgMemberships[idx].status = legacyOrgStatus;
+        this.state.orgMemberships[idx].startAt = record.startAt || "";
+        this.state.orgMemberships[idx].startAtMs = startAtMs;
+        this.state.orgMemberships[idx].endAt = record.endAt || "";
+        this.state.orgMemberships[idx].endAtMs = endAtMs;
+        this.state.orgMemberships[idx].renewalCount = Number(record.renewalCount || 0);
+        this.state.orgMemberships[idx].renewalHistory = Array.isArray(record.renewalHistory) ? record.renewalHistory : [];
         this.state.orgMemberships[idx].updatedAt = nowIso;
         this.state.orgMemberships[idx].reviewedByAdminId = actorUsername;
         this.state.orgMemberships[idx].reviewedAt = nowIso;
@@ -8888,6 +8995,8 @@ export class BetmoAuthService {
   listSectionMemberships({ token, sectionType = "", sectionId = "", status = "" }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
+    this._expireTimedOutMemberships();
+    const nowMs = this.nowFn();
     const filterType = sectionType ? normalizeSectionType(sectionType) : "";
     const filterId = String(sectionId || "").trim();
     const filterStatus = status ? normalizeSectionStatus(status) : "";
@@ -8897,7 +9006,10 @@ export class BetmoAuthService {
     );
 
     const isAdmin = auth.audience === "admin";
-    let list = (this.state.sectionMemberships || []).map((m) => formatSectionMembershipRecord(m, userMap));
+    const maskPii = isAdmin && !canAdminViewApplicantPii(auth);
+    let list = (this.state.sectionMemberships || []).map((m) =>
+      formatSectionMembershipRecord(m, userMap, nowMs, { maskPii })
+    );
 
     if (!isAdmin) {
       const uid = auth.user.userId;
@@ -8909,13 +9021,13 @@ export class BetmoAuthService {
     }
 
     if (filterType) list = list.filter((m) => m.sectionType === filterType);
-    if (filterId) list = list.filter((m) => m.sectionId === filterId);
+    if (filterId) list = list.filter((m) => m.sectionId === filterId || canonicalStructureId(m.sectionType, m.sectionId) === canonicalStructureId(m.sectionType, filterId));
     if (filterStatus) list = list.filter((m) => m.status === filterStatus);
 
     return {
       ok: true,
       status: 200,
-      data: partitionSectionMemberships(list),
+      data: partitionSectionMemberships(list, nowMs, { maskPii }),
     };
   }
 
@@ -8933,6 +9045,7 @@ export class BetmoAuthService {
     if (!auth.user) {
       return { ok: false, status: 403, code: "USER_ACCOUNT_REQUIRED", message: "ثبت درخواست عضویت تنها با حساب کاربری امکان‌پذیر است." };
     }
+    this._expireTimedOutMemberships();
     const cleanType = normalizeSectionType(sectionType);
     if (!cleanType) {
       return { ok: false, status: 400, code: "INVALID_SECTION_TYPE", message: "نوع بخش معتبر نیست (تالار، باشگاه، خانه یا تشکل)." };
@@ -8944,13 +9057,14 @@ export class BetmoAuthService {
 
     this.state.sectionMemberships = this.state.sectionMemberships || [];
     const uid = auth.user.userId;
-    const nowIso = new Date(this.nowFn()).toISOString();
+    const nowMs = this.nowFn();
+    const nowIso = new Date(nowMs).toISOString();
     const cleanTitle = String(sectionTitle || cleanId).trim().slice(0, 200);
     const cleanNote = String(requestNote || "").trim().slice(0, 1000);
     const cleanTrack = String(trackKey || "PUBLIC").trim().toUpperCase().slice(0, 40);
     const cleanSubUnit = String(subUnit || "").trim().slice(0, 120);
 
-    const normSectionAlias = (val) => String(val || "").trim().replace(/^venue_/, "");
+    const normSectionAlias = (val) => canonicalStructureId(cleanType, String(val || "").trim());
     const cleanAlias = normSectionAlias(cleanId);
     const existing = this.state.sectionMemberships.find(
       (m) =>
@@ -8959,7 +9073,7 @@ export class BetmoAuthService {
         (m.sectionId === cleanId || normSectionAlias(m.sectionId) === cleanAlias)
     );
     if (existing) {
-      const curStatus = normalizeSectionStatus(existing.status);
+      const curStatus = formatSectionMembershipRecord(existing, null, nowMs).status;
       if (curStatus === "SUSPENDED" || curStatus === "REVOKED") {
         return {
           ok: false,
@@ -8985,15 +9099,33 @@ export class BetmoAuthService {
         };
       }
       if (curStatus === "ACTIVE") {
-        return { ok: true, status: 200, data: formatSectionMembershipRecord(existing) };
+        return { ok: true, status: 200, data: formatSectionMembershipRecord(existing, null, nowMs) };
       }
       if (cleanNote) existing.requestNote = cleanNote;
       if (cleanTitle) existing.sectionTitle = cleanTitle;
       existing.status = "PENDING";
+      existing.expiredAt = "";
       existing.updatedAt = nowIso;
+      existing.version = Number(existing.version || 1) + 1;
+      this.state.sectionMembershipAuditLogs = this.state.sectionMembershipAuditLogs || [];
+      this.state.sectionMembershipAuditLogs.push(
+        buildSectionAuditEntry({
+          membershipId: existing.id,
+          userId: uid,
+          sectionType: cleanType,
+          sectionId: existing.sectionId,
+          actorUsername: auth.user.phone || uid,
+          actorRole: auth.user.role || "USER",
+          action: "RESUBMIT_REQUEST",
+          previousStatus: curStatus,
+          newStatus: "PENDING",
+          note: cleanNote,
+          nowIso,
+        })
+      );
       this._syncSectionToLegacySpaces(existing, auth.user.phone);
       this._persist();
-      return { ok: true, status: 200, data: formatSectionMembershipRecord(existing) };
+      return { ok: true, status: 200, data: formatSectionMembershipRecord(existing, null, nowMs) };
     }
 
     const record = {
@@ -9009,8 +9141,20 @@ export class BetmoAuthService {
       status: "PENDING",
       requestNote: cleanNote,
       adminNote: "",
+      rejectionReason: "",
+      cancellationReason: "",
       reviewedBy: "",
       reviewedAt: "",
+      approvedBy: "",
+      approvedAt: "",
+      startAt: "",
+      startAtMs: 0,
+      endAt: "",
+      endAtMs: 0,
+      expiredAt: "",
+      renewalCount: 0,
+      renewalHistory: [],
+      version: 1,
       allowResubmit: false,
       createdAt: nowIso,
       updatedAt: nowIso,
@@ -9034,12 +9178,23 @@ export class BetmoAuthService {
     );
     this._syncSectionToLegacySpaces(record, auth.user.phone);
     this._persist();
-    return { ok: true, status: 201, data: formatSectionMembershipRecord(record) };
+    return { ok: true, status: 201, data: formatSectionMembershipRecord(record, null, nowMs) };
   }
 
-  updateSectionMembershipAction({ token, membershipId, action, adminNote = "", allowResubmit = undefined }) {
+  updateSectionMembershipAction({
+    token,
+    membershipId,
+    action,
+    adminNote = "",
+    reason = "",
+    allowResubmit = undefined,
+    expectedStatus = "",
+    expectedVersion = undefined,
+    durationDays = 30,
+  }) {
     const auth = this.requireActiveAdmin(token, { allowWhenPasswordChangeRequired: false });
     if (!auth.ok) return auth;
+    this._expireTimedOutMemberships({ persist: false });
     this.state.sectionMemberships = this.state.sectionMemberships || [];
     const target = this.state.sectionMemberships.find((m) => m.id === String(membershipId || "").trim());
     if (!target) {
@@ -9049,19 +9204,68 @@ export class BetmoAuthService {
       return { ok: false, status: 403, code: "SECTION_FORBIDDEN", message: "شما مجوز مدیریت این بخش را ندارید." };
     }
 
-    const prevStatus = normalizeSectionStatus(target.status) || "PENDING";
+    const nowMs = this.nowFn();
+    const prevStatus = formatSectionMembershipRecord(target, null, nowMs).status;
+    if (expectedVersion !== undefined && expectedVersion !== null && Number(target.version || 1) !== Number(expectedVersion)) {
+      return { ok: false, status: 409, code: "CONCURRENT_MODIFICATION", message: "این رکورد هم‌زمان توسط مدیر دیگری تغییر یافته است. فهرست را به‌روزرسانی کنید." };
+    }
+    if (expectedStatus && normalizeSectionStatus(expectedStatus) !== prevStatus) {
+      return { ok: false, status: 409, code: "STATUS_CHANGED", message: "وضعیت فعلی این عضویت با وضعیت نمایش‌داده‌شده متفاوت است." };
+    }
+
     const transition = mapActionToStatus(action, prevStatus);
     if (!transition.ok) {
       return { ok: false, status: 400, code: "INVALID_ACTION", message: transition.message };
     }
 
-    const nowIso = new Date(this.nowFn()).toISOString();
+    if (transition.action === "APPROVE" && prevStatus === "ACTIVE") {
+      return { ok: false, status: 409, code: "ALREADY_ACTIVE", message: "این عضویت هم‌اکنون فعال است؛ برای افزایش مدت از عملیات تمدید استفاده کنید." };
+    }
+    if (transition.action === "REJECT" && prevStatus === "REJECTED" && typeof allowResubmit !== "boolean") {
+      return { ok: false, status: 409, code: "ALREADY_REJECTED", message: "این درخواست قبلاً رد شده است." };
+    }
+    if (transition.action === "REVOKE" && prevStatus === "REVOKED") {
+      return { ok: false, status: 409, code: "ALREADY_REVOKED", message: "این عضویت قبلاً لغو شده است." };
+    }
+
+    const nowIso = new Date(nowMs).toISOString();
     const cleanNote = String(adminNote || "").trim().slice(0, 1000);
-    target.status = transition.status;
-    target.reviewedBy = auth.admin.username;
-    target.reviewedAt = nowIso;
-    target.updatedAt = nowIso;
+    const cleanReason = String(reason || cleanNote || "").trim().slice(0, 1000);
+    let extraMeta = {};
+
+    if (transition.action === "RENEW") {
+      const renResult = applyRenewalValidityDates(target, nowMs, {
+        actorUsername: auth.admin.username,
+        actorRole: auth.admin.role,
+        reason: cleanReason || "تمدید ۳۰ روزه عضویت",
+        durationDays,
+      });
+      extraMeta = {
+        startAt: renResult.newStartAt,
+        endAt: renResult.newEndAt,
+        preservedRemainingDays: renResult.preservedRemainingDays,
+        durationDays: renResult.renewalEntry.durationDays,
+      };
+    } else {
+      target.status = transition.status;
+      target.reviewedBy = auth.admin.username;
+      target.reviewedAt = nowIso;
+      target.updatedAt = nowIso;
+      if (transition.action === "APPROVE") {
+        const validity = applyApprovalValidityDates(target, nowMs, { actorUsername: auth.admin.username });
+        extraMeta = { startAt: validity.startAt, endAt: validity.endAt };
+      } else {
+        target.version = Number(target.version || 1) + 1;
+        if (transition.action === "REJECT") {
+          target.rejectionReason = cleanReason;
+        } else if (transition.action === "REVOKE") {
+          target.cancellationReason = cleanReason;
+        }
+      }
+    }
+
     if (cleanNote) target.adminNote = cleanNote;
+    else if (cleanReason) target.adminNote = cleanReason;
     if (typeof allowResubmit === "boolean") {
       target.allowResubmit = allowResubmit;
     }
@@ -9075,8 +9279,9 @@ export class BetmoAuthService {
       actorRole: auth.admin.role,
       action: transition.action,
       previousStatus: prevStatus,
-      newStatus: transition.status,
-      note: cleanNote,
+      newStatus: target.status,
+      note: cleanReason || cleanNote,
+      metadata: extraMeta,
       nowIso,
     });
     this.state.sectionMembershipAuditLogs = this.state.sectionMembershipAuditLogs || [];
@@ -9089,13 +9294,14 @@ export class BetmoAuthService {
       action: `SECTION_MEMBERSHIP_${transition.action}`,
       targetType: `section:${target.sectionType}`,
       targetId: target.sectionId,
-      summary: `${transition.action} عضویت ${target.userName || target.userId} در ${target.sectionType}:${target.sectionTitle || target.sectionId} (${prevStatus} -> ${transition.status})`,
+      summary: `${transition.action} عضویت ${target.userName || target.userId} در ${target.sectionType}:${target.sectionTitle || target.sectionId} (${prevStatus} -> ${target.status})`,
       metadata: {
         membershipId: target.id,
         sectionType: target.sectionType,
         sectionId: target.sectionId,
         previousStatus: prevStatus,
-        newStatus: transition.status,
+        newStatus: target.status,
+        ...extraMeta,
       },
     });
     this._persist();
@@ -9103,7 +9309,7 @@ export class BetmoAuthService {
       ok: true,
       status: 200,
       data: {
-        membership: formatSectionMembershipRecord(target),
+        membership: formatSectionMembershipRecord(target, null, nowMs),
         auditEntry,
       },
     };
@@ -9117,6 +9323,7 @@ export class BetmoAuthService {
     if (!canAdminViewCrmMembers(auth)) {
       return { ok: false, status: 403, code: "FORBIDDEN", message: "مجوز دسترسی به فهرست جامع اعضا وجود ندارد." };
     }
+    this._expireTimedOutMemberships();
     const nowMs = this.nowFn();
     const allMembers = buildUnifiedCrmMembers(this.state, nowMs, auth);
     const result = filterAndSortCrmMembers(allMembers, query, nowMs);
@@ -9140,6 +9347,7 @@ export class BetmoAuthService {
     if (!canAdminViewCrmMembers(auth)) {
       return { ok: false, status: 403, code: "FORBIDDEN", message: "مجوز مشاهده پرونده عضو وجود ندارد." };
     }
+    this._expireTimedOutMemberships();
     const cleanUserId = String(userId || "").trim();
     const allMembers = buildUnifiedCrmMembers(this.state, this.nowFn(), auth);
     const member = allMembers.find((m) => m.userId === cleanUserId || m.phone === cleanUserId);
@@ -9159,23 +9367,32 @@ export class BetmoAuthService {
     };
   }
 
-  reviewCrmMembership({ token, source, membershipId, action, adminNote = "", allowResubmit = undefined }) {
+  reviewCrmMembership({ token, source, membershipId, action, adminNote = "", reason = "", allowResubmit = undefined, durationDays = 30 }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
     if (!canAdminViewCrmMembers(auth)) {
       return { ok: false, status: 403, code: "FORBIDDEN", message: "مجوز بررسی عضویت‌ها وجود ندارد." };
     }
-    const cleanSource = String(source || "").trim().toUpperCase();
+    const cleanSource = String(source || "SECTION").trim().toUpperCase();
     const cleanId = String(membershipId || "").trim();
     const cleanAction = String(action || "").trim().toUpperCase();
-    const cleanNote = String(adminNote || "").trim().slice(0, 1000);
-    const nowIso = new Date(this.nowFn()).toISOString();
+    const cleanNote = String(reason || adminNote || "").trim().slice(0, 1000);
+    const nowMs = this.nowFn();
+    const nowIso = new Date(nowMs).toISOString();
 
     if (cleanSource === "SECTION") {
-      return this.updateSectionMembershipAction({ token, membershipId: cleanId, action: cleanAction, adminNote: cleanNote, allowResubmit });
+      return this.updateSectionMembershipAction({
+        token,
+        membershipId: cleanId,
+        action: cleanAction,
+        adminNote,
+        reason: cleanNote,
+        allowResubmit,
+        durationDays,
+      });
     }
 
-    if (cleanSource === "SPACE_SUBSCRIPTION") {
+    if (cleanSource === "SPACE_SUBSCRIPTION" || cleanSource === "SPACE_MEMBERSHIP") {
       const items = this.state.portalConfig?.mok_space_memberships?.items;
       const target = Array.isArray(items) ? items.find((x) => x.id === cleanId) : null;
       if (!target) {
@@ -9184,29 +9401,51 @@ export class BetmoAuthService {
       if (!canAdminManageTargetMembership(auth, target.targetType || "HOUSE", target.targetId || "")) {
         return { ok: false, status: 403, code: "SECTION_FORBIDDEN", message: "شما مجوز مدیریت این بخش را ندارید." };
       }
-      const nextStatus = cleanAction === "APPROVE"
-        ? "ACTIVE"
-        : cleanAction === "REJECT"
-          ? "REJECTED"
-          : cleanAction === "SUSPEND"
-            ? "SUSPENDED"
-            : cleanAction === "REVOKE"
-              ? "REVOKED"
-              : normalizeMembershipStatus(cleanAction);
-      target.status = nextStatus;
-      if (cleanNote) target.adminNote = cleanNote;
-      target.updatedBy = auth.admin.username;
-      target.updatedAtEpochMs = this.nowFn();
+      if (cleanAction === "RENEW") {
+        const ren = applyRenewalValidityDates(target, nowMs, {
+          actorUsername: auth.admin.username,
+          actorRole: auth.admin.role,
+          reason: cleanNote || "تمدید ۳۰ روزه اشتراک",
+          durationDays,
+        });
+        target.startedAtEpochMs = ren.newStartAtMs;
+        target.expiresAtEpochMs = ren.newEndAtMs;
+        target.updatedBy = auth.admin.username;
+        target.updatedAtEpochMs = nowMs;
+      } else {
+        const nextStatus = cleanAction === "APPROVE"
+          ? "ACTIVE"
+          : cleanAction === "REJECT"
+            ? "REJECTED"
+            : cleanAction === "SUSPEND"
+              ? "SUSPENDED"
+              : cleanAction === "REVOKE"
+                ? "REVOKED"
+                : normalizeMembershipStatus(cleanAction);
+        target.status = nextStatus;
+        if (nextStatus === "ACTIVE") {
+          target.startedAtEpochMs = nowMs;
+          target.expiresAtEpochMs = nowMs + THIRTY_DAYS_MS;
+        } else if (nextStatus === "REJECTED") {
+          target.rejectionReason = cleanNote;
+        } else if (nextStatus === "REVOKED") {
+          target.cancellationReason = cleanNote;
+        }
+        if (cleanNote) target.adminNote = cleanNote;
+        target.reviewedAt = nowIso;
+        target.updatedBy = auth.admin.username;
+        target.updatedAtEpochMs = nowMs;
+      }
       this._recordAuditLog({
         actorUsername: auth.admin.username,
         actorRole: auth.admin.role,
         action: `CRM_SPACE_MEMBERSHIP_${cleanAction}`,
         targetType: `space:${target.targetType || "HOUSE"}`,
         targetId: cleanId,
-        summary: `تغییر وضعیت اشتراک ${target.targetTitle || target.targetId} به ${nextStatus}`,
+        summary: `تغییر وضعیت اشتراک ${target.targetTitle || target.targetId} به ${target.status}`,
       });
       this._persist();
-      return { ok: true, status: 200, data: { ...target, status: nextStatus, membership: target } };
+      return { ok: true, status: 200, data: { ...target, membership: target } };
     }
 
     if (cleanSource === "ORG") {
@@ -9217,7 +9456,21 @@ export class BetmoAuthService {
       if (!canAdminManageTargetMembership(auth, "ORGANIZATION", target.organizationId)) {
         return { ok: false, status: 403, code: "SECTION_FORBIDDEN", message: "شما مجوز مدیریت این تشکل را ندارید." };
       }
+      if (cleanAction === "RENEW") {
+        applyRenewalValidityDates(target, nowMs, {
+          actorUsername: auth.admin.username,
+          actorRole: auth.admin.role,
+          reason: cleanNote || "تمدید ۳۰ روزه عضویت تشکل",
+          durationDays,
+        });
+        target.status = "APPROVED";
+        this._persist();
+        return { ok: true, status: 200, data: this._enrichMembership(target) };
+      }
       const mapped = cleanAction === "APPROVE" ? "APPROVED" : cleanAction === "SUSPEND" ? "SUSPENDED" : "REJECTED";
+      if (mapped === "APPROVED") {
+        applyApprovalValidityDates(target, nowMs, { actorUsername: auth.admin.username });
+      }
       return this.updateOrgMembershipStatus({ token, membershipId: cleanId, status: mapped, reviewNotes: cleanNote });
     }
 
@@ -9236,16 +9489,64 @@ export class BetmoAuthService {
     return { ok: false, status: 400, code: "INVALID_MEMBERSHIP_SOURCE", message: "منبع عضویت معتبر نیست." };
   }
 
-  bulkCrmMemberAction({ token, userIds = [], action = "", adminNote = "" }) {
+  bulkCrmMemberAction({ token, userIds = [], membershipIds = [], items = [], action = "", adminNote = "", reason = "" }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
     const cleanAction = String(action || "").trim().toUpperCase();
     const targetIds = Array.isArray(userIds) ? Array.from(new Set(userIds.map((x) => String(x || "").trim()).filter(Boolean))) : [];
+    const targetMembershipIds = Array.isArray(membershipIds) ? Array.from(new Set(membershipIds.map((x) => String(x || "").trim()).filter(Boolean))) : [];
+    const targetItems = Array.isArray(items) ? items : [];
+    const cleanNote = String(reason || adminNote || "").trim().slice(0, 1000);
+    const nowMs = this.nowFn();
+    const nowIso = new Date(nowMs).toISOString();
+
+    if (["BULK_APPROVE_MEMBERSHIPS", "BULK_REJECT_MEMBERSHIPS", "BULK_REVOKE_MEMBERSHIPS", "BULK_RENEW_MEMBERSHIPS"].includes(cleanAction)) {
+      if (!canAdminViewCrmMembers(auth)) {
+        return { ok: false, status: 403, code: "FORBIDDEN", message: "مجوز اقدام گروهی بر روی عضویت‌ها وجود ندارد." };
+      }
+      const mappedAction = cleanAction === "BULK_APPROVE_MEMBERSHIPS"
+        ? "APPROVE"
+        : cleanAction === "BULK_REJECT_MEMBERSHIPS"
+          ? "REJECT"
+          : cleanAction === "BULK_REVOKE_MEMBERSHIPS"
+            ? "REVOKE"
+            : "RENEW";
+      const candidates = [
+        ...targetItems.map((it) => ({ source: String(it?.source || "SECTION").toUpperCase(), id: String(it?.id || "").trim() })).filter((x) => x.id),
+        ...targetMembershipIds.map((id) => ({ source: "SECTION", id })),
+      ];
+      if (candidates.length === 0) {
+        return { ok: false, status: 400, code: "MEMBERSHIP_IDS_REQUIRED", message: "حداقل یک رکورد عضویت باید انتخاب شود." };
+      }
+      let updatedCount = 0;
+      const errors = [];
+      for (const c of candidates) {
+        const res = this.reviewCrmMembership({
+          token,
+          source: c.source,
+          membershipId: c.id,
+          action: mappedAction,
+          adminNote: cleanNote,
+          reason: cleanNote,
+        });
+        if (res.ok) updatedCount += 1;
+        else errors.push({ id: c.id, code: res.code, message: res.message });
+      }
+      return {
+        ok: true,
+        status: 200,
+        data: {
+          updatedCount,
+          skippedCount: errors.length,
+          errors,
+          action: cleanAction,
+        },
+      };
+    }
+
     if (targetIds.length === 0) {
       return { ok: false, status: 400, code: "USER_IDS_REQUIRED", message: "فهرست شناسه اعضا الزامی است." };
     }
-    const cleanNote = String(adminNote || "").trim().slice(0, 1000);
-    const nowIso = new Date(this.nowFn()).toISOString();
 
     if (cleanAction === "SUSPEND_USER" || cleanAction === "UNSUSPEND_USER" || cleanAction === "ACTIVATE_USER") {
       if (!canAdminMutateUserAccount(auth)) {
@@ -9288,6 +9589,7 @@ export class BetmoAuthService {
         if (st !== "PENDING" && st !== "UNDER_REVIEW") continue;
         if (!canAdminManageTargetMembership(auth, sm.sectionType, sm.sectionId)) continue;
         sm.status = "ACTIVE";
+        applyApprovalValidityDates(sm, nowMs, { actorUsername: auth.admin.username });
         sm.reviewedBy = auth.admin.username;
         sm.reviewedAt = nowIso;
         sm.updatedAt = nowIso;
@@ -9301,9 +9603,11 @@ export class BetmoAuthService {
         if (st !== "PENDING") continue;
         if (!canAdminManageTargetMembership(auth, sp.targetType || "HOUSE", sp.targetId || "")) continue;
         sp.status = "ACTIVE";
+        sp.startedAtEpochMs = nowMs;
+        sp.expiresAtEpochMs = nowMs + THIRTY_DAYS_MS;
         if (cleanNote) sp.adminNote = cleanNote;
         sp.updatedBy = auth.admin.username;
-        sp.updatedAtEpochMs = this.nowFn();
+        sp.updatedAtEpochMs = nowMs;
         updatedCount++;
       }
       for (const om of this.state.orgMemberships || []) {
@@ -9311,6 +9615,7 @@ export class BetmoAuthService {
         if (normalizeMembershipStatus(om.status) !== "PENDING") continue;
         if (!canAdminManageTargetMembership(auth, "ORGANIZATION", om.organizationId)) continue;
         om.status = "APPROVED";
+        applyApprovalValidityDates(om, nowMs, { actorUsername: auth.admin.username });
         om.reviewedByAdminId = auth.admin.username;
         om.reviewedAt = nowIso;
         om.updatedAt = nowIso;
@@ -9330,6 +9635,212 @@ export class BetmoAuthService {
     }
 
     return { ok: false, status: 400, code: "INVALID_BULK_ACTION", message: "عملیات گروهی معتبر نیست." };
+  }
+
+  // --- UNIFIED ADMIN CENTER: STRUCTURE CATALOG, DETAIL, SETTINGS, MEMBERSHIP QUERIES, ANALYTICS & EXPORT ---
+
+  getUnifiedStructureCatalog({ token }) {
+    const auth = this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    this._expireTimedOutMemberships();
+    const nowMs = this.nowFn();
+    return {
+      ok: true,
+      status: 200,
+      data: buildDynamicStructureCatalog(this.state, auth, nowMs),
+    };
+  }
+
+  getUnifiedStructureDetail({ token, sectionType, sectionId }) {
+    const auth = this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    this._expireTimedOutMemberships();
+    const nowMs = this.nowFn();
+    const cleanType = normalizeSectionType(sectionType);
+    const cleanId = canonicalStructureId(cleanType, sectionId);
+    if (!cleanType || !cleanId) {
+      return { ok: false, status: 400, code: "INVALID_STRUCTURE", message: "نوع یا شناسه ساختار معتبر نیست." };
+    }
+    if (!canAdminManageSection(auth, cleanType, cleanId)) {
+      return { ok: false, status: 403, code: "SECTION_FORBIDDEN", message: "شما مجوز مشاهده این ساختار را ندارید." };
+    }
+    const catalog = buildDynamicStructureCatalog(this.state, auth, nowMs);
+    const structure = catalog.structures.find(
+      (s) => s.sectionType === cleanType && (s.id === cleanId || s.aliases.includes(sectionId))
+    );
+    if (!structure) {
+      return { ok: false, status: 404, code: "STRUCTURE_NOT_FOUND", message: "ساختار مورد نظر یافت نشد." };
+    }
+    const memberships = collectUnifiedMembershipRecords(this.state, auth, nowMs).filter(
+      (m) => m.sectionType === cleanType && (structure.aliases.includes(m.sectionId) || m.canonicalSectionId === structure.id)
+    );
+    const history = (this.state.sectionMembershipAuditLogs || [])
+      .filter((l) => normalizeSectionType(l.sectionType) === cleanType && structure.aliases.includes(l.sectionId))
+      .slice(-50)
+      .reverse();
+
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        structure,
+        pendingRequests: memberships.filter((m) => m.status === "PENDING" || m.status === "UNDER_REVIEW"),
+        activeMembers: memberships.filter((m) => m.status === "ACTIVE"),
+        expiredMembers: memberships.filter((m) => m.status === "EXPIRED"),
+        revokedOrRejected: memberships.filter((m) => m.status === "REVOKED" || m.status === "REJECTED" || m.status === "SUSPENDED"),
+        history,
+      },
+    };
+  }
+
+  updateUnifiedStructureSettings({ token, sectionType, sectionId, settings = {} }) {
+    const auth = this.requireActiveAdmin(token, { allowWhenPasswordChangeRequired: false });
+    if (!auth.ok) return auth;
+    const cleanType = normalizeSectionType(sectionType);
+    const cleanId = canonicalStructureId(cleanType, sectionId);
+    if (!cleanType || !cleanId) {
+      return { ok: false, status: 400, code: "INVALID_STRUCTURE", message: "نوع یا شناسه ساختار معتبر نیست." };
+    }
+    if (!canAdminManageSection(auth, cleanType, cleanId)) {
+      return { ok: false, status: 403, code: "SECTION_FORBIDDEN", message: "شما مجوز ویرایش تنظیمات این ساختار را ندارید." };
+    }
+    const key = `${cleanType}:${cleanId}`;
+    this.state.portalConfig = this.state.portalConfig || {};
+    this.state.portalConfig.mok_structure_settings = this.state.portalConfig.mok_structure_settings || {};
+    const prev = this.state.portalConfig.mok_structure_settings[key] || {};
+    const next = {
+      ...prev,
+      ...(typeof settings.title === "string" && settings.title.trim() ? { title: settings.title.trim().slice(0, 160) } : {}),
+      ...(typeof settings.subtitle === "string" ? { subtitle: settings.subtitle.trim().slice(0, 200) } : {}),
+      ...(typeof settings.description === "string" ? { description: settings.description.trim().slice(0, 2000) } : {}),
+      ...(typeof settings.address === "string" ? { address: settings.address.trim().slice(0, 300) } : {}),
+      ...(settings.capacityCount !== undefined ? { capacityCount: Math.max(0, Number(settings.capacityCount) || 0) } : {}),
+      ...(typeof settings.active === "boolean" ? { active: settings.active } : {}),
+      ...(typeof settings.infrastructure === "string" ? { infrastructure: settings.infrastructure.trim().slice(0, 1000) } : {}),
+      ...(typeof settings.facilities === "string" ? { facilities: settings.facilities.trim().slice(0, 1000) } : {}),
+      ...(typeof settings.equipment === "string" ? { equipment: settings.equipment.trim().slice(0, 1000) } : {}),
+      ...(typeof settings.activitiesSummary === "string" ? { activitiesSummary: settings.activitiesSummary.trim().slice(0, 1000) } : {}),
+      ...(typeof settings.ticketUrl === "string" && isSafeHttpUrl(settings.ticketUrl) ? { ticketUrl: settings.ticketUrl.trim().slice(0, 500) } : {}),
+      ...(typeof settings.eventDateTimeText === "string" ? { eventDateTimeText: settings.eventDateTimeText.trim().slice(0, 160) } : {}),
+      ...(Array.isArray(settings.assignedManagers) ? { assignedManagers: settings.assignedManagers.map((x) => String(x || "").trim()).filter(Boolean).slice(0, 20) } : {}),
+      updatedBy: auth.admin.username,
+      updatedAt: new Date(this.nowFn()).toISOString(),
+    };
+    this.state.portalConfig.mok_structure_settings[key] = next;
+
+    // Sync active/capacity with legacy house/club subscription lists if applicable
+    if (cleanType === "HOUSE" && typeof settings.active === "boolean") {
+      const cfg = this.state.portalConfig.mok_house_subscriptions || { items: [] };
+      const items = Array.isArray(cfg.items) ? [...cfg.items] : [];
+      const hIdx = items.findIndex((x) => x.houseId === cleanId);
+      if (hIdx >= 0) items[hIdx] = { ...items[hIdx], membershipEnabled: settings.active };
+      else items.push({ houseId: cleanId, membershipEnabled: settings.active });
+      this.state.portalConfig.mok_house_subscriptions = { ...cfg, items };
+    }
+    if (cleanType === "CLUB" && (typeof settings.active === "boolean" || settings.capacityCount !== undefined)) {
+      const cfg = this.state.portalConfig.mok_club_subscriptions || { items: [] };
+      const items = Array.isArray(cfg.items) ? [...cfg.items] : [];
+      const cIdx = items.findIndex((x) => x.clubId === cleanId || x.clubId === `venue_${cleanId}`);
+      const prevClub = cIdx >= 0 ? items[cIdx] : { clubId: cleanId, capacityCount: 0, active: true };
+      const merged = {
+        ...prevClub,
+        ...(typeof settings.active === "boolean" ? { active: settings.active } : {}),
+        ...(settings.capacityCount !== undefined ? { capacityCount: Math.max(0, Number(settings.capacityCount) || 0) } : {}),
+      };
+      if (cIdx >= 0) items[cIdx] = merged;
+      else items.push(merged);
+      this.state.portalConfig.mok_club_subscriptions = { ...cfg, items };
+    }
+    if (cleanType === "HALL") {
+      const hallsCfg = this.state.portalConfig.mok_managed_halls || { items: [] };
+      const items = Array.isArray(hallsCfg.items) ? [...hallsCfg.items] : [];
+      const hIdx = items.findIndex((x) => x.id === cleanId);
+      if (hIdx >= 0) {
+        items[hIdx] = {
+          ...items[hIdx],
+          ...(typeof settings.active === "boolean" ? { active: settings.active } : {}),
+          ...(typeof settings.title === "string" && settings.title.trim() ? { title: settings.title.trim() } : {}),
+          ...(typeof settings.ticketUrl === "string" && isSafeHttpUrl(settings.ticketUrl) ? { ticketUrl: settings.ticketUrl.trim() } : {}),
+          ...(typeof settings.eventDateTimeText === "string" ? { eventDateTimeText: settings.eventDateTimeText.trim() } : {}),
+        };
+        this.state.portalConfig.mok_managed_halls = { ...hallsCfg, items };
+      }
+    }
+
+    this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "UPDATE_STRUCTURE_SETTINGS",
+      targetType: `structure:${cleanType}`,
+      targetId: cleanId,
+      summary: `به‌روزرسانی تنظیمات ساختار ${cleanType}:${cleanId}`,
+    });
+    this._persist();
+    return this.getUnifiedStructureDetail({ token, sectionType: cleanType, sectionId: cleanId });
+  }
+
+  listUnifiedMemberships({ token, query = {} }) {
+    const auth = this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    this._expireTimedOutMemberships();
+    const nowMs = this.nowFn();
+    const result = queryUnifiedMemberships(this.state, auth, query, nowMs);
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        items: result.items,
+        total: result.total,
+        page: result.page,
+        pageSize: result.pageSize,
+        totalPages: result.totalPages,
+        kpis: result.kpis,
+        filterTree: result.filterTree,
+      },
+    };
+  }
+
+  getUnifiedMembershipDossier({ token, source = "SECTION", membershipId }) {
+    const auth = this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    this._expireTimedOutMemberships();
+    const dossier = buildMembershipDetailDossier(this.state, auth, { source, membershipId }, this.nowFn());
+    if (!dossier) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "پرونده عضویت یافت نشد یا خارج از محدوده دسترسی شماست." };
+    }
+    if (!canAdminManageSection(auth, dossier.membership.sectionType, dossier.membership.sectionId)) {
+      return { ok: false, status: 403, code: "SECTION_FORBIDDEN", message: "شما مجوز مشاهده پرونده این بخش را ندارید." };
+    }
+    return { ok: true, status: 200, data: dossier };
+  }
+
+  getUnifiedAnalyticsReport({ token }) {
+    const auth = this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    this._expireTimedOutMemberships();
+    return {
+      ok: true,
+      status: 200,
+      data: buildAdminAnalyticsReport(this.state, auth, this.nowFn()),
+    };
+  }
+
+  exportUnifiedMembershipsCsv({ token, query = {} }) {
+    const auth = this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    this._expireTimedOutMemberships();
+    const nowMs = this.nowFn();
+    const result = queryUnifiedMemberships(this.state, auth, { ...query, page: 1, pageSize: 10000 }, nowMs);
+    const csv = buildMembershipsCsv(result.allMatchingItems);
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        csv,
+        count: result.allMatchingItems.length,
+        filename: `mok-memberships-${new Date(nowMs).toISOString().slice(0, 10)}.csv`,
+      },
+    };
   }
 
   listSectionMembershipAuditLogs({ token, sectionType = "", sectionId = "", limit = 100 }) {

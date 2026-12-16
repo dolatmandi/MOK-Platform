@@ -1,10 +1,18 @@
-import { canAdminManageSection, normalizeSectionType } from "./sectionMembershipModule.mjs";
+import {
+  canAdminManageSection,
+  canAdminViewApplicantPii,
+  EXPIRING_SOON_WINDOW_MS,
+  maskPhoneNumber,
+  normalizeSectionType,
+  parseValidityEpochMs,
+} from "./sectionMembershipModule.mjs";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const INACTIVE_THRESHOLD_DAYS = 30;
 
 export const CRM_MEMBERSHIP_STATUSES = [
   "ACTIVE",
+  "EXPIRED",
   "INACTIVE",
   "PENDING",
   "SUSPENDED",
@@ -45,8 +53,9 @@ export function normalizeMembershipStatus(rawStatus) {
   }
   if (s === "SUSPENDED") return "SUSPENDED";
   if (s === "REJECTED") return "REJECTED";
-  if (s === "REVOKED") return "REVOKED";
-  if (s === "EXPIRED" || s === "INACTIVE") return "INACTIVE";
+  if (s === "REVOKED" || s === "CANCELLED") return "REVOKED";
+  if (s === "EXPIRED") return "EXPIRED";
+  if (s === "INACTIVE") return "INACTIVE";
   return s;
 }
 
@@ -175,18 +184,28 @@ function resolveSectionTitleLookup(state) {
   return map;
 }
 
-function resolveSpaceMembershipStatus(item) {
+function resolveSpaceMembershipStatus(item, nowMs = Date.now()) {
   const raw = String(item?.status || "").trim().toUpperCase();
-  if (raw === "SUSPENDED" || raw === "REVOKED") {
+  const expiresMs = Number(item?.expiresAtEpochMs || item?.endAtMs || parseValidityEpochMs(item?.endAt || "")) || 0;
+  if (raw === "SUSPENDED") {
     return "SUSPENDED";
   }
-  if (raw === "REJECTED" || raw === "CANCELLED") {
+  if (raw === "REVOKED" || raw === "CANCELLED") {
+    return "REVOKED";
+  }
+  if (raw === "EXPIRED") {
+    return "EXPIRED";
+  }
+  if (raw === "REJECTED") {
     return "REJECTED";
   }
   if (raw === "PENDING" || raw === "PENDING_APPROVAL" || raw === "PENDING_PAYMENT") {
     return "PENDING";
   }
   if (raw === "ACTIVE" || raw === "APPROVED") {
+    if (expiresMs > 0 && nowMs >= expiresMs) {
+      return "EXPIRED";
+    }
     return "ACTIVE";
   }
   return normalizeMembershipStatus(raw || "PENDING");
@@ -226,12 +245,15 @@ export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null) {
 
     const resolvedNid = String(u.nationalId || u.profileMeta?.nationalId || u.profileMeta?.national_id || "").trim();
 
+    const showFullPii = !auth || canAdminViewApplicantPii(auth);
+    const displayPhone = showFullPii ? (u.phone || normPhone) : maskPhoneNumber(u.phone || normPhone);
+
     membersByUserId.set(u.userId, {
       userId: u.userId,
       firstName: u.firstName || "",
       lastName: u.lastName || "",
-      fullName: u.fullName || `${u.firstName || ""} ${u.lastName || ""}`.trim() || normPhone || u.userId,
-      phone: u.phone || normPhone,
+      fullName: u.fullName || `${u.firstName || ""} ${u.lastName || ""}`.trim() || displayPhone || u.userId,
+      phone: displayPhone,
       phoneVerified: Boolean(u.phoneVerified),
       hasNationalId: Boolean(resolvedNid),
       nationalIdMasked: maskNationalId(resolvedNid),
@@ -275,6 +297,12 @@ export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null) {
     const sType = normalizeSectionType(sm.sectionType) || String(sm.sectionType || "").toUpperCase();
     const sId = String(sm.sectionId || "").trim();
     const sTitle = String(sm.sectionTitle || "").trim() || titleMap.get(`${sType}:${sId}`) || sId;
+    const startAtMs = Number(sm.startAtMs || parseValidityEpochMs(sm.startAt || "")) || 0;
+    const endAtMs = Number(sm.endAtMs || sm.expiresAtEpochMs || parseValidityEpochMs(sm.endAt || "")) || 0;
+    const baseSt = normalizeMembershipStatus(sm.status);
+    const effSt = baseSt === "ACTIVE" && endAtMs > 0 && nowMs >= endAtMs ? "EXPIRED" : baseSt;
+    const daysRemaining = endAtMs > 0 ? Math.max(0, Math.ceil((endAtMs - nowMs) / DAY_MS)) : -1;
+    const isExpiringSoon = effSt === "ACTIVE" && endAtMs > nowMs && (endAtMs - nowMs) <= EXPIRING_SOON_WINDOW_MS;
     m.memberships.push({
       id: sm.id,
       source: "SECTION",
@@ -284,13 +312,26 @@ export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null) {
       sectionTitle: sTitle,
       trackKey: sm.trackKey || "",
       subUnit: sm.subUnit || "",
-      status: normalizeMembershipStatus(sm.status),
+      status: effSt,
       rawStatus: String(sm.status || "PENDING").toUpperCase(),
       createdAt: sm.requestedAt || sm.createdAt || "",
       reviewedAt: sm.reviewedAt || "",
+      approvedAt: sm.approvedAt || sm.startAt || "",
+      approvedBy: sm.approvedBy || sm.reviewedBy || "",
       adminNote: sm.adminNote || "",
+      requestNote: sm.requestNote || "",
+      rejectionReason: sm.rejectionReason || "",
+      cancellationReason: sm.cancellationReason || "",
       reviewedBy: sm.reviewedBy || "",
       allowResubmit: Boolean(sm.allowResubmit),
+      startAt: sm.startAt || (startAtMs > 0 ? new Date(startAtMs).toISOString() : ""),
+      startAtMs,
+      endAt: sm.endAt || (endAtMs > 0 ? new Date(endAtMs).toISOString() : ""),
+      endAtMs,
+      daysRemaining,
+      isExpiringSoon,
+      renewalCount: Number(sm.renewalCount || 0),
+      renewalHistory: Array.isArray(sm.renewalHistory) ? sm.renewalHistory : [],
     });
   }
 
@@ -304,6 +345,12 @@ export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null) {
     );
     if (existsInSection) continue;
     const sTitle = titleMap.get(`ORGANIZATION:${sId}`) || sId;
+    const startAtMs = Number(om.startAtMs || parseValidityEpochMs(om.startAt || "")) || 0;
+    const endAtMs = Number(om.endAtMs || parseValidityEpochMs(om.endAt || "")) || 0;
+    const baseSt = normalizeMembershipStatus(om.status);
+    const effSt = baseSt === "ACTIVE" && endAtMs > 0 && nowMs >= endAtMs ? "EXPIRED" : baseSt;
+    const daysRemaining = endAtMs > 0 ? Math.max(0, Math.ceil((endAtMs - nowMs) / DAY_MS)) : -1;
+    const isExpiringSoon = effSt === "ACTIVE" && endAtMs > nowMs && (endAtMs - nowMs) <= EXPIRING_SOON_WINDOW_MS;
     m.memberships.push({
       id: om.id,
       source: "ORG",
@@ -313,13 +360,26 @@ export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null) {
       sectionTitle: sTitle,
       trackKey: om.trackKey || "PUBLIC",
       subUnit: om.subUnit || "",
-      status: normalizeMembershipStatus(om.status),
+      status: effSt,
       rawStatus: String(om.status || "PENDING").toUpperCase(),
       createdAt: om.createdAt || "",
       reviewedAt: om.reviewedAt || "",
+      approvedAt: om.approvedAt || om.startAt || "",
+      approvedBy: om.approvedBy || om.reviewedByAdminId || "",
       adminNote: om.reviewNotes || "",
+      requestNote: om.requestNote || "",
+      rejectionReason: om.rejectionReason || "",
+      cancellationReason: om.cancellationReason || "",
       reviewedBy: om.reviewedByAdminId || "",
       allowResubmit: false,
+      startAt: om.startAt || (startAtMs > 0 ? new Date(startAtMs).toISOString() : ""),
+      startAtMs,
+      endAt: om.endAt || (endAtMs > 0 ? new Date(endAtMs).toISOString() : ""),
+      endAtMs,
+      daysRemaining,
+      isExpiringSoon,
+      renewalCount: Number(om.renewalCount || 0),
+      renewalHistory: Array.isArray(om.renewalHistory) ? om.renewalHistory : [],
     });
   }
 
@@ -333,9 +393,12 @@ export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null) {
     const sType = String(sp.targetType || "HOUSE").trim().toUpperCase();
     const sId = String(sp.targetId || "").trim();
     const sTitle = String(sp.targetTitle || "").trim() || titleMap.get(`${sType}:${sId}`) || sId;
-    const resolvedStatus = resolveSpaceMembershipStatus(sp);
+    const resolvedStatus = resolveSpaceMembershipStatus(sp, nowMs);
     const startedMs = Number(sp.startedAtEpochMs || 0);
-    const createdIso = startedMs > 0 ? new Date(startedMs).toISOString() : (sp.createdAtText || "");
+    const expiresMs = Number(sp.expiresAtEpochMs || 0);
+    const createdIso = sp.createdAtText || (startedMs > 0 ? new Date(startedMs).toISOString() : "");
+    const daysRemaining = expiresMs > 0 ? Math.max(0, Math.ceil((expiresMs - nowMs) / DAY_MS)) : -1;
+    const isExpiringSoon = resolvedStatus === "ACTIVE" && expiresMs > nowMs && (expiresMs - nowMs) <= EXPIRING_SOON_WINDOW_MS;
 
     const existingSection = m.memberships.find(
       (x) => x.sectionType === sType && (x.sectionId === sId || x.sectionId === `venue_${sId}` || sId === `venue_${x.sectionId}`)
@@ -356,10 +419,23 @@ export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null) {
         status: resolvedStatus,
         rawStatus: String(sp.status || "PENDING_APPROVAL").toUpperCase(),
         createdAt: createdIso,
-        reviewedAt: "",
+        reviewedAt: sp.reviewedAt || "",
+        approvedAt: startedMs > 0 ? new Date(startedMs).toISOString() : "",
+        approvedBy: sp.updatedBy || "",
         adminNote: sp.adminNote || "",
-        reviewedBy: "",
+        requestNote: sp.notes || "",
+        rejectionReason: sp.rejectionReason || "",
+        cancellationReason: sp.cancellationReason || "",
+        reviewedBy: sp.updatedBy || "",
         allowResubmit: false,
+        startAt: startedMs > 0 ? new Date(startedMs).toISOString() : "",
+        startAtMs: startedMs,
+        endAt: expiresMs > 0 ? new Date(expiresMs).toISOString() : "",
+        endAtMs: expiresMs,
+        daysRemaining,
+        isExpiringSoon,
+        renewalCount: Number(sp.renewalCount || 0),
+        renewalHistory: Array.isArray(sp.renewalHistory) ? sp.renewalHistory : [],
       });
     }
   }
@@ -439,6 +515,7 @@ export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null) {
     let membershipStatusSummary = "NONE";
     if (statusSet.includes("ACTIVE")) membershipStatusSummary = "ACTIVE";
     else if (statusSet.includes("PENDING")) membershipStatusSummary = "PENDING";
+    else if (statusSet.includes("EXPIRED")) membershipStatusSummary = "EXPIRED";
     else if (statusSet.includes("SUSPENDED")) membershipStatusSummary = "SUSPENDED";
     else if (statusSet.includes("INACTIVE")) membershipStatusSummary = "INACTIVE";
     else if (statusSet.includes("REJECTED")) membershipStatusSummary = "REJECTED";
@@ -447,6 +524,10 @@ export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null) {
     const membershipDates = m.memberships.map((x) => parseTimestampMs(x.createdAt)).filter((ms) => ms > 0);
     const latestMembershipAtMs = membershipDates.length > 0 ? Math.max(...membershipDates) : m.createdAtMs;
     const latestMembershipAt = latestMembershipAtMs > 0 ? new Date(latestMembershipAtMs).toISOString() : m.createdAt;
+    const activeMembershipCount = m.memberships.filter((x) => x.status === "ACTIVE").length;
+    const pendingMembershipCount = m.memberships.filter((x) => x.status === "PENDING").length;
+    const expiredMembershipCount = m.memberships.filter((x) => x.status === "EXPIRED").length;
+    const expiringSoonCount = m.memberships.filter((x) => Boolean(x.isExpiringSoon)).length;
 
     allMembers.push({
       ...m,
@@ -457,6 +538,10 @@ export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null) {
       membershipStatuses: statusSet,
       membershipStatusSummary,
       membershipCount: m.memberships.length,
+      activeMembershipCount,
+      pendingMembershipCount,
+      expiredMembershipCount,
+      expiringSoonCount,
       latestMembershipAt,
       latestMembershipAtMs,
     });
@@ -603,6 +688,8 @@ export function filterAndSortCrmMembers(allMembers, query = {}, nowMs = Date.now
     inactiveMembers: allMembers.filter((m) => m.accountActivityStatus === "INACTIVE").length,
     suspendedMembers: allMembers.filter((m) => m.isRevoked || m.membershipStatuses.includes("SUSPENDED")).length,
     pendingMemberships: allMembers.filter((m) => m.membershipStatuses.includes("PENDING")).length,
+    expiredMemberships: allMembers.filter((m) => m.membershipStatuses.includes("EXPIRED")).length,
+    expiringSoonMemberships: allMembers.filter((m) => (m.expiringSoonCount || 0) > 0).length,
   };
 
   return {

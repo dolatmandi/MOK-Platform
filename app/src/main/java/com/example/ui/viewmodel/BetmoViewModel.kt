@@ -130,6 +130,8 @@ import com.example.data.model.SmartAccessEngine
 import com.example.data.model.SmartAccessSection
 import com.example.data.model.SmartMembershipSubmission
 import com.example.data.model.SocialLinkItem
+import com.example.data.model.SpaceArchiveComment
+import com.example.data.model.SpacePieceProposal
 import com.example.data.model.SpaceSubscriptionMember
 import com.example.data.model.Store
 import com.example.data.model.StudentOnboardingData
@@ -142,11 +144,30 @@ import com.example.data.model.UserRequest
 import com.example.data.model.UserRole
 import com.example.data.model.Venue
 import com.example.data.model.Workshop
+import com.example.data.model.AdminAnalyticsReport
+import com.example.data.model.CrmFilterQuery
+import com.example.data.model.CrmMemberDetail
+import com.example.data.model.CrmMembersPage
+import com.example.data.model.HierarchicalFilterNode
+import com.example.data.model.MEMBERSHIP_VALIDITY_DAYS
+import com.example.data.model.MEMBERSHIP_VALIDITY_MS
+import com.example.data.model.MembershipDetailDossier
+import com.example.data.model.RenewalHistoryEntry
+import com.example.data.model.StructureSettingsUpdate
+import com.example.data.model.UnifiedMembershipRow
+import com.example.data.model.UnifiedMembershipsPage
+import com.example.data.model.UnifiedMembershipsQuery
+import com.example.data.model.UnifiedStructureDetail
+import com.example.data.model.UnifiedStructureItem
 import com.example.data.model.distinctByNormalizedId
+import com.example.data.repository.AdminCrmProjectionHelper
 import com.example.data.repository.BetmoRepository
 import com.example.data.repository.MusicClinicDraft
 import com.example.data.repository.PreferencesRepository
+import com.example.data.repository.UnifiedAdminProjectionHelper
 import com.example.util.ChatUploadValidator
+import com.example.util.JalaliCalendar
+import com.example.util.ServerClock
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -511,6 +532,14 @@ class BetmoViewModel(
         repository.community.observeManagedHallBanners(editor)
     }.safeState(SeedData.defaultManagedHallBanners, "زیرساخت تالارها")
 
+    val pieceProposals: StateFlow<List<SpacePieceProposal>> =
+        repository.community.observePieceProposals()
+            .safeState(emptyList(), "پیشنهاد قطعات")
+
+    val archiveComments: StateFlow<List<SpaceArchiveComment>> =
+        repository.community.observeArchiveComments()
+            .safeState(emptyList(), "نظرات آرشیو")
+
     val adminAuditLogs: StateFlow<List<AdminAuditLog>> = _portalSession.flatMapLatest { session ->
         repository.community.observeAuditLogs(session)
     }.safeState(emptyList(), "گزارش ممیزی مدیران")
@@ -841,13 +870,220 @@ class BetmoViewModel(
     private val _recoveryAuditLogs = MutableStateFlow<List<RecoveryAuditLogItem>>(emptyList())
     val recoveryAuditLogs: StateFlow<List<RecoveryAuditLogItem>> = _recoveryAuditLogs.asStateFlow()
 
-    // --- SECTION 3: INDEPENDENT 4-SECTION MEMBERSHIP APPROVAL SYSTEM ---
+    // --- SECTION 3: INDEPENDENT 4-SECTION MEMBERSHIP APPROVAL SYSTEM & UNIFIED ADMIN CENTER ---
     private val _sectionMemberships = MutableStateFlow<List<SectionMembershipItem>>(emptyList())
     val sectionMemberships: StateFlow<List<SectionMembershipItem>> = _sectionMemberships.asStateFlow()
     private val _sectionMembershipCounts = MutableStateFlow(SectionMembershipCounts())
     val sectionMembershipCounts: StateFlow<SectionMembershipCounts> = _sectionMembershipCounts.asStateFlow()
     private val _sectionMembershipAuditLogs = MutableStateFlow<List<SectionMembershipAuditLog>>(emptyList())
     val sectionMembershipAuditLogs: StateFlow<List<SectionMembershipAuditLog>> = _sectionMembershipAuditLogs.asStateFlow()
+
+    private val _unifiedMembershipsQuery = MutableStateFlow(UnifiedMembershipsQuery())
+    val unifiedMembershipsQuery: StateFlow<UnifiedMembershipsQuery> = _unifiedMembershipsQuery.asStateFlow()
+    private val _remoteUnifiedStructures = MutableStateFlow<List<UnifiedStructureItem>?>(null)
+    private val _remoteHierarchicalTree = MutableStateFlow<List<HierarchicalFilterNode>?>(null)
+    private val _remoteUnifiedMembershipsPage = MutableStateFlow<UnifiedMembershipsPage?>(null)
+    private val _unifiedAdminLoading = MutableStateFlow(false)
+    val unifiedAdminLoading: StateFlow<Boolean> = _unifiedAdminLoading.asStateFlow()
+    private val _selectedMembershipDossier = MutableStateFlow<MembershipDetailDossier?>(null)
+    val selectedMembershipDossier: StateFlow<MembershipDetailDossier?> = _selectedMembershipDossier.asStateFlow()
+    private val _dossierLoading = MutableStateFlow(false)
+    val dossierLoading: StateFlow<Boolean> = _dossierLoading.asStateFlow()
+    private val _selectedStructureDetail = MutableStateFlow<UnifiedStructureDetail?>(null)
+    val selectedStructureDetail: StateFlow<UnifiedStructureDetail?> = _selectedStructureDetail.asStateFlow()
+    private val _structureDetailLoading = MutableStateFlow(false)
+    val structureDetailLoading: StateFlow<Boolean> = _structureDetailLoading.asStateFlow()
+    private val _remoteAnalyticsReport = MutableStateFlow<AdminAnalyticsReport?>(null)
+
+    private val _crmFilterQuery = MutableStateFlow(CrmFilterQuery())
+    val crmFilterQuery: StateFlow<CrmFilterQuery> = _crmFilterQuery.asStateFlow()
+    private val _crmLoading = MutableStateFlow(false)
+    val crmLoading: StateFlow<Boolean> = _crmLoading.asStateFlow()
+    private val _remoteCrmMembersPage = MutableStateFlow<CrmMembersPage?>(null)
+    private val _selectedCrmMemberDetail = MutableStateFlow<CrmMemberDetail?>(null)
+    val selectedCrmMemberDetail: StateFlow<CrmMemberDetail?> = _selectedCrmMemberDetail.asStateFlow()
+    private val _crmDetailLoading = MutableStateFlow(false)
+    val crmDetailLoading: StateFlow<Boolean> = _crmDetailLoading.asStateFlow()
+
+    private fun mergeSpaceIntoSectionMemberships(
+        sectionList: List<SectionMembershipItem>,
+        spaceList: List<SpaceSubscriptionMember>
+    ): List<SectionMembershipItem> {
+        if (spaceList.isEmpty()) return sectionList
+        val seenKeys = sectionList.map {
+            val cid = UnifiedAdminProjectionHelper.canonicalStructureId(it.sectionType, it.sectionId)
+            "${it.userId.trim()}|${it.sectionType.wireValue}|$cid"
+        }.toSet()
+        val extra = spaceList.mapNotNull { sp ->
+            val st = SectionType.fromRaw(sp.targetType)
+            val cid = UnifiedAdminProjectionHelper.canonicalStructureId(st, sp.targetId)
+            val key = "${sp.userId.trim()}|${st.wireValue}|$cid"
+            if (key in seenKeys) null
+            else SectionMembershipItem(
+                id = sp.id,
+                userId = sp.userId,
+                userName = sp.userName,
+                userPhone = sp.phone,
+                sectionType = st,
+                sectionId = cid,
+                sectionTitle = sp.targetTitle,
+                status = SectionMembershipStatus.fromRaw(sp.effectiveStatus()),
+                requestNote = sp.notes,
+                adminNote = sp.adminNote,
+                rejectionReason = sp.rejectionReason,
+                cancellationReason = sp.cancellationReason,
+                createdAt = sp.createdAtText,
+                startAt = if (sp.startedAtEpochMs > 0L) UnifiedAdminProjectionHelper.toIsoUtc(sp.startedAtEpochMs) else "",
+                startAtMs = sp.startedAtEpochMs,
+                endAt = if (sp.expiresAtEpochMs > 0L) UnifiedAdminProjectionHelper.toIsoUtc(sp.expiresAtEpochMs) else "",
+                endAtMs = sp.expiresAtEpochMs,
+                renewalCount = sp.renewalCount
+            )
+        }
+        return sectionList + extra
+    }
+
+    private val mergedUnifiedMembershipsFlow: Flow<List<SectionMembershipItem>> = combine(
+        _sectionMemberships,
+        spaceMemberships
+    ) { sec, space -> mergeSpaceIntoSectionMemberships(sec, space) }
+
+    val unifiedStructures: StateFlow<List<UnifiedStructureItem>> = combine(
+        _remoteUnifiedStructures,
+        houses,
+        clubs,
+        venues,
+        managedHallBanners,
+        organizations,
+        houseSubscriptionConfigs,
+        clubSubscriptionConfigs,
+        mergedUnifiedMembershipsFlow,
+        _backendAdmins
+    ) { values ->
+        @Suppress("UNCHECKED_CAST")
+        val remote = values[0] as List<UnifiedStructureItem>?
+        if (remote != null && remote.isNotEmpty() && AdminAuthClient.isConfigured()) {
+            remote
+        } else {
+            @Suppress("UNCHECKED_CAST")
+            UnifiedAdminProjectionHelper.buildDynamicStructureCatalog(
+                houses = values[1] as List<InstrumentHouse>,
+                clubs = values[2] as List<GenreClub>,
+                venues = values[3] as List<Venue>,
+                managedHalls = values[4] as List<ManagedHallBanner>,
+                organizations = values[5] as List<OrganizationItem>,
+                houseConfigs = values[6] as List<HouseSubscriptionConfig>,
+                clubConfigs = values[7] as List<ClubSubscriptionConfig>,
+                memberships = values[8] as List<SectionMembershipItem>,
+                admins = values[9] as List<BackendAdminAccount>
+            )
+        }
+    }.safeState(emptyList(), "ساختارهای یکپارچه MOK")
+
+    val hierarchicalFilterTree: StateFlow<List<HierarchicalFilterNode>> = combine(
+        _remoteHierarchicalTree,
+        unifiedStructures,
+        mergedUnifiedMembershipsFlow
+    ) { remoteTree, structs, mems ->
+        if (remoteTree != null && remoteTree.isNotEmpty() && AdminAuthClient.isConfigured()) {
+            remoteTree
+        } else {
+            UnifiedAdminProjectionHelper.buildHierarchicalFilterTree(structs, mems)
+        }
+    }.safeState(emptyList(), "درخت فیلتر سلسله‌مراتبی")
+
+    val unifiedMembershipRows: StateFlow<List<UnifiedMembershipRow>> = combine(
+        mergedUnifiedMembershipsFlow,
+        managedUsers,
+        unifiedStructures,
+        _portalSession
+    ) { mems, users, structs, session ->
+        UnifiedAdminProjectionHelper.toUnifiedRows(mems, users, structs, session)
+    }.safeState(emptyList(), "ردیف‌های یکپارچه عضویت")
+
+    val unifiedMembershipsPage: StateFlow<UnifiedMembershipsPage> = combine(
+        _remoteUnifiedMembershipsPage,
+        _unifiedMembershipsQuery,
+        mergedUnifiedMembershipsFlow,
+        managedUsers,
+        unifiedStructures,
+        _portalSession
+    ) { values ->
+        val remotePage = values[0] as UnifiedMembershipsPage?
+        val query = values[1] as UnifiedMembershipsQuery
+        if (remotePage != null && AdminAuthClient.isConfigured()) {
+            remotePage
+        } else {
+            @Suppress("UNCHECKED_CAST")
+            UnifiedAdminProjectionHelper.queryUnifiedMemberships(
+                query = query,
+                memberships = values[2] as List<SectionMembershipItem>,
+                users = values[3] as List<AppUser>,
+                structures = values[4] as List<UnifiedStructureItem>,
+                session = values[5] as PortalAuthSession
+            )
+        }
+    }.safeState(UnifiedMembershipsPage(), "صفحه عضویت‌های یکپارچه")
+
+    val unifiedAnalyticsReport: StateFlow<AdminAnalyticsReport> = combine(
+        _remoteAnalyticsReport,
+        managedUsers,
+        unifiedStructures,
+        mergedUnifiedMembershipsFlow,
+        _sectionMembershipAuditLogs,
+        _portalSession
+    ) { values ->
+        val remote = values[0] as AdminAnalyticsReport?
+        if (remote != null && AdminAuthClient.isConfigured()) {
+            remote
+        } else {
+            @Suppress("UNCHECKED_CAST")
+            UnifiedAdminProjectionHelper.buildAnalyticsReport(
+                users = values[1] as List<AppUser>,
+                structures = values[2] as List<UnifiedStructureItem>,
+                memberships = values[3] as List<SectionMembershipItem>,
+                auditLogs = values[4] as List<SectionMembershipAuditLog>,
+                session = values[5] as PortalAuthSession
+            )
+        }
+    }.safeState(AdminAnalyticsReport(), "گزارش آمار و عملکرد MOK")
+
+    val crmMembersPage: StateFlow<CrmMembersPage> = combine(
+        _remoteCrmMembersPage,
+        _crmFilterQuery,
+        managedUsers,
+        _sectionMemberships,
+        orgMemberships,
+        spaceMemberships,
+        requests,
+        supportTickets,
+        organizations,
+        houses,
+        clubs,
+        venues,
+        managedHallBanners
+    ) { values ->
+        val remote = values[0] as CrmMembersPage?
+        if (remote != null && AdminAuthClient.isConfigured()) {
+            remote
+        } else {
+            @Suppress("UNCHECKED_CAST")
+            AdminCrmProjectionHelper.buildMembersPageFromLocalState(
+                query = values[1] as CrmFilterQuery,
+                users = values[2] as List<AppUser>,
+                sectionMemberships = values[3] as List<SectionMembershipItem>,
+                orgMemberships = values[4] as List<OrganizationMembershipItem>,
+                spaceMemberships = values[5] as List<SpaceSubscriptionMember>,
+                requests = values[6] as List<UserRequest>,
+                tickets = values[7] as List<SupportTicket>,
+                organizations = values[8] as List<OrganizationItem>,
+                houses = values[9] as List<InstrumentHouse>,
+                clubs = values[10] as List<GenreClub>,
+                venues = values[11] as List<Venue>,
+                managedHalls = values[12] as List<ManagedHallBanner>
+            )
+        }
+    }.safeState(CrmMembersPage(), "مدیریت یکپارچه کاربران و اعضا (CRM)")
 
     // --- SECTION 4: LIVE AUDIO CONFERENCE ROOMS ---
     private var customAudioTransportFactory: ((Context) -> LiveAudioTransport)? = null
@@ -3510,6 +3746,29 @@ class BetmoViewModel(
         repository.community.updateSpaceMembershipStatus(_portalSession.value, membershipId, newStatus, adminNote)
     }
 
+    fun renewSpaceMembership(
+        membershipId: String,
+        durationDays: Int = 30,
+        reason: String = ""
+    ) = runMutation("اعتبار عضویت با موفقیت تمدید شد.") {
+        repository.community.renewSpaceMembership(_portalSession.value, membershipId, durationDays, reason).map { Unit }
+    }
+
+    fun deleteSpaceMembership(membershipId: String) =
+        runMutation("رکورد عضویت حذف شد.") {
+            repository.community.deleteSpaceMembership(_portalSession.value, membershipId)
+        }
+
+    fun deletePieceProposal(proposalId: String) =
+        runMutation("پیشنهاد قطعه حذف شد.") {
+            repository.community.deletePieceProposal(_portalSession.value, proposalId)
+        }
+
+    fun deleteArchiveComment(commentId: String) =
+        runMutation("دیدگاه آرشیو حذف شد.") {
+            repository.community.deleteArchiveComment(_portalSession.value, commentId)
+        }
+
     fun createOrActivateSpaceMembershipForUser(
         targetType: String,
         targetId: String,
@@ -3518,7 +3777,7 @@ class BetmoViewModel(
         userName: String,
         phone: String,
         adminNote: String = ""
-    ) = runMutation("عضویت با موفقیت فعال شد.") {
+    ) = runMutation("عضویت ۳۰ روزه با موفقیت فعال شد.") {
         repository.community.createOrActivateSpaceMembershipForUser(
             _portalSession.value, targetType, targetId, targetTitle, userId, userName, phone, adminNote
         ).map { Unit }
@@ -4982,17 +5241,21 @@ class BetmoViewModel(
     // =========================================================================
 
     private fun applySectionMembershipListUpdate(list: List<SectionMembershipItem>) {
+        val nowMs = ServerClock.nowMs()
         val distinct = list.distinctByNormalizedId { it.id }
         _sectionMemberships.value = distinct
+        val activeList = distinct.filter { it.effectiveStatus(nowMs) == SectionMembershipStatus.ACTIVE }
         _sectionMembershipCounts.value = SectionMembershipCounts(
             total = distinct.size,
-            pending = distinct.count { it.status.isPendingBucket },
-            pendingOnly = distinct.count { it.status == SectionMembershipStatus.PENDING },
-            underReview = distinct.count { it.status == SectionMembershipStatus.UNDER_REVIEW },
-            active = distinct.count { it.status == SectionMembershipStatus.ACTIVE },
-            suspended = distinct.count { it.status == SectionMembershipStatus.SUSPENDED },
-            rejected = distinct.count { it.status == SectionMembershipStatus.REJECTED },
-            revoked = distinct.count { it.status == SectionMembershipStatus.REVOKED }
+            pending = distinct.count { it.effectiveStatus(nowMs).isPendingBucket },
+            pendingOnly = distinct.count { it.effectiveStatus(nowMs) == SectionMembershipStatus.PENDING },
+            underReview = distinct.count { it.effectiveStatus(nowMs) == SectionMembershipStatus.UNDER_REVIEW },
+            active = activeList.size,
+            expiringSoon = activeList.count { it.isExpiringSoonAt(nowMs) },
+            expired = distinct.count { it.effectiveStatus(nowMs) == SectionMembershipStatus.EXPIRED },
+            suspended = distinct.count { it.effectiveStatus(nowMs) == SectionMembershipStatus.SUSPENDED },
+            rejected = distinct.count { it.effectiveStatus(nowMs) == SectionMembershipStatus.REJECTED },
+            revoked = distinct.count { it.effectiveStatus(nowMs) == SectionMembershipStatus.REVOKED }
         )
     }
 
@@ -5085,6 +5348,7 @@ class BetmoViewModel(
                     }
                 )
             } else {
+                val nowMs = ServerClock.nowMs()
                 val created = SectionMembershipItem(
                     id = "secmem_${System.currentTimeMillis()}",
                     userId = session.userId,
@@ -5096,7 +5360,9 @@ class BetmoViewModel(
                     trackKey = trackKey,
                     subUnit = subUnit,
                     status = SectionMembershipStatus.PENDING,
-                    requestNote = requestNote
+                    requestNote = requestNote,
+                    createdAt = UnifiedAdminProjectionHelper.toIsoUtc(nowMs),
+                    updatedAt = UnifiedAdminProjectionHelper.toIsoUtc(nowMs)
                 )
                 applySectionMembershipListUpdate(listOf(created) + _sectionMemberships.value)
                 _toastMessage.tryEmit("درخواست عضویت در لیست انتظار ثبت شد.")
@@ -5131,6 +5397,7 @@ class BetmoViewModel(
                         val next = _sectionMemberships.value.map { if (it.id == updated.id) updated else it }
                         applySectionMembershipListUpdate(next)
                         refreshSectionMembershipAuditLogs(overrideBaseUrl = overrideBaseUrl)
+                        refreshUnifiedAdminCenter(overrideBaseUrl = overrideBaseUrl)
                         refreshMemberships()
                         _toastMessage.tryEmit("عملیات «${action.buttonLabel}» با موفقیت انجام شد.")
                         onComplete(true)
@@ -5141,20 +5408,652 @@ class BetmoViewModel(
                     }
                 )
             } else {
+                val nowMs = ServerClock.nowMs()
+                val nowIso = UnifiedAdminProjectionHelper.toIsoUtc(nowMs)
+                val actorName = session.displayName.ifBlank { session.username.ifBlank { session.phone } }
+                val cleanNote = adminNote.trim()
+                if (action == SectionManagementAction.REJECT && cleanNote.isBlank()) {
+                    _toastMessage.tryEmit("ذکر دلیل رد درخواست عضویت الزامی است.")
+                    onComplete(false)
+                    return@launch
+                }
+                if (action == SectionManagementAction.RENEW) {
+                    renewSectionMembership(membershipId, MEMBERSHIP_VALIDITY_DAYS, cleanNote, null, overrideBaseUrl, onComplete)
+                    return@launch
+                }
                 val nextStatus = when (action) {
                     SectionManagementAction.APPROVE -> SectionMembershipStatus.ACTIVE
                     SectionManagementAction.REJECT -> SectionMembershipStatus.REJECTED
                     SectionManagementAction.REVOKE -> SectionMembershipStatus.REVOKED
                     SectionManagementAction.REVIEW -> SectionMembershipStatus.UNDER_REVIEW
                     SectionManagementAction.SUSPEND -> SectionMembershipStatus.SUSPENDED
+                    SectionManagementAction.RENEW -> SectionMembershipStatus.ACTIVE
                 }
-                val next = _sectionMemberships.value.map {
-                    if (it.id == membershipId) it.copy(status = nextStatus, adminNote = adminNote, reviewedBy = session.username)
-                    else it
+                var updatedTarget: SectionMembershipItem? = null
+                val next = _sectionMemberships.value.map { cur ->
+                    if (cur.id != membershipId) return@map cur
+                    val endMs = if (action == SectionManagementAction.APPROVE) nowMs + MEMBERSHIP_VALIDITY_MS else 0L
+                    val upd = cur.copy(
+                        status = nextStatus,
+                        adminNote = cleanNote.ifBlank { cur.adminNote },
+                        reviewedBy = actorName,
+                        reviewedAt = nowIso,
+                        approvedBy = if (action == SectionManagementAction.APPROVE) actorName else cur.approvedBy,
+                        approvedAt = if (action == SectionManagementAction.APPROVE) nowIso else cur.approvedAt,
+                        startAt = if (action == SectionManagementAction.APPROVE) nowIso else cur.startAt,
+                        startAtMs = if (action == SectionManagementAction.APPROVE) nowMs else 0L,
+                        endAt = if (action == SectionManagementAction.APPROVE) UnifiedAdminProjectionHelper.toIsoUtc(endMs) else "",
+                        endAtMs = endMs,
+                        daysRemaining = if (action == SectionManagementAction.APPROVE) MEMBERSHIP_VALIDITY_DAYS else 0,
+                        isExpiringSoon = false,
+                        rejectionReason = if (action == SectionManagementAction.REJECT) cleanNote else cur.rejectionReason,
+                        cancellationReason = if (action == SectionManagementAction.REVOKE) cleanNote else cur.cancellationReason,
+                        updatedAt = nowIso,
+                        version = cur.version + 1
+                    )
+                    updatedTarget = upd
+                    upd
                 }
                 applySectionMembershipListUpdate(next)
+                if (updatedTarget == null && spaceMemberships.value.any { it.id == membershipId }) {
+                    val mappedStatus = when (action) {
+                        SectionManagementAction.APPROVE, SectionManagementAction.RENEW -> "ACTIVE"
+                        SectionManagementAction.REJECT -> "REJECTED"
+                        SectionManagementAction.REVOKE -> "REVOKED"
+                        SectionManagementAction.SUSPEND -> "CANCELLED"
+                        SectionManagementAction.REVIEW -> "PENDING_APPROVAL"
+                    }
+                    repository.community.updateSpaceMembershipStatus(session, membershipId, mappedStatus, cleanNote)
+                }
+                updatedTarget?.let { t ->
+                    val log = SectionMembershipAuditLog(
+                        id = "audit_${nowMs}_${membershipId.takeLast(6)}",
+                        membershipId = membershipId,
+                        userId = t.userId,
+                        sectionType = t.sectionType,
+                        sectionId = t.sectionId,
+                        action = action.wireValue,
+                        previousStatus = "",
+                        newStatus = nextStatus.wireValue,
+                        actorUsername = actorName,
+                        actorRole = session.role.name,
+                        note = cleanNote.ifBlank { action.buttonLabel },
+                        createdAt = nowIso
+                    )
+                    _sectionMembershipAuditLogs.value = listOf(log) + _sectionMembershipAuditLogs.value
+                }
                 _toastMessage.tryEmit("وضعیت عضویت به «${nextStatus.persianLabel}» تغییر یافت.")
                 onComplete(true)
+            }
+        }
+    }
+
+    fun renewSectionMembership(
+        membershipId: String,
+        durationDays: Int = MEMBERSHIP_VALIDITY_DAYS,
+        reason: String = "",
+        expectedVersion: Int? = null,
+        overrideBaseUrl: String? = null,
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        if (!session.isAdminSession || session.isRevoked) {
+            _toastMessage.tryEmit("فقط مدیران مجاز قادر به تمدید عضویت هستند.")
+            onComplete(false)
+            return
+        }
+        viewModelScope.launch {
+            if (AdminAuthClient.isConfigured(overrideBaseUrl) && session.token.isNotBlank()) {
+                AdminAuthClient.renewSectionMembership(
+                    token = session.token,
+                    membershipId = membershipId,
+                    durationDays = durationDays,
+                    reason = reason,
+                    expectedVersion = expectedVersion,
+                    overrideBaseUrl = overrideBaseUrl
+                ).fold(
+                    onSuccess = { updated ->
+                        val next = _sectionMemberships.value.map { if (it.id == updated.id) updated else it }
+                        applySectionMembershipListUpdate(next)
+                        refreshSectionMembershipAuditLogs(overrideBaseUrl = overrideBaseUrl)
+                        refreshUnifiedAdminCenter(overrideBaseUrl = overrideBaseUrl)
+                        _toastMessage.tryEmit("عضویت با موفقیت به مدت ${JalaliCalendar.toPersianDigits(durationDays.toString())} روز تمدید شد.")
+                        onComplete(true)
+                    },
+                    onFailure = { err ->
+                        _toastMessage.tryEmit(err.localizedMessage ?: "تمدید عضویت ناموفق بود.")
+                        onComplete(false)
+                    }
+                )
+            } else {
+                val nowMs = ServerClock.nowMs()
+                val nowIso = UnifiedAdminProjectionHelper.toIsoUtc(nowMs)
+                val actorName = session.displayName.ifBlank { session.username.ifBlank { session.phone } }
+                val existingSec = _sectionMemberships.value.firstOrNull { it.id == membershipId }
+                if (existingSec != null) {
+                    val (newStartMs, newEndMs, preservedDays) = UnifiedAdminProjectionHelper.computeRenewalDates(
+                        existingSec,
+                        durationDays = durationDays,
+                        nowMs = nowMs
+                    )
+                    val totalDaysRem = kotlin.math.ceil((newEndMs - nowMs).toDouble() / 86_400_000.0).toInt().coerceAtLeast(1)
+                    val entry = RenewalHistoryEntry(
+                        id = "ren_${nowMs}",
+                        renewedAt = nowIso,
+                        renewedBy = actorName,
+                        actorRole = session.role.name,
+                        durationDays = durationDays,
+                        previousStatus = existingSec.effectiveStatus(nowMs).wireValue,
+                        previousEndAt = existingSec.endAt,
+                        newStartAt = UnifiedAdminProjectionHelper.toIsoUtc(newStartMs),
+                        newEndAt = UnifiedAdminProjectionHelper.toIsoUtc(newEndMs),
+                        preservedRemainingDays = preservedDays,
+                        reason = reason.trim()
+                    )
+                    val updated = existingSec.copy(
+                        status = SectionMembershipStatus.ACTIVE,
+                        startAt = UnifiedAdminProjectionHelper.toIsoUtc(newStartMs),
+                        startAtMs = newStartMs,
+                        endAt = UnifiedAdminProjectionHelper.toIsoUtc(newEndMs),
+                        endAtMs = newEndMs,
+                        expiredAt = "",
+                        daysRemaining = totalDaysRem,
+                        isExpiringSoon = totalDaysRem <= 5,
+                        renewalCount = existingSec.renewalCount + 1,
+                        renewalHistory = listOf(entry) + existingSec.renewalHistory,
+                        adminNote = reason.trim().ifBlank { existingSec.adminNote },
+                        updatedAt = nowIso,
+                        version = existingSec.version + 1
+                    )
+                    applySectionMembershipListUpdate(_sectionMemberships.value.map { if (it.id == membershipId) updated else it })
+                    val log = SectionMembershipAuditLog(
+                        id = "audit_${nowMs}_ren",
+                        membershipId = membershipId,
+                        userId = existingSec.userId,
+                        sectionType = existingSec.sectionType,
+                        sectionId = existingSec.sectionId,
+                        action = "RENEW",
+                        previousStatus = existingSec.effectiveStatus(nowMs).wireValue,
+                        newStatus = SectionMembershipStatus.ACTIVE.wireValue,
+                        actorUsername = actorName,
+                        actorRole = session.role.name,
+                        note = if (preservedDays > 0) "تمدید $durationDays روزه (حفظ $preservedDays روز باقیمانده)" else "تمدید مجدد $durationDays روزه",
+                        createdAt = nowIso
+                    )
+                    _sectionMembershipAuditLogs.value = listOf(log) + _sectionMembershipAuditLogs.value
+                    _toastMessage.tryEmit("عضویت به مدت ${JalaliCalendar.toPersianDigits(durationDays.toString())} روز تمدید شد.")
+                    onComplete(true)
+                } else {
+                    repository.community.renewSpaceMembership(session, membershipId, durationDays, reason).fold(
+                        onSuccess = {
+                            _toastMessage.tryEmit("اعتبار عضویت تمدید شد.")
+                            onComplete(true)
+                        },
+                        onFailure = { err ->
+                            _toastMessage.tryEmit(err.localizedMessage ?: "تمدید عضویت ناموفق بود.")
+                            onComplete(false)
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    fun performBulkSectionMembershipAction(
+        membershipIds: List<String>,
+        action: SectionManagementAction,
+        adminNote: String = "",
+        durationDays: Int = MEMBERSHIP_VALIDITY_DAYS,
+        overrideBaseUrl: String? = null,
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        val cleanIds = membershipIds.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        if (cleanIds.isEmpty()) {
+            onComplete(false)
+            return
+        }
+        val session = _portalSession.value
+        if (!session.isAdminSession || session.isRevoked) {
+            _toastMessage.tryEmit("فقط مدیران مجاز قادر به عملیات گروهی هستند.")
+            onComplete(false)
+            return
+        }
+        viewModelScope.launch {
+            if (AdminAuthClient.isConfigured(overrideBaseUrl) && session.token.isNotBlank()) {
+                AdminAuthClient.bulkSectionMembershipAction(
+                    token = session.token,
+                    membershipIds = cleanIds,
+                    action = action,
+                    adminNote = adminNote,
+                    durationDays = durationDays,
+                    overrideBaseUrl = overrideBaseUrl
+                ).fold(
+                    onSuccess = { updatedList ->
+                        val byId = updatedList.associateBy { it.id }
+                        val next = _sectionMemberships.value.map { byId[it.id] ?: it }
+                        applySectionMembershipListUpdate(next)
+                        refreshSectionMembershipAuditLogs(overrideBaseUrl = overrideBaseUrl)
+                        refreshUnifiedAdminCenter(overrideBaseUrl = overrideBaseUrl)
+                        _toastMessage.tryEmit("عملیات گروهی برای ${JalaliCalendar.toPersianDigits(updatedList.size.toString())} عضویت انجام شد.")
+                        onComplete(true)
+                    },
+                    onFailure = { err ->
+                        _toastMessage.tryEmit(err.localizedMessage ?: "عملیات گروهی ناموفق بود.")
+                        onComplete(false)
+                    }
+                )
+            } else {
+                cleanIds.forEach { id ->
+                    if (action == SectionManagementAction.RENEW) {
+                        renewSectionMembership(id, durationDays, adminNote, null, overrideBaseUrl)
+                    } else {
+                        performSectionMembershipAction(id, action, adminNote, overrideBaseUrl)
+                    }
+                }
+                onComplete(true)
+            }
+        }
+    }
+
+    fun updateUnifiedMembershipsQuery(transform: (UnifiedMembershipsQuery) -> UnifiedMembershipsQuery) {
+        val next = transform(_unifiedMembershipsQuery.value)
+        _unifiedMembershipsQuery.value = next
+        val session = _portalSession.value
+        if (session.isAdminSession && session.token.isNotBlank() && AdminAuthClient.isConfigured()) {
+            viewModelScope.launch {
+                AdminAuthClient.listUnifiedMemberships(session.token, next).onSuccess {
+                    _remoteUnifiedMembershipsPage.value = it
+                }
+            }
+        }
+    }
+
+    fun refreshUnifiedAdminCenter(overrideBaseUrl: String? = null) {
+        val session = _portalSession.value
+        if (!session.isAdminSession || session.mustChangePassword || session.token.isBlank()) return
+        if (!AdminAuthClient.isConfigured(overrideBaseUrl)) return
+        viewModelScope.launch {
+            _unifiedAdminLoading.value = true
+            AdminAuthClient.getUnifiedStructureCatalog(session.token, overrideBaseUrl = overrideBaseUrl).onSuccess { (structs, tree) ->
+                _remoteUnifiedStructures.value = structs
+                _remoteHierarchicalTree.value = tree
+            }
+            AdminAuthClient.listUnifiedMemberships(session.token, _unifiedMembershipsQuery.value, overrideBaseUrl).onSuccess {
+                _remoteUnifiedMembershipsPage.value = it
+            }
+            AdminAuthClient.getUnifiedAnalyticsReport(session.token, overrideBaseUrl).onSuccess {
+                _remoteAnalyticsReport.value = it
+            }
+            _unifiedAdminLoading.value = false
+        }
+    }
+
+    fun loadMembershipDossier(membershipId: String, overrideBaseUrl: String? = null) {
+        val session = _portalSession.value
+        viewModelScope.launch {
+            _dossierLoading.value = true
+            val remote = if (session.isAdminSession && session.token.isNotBlank() && AdminAuthClient.isConfigured(overrideBaseUrl)) {
+                AdminAuthClient.getUnifiedMembershipDossier(session.token, membershipId, overrideBaseUrl).getOrNull()
+            } else null
+            _selectedMembershipDossier.value = remote ?: UnifiedAdminProjectionHelper.buildMembershipDetailDossier(
+                membershipId = membershipId,
+                memberships = mergeSpaceIntoSectionMemberships(_sectionMemberships.value, spaceMemberships.value),
+                users = managedUsers.value,
+                structures = unifiedStructures.value,
+                auditLogs = _sectionMembershipAuditLogs.value,
+                session = session
+            )
+            _dossierLoading.value = false
+        }
+    }
+
+    fun clearMembershipDossier() {
+        _selectedMembershipDossier.value = null
+    }
+
+    fun loadStructureDetail(sectionType: SectionType, sectionId: String, overrideBaseUrl: String? = null) {
+        val session = _portalSession.value
+        viewModelScope.launch {
+            _structureDetailLoading.value = true
+            val remote = if (session.isAdminSession && session.token.isNotBlank() && AdminAuthClient.isConfigured(overrideBaseUrl)) {
+                AdminAuthClient.getUnifiedStructureDetail(session.token, sectionType, sectionId, overrideBaseUrl).getOrNull()
+            } else null
+            _selectedStructureDetail.value = remote ?: UnifiedAdminProjectionHelper.buildStructureDetail(
+                sectionType = sectionType,
+                sectionId = sectionId,
+                structures = unifiedStructures.value,
+                memberships = mergeSpaceIntoSectionMemberships(_sectionMemberships.value, spaceMemberships.value),
+                users = managedUsers.value,
+                auditLogs = _sectionMembershipAuditLogs.value,
+                execRequests = clubExecutiveRequests.value,
+                session = session
+            )
+            _structureDetailLoading.value = false
+        }
+    }
+
+    fun clearStructureDetail() {
+        _selectedStructureDetail.value = null
+    }
+
+    fun updateUnifiedStructureSettings(
+        update: StructureSettingsUpdate,
+        overrideBaseUrl: String? = null,
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        if (!session.isAdminSession || session.isRevoked) {
+            _toastMessage.tryEmit("دسترسی ویرایش تنظیمات ساختار ندارید.")
+            onComplete(false)
+            return
+        }
+        viewModelScope.launch {
+            if (AdminAuthClient.isConfigured(overrideBaseUrl) && session.token.isNotBlank()) {
+                AdminAuthClient.updateUnifiedStructureSettings(session.token, update, overrideBaseUrl).fold(
+                    onSuccess = {
+                        refreshUnifiedAdminCenter(overrideBaseUrl)
+                        loadStructureDetail(update.sectionType, update.sectionId, overrideBaseUrl)
+                        _toastMessage.tryEmit("تنظیمات ساختار «${update.title}» ذخیره شد.")
+                        onComplete(true)
+                    },
+                    onFailure = { err ->
+                        _toastMessage.tryEmit(err.localizedMessage ?: "ذخیره تنظیمات ساختار ناموفق بود.")
+                        onComplete(false)
+                    }
+                )
+            } else {
+                when (update.sectionType) {
+                    SectionType.HOUSE -> {
+                        val existing = houses.value.firstOrNull {
+                            UnifiedAdminProjectionHelper.canonicalStructureId(SectionType.HOUSE, it.id) == update.sectionId
+                        } ?: SeedData.defaultHouses.firstOrNull { it.id == update.sectionId }
+                        existing?.let {
+                            repository.community.saveHouse(
+                                session,
+                                it.copy(
+                                    name = update.title.ifBlank { it.name },
+                                    description = update.description,
+                                    internalSpaceNote = update.infrastructure,
+                                    coordinatorInfo = update.equipment.ifBlank { update.facilities.joinToString("، ") },
+                                    active = update.active
+                                )
+                            )
+                        }
+                        val cfg = houseSubscriptionConfigs.value.firstOrNull { it.houseId == update.sectionId }
+                            ?: HouseSubscriptionConfig(houseId = update.sectionId)
+                        repository.community.saveHouseSubscriptionConfig(
+                            session,
+                            cfg.copy(membershipEnabled = update.membershipEnabled)
+                        )
+                    }
+                    SectionType.CLUB -> {
+                        val existing = clubs.value.firstOrNull {
+                            UnifiedAdminProjectionHelper.canonicalStructureId(SectionType.CLUB, it.id) == update.sectionId
+                        } ?: SeedData.defaultClubs.firstOrNull { it.id == update.sectionId }
+                        existing?.let {
+                            repository.community.saveClub(
+                                session,
+                                it.copy(
+                                    name = update.title.ifBlank { it.name },
+                                    description = update.description,
+                                    internalSpaceNote = update.infrastructure,
+                                    coordinatorInfo = update.equipment,
+                                    active = update.active
+                                )
+                            )
+                        }
+                        val cfg = clubSubscriptionConfigs.value.firstOrNull { it.clubId == update.sectionId }
+                            ?: ClubSubscriptionConfig(clubId = update.sectionId)
+                        repository.community.saveClubSubscriptionConfig(
+                            session,
+                            cfg.copy(capacityCount = update.capacity.coerceAtLeast(0), active = update.active)
+                        )
+                    }
+                    SectionType.HALL -> {
+                        val existingVenue = venues.value.firstOrNull {
+                            UnifiedAdminProjectionHelper.canonicalStructureId(SectionType.HALL, it.id) == update.sectionId
+                        }
+                        if (existingVenue != null) {
+                            repository.saveVenue(
+                                session,
+                                existingVenue.copy(
+                                    name = update.title.ifBlank { existingVenue.name },
+                                    address = update.address,
+                                    capacity = update.capacity.coerceAtLeast(0).toString(),
+                                    styles = update.facilities.joinToString("، "),
+                                    upcomingPrograms = update.infrastructure,
+                                    description = update.description,
+                                    active = update.active
+                                )
+                            )
+                        } else {
+                            val hb = managedHallBanners.value.firstOrNull { it.id == update.sectionId }
+                            hb?.let {
+                                repository.community.saveManagedHallBanner(
+                                    session,
+                                    it.copy(
+                                        title = update.title.ifBlank { it.title },
+                                        address = update.address,
+                                        description = update.description.ifBlank { update.infrastructure },
+                                        active = update.active
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    SectionType.ORGANIZATION -> {
+                        val existingOrg = organizations.value.firstOrNull {
+                            UnifiedAdminProjectionHelper.canonicalStructureId(SectionType.ORGANIZATION, it.id) == update.sectionId
+                        }
+                        existingOrg?.let {
+                            repository.community.saveOrganization(
+                                session,
+                                it.copy(
+                                    name = update.title.ifBlank { it.name },
+                                    description = update.description,
+                                    services = update.infrastructure,
+                                    active = update.active
+                                )
+                            )
+                        }
+                    }
+                }
+                loadStructureDetail(update.sectionType, update.sectionId, overrideBaseUrl)
+                _toastMessage.tryEmit("تنظیمات ساختار «${update.title}» ذخیره شد.")
+                onComplete(true)
+            }
+        }
+    }
+
+    fun exportUnifiedMembershipsCsvContent(
+        filterKey: String = _unifiedMembershipsQuery.value.filterKey,
+        statusBucket: String = _unifiedMembershipsQuery.value.statusBucket,
+        searchQuery: String = _unifiedMembershipsQuery.value.searchQuery,
+        overrideBaseUrl: String? = null,
+        onResult: (Result<String>) -> Unit
+    ) {
+        val session = _portalSession.value
+        viewModelScope.launch {
+            if (session.isAdminSession && session.token.isNotBlank() && AdminAuthClient.isConfigured(overrideBaseUrl)) {
+                val remote = AdminAuthClient.exportUnifiedMembershipsCsv(
+                    token = session.token,
+                    filterKey = filterKey,
+                    statusBucket = statusBucket,
+                    searchQuery = searchQuery,
+                    overrideBaseUrl = overrideBaseUrl
+                )
+                if (remote.isSuccess) {
+                    onResult(remote)
+                    return@launch
+                }
+            }
+            val page = UnifiedAdminProjectionHelper.queryUnifiedMemberships(
+                query = UnifiedMembershipsQuery(
+                    filterKey = filterKey,
+                    statusBucket = statusBucket,
+                    searchQuery = searchQuery,
+                    page = 1,
+                    pageSize = 5000
+                ),
+                memberships = mergeSpaceIntoSectionMemberships(_sectionMemberships.value, spaceMemberships.value),
+                users = managedUsers.value,
+                structures = unifiedStructures.value,
+                session = session
+            )
+            onResult(Result.success(UnifiedAdminProjectionHelper.buildMembershipsCsv(page.rows)))
+        }
+    }
+
+    fun updateCrmQuery(transform: (CrmFilterQuery) -> CrmFilterQuery) {
+        _crmFilterQuery.value = transform(_crmFilterQuery.value)
+        refreshCrmMembers()
+    }
+
+    fun refreshCrmMembers(overrideBaseUrl: String? = null) {
+        val session = _portalSession.value
+        if (!session.isAdminSession || session.mustChangePassword || session.token.isBlank()) return
+        if (!AdminAuthClient.isConfigured(overrideBaseUrl)) return
+        viewModelScope.launch {
+            _crmLoading.value = true
+            AdminAuthClient.listCrmMembers(session.token, _crmFilterQuery.value, overrideBaseUrl).onSuccess {
+                _remoteCrmMembersPage.value = it
+            }
+            _crmLoading.value = false
+        }
+    }
+
+    fun loadCrmMemberDetail(userId: String, overrideBaseUrl: String? = null) {
+        val session = _portalSession.value
+        viewModelScope.launch {
+            _crmDetailLoading.value = true
+            val remote = if (session.isAdminSession && session.token.isNotBlank() && AdminAuthClient.isConfigured(overrideBaseUrl)) {
+                AdminAuthClient.getCrmMemberDetail(session.token, userId, overrideBaseUrl).getOrNull()
+            } else null
+            if (remote != null) {
+                _selectedCrmMemberDetail.value = remote
+            } else {
+                val localRec = crmMembersPage.value.members.firstOrNull { it.userId == userId }
+                    ?: AdminCrmProjectionHelper.buildMembersPageFromLocalState(
+                        query = CrmFilterQuery(q = userId, pageSize = 50),
+                        users = managedUsers.value,
+                        sectionMemberships = _sectionMemberships.value,
+                        orgMemberships = orgMemberships.value,
+                        spaceMemberships = spaceMemberships.value,
+                        requests = requests.value,
+                        tickets = supportTickets.value,
+                        organizations = organizations.value,
+                        houses = houses.value,
+                        clubs = clubs.value,
+                        venues = venues.value,
+                        managedHalls = managedHallBanners.value
+                    ).members.firstOrNull { it.userId == userId }
+                if (localRec != null) {
+                    _selectedCrmMemberDetail.value = CrmMemberDetail(
+                        member = localRec,
+                        tickets = supportTickets.value.filter { it.userId == userId },
+                        auditLogs = adminAuditLogs.value.filter { it.targetId == userId }
+                    )
+                }
+            }
+            _crmDetailLoading.value = false
+        }
+    }
+
+    fun clearCrmMemberDetail() {
+        _selectedCrmMemberDetail.value = null
+    }
+
+    fun executeBulkCrmAction(
+        userIds: List<String>,
+        action: String,
+        durationDays: Int = MEMBERSHIP_VALIDITY_DAYS,
+        adminNote: String = "",
+        overrideBaseUrl: String? = null
+    ) {
+        val session = _portalSession.value
+        if (!session.isAdminSession || session.isRevoked) return
+        viewModelScope.launch {
+            if (AdminAuthClient.isConfigured(overrideBaseUrl) && session.token.isNotBlank()) {
+                AdminAuthClient.bulkCrmMemberAction(session.token, userIds, action, durationDays, adminNote, overrideBaseUrl).fold(
+                    onSuccess = {
+                        refreshCrmMembers(overrideBaseUrl)
+                        refreshSectionMemberships(overrideBaseUrl = overrideBaseUrl)
+                        _toastMessage.tryEmit("عملیات گروهی روی کاربران انتخاب‌شده انجام شد.")
+                    },
+                    onFailure = { err ->
+                        _toastMessage.tryEmit(err.localizedMessage ?: "عملیات گروهی ناموفق بود.")
+                    }
+                )
+            } else {
+                when (action.uppercase()) {
+                    "SUSPEND_USERS" -> userIds.forEach { updateUserRoleAndAngels(targetUserId = it, isRevoked = true) }
+                    "ACTIVATE_USERS" -> userIds.forEach { updateUserRoleAndAngels(targetUserId = it, isRevoked = false) }
+                    "APPROVE_MEMBERSHIPS" -> {
+                        val ids = _sectionMemberships.value.filter { it.userId in userIds && it.status.isPendingBucket }.map { it.id }
+                        performBulkSectionMembershipAction(ids, SectionManagementAction.APPROVE, adminNote, durationDays)
+                    }
+                    "EXTEND_MEMBERSHIPS" -> {
+                        val ids = _sectionMemberships.value.filter { it.userId in userIds }.map { it.id }
+                        performBulkSectionMembershipAction(ids, SectionManagementAction.RENEW, adminNote, durationDays)
+                    }
+                }
+            }
+        }
+    }
+
+    fun reviewCrmMembership(
+        source: String,
+        recordId: String,
+        action: String,
+        adminNote: String = "",
+        extendDays: Int = MEMBERSHIP_VALIDITY_DAYS
+    ) {
+        val session = _portalSession.value
+        if (!session.isAdminSession || session.isRevoked) return
+        viewModelScope.launch {
+            if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+                AdminAuthClient.reviewCrmMembership(session.token, source, recordId, action, adminNote, extendDays).fold(
+                    onSuccess = {
+                        refreshCrmMembers()
+                        refreshSectionMemberships()
+                        refreshMemberships()
+                        _selectedCrmMemberDetail.value?.member?.userId?.let { loadCrmMemberDetail(it) }
+                        _toastMessage.tryEmit("وضعیت عضویت با موفقیت به‌روزرسانی شد.")
+                    },
+                    onFailure = { err ->
+                        _toastMessage.tryEmit(err.localizedMessage ?: "به‌روزرسانی عضویت ناموفق بود.")
+                    }
+                )
+            } else {
+                when (source.uppercase()) {
+                    "ORG", "ORGANIZATION" -> {
+                        val st = when (action.uppercase()) {
+                            "APPROVE", "RENEW" -> "APPROVED"
+                            "REJECT" -> "REJECTED"
+                            else -> "PENDING"
+                        }
+                        updateOrgMembershipStatus(recordId, st)
+                    }
+                    "SPACE" -> {
+                        if (action.uppercase() == "RENEW") {
+                            renewSpaceMembership(recordId, extendDays, adminNote)
+                        } else {
+                            val st = when (action.uppercase()) {
+                                "APPROVE" -> "ACTIVE"
+                                "REJECT" -> "REJECTED"
+                                "SUSPEND", "REVOKE" -> "CANCELLED"
+                                else -> "PENDING_APPROVAL"
+                            }
+                            updateSpaceMembershipStatus(recordId, st, adminNote)
+                        }
+                    }
+                    else -> {
+                        val act = SectionManagementAction.entries.firstOrNull {
+                            it.wireValue.equals(action.trim(), ignoreCase = true)
+                        } ?: SectionManagementAction.REVIEW
+                        performSectionMembershipAction(recordId, act, adminNote)
+                    }
+                }
             }
         }
     }

@@ -1361,7 +1361,11 @@ object PortalJsonMappers {
                     put("notes", m.notes)
                     put("status", m.status)
                     put("startedAtEpochMs", m.startedAtEpochMs)
+                    put("expiresAtEpochMs", m.expiresAtEpochMs)
                     put("adminNote", m.adminNote)
+                    put("rejectionReason", m.rejectionReason)
+                    put("cancellationReason", m.cancellationReason)
+                    put("renewalCount", m.renewalCount)
                     put("createdAtText", m.createdAtText)
                 })
             }
@@ -1373,7 +1377,7 @@ object PortalJsonMappers {
             val rawStatus = o.strNonBlank("status", default = "PENDING_APPROVAL").uppercase()
             val cleanStatus = when (rawStatus) {
                 "PENDING_PAYMENT", "PENDING" -> "PENDING_APPROVAL"
-                "EXPIRED" -> "REVOKED"
+                "EXPIRED" -> "EXPIRED"
                 "APPROVED" -> "ACTIVE"
                 else -> rawStatus
             }
@@ -1388,7 +1392,11 @@ object PortalJsonMappers {
                 notes = o.str("notes"),
                 status = cleanStatus,
                 startedAtEpochMs = o.longVal("startedAtEpochMs", "started_at_epoch_ms", default = 0L),
+                expiresAtEpochMs = o.longVal("expiresAtEpochMs", "expires_at_epoch_ms", default = 0L),
                 adminNote = o.str("adminNote", "admin_note"),
+                rejectionReason = o.str("rejectionReason", "rejection_reason"),
+                cancellationReason = o.str("cancellationReason", "cancellation_reason"),
+                renewalCount = o.intVal("renewalCount", "renewal_count", default = 0),
                 createdAtText = o.str("createdAtText", "created_at_text", "created_at")
             )
         }.distinctByNormalizedId { it.id }

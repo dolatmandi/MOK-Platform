@@ -37,7 +37,17 @@ object AdminCrmJsonMappers {
                         reviewedBy = m.str("reviewedBy"),
                         adminNote = m.str("adminNote"),
                         subUnit = m.str("subUnit"),
-                        trackKey = m.str("trackKey")
+                        trackKey = m.str("trackKey"),
+                        startAt = m.str("startAt"),
+                        endAt = m.str("endAt"),
+                        startAtMs = m.optLong("startAtMs", 0L),
+                        endAtMs = m.optLong("endAtMs", 0L),
+                        daysRemaining = m.intVal("daysRemaining", default = 0),
+                        isExpiringSoon = m.bool("isExpiringSoon", default = false),
+                        rejectionReason = m.str("rejectionReason"),
+                        cancellationReason = m.str("cancellationReason"),
+                        renewalCount = m.intVal("renewalCount", default = 0),
+                        requestNote = m.str("requestNote")
                     )
                 )
             }
@@ -99,7 +109,9 @@ object AdminCrmJsonMappers {
                 inactiveAccounts = sumObj.intVal("inactiveAccounts"),
                 suspendedAccounts = sumObj.intVal("suspendedAccounts"),
                 activeMemberships = sumObj.intVal("activeMemberships"),
-                pendingMemberships = sumObj.intVal("pendingMemberships")
+                pendingMemberships = sumObj.intVal("pendingMemberships"),
+                expiringSoonMemberships = sumObj.intVal("expiringSoonMemberships"),
+                expiredMemberships = sumObj.intVal("expiredMemberships")
             ),
             facets = CrmFacets(
                 organizations = mapFacetList(facetsObj.optJSONArray("organizations")),

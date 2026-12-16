@@ -125,6 +125,8 @@ import com.example.data.model.UserRequest
 import com.example.data.model.UserRequestStatus
 import com.example.data.model.UserRole
 import com.example.data.model.Venue
+import com.example.data.model.AdminCenterCategoryKey
+import com.example.data.model.AdminCenterNavDestination
 import com.example.data.model.SupportTicket
 import com.example.data.model.Workshop
 import com.example.ui.components.ADMIN_NOTIFICATION_DELETE_CONFIRM_MESSAGE
@@ -151,6 +153,7 @@ import com.example.ui.theme.WarmWhite
 import com.example.ui.viewmodel.BetmoViewModel
 import com.example.util.CampaignPdfExporter
 import com.example.util.JalaliCalendar
+import com.example.util.MembershipCsvExporter
 import com.example.util.UrlUtils
 
 @Composable
@@ -268,6 +271,14 @@ fun AdminDashboardScreen(
     val sectionMemberships by viewModel.sectionMemberships.collectAsStateWithLifecycle()
     val sectionMembershipCounts by viewModel.sectionMembershipCounts.collectAsStateWithLifecycle()
     val sectionMembershipAuditLogs by viewModel.sectionMembershipAuditLogs.collectAsStateWithLifecycle()
+    val unifiedStructures by viewModel.unifiedStructures.collectAsStateWithLifecycle()
+    val hierarchicalFilterTree by viewModel.hierarchicalFilterTree.collectAsStateWithLifecycle()
+    val unifiedMembershipRows by viewModel.unifiedMembershipRows.collectAsStateWithLifecycle()
+    val unifiedMembershipsQuery by viewModel.unifiedMembershipsQuery.collectAsStateWithLifecycle()
+    val selectedMembershipDossier by viewModel.selectedMembershipDossier.collectAsStateWithLifecycle()
+    val dossierLoading by viewModel.dossierLoading.collectAsStateWithLifecycle()
+    val pieceProposals by viewModel.pieceProposals.collectAsStateWithLifecycle()
+    val archiveComments by viewModel.archiveComments.collectAsStateWithLifecycle()
     val isAdminMutationInProgress by viewModel.adminMutationInProgress.collectAsStateWithLifecycle()
     val deletingTicketIds by viewModel.deletingTicketIds.collectAsStateWithLifecycle()
     val deletingNotificationIds by viewModel.deletingNotificationIds.collectAsStateWithLifecycle()
@@ -299,6 +310,25 @@ fun AdminDashboardScreen(
     fun hasPerm(perm: String): Boolean = portalSession.hasPermission(perm)
 
     val visibleTiles = buildList {
+        add(
+            AdminGridTileSpec(
+                key = "UNIFIED_ADMIN_CENTER",
+                title = "مرکز مدیریت ساختارها و اعضای MOK",
+                icon = Icons.Default.AccountTree,
+                accentColor = DeepGold,
+                badgeCount = sectionMembershipCounts.pending + sectionMembershipCounts.expiringSoon
+            )
+        )
+        if (isOwnerOrAdmin || hasPerm("USERS")) {
+            add(
+                AdminGridTileSpec(
+                    key = "MEMBERS_CRM",
+                    title = "مدیریت کاربران و CRM اعضا",
+                    icon = Icons.Default.People,
+                    accentColor = ClassicalNavy
+                )
+            )
+        }
         if (isOwnerOrAdmin) {
             add(AdminGridTileSpec("ADMIN_OVERVIEW", "نمای کلی", Icons.Default.BarChart, ClassicalNavy))
         }
@@ -393,9 +423,11 @@ fun AdminDashboardScreen(
 
     LaunchedEffect(selectedSectionKey) {
         when (selectedSectionKey) {
-            "SECTION_MEMBERSHIPS" -> {
+            "SECTION_MEMBERSHIPS", "UNIFIED_ADMIN_CENTER", "MEMBERS_CRM" -> {
                 viewModel.refreshSectionMemberships()
                 viewModel.refreshSectionMembershipAuditLogs()
+                viewModel.refreshUnifiedAdminCenter()
+                viewModel.refreshCrmMembers()
             }
             "CHAT_OVERSIGHT" -> {
                 viewModel.refreshTeamForumAccess()
@@ -563,7 +595,16 @@ fun AdminDashboardScreen(
                             color = WarmWhite.copy(alpha = 0.88f)
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedButton(
+                            onClick = { selectedSectionKey = "UNIFIED_ADMIN_CENTER" },
+                            border = BorderStroke(1.dp, GoldLight),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("admin_tools_center_btn")
+                        ) {
+                            Text("ابزارهای مدیریت", color = GoldLight, fontWeight = FontWeight.Bold)
+                        }
                         IconButton(onClick = {
                             UrlUtils.shareContent(context, "پشتیبان داده‌های MOK", viewModel.exportBackupJson())
                         }) {
@@ -629,6 +670,23 @@ fun AdminDashboardScreen(
                     }
                 }
             }
+        } else if (activeTile.key == "UNIFIED_ADMIN_CENTER" || activeTile.key == "MEMBERS_CRM") {
+            val initialDest = if (activeTile.key == "MEMBERS_CRM") {
+                AdminCenterNavDestination(
+                    routeId = "CRM_USERS",
+                    category = AdminCenterCategoryKey.USERS_MEMBERSHIPS,
+                    title = "تمامی کاربران MOK"
+                )
+            } else {
+                null
+            }
+            UnifiedAdminCenterWorkspace(
+                portalSession = portalSession,
+                viewModel = viewModel,
+                initialDestination = initialDest,
+                onExitCenter = { selectedSectionKey = null },
+                modifier = Modifier.fillMaxSize()
+            )
         } else {
             BackHandler { selectedSectionKey = null }
 
@@ -711,7 +769,12 @@ fun AdminDashboardScreen(
                     memberships = spaceMemberships,
                     execRequests = clubExecutiveRequests,
                     hallBanners = managedHallBanners,
-                    onDeleteHallBanner = { viewModel.deleteManagedHallBanner(it) }
+                    onDeleteHallBanner = { viewModel.deleteManagedHallBanner(it) },
+                    pieceProposals = pieceProposals,
+                    archiveComments = archiveComments,
+                    onDeleteSpaceMembership = { viewModel.deleteSpaceMembership(it) },
+                    onDeletePieceProposal = { viewModel.deletePieceProposal(it) },
+                    onDeleteArchiveComment = { viewModel.deleteArchiveComment(it) }
                 )
                 "PRODUCTS" -> adminProductsSection(
                     products = products,
@@ -1473,6 +1536,7 @@ fun AdminDashboardScreen(
                         onRefresh = {
                             viewModel.refreshSectionMemberships()
                             viewModel.refreshSectionMembershipAuditLogs()
+                            viewModel.refreshUnifiedAdminCenter()
                         },
                         onPerformAction = { item, action, note ->
                             viewModel.performSectionMembershipAction(
@@ -1480,7 +1544,34 @@ fun AdminDashboardScreen(
                                 action = action,
                                 adminNote = note
                             )
-                        }
+                        },
+                        hierarchicalNodes = hierarchicalFilterTree,
+                        selectedHierarchyKey = unifiedMembershipsQuery.filterKey,
+                        onSelectHierarchyKey = { newKey ->
+                            viewModel.updateUnifiedMembershipsQuery { q -> q.copy(filterKey = newKey, page = 1) }
+                        },
+                        unifiedRows = unifiedMembershipRows,
+                        structures = unifiedStructures,
+                        onRenewMembership = { row, days, reason ->
+                            viewModel.renewSectionMembership(row.id, days, reason, row.version)
+                        },
+                        onOpenDossier = { row -> viewModel.loadMembershipDossier(row.id) },
+                        onBulkAction = { ids, action, note ->
+                            viewModel.performBulkSectionMembershipAction(ids, action, note)
+                        },
+                        onExportCsv = {
+                            viewModel.exportUnifiedMembershipsCsvContent { res ->
+                                res.onSuccess { csv ->
+                                    MembershipCsvExporter.exportToCacheAndShareIntent(context, csv).onSuccess { intent ->
+                                        runCatching { context.startActivity(intent) }
+                                    }
+                                }
+                            }
+                        },
+                        onOpenUserCrmProfile = { selectedSectionKey = "MEMBERS_CRM" },
+                        selectedDossier = selectedMembershipDossier,
+                        dossierLoading = dossierLoading,
+                        onDismissDossier = { viewModel.clearMembershipDossier() }
                     )
                 }
                 "CONTACT" -> if (isOwnerOrAdmin) {

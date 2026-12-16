@@ -14,7 +14,17 @@ data class CrmMembershipEntry(
     val reviewedBy: String = "",
     val adminNote: String = "",
     val subUnit: String = "",
-    val trackKey: String = ""
+    val trackKey: String = "",
+    val startAt: String = "",
+    val endAt: String = "",
+    val startAtMs: Long = 0L,
+    val endAtMs: Long = 0L,
+    val daysRemaining: Int = 0,
+    val isExpiringSoon: Boolean = false,
+    val rejectionReason: String = "",
+    val cancellationReason: String = "",
+    val renewalCount: Int = 0,
+    val requestNote: String = ""
 )
 
 data class CrmMemberRecord(
@@ -55,7 +65,9 @@ data class CrmSummaryCounters(
     val inactiveAccounts: Int = 0,
     val suspendedAccounts: Int = 0,
     val activeMemberships: Int = 0,
-    val pendingMemberships: Int = 0
+    val pendingMemberships: Int = 0,
+    val expiringSoonMemberships: Int = 0,
+    val expiredMemberships: Int = 0
 )
 
 data class CrmFacetOption(

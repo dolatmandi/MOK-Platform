@@ -73,7 +73,10 @@ import com.example.data.model.SectionMembershipStatus
 import com.example.data.model.SectionType
 import com.example.data.model.SeedData
 import com.example.data.model.SocialLinkItem
+import com.example.data.model.SpaceArchiveComment
+import com.example.data.model.SpacePieceProposal
 import com.example.data.model.SpaceSubscriptionMember
+import com.example.data.model.MEMBERSHIP_VALIDITY_MS
 import com.example.data.model.SuggestionCategory
 import com.example.data.model.SuggestionItem
 import com.example.data.model.SuggestionStatus
@@ -171,6 +174,8 @@ class BtmoCommunityRepository(
     private val localTeamForumCanManage = MutableStateFlow(false)
     private val localTeamForumMembers = MutableStateFlow<List<TeamForumMemberRecord>>(emptyList())
     private val localChatRoomHasMore = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+    private val localPieceProposals = MutableStateFlow<List<SpacePieceProposal>>(emptyList())
+    private val localArchiveComments = MutableStateFlow<List<SpaceArchiveComment>>(emptyList())
 
     private fun <T> observeWithFallback(
         path: String,
@@ -641,6 +646,12 @@ class BtmoCommunityRepository(
                 .distinctByNormalizedId { it.id }
                 .sortedBy { it.sortOrder }
         }
+
+    fun observePieceProposals(): Flow<List<SpacePieceProposal>> =
+        localPieceProposals.map { list -> list.distinctByNormalizedId { it.id } }
+
+    fun observeArchiveComments(): Flow<List<SpaceArchiveComment>> =
+        localArchiveComments.map { list -> list.distinctByNormalizedId { it.id } }
 
     fun observeBtmoShowcaseConfig(): Flow<BtmoShowcaseConfig> = localBtmoShowcaseConfig
 
@@ -3896,10 +3907,9 @@ class BtmoCommunityRepository(
         val normalized = when (newStatus.trim().uppercase()) {
             "APPROVED" -> "ACTIVE"
             "PENDING", "PENDING_PAYMENT" -> "PENDING_APPROVAL"
-            "EXPIRED" -> "REVOKED"
             else -> newStatus.trim().uppercase()
         }
-        require(normalized in setOf("PENDING_APPROVAL", "ACTIVE", "REJECTED", "REVOKED", "CANCELLED")) {
+        require(normalized in setOf("PENDING_APPROVAL", "ACTIVE", "REJECTED", "REVOKED", "CANCELLED", "EXPIRED")) {
             "وضعیت عضویت نامعتبر است."
         }
         val existing = localSpaceMemberships.value.firstOrNull { it.id == membershipId }
@@ -3907,13 +3917,23 @@ class BtmoCommunityRepository(
         val nowMs = ServerClock.nowMs()
         val startedAt = when (normalized) {
             "ACTIVE" -> nowMs
-            "REJECTED", "REVOKED", "CANCELLED" -> 0L
+            "REJECTED", "REVOKED", "CANCELLED", "EXPIRED" -> 0L
             else -> existing.startedAtEpochMs
         }
+        val expiresAt = when (normalized) {
+            "ACTIVE" -> nowMs + MEMBERSHIP_VALIDITY_MS
+            "REJECTED", "REVOKED", "CANCELLED" -> 0L
+            "EXPIRED" -> if (existing.expiresAtEpochMs in 1L..nowMs) existing.expiresAtEpochMs else nowMs
+            else -> existing.expiresAtEpochMs
+        }
+        val cleanNote = adminNote.trim().take(500)
         val updated = existing.copy(
             status = normalized,
             startedAtEpochMs = startedAt,
-            adminNote = adminNote.trim().take(500)
+            expiresAtEpochMs = expiresAt,
+            adminNote = cleanNote,
+            rejectionReason = if (normalized == "REJECTED") cleanNote.ifBlank { existing.rejectionReason } else existing.rejectionReason,
+            cancellationReason = if (normalized == "REVOKED" || normalized == "CANCELLED") cleanNote.ifBlank { existing.cancellationReason } else existing.cancellationReason
         )
         localSpaceMemberships.upsertLocal(membershipId, { it.id }, updated)
         persistPortalConfigList(
@@ -3922,6 +3942,44 @@ class BtmoCommunityRepository(
             PortalJsonMappers.encodeSpaceMemberships(localSpaceMemberships.value)
         )
         recordLocalAudit(session, "UPDATE_SPACE_MEMBERSHIP", "btmo_system_state", membershipId, "تغییر وضعیت عضویت ${existing.targetTitle} به $normalized")
+    }
+
+    suspend fun renewSpaceMembership(
+        session: PortalAuthSession,
+        membershipId: String,
+        durationDays: Int = 30,
+        reason: String = ""
+    ): Result<SpaceSubscriptionMember> = runCatching {
+        requireAdminSession(session, "PAGES")
+        val existing = localSpaceMemberships.value.firstOrNull { it.id == membershipId }
+            ?: error("رکورد عضویت یافت نشد.")
+        val nowMs = ServerClock.nowMs()
+        val safeDays = durationDays.coerceIn(1, 365)
+        val addMs = safeDays * 86_400_000L
+        val wasActiveAndUnexpired = existing.effectiveStatus(nowMs) == "ACTIVE" && existing.expiresAtEpochMs > nowMs
+        val newStart = if (wasActiveAndUnexpired && existing.startedAtEpochMs > 0L) existing.startedAtEpochMs else nowMs
+        val newExpiry = if (wasActiveAndUnexpired) existing.expiresAtEpochMs + addMs else nowMs + addMs
+        val updated = existing.copy(
+            status = "ACTIVE",
+            startedAtEpochMs = newStart,
+            expiresAtEpochMs = newExpiry,
+            renewalCount = existing.renewalCount + 1,
+            adminNote = reason.trim().take(500).ifBlank { existing.adminNote }
+        )
+        localSpaceMemberships.upsertLocal(membershipId, { it.id }, updated)
+        persistPortalConfigList(
+            session,
+            "mok_space_memberships",
+            PortalJsonMappers.encodeSpaceMemberships(localSpaceMemberships.value)
+        )
+        recordLocalAudit(
+            session,
+            "RENEW_SPACE_MEMBERSHIP",
+            "btmo_system_state",
+            membershipId,
+            "تمدید $safeDays روزه عضویت ${existing.targetTitle}"
+        )
+        updated
     }
 
     suspend fun createOrActivateSpaceMembershipForUser(
@@ -3949,6 +4007,7 @@ class BtmoCommunityRepository(
             phone = phone.trim(),
             status = "ACTIVE",
             startedAtEpochMs = nowMs,
+            expiresAtEpochMs = nowMs + MEMBERSHIP_VALIDITY_MS,
             adminNote = adminNote.trim().take(500),
             createdAtText = JalaliCalendar.formatEpochJalaliDate(nowMs)
         )
@@ -3960,6 +4019,39 @@ class BtmoCommunityRepository(
         )
         recordLocalAudit(session, "ACTIVATE_SPACE_MEMBERSHIP", "btmo_system_state", id, "فعال‌سازی عضویت ${member.targetTitle} برای ${member.userName}")
         member
+    }
+
+    suspend fun deleteSpaceMembership(session: PortalAuthSession, membershipId: String): Result<Unit> = runCatching {
+        requireAdminSession(session, "PAGES")
+        localSpaceMemberships.value = localSpaceMemberships.value.filterNot { it.id == membershipId }
+        persistPortalConfigList(
+            session,
+            "mok_space_memberships",
+            PortalJsonMappers.encodeSpaceMemberships(localSpaceMemberships.value)
+        )
+        recordLocalAudit(session, "DELETE_SPACE_MEMBERSHIP", "btmo_system_state", membershipId, "حذف رکورد عضویت $membershipId")
+    }
+
+    suspend fun deletePieceProposal(session: PortalAuthSession, proposalId: String): Result<Unit> = runCatching {
+        requireAdminSession(session, "PAGES")
+        localPieceProposals.value = localPieceProposals.value.filterNot { it.id == proposalId }
+        recordLocalAudit(session, "DELETE_PIECE_PROPOSAL", "btmo_system_state", proposalId, "حذف پیشنهاد قطعه $proposalId")
+    }
+
+    suspend fun addPieceProposal(proposal: SpacePieceProposal) {
+        val id = proposal.id.ifBlank { "prop_${System.currentTimeMillis()}" }
+        localPieceProposals.upsertLocal(id, { it.id }, proposal.copy(id = id))
+    }
+
+    suspend fun deleteArchiveComment(session: PortalAuthSession, commentId: String): Result<Unit> = runCatching {
+        requireAdminSession(session, "PAGES")
+        localArchiveComments.value = localArchiveComments.value.filterNot { it.id == commentId }
+        recordLocalAudit(session, "DELETE_ARCHIVE_COMMENT", "btmo_system_state", commentId, "حذف دیدگاه آرشیو $commentId")
+    }
+
+    suspend fun addArchiveComment(comment: SpaceArchiveComment) {
+        val id = comment.id.ifBlank { "acom_${System.currentTimeMillis()}" }
+        localArchiveComments.upsertLocal(id, { it.id }, comment.copy(id = id))
     }
 
     suspend fun submitClubExecutiveRequest(

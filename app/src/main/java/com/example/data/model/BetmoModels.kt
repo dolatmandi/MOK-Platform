@@ -1785,14 +1785,14 @@ object MokAccessPolicy {
                 (m.targetId.trim() in candidateTargetIds ||
                     m.targetId.trim().removePrefix("venue_") in candidateTargetIds) &&
                 (m.userId == session.userId || (session.phone.isNotBlank() && m.phone == session.phone)) &&
-                m.isMembershipActive()
+                m.isMembershipActive(nowMs)
         }
         val hasActiveSection = sectionMemberships.any { sm ->
             sm.sectionType.wireValue == cleanType &&
                 (sm.sectionId.trim() in candidateTargetIds ||
                     sm.sectionId.trim().removePrefix("venue_") in candidateTargetIds) &&
                 (sm.userId == session.userId || (session.phone.isNotBlank() && sm.userPhone == session.phone)) &&
-                sm.status == SectionMembershipStatus.ACTIVE
+                sm.hasValidAccess(nowMs)
         }
         if (hasActiveSpace || hasActiveSection) return AccessCheckResult.Allowed
         return if (cleanType == "HOUSE") {
@@ -2187,28 +2187,43 @@ data class SpaceSubscriptionMember(
     val userName: String = "",
     val phone: String = "",
     val notes: String = "",
-    val status: String = "PENDING_APPROVAL", // PENDING_APPROVAL, ACTIVE, REJECTED, REVOKED, CANCELLED
+    val status: String = "PENDING_APPROVAL", // PENDING_APPROVAL, ACTIVE, REJECTED, REVOKED, EXPIRED, CANCELLED
     val startedAtEpochMs: Long = 0L,
+    val expiresAtEpochMs: Long = 0L,
     val adminNote: String = "",
+    val rejectionReason: String = "",
+    val cancellationReason: String = "",
+    val renewalCount: Int = 0,
     val createdAtText: String = ""
 ) {
-    fun effectiveStatus(): String {
+    fun effectiveStatus(nowMs: Long = com.example.util.ServerClock.nowMs()): String {
         val raw = status.trim().uppercase()
         return when (raw) {
-            "APPROVED" -> "ACTIVE"
+            "APPROVED", "ACTIVE" -> {
+                if (expiresAtEpochMs > 0L && nowMs >= expiresAtEpochMs) "EXPIRED" else "ACTIVE"
+            }
             "PENDING", "PENDING_PAYMENT" -> "PENDING_APPROVAL"
-            "EXPIRED" -> "REVOKED"
+            "EXPIRED" -> "EXPIRED"
             "" -> "NONE"
             else -> raw
         }
     }
 
-    fun isMembershipActive(): Boolean = effectiveStatus() == "ACTIVE"
+    fun isMembershipActive(nowMs: Long = com.example.util.ServerClock.nowMs()): Boolean =
+        effectiveStatus(nowMs) == "ACTIVE"
 
-    fun statusTitleFa(): String =
-        when (effectiveStatus()) {
+    fun daysRemaining(nowMs: Long = com.example.util.ServerClock.nowMs()): Int {
+        if (!isMembershipActive(nowMs) || expiresAtEpochMs <= 0L) return 0
+        val diff = expiresAtEpochMs - nowMs
+        if (diff <= 0L) return 0
+        return kotlin.math.ceil(diff.toDouble() / (24.0 * 60.0 * 60.0 * 1000.0)).toInt().coerceAtLeast(0)
+    }
+
+    fun statusTitleFa(nowMs: Long = com.example.util.ServerClock.nowMs()): String =
+        when (effectiveStatus(nowMs)) {
             "ACTIVE" -> "عضویت فعال"
             "PENDING_APPROVAL" -> "در انتظار تأیید"
+            "EXPIRED" -> "منقضی‌شده"
             "REJECTED" -> "ردشده"
             "REVOKED", "CANCELLED" -> "لغوشده"
             else -> "عضو نشده"

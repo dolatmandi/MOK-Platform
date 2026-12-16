@@ -125,7 +125,7 @@ class IndependentSectionMembershipTest {
                         onPerformAction = { item, action, note ->
                             recordedActions.add(item.id to action)
                             val nextStatus = when (action) {
-                                SectionManagementAction.APPROVE -> SectionMembershipStatus.ACTIVE
+                                SectionManagementAction.APPROVE, SectionManagementAction.RENEW -> SectionMembershipStatus.ACTIVE
                                 SectionManagementAction.REJECT -> SectionMembershipStatus.REJECTED
                                 SectionManagementAction.REVOKE -> SectionMembershipStatus.REVOKED
                                 SectionManagementAction.REVIEW -> SectionMembershipStatus.UNDER_REVIEW

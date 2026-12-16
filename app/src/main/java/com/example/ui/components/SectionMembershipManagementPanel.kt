@@ -11,11 +11,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -25,7 +27,9 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.TableView
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -41,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -50,6 +55,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.model.HierarchicalFilterNode
+import com.example.data.model.MembershipDetailDossier
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.SectionManagementAction
 import com.example.data.model.SectionMembershipAuditLog
@@ -57,6 +64,9 @@ import com.example.data.model.SectionMembershipCounts
 import com.example.data.model.SectionMembershipItem
 import com.example.data.model.SectionMembershipStatus
 import com.example.data.model.SectionType
+import com.example.data.model.UnifiedMembershipRow
+import com.example.data.model.UnifiedStructureItem
+import com.example.data.repository.UnifiedAdminProjectionHelper
 import com.example.ui.theme.DarkBrown
 import com.example.ui.theme.DeepGold
 import com.example.ui.theme.FestivalAmber
@@ -65,6 +75,7 @@ import com.example.ui.theme.GoldLight
 import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.util.JalaliCalendar
 
 private val ApproveGreen = Color(0xFF1B8E3E)
 private val RejectRed = Color(0xFFC62828)
@@ -88,15 +99,79 @@ fun LazyListScope.sectionMembershipManagementSection(
         membership: SectionMembershipItem,
         action: SectionManagementAction,
         adminNote: String
-    ) -> Unit
+    ) -> Unit,
+    hierarchicalNodes: List<HierarchicalFilterNode> = emptyList(),
+    selectedHierarchyKey: String = selectedSectionFilter?.let { "TYPE:${it.wireValue}" } ?: "ALL",
+    onSelectHierarchyKey: ((String) -> Unit)? = null,
+    unifiedRows: List<UnifiedMembershipRow> = emptyList(),
+    structures: List<UnifiedStructureItem> = emptyList(),
+    onRenewMembership: ((UnifiedMembershipRow, Int, String) -> Unit)? = null,
+    onOpenDossier: ((UnifiedMembershipRow) -> Unit)? = null,
+    onBulkAction: ((List<String>, SectionManagementAction, String) -> Unit)? = null,
+    onExportCsv: ((List<UnifiedMembershipRow>) -> Unit)? = null,
+    onOpenUserCrmProfile: ((String) -> Unit)? = null,
+    selectedDossier: MembershipDetailDossier? = null,
+    dossierLoading: Boolean = false,
+    onDismissDossier: (() -> Unit)? = null
 ) {
-    val filteredBySection = rememberSectionFilter(memberships, selectedSectionFilter, searchQuery)
-    val pendingList = filteredBySection.filter { it.status.isPendingBucket }
-    val activeList = filteredBySection.filter { it.status == SectionMembershipStatus.ACTIVE }
-    val restrictedList = filteredBySection.filter {
+    val effectiveCatalog = structures.ifEmpty {
+        UnifiedAdminProjectionHelper.buildDynamicStructureCatalog(memberships = memberships)
+    }
+    val effectiveTree = hierarchicalNodes.ifEmpty {
+        UnifiedAdminProjectionHelper.buildHierarchicalFilterTree(
+            structures = effectiveCatalog,
+            memberships = memberships
+        )
+    }
+    val effectiveUnifiedRows = unifiedRows.ifEmpty {
+        UnifiedAdminProjectionHelper.toUnifiedRows(
+            memberships = memberships,
+            users = emptyList(),
+            structures = effectiveCatalog,
+            session = PortalAuthSession(
+                authenticated = true,
+                audience = com.example.data.model.AuthAudience.ADMIN,
+                role = com.example.data.model.UserRole.OWNER
+            )
+        )
+    }
+
+    val cleanQuery = searchQuery.trim().lowercase()
+    val effectiveHierarchyKey = if (onSelectHierarchyKey != null) {
+        selectedHierarchyKey
+    } else {
+        selectedSectionFilter?.let { "TYPE:${it.wireValue}" } ?: "ALL"
+    }
+
+    val filteredRows = effectiveUnifiedRows.filter { row ->
+        val matchesHierarchy = UnifiedAdminProjectionHelper.matchesHierarchicalFilter(
+            row = row,
+            filterKey = effectiveHierarchyKey,
+            structures = effectiveCatalog
+        ) && (selectedSectionFilter == null || effectiveHierarchyKey != "ALL" || row.sectionType == selectedSectionFilter)
+        val matchesQuery = cleanQuery.isBlank() ||
+            row.userName.lowercase().contains(cleanQuery) ||
+            row.userPhone.lowercase().contains(cleanQuery) ||
+            row.sectionTitle.lowercase().contains(cleanQuery) ||
+            row.sectionId.lowercase().contains(cleanQuery) ||
+            row.userId.lowercase().contains(cleanQuery) ||
+            row.mainCategoryLabel.lowercase().contains(cleanQuery) ||
+            row.subCategoryLabel.lowercase().contains(cleanQuery)
+        matchesHierarchy && matchesQuery
+    }
+
+    val filteredLegacyItems = filteredRows.map { it.toSectionMembershipItem() }
+    val pendingRows = filteredRows.filter { it.status.isPendingBucket }
+    val activeAndExpiringRows = filteredRows.filter {
+        it.status == SectionMembershipStatus.ACTIVE || it.status == SectionMembershipStatus.EXPIRED
+    }
+    val activeOnlyRows = filteredRows.filter { it.status == SectionMembershipStatus.ACTIVE }
+    val expiringSoonRows = activeOnlyRows.filter { it.isExpiringSoon }
+    val restrictedRows = filteredRows.filter {
         it.status == SectionMembershipStatus.SUSPENDED ||
             it.status == SectionMembershipStatus.REJECTED ||
-            it.status == SectionMembershipStatus.REVOKED
+            it.status == SectionMembershipStatus.REVOKED ||
+            it.status == SectionMembershipStatus.EXPIRED
     }
 
     item {
@@ -126,7 +201,7 @@ fun LazyListScope.sectionMembershipManagementSection(
                     ) {
                         Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = GoldLight)
                         Text(
-                            text = "مدیریت مستقل عضویت ۴ بخش",
+                            text = "مدیریت تأیید عضویت و اعتبار ۳۰ روزه MOK",
                             style = MaterialTheme.typography.titleMedium,
                             color = GoldLight,
                             fontWeight = FontWeight.Bold
@@ -140,17 +215,18 @@ fun LazyListScope.sectionMembershipManagementSection(
                     }
                 }
                 Text(
-                    text = "تأیید عضویت هر تالار، باشگاه/کلوب، خانه یا تشکل کاملاً مستقل است و هیچ‌گونه تأیید خودکار بین بخش‌ها انجام نمی‌شود.",
+                    text = "تأیید هر عضویت به‌صورت مستقل و برای بازه ۳۰ روزه ثبت می‌شود. پس از اتمام مهلت ۳۰ روزه، دسترسی به‌صورت خودکار منقضی شده و نیازمند تمدید یا بررسی مدیر است.",
                     style = MaterialTheme.typography.bodySmall,
                     color = WarmWhite.copy(alpha = 0.88f)
                 )
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     CountPill(
-                        label = "در انتظار تأیید",
-                        count = pendingList.size,
+                        label = "در انتظار بررسی",
+                        count = pendingRows.size,
                         totalHint = counts.pending,
                         color = FestivalAmber,
                         modifier = Modifier
@@ -158,8 +234,8 @@ fun LazyListScope.sectionMembershipManagementSection(
                             .testTag("section_pending_count_badge")
                     )
                     CountPill(
-                        label = "اعضای فعال",
-                        count = activeList.size,
+                        label = "فعال و تأییدشده",
+                        count = activeOnlyRows.size,
                         totalHint = counts.active,
                         color = ApproveGreen,
                         modifier = Modifier
@@ -167,9 +243,18 @@ fun LazyListScope.sectionMembershipManagementSection(
                             .testTag("section_active_count_badge")
                     )
                     CountPill(
-                        label = "معلق / لغو",
-                        count = restrictedList.size,
-                        totalHint = counts.suspended + counts.revoked + counts.rejected,
+                        label = "نزدیک انقضا",
+                        count = expiringSoonRows.size,
+                        totalHint = counts.expiringSoon,
+                        color = DeepGold,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("section_expiring_count_badge")
+                    )
+                    CountPill(
+                        label = "معلق / منقضی / لغو",
+                        count = restrictedRows.size,
+                        totalHint = counts.suspended + counts.revoked + counts.rejected + counts.expired,
                         color = ReviewBlue,
                         modifier = Modifier
                             .weight(1f)
@@ -181,8 +266,26 @@ fun LazyListScope.sectionMembershipManagementSection(
     }
 
     item {
+        var useTableView by remember(unifiedRows.isNotEmpty()) { mutableStateOf(unifiedRows.isNotEmpty()) }
+        var expiringSoonOnly by remember { mutableStateOf(false) }
+        var sortBy by remember { mutableStateOf("createdAt") }
+        var sortDir by remember { mutableStateOf("desc") }
+        val selectedPendingIds = remember { mutableStateListOf<String>() }
+
+        var localDossierRow by remember { mutableStateOf<UnifiedMembershipRow?>(null) }
+        var rejectTargetRow by remember { mutableStateOf<UnifiedMembershipRow?>(null) }
+        var revokeTargetRow by remember { mutableStateOf<UnifiedMembershipRow?>(null) }
+        var renewTargetRow by remember { mutableStateOf<UnifiedMembershipRow?>(null) }
+        var historyTargetRow by remember { mutableStateOf<UnifiedMembershipRow?>(null) }
+        var bulkDialogAction by remember { mutableStateOf<SectionManagementAction?>(null) }
+        var approveTargetRow by remember { mutableStateOf<UnifiedMembershipRow?>(null) }
+
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 FilterChip(
                     selected = activeSubTab == "LISTS",
                     onClick = { onSelectSubTab("LISTS") },
@@ -197,56 +300,278 @@ fun LazyListScope.sectionMembershipManagementSection(
                     label = { Text("تاریخچه ممیزی (${auditLogs.size})") },
                     modifier = Modifier.testTag("section_subtab_audit")
                 )
-            }
-
-            val sectionFilterOptions = remember(memberships, auditLogs, activeSubTab) {
-                val allCount = if (activeSubTab == "AUDIT") auditLogs.size else memberships.size
-                buildList {
-                    add(
-                        MokDropdownOption<SectionType?>(
-                            value = null,
-                            label = "همه بخش‌ها",
-                            icon = Icons.Default.Groups,
-                            count = allCount,
-                            badgeColor = DeepGold,
-                            testTag = "section_filter_all"
-                        )
-                    )
-                    SectionType.entries.forEach { sec ->
-                        val secCount = if (activeSubTab == "AUDIT") {
-                            auditLogs.count { it.sectionType == sec }
-                        } else {
-                            memberships.count { it.sectionType == sec }
-                        }
-                        add(
-                            MokDropdownOption<SectionType?>(
-                                value = sec,
-                                label = sec.pluralLabel,
-                                icon = Icons.Default.FactCheck,
-                                count = secCount,
-                                badgeColor = TraditionalJade,
-                                testTag = "section_filter_${sec.wireValue}"
+                if (activeSubTab == "LISTS") {
+                    FilterChip(
+                        selected = useTableView,
+                        onClick = { useTableView = !useTableView },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = if (useTableView) Icons.Default.TableView else Icons.Default.ViewAgenda,
+                                contentDescription = null
                             )
-                        )
-                    }
+                        },
+                        label = { Text(if (useTableView) "نمای جدول CRM" else "نمای کارت‌ها") },
+                        modifier = Modifier.testTag("section_view_mode_toggle")
+                    )
                 }
             }
-            MokStandardDropdown(
-                label = "فیلتر بخش عضویت",
-                options = sectionFilterOptions,
-                selectedValue = selectedSectionFilter,
-                onSelect = onSelectSectionFilter,
+
+            HierarchicalCategoryDropdown(
+                nodes = effectiveTree,
+                selectedKey = effectiveHierarchyKey,
+                onSelectKey = { newKey ->
+                    if (onSelectHierarchyKey != null) {
+                        onSelectHierarchyKey(newKey)
+                    } else {
+                        val cleanKey = newKey.removePrefix("UNIT:")
+                        val mappedType = when {
+                            cleanKey == "ALL" -> null
+                            cleanKey.startsWith("TYPE:") -> SectionType.fromRaw(cleanKey.removePrefix("TYPE:"))
+                            cleanKey.startsWith("SECTION_TYPE:") -> SectionType.fromRaw(cleanKey.removePrefix("SECTION_TYPE:"))
+                            cleanKey.startsWith("CLUB_SUB:") -> SectionType.CLUB
+                            cleanKey.startsWith("ORG_SECTOR:") -> SectionType.ORGANIZATION
+                            cleanKey.startsWith("SUBGROUP:") -> {
+                                val parts = cleanKey.removePrefix("SUBGROUP:").split(":")
+                                SectionType.fromRaw(parts.firstOrNull().orEmpty())
+                            }
+                            cleanKey.contains(":") -> {
+                                val parts = cleanKey.split(":")
+                                SectionType.fromRaw(parts.firstOrNull().orEmpty())
+                            }
+                            else -> null
+                        }
+                        onSelectSectionFilter(mappedType)
+                    }
+                },
                 testTag = "section_filter_dropdown"
             )
 
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = onSearchQueryChange,
-                label = { Text("جستجو بر اساس نام عضو، شماره تماس یا نام بخش") },
+                label = { Text("جستجو بر اساس نام عضو، شماره تماس یا نام ساختار") },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("section_membership_search_input")
+            )
+
+            if (activeSubTab == "LISTS" && useTableView) {
+                // Pending section header (exact title without الف)
+                PendingSectionHeaderCard(count = pendingRows.size)
+                if (pendingRows.isEmpty()) {
+                    BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
+                        Text(
+                            text = "درخواست عضویت در انتظار بررسی برای این فیلتر وجود ندارد.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DarkBrown,
+                            modifier = Modifier.padding(14.dp)
+                        )
+                    }
+                } else {
+                    val sortedPending = remember(pendingRows, sortBy, sortDir) {
+                        sortUnifiedRows(pendingRows, sortBy, sortDir)
+                    }
+                    MembershipRequestsCrmTable(
+                        rows = sortedPending,
+                        selectedIds = selectedPendingIds.toSet(),
+                        onToggleSelect = { id ->
+                            if (id in selectedPendingIds) selectedPendingIds.remove(id)
+                            else selectedPendingIds.add(id)
+                        },
+                        onSelectAll = { checked ->
+                            selectedPendingIds.clear()
+                            if (checked) selectedPendingIds.addAll(sortedPending.map { it.id })
+                        },
+                        sortBy = sortBy,
+                        sortDir = sortDir,
+                        onChangeSort = { col ->
+                            if (sortBy == col) sortDir = if (sortDir == "asc") "desc" else "asc"
+                            else {
+                                sortBy = col
+                                sortDir = "asc"
+                            }
+                        },
+                        onOpenDossier = { row ->
+                            localDossierRow = row
+                            onOpenDossier?.invoke(row)
+                        },
+                        onApprove = { row -> approveTargetRow = row },
+                        onReject = { row -> rejectTargetRow = row },
+                        onReview = { row ->
+                            onPerformAction(row.toSectionMembershipItem(), SectionManagementAction.REVIEW, "ارجاع به بررسی تکمیلی")
+                        },
+                        onBulkAction = { act -> bulkDialogAction = act }
+                    )
+                }
+
+                Spacer(Modifier.height(6.dp))
+                ActiveSectionHeaderCard(count = activeOnlyRows.size)
+                val displayedActive = remember(activeAndExpiringRows, expiringSoonOnly) {
+                    if (expiringSoonOnly) activeAndExpiringRows.filter { it.isExpiringSoon || it.status == SectionMembershipStatus.EXPIRED }
+                    else activeAndExpiringRows
+                }
+                if (displayedActive.isEmpty()) {
+                    BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
+                        Text(
+                            text = if (expiringSoonOnly) "عضویت نزدیک به انقضایی یافت نشد." else "هنوز عضو فعال و تأییدشده‌ای در این ساختار ثبت نشده است.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DarkBrown,
+                            modifier = Modifier.padding(14.dp)
+                        )
+                    }
+                } else {
+                    ActiveMembersValidityTable(
+                        rows = displayedActive,
+                        expiringSoonOnly = expiringSoonOnly,
+                        expiringSoonCount = expiringSoonRows.size,
+                        onToggleExpiringSoon = { expiringSoonOnly = !expiringSoonOnly },
+                        onExportCsv = { onExportCsv?.invoke(displayedActive) },
+                        onOpenDossier = { row ->
+                            localDossierRow = row
+                            onOpenDossier?.invoke(row)
+                        },
+                        onRenew = { row -> renewTargetRow = row },
+                        onRevoke = { row -> revokeTargetRow = row },
+                        onShowHistory = { row -> historyTargetRow = row }
+                    )
+                }
+            }
+        }
+
+        // Dialogs for CRM table actions
+        approveTargetRow?.let { row ->
+            AlertDialog(
+                onDismissRequest = { approveTargetRow = null },
+                containerColor = WarmWhite,
+                modifier = Modifier.testTag("section_action_confirm_dialog"),
+                title = {
+                    Text(
+                        text = "تأیید عضویت ۳۰ روزه • ${row.userName.ifBlank { row.userId }}",
+                        color = ApproveGreen,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Text(
+                        text = "آیا مطمئن هستید که عضویت در «${row.sectionTitle}» را برای مدت ۳۰ روز آینده تأیید و فعال می‌کنید؟",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DarkBrown
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            onPerformAction(row.toSectionMembershipItem(), SectionManagementAction.APPROVE, "تأیید عضویت ۳۰ روزه")
+                            approveTargetRow = null
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = ApproveGreen, contentColor = Color.White),
+                        modifier = Modifier.testTag("section_action_confirm_btn")
+                    ) {
+                        Text("تأیید و فعال‌سازی ۳۰ روزه", fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { approveTargetRow = null }) { Text("انصراف", color = DarkBrown) }
+                }
+            )
+        }
+
+        rejectTargetRow?.let { row ->
+            MembershipRejectReasonDialog(
+                userName = row.userName.ifBlank { row.userId },
+                sectionTitle = row.sectionTitle.ifBlank { row.sectionId },
+                onDismiss = { rejectTargetRow = null },
+                onConfirm = { reason ->
+                    onPerformAction(row.toSectionMembershipItem(), SectionManagementAction.REJECT, reason)
+                    rejectTargetRow = null
+                }
+            )
+        }
+
+        revokeTargetRow?.let { row ->
+            MembershipRevokeReasonDialog(
+                userName = row.userName.ifBlank { row.userId },
+                sectionTitle = row.sectionTitle.ifBlank { row.sectionId },
+                onDismiss = { revokeTargetRow = null },
+                onConfirm = { reason ->
+                    onPerformAction(row.toSectionMembershipItem(), SectionManagementAction.REVOKE, reason)
+                    revokeTargetRow = null
+                }
+            )
+        }
+
+        renewTargetRow?.let { row ->
+            MembershipRenewDialog(
+                row = row,
+                onDismiss = { renewTargetRow = null },
+                onConfirm = { days, reason ->
+                    if (onRenewMembership != null) {
+                        onRenewMembership(row, days, reason)
+                    } else {
+                        onPerformAction(row.toSectionMembershipItem(), SectionManagementAction.RENEW, reason)
+                    }
+                    renewTargetRow = null
+                }
+            )
+        }
+
+        historyTargetRow?.let { row ->
+            MembershipHistoryDialog(
+                row = row,
+                auditLogs = auditLogs,
+                onDismiss = { historyTargetRow = null }
+            )
+        }
+
+        bulkDialogAction?.let { act ->
+            BulkMembershipActionDialog(
+                selectedCount = selectedPendingIds.size,
+                action = act,
+                onDismiss = { bulkDialogAction = null },
+                onConfirm = { note ->
+                    val ids = selectedPendingIds.toList()
+                    if (onBulkAction != null) {
+                        onBulkAction(ids, act, note)
+                    } else {
+                        ids.forEach { targetId ->
+                            filteredLegacyItems.firstOrNull { it.id == targetId }?.let { item ->
+                                onPerformAction(item, act, note)
+                            }
+                        }
+                    }
+                    selectedPendingIds.clear()
+                    bulkDialogAction = null
+                }
+            )
+        }
+
+        localDossierRow?.let { row ->
+            MembershipDossierDialog(
+                row = row,
+                dossier = selectedDossier,
+                isLoading = dossierLoading,
+                onDismiss = {
+                    localDossierRow = null
+                    onDismissDossier?.invoke()
+                },
+                onOpenUserCrmProfile = onOpenUserCrmProfile,
+                onApprove = {
+                    localDossierRow = null
+                    approveTargetRow = row
+                },
+                onReject = {
+                    localDossierRow = null
+                    rejectTargetRow = row
+                },
+                onRenew = {
+                    localDossierRow = null
+                    renewTargetRow = row
+                },
+                onRevoke = {
+                    localDossierRow = null
+                    revokeTargetRow = row
+                }
             )
         }
     }
@@ -285,7 +610,7 @@ fun LazyListScope.sectionMembershipManagementSection(
                             Text("یادداشت: ${log.note}", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
                         }
                         Text(
-                            text = "اقدام‌کننده: ${log.actorUsername} (${log.actorRole}) • ${log.createdAt}",
+                            text = "اقدام‌کننده: ${log.actorUsername} (${log.actorRole}) • ${JalaliCalendar.formatIsoDateTimeJalali(log.createdAt)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -296,141 +621,64 @@ fun LazyListScope.sectionMembershipManagementSection(
         return
     }
 
-    // --- LIST A: PENDING MEMBERSHIP REQUESTS ---
-    item {
-        Surface(
-            color = FestivalAmber.copy(alpha = 0.14f),
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, FestivalAmber.copy(alpha = 0.5f)),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("section_pending_list_header")
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Default.HourglassTop, contentDescription = null, tint = DarkBrown)
+    // Legacy Card Mode fallback (preserved 100% for existing unit tests calling sectionMembershipManagementSection without unifiedRows)
+    val renderCardsFallback = unifiedRows.isEmpty()
+    if (renderCardsFallback) {
+        val pendingList = filteredLegacyItems.filter { it.status.isPendingBucket }
+        val activeList = filteredLegacyItems.filter { it.status == SectionMembershipStatus.ACTIVE }
+
+        item { PendingSectionHeaderCard(count = pendingList.size) }
+
+        if (pendingList.isEmpty()) {
+            item {
+                BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
                     Text(
-                        text = "الف) درخواست‌های عضویت در انتظار تأیید",
-                        style = MaterialTheme.typography.titleSmall,
+                        text = "درخواست عضویت در انتظار بررسی برای این بخش وجود ندارد.",
+                        style = MaterialTheme.typography.bodySmall,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                Surface(
-                    color = FestivalAmber,
-                    shape = RoundedCornerShape(999.dp)
-                ) {
-                    Text(
-                        text = "${pendingList.size} مورد",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                        modifier = Modifier.padding(14.dp)
                     )
                 }
             }
-        }
-    }
-
-    if (pendingList.isEmpty()) {
-        item {
-            BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
-                Text(
-                    text = "درخواست عضویت در انتظار تأیید برای این بخش وجود ندارد.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = DarkBrown,
-                    modifier = Modifier.padding(14.dp)
+        } else {
+            items(pendingList, key = { "sec_pend_${it.id}" }) { item ->
+                SectionMembershipRowCard(
+                    item = item,
+                    onPerformAction = onPerformAction,
+                    cardTestTag = "section_pending_item_${item.id}"
                 )
             }
         }
-    } else {
-        items(pendingList, key = { "sec_pend_${it.id}" }) { item ->
-            SectionMembershipRowCard(
-                item = item,
-                onPerformAction = onPerformAction,
-                cardTestTag = "section_pending_item_${item.id}"
-            )
-        }
-    }
 
-    // --- LIST B: ACTIVE MEMBERS ---
-    item {
-        Spacer(Modifier.height(4.dp))
-        Surface(
-            color = ApproveGreen.copy(alpha = 0.12f),
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, ApproveGreen.copy(alpha = 0.45f)),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("section_active_list_header")
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Default.CheckCircle, contentDescription = null, tint = ApproveGreen)
+        item {
+            Spacer(Modifier.height(4.dp))
+            ActiveSectionHeaderCard(count = activeList.size)
+        }
+
+        if (activeList.isEmpty()) {
+            item {
+                BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
                     Text(
-                        text = "ب) اعضای فعال و تأییدشده",
-                        style = MaterialTheme.typography.titleSmall,
+                        text = "هنوز عضو فعال و تأییدشده‌ای در این بخش ثبت نشده است.",
+                        style = MaterialTheme.typography.bodySmall,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                Surface(
-                    color = ApproveGreen,
-                    shape = RoundedCornerShape(999.dp)
-                ) {
-                    Text(
-                        text = "${activeList.size} عضو فعال",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                        modifier = Modifier.padding(14.dp)
                     )
                 }
             }
-        }
-    }
-
-    if (activeList.isEmpty()) {
-        item {
-            BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
-                Text(
-                    text = "هنوز عضو فعالی در این بخش ثبت نشده است.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = DarkBrown,
-                    modifier = Modifier.padding(14.dp)
+        } else {
+            items(activeList, key = { "sec_act_${it.id}" }) { item ->
+                SectionMembershipRowCard(
+                    item = item,
+                    onPerformAction = onPerformAction,
+                    cardTestTag = "section_active_item_${item.id}"
                 )
             }
         }
-    } else {
-        items(activeList, key = { "sec_act_${it.id}" }) { item ->
-            SectionMembershipRowCard(
-                item = item,
-                onPerformAction = onPerformAction,
-                cardTestTag = "section_active_item_${item.id}"
-            )
-        }
     }
 
-    // --- LIST C: SUSPENDED / REVOKED / REJECTED ---
-    if (restrictedList.isNotEmpty()) {
+    // --- LIST C: SUSPENDED / REVOKED / REJECTED / EXPIRED ---
+    if (restrictedRows.isNotEmpty()) {
         item {
             OutlinedButton(
                 onClick = onToggleSuspendedList,
@@ -442,9 +690,9 @@ fun LazyListScope.sectionMembershipManagementSection(
             ) {
                 Text(
                     text = if (showSuspendedList) {
-                        "بستن فهرست معلق / ردشده / لغوشده (${restrictedList.size})"
+                        "بستن فهرست معلق / ردشده / لغوشده / منقضی (${restrictedRows.size})"
                     } else {
-                        "نمایش سوابق معلق / ردشده / لغوشده (${restrictedList.size})"
+                        "نمایش سوابق معلق / ردشده / لغوشده / منقضی (${restrictedRows.size})"
                     },
                     color = DarkBrown,
                     fontWeight = FontWeight.SemiBold
@@ -452,33 +700,126 @@ fun LazyListScope.sectionMembershipManagementSection(
             }
         }
         if (showSuspendedList) {
-            items(restrictedList, key = { "sec_rest_${it.id}" }) { item ->
+            items(restrictedRows, key = { "sec_rest_${it.id}" }) { row ->
                 SectionMembershipRowCard(
-                    item = item,
+                    item = row.toSectionMembershipItem(),
                     onPerformAction = onPerformAction,
-                    cardTestTag = "section_restricted_item_${item.id}"
+                    onRenew = if (row.status == SectionMembershipStatus.EXPIRED || row.status == SectionMembershipStatus.REVOKED) {
+                        { item, note ->
+                            if (onRenewMembership != null) onRenewMembership(row, 30, note)
+                            else onPerformAction(item, SectionManagementAction.RENEW, note)
+                        }
+                    } else null,
+                    cardTestTag = "section_restricted_item_${row.id}"
                 )
             }
         }
     }
 }
 
-private fun rememberSectionFilter(
-    list: List<SectionMembershipItem>,
-    sectionFilter: SectionType?,
-    query: String
-): List<SectionMembershipItem> {
-    val cleanQuery = query.trim().lowercase()
-    return list.filter { item ->
-        val matchesSection = sectionFilter == null || item.sectionType == sectionFilter
-        val matchesQuery = cleanQuery.isBlank() ||
-            item.userName.lowercase().contains(cleanQuery) ||
-            item.userPhone.lowercase().contains(cleanQuery) ||
-            item.sectionTitle.lowercase().contains(cleanQuery) ||
-            item.sectionId.lowercase().contains(cleanQuery) ||
-            item.userId.lowercase().contains(cleanQuery)
-        matchesSection && matchesQuery
+@Composable
+private fun PendingSectionHeaderCard(count: Int) {
+    Surface(
+        color = FestivalAmber.copy(alpha = 0.14f),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, FestivalAmber.copy(alpha = 0.5f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("section_pending_list_header")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.HourglassTop, contentDescription = null, tint = DarkBrown)
+                Text(
+                    text = "درخواست‌های عضویت در انتظار بررسی",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = DarkBrown,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Surface(
+                color = FestivalAmber,
+                shape = RoundedCornerShape(999.dp)
+            ) {
+                Text(
+                    text = "${JalaliCalendar.toPersianDigits(count.toString())} مورد",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                )
+            }
+        }
     }
+}
+
+@Composable
+private fun ActiveSectionHeaderCard(count: Int) {
+    Surface(
+        color = ApproveGreen.copy(alpha = 0.12f),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, ApproveGreen.copy(alpha = 0.45f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("section_active_list_header")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = ApproveGreen)
+                Text(
+                    text = "اعضای فعال و تأییدشده",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = DarkBrown,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Surface(
+                color = ApproveGreen,
+                shape = RoundedCornerShape(999.dp)
+            ) {
+                Text(
+                    text = "${JalaliCalendar.toPersianDigits(count.toString())} عضو فعال",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                )
+            }
+        }
+    }
+}
+
+private fun sortUnifiedRows(
+    rows: List<UnifiedMembershipRow>,
+    sortBy: String,
+    sortDir: String
+): List<UnifiedMembershipRow> {
+    val comparator = when (sortBy) {
+        "userName" -> compareBy<UnifiedMembershipRow> { it.userName }
+        "sectionTitle" -> compareBy { it.sectionTitle }
+        "status" -> compareBy { it.status.persianLabel }
+        else -> compareBy { it.createdAt }
+    }
+    val sorted = rows.sortedWith(comparator)
+    return if (sortDir == "asc") sorted else sorted.reversed()
 }
 
 @Composable
@@ -500,7 +841,7 @@ private fun CountPill(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = count.toString(),
+                text = JalaliCalendar.toPersianDigits(count.toString()),
                 style = MaterialTheme.typography.titleMedium,
                 color = GoldLight,
                 fontWeight = FontWeight.Bold
@@ -518,16 +859,19 @@ private fun CountPill(
 private fun SectionMembershipRowCard(
     item: SectionMembershipItem,
     onPerformAction: (SectionMembershipItem, SectionManagementAction, String) -> Unit,
+    onRenew: ((SectionMembershipItem, String) -> Unit)? = null,
     cardTestTag: String
 ) {
     var pendingConfirmAction by remember(item.id) { mutableStateOf<SectionManagementAction?>(null) }
     var noteInput by remember(item.id) { mutableStateOf(item.adminNote) }
+    var rejectReasonError by remember(item.id) { mutableStateOf(false) }
 
-    val statusColor = when (item.status) {
+    val statusColor = when (item.effectiveStatus()) {
         SectionMembershipStatus.ACTIVE -> ApproveGreen
         SectionMembershipStatus.PENDING -> FestivalAmber
         SectionMembershipStatus.UNDER_REVIEW -> ReviewBlue
         SectionMembershipStatus.SUSPENDED -> ReviewBlue
+        SectionMembershipStatus.EXPIRED -> FestivalAmber
         SectionMembershipStatus.REJECTED, SectionMembershipStatus.REVOKED -> RejectRed
     }
 
@@ -580,13 +924,23 @@ private fun SectionMembershipRowCard(
                     border = BorderStroke(1.dp, statusColor.copy(alpha = 0.45f))
                 ) {
                     Text(
-                        text = item.status.persianLabel,
+                        text = item.effectiveStatus().persianLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = statusColor,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
+            }
+
+            if (item.endAtMs > 0L) {
+                val endLabel = JalaliCalendar.epochMsToJalaliParts(item.endAtMs).formattedDate()
+                Text(
+                    text = "اعتبار ۳۰ روزه تا $endLabel (${JalaliCalendar.toPersianDigits(item.remainingDaysAt().toString())} روز باقیمانده)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TraditionalJade,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
 
             if (item.userPhone.isNotBlank() || item.trackKey.isNotBlank()) {
@@ -624,27 +978,37 @@ private fun SectionMembershipRowCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                // GREEN BUTTON – APPROVE
-                Button(
-                    onClick = { pendingConfirmAction = SectionManagementAction.APPROVE },
-                    enabled = item.status != SectionMembershipStatus.ACTIVE,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = ApproveGreen,
-                        contentColor = Color.White,
-                        disabledContainerColor = ApproveGreen.copy(alpha = 0.3f),
-                        disabledContentColor = Color.White.copy(alpha = 0.8f)
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .testTag("section_approve_btn_${item.id}")
-                ) {
-                    Icon(Icons.Default.CheckCircle, contentDescription = "تأیید عضویت")
-                    Spacer(Modifier.width(4.dp))
-                    Text("تأیید", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                if (onRenew != null) {
+                    Button(
+                        onClick = { pendingConfirmAction = SectionManagementAction.RENEW },
+                        colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade, contentColor = Color.White),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    ) {
+                        Icon(Icons.Default.Autorenew, contentDescription = "تمدید عضویت")
+                        Spacer(Modifier.width(4.dp))
+                        Text("تمدید", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                    }
+                } else {
+                    Button(
+                        onClick = { pendingConfirmAction = SectionManagementAction.APPROVE },
+                        enabled = item.status != SectionMembershipStatus.ACTIVE,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ApproveGreen,
+                            contentColor = Color.White,
+                            disabledContainerColor = ApproveGreen.copy(alpha = 0.3f),
+                            disabledContentColor = Color.White.copy(alpha = 0.8f)
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("section_approve_btn_${item.id}")
+                    ) {
+                        Icon(Icons.Default.CheckCircle, contentDescription = "تأیید عضویت")
+                        Spacer(Modifier.width(4.dp))
+                        Text("تأیید", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                    }
                 }
 
-                // RED BUTTON – REJECT / REVOKE
                 Button(
                     onClick = { pendingConfirmAction = redAction },
                     enabled = item.status != SectionMembershipStatus.REJECTED && item.status != SectionMembershipStatus.REVOKED,
@@ -671,7 +1035,6 @@ private fun SectionMembershipRowCard(
                     )
                 }
 
-                // BLUE BUTTON – REVIEW / SUSPEND
                 Button(
                     onClick = { pendingConfirmAction = blueAction },
                     enabled = !(blueAction == SectionManagementAction.REVIEW && item.status == SectionMembershipStatus.UNDER_REVIEW) &&
@@ -704,12 +1067,16 @@ private fun SectionMembershipRowCard(
 
     pendingConfirmAction?.let { action ->
         val actionColor = when (action) {
-            SectionManagementAction.APPROVE -> ApproveGreen
+            SectionManagementAction.APPROVE, SectionManagementAction.RENEW -> ApproveGreen
             SectionManagementAction.REJECT, SectionManagementAction.REVOKE -> RejectRed
             SectionManagementAction.REVIEW, SectionManagementAction.SUSPEND -> ReviewBlue
         }
+        val requiresNote = action == SectionManagementAction.REJECT
         AlertDialog(
-            onDismissRequest = { pendingConfirmAction = null },
+            onDismissRequest = {
+                pendingConfirmAction = null
+                rejectReasonError = false
+            },
             containerColor = WarmWhite,
             modifier = Modifier.testTag("section_action_confirm_dialog"),
             title = {
@@ -721,11 +1088,12 @@ private fun SectionMembershipRowCard(
             },
             text = {
                 val promptMessage = when (action) {
-                    SectionManagementAction.APPROVE -> "آیا مطمئن هستید که می‌خواهید عضویت این کاربر را در این بخش تأیید و فعال کنید؟"
-                    SectionManagementAction.REJECT -> "آیا مطمئن هستید که می‌خواهید این درخواست عضویت را رد کنید؟"
-                    SectionManagementAction.REVOKE -> "آیا مطمئن هستید که می‌خواهید عضویت فعال این کاربر را لغو و دسترسی او را قطع کنید؟"
+                    SectionManagementAction.APPROVE -> "آیا مطمئن هستید که می‌خواهید عضویت این کاربر را به مدت ۳۰ روز در این بخش تأیید و فعال کنید؟"
+                    SectionManagementAction.REJECT -> "آیا مطمئن هستید که می‌خواهید این درخواست عضویت را رد کنید؟ ذکر دلیل رد الزامی است."
+                    SectionManagementAction.REVOKE -> "آیا مطمئن هستید که می‌خواهید عضویت فعال این کاربر را لغو و دسترسی او را به همین بخش قطع کنید؟"
                     SectionManagementAction.REVIEW -> "آیا می‌خواهید این درخواست را در وضعیت بررسی تکمیلی قرار دهید؟"
                     SectionManagementAction.SUSPEND -> "با تعلیق موقت، سوابق کاربر حفظ می‌شود اما دسترسی او به این بخش مسدود خواهد شد."
+                    SectionManagementAction.RENEW -> "اعتبار عضویت برای ۳۰ روز دیگر تمدید خواهد شد."
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -735,19 +1103,37 @@ private fun SectionMembershipRowCard(
                     )
                     OutlinedTextField(
                         value = noteInput,
-                        onValueChange = { noteInput = it },
-                        label = { Text("یادداشت یا دلیل مدیر (اختیاری)") },
+                        onValueChange = {
+                            noteInput = it
+                            if (it.trim().isNotBlank()) rejectReasonError = false
+                        },
+                        isError = rejectReasonError,
+                        label = { Text(if (requiresNote) "دلیل رد درخواست (الزامی)" else "یادداشت یا دلیل مدیر (اختیاری)") },
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("section_action_note_input")
                     )
+                    if (rejectReasonError) {
+                        Text(
+                            text = "لطفاً دلیل رد درخواست را وارد کنید.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = RejectRed
+                        )
+                    }
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        onPerformAction(item, action, noteInput)
-                        pendingConfirmAction = null
+                        if (requiresNote && noteInput.trim().isBlank()) {
+                            rejectReasonError = true
+                        } else if (action == SectionManagementAction.RENEW && onRenew != null) {
+                            onRenew(item, noteInput)
+                            pendingConfirmAction = null
+                        } else {
+                            onPerformAction(item, action, noteInput)
+                            pendingConfirmAction = null
+                        }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = actionColor, contentColor = Color.White),
                     modifier = Modifier.testTag("section_action_confirm_btn")
@@ -756,7 +1142,10 @@ private fun SectionMembershipRowCard(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingConfirmAction = null }) {
+                TextButton(onClick = {
+                    pendingConfirmAction = null
+                    rejectReasonError = false
+                }) {
                     Text("انصراف", color = DarkBrown)
                 }
             }
@@ -778,10 +1167,10 @@ fun SectionMembershipUserCard(
     var showRequestDialog by remember { mutableStateOf(false) }
     var noteInput by remember { mutableStateOf("") }
 
-    val status = membership?.status
+    val status = membership?.effectiveStatus()
     val statusColor = when (status) {
         SectionMembershipStatus.ACTIVE -> ApproveGreen
-        SectionMembershipStatus.PENDING -> FestivalAmber
+        SectionMembershipStatus.PENDING, SectionMembershipStatus.EXPIRED -> FestivalAmber
         SectionMembershipStatus.UNDER_REVIEW, SectionMembershipStatus.SUSPENDED -> ReviewBlue
         SectionMembershipStatus.REJECTED, SectionMembershipStatus.REVOKED -> RejectRed
         null -> DeepGold
@@ -837,11 +1226,30 @@ fun SectionMembershipUserCard(
 
             when (status) {
                 SectionMembershipStatus.ACTIVE -> {
+                    val rem = membership?.remainingDaysAt() ?: 30
+                    val endTxt = membership?.endAtMs?.takeIf { it > 0L }?.let {
+                        " تا ${JalaliCalendar.epochMsToJalaliParts(it).formattedDate()} ($rem روز باقیمانده)"
+                    }.orEmpty()
                     Text(
-                        text = "عضویت شما در این ${sectionType.persianLabel} فعال است و دسترسی به اتاق‌های صوتی خصوصی و امکانات اعضا برقرار می‌باشد.",
+                        text = "عضویت شما در این ${sectionType.persianLabel} فعال$endTxt و دسترسی به اتاق‌های صوتی خصوصی و امکانات اعضا برقرار است.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TraditionalJade
                     )
+                }
+                SectionMembershipStatus.EXPIRED -> {
+                    Surface(
+                        color = FestivalAmber.copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, FestivalAmber.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "اعتبار ۳۰ روزه عضویت شما در این ${sectionType.persianLabel} به پایان رسیده است. می‌توانید مجدداً درخواست تمدید یا عضویت ثبت کنید.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DarkBrown,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
                 }
                 SectionMembershipStatus.SUSPENDED -> {
                     Surface(
@@ -901,7 +1309,7 @@ fun SectionMembershipUserCard(
                 )
             }
 
-            if (status == null || status == SectionMembershipStatus.REJECTED || status == SectionMembershipStatus.REVOKED) {
+            if (status == null || status == SectionMembershipStatus.REJECTED || status == SectionMembershipStatus.REVOKED || status == SectionMembershipStatus.EXPIRED) {
                 Button(
                     onClick = {
                         if (!portalSession.authenticated) {

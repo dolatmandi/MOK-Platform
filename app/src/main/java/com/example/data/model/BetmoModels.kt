@@ -202,7 +202,10 @@ data class PortalAuthSession(
     val nationalId: String = "",
     val identityComplete: Boolean = false,
     val missingIdentityFields: List<String> = emptyList(),
-    val profilePhotos: List<ProfilePhotoItem> = emptyList()
+    val profilePhotos: List<ProfilePhotoItem> = emptyList(),
+    val isPrimaryOwner: Boolean = false,
+    val adminTier: Int = 0,
+    val accountStatus: String = "ACTIVE"
 ) {
     val resolvedPublicUsername: String
         get() = com.example.util.IdentityValidators.normalizePublicUsername(
@@ -246,6 +249,22 @@ data class PortalAuthSession(
     val isOwner: Boolean
         get() = isAdminSession && role == UserRole.OWNER
 
+    val resolvedIsPrimaryOwner: Boolean
+        get() = isAdminSession && (
+            isPrimaryOwner ||
+                (role == UserRole.OWNER && (username.equals("admin", ignoreCase = true) || phone == "09189282867"))
+            )
+
+    val resolvedAdminTierRank: Int
+        get() = if (adminTier > 0) adminTier else when {
+            resolvedIsPrimaryOwner -> 100
+            role == UserRole.OWNER -> 85
+            role == UserRole.ADMIN -> 70
+            role == UserRole.ORG_MANAGER -> 50
+            role == UserRole.EDITOR -> 30
+            else -> 10
+        }
+
     val isAdmin: Boolean
         get() = isAdminSession && role == UserRole.ADMIN
 
@@ -254,6 +273,11 @@ data class PortalAuthSession(
 
     val canManageAdminsAndRoles: Boolean
         get() = isOwner && !mustChangePassword
+
+    val canAccessAdminManagement: Boolean
+        get() = isAdminSession && !mustChangePassword && (
+            isOwner || (isAdmin && (permissions.isEmpty() || hasPermission("USERS")))
+            )
 
     val isAngelsApproved: Boolean
         get() = isAdminSession || (authenticated && angelsStatus == AngelsStatus.APPROVED)
@@ -307,9 +331,79 @@ data class BackendAdminAccount(
     val notes: String = "",
     val linkedUserId: String = "",
     val accountSource: String = "ADMIN_ACCOUNT",
-    val isRevoked: Boolean = false
+    val isRevoked: Boolean = false,
+    val id: String = "",
+    val isPrimaryOwner: Boolean = false,
+    val adminTier: Int = 0,
+    val accountStatus: String = "",
+    val revokedAt: String = "",
+    val suspendedAt: String = "",
+    val suspendedReason: String = "",
+    val updatedAt: String = "",
+    val canManage: Boolean? = null,
+    val allowedActions: List<String> = emptyList()
 ) {
     val parsedRole: UserRole get() = UserRole.fromRaw(role)
+    val resolvedIsPrimaryOwner: Boolean
+        get() = isPrimaryOwner || (
+            parsedRole == UserRole.OWNER && (username.equals("admin", ignoreCase = true) || phone == "09189282867")
+            )
+    val resolvedTierRank: Int
+        get() = if (adminTier > 0) adminTier else when {
+            resolvedIsPrimaryOwner -> 100
+            parsedRole == UserRole.OWNER -> 85
+            parsedRole == UserRole.ADMIN -> 70
+            parsedRole == UserRole.ORG_MANAGER -> 50
+            parsedRole == UserRole.EDITOR -> 30
+            else -> 10
+        }
+    val resolvedAccountStatus: String
+        get() = when {
+            resolvedIsPrimaryOwner -> "ACTIVE"
+            accountStatus.isNotBlank() -> accountStatus.trim().uppercase()
+            isRevoked -> "INACTIVE"
+            membershipStatus.equals("SUSPENDED", ignoreCase = true) -> "SUSPENDED"
+            membershipStatus.equals("INACTIVE", ignoreCase = true) -> "INACTIVE"
+            else -> "ACTIVE"
+        }
+    val resolvedAccountStatusPersian: String
+        get() = when (resolvedAccountStatus) {
+            "SUSPENDED" -> "معلق موقت"
+            "INACTIVE" -> "غیرفعال / لغوشده"
+            else -> if (mustChangePassword) "فعال (نیازمند تغییر رمز)" else "فعال"
+        }
+    val targetIdentifier: String
+        get() = id.trim().ifBlank {
+            linkedUserId.trim().ifBlank {
+                username.trim().ifBlank { phone.trim() }
+            }
+        }
+
+    fun matchesIdentifier(identifier: String): Boolean {
+        val clean = identifier.trim().removePrefix("@").removePrefix("admin:").trim()
+        if (clean.isBlank()) return false
+        if (id.isNotBlank() && id.trim().equals(clean, ignoreCase = true)) return true
+        if (linkedUserId.isNotBlank() && linkedUserId.trim().equals(clean, ignoreCase = true)) return true
+        if (username.isNotBlank() && username.trim().removePrefix("@").equals(clean, ignoreCase = true)) return true
+        if (publicUsername.isNotBlank() && publicUsername.trim().removePrefix("@").equals(clean, ignoreCase = true)) return true
+        val normInputPhone = com.example.util.IdentityValidators.normalizeIranianMobile(clean)
+        val normOwnPhone = com.example.util.IdentityValidators.normalizeIranianMobile(phone)
+        if (!normInputPhone.isNullOrBlank() && !normOwnPhone.isNullOrBlank() && normInputPhone == normOwnPhone) return true
+        return false
+    }
+
+    fun isSelfFor(actor: PortalAuthSession): Boolean =
+        (id.isNotBlank() && actor.userId.isNotBlank() && id.equals(actor.userId, ignoreCase = true)) ||
+            (linkedUserId.isNotBlank() && actor.userId.isNotBlank() && linkedUserId.equals(actor.userId, ignoreCase = true)) ||
+            (username.isNotBlank() && actor.username.isNotBlank() && username.equals(actor.username, ignoreCase = true)) ||
+            (actor.resolvedIsPrimaryOwner && resolvedIsPrimaryOwner)
+
+    fun canActorManage(actor: PortalAuthSession): Boolean {
+        if (isSelfFor(actor) || resolvedIsPrimaryOwner) return false
+        if (canManage != null) return canManage
+        return actor.canAccessAdminManagement && actor.resolvedAdminTierRank > resolvedTierRank
+    }
+
     val fullName: String
         get() = listOf(firstName.trim(), lastName.trim())
             .filter { it.isNotBlank() }
@@ -1969,7 +2063,10 @@ data class AdminAuditLog(
     val targetType: String = "",
     val targetId: String = "",
     val summary: String = "",
-    val createdAt: String = ""
+    val createdAt: String = "",
+    val actorId: String = "",
+    val result: String = "SUCCESS",
+    val metadataSummary: String = ""
 )
 
 data class StudentOnboardingData(

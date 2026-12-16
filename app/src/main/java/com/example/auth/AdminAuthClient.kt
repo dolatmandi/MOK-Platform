@@ -70,9 +70,20 @@ class BackendHttpException(
     val requiresStepUp: Boolean = false,
     val challengeType: String = "",
     val retryAfterSeconds: Int = 0
-) : IllegalStateException(message)
+) : IllegalStateException(message) {
+    val isNotFoundError: Boolean
+        get() = statusCode == 404 || errorCode.trim().uppercase() in setOf(
+            "NOT_FOUND",
+            "ADMIN_NOT_FOUND",
+            "ACCOUNT_NOT_FOUND",
+            "USER_NOT_FOUND"
+        )
+}
 
 object AdminAuthClient {
+
+    private fun encodePathSegment(raw: String): String =
+        URLEncoder.encode(raw.trim(), "UTF-8").replace("+", "%20")
 
     const val DEFAULT_PRIMARY_BACKEND_URL = "http://5.160.203.192:8080"
     private const val PRIMARY_BACKEND_HOST = "5.160.203.192"
@@ -325,6 +336,61 @@ object AdminAuthClient {
         }
     }
 
+    data class AdminDetailsPayload(
+        val admin: BackendAdminAccount,
+        val recentAuditLogs: List<AdminAuditLog> = emptyList(),
+        val totalDependencies: Int = 0,
+        val ticketsCount: Int = 0,
+        val requestsCount: Int = 0,
+        val messagesCount: Int = 0
+    )
+
+    private fun parseBackendAdminJson(obj: JSONObject): BackendAdminAccount {
+        val permsArr = obj.optJSONArray("permissions") ?: JSONArray()
+        val perms = buildList {
+            for (j in 0 until permsArr.length()) {
+                permsArr.optString(j).takeIf { it.isNotBlank() }?.let(::add)
+            }
+        }
+        val allowedArr = obj.optJSONArray("allowedActions") ?: JSONArray()
+        val allowed = buildList {
+            for (j in 0 until allowedArr.length()) {
+                allowedArr.optString(j).takeIf { it.isNotBlank() }?.let(::add)
+            }
+        }
+        return BackendAdminAccount(
+            username = obj.optString("username"),
+            publicUsername = obj.optString("publicUsername", obj.optString("username")),
+            role = obj.optString("role", "Content Manager"),
+            permissions = perms,
+            mustChangePassword = obj.optBoolean("mustChangePassword", false),
+            createdAt = obj.optString("createdAt"),
+            managedOrganizationId = obj.optString("managedOrganizationId", obj.optString("managed_organization_id", "")),
+            displayTitle = obj.optString("displayTitle", obj.optString("display_title", "")),
+            firstName = obj.optString("firstName", ""),
+            lastName = obj.optString("lastName", ""),
+            phone = obj.optString("phone", ""),
+            nationalCode = obj.optString("nationalCode", ""),
+            membershipCategory = obj.optString("membershipCategory", ""),
+            userLevel = obj.optString("userLevel", ""),
+            membershipStatus = obj.optString("membershipStatus", "ACTIVE"),
+            notes = obj.optString("notes", ""),
+            linkedUserId = obj.optString("linkedUserId", ""),
+            accountSource = obj.optString("accountSource", "ADMIN_ACCOUNT"),
+            isRevoked = obj.optBoolean("isRevoked", obj.optBoolean("is_revoked", false)),
+            id = obj.optString("id", ""),
+            isPrimaryOwner = obj.optBoolean("isPrimaryOwner", false),
+            adminTier = obj.optInt("adminTier", 0),
+            accountStatus = obj.optString("accountStatus", ""),
+            revokedAt = obj.optString("revokedAt", ""),
+            suspendedAt = obj.optString("suspendedAt", ""),
+            suspendedReason = obj.optString("suspendedReason", ""),
+            updatedAt = obj.optString("updatedAt", ""),
+            canManage = if (obj.has("canManage")) obj.optBoolean("canManage") else null,
+            allowedActions = allowed
+        )
+    }
+
     suspend fun listAdmins(
         token: String,
         overrideBaseUrl: String? = null
@@ -336,37 +402,36 @@ object AdminAuthClient {
             buildList {
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
-                    val permsArr = obj.optJSONArray("permissions") ?: JSONArray()
-                    val perms = buildList {
-                        for (j in 0 until permsArr.length()) {
-                            permsArr.optString(j).takeIf { it.isNotBlank() }?.let(::add)
-                        }
-                    }
-                    add(
-                        BackendAdminAccount(
-                            username = obj.optString("username"),
-                            publicUsername = obj.optString("publicUsername", obj.optString("username")),
-                            role = obj.optString("role", "Content Manager"),
-                            permissions = perms,
-                            mustChangePassword = obj.optBoolean("mustChangePassword", false),
-                            createdAt = obj.optString("createdAt"),
-                            managedOrganizationId = obj.optString("managedOrganizationId", obj.optString("managed_organization_id", "")),
-                            displayTitle = obj.optString("displayTitle", obj.optString("display_title", "")),
-                            firstName = obj.optString("firstName", ""),
-                            lastName = obj.optString("lastName", ""),
-                            phone = obj.optString("phone", ""),
-                            nationalCode = obj.optString("nationalCode", ""),
-                            membershipCategory = obj.optString("membershipCategory", ""),
-                            userLevel = obj.optString("userLevel", ""),
-                            membershipStatus = obj.optString("membershipStatus", "ACTIVE"),
-                            notes = obj.optString("notes", ""),
-                            linkedUserId = obj.optString("linkedUserId", ""),
-                            accountSource = obj.optString("accountSource", "ADMIN_ACCOUNT"),
-                            isRevoked = obj.optBoolean("isRevoked", obj.optBoolean("is_revoked", false))
-                        )
-                    )
+                    add(parseBackendAdminJson(obj))
                 }
             }
+        }
+    }
+
+    suspend fun getAdminDetails(
+        token: String,
+        targetUsername: String,
+        overrideBaseUrl: String? = null
+    ): Result<AdminDetailsPayload> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور احراز هویت مدیر ثبت نشده است."))
+        val cleanTarget = targetUsername.trim()
+        if (cleanTarget.isBlank()) {
+            return@withContext Result.failure(BackendHttpException(400, "INVALID_IDENTIFIER", "شناسه یا نام کاربری مدیر نامعتبر است."))
+        }
+        val encoded = encodePathSegment(cleanTarget)
+        requestJson("GET", "$baseUrl/api/admin/admins/$encoded", payload = null, token = token).map { json ->
+            val adminObj = json.optJSONObject("admin") ?: json
+            val depsObj = json.optJSONObject("dependencies")
+            val logsArr = json.optJSONArray("recentAuditLogs") ?: JSONArray()
+            AdminDetailsPayload(
+                admin = parseBackendAdminJson(adminObj),
+                recentAuditLogs = PortalJsonMappers.mapAuditLogs(logsArr),
+                totalDependencies = depsObj?.optInt("total", 0) ?: 0,
+                ticketsCount = depsObj?.optInt("tickets", 0) ?: 0,
+                requestsCount = depsObj?.optInt("requests", 0) ?: 0,
+                messagesCount = depsObj?.optInt("chatMessages", 0) ?: 0
+            )
         }
     }
 
@@ -403,34 +468,14 @@ object AdminAuthClient {
             if (nationalCode.isNotBlank()) put("nationalCode", nationalCode.trim())
             if (membershipCategory.isNotBlank()) put("membershipCategory", membershipCategory.trim())
             if (userLevel.isNotBlank()) put("userLevel", userLevel.trim())
-            if (membershipStatus.isNotBlank()) put("membershipStatus", membershipStatus.trim())
+            if (membershipStatus.isNotBlank()) {
+                put("membershipStatus", membershipStatus.trim())
+                put("accountStatus", membershipStatus.trim())
+            }
             if (notes.isNotBlank()) put("notes", notes.trim())
         }
         requestJson("POST", "$baseUrl/api/admin/admins", body, token = token).map { obj ->
-            val permsArr = obj.optJSONArray("permissions") ?: JSONArray()
-            val perms = buildList {
-                for (j in 0 until permsArr.length()) {
-                    permsArr.optString(j).takeIf { it.isNotBlank() }?.let(::add)
-                }
-            }
-            BackendAdminAccount(
-                username = obj.optString("username", username.trim()),
-                publicUsername = obj.optString("publicUsername", obj.optString("username", username.trim())),
-                role = obj.optString("role", role),
-                permissions = perms,
-                mustChangePassword = obj.optBoolean("mustChangePassword", true),
-                managedOrganizationId = obj.optString("managedOrganizationId", managedOrganizationId),
-                displayTitle = obj.optString("displayTitle", displayTitle),
-                firstName = obj.optString("firstName", firstName),
-                lastName = obj.optString("lastName", lastName),
-                phone = obj.optString("phone", phone),
-                nationalCode = obj.optString("nationalCode", nationalCode),
-                membershipCategory = obj.optString("membershipCategory", membershipCategory),
-                userLevel = obj.optString("userLevel", userLevel),
-                membershipStatus = obj.optString("membershipStatus", membershipStatus),
-                notes = obj.optString("notes", notes),
-                isRevoked = obj.optBoolean("isRevoked", false)
-            )
+            parseBackendAdminJson(obj)
         }
     }
 
@@ -450,12 +495,20 @@ object AdminAuthClient {
         userLevel: String? = null,
         membershipStatus: String? = null,
         notes: String? = null,
+        newUsername: String? = null,
+        accountStatus: String? = null,
+        suspendedReason: String? = null,
         overrideBaseUrl: String? = null
     ): Result<BackendAdminAccount> = withContext(Dispatchers.IO) {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
             ?: return@withContext Result.failure(IllegalStateException("نشانی سرور احراز هویت مدیر ثبت نشده است."))
+        val cleanTarget = targetUsername.trim()
+        if (cleanTarget.isBlank()) {
+            return@withContext Result.failure(BackendHttpException(400, "INVALID_IDENTIFIER", "شناسه یا نام کاربری مدیر نامعتبر است."))
+        }
         val body = JSONObject().apply {
             put("role", newRole)
+            if (!newUsername.isNullOrBlank()) put("newUsername", newUsername.trim())
             if (permissions != null) put("permissions", JSONArray(permissions))
             if (managedOrganizationId != null) put("managedOrganizationId", managedOrganizationId.trim())
             if (displayTitle != null) put("displayTitle", displayTitle.trim())
@@ -467,37 +520,63 @@ object AdminAuthClient {
             if (membershipCategory != null) put("membershipCategory", membershipCategory.trim())
             if (userLevel != null) put("userLevel", userLevel.trim())
             if (membershipStatus != null) put("membershipStatus", membershipStatus.trim())
+            if (!accountStatus.isNullOrBlank()) put("accountStatus", accountStatus.trim())
+            if (suspendedReason != null) put("suspendedReason", suspendedReason.trim())
             if (notes != null) put("notes", notes.trim())
         }
         requestJson(
             "PATCH",
-            "$baseUrl/api/admin/admins/${URLEncoder.encode(targetUsername.trim(), "UTF-8")}",
+            "$baseUrl/api/admin/admins/${encodePathSegment(cleanTarget)}",
             body,
             token = token
         ).map { obj ->
-            val permsArr = obj.optJSONArray("permissions") ?: JSONArray()
-            val perms = buildList {
-                for (j in 0 until permsArr.length()) {
-                    permsArr.optString(j).takeIf { it.isNotBlank() }?.let(::add)
-                }
-            }
-            BackendAdminAccount(
-                username = obj.optString("username", targetUsername),
-                role = obj.optString("role", newRole),
-                permissions = perms,
-                mustChangePassword = false,
-                managedOrganizationId = obj.optString("managedOrganizationId", managedOrganizationId.orEmpty()),
-                displayTitle = obj.optString("displayTitle", displayTitle.orEmpty()),
-                firstName = obj.optString("firstName", firstName.orEmpty()),
-                lastName = obj.optString("lastName", lastName.orEmpty()),
-                phone = obj.optString("phone", phone.orEmpty()),
-                nationalCode = obj.optString("nationalCode", nationalCode.orEmpty()),
-                membershipCategory = obj.optString("membershipCategory", membershipCategory.orEmpty()),
-                userLevel = obj.optString("userLevel", userLevel.orEmpty()),
-                membershipStatus = obj.optString("membershipStatus", membershipStatus ?: "ACTIVE"),
-                notes = obj.optString("notes", notes.orEmpty()),
-                isRevoked = obj.optBoolean("isRevoked", isRevoked ?: false)
-            )
+            parseBackendAdminJson(obj)
+        }
+    }
+
+    suspend fun resetAdminPassword(
+        token: String,
+        targetUsername: String,
+        newPassword: String,
+        confirmPassword: String,
+        requirePasswordChange: Boolean = true,
+        overrideBaseUrl: String? = null
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور احراز هویت مدیر ثبت نشده است."))
+        val cleanTarget = targetUsername.trim()
+        if (cleanTarget.isBlank()) {
+            return@withContext Result.failure(BackendHttpException(400, "INVALID_IDENTIFIER", "شناسه یا نام کاربری مدیر نامعتبر است."))
+        }
+        val encoded = encodePathSegment(cleanTarget)
+        val body = JSONObject().apply {
+            put("newPassword", newPassword)
+            put("confirmPassword", confirmPassword)
+            put("requirePasswordChange", requirePasswordChange)
+        }
+        requestJson("POST", "$baseUrl/api/admin/admins/$encoded/password", body, token = token)
+    }
+
+    suspend fun setAdminAccountStatus(
+        token: String,
+        targetUsername: String,
+        action: String,
+        reason: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<BackendAdminAccount> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور احراز هویت مدیر ثبت نشده است."))
+        val cleanTarget = targetUsername.trim()
+        if (cleanTarget.isBlank()) {
+            return@withContext Result.failure(BackendHttpException(400, "INVALID_IDENTIFIER", "شناسه یا نام کاربری مدیر نامعتبر است."))
+        }
+        val encoded = encodePathSegment(cleanTarget)
+        val body = JSONObject().apply {
+            put("action", action.trim().uppercase())
+            if (reason.isNotBlank()) put("reason", reason.trim())
+        }
+        requestJson("POST", "$baseUrl/api/admin/admins/$encoded/status", body, token = token).map { obj ->
+            parseBackendAdminJson(obj)
         }
     }
 
@@ -505,14 +584,25 @@ object AdminAuthClient {
         token: String,
         targetUsername: String,
         preserveUserAccount: Boolean = true,
+        mode: String = "REMOVE",
+        targetId: String = "",
         overrideBaseUrl: String? = null
     ): Result<JSONObject> = withContext(Dispatchers.IO) {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
             ?: return@withContext Result.failure(IllegalStateException("نشانی سرور احراز هویت مدیر ثبت نشده است."))
-        val encoded = URLEncoder.encode(targetUsername.trim(), "UTF-8")
+        val cleanTarget = targetUsername.trim().ifBlank { targetId.trim() }
+        if (cleanTarget.isBlank()) {
+            return@withContext Result.failure(BackendHttpException(400, "INVALID_IDENTIFIER", "شناسه یا نام کاربری مدیر نامعتبر است."))
+        }
+        val encoded = encodePathSegment(cleanTarget)
+        val resolvedTargetId = targetId.trim().ifBlank { cleanTarget }
+        val url = "$baseUrl/api/admin/admins/$encoded" +
+            "?preserveUser=$preserveUserAccount" +
+            "&mode=${encodePathSegment(mode)}" +
+            "&targetId=${encodePathSegment(resolvedTargetId)}"
         requestJson(
             "DELETE",
-            "$baseUrl/api/admin/admins/$encoded?preserveUser=$preserveUserAccount",
+            url,
             payload = null,
             token = token
         )
@@ -1815,7 +1905,10 @@ object AdminAuthClient {
             nationalId = rawNationalId,
             identityComplete = identityComplete,
             missingIdentityFields = missingFields,
-            profilePhotos = profilePhotos
+            profilePhotos = profilePhotos,
+            isPrimaryOwner = userObj.optBoolean("isPrimaryOwner", json.optBoolean("isPrimaryOwner", false)),
+            adminTier = userObj.optInt("adminTier", json.optInt("adminTier", 0)),
+            accountStatus = userObj.optString("accountStatus", json.optString("accountStatus", "ACTIVE"))
         )
     }
 
@@ -2544,7 +2637,10 @@ object AdminAuthClient {
             avatarUrl = resolvedAvatar,
             nationalId = nationalId,
             identityComplete = json.optBoolean("identityComplete", true),
-            profilePhotos = profilePhotos
+            profilePhotos = profilePhotos,
+            isPrimaryOwner = json.optBoolean("isPrimaryOwner", false),
+            adminTier = json.optInt("adminTier", 0),
+            accountStatus = json.optString("accountStatus", "ACTIVE")
         )
     }
 

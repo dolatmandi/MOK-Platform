@@ -252,6 +252,9 @@ fun AdminDashboardScreen(
     val sectionMemberships by viewModel.sectionMemberships.collectAsStateWithLifecycle()
     val sectionMembershipCounts by viewModel.sectionMembershipCounts.collectAsStateWithLifecycle()
     val sectionMembershipAuditLogs by viewModel.sectionMembershipAuditLogs.collectAsStateWithLifecycle()
+    val isAdminMutationInProgress by viewModel.adminMutationInProgress.collectAsStateWithLifecycle()
+    val selectedAdminDetails by viewModel.selectedAdminDetails.collectAsStateWithLifecycle()
+    val adminDetailsLoading by viewModel.adminDetailsLoading.collectAsStateWithLifecycle()
     val cardColorThemeState = rememberCardColorThemeEditorState(cardThemeConfig)
     val spaceSubsState = rememberAdminSpaceSubscriptionsState()
     val chatOversightState = rememberAdminChatOversightUiState()
@@ -355,6 +358,8 @@ fun AdminDashboardScreen(
         if (isOwnerOrAdmin) {
             add(AdminGridTileSpec("CARD_COLOR_THEME", "رنگ کادرها و پالت‌ها", Icons.Default.Palette, DeepGold))
             add(AdminGridTileSpec("CONTACT", "تنظیمات تماس", Icons.Default.ContactPhone, DeepGold))
+        }
+        if (isOwnerOrAdmin || hasPerm("USERS")) {
             val pendingIdChangeCount = identityChangeRequests.count { it.status.equals("PENDING", true) }
             add(AdminGridTileSpec("SECURITY_USERS", "امنیت و مدیران", Icons.Default.Security, LuxuryBlack, pendingIdChangeCount))
         }
@@ -372,7 +377,11 @@ fun AdminDashboardScreen(
                 viewModel.refreshSectionMembershipAuditLogs()
             }
             "SECURITY_USERS" -> {
+                viewModel.refreshBackendAdmins()
                 viewModel.refreshRecoveryAdminData()
+                if (portalSession.resolvedIsPrimaryOwner) {
+                    viewModel.refreshAdminAuditLogs()
+                }
             }
         }
     }
@@ -390,8 +399,40 @@ fun AdminDashboardScreen(
     var showAddAdminDialog by remember { mutableStateOf(false) }
     var editingAdminAccount by remember { mutableStateOf<BackendAdminAccount?>(null) }
     var removingAdminAccount by remember { mutableStateOf<BackendAdminAccount?>(null) }
+    var viewingDetailsAdmin by remember { mutableStateOf<BackendAdminAccount?>(null) }
+    var resetPasswordAdmin by remember { mutableStateOf<BackendAdminAccount?>(null) }
+    var suspendActionState by remember { mutableStateOf<Pair<BackendAdminAccount, Boolean>?>(null) }
     var showOwnAdminProfileDialog by remember { mutableStateOf(false) }
     var editingNotification by remember { mutableStateOf<com.example.data.model.AppNotification?>(null) }
+
+    LaunchedEffect(backendAdmins) {
+        editingAdminAccount?.let { target ->
+            if (backendAdmins.none { it.matchesIdentifier(target.targetIdentifier) }) {
+                editingAdminAccount = null
+            }
+        }
+        removingAdminAccount?.let { target ->
+            if (backendAdmins.none { it.matchesIdentifier(target.targetIdentifier) }) {
+                removingAdminAccount = null
+            }
+        }
+        viewingDetailsAdmin?.let { target ->
+            if (backendAdmins.none { it.matchesIdentifier(target.targetIdentifier) }) {
+                viewingDetailsAdmin = null
+                viewModel.clearSelectedAdminDetails()
+            }
+        }
+        resetPasswordAdmin?.let { target ->
+            if (backendAdmins.none { it.matchesIdentifier(target.targetIdentifier) }) {
+                resetPasswordAdmin = null
+            }
+        }
+        suspendActionState?.let { (target, _) ->
+            if (backendAdmins.none { it.matchesIdentifier(target.targetIdentifier) }) {
+                suspendActionState = null
+            }
+        }
+    }
 
     var editingTimer by remember { mutableStateOf<EventCountdownTimer?>(null) }
     var showTimerDialog by remember { mutableStateOf(false) }
@@ -1304,13 +1345,9 @@ fun AdminDashboardScreen(
                         onOpenOwnProfileEdit = { showOwnAdminProfileDialog = true },
                         onEditBackendAdmin = { editingAdminAccount = it },
                         onRevokeOrRestoreAdmin = { acc, revoke ->
-                            viewModel.updateBackendAdminRole(
-                                targetUsername = acc.username,
-                                newRole = acc.role,
-                                permissions = acc.permissions,
-                                managedOrganizationId = acc.managedOrganizationId,
-                                displayTitle = acc.displayTitle,
-                                isRevoked = revoke
+                            viewModel.setTargetAdminAccountStatus(
+                                targetUsername = acc.targetIdentifier,
+                                action = if (revoke) "DEACTIVATE" else "ACTIVATE"
                             )
                         },
                         onRemoveBackendAdmin = { removingAdminAccount = it },
@@ -1337,7 +1374,17 @@ fun AdminDashboardScreen(
                         onReviewIdentityChangeRequest = { reqId, approve, note ->
                             viewModel.reviewIdentityChangeRequest(reqId, approve, note)
                         },
-                        onRefreshRecoveryAdminData = { viewModel.refreshRecoveryAdminData() }
+                        onRefreshRecoveryAdminData = { viewModel.refreshRecoveryAdminData() },
+                        isAdminMutationInProgress = isAdminMutationInProgress,
+                        onViewAdminDetails = { acc ->
+                            viewingDetailsAdmin = acc
+                            viewModel.clearSelectedAdminDetails()
+                            viewModel.loadAdminDetails(acc.targetIdentifier)
+                        },
+                        onOpenResetPassword = { resetPasswordAdmin = it },
+                        onSuspendOrRestoreAdmin = { acc, suspend ->
+                            suspendActionState = acc to suspend
+                        }
                     )
                 }
             }
@@ -1349,6 +1396,8 @@ fun AdminDashboardScreen(
         AddBackendAdminDialog(
             creatorRole = portalSession.role,
             organizations = organizations,
+            creatorTierRank = portalSession.resolvedAdminTierRank,
+            isSubmitting = isAdminMutationInProgress,
             onDismiss = { showAddAdminDialog = false }
         ) { user, pass, role, perms, managedOrgId, profile ->
             viewModel.createBackendAdmin(
@@ -1374,6 +1423,8 @@ fun AdminDashboardScreen(
             account = targetAcc,
             creatorRole = portalSession.role,
             organizations = organizations,
+            creatorTierRank = portalSession.resolvedAdminTierRank,
+            isSubmitting = isAdminMutationInProgress,
             onDismiss = { editingAdminAccount = null },
             onRequestRemove = { removingAdminAccount = it },
             onSave = { username, newRole, perms, managedOrgId, isRevoked, profile ->
@@ -1391,7 +1442,9 @@ fun AdminDashboardScreen(
                     membershipCategory = profile.membershipCategory,
                     userLevel = profile.userLevel,
                     membershipStatus = profile.membershipStatus,
-                    notes = profile.notes
+                    notes = profile.notes,
+                    newUsername = profile.newUsername.ifBlank { null },
+                    accountStatus = profile.membershipStatus.ifBlank { null }
                 )
             }
         )
@@ -1399,11 +1452,60 @@ fun AdminDashboardScreen(
     removingAdminAccount?.let { targetAcc ->
         ConfirmRemoveAdminDialog(
             account = targetAcc,
+            isSubmitting = isAdminMutationInProgress,
             onDismiss = { removingAdminAccount = null },
-            onConfirmRemove = { preserveUserAccount ->
+            onConfirmWithMode = { mode ->
                 viewModel.removeBackendAdmin(
-                    targetUsername = targetAcc.username,
-                    preserveUserAccount = preserveUserAccount
+                    targetUsername = targetAcc.targetIdentifier,
+                    preserveUserAccount = mode == "REMOVE",
+                    mode = mode,
+                    targetId = targetAcc.id
+                )
+            }
+        )
+    }
+    viewingDetailsAdmin?.let { targetAcc ->
+        AdminAccountDetailsDialog(
+            payload = selectedAdminDetails?.takeIf {
+                it.admin.matchesIdentifier(targetAcc.targetIdentifier) ||
+                    it.admin.username.equals(targetAcc.username, ignoreCase = true) ||
+                    (targetAcc.id.isNotBlank() && it.admin.id == targetAcc.id)
+            },
+            fallbackAccount = targetAcc,
+            isLoading = adminDetailsLoading,
+            organizations = organizations,
+            onDismiss = {
+                viewingDetailsAdmin = null
+                viewModel.clearSelectedAdminDetails()
+            }
+        )
+    }
+    resetPasswordAdmin?.let { targetAcc ->
+        ResetAdminPasswordDialog(
+            account = targetAcc,
+            isSubmitting = isAdminMutationInProgress,
+            onDismiss = { resetPasswordAdmin = null },
+            onSubmit = { newPassword, confirmPassword, requireChange ->
+                viewModel.resetTargetAdminPassword(
+                    targetUsername = targetAcc.targetIdentifier,
+                    newPassword = newPassword,
+                    confirmPassword = confirmPassword,
+                    requirePasswordChange = requireChange
+                )
+            }
+        )
+    }
+    suspendActionState?.let { (targetAcc, suspend) ->
+        ConfirmSuspendAdminDialog(
+            account = targetAcc,
+            suspend = suspend,
+            isSubmitting = isAdminMutationInProgress,
+            onDismiss = { suspendActionState = null },
+            onConfirm = { reason ->
+                viewModel.setTargetAdminAccountStatus(
+                    targetUsername = targetAcc.targetIdentifier,
+                    action = if (suspend) "SUSPEND" else "ACTIVATE",
+                    reason = reason
                 )
             }
         )

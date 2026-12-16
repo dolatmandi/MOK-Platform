@@ -646,8 +646,10 @@ test("RBAC 3-tier security: unverified designated numbers stay USER; verified Ow
   });
   assert.equal(adminUpsertEvent.ok, true);
 
-  // Admin MUST be blocked from Owner-only endpoints & ownership tampering
-  assert.equal(service.listAdmins({ token: zahraSession.data.token }).status, 403);
+  // Admin can list ONLY lower-tier managers (Primary Owner & peer/Owner hidden), and MUST be blocked from creating peer/Owner admins or tampering with ownership
+  const zahraAdminList = service.listAdmins({ token: zahraSession.data.token });
+  assert.equal(zahraAdminList.status, 200);
+  assert.equal(zahraAdminList.data.admins.some((a) => a.username === "09189282867" || a.role === "Owner" || a.role === "Admin"), false);
   assert.equal(
     service.createAdmin({
       token: zahraSession.data.token,

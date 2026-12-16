@@ -794,15 +794,31 @@ object PortalJsonMappers {
     }.distinctByNormalizedId { it.id }
 
     fun mapAuditLogs(arr: JSONArray): List<AdminAuditLog> = mapArray(arr) { o ->
+        val metaObj = o.optJSONObject("metadata")
+        val metaSummary = buildList {
+            if (metaObj != null) {
+                val keys = metaObj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val v = metaObj.opt(k)?.toString().orEmpty()
+                    if (v.isNotBlank() && !v.contains("REDACTED", ignoreCase = true)) {
+                        add("$k=$v")
+                    }
+                }
+            }
+        }.joinToString(" • ")
         AdminAuditLog(
             id = o.str("id").trim(),
             actorUsername = o.str("actorUsername", "actor_username"),
             actorRole = o.str("actorRole", "actor_role"),
-            actionType = o.str("actionType", "action_type"),
+            actionType = o.str("actionType", "action_type", "action"),
             targetType = o.str("targetType", "target_type"),
             targetId = o.str("targetId", "target_id"),
             summary = o.str("summary"),
-            createdAt = o.str("createdAt", "created_at")
+            createdAt = o.str("createdAt", "created_at"),
+            actorId = o.str("actorId", "actor_id"),
+            result = o.strNonBlank("result", default = "SUCCESS"),
+            metadataSummary = metaSummary
         )
     }
 

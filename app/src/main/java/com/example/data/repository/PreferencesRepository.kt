@@ -420,6 +420,9 @@ class PreferencesRepository(private val context: Context) {
                 put("identityComplete", session.identityComplete)
                 put("missingIdentityFields", missingArr)
                 put("profilePhotos", photosArr)
+                put("isPrimaryOwner", session.isPrimaryOwner)
+                put("adminTier", session.adminTier)
+                put("accountStatus", session.accountStatus)
             }.toString()
         }
 
@@ -561,7 +564,10 @@ class PreferencesRepository(private val context: Context) {
                     nationalId = decodedNationalId,
                     identityComplete = o.optBoolean("identityComplete", computedMissing.isEmpty()),
                     missingIdentityFields = computedMissing,
-                    profilePhotos = photos
+                    profilePhotos = photos,
+                    isPrimaryOwner = o.optBoolean("isPrimaryOwner", false),
+                    adminTier = o.optInt("adminTier", 0),
+                    accountStatus = o.optString("accountStatus", "ACTIVE")
                 )
             }.getOrNull()
         }

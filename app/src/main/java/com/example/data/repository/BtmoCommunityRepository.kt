@@ -635,7 +635,7 @@ class BtmoCommunityRepository(
         }
 
     fun observeAuditLogs(session: PortalAuthSession): Flow<List<AdminAuditLog>> {
-        if (!session.isAdminSession || session.role != UserRole.OWNER || session.isRevoked) {
+        if (!session.isAdminSession || !session.resolvedIsPrimaryOwner || session.isRevoked) {
             return flowOf(emptyList())
         }
         return localAuditLogs
@@ -703,7 +703,7 @@ class BtmoCommunityRepository(
         }
 
     suspend fun refreshAuditLogs(session: PortalAuthSession) {
-        if (!session.isAdminSession || session.mustChangePassword || session.role != UserRole.OWNER || session.isRevoked) return
+        if (!session.isAdminSession || session.mustChangePassword || !session.resolvedIsPrimaryOwner || session.isRevoked) return
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.listAuditLogs(session.token).onSuccess { logs ->
                 if (logs.isNotEmpty()) localAuditLogs.value = logs

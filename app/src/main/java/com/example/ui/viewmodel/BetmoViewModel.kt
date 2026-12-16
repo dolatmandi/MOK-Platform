@@ -202,6 +202,15 @@ class BetmoViewModel(
     private val _backendAdmins = MutableStateFlow<List<BackendAdminAccount>>(emptyList())
     val backendAdmins: StateFlow<List<BackendAdminAccount>> = _backendAdmins.asStateFlow()
 
+    private val _adminMutationInProgress = MutableStateFlow(false)
+    val adminMutationInProgress: StateFlow<Boolean> = _adminMutationInProgress.asStateFlow()
+
+    private val _selectedAdminDetails = MutableStateFlow<AdminAuthClient.AdminDetailsPayload?>(null)
+    val selectedAdminDetails: StateFlow<AdminAuthClient.AdminDetailsPayload?> = _selectedAdminDetails.asStateFlow()
+
+    private val _adminDetailsLoading = MutableStateFlow(false)
+    val adminDetailsLoading: StateFlow<Boolean> = _adminDetailsLoading.asStateFlow()
+
     private val syncMutex = Mutex()
     private val sessionRestoreDeferred = CompletableDeferred<Unit>()
     @Volatile
@@ -836,8 +845,10 @@ class BetmoViewModel(
             repository.community.seedUserSnapshotForOfflineManagement(initialSession)
         }
         if (initialSession.isAdminSession && !initialSession.mustChangePassword) {
-            if (initialSession.isOwner) {
+            if (initialSession.canAccessAdminManagement) {
                 refreshBackendAdmins()
+            }
+            if (initialSession.isAdminOrOwner) {
                 refreshRecoveryAdminData()
             }
             refreshAdminStats()
@@ -876,7 +887,7 @@ class BetmoViewModel(
                             }
                             repository.community.seedUserSnapshotForOfflineManagement(decoded)
                             if (decoded.isAdminSession && !decoded.mustChangePassword) {
-                                if (decoded.isOwner) {
+                                if (decoded.canAccessAdminManagement) {
                                     refreshBackendAdmins()
                                 }
                                 refreshAdminStats()
@@ -1072,9 +1083,9 @@ class BetmoViewModel(
                         _activeOrganizationId.value = fresh.organizationId
                     }
                     preferencesRepository?.saveSessionJson(fresh)
-                    if (fresh.isOwner && !fresh.mustChangePassword) {
+                    if (fresh.canAccessAdminManagement) {
                         refreshBackendAdmins(overrideBaseUrl)
-                    } else if (!fresh.isOwner) {
+                    } else {
                         _backendAdmins.value = emptyList()
                     }
                     if (fresh.isAdminSession && !fresh.mustChangePassword) {
@@ -1095,7 +1106,7 @@ class BetmoViewModel(
                     AdminAuthClient.fetchAdminStats(effectiveSession.token, overrideBaseUrl).onSuccess {
                         _remoteAdminStats.value = it
                     }
-                    if (effectiveSession.isOwner) {
+                    if (effectiveSession.resolvedIsPrimaryOwner) {
                         repository.community.refreshAuditLogs(effectiveSession)
                     }
                 }
@@ -1260,12 +1271,13 @@ class BetmoViewModel(
             _recoveryAuditLogs.value = emptyList()
         }
         if (sanitized.isAdminSession && !sanitized.mustChangePassword) {
-            if (sanitized.isOwner) {
+            if (sanitized.canAccessAdminManagement) {
                 refreshBackendAdmins()
-                refreshRecoveryAdminData()
             } else {
                 _backendAdmins.value = emptyList()
-                if (sanitized.isAdmin) refreshRecoveryAdminData()
+            }
+            if (sanitized.isAdminOrOwner) {
+                refreshRecoveryAdminData()
             }
             refreshAdminStats()
             refreshSectionMembershipAuditLogs()
@@ -1523,7 +1535,7 @@ class BetmoViewModel(
                     _authLoading.value = false
                     _portalSession.value = refreshed
                     preferencesRepository?.saveSessionJson(refreshed)
-                    if (refreshed.isOwner) refreshBackendAdmins(overrideBaseUrl)
+                    if (refreshed.canAccessAdminManagement) refreshBackendAdmins(overrideBaseUrl)
                     _toastMessage.tryEmit("رمز عبور جدید با موفقیت ثبت شد و نشست فعلی مجدداً اعتبارسنجی گردید.")
                 },
                 onFailure = { err ->
@@ -1534,16 +1546,72 @@ class BetmoViewModel(
         }
     }
 
+    private fun isAdminNotFoundFailure(err: Throwable): Boolean {
+        if ((err as? com.example.auth.BackendHttpException)?.isNotFoundError == true) return true
+        val msg = err.message.orEmpty().uppercase()
+        return msg.contains("ADMIN_NOT_FOUND") || msg.contains("ACCOUNT_NOT_FOUND")
+    }
+
+    private fun removeStaleAdminFromLocalList(
+        identifier: String,
+        extraIdentifier: String = ""
+    ) {
+        _backendAdmins.value = _backendAdmins.value.filterNot { account ->
+            account.matchesIdentifier(identifier) ||
+                (extraIdentifier.isNotBlank() && account.matchesIdentifier(extraIdentifier))
+        }
+        val currentDetails = _selectedAdminDetails.value?.admin
+        if (currentDetails != null && (
+                currentDetails.matchesIdentifier(identifier) ||
+                    (extraIdentifier.isNotBlank() && currentDetails.matchesIdentifier(extraIdentifier))
+                )
+        ) {
+            _selectedAdminDetails.value = null
+        }
+    }
+
     fun refreshBackendAdmins(overrideBaseUrl: String? = null) {
         val session = _portalSession.value
-        if (!session.canManageAdminsAndRoles || session.token.isBlank()) {
+        if (!session.canAccessAdminManagement || session.token.isBlank()) {
             _backendAdmins.value = emptyList()
             return
         }
         viewModelScope.launch {
             AdminAuthClient.listAdmins(session.token, overrideBaseUrl).onSuccess { list ->
-                _backendAdmins.value = list
+                _backendAdmins.value = list.distinctBy {
+                    it.id.trim().ifBlank { it.username.trim().lowercase() }
+                }
             }
+        }
+    }
+
+    fun clearSelectedAdminDetails() {
+        _selectedAdminDetails.value = null
+    }
+
+    fun loadAdminDetails(targetUsername: String, overrideBaseUrl: String? = null) {
+        val session = _portalSession.value
+        if (!session.canAccessAdminManagement || session.token.isBlank()) {
+            _toastMessage.tryEmit("مجوز مشاهده جزئیات این حساب را ندارید.")
+            return
+        }
+        viewModelScope.launch {
+            _adminDetailsLoading.value = true
+            AdminAuthClient.getAdminDetails(session.token, targetUsername, overrideBaseUrl).fold(
+                onSuccess = { payload ->
+                    _selectedAdminDetails.value = payload
+                },
+                onFailure = { err ->
+                    if (isAdminNotFoundFailure(err)) {
+                        removeStaleAdminFromLocalList(targetUsername)
+                        refreshBackendAdmins(overrideBaseUrl)
+                        _toastMessage.tryEmit("این حساب مدیر دیگر در سیستم وجود ندارد و فهرست بروزرسانی شد.")
+                    } else {
+                        _toastMessage.tryEmit(err.localizedMessage ?: "دریافت جزئیات حساب مدیر ناموفق بود.")
+                    }
+                }
+            )
+            _adminDetailsLoading.value = false
         }
     }
 
@@ -1582,38 +1650,44 @@ class BetmoViewModel(
         overrideBaseUrl: String? = null
     ) {
         val session = _portalSession.value
-        if (!session.isAdminSession || session.token.isBlank()) {
-            _toastMessage.tryEmit("ابتدا با حساب مدیریت وارد شوید.")
+        if (!session.canAccessAdminManagement || session.token.isBlank()) {
+            _toastMessage.tryEmit("مجوز ایجاد حساب مدیریتی ندارید.")
             return
         }
+        if (_adminMutationInProgress.value) return
         viewModelScope.launch {
-            AdminAuthClient.createAdmin(
-                token = session.token,
-                username = username,
-                password = password,
-                role = role,
-                permissions = permissions,
-                managedOrganizationId = managedOrganizationId,
-                displayTitle = displayTitle,
-                firstName = firstName,
-                lastName = lastName,
-                phone = phone,
-                nationalCode = nationalCode,
-                membershipCategory = membershipCategory,
-                userLevel = userLevel,
-                membershipStatus = membershipStatus,
-                notes = notes,
-                overrideBaseUrl = overrideBaseUrl
-            ).fold(
-                onSuccess = { created ->
-                    refreshBackendAdmins(overrideBaseUrl)
-                    refreshAdminAuditLogs()
-                    _toastMessage.tryEmit("حساب مدیر '${created.username}' با نقش ${created.role} ایجاد شد.")
-                },
-                onFailure = { err ->
-                    _toastMessage.tryEmit(err.localizedMessage ?: "ایجاد حساب مدیر در سرور ناموفق بود.")
-                }
-            )
+            _adminMutationInProgress.value = true
+            try {
+                AdminAuthClient.createAdmin(
+                    token = session.token,
+                    username = username,
+                    password = password,
+                    role = role,
+                    permissions = permissions,
+                    managedOrganizationId = managedOrganizationId,
+                    displayTitle = displayTitle,
+                    firstName = firstName,
+                    lastName = lastName,
+                    phone = phone,
+                    nationalCode = nationalCode,
+                    membershipCategory = membershipCategory,
+                    userLevel = userLevel,
+                    membershipStatus = membershipStatus,
+                    notes = notes,
+                    overrideBaseUrl = overrideBaseUrl
+                ).fold(
+                    onSuccess = { created ->
+                        refreshBackendAdmins(overrideBaseUrl)
+                        refreshAdminAuditLogs()
+                        _toastMessage.tryEmit("حساب مدیر '${created.username}' با نقش ${created.role} ایجاد شد.")
+                    },
+                    onFailure = { err ->
+                        _toastMessage.tryEmit(err.localizedMessage ?: "ایجاد حساب مدیر در سرور ناموفق بود.")
+                    }
+                )
+            } finally {
+                _adminMutationInProgress.value = false
+            }
         }
     }
 
@@ -1632,77 +1706,218 @@ class BetmoViewModel(
         userLevel: String? = null,
         membershipStatus: String? = null,
         notes: String? = null,
+        newUsername: String? = null,
+        accountStatus: String? = null,
+        suspendedReason: String? = null,
         overrideBaseUrl: String? = null
     ) {
         val session = _portalSession.value
-        if (!session.isAdminSession || session.token.isBlank()) return
+        if (!session.canAccessAdminManagement || session.token.isBlank()) {
+            _toastMessage.tryEmit("مجوز ویرایش مدیران را ندارید.")
+            return
+        }
+        if (_adminMutationInProgress.value) return
         viewModelScope.launch {
-            AdminAuthClient.updateAdminRole(
-                token = session.token,
-                targetUsername = targetUsername,
-                newRole = newRole,
-                permissions = permissions,
-                managedOrganizationId = managedOrganizationId,
-                displayTitle = displayTitle,
-                isRevoked = isRevoked,
-                firstName = firstName,
-                lastName = lastName,
-                phone = phone,
-                nationalCode = nationalCode,
-                membershipCategory = membershipCategory,
-                userLevel = userLevel,
-                membershipStatus = membershipStatus,
-                notes = notes,
-                overrideBaseUrl = overrideBaseUrl
-            ).fold(
-                onSuccess = {
-                    refreshBackendAdmins(overrideBaseUrl)
-                    refreshAdminAuditLogs()
-                    val statusMsg = when (isRevoked) {
-                        true -> "دسترسی '$targetUsername' غیرفعال و لغو شد."
-                        false -> "دسترسی '$targetUsername' مجدداً فعال شد."
-                        null -> "اطلاعات و سطح دسترسی مدیر '$targetUsername' ذخیره شد."
+            _adminMutationInProgress.value = true
+            try {
+                AdminAuthClient.updateAdminRole(
+                    token = session.token,
+                    targetUsername = targetUsername,
+                    newRole = newRole,
+                    permissions = permissions,
+                    managedOrganizationId = managedOrganizationId,
+                    displayTitle = displayTitle,
+                    isRevoked = isRevoked,
+                    firstName = firstName,
+                    lastName = lastName,
+                    phone = phone,
+                    nationalCode = nationalCode,
+                    membershipCategory = membershipCategory,
+                    userLevel = userLevel,
+                    membershipStatus = membershipStatus,
+                    notes = notes,
+                    newUsername = newUsername,
+                    accountStatus = accountStatus,
+                    suspendedReason = suspendedReason,
+                    overrideBaseUrl = overrideBaseUrl
+                ).fold(
+                    onSuccess = { updated ->
+                        refreshBackendAdmins(overrideBaseUrl)
+                        refreshAdminAuditLogs()
+                        val statusMsg = when (isRevoked) {
+                            true -> "دسترسی '${updated.username}' غیرفعال و لغو شد."
+                            false -> "دسترسی '${updated.username}' مجدداً فعال شد."
+                            null -> "اطلاعات و سطح دسترسی مدیر '${updated.username}' ذخیره شد."
+                        }
+                        _toastMessage.tryEmit(statusMsg)
+                    },
+                    onFailure = { err ->
+                        if (isAdminNotFoundFailure(err)) {
+                            removeStaleAdminFromLocalList(targetUsername)
+                            refreshBackendAdmins(overrideBaseUrl)
+                            _toastMessage.tryEmit("این حساب مدیر دیگر در سیستم وجود ندارد و فهرست بروزرسانی شد.")
+                        } else {
+                            _toastMessage.tryEmit(err.localizedMessage ?: "تغییر سطح دسترسی مجاز نیست.")
+                        }
                     }
-                    _toastMessage.tryEmit(statusMsg)
-                },
-                onFailure = { err ->
-                    _toastMessage.tryEmit(err.localizedMessage ?: "تغییر سطح دسترسی مجاز نیست.")
-                }
-            )
+                )
+            } finally {
+                _adminMutationInProgress.value = false
+            }
+        }
+    }
+
+    fun resetTargetAdminPassword(
+        targetUsername: String,
+        newPassword: String,
+        confirmPassword: String,
+        requirePasswordChange: Boolean = true,
+        overrideBaseUrl: String? = null
+    ) {
+        val session = _portalSession.value
+        if (!session.canAccessAdminManagement || session.token.isBlank()) {
+            _toastMessage.tryEmit("مجوز تغییر رمز مدیران را ندارید.")
+            return
+        }
+        if (_adminMutationInProgress.value) return
+        viewModelScope.launch {
+            _adminMutationInProgress.value = true
+            try {
+                AdminAuthClient.resetAdminPassword(
+                    token = session.token,
+                    targetUsername = targetUsername,
+                    newPassword = newPassword,
+                    confirmPassword = confirmPassword,
+                    requirePasswordChange = requirePasswordChange,
+                    overrideBaseUrl = overrideBaseUrl
+                ).fold(
+                    onSuccess = { obj ->
+                        refreshBackendAdmins(overrideBaseUrl)
+                        refreshAdminAuditLogs()
+                        _toastMessage.tryEmit(
+                            obj.optString("message", "رمز عبور مدیر با موفقیت بازنشانی و نشست‌های قبلی او باطل شد.")
+                        )
+                    },
+                    onFailure = { err ->
+                        if (isAdminNotFoundFailure(err)) {
+                            removeStaleAdminFromLocalList(targetUsername)
+                            refreshBackendAdmins(overrideBaseUrl)
+                            _toastMessage.tryEmit("این حساب مدیر دیگر در سیستم وجود ندارد و فهرست بروزرسانی شد.")
+                        } else {
+                            _toastMessage.tryEmit(err.localizedMessage ?: "بازنشانی رمز عبور مدیر ناموفق بود.")
+                        }
+                    }
+                )
+            } finally {
+                _adminMutationInProgress.value = false
+            }
+        }
+    }
+
+    fun setTargetAdminAccountStatus(
+        targetUsername: String,
+        action: String,
+        reason: String = "",
+        overrideBaseUrl: String? = null
+    ) {
+        val session = _portalSession.value
+        if (!session.canAccessAdminManagement || session.token.isBlank()) {
+            _toastMessage.tryEmit("مجوز تغییر وضعیت مدیران را ندارید.")
+            return
+        }
+        if (_adminMutationInProgress.value) return
+        viewModelScope.launch {
+            _adminMutationInProgress.value = true
+            try {
+                AdminAuthClient.setAdminAccountStatus(
+                    token = session.token,
+                    targetUsername = targetUsername,
+                    action = action,
+                    reason = reason,
+                    overrideBaseUrl = overrideBaseUrl
+                ).fold(
+                    onSuccess = { updated ->
+                        refreshBackendAdmins(overrideBaseUrl)
+                        refreshAdminAuditLogs()
+                        val msg = when (action.uppercase()) {
+                            "SUSPEND" -> "حساب مدیر '${updated.username}' موقتاً تعلیق و نشست‌های او باطل شد."
+                            "DEACTIVATE" -> "حساب مدیر '${updated.username}' غیرفعال شد."
+                            "REVOKE_ROLE" -> "سمت مدیریتی '${updated.username}' برکنار شد."
+                            else -> "حساب مدیر '${updated.username}' مجدداً فعال شد."
+                        }
+                        _toastMessage.tryEmit(msg)
+                    },
+                    onFailure = { err ->
+                        if (isAdminNotFoundFailure(err)) {
+                            removeStaleAdminFromLocalList(targetUsername)
+                            refreshBackendAdmins(overrideBaseUrl)
+                            _toastMessage.tryEmit("این حساب مدیر دیگر در سیستم وجود ندارد و فهرست بروزرسانی شد.")
+                        } else {
+                            _toastMessage.tryEmit(err.localizedMessage ?: "تغییر وضعیت حساب مدیر ناموفق بود.")
+                        }
+                    }
+                )
+            } finally {
+                _adminMutationInProgress.value = false
+            }
         }
     }
 
     fun removeBackendAdmin(
         targetUsername: String,
         preserveUserAccount: Boolean = true,
+        mode: String = "REMOVE",
+        targetId: String = "",
         overrideBaseUrl: String? = null
     ) {
         val session = _portalSession.value
-        if (!session.isAdminSession || session.token.isBlank()) {
-            _toastMessage.tryEmit("ابتدا با حساب مالک وارد شوید.")
+        if (!session.canAccessAdminManagement || session.token.isBlank()) {
+            _toastMessage.tryEmit("ابتدا با حساب مدیریت مجاز وارد شوید.")
             return
         }
+        if (_adminMutationInProgress.value) return
+        val resolvedLookup = targetUsername.trim().ifBlank { targetId.trim() }
         viewModelScope.launch {
-            AdminAuthClient.removeAdmin(
-                token = session.token,
-                targetUsername = targetUsername,
-                preserveUserAccount = preserveUserAccount,
-                overrideBaseUrl = overrideBaseUrl
-            ).fold(
-                onSuccess = { obj ->
-                    _backendAdmins.value = _backendAdmins.value.filterNot {
-                        it.username.equals(targetUsername, ignoreCase = true)
+            _adminMutationInProgress.value = true
+            try {
+                AdminAuthClient.removeAdmin(
+                    token = session.token,
+                    targetUsername = resolvedLookup,
+                    preserveUserAccount = preserveUserAccount,
+                    mode = mode,
+                    targetId = targetId,
+                    overrideBaseUrl = overrideBaseUrl
+                ).fold(
+                    onSuccess = { obj ->
+                        val removedObj = obj.optJSONObject("removedAccount")
+                        val removedId = removedObj?.optString("id").orEmpty()
+                        val removedUsername = removedObj?.optString("username").orEmpty()
+                        removeStaleAdminFromLocalList(
+                            identifier = resolvedLookup,
+                            extraIdentifier = targetId.ifBlank { removedId.ifBlank { removedUsername } }
+                        )
+                        if (removedUsername.isNotBlank()) {
+                            removeStaleAdminFromLocalList(removedUsername, removedId)
+                        }
+                        refreshBackendAdmins(overrideBaseUrl)
+                        refreshAdminAuditLogs()
+                        _toastMessage.tryEmit(
+                            obj.optString("message", "مدیر '$resolvedLookup' با موفقیت برکنار و حذف شد.")
+                        )
+                    },
+                    onFailure = { err ->
+                        if (isAdminNotFoundFailure(err)) {
+                            removeStaleAdminFromLocalList(resolvedLookup, targetId)
+                            refreshBackendAdmins(overrideBaseUrl)
+                            _toastMessage.tryEmit("این حساب مدیر دیگر در سیستم وجود ندارد و کارت نامعتبر از فهرست حذف شد.")
+                        } else {
+                            _toastMessage.tryEmit(err.localizedMessage ?: "حذف مدیر مجاز نیست یا با خطا مواجه شد.")
+                        }
                     }
-                    refreshBackendAdmins(overrideBaseUrl)
-                    refreshAdminAuditLogs()
-                    _toastMessage.tryEmit(
-                        obj.optString("message", "مدیر '$targetUsername' با موفقیت برکنار و حذف شد.")
-                    )
-                },
-                onFailure = { err ->
-                    _toastMessage.tryEmit(err.localizedMessage ?: "حذف مدیر مجاز نیست یا با خطا مواجه شد.")
-                }
-            )
+                )
+            } finally {
+                _adminMutationInProgress.value = false
+            }
         }
     }
 

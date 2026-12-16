@@ -461,6 +461,19 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         );
       }
 
+      if (req.method === "GET" && url.pathname.startsWith("/api/admin/admins/") && url.pathname !== "/api/admin/admins/") {
+        const targetUsername = decodeURIComponent(url.pathname.replace(/^\/api\/admin\/admins\//, "").replace(/\/+$/, ""));
+        const result = await authService.getAdminDetails({
+          token: extractBearer(req),
+          targetUsername,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
       if (req.method === "POST" && url.pathname === "/api/admin/admins") {
         const body = await readJsonBody(req);
         const result = await authService.createAdmin({
@@ -478,6 +491,7 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           membershipCategory: body.membershipCategory,
           userLevel: body.userLevel,
           membershipStatus: body.membershipStatus,
+          accountStatus: body.accountStatus,
           notes: body.notes,
         });
         return sendJson(
@@ -505,15 +519,66 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         );
       }
 
+      if (
+        (req.method === "POST" || req.method === "PATCH") &&
+        url.pathname.startsWith("/api/admin/admins/") &&
+        url.pathname.endsWith("/password")
+      ) {
+        const targetUsername = decodeURIComponent(
+          url.pathname.replace(/^\/api\/admin\/admins\//, "").replace(/\/password$/, "").replace(/\/+$/, "")
+        );
+        const body = await readJsonBody(req);
+        const result = await authService.resetAdminPassword({
+          token: extractBearer(req),
+          targetUsername,
+          newPassword: body.newPassword ?? body.password,
+          confirmPassword: body.confirmPassword,
+          requirePasswordChange: body.requirePasswordChange !== false,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (
+        (req.method === "POST" || req.method === "PATCH") &&
+        url.pathname.startsWith("/api/admin/admins/") &&
+        url.pathname.endsWith("/status")
+      ) {
+        const targetUsername = decodeURIComponent(
+          url.pathname.replace(/^\/api\/admin\/admins\//, "").replace(/\/status$/, "").replace(/\/+$/, "")
+        );
+        const body = await readJsonBody(req);
+        const result = await authService.setAdminAccountStatus({
+          token: extractBearer(req),
+          targetUsername,
+          action: body.action || body.status,
+          reason: body.reason || body.suspendedReason || "",
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
       if (req.method === "PATCH" && url.pathname.startsWith("/api/admin/admins/")) {
-        const targetUsername = decodeURIComponent(url.pathname.replace("/api/admin/admins/", ""));
+        const targetUsername = decodeURIComponent(url.pathname.replace(/^\/api\/admin\/admins\//, "").replace(/\/+$/, ""));
         const body = await readJsonBody(req);
         const result = await authService.updateAdminRole({
           token: extractBearer(req),
           targetUsername,
+          newUsername: body.newUsername,
           newRole: body.role,
           permissions: body.permissions,
           isRevoked: body.isRevoked,
+          accountStatus: body.accountStatus,
+          suspendedReason: body.suspendedReason,
+          password: body.password ?? body.newPassword,
+          confirmPassword: body.confirmPassword,
+          requirePasswordChange: body.requirePasswordChange !== false,
           managedOrganizationId: body.managedOrganizationId,
           displayTitle: body.displayTitle,
           firstName: body.firstName,
@@ -533,12 +598,19 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
       }
 
       if (req.method === "DELETE" && url.pathname.startsWith("/api/admin/admins/")) {
-        const targetUsername = decodeURIComponent(url.pathname.replace("/api/admin/admins/", ""));
-        const preserveUser = url.searchParams.get("preserveUser") !== "false";
+        const targetUsername = decodeURIComponent(url.pathname.replace(/^\/api\/admin\/admins\//, "").replace(/\/+$/, ""));
+        const targetId = url.searchParams.get("targetId") || "";
+        const mode = url.searchParams.get("mode") || "REMOVE";
+        const preserveUser =
+          mode.toUpperCase() === "DELETE_ACCOUNT"
+            ? false
+            : url.searchParams.get("preserveUser") !== "false";
         const result = await authService.removeAdmin({
           token: extractBearer(req),
           targetUsername,
+          targetId,
           preserveUserAccount: preserveUser,
+          mode,
         });
         return sendJson(
           res,

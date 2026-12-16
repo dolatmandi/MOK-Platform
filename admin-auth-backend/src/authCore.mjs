@@ -56,6 +56,22 @@ const SESSION_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 export const ADMIN_ROLES = ["Owner", "Admin", "Content Manager", "Org Manager"];
 export const USER_ROLES = ["USER", "STUDENT", "AMBASSADOR", "ORG_MANAGER", "Admin", "Owner"];
 export const SELF_REGISTER_ROLES = ["USER", "STUDENT"];
+export const ADMIN_ACCOUNT_STATUSES = Object.freeze(["ACTIVE", "INACTIVE", "SUSPENDED"]);
+export const PRIMARY_OWNER_IDENTITY = Object.freeze({
+  id: "owner_primary_admin",
+  username: "admin",
+  fullName: "soheildolatmandi",
+  phone: "09189282867",
+  role: "Owner",
+});
+export const ADMIN_TIER_RANK = Object.freeze({
+  PRIMARY_OWNER: 100,
+  SECONDARY_OWNER: 85,
+  ADMIN: 70,
+  ORG_MANAGER: 50,
+  CONTENT_MANAGER: 30,
+  USER: 10,
+});
 export const ADMIN_PERMISSION_KEYS = [
   "PAGES", "ARTISTS", "MEDIA", "EVENTS",
   "EVENTS_VIEW", "EVENTS_CREATE", "EVENTS_EDIT", "EVENTS_PUBLISH", "EVENTS_POSTERS", "EVENTS_DELETE", "EVENT_CATEGORIES",
@@ -189,12 +205,68 @@ export function roleToPersianLabel(role) {
   }
 }
 
+export function getAdminRoleRank(role, isPrimaryOwner = false) {
+  if (isPrimaryOwner) return ADMIN_TIER_RANK.PRIMARY_OWNER;
+  switch (String(role || "").trim()) {
+    case "Owner":
+    case "OWNER":
+      return ADMIN_TIER_RANK.SECONDARY_OWNER;
+    case "Admin":
+    case "ADMIN":
+      return ADMIN_TIER_RANK.ADMIN;
+    case "Org Manager":
+    case "ORG_MANAGER":
+      return ADMIN_TIER_RANK.ORG_MANAGER;
+    case "Content Manager":
+    case "EDITOR":
+      return ADMIN_TIER_RANK.CONTENT_MANAGER;
+    default:
+      return ADMIN_TIER_RANK.USER;
+  }
+}
+
+export function normalizeAdminAccountStatus(rawStatus, isRevoked = false) {
+  const s = String(rawStatus || "").trim().toUpperCase();
+  if (s === "SUSPENDED") return "SUSPENDED";
+  if (s === "INACTIVE" || s === "REVOKED" || isRevoked) return "INACTIVE";
+  return "ACTIVE";
+}
+
+export function sanitizeAuditMetadata(raw) {
+  const SENSITIVE_KEYS = new Set([
+    "password", "newpassword", "confirmpassword", "oldpassword", "currentpassword",
+    "passwordhash", "initialpassword", "initialpassworddigest", "token", "secret",
+    "tokensecret", "internaltokensecret", "nationalcode", "nationalid", "authorization",
+  ]);
+  const cleanVal = (val, depth = 0) => {
+    if (depth > 3) return "[truncated]";
+    if (val === null || val === undefined) return "";
+    if (typeof val === "boolean" || typeof val === "number") return val;
+    if (typeof val === "string") return val.slice(0, 200);
+    if (Array.isArray(val)) return val.slice(0, 20).map((item) => cleanVal(item, depth + 1));
+    if (typeof val === "object") {
+      const out = {};
+      for (const [k, v] of Object.entries(val).slice(0, 25)) {
+        if (SENSITIVE_KEYS.has(String(k).toLowerCase())) {
+          out[k] = "[REDACTED]";
+        } else {
+          out[k] = cleanVal(v, depth + 1);
+        }
+      }
+      return out;
+    }
+    return String(val).slice(0, 200);
+  };
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  return cleanVal(raw, 0);
+}
+
 export function defaultPermissionsForAdminRole(role) {
   switch (role) {
     case "Owner":
       return ["ALL"];
     case "Admin":
-      return ["PAGES", "ARTISTS", "MEDIA", "EVENTS", "VENUES", "CAMPAIGNS", "REQUESTS", "TIMERS", "CHAIRS", "CHAT"];
+      return ["PAGES", "ARTISTS", "MEDIA", "EVENTS", "VENUES", "CAMPAIGNS", "REQUESTS", "TIMERS", "CHAIRS", "CHAT", "USERS"];
     case "Org Manager":
       return ["EVENTS", "REQUESTS", "CHAIRS"];
     default:
@@ -409,6 +481,9 @@ export class BetmoAuthService {
       return {
         bootstrapCompleted: Boolean(parsed.bootstrapCompleted),
         admins: parsed.admins || {},
+        deletedAdmins: parsed.deletedAdmins && typeof parsed.deletedAdmins === "object" && !Array.isArray(parsed.deletedAdmins)
+          ? parsed.deletedAdmins
+          : {},
         users: parsed.users || {},
         requests: parsed.requests || [],
         orgMemberships: parsed.orgMemberships || [],
@@ -438,12 +513,15 @@ export class BetmoAuthService {
         mediaRetentionPolicy: parsed.mediaRetentionPolicy && typeof parsed.mediaRetentionPolicy === "object"
           ? parsed.mediaRetentionPolicy
           : { retentionDays: 30, softDeleteEnabled: true },
+        primaryOwnerSubject: typeof parsed.primaryOwnerSubject === "string" ? parsed.primaryOwnerSubject : "",
         internalTokenSecret: typeof parsed.internalTokenSecret === "string" ? parsed.internalTokenSecret : "",
       };
     }
     return {
       bootstrapCompleted: false,
+      primaryOwnerSubject: "",
       admins: {},
+      deletedAdmins: {},
       users: {},
       requests: [],
       orgMemberships: [],
@@ -482,6 +560,7 @@ export class BetmoAuthService {
       if (normalizePublicUsername(u.publicUsername) === clean) return true;
     }
     for (const a of Object.values(this.state.admins || {})) {
+      if (!a || a.isDeleted) continue;
       const adminActorId = `admin:${a.username}`;
       if (excludeActorId && adminActorId === excludeActorId) continue;
       if (normalizePublicUsername(a.publicUsername || a.username) === clean) return true;
@@ -536,8 +615,81 @@ export class BetmoAuthService {
         changed = true;
       }
     }
+    // Reconcile Primary Owner and administrator structure
+    const canonicalAdmin = this.state.admins?.[PRIMARY_OWNER_IDENTITY.username];
+    const canonicalPhoneUser = this.state.users?.[PRIMARY_OWNER_IDENTITY.phone];
+    if (canonicalAdmin) {
+      if (canonicalAdmin.id !== PRIMARY_OWNER_IDENTITY.id) {
+        canonicalAdmin.id = PRIMARY_OWNER_IDENTITY.id;
+        changed = true;
+      }
+      if (!canonicalAdmin.isPrimaryOwner) {
+        canonicalAdmin.isPrimaryOwner = true;
+        changed = true;
+      }
+      if (canonicalAdmin.role !== "Owner") {
+        canonicalAdmin.role = "Owner";
+        changed = true;
+      }
+      if (!Array.isArray(canonicalAdmin.permissions) || !canonicalAdmin.permissions.includes("ALL")) {
+        canonicalAdmin.permissions = ["ALL"];
+        changed = true;
+      }
+      if (!canonicalAdmin.phone) {
+        canonicalAdmin.phone = PRIMARY_OWNER_IDENTITY.phone;
+        changed = true;
+      }
+      if (!canonicalAdmin.displayTitle && !canonicalAdmin.firstName && !canonicalAdmin.lastName) {
+        canonicalAdmin.displayTitle = PRIMARY_OWNER_IDENTITY.fullName;
+        canonicalAdmin.firstName = PRIMARY_OWNER_IDENTITY.fullName;
+        changed = true;
+      }
+      if (canonicalPhoneUser && canonicalAdmin.linkedUserId !== canonicalPhoneUser.userId) {
+        canonicalAdmin.linkedUserId = canonicalPhoneUser.userId;
+        changed = true;
+      }
+      if (canonicalAdmin.isRevoked || canonicalAdmin.accountStatus !== "ACTIVE") {
+        canonicalAdmin.isRevoked = false;
+        canonicalAdmin.accountStatus = "ACTIVE";
+        canonicalAdmin.membershipStatus = "ACTIVE";
+        changed = true;
+      }
+      if (this.state.primaryOwnerSubject !== "admin:admin") {
+        this.state.primaryOwnerSubject = "admin:admin";
+        changed = true;
+      }
+    } else if (canonicalPhoneUser && canonicalPhoneUser.phoneVerified && canonicalPhoneUser.role === "Owner") {
+      if (this.state.primaryOwnerSubject !== `user:${PRIMARY_OWNER_IDENTITY.phone}`) {
+        this.state.primaryOwnerSubject = `user:${PRIMARY_OWNER_IDENTITY.phone}`;
+        changed = true;
+      }
+    }
+
     for (const admin of Object.values(this.state.admins || {})) {
       const adminActorId = `admin:${admin.username}`;
+      const isPrimary = this._isPrimaryOwnerAdminEntry(admin);
+      if (!admin.id) {
+        admin.id = isPrimary ? PRIMARY_OWNER_IDENTITY.id : `admin_${admin.username}`;
+        changed = true;
+      }
+      if (Boolean(admin.isPrimaryOwner) !== isPrimary) {
+        admin.isPrimaryOwner = isPrimary;
+        changed = true;
+      }
+      const normStatus = isPrimary ? "ACTIVE" : normalizeAdminAccountStatus(admin.accountStatus || admin.membershipStatus, admin.isRevoked);
+      if (admin.accountStatus !== normStatus) {
+        admin.accountStatus = normStatus;
+        changed = true;
+      }
+      const expectedRevoked = normStatus !== "ACTIVE";
+      if (Boolean(admin.isRevoked) !== expectedRevoked) {
+        admin.isRevoked = expectedRevoked;
+        changed = true;
+      }
+      if (!admin.membershipStatus || admin.membershipStatus !== normStatus) {
+        admin.membershipStatus = normStatus;
+        changed = true;
+      }
       const current = normalizePublicUsername(admin.publicUsername || "");
       if (!current || !/^[a-z][a-z0-9_]{2,23}$/.test(current) || current.includes("__")) {
         const preferred = normalizePublicUsername(admin.username || "");
@@ -840,17 +992,66 @@ export class BetmoAuthService {
     };
   }
 
-  _recordAuditLog({ actorUsername, actorRole = "", action, targetType = "", targetId = "", summary = "", metadata = {} }) {
+  _resolvePrimaryOwnerSubject() {
+    if (this.state.admins?.[PRIMARY_OWNER_IDENTITY.username]) {
+      return `admin:${PRIMARY_OWNER_IDENTITY.username}`;
+    }
+    const phoneOwner = this.state.users?.[PRIMARY_OWNER_IDENTITY.phone];
+    if (phoneOwner && Boolean(phoneOwner.phoneVerified) && phoneOwner.role === "Owner") {
+      return `user:${PRIMARY_OWNER_IDENTITY.phone}`;
+    }
+    const storedSubject = String(this.state.primaryOwnerSubject || "").trim();
+    if (storedSubject.startsWith("admin:")) {
+      const uname = storedSubject.slice(6);
+      const adm = this.state.admins?.[uname];
+      if (adm && adm.role === "Owner") return storedSubject;
+    }
+    const fallbackOwner = Object.values(this.state.admins || {}).find((a) => a && a.role === "Owner");
+    return fallbackOwner ? `admin:${fallbackOwner.username}` : "";
+  }
+
+  _isPrimaryOwnerAdminEntry(admin) {
+    if (!admin) return false;
+    const uname = String(admin.username || "").trim().toLowerCase();
+    if (uname === PRIMARY_OWNER_IDENTITY.username) return true;
+    if (this.state.admins?.[PRIMARY_OWNER_IDENTITY.username]) return false;
+    const subject = this._resolvePrimaryOwnerSubject();
+    return subject === `admin:${uname}`;
+  }
+
+  _isPrimaryOwnerUserEntry(user) {
+    if (!user || !Boolean(user.phoneVerified) || user.role !== "Owner") return false;
+    if (String(user.phone || "") === PRIMARY_OWNER_IDENTITY.phone) return true;
+    return false;
+  }
+
+  _recordAuditLog({
+    actorId = "",
+    actorUsername,
+    actorRole = "",
+    action,
+    targetType = "",
+    targetId = "",
+    result = "SUCCESS",
+    summary = "",
+    metadata = {},
+  }) {
     this.state.auditLogs = this.state.auditLogs || [];
+    const safeActorUsername = String(actorUsername || "system").slice(0, 120);
+    const resolvedActorId = String(actorId || (safeActorUsername === "system" ? "system" : `admin:${safeActorUsername}`)).slice(0, 128);
+    const cleanResult = String(result || "SUCCESS").trim().toUpperCase() === "FAILURE" ? "FAILURE" : "SUCCESS";
     const entry = {
       id: `audit_${crypto.randomBytes(6).toString("hex")}`,
-      actorUsername: String(actorUsername || "system").slice(0, 120),
+      actorId: resolvedActorId,
+      actorUsername: safeActorUsername,
       actorRole: String(actorRole || "").slice(0, 60),
       action: String(action || "ACTION").slice(0, 80),
+      actionType: String(action || "ACTION").slice(0, 80),
       targetType: String(targetType || "").slice(0, 80),
       targetId: String(targetId || "").slice(0, 128),
+      result: cleanResult,
       summary: String(summary || "").slice(0, 500),
-      metadata: metadata && typeof metadata === "object" ? metadata : {},
+      metadata: sanitizeAuditMetadata(metadata),
       createdAt: new Date(this.nowFn()).toISOString(),
     };
     this.state.auditLogs.unshift(entry);
@@ -895,7 +1096,10 @@ export class BetmoAuthService {
       return { created: false, reason: "USERNAME_EXISTS" };
     }
 
+    const isCanonicalAdmin = normalized === PRIMARY_OWNER_IDENTITY.username;
+    const linkedPhoneUser = isCanonicalAdmin ? this.state.users?.[PRIMARY_OWNER_IDENTITY.phone] : null;
     this.state.admins[normalized] = {
+      id: isCanonicalAdmin ? PRIMARY_OWNER_IDENTITY.id : `admin_${normalized}`,
       username: normalized,
       publicUsername: this._generateDefaultPublicUsername(
         normalized === "owner" ? "owner_mok" : normalized,
@@ -904,7 +1108,17 @@ export class BetmoAuthService {
         true
       ),
       role: "Owner",
+      isPrimaryOwner: isCanonicalAdmin || !this.state.admins?.[PRIMARY_OWNER_IDENTITY.username],
       permissions: ["ALL"],
+      phone: isCanonicalAdmin ? PRIMARY_OWNER_IDENTITY.phone : "",
+      firstName: isCanonicalAdmin ? PRIMARY_OWNER_IDENTITY.fullName : "",
+      lastName: "",
+      displayTitle: isCanonicalAdmin ? PRIMARY_OWNER_IDENTITY.fullName : "",
+      linkedUserId: linkedPhoneUser?.userId || "",
+      accountStatus: "ACTIVE",
+      membershipStatus: "ACTIVE",
+      isRevoked: false,
+      revokedAt: "",
       mustChangePassword: true,
       initialPasswordInvalidated: false,
       initialPasswordDigest: crypto.createHash("sha256").update(String(initialPassword)).digest("hex"),
@@ -913,6 +1127,7 @@ export class BetmoAuthService {
       createdAt: new Date(this.nowFn()).toISOString(),
       updatedAt: new Date(this.nowFn()).toISOString(),
     };
+    this.state.primaryOwnerSubject = `admin:${normalized}`;
     this.state.bootstrapCompleted = true;
     this._persist();
     return { created: true, username: normalized };
@@ -961,28 +1176,45 @@ export class BetmoAuthService {
 
     if (payload.aud === "admin") {
       const admin = this.state.admins[payload.sub];
-      if (!admin || admin.tokenVersion !== payload.tv || admin.isRevoked) {
+      if (!admin || admin.isDeleted || admin.tokenVersion !== payload.tv) {
         return { ok: false, status: 401, code: "SESSION_REVOKED", message: "نشست قبلی لغو شده است. لطفاً مجدداً وارد شوید." };
       }
+      const isPrimary = this._isPrimaryOwnerAdminEntry(admin);
+      const acctStatus = isPrimary ? "ACTIVE" : normalizeAdminAccountStatus(admin.accountStatus || admin.membershipStatus, admin.isRevoked);
+      if (acctStatus === "SUSPENDED") {
+        return { ok: false, status: 401, code: "ADMIN_SUSPENDED", message: "این حساب مدیریتی موقتاً تعلیق شده است." };
+      }
+      if (admin.isRevoked || acctStatus === "INACTIVE") {
+        return { ok: false, status: 401, code: "SESSION_REVOKED", message: "نشست قبلی لغو شده است. لطفاً مجدداً وارد شوید." };
+      }
+      admin.isPrimaryOwner = isPrimary;
+      admin.accountStatus = acctStatus;
       return { ok: true, audience: "admin", admin, payload };
     }
 
     if (payload.aud === "user") {
       const user = this.state.users[payload.sub];
-      if (!user || user.tokenVersion !== payload.tv || user.isRevoked) {
+      if (!user || user.tokenVersion !== payload.tv || user.isRevoked || user.isDeleted) {
         return { ok: false, status: 401, code: "SESSION_REVOKED", message: "نشست شما لغو شده است." };
+      }
+      if (String(user.accountStatus || "").toUpperCase() === "SUSPENDED") {
+        return { ok: false, status: 401, code: "ADMIN_SUSPENDED", message: "این حساب موقتاً تعلیق شده است." };
       }
       const isVerifiedStaff = Boolean(user.phoneVerified) && ["Owner", "Admin"].includes(user.role);
       if (isVerifiedStaff) {
         const perms = Array.isArray(user.permissions) && user.permissions.length > 0
           ? user.permissions
           : defaultPermissionsForAdminRole(user.role);
+        const isPrimary = this._isPrimaryOwnerUserEntry(user);
         const projectedAdmin = {
+          id: user.userId,
           username: user.phone,
           role: user.role,
+          isPrimaryOwner: isPrimary,
           permissions: perms,
           managedOrganizationId: user.managedOrganizationId || "",
           displayTitle: user.fullName || "",
+          accountStatus: normalizeAdminAccountStatus(user.accountStatus || user.membershipStatus, user.isRevoked),
           isRevoked: Boolean(user.isRevoked),
           mustChangePassword: false,
           tokenVersion: user.tokenVersion,
@@ -1166,6 +1398,17 @@ export class BetmoAuthService {
   }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
+    if (role !== undefined && String(role).trim()) {
+      const currentRole = auth.user ? (auth.user.role || "USER") : auth.admin?.role;
+      if (String(role).trim() !== currentRole) {
+        return {
+          ok: false,
+          status: 403,
+          code: "SELF_ROLE_CHANGE_FORBIDDEN",
+          message: "امکان تغییر نقش کاربری خود از طریق ویرایش پروفایل وجود ندارد.",
+        };
+      }
+    }
 
     const mergedMetaInput =
       profileMeta && typeof profileMeta === "object" && !Array.isArray(profileMeta)
@@ -1277,16 +1520,13 @@ export class BetmoAuthService {
       }
       if (role !== undefined && String(role).trim()) {
         const nextRole = String(role).trim();
-        if (nextRole === "Owner" && admin.role !== "Owner") {
+        if (nextRole !== admin.role) {
           return {
             ok: false,
             status: 403,
-            code: "OWNER_ESCALATION_FORBIDDEN",
-            message: "فقط مالک می‌تواند سطح کاربری مالک را تغییر دهد.",
+            code: "SELF_ROLE_CHANGE_FORBIDDEN",
+            message: "امکان تغییر نقش کاربری خود از طریق ویرایش پروفایل وجود ندارد.",
           };
-        }
-        if (admin.role === "Owner" && (ADMIN_ROLES.includes(nextRole) || USER_ROLES.includes(nextRole))) {
-          admin.role = nextRole;
         }
       }
       const nextMeta = sanitizePublicProfileMeta({ ...(admin.profileMeta || {}), ...mergedMetaInput });
@@ -1489,12 +1729,20 @@ export class BetmoAuthService {
     if (!valid) {
       return this._recordFailure(attemptKey, limit.record, limit.now);
     }
-    if (user.isRevoked) {
+    if (user.isRevoked || user.isDeleted) {
       return {
         ok: false,
         status: 403,
         code: "ACCOUNT_REVOKED",
         message: "دسترسی این حساب کاربری لغو شده است.",
+      };
+    }
+    if (String(user.accountStatus || "").toUpperCase() === "SUSPENDED") {
+      return {
+        ok: false,
+        status: 403,
+        code: "ADMIN_SUSPENDED",
+        message: "این حساب موقتاً تعلیق شده است.",
       };
     }
 
@@ -1517,6 +1765,7 @@ export class BetmoAuthService {
 
   _formatUserSessionResponse(user, token) {
     const isVerifiedStaff = Boolean(user.phoneVerified) && ["Owner", "Admin"].includes(user.role) && !user.isRevoked;
+    const isPrimary = this._isPrimaryOwnerUserEntry(user);
     const effectiveRole = (["Owner", "Admin"].includes(user.role) && !user.phoneVerified)
       ? "USER"
       : (user.role || "USER");
@@ -1552,6 +1801,9 @@ export class BetmoAuthService {
       phoneVerified: Boolean(user.phoneVerified),
       role: effectiveRole,
       roleLabel: roleToPersianLabel(effectiveRole),
+      isPrimaryOwner: isPrimary,
+      adminTier: isVerifiedStaff ? (isPrimary ? 0 : (effectiveRole === "Owner" || effectiveRole === "Admin" ? 1 : 2)) : 99,
+      accountStatus: normalizeAdminAccountStatus(user.accountStatus || user.membershipStatus, user.isRevoked),
       permissions,
       isRevoked: Boolean(user.isRevoked),
       mustChangePassword: false,
@@ -1590,6 +1842,7 @@ export class BetmoAuthService {
     const cleanMeta = sanitizePublicProfileMeta(admin.profileMeta);
     const avatarUrl = primaryPhoto?.imageUrl || admin.avatarUrl || cleanMeta.avatarUrl || "";
     if (avatarUrl) cleanMeta.avatarUrl = avatarUrl;
+    const isPrimary = this._isPrimaryOwnerAdminEntry(admin);
     return {
       ok: true,
       status: 200,
@@ -1597,6 +1850,7 @@ export class BetmoAuthService {
         token,
         authenticated: true,
         audience: "admin",
+        id: admin.id || `admin_${admin.username}`,
         userId: `admin:${admin.username}`,
         username: admin.username,
         publicUsername: admin.publicUsername || "",
@@ -1610,7 +1864,10 @@ export class BetmoAuthService {
         missingIdentityFields: [],
         phoneVerified: true,
         role: admin.role,
-        roleLabel: roleToPersianLabel(admin.role),
+        roleLabel: isPrimary ? "مالک اصلی سیستم" : roleToPersianLabel(admin.role),
+        isPrimaryOwner: isPrimary,
+        adminTier: getAdminRoleRank(admin.role, isPrimary),
+        accountStatus: isPrimary ? "ACTIVE" : normalizeAdminAccountStatus(admin.accountStatus || admin.membershipStatus, admin.isRevoked),
         permissions: admin.permissions || [],
         organizationId: admin.managedOrganizationId || "",
         managedOrganizationId: admin.managedOrganizationId || "",
@@ -1639,11 +1896,21 @@ export class BetmoAuthService {
     if (limit.blocked) return { ok: false, ...limit };
 
     const admin = this.state.admins[normalized];
-    const valid = Boolean(admin && verifyPassword(String(password || ""), admin.passwordHash));
+    const valid = Boolean(admin && !admin.isDeleted && verifyPassword(String(password || ""), admin.passwordHash));
     if (!valid) {
       return this._recordFailure(attemptKey, limit.record, limit.now);
     }
-    if (admin.isRevoked) {
+    const isPrimary = this._isPrimaryOwnerAdminEntry(admin);
+    const acctStatus = isPrimary ? "ACTIVE" : normalizeAdminAccountStatus(admin.accountStatus || admin.membershipStatus, admin.isRevoked);
+    if (acctStatus === "SUSPENDED") {
+      return {
+        ok: false,
+        status: 403,
+        code: "ADMIN_SUSPENDED",
+        message: "این حساب مدیریتی موقتاً تعلیق شده است.",
+      };
+    }
+    if (admin.isRevoked || acctStatus === "INACTIVE") {
       return {
         ok: false,
         status: 403,
@@ -1661,6 +1928,7 @@ export class BetmoAuthService {
       mustChangePassword: admin.mustChangePassword,
     });
     this._recordAuditLog({
+      actorId: admin.id || `admin:${admin.username}`,
       actorUsername: admin.username,
       actorRole: admin.role,
       action: "ADMIN_LOGIN",
@@ -1677,6 +1945,7 @@ export class BetmoAuthService {
       status: 200,
       data: {
         token,
+        id: admin.id || `admin_${admin.username}`,
         userId: `admin:${admin.username}`,
         username: admin.username,
         publicUsername: admin.publicUsername || "",
@@ -1685,6 +1954,10 @@ export class BetmoAuthService {
         phone: admin.phone || "",
         phoneVerified: true,
         role: admin.role,
+        roleLabel: isPrimary ? "مالک اصلی سیستم" : roleToPersianLabel(admin.role),
+        isPrimaryOwner: isPrimary,
+        adminTier: getAdminRoleRank(admin.role, isPrimary),
+        accountStatus: acctStatus,
         permissions: admin.permissions,
         organizationId: admin.managedOrganizationId || "",
         managedOrganizationId: admin.managedOrganizationId || "",
@@ -1719,7 +1992,17 @@ export class BetmoAuthService {
         message: "کاربران عادی و سفیران اجازه دسترسی به پنل مدیریت را ندارند.",
       };
     }
-    if (check.admin.isRevoked) {
+    const isPrimary = Boolean(check.admin.isPrimaryOwner) || this._isPrimaryOwnerAdminEntry(check.admin) || (check.user && this._isPrimaryOwnerUserEntry(check.user));
+    const acctStatus = isPrimary ? "ACTIVE" : normalizeAdminAccountStatus(check.admin.accountStatus || check.admin.membershipStatus, check.admin.isRevoked);
+    if (acctStatus === "SUSPENDED") {
+      return {
+        ok: false,
+        status: 403,
+        code: "ADMIN_SUSPENDED",
+        message: "این حساب مدیریتی موقتاً تعلیق شده است.",
+      };
+    }
+    if (check.admin.isRevoked || acctStatus === "INACTIVE") {
       return {
         ok: false,
         status: 403,
@@ -1797,6 +2080,16 @@ export class BetmoAuthService {
     admin.initialPasswordInvalidated = true;
     admin.tokenVersion += 1;
     admin.updatedAt = new Date(this.nowFn()).toISOString();
+    this._recordAuditLog({
+      actorId: admin.id || `admin:${admin.username}`,
+      actorUsername: admin.username,
+      actorRole: admin.role,
+      action: "ADMIN_PASSWORD_CHANGE",
+      targetType: "ADMIN",
+      targetId: admin.username,
+      summary: `تغییر رمز عبور حساب مدیر ${admin.username}`,
+      metadata: { selfChange: true, sessionsInvalidated: true },
+    });
     this._persist();
 
     const freshToken = this._issueToken({
@@ -1806,17 +2099,20 @@ export class BetmoAuthService {
       tokenVersion: admin.tokenVersion,
       mustChangePassword: false,
     });
+    const isPrimary = this._isPrimaryOwnerAdminEntry(admin);
     return {
       ok: true,
       status: 200,
       data: {
         token: freshToken,
+        id: admin.id || `admin_${admin.username}`,
         username: admin.username,
         firstName: admin.firstName || "",
         lastName: admin.lastName || "",
         phone: admin.phone || "",
         phoneVerified: true,
         role: admin.role,
+        isPrimaryOwner: isPrimary,
         permissions: admin.permissions,
         organizationId: admin.managedOrganizationId || "",
         managedOrganizationId: admin.managedOrganizationId || "",
@@ -1860,72 +2156,531 @@ export class BetmoAuthService {
     };
   }
 
-  listAdmins({ token }) {
-    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner"] });
-    if (!auth.ok) return auth;
-    const admins = Object.values(this.state.admins).map((a) => ({
-      username: a.username,
-      role: a.role,
-      roleLabel: roleToPersianLabel(a.role),
-      permissions: a.permissions,
-      managedOrganizationId: a.managedOrganizationId || "",
-      displayTitle: a.displayTitle || "",
-      firstName: a.firstName || "",
-      lastName: a.lastName || "",
-      phone: a.phone || "",
-      nationalCode: a.nationalCode || "",
-      membershipCategory: a.membershipCategory || "",
-      userLevel: a.userLevel || a.role || "",
-      membershipStatus: a.membershipStatus || (a.isRevoked ? "INACTIVE" : "ACTIVE"),
-      notes: a.notes || "",
-      linkedUserId: a.linkedUserId || "",
-      publicUsername: a.publicUsername || "",
-      accountSource: "ADMIN_ACCOUNT",
-      isRevoked: Boolean(a.isRevoked),
-      revokedAt: a.revokedAt || "",
-      mustChangePassword: Boolean(a.mustChangePassword),
-      createdAt: a.createdAt,
-    }));
-    const staffUsers = Object.values(this.state.users || {})
-      .filter((u) => ["Owner", "Admin"].includes(u.role) && Boolean(u.phoneVerified))
-      .map((u) => {
-        const nameParts = String(u.fullName || "").trim().split(/\s+/).filter(Boolean);
-        return {
-          username: u.phone,
-          role: u.role,
-          roleLabel: roleToPersianLabel(u.role),
-          permissions: Array.isArray(u.permissions) && u.permissions.length > 0
-            ? u.permissions
-            : defaultPermissionsForAdminRole(u.role),
-          managedOrganizationId: u.managedOrganizationId || "",
-          displayTitle: u.displayTitle || u.fullName || "",
-          firstName: u.firstName || nameParts[0] || "",
-          lastName: u.lastName || nameParts.slice(1).join(" ") || "",
-          phone: u.phone || "",
-          nationalCode: u.nationalCode || "",
-          membershipCategory: u.membershipCategory || "",
-          userLevel: u.userLevel || u.role || "",
-          membershipStatus: u.membershipStatus || (u.isRevoked ? "INACTIVE" : "ACTIVE"),
-          notes: u.notes || "",
-          linkedUserId: u.userId || "",
-          publicUsername: u.publicUsername || "",
-          accountSource: "USER_ROLE",
-          isRevoked: Boolean(u.isRevoked),
-          revokedAt: u.revokedAt || "",
-          mustChangePassword: false,
-          createdAt: u.createdAt || "",
-        };
-      });
-    const seen = new Set(admins.map((a) => a.username));
-    for (const staff of staffUsers) {
-      if (!seen.has(staff.username)) admins.push(staff);
+  _getActorHierarchy(auth) {
+    const isPrimaryOwner =
+      Boolean(auth?.admin?.isPrimaryOwner) ||
+      this._isPrimaryOwnerAdminEntry(auth?.admin) ||
+      (auth?.user && this._isPrimaryOwnerUserEntry(auth.user));
+    const role = auth?.admin?.role || "USER";
+    const rank = getAdminRoleRank(role, isPrimaryOwner);
+    const actorUsername = String(auth?.admin?.username || "").trim().toLowerCase();
+    const actorId = String(auth?.admin?.id || auth?.user?.userId || `admin:${actorUsername}`);
+    return {
+      isPrimaryOwner,
+      role,
+      rank,
+      actorUsername,
+      actorId,
+    };
+  }
+
+  _findAdminTarget(identifier) {
+    const raw = String(identifier || "").trim();
+    if (!raw) return null;
+    const strippedAt = raw.replace(/^@+/, "");
+    const strippedPrefix = strippedAt.replace(/^admin:/i, "");
+    const normalized = strippedPrefix.toLowerCase();
+    const rawLower = raw.toLowerCase();
+    const normalizedPhone = normalizePhone(raw);
+
+    let matchedStorageKey = null;
+    let adminEntry = null;
+    const directCandidate = this.state.admins?.[normalized];
+    if (directCandidate && !directCandidate.isDeleted) {
+      matchedStorageKey = normalized;
+      adminEntry = directCandidate;
     }
+    if (!adminEntry) {
+      for (const [storageKey, candidate] of Object.entries(this.state.admins || {})) {
+        if (!candidate || candidate.isDeleted) continue;
+        const candId = String(candidate.id || "").trim().toLowerCase();
+        const candUsername = String(candidate.username || "").trim().toLowerCase();
+        const candLinkedUserId = String(candidate.linkedUserId || "").trim().toLowerCase();
+        const candPublic = normalizePublicUsername(candidate.publicUsername || "");
+        const candPhone = normalizePhone(candidate.phone || "");
+        if (
+          (candId && (candId === rawLower || candId === normalized)) ||
+          (candUsername && candUsername === normalized) ||
+          storageKey.trim().toLowerCase() === normalized ||
+          (candLinkedUserId && (candLinkedUserId === rawLower || candLinkedUserId === normalized)) ||
+          (normalizedPhone && candPhone && candPhone === normalizedPhone) ||
+          (candidate.phone && String(candidate.phone).trim() === raw) ||
+          (candPublic && candPublic === normalizePublicUsername(strippedAt))
+        ) {
+          matchedStorageKey = storageKey;
+          adminEntry = candidate;
+          break;
+        }
+      }
+    }
+    if (adminEntry) {
+      const linkedUser =
+        (adminEntry.linkedUserId &&
+          Object.values(this.state.users || {}).find(
+            (u) => u && !u.isDeleted && u.userId === adminEntry.linkedUserId
+          )) ||
+        (adminEntry.phone && (() => {
+          const u = this._findUser(adminEntry.phone);
+          return u && !u.isDeleted ? u : null;
+        })()) ||
+        null;
+      const isPrimary =
+        this._isPrimaryOwnerAdminEntry(adminEntry) ||
+        Boolean(linkedUser && this._isPrimaryOwnerUserEntry(linkedUser));
+      const acctStatus = isPrimary
+        ? "ACTIVE"
+        : normalizeAdminAccountStatus(adminEntry.accountStatus || adminEntry.membershipStatus, adminEntry.isRevoked);
+      const canonicalUsername = String(adminEntry.username || matchedStorageKey || adminEntry.id || "").trim().toLowerCase();
+      return {
+        source: "ADMIN_ACCOUNT",
+        key: canonicalUsername,
+        storageKey: matchedStorageKey || canonicalUsername,
+        username: canonicalUsername,
+        record: adminEntry,
+        adminEntry,
+        linkedUser,
+        staffUser: null,
+        isPrimaryOwner: isPrimary,
+        rank: getAdminRoleRank(adminEntry.role, isPrimary),
+        accountStatus: acctStatus,
+      };
+    }
+
+    const staffUser =
+      this._findUser(raw) ||
+      this._findUser(strippedAt) ||
+      Object.values(this.state.users || {}).find(
+        (u) => u && !u.isDeleted && u.publicUsername && normalizePublicUsername(u.publicUsername) === normalizePublicUsername(strippedAt)
+      ) ||
+      null;
+    if (staffUser) {
+      // Check if this user is already consolidated into an active ADMIN_ACCOUNT record (e.g., 09189282867 -> @admin)
+      for (const [storageKey, a] of Object.entries(this.state.admins || {})) {
+        if (!a || a.isDeleted) continue;
+        const sameLinkedId = a.linkedUserId && a.linkedUserId === staffUser.userId;
+        const aPhone = normalizePhone(a.phone || "");
+        const uPhone = normalizePhone(staffUser.phone || "");
+        const samePhone = Boolean(aPhone && uPhone && aPhone === uPhone) || Boolean(a.phone && staffUser.phone && a.phone === staffUser.phone);
+        if (sameLinkedId || samePhone) {
+          const isPrimary =
+            this._isPrimaryOwnerAdminEntry(a) ||
+            this._isPrimaryOwnerUserEntry(staffUser);
+          const acctStatus = isPrimary
+            ? "ACTIVE"
+            : normalizeAdminAccountStatus(a.accountStatus || a.membershipStatus, a.isRevoked);
+          const canonicalUsername = String(a.username || storageKey || a.id || "").trim().toLowerCase();
+          return {
+            source: "ADMIN_ACCOUNT",
+            key: canonicalUsername,
+            storageKey,
+            username: canonicalUsername,
+            record: a,
+            adminEntry: a,
+            linkedUser: staffUser,
+            staffUser: null,
+            isPrimaryOwner: isPrimary,
+            rank: getAdminRoleRank(a.role, isPrimary),
+            accountStatus: acctStatus,
+          };
+        }
+      }
+
+      if (["Owner", "Admin"].includes(staffUser.role) && !staffUser.isDeleted) {
+        const isPrimary = this._isPrimaryOwnerUserEntry(staffUser);
+        const acctStatus = isPrimary
+          ? "ACTIVE"
+          : normalizeAdminAccountStatus(staffUser.accountStatus || staffUser.membershipStatus, staffUser.isRevoked);
+        const userStorageKey = this._findUserStorageKey(staffUser) || staffUser.phone || staffUser.userId;
+        return {
+          source: "USER_ROLE",
+          key: userStorageKey,
+          storageKey: userStorageKey,
+          username: String(staffUser.phone || staffUser.userId || "").trim().toLowerCase(),
+          record: staffUser,
+          adminEntry: null,
+          linkedUser: staffUser,
+          staffUser,
+          isPrimaryOwner: isPrimary,
+          rank: getAdminRoleRank(staffUser.role, isPrimary),
+          accountStatus: acctStatus,
+        };
+      }
+    }
+
+    return null;
+  }
+
+  _isSameActor(actorHierarchy, targetInfo) {
+    if (!actorHierarchy || !targetInfo) return false;
+    if (actorHierarchy.isPrimaryOwner && targetInfo.isPrimaryOwner) return true;
+    if (targetInfo.username && targetInfo.username === actorHierarchy.actorUsername) return true;
+    if (targetInfo.record?.id && targetInfo.record.id === actorHierarchy.actorId) return true;
+    if (targetInfo.linkedUser?.userId && targetInfo.linkedUser.userId === actorHierarchy.actorId) return true;
+    return false;
+  }
+
+  _recordUnauthorizedAdminAttempt(auth, { actionName, targetId = "", reason = "" }) {
+    const actor = this._getActorHierarchy(auth);
+    this._recordAuditLog({
+      actorId: actor.actorId,
+      actorUsername: auth?.admin?.username || "unknown",
+      actorRole: auth?.admin?.role || "",
+      action: "UNAUTHORIZED_ADMIN_ACTION",
+      targetType: "ADMIN",
+      targetId: String(targetId || ""),
+      result: "FAILURE",
+      summary: `تلاش غیرمجاز برای ${actionName}: ${reason}`,
+      metadata: { attemptedAction: actionName, reason },
+    });
+    this._persist();
+  }
+
+  _authorizeAdminTargetAction({ auth, targetInfo, actionName, requestedNewRole = null }) {
+    const actor = this._getActorHierarchy(auth);
+    if (this._isSameActor(actor, targetInfo)) {
+      this._recordUnauthorizedAdminAttempt(auth, {
+        actionName,
+        targetId: targetInfo.username,
+        reason: "تلاش برای تغییر وضعیت/سطح/حذف حساب خود",
+      });
+      return {
+        ok: false,
+        status: 403,
+        code: actionName === "ADMIN_REMOVE" ? "CANNOT_REMOVE_SELF" : "SELF_MANAGEMENT_FORBIDDEN",
+        message: "امکان تغییر سطح، تعلیق یا حذف حساب خودتان از این بخش وجود ندارد.",
+      };
+    }
+
+    if (targetInfo.isPrimaryOwner) {
+      this._recordUnauthorizedAdminAttempt(auth, {
+        actionName,
+        targetId: targetInfo.username,
+        reason: "تلاش برای تغییر یا حذف مالک اصلی سیستم",
+      });
+      return {
+        ok: false,
+        status: 403,
+        code: "PRIMARY_OWNER_PROTECTED",
+        message: "مالک اصلی سیستم قابل ویرایش، تغییر سطح، تعلیق، تغییر رمز یا حذف توسط هیچ حساب دیگری نیست.",
+      };
+    }
+
+    if (actor.rank <= targetInfo.rank) {
+      this._recordUnauthorizedAdminAttempt(auth, {
+        actionName,
+        targetId: targetInfo.username,
+        reason: `رتبه ناکافی (${actor.rank} <= ${targetInfo.rank})`,
+      });
+      return {
+        ok: false,
+        status: 403,
+        code: "HIERARCHY_FORBIDDEN",
+        message: "شما فقط مجاز به مدیریت مدیران سطوح پایین‌تر از خود هستید.",
+      };
+    }
+
+    if (requestedNewRole !== null && requestedNewRole !== undefined) {
+      const cleanNewRole = String(requestedNewRole || "").trim();
+      if (!ADMIN_ROLES.includes(cleanNewRole)) {
+        return { ok: false, status: 400, code: "INVALID_ROLE", message: "نقش انتخاب‌شده معتبر نیست." };
+      }
+      if (cleanNewRole === "Owner" && targetInfo.record.role !== "Owner") {
+        this._recordUnauthorizedAdminAttempt(auth, {
+          actionName,
+          targetId: targetInfo.username,
+          reason: "تلاش برای ارتقای حساب به Owner",
+        });
+        return {
+          ok: false,
+          status: 403,
+          code: "PRIMARY_OWNER_CREATION_FORBIDDEN",
+          message: "هیچ مدیری مجاز به ارتقای حساب دیگر به Owner یا ایجاد مالک جدید نیست.",
+        };
+      }
+      const newRank = getAdminRoleRank(cleanNewRole, false);
+      if (newRank >= actor.rank) {
+        this._recordUnauthorizedAdminAttempt(auth, {
+          actionName,
+          targetId: targetInfo.username,
+          reason: `ارتقا به سطح هم‌رده یا بالاتر (${cleanNewRole})`,
+        });
+        return {
+          ok: false,
+          status: 403,
+          code: "ROLE_ESCALATION_FORBIDDEN",
+          message: "امکان تخصیص نقشی هم‌سطح یا بالاتر از سطح دسترسی خودتان وجود ندارد.",
+        };
+      }
+    }
+
+    return { ok: true, actor };
+  }
+
+  _collectAdminDependencies(targetInfo) {
+    const candidateIds = new Set(
+      [
+        targetInfo.record?.id,
+        targetInfo.username,
+        `admin:${targetInfo.username}`,
+        targetInfo.linkedUser?.userId,
+        targetInfo.linkedUser?.phone,
+        targetInfo.record?.phone,
+      ].filter(Boolean)
+    );
+    const ticketCount = (this.state.tickets || []).filter(
+      (t) => candidateIds.has(t.userId) || candidateIds.has(t.assignedTo) || candidateIds.has(t.assignedAdminUsername)
+    ).length;
+    const requestCount = (this.state.requests || []).filter(
+      (r) => candidateIds.has(r.userId) || candidateIds.has(r.reviewedByAdminId) || candidateIds.has(r.assignedTo)
+    ).length;
+    const messageCount = (this.state.chatMessages || []).filter(
+      (m) => candidateIds.has(m.senderId)
+    ).length;
+    const orgMembershipCount = (this.state.orgMemberships || []).filter(
+      (m) => candidateIds.has(m.userId)
+    ).length;
+    const sectionMembershipCount = (this.state.sectionMemberships || []).filter(
+      (m) => candidateIds.has(m.userId)
+    ).length;
+    const auditCount = (this.state.auditLogs || []).filter(
+      (l) => candidateIds.has(l.actorId) || candidateIds.has(l.actorUsername) || candidateIds.has(l.targetId)
+    ).length;
+    const total = ticketCount + requestCount + messageCount + orgMembershipCount + sectionMembershipCount + auditCount;
+    return {
+      total,
+      tickets: ticketCount,
+      requests: requestCount,
+      chatMessages: messageCount,
+      orgMemberships: orgMembershipCount,
+      sectionMemberships: sectionMembershipCount,
+      auditLogs: auditCount,
+      hasBlockingDependencies: total > 0,
+    };
+  }
+
+  _formatAdminEntryForResponse(targetInfo, actorHierarchy = null) {
+    const r = targetInfo.record;
+    const isAdminSource = targetInfo.source === "ADMIN_ACCOUNT";
+    const isPrimary = targetInfo.isPrimaryOwner;
+    const acctStatus = isPrimary
+      ? "ACTIVE"
+      : normalizeAdminAccountStatus(r.accountStatus || r.membershipStatus, r.isRevoked);
+    const nameParts = String(r.fullName || "").trim().split(/\s+/).filter(Boolean);
+    const resolvedId = isAdminSource
+      ? (r.id || (isPrimary ? PRIMARY_OWNER_IDENTITY.id : `admin_${r.username || targetInfo.key}`))
+      : (r.userId || r.phone || targetInfo.key || "");
+    const resolvedUsername = isAdminSource
+      ? (r.username || targetInfo.username || resolvedId)
+      : (r.phone || r.userId || resolvedId);
+    const roleLabel = isPrimary
+      ? "مالک اصلی"
+      : (r.role === "Owner" ? "مالک فرعی" : roleToPersianLabel(r.role));
+
+    const isSelf = actorHierarchy ? this._isSameActor(actorHierarchy, targetInfo) : false;
+    const canManage = Boolean(
+      actorHierarchy &&
+      !isSelf &&
+      !isPrimary &&
+      actorHierarchy.rank > targetInfo.rank &&
+      ["Owner", "Admin"].includes(actorHierarchy.role)
+    );
+    const allowedActions = [];
+    if (canManage || isSelf) allowedActions.push("VIEW_DETAILS");
+    if (canManage) {
+      allowedActions.push("EDIT_INFO", "RESET_PASSWORD", "CHANGE_ROLE");
+      if (isAdminSource) allowedActions.push("CHANGE_USERNAME");
+      if (acctStatus === "ACTIVE") {
+        allowedActions.push("SUSPEND", "DEACTIVATE");
+      } else {
+        allowedActions.push("ACTIVATE", "RESTORE");
+      }
+      if (!r.isRevoked) allowedActions.push("REVOKE_ROLE");
+      allowedActions.push("DELETE_ACCOUNT");
+    }
+
+    return {
+      id: resolvedId,
+      username: resolvedUsername,
+      role: r.role,
+      roleLabel,
+      isPrimaryOwner: isPrimary,
+      adminTier: targetInfo.rank,
+      accountStatus: acctStatus,
+      permissions: Array.isArray(r.permissions) && r.permissions.length > 0
+        ? r.permissions
+        : defaultPermissionsForAdminRole(r.role),
+      managedOrganizationId: r.managedOrganizationId || "",
+      displayTitle: r.displayTitle || r.fullName || "",
+      firstName: r.firstName || nameParts[0] || "",
+      lastName: r.lastName || nameParts.slice(1).join(" ") || "",
+      phone: r.phone || "",
+      nationalCode: r.nationalCode || "",
+      membershipCategory: r.membershipCategory || "",
+      userLevel: r.userLevel || r.role || "",
+      membershipStatus: r.membershipStatus || (acctStatus === "ACTIVE" ? "ACTIVE" : acctStatus),
+      notes: r.notes || "",
+      linkedUserId: isAdminSource ? (r.linkedUserId || targetInfo.linkedUser?.userId || "") : (r.userId || ""),
+      publicUsername: r.publicUsername || "",
+      accountSource: targetInfo.source,
+      isRevoked: Boolean(r.isRevoked),
+      revokedAt: r.revokedAt || "",
+      suspendedAt: r.suspendedAt || "",
+      suspendedReason: r.suspendedReason || "",
+      mustChangePassword: isAdminSource ? Boolean(r.mustChangePassword) : false,
+      createdAt: r.createdAt || "",
+      updatedAt: r.updatedAt || "",
+      canManage,
+      allowedActions,
+    };
+  }
+
+  listAdmins({ token }) {
+    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"], requiredPermission: "USERS" });
+    if (!auth.ok) return auth;
+    const actor = this._getActorHierarchy(auth);
+
+    const targets = [];
+    const seenTargetKeys = new Set();
+    const seenUserIds = new Set();
+    const seenPhones = new Set();
+    const seenUsernames = new Set();
+
+    for (const [storageKey, a] of Object.entries(this.state.admins || {})) {
+      if (!a || a.isDeleted) continue;
+      const lookupId = a.id || a.username || storageKey;
+      const targetInfo = this._findAdminTarget(lookupId);
+      if (!targetInfo) continue;
+      const dedupKey = `ADMIN_ACCOUNT:${targetInfo.storageKey || targetInfo.username}`;
+      if (seenTargetKeys.has(dedupKey)) continue;
+      seenTargetKeys.add(dedupKey);
+      seenUsernames.add(targetInfo.username);
+      if (targetInfo.linkedUser?.userId) seenUserIds.add(targetInfo.linkedUser.userId);
+      if (a.linkedUserId) seenUserIds.add(a.linkedUserId);
+      if (a.phone) {
+        seenPhones.add(a.phone);
+        const np = normalizePhone(a.phone);
+        if (np) seenPhones.add(np);
+      }
+      if (targetInfo.linkedUser?.phone) {
+        seenPhones.add(targetInfo.linkedUser.phone);
+        const np = normalizePhone(targetInfo.linkedUser.phone);
+        if (np) seenPhones.add(np);
+      }
+      targets.push(targetInfo);
+    }
+
+    for (const u of Object.values(this.state.users || {})) {
+      if (!u || u.isDeleted) continue;
+      if (!["Owner", "Admin"].includes(u.role) || !Boolean(u.phoneVerified)) continue;
+      const normPhone = normalizePhone(u.phone || "");
+      if (
+        (u.userId && seenUserIds.has(u.userId)) ||
+        (u.phone && seenPhones.has(u.phone)) ||
+        (normPhone && seenPhones.has(normPhone)) ||
+        seenUsernames.has(String(u.phone || u.userId || "").toLowerCase())
+      ) {
+        continue;
+      }
+      const targetInfo = this._findAdminTarget(u.userId || u.phone);
+      if (targetInfo) {
+        const dedupKey = `${targetInfo.source}:${targetInfo.storageKey || targetInfo.username}`;
+        if (!seenTargetKeys.has(dedupKey)) {
+          seenTargetKeys.add(dedupKey);
+          targets.push(targetInfo);
+        }
+      }
+    }
+
+    const visibleTargets = targets.filter((t) => {
+      if (actor.isPrimaryOwner) return true;
+      if (t.isPrimaryOwner) return false;
+      if (actor.role === "Admin") {
+        // Tier-1 Admin manages only strictly lower tiers (never sees Owner or peer Admin)
+        return t.rank < actor.rank;
+      }
+      // Secondary Owner sees non-primary accounts up to Secondary Owner tier
+      return t.rank <= actor.rank;
+    });
+
+    const admins = visibleTargets
+      .sort((a, b) => b.rank - a.rank)
+      .map((t) => this._formatAdminEntryForResponse(t, actor));
     return { ok: true, status: 200, data: { admins } };
+  }
+
+  getAdminDetails({ token, targetUsername }) {
+    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"], requiredPermission: "USERS" });
+    if (!auth.ok) return auth;
+    const actor = this._getActorHierarchy(auth);
+    const targetInfo = this._findAdminTarget(targetUsername);
+    if (!targetInfo) {
+      return { ok: false, status: 404, code: "ADMIN_NOT_FOUND", message: "حساب مدیر مورد نظر یافت نشد یا قبلاً حذف شده است." };
+    }
+    const isSelf = this._isSameActor(actor, targetInfo);
+    if (targetInfo.isPrimaryOwner && !actor.isPrimaryOwner) {
+      this._recordUnauthorizedAdminAttempt(auth, {
+        actionName: "VIEW_PRIMARY_OWNER_DETAILS",
+        targetId: targetInfo.username,
+        reason: "تلاش غیرمجاز برای مشاهده جزئیات مالک اصلی",
+      });
+      return {
+        ok: false,
+        status: 403,
+        code: "PRIMARY_OWNER_PROTECTED",
+        message: "مشاهده و مدیریت حساب مالک اصلی برای سایر مدیران مجاز نیست.",
+      };
+    }
+    if (!isSelf && actor.rank <= targetInfo.rank) {
+      this._recordUnauthorizedAdminAttempt(auth, {
+        actionName: "VIEW_ADMIN_DETAILS",
+        targetId: targetInfo.username,
+        reason: "تلاش برای مشاهده جزئیات مدیر هم‌سطح یا بالاتر",
+      });
+      return {
+        ok: false,
+        status: 403,
+        code: "HIERARCHY_FORBIDDEN",
+        message: "مشاهده جزئیات مدیران هم‌سطح یا بالاتر از شما مجاز نیست.",
+      };
+    }
+
+    const formatted = this._formatAdminEntryForResponse(targetInfo, actor);
+    const dependencies = this._collectAdminDependencies(targetInfo);
+    const candidateIds = new Set(
+      [formatted.id, formatted.username, `admin:${formatted.username}`, formatted.linkedUserId].filter(Boolean)
+    );
+    const recentAuditLogs = (this.state.auditLogs || [])
+      .filter((log) => candidateIds.has(log.targetId) || candidateIds.has(log.actorId) || candidateIds.has(log.actorUsername))
+      .slice(0, 20);
+
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        admin: formatted,
+        dependencies,
+        recentAuditLogs,
+      },
+    };
   }
 
   listAuditLogs({ token, limit = 100 }) {
     const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner"] });
     if (!auth.ok) return auth;
+    const actor = this._getActorHierarchy(auth);
+    if (!actor.isPrimaryOwner) {
+      this._recordUnauthorizedAdminAttempt(auth, {
+        actionName: "LIST_AUDIT_LOGS",
+        targetId: "auditLogs",
+        reason: "تلاش مدیر غیرمالک اصلی برای مشاهده گزارش‌های امنیتی",
+      });
+      return {
+        ok: false,
+        status: 403,
+        code: "PRIMARY_OWNER_REQUIRED",
+        message: "مشاهده گزارش‌های امنیتی و ممیزی فقط برای مالک اصلی سیستم مجاز است.",
+      };
+    }
     const max = Math.min(Math.max(1, Number(limit) || 100), 300);
     return {
       ok: true,
@@ -1980,6 +2735,7 @@ export class BetmoAuthService {
   }) {
     const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner"] });
     if (!auth.ok) return auth;
+    const actor = this._getActorHierarchy(auth);
     if (!USER_ROLES.includes(newRole)) {
       return {
         ok: false,
@@ -1992,12 +2748,46 @@ export class BetmoAuthService {
     if (!target) {
       return { ok: false, status: 404, code: "USER_NOT_FOUND", message: "کاربر مورد نظر یافت نشد." };
     }
-    if (target.role === "Owner" && (newRole !== "Owner" || isRevoked === true)) {
+    if (this._isPrimaryOwnerUserEntry(target)) {
+      this._recordUnauthorizedAdminAttempt(auth, {
+        actionName: "SET_USER_ROLE",
+        targetId: target.userId,
+        reason: "تلاش برای تغییر نقش یا وضعیت مالک اصلی",
+      });
+      return {
+        ok: false,
+        status: 403,
+        code: "PRIMARY_OWNER_PROTECTED",
+        message: "حساب مالک اصلی سیستم قابل تغییر یا لغو دسترسی نیست.",
+      };
+    }
+    if (target.userId === actor.actorId || target.phone === actor.actorUsername) {
+      return {
+        ok: false,
+        status: 403,
+        code: "SELF_ROLE_CHANGE_FORBIDDEN",
+        message: "امکان تغییر نقش حساب خودتان وجود ندارد.",
+      };
+    }
+    if (target.role === "Owner" && !actor.isPrimaryOwner) {
       return {
         ok: false,
         status: 403,
         code: "OWNER_PROTECTED",
-        message: "امکان حذف، کاهش نقش یا لغو دسترسی مالک وجود ندارد.",
+        message: "فقط مالک اصلی سیستم می‌تواند سطح سایر حساب‌های Owner را مدیریت کند.",
+      };
+    }
+    if (newRole === "Owner" && !actor.isPrimaryOwner) {
+      this._recordUnauthorizedAdminAttempt(auth, {
+        actionName: "PROMOTE_TO_OWNER",
+        targetId: target.userId,
+        reason: "تلاش مدیر غیرمالک اصلی برای ارتقا به Owner",
+      });
+      return {
+        ok: false,
+        status: 403,
+        code: "PRIMARY_OWNER_CREATION_FORBIDDEN",
+        message: "فقط مالک اصلی سیستم مجاز به مدیریت سطح Owner است.",
       };
     }
     if (verifyPhone === true) {
@@ -2021,8 +2811,9 @@ export class BetmoAuthService {
     } else if (Array.isArray(permissions)) {
       target.permissions = permissions;
     }
-    if (typeof isRevoked === "boolean" && target.role !== "Owner") {
+    if (typeof isRevoked === "boolean" && !this._isPrimaryOwnerUserEntry(target)) {
       target.isRevoked = isRevoked;
+      target.accountStatus = isRevoked ? "INACTIVE" : "ACTIVE";
       target.revokedAt = isRevoked ? new Date(this.nowFn()).toISOString() : "";
       if (isRevoked) {
         target.tokenVersion = (target.tokenVersion || 1) + 1;
@@ -2037,14 +2828,16 @@ export class BetmoAuthService {
     }
     target.updatedAt = new Date(this.nowFn()).toISOString();
     this._recordAuditLog({
+      actorId: actor.actorId,
       actorUsername: auth.admin.username,
       actorRole: auth.admin.role,
       action: "USER_ROLE_CHANGE",
       targetType: "USER",
       targetId: target.userId,
       summary: `تغییر نقش ${target.fullName} به ${newRole} (${roleToPersianLabel(newRole)})`,
+      metadata: { newRole, isRevoked: Boolean(target.isRevoked) },
     });
-    if (isRevoked === true && target.role !== "Owner") {
+    if (isRevoked === true && !this._isPrimaryOwnerUserEntry(target)) {
       const cfg = this.state.portalConfig?.mok_team_forum_access;
       if (cfg && Array.isArray(cfg.authorizedUserIds)) {
         cfg.authorizedUserIds = cfg.authorizedUserIds.filter((id) => id !== target.userId);
@@ -2125,20 +2918,28 @@ export class BetmoAuthService {
   }) {
     const auth = this.requireActiveAdmin(token, { requiredPermission: "USERS" });
     if (!auth.ok) return auth;
+    const actor = this._getActorHierarchy(auth);
     const target = this._findUser(phoneOrUserId);
     if (!target) {
       return { ok: false, status: 404, code: "USER_NOT_FOUND", message: "کاربر مورد نظر یافت نشد." };
     }
-    if (target.role === "Owner" && auth.admin.role !== "Owner") {
-      return { ok: false, status: 403, code: "OWNER_PROTECTED", message: "ویرایش حساب مالک فقط توسط مالک مجاز است." };
+    const targetIsPrimary = this._isPrimaryOwnerUserEntry(target);
+    if (targetIsPrimary && !actor.isPrimaryOwner) {
+      return { ok: false, status: 403, code: "PRIMARY_OWNER_PROTECTED", message: "ویرایش حساب مالک اصلی برای سایر مدیران مجاز نیست." };
+    }
+    if (target.role === "Owner" && !actor.isPrimaryOwner) {
+      return { ok: false, status: 403, code: "OWNER_PROTECTED", message: "ویرایش حساب مالک فقط توسط مالک اصلی مجاز است." };
     }
     if (role !== undefined) {
       const cleanRole = String(role || "").trim();
       if (!USER_ROLES.includes(cleanRole)) {
         return { ok: false, status: 400, code: "INVALID_USER_ROLE", message: "سطح کاربری انتخاب‌شده معتبر نیست." };
       }
-      if (target.role === "Owner" && cleanRole !== "Owner") {
-        return { ok: false, status: 403, code: "OWNER_PROTECTED", message: "امکان کاهش سطح مالک وجود ندارد." };
+      if (targetIsPrimary && cleanRole !== "Owner") {
+        return { ok: false, status: 403, code: "PRIMARY_OWNER_PROTECTED", message: "امکان کاهش سطح مالک اصلی وجود ندارد." };
+      }
+      if (cleanRole === "Owner" && target.role !== "Owner" && !actor.isPrimaryOwner) {
+        return { ok: false, status: 403, code: "PRIMARY_OWNER_CREATION_FORBIDDEN", message: "ارتقا به مالک فقط توسط مالک اصلی مجاز است." };
       }
       if (["Owner", "Admin", "ORG_MANAGER"].includes(cleanRole) && auth.admin.role !== "Owner") {
         return { ok: false, status: 403, code: "INSUFFICIENT_ROLE", message: "تخصیص نقش‌های مدیریتی فقط توسط مالک انجام می‌شود." };
@@ -2244,13 +3045,31 @@ export class BetmoAuthService {
   }
 
   _findUser(phoneOrUserId) {
-    const normalized = normalizePhone(phoneOrUserId);
+    const raw = String(phoneOrUserId || "").trim();
+    if (!raw) return null;
+    const normalized = normalizePhone(raw);
     if (normalized && this.state.users[normalized]) {
       return this.state.users[normalized];
     }
-    return Object.values(this.state.users).find(
-      (u) => u.userId === phoneOrUserId || u.phone === phoneOrUserId
+    const lower = raw.toLowerCase();
+    return Object.values(this.state.users || {}).find(
+      (u) =>
+        u &&
+        (u.userId === raw ||
+          String(u.userId || "").toLowerCase() === lower ||
+          u.phone === raw ||
+          (normalized && normalizePhone(u.phone) === normalized))
     ) || null;
+  }
+
+  _findUserStorageKey(user) {
+    if (!user) return "";
+    for (const [k, u] of Object.entries(this.state.users || {})) {
+      if (u === user || (u && user.userId && u.userId === user.userId)) {
+        return k;
+      }
+    }
+    return user.phone || "";
   }
 
   _resolvePhotoOwner(auth, requestedUserId = "me") {
@@ -2903,29 +3722,61 @@ export class BetmoAuthService {
     membershipCategory = "",
     userLevel = "",
     membershipStatus = "ACTIVE",
+    accountStatus = "",
     notes = "",
   }) {
-    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner"] });
+    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"], requiredPermission: "USERS" });
     if (!auth.ok) return auth;
+    const actor = this._getActorHierarchy(auth);
 
-    const targetRole = ADMIN_ROLES.includes(role) ? role : "Content Manager";
+    const rawRole = String(role || "Content Manager").trim();
+    if (!ADMIN_ROLES.includes(rawRole)) {
+      return { ok: false, status: 400, code: "INVALID_ROLE", message: "نقش انتخاب‌شده معتبر نیست." };
+    }
+    if (rawRole === "Owner") {
+      this._recordUnauthorizedAdminAttempt(auth, {
+        actionName: "CREATE_OWNER_ADMIN",
+        targetId: String(username || "").trim().toLowerCase(),
+        reason: "تلاش برای ایجاد حساب Owner جدید",
+      });
+      return {
+        ok: false,
+        status: 403,
+        code: "PRIMARY_OWNER_CREATION_FORBIDDEN",
+        message: "ایجاد حساب جدید با سطح Owner مجاز نیست.",
+      };
+    }
+
+    const targetRole = rawRole;
+    const targetRank = getAdminRoleRank(targetRole, false);
+    if (targetRank >= actor.rank) {
+      this._recordUnauthorizedAdminAttempt(auth, {
+        actionName: "CREATE_HIGHER_OR_PEER_ADMIN",
+        targetId: String(username || "").trim().toLowerCase(),
+        reason: `تلاش برای ایجاد مدیر با نقش ${targetRole}`,
+      });
+      return {
+        ok: false,
+        status: 403,
+        code: "ROLE_ESCALATION_FORBIDDEN",
+        message: "امکان ایجاد مدیر هم‌سطح یا بالاتر از سطح دسترسی خودتان وجود ندارد.",
+      };
+    }
 
     const normalized = String(username || "").trim().toLowerCase();
-    if (!normalized || normalized.length < 3) {
-      return { ok: false, status: 400, code: "INVALID_USERNAME", message: "نام کاربری معتبر وارد کنید." };
+    if (!normalized || !/^[a-z0-9_.-]{3,32}$/.test(normalized)) {
+      return { ok: false, status: 400, code: "INVALID_USERNAME", message: "نام کاربری معتبر وارد کنید (۳ تا ۳۲ کاراکتر لاتین)." };
     }
-    if (this.state.admins[normalized]) {
-      return { ok: false, status: 409, code: "ADMIN_EXISTS", message: "این حساب مدیریت قبلاً ایجاد شده است." };
+    if (normalized === PRIMARY_OWNER_IDENTITY.username || (this.state.admins[normalized] && !this.state.admins[normalized].isDeleted)) {
+      return { ok: false, status: 409, code: "ADMIN_EXISTS", message: "این نام کاربری قبلاً ثبت شده یا رزرو است." };
     }
     if (typeof password !== "string" || password.length < 12) {
       return { ok: false, status: 400, code: "WEAK_PASSWORD", message: "رمز مدیر جدید باید حداقل ۱۲ کاراکتر باشد." };
     }
 
-    const perms = targetRole === "Owner"
-      ? ["ALL"]
-      : (Array.isArray(permissions) && permissions.length > 0
-        ? permissions
-        : defaultPermissionsForAdminRole(targetRole));
+    const perms = Array.isArray(permissions) && permissions.length > 0
+      ? permissions
+      : defaultPermissionsForAdminRole(targetRole);
 
     const cleanFirst = String(firstName || "").trim().slice(0, 80);
     const cleanLast = String(lastName || "").trim().slice(0, 80);
@@ -2934,13 +3785,18 @@ export class BetmoAuthService {
     const cleanNational = String(nationalCode || "").trim().slice(0, 20);
     const cleanCategory = String(membershipCategory || "").trim().slice(0, 80);
     const cleanLevel = String(userLevel || targetRole).trim().slice(0, 60);
-    const cleanStatus = String(membershipStatus || "ACTIVE").trim().slice(0, 40);
+    const resolvedAcctStatus = normalizeAdminAccountStatus(accountStatus || membershipStatus || "ACTIVE", false);
+    const isRevokedInitial = resolvedAcctStatus === "INACTIVE";
+    const cleanStatus = resolvedAcctStatus;
     const cleanNotes = String(notes || "").trim().slice(0, 500);
+    const nowIso = new Date(this.nowFn()).toISOString();
 
     this.state.admins[normalized] = {
+      id: `admin_${normalized}`,
       username: normalized,
       publicUsername: this._generateDefaultPublicUsername(normalized, normalized, `admin:${normalized}`, true),
       role: targetRole,
+      isPrimaryOwner: false,
       permissions: perms,
       managedOrganizationId: String(managedOrganizationId || "").trim().slice(0, 128),
       displayTitle: cleanDisplay,
@@ -2951,57 +3807,51 @@ export class BetmoAuthService {
       membershipCategory: cleanCategory,
       userLevel: cleanLevel,
       membershipStatus: cleanStatus,
+      accountStatus: resolvedAcctStatus,
       notes: cleanNotes,
-      isRevoked: false,
-      revokedAt: "",
+      isRevoked: isRevokedInitial,
+      revokedAt: isRevokedInitial ? nowIso : "",
+      suspendedAt: resolvedAcctStatus === "SUSPENDED" ? nowIso : "",
+      suspendedReason: "",
       mustChangePassword: true,
       initialPasswordInvalidated: true,
       initialPasswordDigest: null,
       passwordHash: hashPassword(password),
       tokenVersion: 1,
-      createdAt: new Date(this.nowFn()).toISOString(),
-      updatedAt: new Date(this.nowFn()).toISOString(),
+      createdAt: nowIso,
+      updatedAt: nowIso,
     };
     this._recordAuditLog({
+      actorId: actor.actorId,
       actorUsername: auth.admin.username,
       actorRole: auth.admin.role,
       action: "ADMIN_CREATE",
       targetType: "ADMIN",
       targetId: normalized,
       summary: `ایجاد مدیر ${normalized} با نقش ${targetRole} و دسترسی‌های [${perms.join(", ")}]`,
+      metadata: { role: targetRole, accountStatus: resolvedAcctStatus, permissions: perms },
     });
     this._persist();
-    const created = this.state.admins[normalized];
+    const targetInfo = this._findAdminTarget(normalized);
     return {
       ok: true,
       status: 201,
-      data: {
-        username: normalized,
-        role: targetRole,
-        roleLabel: roleToPersianLabel(targetRole),
-        permissions: created.permissions,
-        managedOrganizationId: created.managedOrganizationId,
-        displayTitle: created.displayTitle,
-        firstName: created.firstName,
-        lastName: created.lastName,
-        phone: created.phone,
-        nationalCode: created.nationalCode,
-        membershipCategory: created.membershipCategory,
-        userLevel: created.userLevel,
-        membershipStatus: created.membershipStatus,
-        notes: created.notes,
-        isRevoked: false,
-        mustChangePassword: true,
-      },
+      data: this._formatAdminEntryForResponse(targetInfo, actor),
     };
   }
 
   updateAdminRole({
     token,
     targetUsername,
+    newUsername,
     newRole,
     permissions,
     isRevoked,
+    accountStatus,
+    suspendedReason,
+    password,
+    confirmPassword,
+    requirePasswordChange = true,
     managedOrganizationId,
     displayTitle,
     firstName,
@@ -3013,22 +3863,84 @@ export class BetmoAuthService {
     membershipStatus,
     notes,
   }) {
-    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner"] });
+    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"], requiredPermission: "USERS" });
     if (!auth.ok) return auth;
-    const normalized = String(targetUsername || "").trim().toLowerCase();
-    const target = this.state.admins[normalized];
-    const staffUser = !target ? this._findUser(targetUsername) : null;
-    if (!target && (!staffUser || !["Owner", "Admin"].includes(staffUser.role))) {
-      return { ok: false, status: 404, code: "NOT_FOUND", message: "مدیر مورد نظر یافت نشد." };
+    const targetInfo = this._findAdminTarget(targetUsername);
+    if (!targetInfo) {
+      return { ok: false, status: 404, code: "ADMIN_NOT_FOUND", message: "مدیر مورد نظر یافت نشد." };
     }
-    const record = target || staffUser;
+
+    const authz = this._authorizeAdminTargetAction({
+      auth,
+      targetInfo,
+      actionName: "ADMIN_UPDATE",
+      requestedNewRole: newRole !== undefined ? newRole : null,
+    });
+    if (!authz.ok) return authz;
+    const actor = authz.actor;
+
+    const record = targetInfo.record;
+    const isAdminSource = targetInfo.source === "ADMIN_ACCOUNT";
+    let currentKey = targetInfo.username;
+    const currentStorageKey = targetInfo.storageKey || currentKey;
     const resolvedRole = newRole || record.role;
     if (!ADMIN_ROLES.includes(resolvedRole)) {
       return { ok: false, status: 400, code: "INVALID_ROLE", message: "نقش انتخاب‌شده معتبر نیست." };
     }
-    if (record.role === "Owner" && (resolvedRole !== "Owner" || isRevoked === true)) {
-      return { ok: false, status: 403, code: "OWNER_PROTECTED", message: "امکان کاهش سطح یا لغو دسترسی مالک وجود ندارد." };
+
+    // Optional username change (supported for ADMIN_ACCOUNT entries)
+    let usernameChanged = false;
+    let oldUsername = currentKey;
+    if (typeof newUsername === "string" && newUsername.trim().length > 0) {
+      const cleanNew = newUsername.trim().toLowerCase();
+      if (cleanNew !== currentKey) {
+        if (!isAdminSource) {
+          return {
+            ok: false,
+            status: 400,
+            code: "USERNAME_CHANGE_UNSUPPORTED",
+            message: "تغییر نام کاربری فقط برای حساب‌های مدیریتی اختصاصی پشتیبانی می‌شود.",
+          };
+        }
+        if (!/^[a-z0-9_.-]{3,32}$/.test(cleanNew)) {
+          return { ok: false, status: 400, code: "INVALID_USERNAME", message: "نام کاربری جدید باید ۳ تا ۳۲ کاراکتر لاتین معتبر باشد." };
+        }
+        if (cleanNew === PRIMARY_OWNER_IDENTITY.username || (this.state.admins[cleanNew] && !this.state.admins[cleanNew].isDeleted)) {
+          return { ok: false, status: 409, code: "ADMIN_EXISTS", message: "نام کاربری جدید قبلاً استفاده شده یا رزرو است." };
+        }
+        delete this.state.admins[currentStorageKey];
+        if (currentKey && currentKey !== currentStorageKey) {
+          delete this.state.admins[currentKey];
+        }
+        record.username = cleanNew;
+        this.state.admins[cleanNew] = record;
+        const oldActorId = `admin:${currentKey}`;
+        const newActorId = `admin:${cleanNew}`;
+        for (const t of (this.state.pushTokens || [])) {
+          if (t && t.actorId === oldActorId) t.actorId = newActorId;
+        }
+        record.tokenVersion = (record.tokenVersion || 1) + 1;
+        currentKey = cleanNew;
+        usernameChanged = true;
+      }
     }
+
+    // Optional password reset inside edit flow
+    let passwordChanged = false;
+    if (typeof password === "string" && password.length > 0) {
+      if (password.length < 12) {
+        return { ok: false, status: 400, code: "WEAK_PASSWORD", message: "رمز عبور جدید باید حداقل ۱۲ کاراکتر داشته باشد." };
+      }
+      if (confirmPassword !== undefined && password !== confirmPassword) {
+        return { ok: false, status: 400, code: "PASSWORD_MISMATCH", message: "رمز جدید و تکرار آن مطابقت ندارند." };
+      }
+      record.passwordHash = hashPassword(password);
+      record.initialPasswordInvalidated = true;
+      record.mustChangePassword = Boolean(requirePasswordChange);
+      record.tokenVersion = (record.tokenVersion || 1) + 1;
+      passwordChanged = true;
+    }
+
     record.role = resolvedRole;
     if (Array.isArray(permissions)) {
       record.permissions = resolvedRole === "Owner" ? ["ALL"] : permissions;
@@ -3041,78 +3953,336 @@ export class BetmoAuthService {
     }
     if (typeof firstName === "string") record.firstName = firstName.trim().slice(0, 80);
     if (typeof lastName === "string") record.lastName = lastName.trim().slice(0, 80);
-    if (typeof phone === "string" && target) record.phone = phone.trim().slice(0, 24);
+    if (typeof phone === "string" && isAdminSource) record.phone = phone.trim().slice(0, 24);
     if (typeof nationalCode === "string") record.nationalCode = nationalCode.trim().slice(0, 20);
     if (typeof membershipCategory === "string") record.membershipCategory = membershipCategory.trim().slice(0, 80);
     if (typeof userLevel === "string") record.userLevel = userLevel.trim().slice(0, 60);
     if (typeof membershipStatus === "string") record.membershipStatus = membershipStatus.trim().slice(0, 40);
     if (typeof notes === "string") record.notes = notes.trim().slice(0, 500);
-    if (!target && (typeof firstName === "string" || typeof lastName === "string")) {
+    if (!isAdminSource && (typeof firstName === "string" || typeof lastName === "string")) {
       const combined = [record.firstName, record.lastName].filter(Boolean).join(" ").trim();
       if (combined) record.fullName = combined;
     }
-    if (typeof isRevoked === "boolean") {
+
+    const nowIso = new Date(this.nowFn()).toISOString();
+    if (typeof accountStatus === "string" && accountStatus.trim().length > 0) {
+      const normStatus = normalizeAdminAccountStatus(accountStatus, false);
+      record.accountStatus = normStatus;
+      record.membershipStatus = normStatus;
+      if (normStatus === "SUSPENDED") {
+        record.isRevoked = false;
+        record.suspendedAt = nowIso;
+        if (typeof suspendedReason === "string") {
+          record.suspendedReason = suspendedReason.trim().slice(0, 240);
+        }
+        record.tokenVersion = (record.tokenVersion || 1) + 1;
+      } else if (normStatus === "INACTIVE") {
+        record.isRevoked = true;
+        record.revokedAt = nowIso;
+        record.tokenVersion = (record.tokenVersion || 1) + 1;
+      } else {
+        record.isRevoked = false;
+        record.revokedAt = "";
+        record.suspendedAt = "";
+        record.suspendedReason = "";
+      }
+    } else if (typeof isRevoked === "boolean") {
       record.isRevoked = isRevoked;
-      record.revokedAt = isRevoked ? new Date(this.nowFn()).toISOString() : "";
-      if (isRevoked) {
+      record.revokedAt = isRevoked ? nowIso : "";
+      record.accountStatus = isRevoked ? "INACTIVE" : "ACTIVE";
+      record.membershipStatus = isRevoked ? "INACTIVE" : "ACTIVE";
+      if (!isRevoked) {
+        record.suspendedAt = "";
+        record.suspendedReason = "";
+      } else {
         record.tokenVersion = (record.tokenVersion || 1) + 1;
       }
     }
-    record.updatedAt = new Date(this.nowFn()).toISOString();
+
+    record.updatedAt = nowIso;
+    const actionLabel =
+      record.accountStatus === "SUSPENDED"
+        ? "ADMIN_SUSPEND"
+        : (isRevoked === true || record.accountStatus === "INACTIVE"
+          ? "ADMIN_REVOKE"
+          : (isRevoked === false ? "ADMIN_RESTORE" : "ADMIN_UPDATE"));
+
     this._recordAuditLog({
+      actorId: actor.actorId,
       actorUsername: auth.admin.username,
       actorRole: auth.admin.role,
-      action: isRevoked === true ? "ADMIN_REVOKE" : (isRevoked === false ? "ADMIN_RESTORE" : "ADMIN_UPDATE"),
+      action: actionLabel,
       targetType: "ADMIN",
-      targetId: normalized,
-      summary: `به‌روزرسانی ${normalized}: نقش=${record.role}، دسترسی=[${(record.permissions || []).join(", ")}]، لغو=${Boolean(record.isRevoked)}`,
+      targetId: currentKey,
+      summary: `به‌روزرسانی ${currentKey}: نقش=${record.role}، وضعیت=${record.accountStatus || "ACTIVE"}، لغو=${Boolean(record.isRevoked)}`,
+      metadata: {
+        role: record.role,
+        accountStatus: record.accountStatus || "ACTIVE",
+        isRevoked: Boolean(record.isRevoked),
+        usernameChanged,
+        ...(usernameChanged ? { oldUsername, newUsername: currentKey } : {}),
+        passwordReset: passwordChanged,
+      },
     });
-    if (isRevoked === true) {
+
+    const accessBlocked = Boolean(record.isRevoked) || record.accountStatus === "SUSPENDED" || record.accountStatus === "INACTIVE";
+    if (accessBlocked) {
       const cfg = this.state.portalConfig?.mok_team_forum_access;
       if (cfg && Array.isArray(cfg.authorizedUserIds)) {
-        const linked = staffUser || (target?.phone ? this._findUser(target.phone) : null);
+        const linked = targetInfo.linkedUser;
         if (linked?.userId) {
           cfg.authorizedUserIds = cfg.authorizedUserIds.filter((id) => id !== linked.userId);
         }
       }
     }
     this._persist();
-    if (isRevoked === true) {
-      const actorTargets = new Set([`admin:${normalized}`, normalized]);
-      if (staffUser?.userId) actorTargets.add(staffUser.userId);
-      if (target?.phone) {
-        const linked = this._findUser(target.phone);
-        if (linked?.userId) actorTargets.add(linked.userId);
-      }
+
+    if (accessBlocked || usernameChanged || passwordChanged) {
+      const actorTargets = new Set([`admin:${oldUsername}`, oldUsername, `admin:${currentKey}`, currentKey]);
+      if (targetInfo.linkedUser?.userId) actorTargets.add(targetInfo.linkedUser.userId);
       for (const actorTarget of actorTargets) {
         this._emitChatEvent({
           type: "ACCESS_REVOKED",
           roomId: "room_mok_team_forum",
           targetActorId: actorTarget,
-          reason: "دسترسی مدیریتی شما لغو شد.",
+          reason: record.accountStatus === "SUSPENDED"
+            ? "حساب مدیریتی شما موقتاً تعلیق شد."
+            : (passwordChanged || usernameChanged ? "اطلاعات امنیتی حساب شما تغییر کرد. لطفاً مجدداً وارد شوید." : "دسترسی مدیریتی شما لغو شد."),
         });
       }
     }
+    const updatedInfo = this._findAdminTarget(currentKey);
+    return {
+      ok: true,
+      status: 200,
+      data: this._formatAdminEntryForResponse(updatedInfo, actor),
+    };
+  }
+
+  resetAdminPassword({
+    token,
+    targetUsername,
+    newPassword,
+    confirmPassword,
+    requirePasswordChange = true,
+  }) {
+    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"], requiredPermission: "USERS" });
+    if (!auth.ok) return auth;
+    const targetInfo = this._findAdminTarget(targetUsername);
+    if (!targetInfo) {
+      return { ok: false, status: 404, code: "ADMIN_NOT_FOUND", message: "مدیر مورد نظر یافت نشد." };
+    }
+
+    const authz = this._authorizeAdminTargetAction({
+      auth,
+      targetInfo,
+      actionName: "ADMIN_PASSWORD_RESET",
+    });
+    if (!authz.ok) return authz;
+    const actor = authz.actor;
+
+    if (typeof newPassword !== "string" || newPassword.length < 12) {
+      return {
+        ok: false,
+        status: 400,
+        code: "WEAK_PASSWORD",
+        message: "رمز عبور جدید مدیر باید حداقل ۱۲ کاراکتر باشد.",
+      };
+    }
+    if (confirmPassword !== undefined && newPassword !== confirmPassword) {
+      return {
+        ok: false,
+        status: 400,
+        code: "PASSWORD_MISMATCH",
+        message: "رمز جدید و تکرار آن مطابقت ندارند.",
+      };
+    }
+
+    const record = targetInfo.record;
+    const nowIso = new Date(this.nowFn()).toISOString();
+    record.passwordHash = hashPassword(newPassword);
+    record.initialPasswordInvalidated = true;
+    record.initialPasswordDigest = null;
+    if (targetInfo.source === "ADMIN_ACCOUNT") {
+      record.mustChangePassword = Boolean(requirePasswordChange);
+    }
+    record.tokenVersion = (record.tokenVersion || 1) + 1;
+    record.updatedAt = nowIso;
+
+    this._recordAuditLog({
+      actorId: actor.actorId,
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "ADMIN_PASSWORD_RESET",
+      targetType: "ADMIN",
+      targetId: targetInfo.username,
+      summary: `بازنشانی رمز عبور مدیر ${targetInfo.username} و ابطال نشست‌های فعال`,
+      metadata: { sessionsInvalidated: true, requirePasswordChange: Boolean(requirePasswordChange) },
+    });
+    this._persist();
+
+    const actorTargets = new Set([`admin:${targetInfo.username}`, targetInfo.username]);
+    if (targetInfo.linkedUser?.userId) actorTargets.add(targetInfo.linkedUser.userId);
+    for (const actorTarget of actorTargets) {
+      this._emitChatEvent({
+        type: "ACCESS_REVOKED",
+        roomId: "room_mok_team_forum",
+        targetActorId: actorTarget,
+        reason: "رمز عبور حساب شما توسط مدیر ارشد بازنشانی شد. لطفاً با رمز جدید وارد شوید.",
+      });
+    }
+
     return {
       ok: true,
       status: 200,
       data: {
-        username: target ? record.username : record.phone,
-        role: record.role,
-        roleLabel: roleToPersianLabel(record.role),
-        permissions: record.permissions || [],
-        managedOrganizationId: record.managedOrganizationId || "",
-        displayTitle: record.displayTitle || record.fullName || "",
-        firstName: record.firstName || "",
-        lastName: record.lastName || "",
-        phone: record.phone || "",
-        nationalCode: record.nationalCode || "",
-        membershipCategory: record.membershipCategory || "",
-        userLevel: record.userLevel || record.role || "",
-        membershipStatus: record.membershipStatus || (record.isRevoked ? "INACTIVE" : "ACTIVE"),
-        notes: record.notes || "",
-        isRevoked: Boolean(record.isRevoked),
+        username: targetInfo.username,
+        sessionsInvalidated: true,
+        mustChangePassword: targetInfo.source === "ADMIN_ACCOUNT" ? Boolean(record.mustChangePassword) : false,
+        message: "رمز عبور با موفقیت تغییر یافت و تمام نشست‌های قبلی باطل شدند.",
       },
+    };
+  }
+
+  setAdminAccountStatus({
+    token,
+    targetUsername,
+    action,
+    reason = "",
+  }) {
+    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"], requiredPermission: "USERS" });
+    if (!auth.ok) return auth;
+    const targetInfo = this._findAdminTarget(targetUsername);
+    if (!targetInfo) {
+      return { ok: false, status: 404, code: "ADMIN_NOT_FOUND", message: "مدیر مورد نظر یافت نشد." };
+    }
+
+    const cleanAction = String(action || "").trim().toUpperCase();
+    const allowedActions = ["ACTIVATE", "DEACTIVATE", "SUSPEND", "RESTORE", "REVOKE_ROLE"];
+    if (!allowedActions.includes(cleanAction)) {
+      return {
+        ok: false,
+        status: 400,
+        code: "INVALID_STATUS_ACTION",
+        message: "عملیات وضعیت انتخاب‌شده معتبر نیست.",
+      };
+    }
+
+    const authz = this._authorizeAdminTargetAction({
+      auth,
+      targetInfo,
+      actionName: `ADMIN_${cleanAction}`,
+    });
+    if (!authz.ok) return authz;
+    const actor = authz.actor;
+
+    const record = targetInfo.record;
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const cleanReason = String(reason || "").trim().slice(0, 240);
+    let auditAction = "ADMIN_UPDATE";
+    let shouldInvalidate = false;
+
+    if (cleanAction === "SUSPEND") {
+      record.accountStatus = "SUSPENDED";
+      record.membershipStatus = "SUSPENDED";
+      record.isRevoked = false;
+      record.suspendedAt = nowIso;
+      record.suspendedReason = cleanReason;
+      record.tokenVersion = (record.tokenVersion || 1) + 1;
+      auditAction = "ADMIN_SUSPEND";
+      shouldInvalidate = true;
+    } else if (cleanAction === "DEACTIVATE") {
+      record.accountStatus = "INACTIVE";
+      record.membershipStatus = "INACTIVE";
+      record.isRevoked = true;
+      record.revokedAt = nowIso;
+      record.tokenVersion = (record.tokenVersion || 1) + 1;
+      auditAction = "ADMIN_DEACTIVATE";
+      shouldInvalidate = true;
+    } else if (cleanAction === "REVOKE_ROLE") {
+      auditAction = "ADMIN_ROLE_REVOKE";
+      shouldInvalidate = true;
+      if (targetInfo.source === "USER_ROLE") {
+        record.role = "USER";
+        record.permissions = [];
+        record.managedOrganizationId = "";
+        record.accountStatus = "ACTIVE";
+        record.isRevoked = false;
+        record.tokenVersion = (record.tokenVersion || 1) + 1;
+      } else {
+        record.isRevoked = true;
+        record.revokedAt = nowIso;
+        record.accountStatus = "INACTIVE";
+        record.membershipStatus = "INACTIVE";
+        record.permissions = [];
+        record.tokenVersion = (record.tokenVersion || 1) + 1;
+        if (targetInfo.linkedUser && !this._isPrimaryOwnerUserEntry(targetInfo.linkedUser)) {
+          if (["Owner", "Admin", "ORG_MANAGER", "Content Manager", "Org Manager"].includes(targetInfo.linkedUser.role)) {
+            targetInfo.linkedUser.role = "USER";
+            targetInfo.linkedUser.permissions = [];
+            targetInfo.linkedUser.managedOrganizationId = "";
+            targetInfo.linkedUser.tokenVersion = (targetInfo.linkedUser.tokenVersion || 1) + 1;
+          }
+        }
+      }
+    } else {
+      // ACTIVATE / RESTORE
+      record.accountStatus = "ACTIVE";
+      record.membershipStatus = "ACTIVE";
+      record.isRevoked = false;
+      record.revokedAt = "";
+      record.suspendedAt = "";
+      record.suspendedReason = "";
+      auditAction = cleanAction === "ACTIVATE" ? "ADMIN_ACTIVATE" : "ADMIN_RESTORE";
+    }
+    record.updatedAt = nowIso;
+
+    if (shouldInvalidate) {
+      const cfg = this.state.portalConfig?.mok_team_forum_access;
+      if (cfg && Array.isArray(cfg.authorizedUserIds) && targetInfo.linkedUser?.userId) {
+        cfg.authorizedUserIds = cfg.authorizedUserIds.filter((id) => id !== targetInfo.linkedUser.userId);
+      }
+    }
+
+    this._recordAuditLog({
+      actorId: actor.actorId,
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: auditAction,
+      targetType: "ADMIN",
+      targetId: targetInfo.username,
+      summary: `تغییر وضعیت مدیر ${targetInfo.username}: ${cleanAction}${cleanReason ? ` (${cleanReason})` : ""}`,
+      metadata: { statusAction: cleanAction, accountStatus: record.accountStatus, reason: cleanReason },
+    });
+    this._persist();
+
+    if (shouldInvalidate) {
+      const actorTargets = new Set([`admin:${targetInfo.username}`, targetInfo.username]);
+      if (targetInfo.linkedUser?.userId) actorTargets.add(targetInfo.linkedUser.userId);
+      for (const actorTarget of actorTargets) {
+        this._emitChatEvent({
+          type: "ACCESS_REVOKED",
+          roomId: "room_mok_team_forum",
+          targetActorId: actorTarget,
+          reason: cleanAction === "SUSPEND"
+            ? "حساب مدیریتی شما موقتاً تعلیق شد."
+            : "سمت یا دسترسی مدیریتی شما لغو شد.",
+        });
+      }
+    }
+
+    const refreshed = this._findAdminTarget(targetInfo.username);
+    return {
+      ok: true,
+      status: 200,
+      data: refreshed
+        ? this._formatAdminEntryForResponse(refreshed, actor)
+        : {
+          username: targetInfo.username,
+          role: record.role,
+          accountStatus: record.accountStatus,
+          isRevoked: Boolean(record.isRevoked),
+        },
     };
   }
 
@@ -3143,6 +4313,7 @@ export class BetmoAuthService {
     }
     record.updatedAt = new Date(this.nowFn()).toISOString();
     this._recordAuditLog({
+      actorId: record.id || `admin:${username}`,
       actorUsername: username,
       actorRole: auth.admin.role,
       action: "ADMIN_SELF_PROFILE_UPDATE",
@@ -3167,67 +4338,152 @@ export class BetmoAuthService {
     };
   }
 
-  removeAdmin({ token, targetUsername, preserveUserAccount = true }) {
-    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner"] });
+  removeAdmin({ token, targetUsername, targetId = "", preserveUserAccount = true, mode = "REMOVE" }) {
+    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"], requiredPermission: "USERS" });
     if (!auth.ok) return auth;
-    const normalized = String(targetUsername || "").trim().toLowerCase();
-    if (!normalized) {
-      return { ok: false, status: 400, code: "INVALID_USERNAME", message: "شناسه مدیر نامعتبر است." };
+    const rawIdentifier = String(targetId || targetUsername || "").trim();
+    if (!rawIdentifier) {
+      return { ok: false, status: 400, code: "INVALID_IDENTIFIER", message: "شناسه مدیر نامعتبر است." };
     }
-    if (normalized === String(auth.admin.username || "").trim().toLowerCase()) {
-      return { ok: false, status: 403, code: "CANNOT_REMOVE_SELF", message: "امکان برکناری یا حذف حساب مالک فعلی وجود ندارد." };
+    const targetInfo =
+      (targetId ? this._findAdminTarget(targetId) : null) ||
+      (targetUsername ? this._findAdminTarget(targetUsername) : null);
+    if (!targetInfo) {
+      return { ok: false, status: 404, code: "ADMIN_NOT_FOUND", message: "حساب مدیر مورد نظر یافت نشد یا قبلاً حذف شده است." };
     }
-    const adminEntry = this.state.admins[normalized];
-    const linkedUser = this._findUser(targetUsername) || (adminEntry?.phone ? this._findUser(adminEntry.phone) : null);
 
-    if (!adminEntry && (!linkedUser || !["Owner", "Admin"].includes(linkedUser.role))) {
-      return { ok: false, status: 404, code: "NOT_FOUND", message: "مدیر مورد نظر یافت نشد." };
-    }
-    if ((adminEntry && adminEntry.role === "Owner") || (linkedUser && linkedUser.role === "Owner")) {
-      return { ok: false, status: 403, code: "OWNER_PROTECTED", message: "امکان حذف یا برکناری مالک سیستم وجود ندارد." };
-    }
+    const authz = this._authorizeAdminTargetAction({
+      auth,
+      targetInfo,
+      actionName: "ADMIN_REMOVE",
+    });
+    if (!authz.ok) return authz;
+    const actor = authz.actor;
+
+    const cleanMode = String(mode || "REMOVE").trim().toUpperCase();
+    const shouldDeleteFullAccount = cleanMode === "DELETE_ACCOUNT" || preserveUserAccount === false;
+    const deps = this._collectAdminDependencies(targetInfo);
+    const adminEntry = targetInfo.adminEntry;
+    const linkedUser = targetInfo.linkedUser;
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const targetRecordId = targetInfo.record?.id || targetInfo.record?.userId || targetInfo.username;
 
     let preservedUser = false;
+    let softDeleted = false;
+    let hardDeleted = false;
+
     if (adminEntry) {
       adminEntry.tokenVersion = (adminEntry.tokenVersion || 1) + 1;
-      delete this.state.admins[normalized];
-    }
-    if (linkedUser && preserveUserAccount) {
-      if (["Admin", "ORG_MANAGER", "Content Manager", "Org Manager"].includes(linkedUser.role)) {
-        linkedUser.role = "USER";
+      for (const [k, candidate] of Object.entries(this.state.admins || {})) {
+        if (
+          candidate === adminEntry ||
+          k === targetInfo.storageKey ||
+          k === targetInfo.key ||
+          (adminEntry.id && candidate?.id === adminEntry.id)
+        ) {
+          delete this.state.admins[k];
+        }
       }
-      linkedUser.permissions = [];
-      linkedUser.managedOrganizationId = "";
-      linkedUser.tokenVersion = (linkedUser.tokenVersion || 1) + 1;
-      linkedUser.updatedAt = new Date(this.nowFn()).toISOString();
-      preservedUser = true;
+      if (shouldDeleteFullAccount && !linkedUser) {
+        if (deps.hasBlockingDependencies) {
+          adminEntry.isDeleted = true;
+          adminEntry.deletedAt = nowIso;
+          adminEntry.accountStatus = "INACTIVE";
+          adminEntry.membershipStatus = "INACTIVE";
+          adminEntry.isRevoked = true;
+          adminEntry.revokedAt = nowIso;
+          adminEntry.permissions = [];
+          adminEntry.managedOrganizationId = "";
+          adminEntry.updatedAt = nowIso;
+          this.state.deletedAdmins = this.state.deletedAdmins || {};
+          this.state.deletedAdmins[adminEntry.id || targetInfo.storageKey || targetInfo.username] = adminEntry;
+          softDeleted = true;
+        } else {
+          hardDeleted = true;
+        }
+      }
+    }
+
+    if (linkedUser && !this._isPrimaryOwnerUserEntry(linkedUser)) {
+      if (shouldDeleteFullAccount) {
+        if (deps.hasBlockingDependencies) {
+          linkedUser.isDeleted = true;
+          linkedUser.deletedAt = nowIso;
+          linkedUser.accountStatus = "INACTIVE";
+          linkedUser.isRevoked = true;
+          linkedUser.role = "USER";
+          linkedUser.permissions = [];
+          linkedUser.managedOrganizationId = "";
+          linkedUser.tokenVersion = (linkedUser.tokenVersion || 1) + 1;
+          linkedUser.updatedAt = nowIso;
+          softDeleted = true;
+        } else {
+          linkedUser.tokenVersion = (linkedUser.tokenVersion || 1) + 1;
+          for (const [k, u] of Object.entries(this.state.users || {})) {
+            if (u === linkedUser || (linkedUser.userId && u?.userId === linkedUser.userId)) {
+              delete this.state.users[k];
+            }
+          }
+          hardDeleted = true;
+        }
+      } else {
+        if (["Owner", "Admin", "ORG_MANAGER", "Content Manager", "Org Manager"].includes(linkedUser.role)) {
+          linkedUser.role = "USER";
+        }
+        linkedUser.permissions = [];
+        linkedUser.managedOrganizationId = "";
+        linkedUser.tokenVersion = (linkedUser.tokenVersion || 1) + 1;
+        linkedUser.updatedAt = nowIso;
+        preservedUser = true;
+      }
     }
 
     // Revoke any push tokens bound to this removed admin identity
-    const removedAdminActorId = `admin:${normalized}`;
-    this.state.pushTokens = (this.state.pushTokens || []).filter((t) => t.actorId !== removedAdminActorId);
+    const removedAdminActorId = `admin:${targetInfo.username}`;
+    this.state.pushTokens = (this.state.pushTokens || []).filter(
+      (t) => t.actorId !== removedAdminActorId && t.actorId !== targetRecordId
+    );
     if (linkedUser?.userId && this.state.portalConfig?.mok_team_forum_access?.authorizedUserIds) {
       this.state.portalConfig.mok_team_forum_access.authorizedUserIds =
         this.state.portalConfig.mok_team_forum_access.authorizedUserIds.filter((id) => id !== linkedUser.userId);
     }
 
+    const deleteAuditAction = softDeleted
+      ? "ADMIN_DELETE_SOFT"
+      : (hardDeleted ? "ADMIN_DELETE_HARD" : "ADMIN_REMOVE");
+
     this._recordAuditLog({
+      actorId: actor.actorId,
       actorUsername: auth.admin.username,
       actorRole: auth.admin.role,
-      action: "ADMIN_REMOVE",
+      action: deleteAuditAction,
       targetType: "ADMIN",
-      targetId: normalized,
-      summary: `برکناری و حذف دسترسی مدیر ${normalized}${preservedUser ? " (حساب کاربری عادی حفظ شد)" : ""}`,
+      targetId: targetInfo.username,
+      summary: softDeleted
+        ? `حذف نرم حساب مدیر ${targetInfo.username} با حفظ ${deps.total} سابقه وابسته و ممیزی`
+        : (hardDeleted
+          ? `حذف کامل حساب مدیر ${targetInfo.username} (بدون وابستگی فعال)`
+          : `برکناری و حذف دسترسی مدیر ${targetInfo.username}${preservedUser ? " (حساب کاربری عادی حفظ شد)" : ""}`),
+      metadata: {
+        mode: cleanMode,
+        targetRecordId,
+        softDeleted,
+        hardDeleted,
+        preservedUserAccount: preservedUser,
+        dependencyCount: deps.total,
+      },
     });
     this._persist();
-    const removedTargets = new Set([removedAdminActorId, normalized]);
+
+    const removedTargets = new Set([removedAdminActorId, targetInfo.username, targetRecordId]);
     if (linkedUser?.userId) removedTargets.add(linkedUser.userId);
     for (const actorTarget of removedTargets) {
+      if (!actorTarget) continue;
       this._emitChatEvent({
         type: "ACCESS_REVOKED",
         roomId: "room_mok_team_forum",
         targetActorId: actorTarget,
-        reason: "دسترسی مدیریتی شما توسط مالک برکنار شد.",
+        reason: "دسترسی مدیریتی شما برکنار شد.",
       });
     }
     return {
@@ -3235,9 +4491,20 @@ export class BetmoAuthService {
       status: 200,
       data: {
         removed: true,
-        username: normalized,
+        mode: cleanMode,
+        id: targetRecordId,
+        username: targetInfo.username,
+        removedAccount: {
+          id: targetRecordId,
+          username: targetInfo.username,
+        },
         preservedUserAccount: preservedUser,
-        message: "مدیر با موفقیت برکنار و تمام نشست‌های مدیریتی او باطل شد.",
+        softDeleted,
+        hardDeleted,
+        dependencyCount: deps.total,
+        message: softDeleted
+          ? "حساب مدیر با حفظ سوابق تاریخی و ممیزی به‌صورت امن غیرفعال و حذف شد."
+          : "مدیر با موفقیت برکنار و تمام نشست‌های مدیریتی او باطل شد.",
       },
     };
   }
@@ -4709,12 +5976,13 @@ export class BetmoAuthService {
         ticket.assignedAdminTitle = "";
         ticket.assignedAt = "";
       } else {
-        const adm = this.state.admins?.[cleanAdmin];
+        const targetInfo = this._findAdminTarget(cleanAdmin);
+        const adm = targetInfo?.adminEntry || targetInfo?.linkedUser;
         if (!adm) {
           return { ok: false, status: 404, code: "ADMIN_NOT_FOUND", message: "کارشناس یا مدیر انتخاب‌شده یافت نشد." };
         }
-        ticket.assignedAdminUsername = cleanAdmin;
-        ticket.assignedAdminTitle = adm.displayTitle || [adm.firstName, adm.lastName].filter(Boolean).join(" ").trim() || adm.username;
+        ticket.assignedAdminUsername = targetInfo.username || cleanAdmin;
+        ticket.assignedAdminTitle = adm.displayTitle || adm.fullName || [adm.firstName, adm.lastName].filter(Boolean).join(" ").trim() || targetInfo.username;
         ticket.assignedAt = nowIso;
       }
     }

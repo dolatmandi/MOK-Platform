@@ -24,9 +24,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,10 +34,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -56,6 +50,8 @@ import com.example.data.model.OrganizationItem
 import com.example.notifications.MokPushNotificationManager
 import com.example.ui.components.AdminEntityActionBar
 import com.example.ui.components.BetmoLuxuryGlassCard
+import com.example.ui.components.MokDropdownOption
+import com.example.ui.components.MokStandardDropdown
 import com.example.ui.theme.ClassicalNavy
 import com.example.ui.theme.CreamBg
 import com.example.ui.theme.DarkBrown
@@ -132,8 +128,6 @@ fun TargetedNotificationAudienceSelector(
         "HALL" to "تالارها",
         "SMART_MEMBERSHIP" to "عضویت هوشمند"
     )
-    var showSectionMenu by remember { mutableStateOf(false) }
-
     val sectionOptions = remember(targetSectionType, crmFacets, organizations) {
         when (targetSectionType.uppercase()) {
             "ORGANIZATION" -> crmFacets.organizations.ifEmpty {
@@ -145,115 +139,138 @@ fun TargetedNotificationAudienceSelector(
             else -> crmFacets.organizations + crmFacets.houses + crmFacets.clubs + crmFacets.halls
         }
     }
-    val selectedSectionTitle = sectionOptions.firstOrNull { it.id == targetSectionId }?.title ?: "همه مقصدهای این دسته"
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("جامعه هدف (مخاطبان):", style = MaterialTheme.typography.labelMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            audienceModes.forEach { (key, label) ->
-                FilterChip(
-                    selected = audienceMode == key,
-                    onClick = { onAudienceModeChange(key) },
-                    label = { Text(label, style = MaterialTheme.typography.labelSmall) },
-                    modifier = Modifier.testTag("admin_notif_audience_$key")
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        MokStandardDropdown(
+            label = "جامعه هدف (مخاطبان)",
+            options = audienceModes.map { (key, label) ->
+                MokDropdownOption(
+                    value = key,
+                    label = label,
+                    icon = Icons.Default.Groups,
+                    testTag = "admin_notif_audience_$key"
                 )
-            }
-        }
+            },
+            selectedValue = audienceMode,
+            onSelect = onAudienceModeChange,
+            testTag = "admin_notif_audience_dropdown"
+        )
 
         if (audienceMode == "ROLE" || audienceMode == "CUSTOM") {
-            Text("نقش کاربری:", style = MaterialTheme.typography.labelSmall, color = DeepGold, fontWeight = FontWeight.Bold)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val roleOptions = buildList {
+                if (audienceMode == "CUSTOM") {
+                    add(MokDropdownOption(value = "", label = "همه نقش‌ها", testTag = "admin_notif_role_ALL"))
+                }
                 rolesList.forEach { (rk, rl) ->
-                    FilterChip(
-                        selected = targetRole == rk,
-                        onClick = { onTargetRoleChange(if (targetRole == rk && audienceMode == "CUSTOM") "" else rk) },
-                        label = { Text(rl, style = MaterialTheme.typography.labelSmall) }
-                    )
+                    add(MokDropdownOption(value = rk, label = rl, testTag = "admin_notif_role_$rk"))
                 }
             }
+            MokStandardDropdown(
+                label = "نقش کاربری",
+                placeholder = "انتخاب نقش کاربری",
+                options = roleOptions,
+                selectedValue = targetRole,
+                onSelect = onTargetRoleChange,
+                testTag = "admin_notif_role_dropdown"
+            )
         }
 
         if (audienceMode == "ORG") {
             if (organizations.isEmpty()) {
                 Text("تشکلی برای انتخاب ثبت نشده است.", style = MaterialTheme.typography.labelSmall, color = DeepGold)
             } else {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    organizations.take(10).forEach { org ->
-                        FilterChip(
-                            selected = targetOrgId == org.id,
-                            onClick = { onTargetOrgIdChange(org.id) },
-                            label = { Text(org.shortTitle.ifBlank { org.name }, style = MaterialTheme.typography.labelSmall) }
+                MokStandardDropdown(
+                    label = "تشکل هدف",
+                    placeholder = "انتخاب تشکل",
+                    options = organizations.map { org ->
+                        MokDropdownOption(
+                            value = org.id,
+                            label = org.shortTitle.ifBlank { org.name },
+                            testTag = "admin_notif_org_${org.id}"
                         )
-                    }
-                }
+                    },
+                    selectedValue = targetOrgId,
+                    onSelect = onTargetOrgIdChange,
+                    testTag = "admin_notif_org_dropdown"
+                )
             }
         }
 
         if (audienceMode == "SECTION" || audienceMode == "CUSTOM") {
-            Text("دسته و جامعه مقصد:", style = MaterialTheme.typography.labelSmall, color = DeepGold, fontWeight = FontWeight.Bold)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                sectionTypeChoices.forEach { (stKey, stLbl) ->
-                    FilterChip(
-                        selected = targetSectionType == stKey,
-                        onClick = {
-                            onTargetSectionTypeChange(stKey)
-                            onTargetSectionIdChange("")
-                        },
-                        label = { Text(stLbl, style = MaterialTheme.typography.labelSmall) },
-                        modifier = Modifier.testTag("admin_notif_sec_type_${stKey.ifBlank { "ALL" }}")
+            MokStandardDropdown(
+                label = "دسته و جامعه مقصد",
+                options = sectionTypeChoices.map { (stKey, stLbl) ->
+                    MokDropdownOption(
+                        value = stKey,
+                        label = stLbl,
+                        testTag = "admin_notif_sec_type_${stKey.ifBlank { "ALL" }}"
                     )
-                }
-            }
+                },
+                selectedValue = targetSectionType,
+                onSelect = { stKey ->
+                    onTargetSectionTypeChange(stKey)
+                    onTargetSectionIdChange("")
+                },
+                testTag = "admin_notif_sec_type_dropdown"
+            )
             if (sectionOptions.isNotEmpty()) {
-                Box {
-                    OutlinedButton(
-                        onClick = { showSectionMenu = true },
-                        border = BorderStroke(1.dp, GoldAccent),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("admin_notif_sec_dropdown")
-                    ) {
-                        Text("مقصد انتخابی: $selectedSectionTitle", color = DarkBrown, style = MaterialTheme.typography.labelSmall)
-                    }
-                    DropdownMenu(expanded = showSectionMenu, onDismissRequest = { showSectionMenu = false }) {
-                        DropdownMenuItem(
-                            text = { Text("همه مقصدهای این دسته") },
-                            onClick = {
-                                showSectionMenu = false
-                                onTargetSectionIdChange("")
-                            }
+                val itemOptions = buildList {
+                    add(
+                        MokDropdownOption(
+                            value = "",
+                            label = "همه مقصدهای این دسته",
+                            testTag = "admin_notif_sec_opt_ALL"
                         )
-                        sectionOptions.distinctBy { it.id }.forEach { opt ->
-                            DropdownMenuItem(
-                                text = { Text(opt.title) },
-                                onClick = {
-                                    showSectionMenu = false
-                                    onTargetSectionIdChange(opt.id)
-                                }
+                    )
+                    sectionOptions.distinctBy { it.id }.forEach { opt ->
+                        add(
+                            MokDropdownOption(
+                                value = opt.id,
+                                label = opt.title,
+                                testTag = "admin_notif_sec_opt_${opt.id}"
                             )
-                        }
+                        )
                     }
                 }
+                MokStandardDropdown(
+                    label = "مقصد انتخابی",
+                    options = itemOptions,
+                    selectedValue = targetSectionId,
+                    onSelect = onTargetSectionIdChange,
+                    testTag = "admin_notif_sec_dropdown"
+                )
             }
         }
 
         if (audienceMode == "MEMBERSHIP" || audienceMode == "CUSTOM") {
-            Text("وضعیت عضویت مخاطبان:", style = MaterialTheme.typography.labelSmall, color = DeepGold, fontWeight = FontWeight.Bold)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val membershipStatusOptions = buildList {
+                if (audienceMode == "CUSTOM") {
+                    add(MokDropdownOption(value = "", label = "همه وضعیت‌های عضویت", testTag = "admin_notif_mem_status_ALL"))
+                }
                 listOf(
-                    "ACTIVE" to "عضو فعال",
-                    "PENDING" to "در انتظار تأیید",
-                    "SUSPENDED" to "عضویت معلق",
-                    "REJECTED" to "ردشده"
-                ).forEach { (st, lbl) ->
-                    FilterChip(
-                        selected = targetMembershipStatus == st,
-                        onClick = {
-                            onTargetMembershipStatusChange(if (targetMembershipStatus == st && audienceMode == "CUSTOM") "" else st)
-                        },
-                        label = { Text(lbl, style = MaterialTheme.typography.labelSmall) },
-                        modifier = Modifier.testTag("admin_notif_mem_status_$st")
+                    "ACTIVE" to ("عضو فعال" to SuccessGreen),
+                    "PENDING" to ("در انتظار تأیید" to FestivalAmber),
+                    "SUSPENDED" to ("عضویت معلق" to TraditionalJade),
+                    "REJECTED" to ("ردشده" to ErrorRed)
+                ).forEach { (st, meta) ->
+                    add(
+                        MokDropdownOption(
+                            value = st,
+                            label = meta.first,
+                            badgeColor = meta.second,
+                            testTag = "admin_notif_mem_status_$st"
+                        )
                     )
                 }
             }
+            MokStandardDropdown(
+                label = "وضعیت عضویت مخاطبان",
+                placeholder = "انتخاب وضعیت عضویت",
+                options = membershipStatusOptions,
+                selectedValue = targetMembershipStatus,
+                onSelect = onTargetMembershipStatusChange,
+                testTag = "admin_notif_mem_status_dropdown"
+            )
         }
 
         if (audienceMode == "USER") {

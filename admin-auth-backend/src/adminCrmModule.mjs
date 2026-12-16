@@ -722,6 +722,7 @@ export function formatTicketForAdmin(ticket) {
     messagesCount: msgs.length,
     internalNotesCount: Array.isArray(ticket.internalNotes) ? ticket.internalNotes.length : 0,
     internalNotes: Array.isArray(ticket.internalNotes) ? ticket.internalNotes : [],
+    statusHistory: Array.isArray(ticket.statusHistory) ? ticket.statusHistory : [],
     createdAt: ticket.createdAt || "",
     updatedAt: ticket.updatedAt || ticket.createdAt || "",
   };
@@ -733,6 +734,14 @@ export function formatTicketForUser(ticket) {
   delete formatted.internalNotes;
   delete formatted.internalNotesCount;
   delete formatted.assignedAdminUsername;
+  if (Array.isArray(formatted.statusHistory)) {
+    formatted.statusHistory = formatted.statusHistory.map((entry) => ({
+      fromStatus: entry?.fromStatus || "",
+      toStatus: entry?.toStatus || "",
+      actorRole: entry?.actorRole || "",
+      timestamp: entry?.timestamp || "",
+    }));
+  }
   const rawMsgs = Array.isArray(ticket?.messages) ? ticket.messages : [];
   formatted.messages = rawMsgs.map((m) =>
     m?.isAdmin ? { ...m, senderId: "admin_support" } : m

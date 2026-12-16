@@ -199,25 +199,45 @@ fun LazyListScope.sectionMembershipManagementSection(
                 )
             }
 
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                FilterChip(
-                    selected = selectedSectionFilter == null,
-                    onClick = { onSelectSectionFilter(null) },
-                    label = { Text("همه بخش‌ها") },
-                    modifier = Modifier.testTag("section_filter_all")
-                )
-                SectionType.entries.forEach { sec ->
-                    FilterChip(
-                        selected = selectedSectionFilter == sec,
-                        onClick = { onSelectSectionFilter(sec) },
-                        label = { Text(sec.pluralLabel) },
-                        modifier = Modifier.testTag("section_filter_${sec.wireValue}")
+            val sectionFilterOptions = remember(memberships, auditLogs, activeSubTab) {
+                val allCount = if (activeSubTab == "AUDIT") auditLogs.size else memberships.size
+                buildList {
+                    add(
+                        MokDropdownOption<SectionType?>(
+                            value = null,
+                            label = "همه بخش‌ها",
+                            icon = Icons.Default.Groups,
+                            count = allCount,
+                            badgeColor = DeepGold,
+                            testTag = "section_filter_all"
+                        )
                     )
+                    SectionType.entries.forEach { sec ->
+                        val secCount = if (activeSubTab == "AUDIT") {
+                            auditLogs.count { it.sectionType == sec }
+                        } else {
+                            memberships.count { it.sectionType == sec }
+                        }
+                        add(
+                            MokDropdownOption<SectionType?>(
+                                value = sec,
+                                label = sec.pluralLabel,
+                                icon = Icons.Default.FactCheck,
+                                count = secCount,
+                                badgeColor = TraditionalJade,
+                                testTag = "section_filter_${sec.wireValue}"
+                            )
+                        )
+                    }
                 }
             }
+            MokStandardDropdown(
+                label = "فیلتر بخش عضویت",
+                options = sectionFilterOptions,
+                selectedValue = selectedSectionFilter,
+                onSelect = onSelectSectionFilter,
+                testTag = "section_filter_dropdown"
+            )
 
             OutlinedTextField(
                 value = searchQuery,

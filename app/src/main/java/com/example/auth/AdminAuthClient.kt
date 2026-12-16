@@ -26,6 +26,8 @@ import com.example.data.model.ChatUploadConfig
 import com.example.data.model.EventCategory
 import com.example.data.model.HomeEventsDisplayConfig
 import com.example.data.model.IdentityChangeRequestItem
+import com.example.data.model.NotificationAudiencePreview
+import com.example.data.model.NotificationDeliveryLog
 import com.example.data.model.OrganizationMembershipItem
 import com.example.data.model.OunBaManConfig
 import com.example.data.model.PortalAuthSession
@@ -2307,6 +2309,12 @@ object AdminAuthClient {
         targetUserId: String = "",
         targetRole: String = "",
         targetOrganizationId: String = "",
+        audienceMode: String = "ALL",
+        targetUserIds: List<String> = emptyList(),
+        targetSectionType: String = "",
+        targetSectionId: String = "",
+        targetMembershipStatus: String = "",
+        targetSummary: String = "",
         imageUrl: String = "",
         status: String = "PUBLISHED",
         scheduledAt: String = "",
@@ -2323,14 +2331,22 @@ object AdminAuthClient {
         if (cleanDownload.isNotBlank() && !com.example.util.UrlUtils.isSafeUpdateDownloadUrl(cleanDownload)) {
             return@withContext Result.failure(IllegalArgumentException("نشانی دانلود نسخه جدید معتبر نیست (فقط HTTPS یا سرور رسمی موک مجاز است)."))
         }
+        val cleanMode = audienceMode.trim().uppercase().ifBlank { "ALL" }
+        val cleanUserIds = targetUserIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         val body = JSONObject().apply {
             put("title", title.trim())
             put("body", bodyText.trim())
             put("category", category)
             put("routeKey", routeKey)
+            put("audienceMode", cleanMode)
             if (targetUserId.isNotBlank()) put("targetUserId", targetUserId.trim())
+            if (cleanUserIds.isNotEmpty()) put("targetUserIds", JSONArray(cleanUserIds))
             if (targetRole.isNotBlank()) put("targetRole", targetRole.trim())
             if (targetOrganizationId.isNotBlank()) put("targetOrganizationId", targetOrganizationId.trim())
+            if (targetSectionType.isNotBlank()) put("targetSectionType", targetSectionType.trim())
+            if (targetSectionId.isNotBlank()) put("targetSectionId", targetSectionId.trim())
+            if (targetMembershipStatus.isNotBlank()) put("targetMembershipStatus", targetMembershipStatus.trim())
+            if (targetSummary.isNotBlank()) put("targetSummary", targetSummary.trim())
             if (imageUrl.isNotBlank()) put("imageUrl", imageUrl.trim())
             if (status.isNotBlank()) put("status", status.trim())
             if (scheduledAt.isNotBlank()) put("scheduledAt", scheduledAt.trim())
@@ -2347,6 +2363,15 @@ object AdminAuthClient {
                     body = bodyText,
                     category = category,
                     routeKey = routeKey,
+                    audienceMode = cleanMode,
+                    targetUserId = targetUserId.trim(),
+                    targetUserIds = cleanUserIds,
+                    targetRole = targetRole.trim(),
+                    targetOrganizationId = targetOrganizationId.trim(),
+                    targetSectionType = targetSectionType.trim(),
+                    targetSectionId = targetSectionId.trim(),
+                    targetMembershipStatus = targetMembershipStatus.trim(),
+                    targetSummary = targetSummary.trim(),
                     targetVersionCode = targetVersionCode,
                     targetVersionName = targetVersionName.trim(),
                     downloadUrl = cleanDownload,
@@ -2365,6 +2390,12 @@ object AdminAuthClient {
         targetUserId: String = "",
         targetRole: String = "",
         targetOrganizationId: String = "",
+        audienceMode: String = "ALL",
+        targetUserIds: List<String> = emptyList(),
+        targetSectionType: String = "",
+        targetSectionId: String = "",
+        targetMembershipStatus: String = "",
+        targetSummary: String = "",
         imageUrl: String = "",
         status: String = "PUBLISHED",
         scheduledAt: String = "",
@@ -2380,14 +2411,22 @@ object AdminAuthClient {
         if (cleanDownload.isNotBlank() && !com.example.util.UrlUtils.isSafeUpdateDownloadUrl(cleanDownload)) {
             return@withContext Result.failure(IllegalArgumentException("نشانی دانلود نسخه جدید معتبر نیست (فقط HTTPS یا سرور رسمی موک مجاز است)."))
         }
+        val cleanMode = audienceMode.trim().uppercase().ifBlank { "ALL" }
+        val cleanUserIds = targetUserIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         val body = JSONObject().apply {
             put("title", title.trim())
             put("body", bodyText.trim())
             put("category", category)
             put("routeKey", routeKey)
+            put("audienceMode", cleanMode)
             put("targetUserId", targetUserId.trim())
+            put("targetUserIds", JSONArray(cleanUserIds))
             put("targetRole", targetRole.trim())
             put("targetOrganizationId", targetOrganizationId.trim())
+            put("targetSectionType", targetSectionType.trim())
+            put("targetSectionId", targetSectionId.trim())
+            put("targetMembershipStatus", targetMembershipStatus.trim())
+            put("targetSummary", targetSummary.trim())
             put("imageUrl", imageUrl.trim())
             put("status", status.trim())
             put("scheduledAt", scheduledAt.trim())
@@ -2408,11 +2447,73 @@ object AdminAuthClient {
                     title = title,
                     body = bodyText,
                     category = category,
+                    routeKey = routeKey,
+                    audienceMode = cleanMode,
+                    targetUserId = targetUserId.trim(),
+                    targetUserIds = cleanUserIds,
+                    targetRole = targetRole.trim(),
+                    targetOrganizationId = targetOrganizationId.trim(),
+                    targetSectionType = targetSectionType.trim(),
+                    targetSectionId = targetSectionId.trim(),
+                    targetMembershipStatus = targetMembershipStatus.trim(),
+                    targetSummary = targetSummary.trim(),
                     targetVersionCode = targetVersionCode.coerceAtLeast(0),
                     targetVersionName = targetVersionName.trim(),
                     downloadUrl = cleanDownload,
                     actionLabel = actionLabel.trim()
                 )
+        }
+    }
+
+    suspend fun previewNotificationAudience(
+        token: String,
+        audienceMode: String = "ALL",
+        targetUserId: String = "",
+        targetUserIds: List<String> = emptyList(),
+        targetRole: String = "",
+        targetOrganizationId: String = "",
+        targetSectionType: String = "",
+        targetSectionId: String = "",
+        targetMembershipStatus: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<NotificationAudiencePreview> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            put("audienceMode", audienceMode.trim().uppercase().ifBlank { "ALL" })
+            put("targetUserId", targetUserId.trim())
+            put("targetUserIds", JSONArray(targetUserIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()))
+            put("targetRole", targetRole.trim())
+            put("targetOrganizationId", targetOrganizationId.trim())
+            put("targetSectionType", targetSectionType.trim())
+            put("targetSectionId", targetSectionId.trim())
+            put("targetMembershipStatus", targetMembershipStatus.trim())
+        }
+        requestJson(
+            "POST",
+            "$baseUrl/api/admin/notifications/preview-audience",
+            body,
+            token = token
+        ).map { obj ->
+            com.example.data.mapper.AdminCrmJsonMappers.mapNotificationAudiencePreview(obj)
+        }
+    }
+
+    suspend fun listNotificationDeliveryHistory(
+        token: String,
+        limit: Int = 50,
+        overrideBaseUrl: String? = null
+    ): Result<List<NotificationDeliveryLog>> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJson(
+            "GET",
+            "$baseUrl/api/admin/notifications/history?limit=${limit.coerceIn(1, 200)}",
+            payload = null,
+            token = token
+        ).map { obj ->
+            val arr = obj.optJSONArray("logs") ?: obj.optJSONArray("history") ?: JSONArray()
+            com.example.data.mapper.AdminCrmJsonMappers.mapNotificationDeliveryLogs(arr)
         }
     }
 

@@ -70,6 +70,7 @@ import com.example.data.model.SuggestionItem
 import com.example.data.model.SuggestionStatus
 import com.example.data.model.SupportTicket
 import com.example.data.model.SupportTicketMessage
+import com.example.data.model.TicketStatusHistoryEntry
 import com.example.data.model.TimerDisplayPlacement
 import com.example.data.model.UserRequest
 import com.example.data.model.Venue
@@ -1001,6 +1002,10 @@ object PortalJsonMappers {
             deliveredCount = o.intVal("deliveredCount", "delivered_count", default = 0),
             failedCount = o.intVal("failedCount", "failed_count", default = 0),
             audienceMode = o.strNonBlank("audienceMode", "audience_mode", default = "ALL"),
+            targetUserIds = o.strList("targetUserIds", "target_user_ids"),
+            targetSectionType = o.str("targetSectionType", "target_section_type"),
+            targetSectionId = o.str("targetSectionId", "target_section_id"),
+            targetMembershipStatus = o.str("targetMembershipStatus", "target_membership_status"),
             targetSummary = o.str("targetSummary", "target_summary"),
             targetedRecipientsCount = o.intVal("targetedRecipientsCount", "targeted_recipients_count", default = 0),
             targetedTokensCount = o.intVal("targetedTokensCount", "targeted_tokens_count", default = 0),
@@ -1014,6 +1019,21 @@ object PortalJsonMappers {
         val notes = AdminCrmJsonMappers.mapInternalNotes(
             o.optJSONArray("internalNotes") ?: o.optJSONArray("internal_notes")
         )
+        val historyArr = o.optJSONArray("statusHistory") ?: o.optJSONArray("status_history")
+        val statusHistory = buildList {
+            historyArr?.mapObjects { h ->
+                add(
+                    TicketStatusHistoryEntry(
+                        fromStatus = h.str("fromStatus", "from_status"),
+                        toStatus = h.str("toStatus", "to_status"),
+                        actorId = h.str("actorId", "actor_id"),
+                        actorUsername = h.str("actorUsername", "actor_username"),
+                        actorRole = h.str("actorRole", "actor_role"),
+                        timestamp = h.str("timestamp", "createdAt", "created_at")
+                    )
+                )
+            }
+        }
         SupportTicket(
             id = o.str("id").trim(),
             ticketCode = o.str("ticketCode", "ticket_code"),
@@ -1030,6 +1050,7 @@ object PortalJsonMappers {
             messagesCount = o.intVal("messagesCount", "messages_count", default = 0),
             internalNotesCount = o.intVal("internalNotesCount", "internal_notes_count", default = notes.size),
             internalNotes = notes,
+            statusHistory = statusHistory,
             createdAtText = o.str("createdAtText", "created_at_text", "createdAt", "created_at")
         )
     }.distinctByNormalizedId { it.id }

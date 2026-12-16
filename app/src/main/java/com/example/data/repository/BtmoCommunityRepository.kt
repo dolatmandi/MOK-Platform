@@ -56,6 +56,8 @@ import com.example.data.model.NewsPost
 import com.example.data.model.NewsSeedData
 import com.example.data.model.NotableMember
 import com.example.data.model.NotableMemberSector
+import com.example.data.model.NotificationAudiencePreview
+import com.example.data.model.NotificationDeliveryLog
 import com.example.data.model.OrganizationItem
 import com.example.data.model.OrganizationMembershipItem
 import com.example.data.model.OunBaManConfig
@@ -2301,15 +2303,34 @@ class BtmoCommunityRepository(
         }
     }
 
-    suspend fun updateTicketStatus(session: PortalAuthSession, ticketId: String, status: String): Result<Unit> = runCatching {
+    suspend fun updateTicketStatus(
+        session: PortalAuthSession,
+        ticketId: String,
+        status: String,
+        overrideBaseUrl: String? = null
+    ): Result<Unit> = runCatching {
         requireAdminSession(session, "REQUESTS")
-        require(status in listOf("OPEN", "IN_PROGRESS", "ANSWERED", "CLOSED"))
-        if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
-            AdminAuthClient.updateTicketStatus(session.token, ticketId, status).getOrThrow()
+        val cleanStatus = status.trim().uppercase()
+        require(cleanStatus in listOf("OPEN", "NEW", "PENDING", "IN_PROGRESS", "ANSWERED", "CLOSED")) {
+            "وضعیت تیکت معتبر نیست."
         }
-        val existing = localTickets.value.firstOrNull { it.id == ticketId }
-        if (existing != null) {
-            localTickets.upsertLocal(ticketId, { it.id }, existing.copy(status = status, updatedAt = Timestamp.now()))
+        val normalizedStatus = if (cleanStatus == "NEW") "OPEN" else cleanStatus
+        val serverTicket = if ((overrideBaseUrl != null || AdminAuthClient.isConfigured()) && session.token.isNotBlank()) {
+            val obj = AdminAuthClient.updateTicketStatus(
+                token = session.token,
+                ticketId = ticketId,
+                status = normalizedStatus,
+                overrideBaseUrl = overrideBaseUrl
+            ).getOrThrow()
+            PortalJsonMappers.mapTickets(org.json.JSONArray().put(obj)).firstOrNull()
+        } else null
+        if (serverTicket != null) {
+            localTickets.upsertLocal(serverTicket.id.ifBlank { ticketId }, { it.id }, serverTicket)
+        } else {
+            val existing = localTickets.value.firstOrNull { it.id == ticketId }
+            if (existing != null) {
+                localTickets.upsertLocal(ticketId, { it.id }, existing.copy(status = normalizedStatus, updatedAt = Timestamp.now()))
+            }
         }
     }
 
@@ -2348,8 +2369,8 @@ class BtmoCommunityRepository(
             require(cleanSubject.isNotEmpty()) { "موضوع تیکت نمی‌تواند خالی باشد." }
         }
         val backendConfigured = !overrideBaseUrl.isNullOrBlank() || AdminAuthClient.isConfigured()
-        if (backendConfigured && session.token.isNotBlank()) {
-            AdminAuthClient.updateAdminTicket(
+        val serverTicket = if (backendConfigured && session.token.isNotBlank()) {
+            val obj = AdminAuthClient.updateAdminTicket(
                 token = session.token,
                 ticketId = cleanId,
                 status = cleanStatus,
@@ -2358,21 +2379,26 @@ class BtmoCommunityRepository(
                 subject = cleanSubject,
                 overrideBaseUrl = overrideBaseUrl
             ).getOrThrow()
-        }
-        val existing = localTickets.value.firstOrNull { it.id == cleanId }
-        if (existing != null) {
-            val normalizedStatus = if (cleanStatus == "NEW") "OPEN" else cleanStatus
-            localTickets.upsertLocal(
-                cleanId,
-                { it.id },
-                existing.copy(
-                    status = normalizedStatus ?: existing.status,
-                    priority = cleanPriority ?: existing.priority,
-                    category = cleanCategory ?: existing.category,
-                    subject = cleanSubject ?: existing.subject,
-                    updatedAt = Timestamp.now()
+            PortalJsonMappers.mapTickets(org.json.JSONArray().put(obj)).firstOrNull()
+        } else null
+        if (serverTicket != null) {
+            localTickets.upsertLocal(cleanId, { it.id }, serverTicket)
+        } else {
+            val existing = localTickets.value.firstOrNull { it.id == cleanId }
+            if (existing != null) {
+                val normalizedStatus = if (cleanStatus == "NEW") "OPEN" else cleanStatus
+                localTickets.upsertLocal(
+                    cleanId,
+                    { it.id },
+                    existing.copy(
+                        status = normalizedStatus ?: existing.status,
+                        priority = cleanPriority ?: existing.priority,
+                        category = cleanCategory ?: existing.category,
+                        subject = cleanSubject ?: existing.subject,
+                        updatedAt = Timestamp.now()
+                    )
                 )
-            )
+            }
         }
     }
 
@@ -2413,6 +2439,12 @@ class BtmoCommunityRepository(
         targetUserId: String = "",
         targetRole: String = "",
         targetOrganizationId: String = "",
+        audienceMode: String = "ALL",
+        targetUserIds: List<String> = emptyList(),
+        targetSectionType: String = "",
+        targetSectionId: String = "",
+        targetMembershipStatus: String = "",
+        targetSummary: String = "",
         imageUrl: String = "",
         status: String = "PUBLISHED",
         scheduledAt: String = "",
@@ -2436,6 +2468,8 @@ class BtmoCommunityRepository(
         val resolvedRoute = routeKey.trim().ifBlank {
             if (normalizedCategory == "APP_UPDATE") "APP_UPDATE" else "HOME"
         }
+        val cleanMode = audienceMode.trim().uppercase().ifBlank { "ALL" }
+        val cleanUserIds = targetUserIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             val n = AdminAuthClient.sendNotification(
                 token = session.token,
@@ -2446,6 +2480,12 @@ class BtmoCommunityRepository(
                 targetUserId = targetUserId,
                 targetRole = targetRole,
                 targetOrganizationId = targetOrganizationId,
+                audienceMode = cleanMode,
+                targetUserIds = cleanUserIds,
+                targetSectionType = targetSectionType,
+                targetSectionId = targetSectionId,
+                targetMembershipStatus = targetMembershipStatus,
+                targetSummary = targetSummary,
                 imageUrl = imageUrl,
                 status = status,
                 scheduledAt = scheduledAt,
@@ -2463,6 +2503,12 @@ class BtmoCommunityRepository(
                 targetUserId = targetUserId.trim(),
                 targetRole = targetRole.trim(),
                 targetOrganizationId = targetOrganizationId.trim(),
+                audienceMode = cleanMode,
+                targetUserIds = cleanUserIds,
+                targetSectionType = targetSectionType.trim(),
+                targetSectionId = targetSectionId.trim(),
+                targetMembershipStatus = targetMembershipStatus.trim(),
+                targetSummary = targetSummary.trim(),
                 title = title.trim().take(160),
                 body = body.trim().take(1500),
                 category = normalizedCategory,
@@ -2474,7 +2520,7 @@ class BtmoCommunityRepository(
                 actionLabel = actionLabel.trim(),
                 publishedAtText = if (status.equals("PUBLISHED", ignoreCase = true)) com.example.util.JalaliCalendar.formatTimestamp(Timestamp.now()) else "",
                 status = status.ifBlank { "PUBLISHED" },
-                scheduledAt = scheduledAt.trim(),
+                scheduledAt = if (status.equals("SCHEDULED", ignoreCase = true)) scheduledAt.trim() else "",
                 deliveryStatus = if (status.equals("PUBLISHED", ignoreCase = true)) "DISPATCHED_PULL_READY" else status,
                 createdAt = Timestamp.now()
             )
@@ -2492,6 +2538,12 @@ class BtmoCommunityRepository(
         targetUserId: String = "",
         targetRole: String = "",
         targetOrganizationId: String = "",
+        audienceMode: String = "ALL",
+        targetUserIds: List<String> = emptyList(),
+        targetSectionType: String = "",
+        targetSectionId: String = "",
+        targetMembershipStatus: String = "",
+        targetSummary: String = "",
         imageUrl: String = "",
         status: String = "PUBLISHED",
         scheduledAt: String = "",
@@ -2500,7 +2552,7 @@ class BtmoCommunityRepository(
         downloadUrl: String = "",
         actionLabel: String = ""
     ): Result<Unit> = runCatching {
-        requireAdminSession(session)
+        requireAdminSession(session, "PAGES")
         require(notificationId.isNotBlank())
         require(title.trim().isNotEmpty() && body.trim().isNotEmpty()) { "عنوان و متن اعلان الزامی است." }
         val cleanDownload = downloadUrl.trim()
@@ -2515,6 +2567,8 @@ class BtmoCommunityRepository(
         val resolvedRoute = routeKey.trim().ifBlank {
             if (normalizedCategory == "APP_UPDATE") "APP_UPDATE" else "HOME"
         }
+        val cleanMode = audienceMode.trim().uppercase().ifBlank { "ALL" }
+        val cleanUserIds = targetUserIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             val updated = AdminAuthClient.updateNotification(
                 token = session.token,
@@ -2526,6 +2580,12 @@ class BtmoCommunityRepository(
                 targetUserId = targetUserId,
                 targetRole = targetRole,
                 targetOrganizationId = targetOrganizationId,
+                audienceMode = cleanMode,
+                targetUserIds = cleanUserIds,
+                targetSectionType = targetSectionType,
+                targetSectionId = targetSectionId,
+                targetMembershipStatus = targetMembershipStatus,
+                targetSummary = targetSummary,
                 imageUrl = imageUrl,
                 status = status,
                 scheduledAt = scheduledAt,
@@ -2542,19 +2602,67 @@ class BtmoCommunityRepository(
                 body = body.trim().take(1500),
                 category = normalizedCategory,
                 routeKey = resolvedRoute,
+                audienceMode = cleanMode,
                 targetUserId = targetUserId.trim(),
+                targetUserIds = cleanUserIds,
                 targetRole = targetRole.trim(),
                 targetOrganizationId = targetOrganizationId.trim(),
+                targetSectionType = targetSectionType.trim(),
+                targetSectionId = targetSectionId.trim(),
+                targetMembershipStatus = targetMembershipStatus.trim(),
+                targetSummary = targetSummary.trim(),
                 imageUrl = imageUrl.trim(),
                 targetVersionCode = targetVersionCode.coerceAtLeast(0),
                 targetVersionName = targetVersionName.trim(),
                 downloadUrl = cleanDownload,
                 actionLabel = actionLabel.trim(),
                 status = status.ifBlank { "PUBLISHED" },
-                scheduledAt = scheduledAt.trim()
+                scheduledAt = if (status.equals("SCHEDULED", ignoreCase = true)) scheduledAt.trim() else ""
             )
             localNotifications.upsertLocal(notificationId, { it.id }, next)
         }
+    }
+
+    suspend fun previewNotificationAudience(
+        session: PortalAuthSession,
+        audienceMode: String,
+        targetUserId: String = "",
+        targetUserIds: List<String> = emptyList(),
+        targetRole: String = "",
+        targetOrganizationId: String = "",
+        targetSectionType: String = "",
+        targetSectionId: String = "",
+        targetMembershipStatus: String = ""
+    ): Result<NotificationAudiencePreview> = runCatching {
+        requireAdminSession(session)
+        if (!AdminAuthClient.isConfigured() || session.token.isBlank()) {
+            return@runCatching NotificationAudiencePreview()
+        }
+        AdminAuthClient.previewNotificationAudience(
+            token = session.token,
+            audienceMode = audienceMode,
+            targetUserId = targetUserId,
+            targetUserIds = targetUserIds,
+            targetRole = targetRole,
+            targetOrganizationId = targetOrganizationId,
+            targetSectionType = targetSectionType,
+            targetSectionId = targetSectionId,
+            targetMembershipStatus = targetMembershipStatus
+        ).getOrThrow()
+    }
+
+    suspend fun listNotificationDeliveryHistory(
+        session: PortalAuthSession,
+        limit: Int = 50
+    ): Result<List<NotificationDeliveryLog>> = runCatching {
+        requireAdminSession(session)
+        if (!AdminAuthClient.isConfigured() || session.token.isBlank()) {
+            return@runCatching emptyList()
+        }
+        AdminAuthClient.listNotificationDeliveryHistory(
+            token = session.token,
+            limit = limit
+        ).getOrThrow()
     }
 
     suspend fun deleteNotification(

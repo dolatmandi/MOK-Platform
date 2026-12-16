@@ -846,15 +846,17 @@ class BetmoRepository(
         requestId: String,
         status: String,
         reviewNotes: String = "",
-        assignedTo: String = ""
-    ): Result<Unit> = updateRequestStatusDetailed(session, requestId, status, reviewNotes, assignedTo).map { Unit }
+        assignedTo: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<Unit> = updateRequestStatusDetailed(session, requestId, status, reviewNotes, assignedTo, overrideBaseUrl).map { Unit }
 
     suspend fun updateRequestStatusDetailed(
         session: PortalAuthSession,
         requestId: String,
         status: String,
         reviewNotes: String = "",
-        assignedTo: String = ""
+        assignedTo: String = "",
+        overrideBaseUrl: String? = null
     ): Result<UserRequest> {
         val path = "requests/$requestId"
         return try {
@@ -865,13 +867,14 @@ class BetmoRepository(
             val cleanNotes = reviewNotes.trim().take(1500)
             val cleanAssignee = assignedTo.trim().take(120)
             val existing = localRequests.value.firstOrNull { it.id == requestId }
-            val updated: UserRequest = if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            val updated: UserRequest = if ((overrideBaseUrl != null || AdminAuthClient.isConfigured()) && session.token.isNotBlank()) {
                 val remote = AdminAuthClient.updateRequestStatus(
                     token = session.token,
                     requestId = requestId,
                     status = normalizedStatus,
                     reviewNotes = cleanNotes,
-                    assignedTo = cleanAssignee
+                    assignedTo = cleanAssignee,
+                    overrideBaseUrl = overrideBaseUrl
                 ).getOrThrow()
                 remote.copy(
                     createdAt = existing?.createdAt ?: remote.createdAt ?: Timestamp.now(),

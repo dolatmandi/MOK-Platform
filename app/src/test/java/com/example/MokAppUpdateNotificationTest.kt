@@ -225,6 +225,8 @@ class MokAppUpdateNotificationTest {
         composeRule.onNodeWithTag("notifications_enabled_switch").assertIsDisplayed().performClick()
         assertEquals(false, toggledState)
 
+        composeRule.onNodeWithTag("notif_filter_dropdown").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("notif_filter_APP_UPDATE").assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("notification_card_n_news").assertDoesNotExist()
         composeRule.onNodeWithTag("notification_card_n_upd").assertIsDisplayed()
@@ -270,6 +272,8 @@ class MokAppUpdateNotificationTest {
             }
         }
 
+        composeRule.onNodeWithTag("admin_notif_cat_dropdown").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("admin_notif_cat_APP_UPDATE").performClick()
         composeRule.onNodeWithTag("admin_notif_title_input").performTextInput("نسخه ۱.۲ آماده است")
         composeRule.onNodeWithTag("admin_notif_body_input").performTextInput("لطفاً نسخه جدید را نصب کنید.")

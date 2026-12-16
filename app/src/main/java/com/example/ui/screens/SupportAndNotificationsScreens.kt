@@ -74,6 +74,8 @@ import com.example.data.model.SupportTicketMessage
 import com.example.notifications.MokPushNotificationManager
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.LuxuryGoldButton
+import com.example.ui.components.MokDropdownOption
+import com.example.ui.components.MokStandardDropdown
 import com.example.ui.components.VoiceMessagePlayerRow
 import com.example.ui.components.VoiceMessageRecorderBar
 import com.example.ui.components.formatDurationSec
@@ -594,30 +596,73 @@ fun NotificationsScreen(
         }
 
         item {
-            FlowRow(
-                modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                val filterChoices = listOf(
-                    "ALL" to "همه",
-                    "APP_UPDATE" to "به‌روزرسانی برنامه",
-                    "NEWS" to "اخبار",
-                    "ANNOUNCEMENT" to "اطلاعیه‌های رسمی",
-                    "EVENT" to "رویدادها",
-                    "PROGRAM" to "برنامه‌های اجرایی",
-                    "CALL" to "فراخوان‌ها",
-                    "MANAGEMENT" to "پیام‌های مدیریتی"
-                )
-                filterChoices.forEach { (key, label) ->
-                    FilterChip(
-                        selected = selectedCategoryFilter == key,
-                        onClick = { selectedCategoryFilter = key },
-                        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
-                        modifier = Modifier.testTag("notif_filter_$key")
+            val filterOptions = remember(notifications) {
+                listOf(
+                    MokDropdownOption(
+                        value = "ALL",
+                        label = "همه",
+                        count = notifications.size,
+                        testTag = "notif_filter_ALL"
+                    ),
+                    MokDropdownOption(
+                        value = "APP_UPDATE",
+                        label = "به‌روزرسانی برنامه",
+                        count = notifications.count { it.isAppUpdate },
+                        badgeColor = TraditionalJade,
+                        testTag = "notif_filter_APP_UPDATE"
+                    ),
+                    MokDropdownOption(
+                        value = "NEWS",
+                        label = "اخبار",
+                        count = notifications.count { it.category.equals("NEWS", ignoreCase = true) },
+                        badgeColor = ClassicalNavy,
+                        testTag = "notif_filter_NEWS"
+                    ),
+                    MokDropdownOption(
+                        value = "ANNOUNCEMENT",
+                        label = "اطلاعیه‌های رسمی",
+                        count = notifications.count { it.category.equals("ANNOUNCEMENT", ignoreCase = true) },
+                        badgeColor = DeepGold,
+                        testTag = "notif_filter_ANNOUNCEMENT"
+                    ),
+                    MokDropdownOption(
+                        value = "EVENT",
+                        label = "رویدادها",
+                        count = notifications.count { it.category.equals("EVENT", ignoreCase = true) || it.category.equals("EVENTS", ignoreCase = true) },
+                        badgeColor = StageBurgundy,
+                        testTag = "notif_filter_EVENT"
+                    ),
+                    MokDropdownOption(
+                        value = "PROGRAM",
+                        label = "برنامه‌های اجرایی",
+                        count = notifications.count { it.category.equals("PROGRAM", ignoreCase = true) || it.category.equals("PROGRAMS", ignoreCase = true) },
+                        badgeColor = TraditionalJade,
+                        testTag = "notif_filter_PROGRAM"
+                    ),
+                    MokDropdownOption(
+                        value = "CALL",
+                        label = "فراخوان‌ها",
+                        count = notifications.count { it.category.equals("CALL", ignoreCase = true) || it.category.equals("CALLS", ignoreCase = true) },
+                        badgeColor = FestivalAmber,
+                        testTag = "notif_filter_CALL"
+                    ),
+                    MokDropdownOption(
+                        value = "MANAGEMENT",
+                        label = "پیام‌های مدیریتی",
+                        count = notifications.count { it.category.equals("MANAGEMENT", ignoreCase = true) || it.category.equals("IMPORTANT", ignoreCase = true) },
+                        badgeColor = ErrorRed,
+                        testTag = "notif_filter_MANAGEMENT"
                     )
-                }
+                )
             }
+            MokStandardDropdown(
+                label = "دسته‌بندی اعلانات",
+                options = filterOptions,
+                selectedValue = selectedCategoryFilter,
+                onSelect = { selectedCategoryFilter = it },
+                modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
+                testTag = "notif_filter_dropdown"
+            )
         }
 
         if (filteredNotifications.isEmpty()) {
@@ -1050,8 +1095,9 @@ fun AppUpdateDetailsDialog(
 }
 
 fun ticketStatusPersian(status: String): String = when (status.uppercase()) {
-    "OPEN" -> "باز"
+    "OPEN", "NEW" -> "باز"
     "IN_PROGRESS" -> "در حال بررسی"
+    "PENDING", "WAITING" -> "در انتظار"
     "ANSWERED" -> "پاسخ‌داده‌شده"
     "CLOSED" -> "بسته"
     else -> status

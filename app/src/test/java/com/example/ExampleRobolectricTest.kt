@@ -3817,9 +3817,9 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithTag("admin_grid_tile_REQUESTS").performClick()
     composeRule.waitForIdle()
 
-    composeRule.onNodeWithTag("admin_section_list").performScrollToNode(hasTestTag("admin_req_filter_ALL"))
-    composeRule.onNodeWithTag("admin_req_filter_ALL").assertIsDisplayed()
-    composeRule.onNodeWithTag("admin_section_list").performScrollToNode(hasTestTag("admin_req_filter_REVIEWING"))
+    composeRule.onNodeWithTag("admin_section_list").performScrollToNode(hasTestTag("admin_req_filter_dropdown"))
+    composeRule.onNodeWithTag("admin_req_filter_dropdown").assertIsDisplayed().performClick()
+    composeRule.waitForIdle()
     composeRule.onNodeWithTag("admin_req_filter_REVIEWING").performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("admin_section_list").performScrollToNode(hasTestTag("admin_req_review_btn_req_phase5_1"))

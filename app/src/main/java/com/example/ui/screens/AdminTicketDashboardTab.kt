@@ -35,8 +35,6 @@ import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -71,6 +69,8 @@ import com.example.data.model.SupportTicketMessage
 import com.example.data.model.TicketFilterQuery
 import com.example.ui.components.AdminEntityActionBar
 import com.example.ui.components.BetmoLuxuryGlassCard
+import com.example.ui.components.MokDropdownOption
+import com.example.ui.components.MokStandardDropdown
 import com.example.ui.components.VoiceMessagePlayerRow
 import com.example.ui.components.VoiceMessageRecorderBar
 import com.example.ui.theme.ClassicalNavy
@@ -171,60 +171,21 @@ fun LazyListScope.adminTicketDashboardSection(
                 }
             }
 
-            // 6 Category Status Tabs
-            val statusTabs = listOf(
-                Triple("ALL", "همه تیکت‌ها", page.counts.all),
-                Triple("NEW", "تیکت‌های جدید", page.counts.newCount),
-                Triple("PENDING", "در انتظار", page.counts.pending),
-                Triple("IN_PROGRESS", "در حال بررسی", page.counts.inProgress),
-                Triple("ANSWERED", "پاسخ‌داده‌شده", page.counts.answered),
-                Triple("CLOSED", "بسته‌شده", page.counts.closed)
+            val statusFilterOptions = listOf(
+                MokDropdownOption("ALL", "همه تیکت‌ها", count = page.counts.all, badgeColor = MokRoyalNavy, testTag = "admin_ticket_tab_ALL"),
+                MokDropdownOption("NEW", "باز / تیکت‌های جدید", count = page.counts.newCount, badgeColor = ticketStatusColor("NEW"), testTag = "admin_ticket_tab_NEW"),
+                MokDropdownOption("PENDING", "در انتظار", count = page.counts.pending, badgeColor = ticketStatusColor("PENDING"), testTag = "admin_ticket_tab_PENDING"),
+                MokDropdownOption("IN_PROGRESS", "در حال بررسی", count = page.counts.inProgress, badgeColor = ticketStatusColor("IN_PROGRESS"), testTag = "admin_ticket_tab_IN_PROGRESS"),
+                MokDropdownOption("ANSWERED", "پاسخ‌داده‌شده", count = page.counts.answered, badgeColor = ticketStatusColor("ANSWERED"), testTag = "admin_ticket_tab_ANSWERED"),
+                MokDropdownOption("CLOSED", "بسته", count = page.counts.closed, badgeColor = ticketStatusColor("CLOSED"), testTag = "admin_ticket_tab_CLOSED")
             )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                statusTabs.forEach { (stKey, stLabel, count) ->
-                    val selected = query.status.equals(stKey, ignoreCase = true)
-                    val accent = if (stKey == "ALL") MokRoyalNavy else ticketStatusColor(stKey)
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (selected) accent else WarmWhite,
-                        border = BorderStroke(1.dp, accent.copy(alpha = if (selected) 1f else 0.4f)),
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .clickable { onQueryChange { it.copy(status = stKey, page = 1) } }
-                            .testTag("admin_ticket_tab_$stKey")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = stLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (selected) GoldLight else DarkBrown,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = if (selected) GoldAccent else accent.copy(alpha = 0.14f)
-                            ) {
-                                Text(
-                                    text = JalaliCalendar.toPersianDigits(count.toString()),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (selected) MokDeepNavy else accent,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            MokStandardDropdown(
+                label = "فیلتر وضعیت تیکت",
+                options = statusFilterOptions,
+                selectedValue = query.status.uppercase().ifBlank { "ALL" },
+                onSelect = { stKey -> onQueryChange { it.copy(status = stKey, page = 1) } },
+                testTag = "admin_ticket_status_filter_dropdown"
+            )
         }
     }
 
@@ -264,13 +225,6 @@ private fun TicketSearchAndFiltersCard(
     onQueryChange: ((TicketFilterQuery) -> TicketFilterQuery) -> Unit
 ) {
     var searchDraft by remember(query.q) { mutableStateOf(query.q) }
-    var showAdminMenu by remember { mutableStateOf(false) }
-
-    val selectedAdminLabel = when (query.assignedAdmin) {
-        "", "ALL" -> "همه مدیران"
-        "UNASSIGNED" -> "تخصیص‌نیافته"
-        else -> assignableAdmins.firstOrNull { it.username == query.assignedAdmin }?.displayTitle ?: query.assignedAdmin
-    }
 
     BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -292,68 +246,70 @@ private fun TicketSearchAndFiltersCard(
                 )
             }
 
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                listOf(
-                    "ALL" to "همه دسته‌ها",
-                    "GENERAL" to "عمومی",
-                    "ORG" to "تشکل‌ها",
-                    "MEMBERSHIP" to "عضویت",
-                    "BILLING" to "مالی",
-                    "TECH" to "فنی"
-                ).forEach { (catKey, catLbl) ->
-                    FilterChip(
-                        selected = query.category == catKey,
-                        onClick = { onQueryChange { it.copy(category = catKey, page = 1) } },
-                        label = { Text(catLbl, style = MaterialTheme.typography.labelSmall) },
-                        modifier = Modifier.testTag("admin_ticket_cat_$catKey")
-                    )
-                }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                MokStandardDropdown(
+                    label = "دسته‌بندی",
+                    options = listOf(
+                        MokDropdownOption("ALL", "همه دسته‌ها", testTag = "admin_ticket_cat_ALL"),
+                        MokDropdownOption("GENERAL", "عمومی", testTag = "admin_ticket_cat_GENERAL"),
+                        MokDropdownOption("ORG", "تشکل‌ها", testTag = "admin_ticket_cat_ORG"),
+                        MokDropdownOption("MEMBERSHIP", "عضویت", testTag = "admin_ticket_cat_MEMBERSHIP"),
+                        MokDropdownOption("BILLING", "مالی", testTag = "admin_ticket_cat_BILLING"),
+                        MokDropdownOption("TECH", "فنی", testTag = "admin_ticket_cat_TECH")
+                    ),
+                    selectedValue = query.category.uppercase().ifBlank { "ALL" },
+                    onSelect = { catKey -> onQueryChange { it.copy(category = catKey, page = 1) } },
+                    matchAnchorWidth = false,
+                    modifier = Modifier.weight(1f),
+                    testTag = "admin_ticket_cat_filter_dropdown"
+                )
+                MokStandardDropdown(
+                    label = "اولویت",
+                    options = listOf(
+                        MokDropdownOption("ALL", "همه اولویت‌ها", testTag = "admin_ticket_prio_ALL"),
+                        MokDropdownOption("LOW", "کم", testTag = "admin_ticket_prio_LOW"),
+                        MokDropdownOption("NORMAL", "معمول", testTag = "admin_ticket_prio_NORMAL"),
+                        MokDropdownOption("HIGH", "فوری", testTag = "admin_ticket_prio_HIGH"),
+                        MokDropdownOption("URGENT", "اضطراری", testTag = "admin_ticket_prio_URGENT")
+                    ),
+                    selectedValue = query.priority.uppercase().ifBlank { "ALL" },
+                    onSelect = { pKey -> onQueryChange { it.copy(priority = pKey, page = 1) } },
+                    matchAnchorWidth = false,
+                    modifier = Modifier.weight(1f),
+                    testTag = "admin_ticket_prio_filter_dropdown"
+                )
             }
 
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                listOf(
-                    "ALL" to "همه اولویت‌ها",
-                    "LOW" to "کم",
-                    "NORMAL" to "معمول",
-                    "HIGH" to "فوری",
-                    "URGENT" to "اضطراری"
-                ).forEach { (pKey, pLbl) ->
-                    FilterChip(
-                        selected = query.priority == pKey,
-                        onClick = { onQueryChange { it.copy(priority = pKey, page = 1) } },
-                        label = { Text(pLbl, style = MaterialTheme.typography.labelSmall) },
-                        modifier = Modifier.testTag("admin_ticket_prio_$pKey")
-                    )
-                }
-
-                Box {
-                    OutlinedButton(
-                        onClick = { showAdminMenu = true },
-                        border = BorderStroke(1.dp, GoldAccent),
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("admin_ticket_assignee_filter_btn")
-                    ) {
-                        Text("مسئول: $selectedAdminLabel", color = DarkBrown, style = MaterialTheme.typography.labelSmall)
-                    }
-                    DropdownMenu(expanded = showAdminMenu, onDismissRequest = { showAdminMenu = false }) {
-                        DropdownMenuItem(
-                            text = { Text("همه مدیران") },
-                            onClick = { showAdminMenu = false; onQueryChange { it.copy(assignedAdmin = "ALL", page = 1) } }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("تخصیص‌نیافته") },
-                            onClick = { showAdminMenu = false; onQueryChange { it.copy(assignedAdmin = "UNASSIGNED", page = 1) } }
-                        )
-                        assignableAdmins.forEach { adm ->
-                            DropdownMenuItem(
-                                text = { Text("${adm.displayTitle.ifBlank { adm.username }} (${adm.role})") },
-                                onClick = { showAdminMenu = false; onQueryChange { it.copy(assignedAdmin = adm.username, page = 1) } }
+            val assigneeFilterOptions = remember(assignableAdmins) {
+                buildList {
+                    add(MokDropdownOption("ALL", "همه مدیران", testTag = "admin_ticket_assignee_ALL"))
+                    add(MokDropdownOption("UNASSIGNED", "تخصیص‌نیافته", testTag = "admin_ticket_assignee_UNASSIGNED"))
+                    assignableAdmins.forEach { adm ->
+                        add(
+                            MokDropdownOption(
+                                value = adm.username,
+                                label = "${adm.displayTitle.ifBlank { adm.username }} (${adm.role})",
+                                testTag = "admin_ticket_assignee_${adm.username}"
                             )
-                        }
+                        )
                     }
                 }
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                MokStandardDropdown(
+                    label = "مدیر مسئول",
+                    options = assigneeFilterOptions,
+                    selectedValue = query.assignedAdmin.ifBlank { "ALL" },
+                    onSelect = { admKey -> onQueryChange { it.copy(assignedAdmin = admKey, page = 1) } },
+                    modifier = Modifier.weight(1f, fill = false).widthIn(min = 210.dp),
+                    testTag = "admin_ticket_assignee_filter_btn"
+                )
 
                 FilterChip(
                     selected = query.dateFrom.isNotBlank(),
@@ -673,7 +629,6 @@ fun AdminTicketWorkspaceDialog(
 
     var replyDraft by remember(resolvedTicket.id) { mutableStateOf("") }
     var internalNoteDraft by remember(resolvedTicket.id) { mutableStateOf("") }
-    var showAssignMenu by remember { mutableStateOf(false) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -762,62 +717,75 @@ fun AdminTicketWorkspaceDialog(
                         border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.45f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("وضعیت تیکت:", style = MaterialTheme.typography.labelSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                listOf("NEW", "PENDING", "IN_PROGRESS", "ANSWERED", "CLOSED").forEach { st ->
-                                    FilterChip(
-                                        selected = resolvedTicket.status.equals(st, ignoreCase = true) ||
-                                            (st == "NEW" && resolvedTicket.status.equals("OPEN", true)),
-                                        onClick = { onUpdateTicketMeta(st, null, null, null) },
-                                        label = { Text(ticketStatusPersian(st), style = MaterialTheme.typography.labelSmall) },
-                                        modifier = Modifier.testTag("admin_ticket_set_status_$st")
-                                    )
-                                }
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            val normalizedTicketStatus = if (resolvedTicket.status.equals("NEW", ignoreCase = true)) {
+                                "OPEN"
+                            } else {
+                                resolvedTicket.status.uppercase().ifBlank { "OPEN" }
                             }
+                            val workspaceStatusOptions = listOf(
+                                MokDropdownOption("OPEN", "باز", badgeColor = ticketStatusColor("OPEN"), testTag = "admin_ticket_set_status_OPEN"),
+                                MokDropdownOption("IN_PROGRESS", "در حال بررسی", badgeColor = ticketStatusColor("IN_PROGRESS"), testTag = "admin_ticket_set_status_IN_PROGRESS"),
+                                MokDropdownOption("ANSWERED", "پاسخ‌داده‌شده", badgeColor = ticketStatusColor("ANSWERED"), testTag = "admin_ticket_set_status_ANSWERED"),
+                                MokDropdownOption("CLOSED", "بسته", badgeColor = ticketStatusColor("CLOSED"), testTag = "admin_ticket_set_status_CLOSED")
+                            )
+                            MokStandardDropdown(
+                                label = "وضعیت تیکت",
+                                options = workspaceStatusOptions,
+                                selectedValue = normalizedTicketStatus,
+                                onSelect = { st -> onUpdateTicketMeta(st, null, null, null) },
+                                testTag = "admin_ticket_set_status_dropdown"
+                            )
 
-                            Text("اولویت و تخصیص مدیر مسئول:", style = MaterialTheme.typography.labelSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                listOf("LOW" to "کم", "NORMAL" to "معمول", "HIGH" to "فوری", "URGENT" to "اضطراری").forEach { (pk, pl) ->
-                                    FilterChip(
-                                        selected = resolvedTicket.priority.equals(pk, ignoreCase = true),
-                                        onClick = { onUpdateTicketMeta(null, pk, null, null) },
-                                        label = { Text(pl, style = MaterialTheme.typography.labelSmall) },
-                                        modifier = Modifier.testTag("admin_ticket_set_prio_$pk")
-                                    )
-                                }
-                            }
+                            val workspacePriorityOptions = listOf(
+                                MokDropdownOption("LOW", "کم", badgeColor = ClassicalNavy, testTag = "admin_ticket_set_prio_LOW"),
+                                MokDropdownOption("NORMAL", "معمول", badgeColor = DeepGold, testTag = "admin_ticket_set_prio_NORMAL"),
+                                MokDropdownOption("HIGH", "فوری", badgeColor = StageBurgundy, testTag = "admin_ticket_set_prio_HIGH"),
+                                MokDropdownOption("URGENT", "اضطراری", badgeColor = ErrorRed, testTag = "admin_ticket_set_prio_URGENT")
+                            )
+                            MokStandardDropdown(
+                                label = "اولویت",
+                                options = workspacePriorityOptions,
+                                selectedValue = resolvedTicket.priority.uppercase().ifBlank { "NORMAL" },
+                                onSelect = { pk -> onUpdateTicketMeta(null, pk, null, null) },
+                                testTag = "admin_ticket_set_prio_dropdown"
+                            )
 
-                            Box {
-                                val currentAssignee = resolvedTicket.assignedAdminTitle.ifBlank {
-                                    resolvedTicket.assignedAdminUsername.ifBlank { "تخصیص به مدیر..." }
-                                }
-                                OutlinedButton(
-                                    onClick = { showAssignMenu = true },
-                                    border = BorderStroke(1.dp, TraditionalJade),
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("admin_ticket_assign_admin_btn")
-                                ) {
-                                    Icon(Icons.Default.PersonAdd, contentDescription = null, tint = TraditionalJade, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("مدیر مسئول فعلی: $currentAssignee", color = TraditionalJade, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                }
-                                DropdownMenu(expanded = showAssignMenu, onDismissRequest = { showAssignMenu = false }) {
-                                    DropdownMenuItem(
-                                        text = { Text("حذف تخصیص (تخصیص‌نیافته)") },
-                                        onClick = {
-                                            showAssignMenu = false
-                                            onUpdateTicketMeta(null, null, "", null)
-                                        }
-                                    )
+                            val assignOptions = remember(adminsList) {
+                                buildList {
+                                    add(MokDropdownOption("", "تخصیص‌نیافته", icon = Icons.Default.PersonAdd, testTag = "admin_ticket_assign_NONE"))
                                     adminsList.forEach { adm ->
-                                        DropdownMenuItem(
-                                            text = { Text("${adm.displayTitle.ifBlank { adm.username }} (${adm.role})") },
-                                            onClick = {
-                                                showAssignMenu = false
-                                                onUpdateTicketMeta(null, null, adm.username, null)
-                                            }
+                                        add(
+                                            MokDropdownOption(
+                                                value = adm.username,
+                                                label = "${adm.displayTitle.ifBlank { adm.username }} (${adm.role})",
+                                                icon = Icons.Default.PersonAdd,
+                                                badgeColor = TraditionalJade,
+                                                testTag = "admin_ticket_assign_${adm.username}"
+                                            )
                                         )
                                     }
+                                }
+                            }
+                            MokStandardDropdown(
+                                label = "تخصیص مدیر مسئول",
+                                options = assignOptions,
+                                selectedValue = resolvedTicket.assignedAdminUsername,
+                                onSelect = { assignee -> onUpdateTicketMeta(null, null, assignee, null) },
+                                testTag = "admin_ticket_assign_admin_btn"
+                            )
+
+                            if (resolvedTicket.statusHistory.isNotEmpty()) {
+                                HorizontalDivider(color = GoldAccent.copy(alpha = 0.25f))
+                                Text("سابقه تغییر وضعیت تیکت:", style = MaterialTheme.typography.labelSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                                resolvedTicket.statusHistory.takeLast(5).forEach { h ->
+                                    val fromLabel = if (h.fromStatus.isBlank()) "ایجاد" else ticketStatusPersian(h.fromStatus)
+                                    val toLabel = ticketStatusPersian(h.toStatus)
+                                    Text(
+                                        text = "• $fromLabel ← $toLabel (${h.actorUsername.ifBlank { h.actorRole }})",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = DeepGold
+                                    )
                                 }
                             }
                         }

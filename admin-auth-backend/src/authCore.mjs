@@ -6328,6 +6328,16 @@ export class BetmoAuthService {
       lastResponseAt: now,
       lastResponderIsAdmin: false,
       internalNotes: [],
+      statusHistory: [
+        {
+          fromStatus: "",
+          toStatus: "OPEN",
+          actorId: auth.user.userId,
+          actorUsername: auth.user.phone || auth.user.userId,
+          actorRole: "USER",
+          timestamp: now,
+        },
+      ],
       createdAt: now,
       updatedAt: now,
       messages: [firstMsg],
@@ -6381,10 +6391,22 @@ export class BetmoAuthService {
     };
     ticket.messages = ticket.messages || [];
     ticket.messages.push(msg);
+    const prevReplyStatus = ticket.status || "OPEN";
     if (isAdmin && ticket.status !== "CLOSED") {
       ticket.status = "ANSWERED";
     } else if (!isAdmin && ticket.status === "ANSWERED") {
       ticket.status = "OPEN";
+    }
+    if (ticket.status !== prevReplyStatus) {
+      ticket.statusHistory = Array.isArray(ticket.statusHistory) ? ticket.statusHistory : [];
+      ticket.statusHistory.push({
+        fromStatus: prevReplyStatus,
+        toStatus: ticket.status,
+        actorId: isAdmin ? auth.admin.username : auth.user.userId,
+        actorUsername: isAdmin ? auth.admin.username : (auth.user.phone || auth.user.userId),
+        actorRole: isAdmin ? auth.admin.role : "USER",
+        timestamp: msg.createdAt,
+      });
     }
     ticket.lastResponseAt = msg.createdAt;
     ticket.lastResponderIsAdmin = isAdmin;
@@ -6394,14 +6416,47 @@ export class BetmoAuthService {
   }
 
   updateSupportTicketStatus({ token, ticketId, status }) {
-    const auth = this.requireActiveAdmin(token, { requiredPermission: "REQUESTS" });
+    const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
+    if (!canAdminManageTickets(auth)) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "مجوز تغییر وضعیت تیکت وجود ندارد." };
+    }
+    const cleanStatus = String(status || "").trim().toUpperCase();
+    if (!TICKET_STATUSES.includes(cleanStatus)) {
+      return { ok: false, status: 400, code: "INVALID_STATUS", message: "وضعیت تیکت معتبر نیست." };
+    }
     const ticket = (this.state.tickets || []).find((t) => t && !t.isDeleted && t.id === ticketId);
     if (!ticket) return { ok: false, status: 404, code: "NOT_FOUND", message: "تیکت یافت نشد." };
-    ticket.status = status;
-    ticket.updatedAt = new Date(this.nowFn()).toISOString();
+    const prevStatus = ticket.status || "OPEN";
+    const nextStatus = cleanStatus === "NEW" ? "OPEN" : cleanStatus;
+    const nowIso = new Date(this.nowFn()).toISOString();
+    ticket.status = nextStatus;
+    ticket.updatedAt = nowIso;
+    ticket.statusHistory = Array.isArray(ticket.statusHistory) ? ticket.statusHistory : [];
+    if (nextStatus !== prevStatus) {
+      ticket.statusHistory.push({
+        fromStatus: prevStatus,
+        toStatus: nextStatus,
+        actorId: auth.admin.username,
+        actorUsername: auth.admin.username,
+        actorRole: auth.admin.role,
+        timestamp: nowIso,
+      });
+    }
+    this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "TICKET_STATUS_CHANGE",
+      targetType: "TICKET",
+      targetId: ticket.id,
+      summary: `تغییر وضعیت تیکت ${ticket.ticketCode || ticket.id} از ${prevStatus} به ${nextStatus}`,
+      metadata: {
+        fromStatus: prevStatus,
+        toStatus: nextStatus,
+      },
+    });
     this._persist();
-    return { ok: true, status: 200, data: ticket };
+    return { ok: true, status: 200, data: formatTicketForAdmin(ticket) };
   }
 
   listAdminTickets({ token, query = {} }) {
@@ -6469,7 +6524,20 @@ export class BetmoAuthService {
       if (!TICKET_STATUSES.includes(cleanStatus)) {
         return { ok: false, status: 400, code: "INVALID_STATUS", message: "وضعیت تیکت معتبر نیست." };
       }
-      ticket.status = cleanStatus === "NEW" ? "OPEN" : cleanStatus;
+      const prevStatus = ticket.status || "OPEN";
+      const nextStatus = cleanStatus === "NEW" ? "OPEN" : cleanStatus;
+      ticket.status = nextStatus;
+      if (nextStatus !== prevStatus) {
+        ticket.statusHistory = Array.isArray(ticket.statusHistory) ? ticket.statusHistory : [];
+        ticket.statusHistory.push({
+          fromStatus: prevStatus,
+          toStatus: nextStatus,
+          actorId: auth.admin.username,
+          actorUsername: auth.admin.username,
+          actorRole: auth.admin.role,
+          timestamp: nowIso,
+        });
+      }
     }
     if (typeof priority === "string" && priority.trim()) {
       const cleanPriority = priority.trim().toUpperCase();
@@ -7122,9 +7190,15 @@ export class BetmoAuthService {
     body,
     category,
     routeKey,
+    audienceMode,
     targetUserId,
+    targetUserIds,
     targetRole,
     targetOrganizationId,
+    targetSectionType,
+    targetSectionId,
+    targetMembershipStatus,
+    targetSummary,
     imageUrl,
     status,
     scheduledAt,
@@ -7142,9 +7216,70 @@ export class BetmoAuthService {
     if (typeof body === "string" && body.trim()) notif.body = body.trim().slice(0, 1500);
     if (typeof category === "string" && category.trim()) notif.category = normalizeNotificationCategory(category);
     if (typeof routeKey === "string" && routeKey.trim()) notif.routeKey = routeKey.trim().slice(0, 120);
+    if (typeof audienceMode === "string" && audienceMode.trim()) {
+      notif.audienceMode = audienceMode.trim().toUpperCase().slice(0, 40) || "ALL";
+    }
     if (typeof targetUserId === "string") notif.targetUserId = targetUserId.trim().slice(0, 128);
+    if (Array.isArray(targetUserIds)) {
+      notif.targetUserIds = targetUserIds.map((x) => String(x || "").trim()).filter(Boolean);
+    }
     if (typeof targetRole === "string") notif.targetRole = targetRole.trim().slice(0, 60);
     if (typeof targetOrganizationId === "string") notif.targetOrganizationId = targetOrganizationId.trim().slice(0, 128);
+    if (typeof targetSectionType === "string") notif.targetSectionType = targetSectionType.trim().toUpperCase().slice(0, 40);
+    if (typeof targetSectionId === "string") notif.targetSectionId = targetSectionId.trim().slice(0, 128);
+    if (typeof targetMembershipStatus === "string") notif.targetMembershipStatus = targetMembershipStatus.trim().toUpperCase().slice(0, 40);
+    if (typeof targetSummary === "string") notif.targetSummary = targetSummary.trim().slice(0, 200);
+    // Keep audience targeting consistent if mode changed cleanly without residual fields
+    const activeMode = String(notif.audienceMode || "ALL").trim().toUpperCase();
+    if (activeMode === "ALL") {
+      notif.targetUserId = "";
+      notif.targetUserIds = [];
+      notif.targetRole = "";
+      notif.targetOrganizationId = "";
+      notif.targetSectionType = "";
+      notif.targetSectionId = "";
+      notif.targetMembershipStatus = "";
+    } else if (activeMode === "ORG") {
+      notif.targetUserId = "";
+      notif.targetUserIds = [];
+      notif.targetRole = "";
+      notif.targetSectionType = "";
+      notif.targetSectionId = "";
+      notif.targetMembershipStatus = "";
+    } else if (activeMode === "ROLE") {
+      notif.targetUserId = "";
+      notif.targetUserIds = [];
+      notif.targetOrganizationId = "";
+      notif.targetSectionType = "";
+      notif.targetSectionId = "";
+      notif.targetMembershipStatus = "";
+    } else if (activeMode === "USER") {
+      notif.targetUserIds = [];
+      notif.targetRole = "";
+      notif.targetOrganizationId = "";
+      notif.targetSectionType = "";
+      notif.targetSectionId = "";
+      notif.targetMembershipStatus = "";
+    } else if (activeMode === "SELECTED_USERS") {
+      notif.targetUserId = "";
+      notif.targetRole = "";
+      notif.targetOrganizationId = "";
+      notif.targetSectionType = "";
+      notif.targetSectionId = "";
+      notif.targetMembershipStatus = "";
+    } else if (activeMode === "SECTION") {
+      notif.targetUserId = "";
+      notif.targetUserIds = [];
+      notif.targetRole = "";
+      notif.targetMembershipStatus = "";
+    } else if (activeMode === "MEMBERSHIP") {
+      notif.targetUserId = "";
+      notif.targetUserIds = [];
+      notif.targetRole = "";
+      notif.targetOrganizationId = "";
+      notif.targetSectionType = "";
+      notif.targetSectionId = "";
+    }
     if (typeof imageUrl === "string") {
       const cleanImage = imageUrl.trim();
       if (cleanImage && !isSafePosterImageUrl(cleanImage)) {
@@ -7177,6 +7312,9 @@ export class BetmoAuthService {
     if (typeof status === "string" && ["DRAFT", "SCHEDULED", "PUBLISHED"].includes(status.toUpperCase())) {
       notif.status = status.toUpperCase();
     }
+    if (notif.status !== "SCHEDULED") {
+      notif.scheduledAt = "";
+    }
     const nowIso = new Date(this.nowFn()).toISOString();
     notif.updatedAt = nowIso;
     if (prevStatus !== "PUBLISHED" && notif.status === "PUBLISHED") {
@@ -7189,7 +7327,7 @@ export class BetmoAuthService {
       action: "NOTIFICATION_UPDATE",
       targetType: "NOTIFICATION",
       targetId: notif.id,
-      summary: `ویرایش اعلان «${notif.title}» (${notif.status})`,
+      summary: `ویرایش اعلان «${notif.title}» (${notif.status} / ${notif.audienceMode || "ALL"})`,
     });
     this._persist();
     return { ok: true, status: 200, data: notif };

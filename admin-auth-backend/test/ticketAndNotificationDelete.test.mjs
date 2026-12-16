@@ -381,6 +381,45 @@ test("Delete tickets & notifications: soft/hard delete, media isolation, RBAC, s
     assert.equal(editN4.status, 200);
     assert.equal(editN4.data.title, "عنوان ویرایش‌شده اعلان");
 
+    // 7b. Switching targeted SCHEDULED notification back to ALL / DRAFT clears stale targeting & scheduledAt
+    const nSchedRes = await httpJson(baseUrl, "POST", "/api/admin/notifications", ownerToken, {
+      title: "اعلان زمان‌بندی‌شده خانه تار",
+      body: "محتوای هدفمند",
+      category: "EVENT",
+      audienceMode: "SECTION",
+      targetSectionType: "HOUSE",
+      targetSectionId: "house_tar",
+      status: "SCHEDULED",
+      scheduledAt: "2026-12-25T10:00:00Z",
+    });
+    assert.equal(nSchedRes.status, 201);
+    assert.equal(nSchedRes.data.audienceMode, "SECTION");
+    assert.equal(nSchedRes.data.targetSectionType, "HOUSE");
+    assert.equal(nSchedRes.data.targetSectionId, "house_tar");
+
+    const editNSched = await httpJson(baseUrl, "PATCH", `/api/admin/notifications/${nSchedRes.data.id}`, ownerToken, {
+      audienceMode: "ALL",
+      status: "DRAFT",
+    });
+    assert.equal(editNSched.status, 200);
+    assert.equal(editNSched.data.audienceMode, "ALL");
+    assert.equal(editNSched.data.targetSectionType, "");
+    assert.equal(editNSched.data.targetSectionId, "");
+    assert.equal(editNSched.data.scheduledAt, "");
+
+    // Verify deleted notification & edited notification survive fresh service reload from disk
+    const reloaded = new BtmoAuthService({
+      storePath,
+      tokenSecret: "delete-test-secret-key-at-least-32-chars",
+      nowFn: () => now,
+    });
+    const rawN1AfterReload = reloaded.state.notifications.find((n) => n.id === n1Id);
+    assert.equal(rawN1AfterReload?.isDeleted, true);
+    assert.equal(reloaded.state.notifications.some((n) => n.id === n3Id), false);
+    const reloadedSched = reloaded.state.notifications.find((n) => n.id === nSchedRes.data.id);
+    assert.equal(reloadedSched?.audienceMode, "ALL");
+    assert.equal(reloadedSched?.targetSectionId, "");
+
     // 8. Audit logs preserve required fields and leak ZERO sensitive info
     const auditRes = await httpJson(baseUrl, "GET", "/api/admin/audit-logs", ownerToken);
     assert.equal(auditRes.status, 200);

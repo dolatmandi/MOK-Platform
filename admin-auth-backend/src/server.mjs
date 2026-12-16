@@ -1835,6 +1835,23 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         );
       }
 
+      if (req.method === "PATCH" && url.pathname.startsWith("/api/admin/tickets/") && url.pathname.endsWith("/status")) {
+        const ticketId = decodeURIComponent(
+          url.pathname.replace("/api/admin/tickets/", "").replace(/\/status$/, "")
+        );
+        const body = await readJsonBody(req);
+        const result = await authService.updateSupportTicketStatus({
+          token: extractBearer(req),
+          ticketId,
+          status: body.status,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
       if (req.method === "PATCH" && url.pathname.startsWith("/api/admin/tickets/")) {
         const ticketId = decodeURIComponent(url.pathname.replace("/api/admin/tickets/", ""));
         const body = await readJsonBody(req);

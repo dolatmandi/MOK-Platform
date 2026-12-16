@@ -32,6 +32,7 @@ import com.example.data.model.TicketStatusCounts
 import com.example.data.model.UserRole
 import com.example.data.repository.BtmoCommunityRepository
 import com.example.ui.components.ADMIN_DELETE_CONFIRM_MESSAGE
+import com.example.ui.components.ADMIN_NOTIFICATION_DELETE_CONFIRM_MESSAGE
 import com.example.ui.components.AdminEntityActionBar
 import com.example.ui.components.AdminItemDeleteConfirmDialog
 import com.example.ui.components.AdminNotificationDetailDialog
@@ -168,6 +169,7 @@ class AdminTicketAndNotificationDeleteTest {
                     AdminItemDeleteConfirmDialog(
                         title = "حذف اعلان",
                         itemLabel = n.title,
+                        confirmMessage = ADMIN_NOTIFICATION_DELETE_CONFIRM_MESSAGE,
                         onDismiss = { pendingNotif = null },
                         onConfirm = {
                             notifications = notifications.filterNot { it.id == n.id }
@@ -225,6 +227,7 @@ class AdminTicketAndNotificationDeleteTest {
         composeRule.onNodeWithTag("admin_edit_notif_btn_n1").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         composeRule.onNodeWithTag("admin_delete_notif_btn_n1").assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithText(ADMIN_NOTIFICATION_DELETE_CONFIRM_MESSAGE).assertIsDisplayed()
         composeRule.onNodeWithTag("confirm_delete_ok_btn").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("admin_notif_row_n1").assertDoesNotExist()

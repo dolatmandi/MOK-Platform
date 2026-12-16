@@ -428,7 +428,60 @@ test("CRM Unified Member Identity, Multi-Community Memberships, Filtering, Sorti
     assert.equal(actions.includes("TICKET_INTERNAL_NOTE"), true);
     assert.equal(actions.includes("TICKET_UPDATE"), true);
     assert.equal(actions.includes("NOTIFICATION_CREATE"), true);
+
+    // 10. Dedicated ticket status endpoint: invalid status, RBAC, statusHistory, message/note preservation & disk reload
+    const invalidStatusRes = await httpJson(
+      baseUrl,
+      "PATCH",
+      `/api/admin/tickets/${createdTicket.id}/status`,
+      ownerToken,
+      { status: "INVALID_STATUS_XYZ" }
+    );
+    assert.equal(invalidStatusRes.status, 400);
+    assert.equal(invalidStatusRes.data.error, "INVALID_STATUS");
+
+    const userStatusForbidden = await httpJson(
+      baseUrl,
+      "PATCH",
+      `/api/admin/tickets/${createdTicket.id}/status`,
+      u1Token,
+      { status: "CLOSED" }
+    );
+    assert.equal(userStatusForbidden.status, 403);
+
+    const statusChangeRes = await httpJson(
+      baseUrl,
+      "PATCH",
+      `/api/admin/tickets/${createdTicket.id}/status`,
+      supportLogin.data.token,
+      { status: "CLOSED" }
+    );
+    assert.equal(statusChangeRes.status, 200);
+    assert.equal(statusChangeRes.data.status, "CLOSED");
+    assert.equal(Array.isArray(statusChangeRes.data.statusHistory), true);
+    assert.equal(statusChangeRes.data.statusHistory.length >= 3, true);
+    const lastTransition = statusChangeRes.data.statusHistory[statusChangeRes.data.statusHistory.length - 1];
+    assert.equal(lastTransition.fromStatus, "ANSWERED");
+    assert.equal(lastTransition.toStatus, "CLOSED");
+    assert.equal(lastTransition.actorUsername, "support_agent_1");
+    assert.equal(statusChangeRes.data.internalNotes.length, 1);
+
+    const auditAfterStatus = await httpJson(baseUrl, "GET", "/api/admin/audit-logs", ownerToken);
+    assert.equal(auditAfterStatus.data.logs.some((l) => l.action === "TICKET_STATUS_CHANGE" && l.targetId === createdTicket.id), true);
+
+    // Reload service from disk and verify ticket status, messages, notes & history survived
+    const reloadedService = new BtmoAuthService({
+      storePath,
+      tokenSecret: "crm-test-secret-key-at-least-32-chars",
+      nowFn: () => now,
+    });
+    const persistedTicket = reloadedService.state.tickets.find((t) => t.id === createdTicket.id);
+    assert.equal(persistedTicket?.status, "CLOSED");
+    assert.equal(persistedTicket?.messages?.length >= 2, true);
+    assert.equal(persistedTicket?.internalNotes?.length, 1);
+    assert.equal(persistedTicket?.statusHistory?.length >= 3, true);
   } finally {
     await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

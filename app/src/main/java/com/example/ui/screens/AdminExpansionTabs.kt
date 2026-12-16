@@ -84,6 +84,8 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.ui.components.MediaUploadHandler
 import com.example.ui.components.MediaUploadKind
+import com.example.ui.components.MokDropdownOption
+import com.example.ui.components.MokStandardDropdown
 import com.example.ui.components.UniversalMediaUploadField
 import com.example.data.model.AdminDashboardStats
 import com.example.data.model.AdminTicketsPage
@@ -126,6 +128,7 @@ import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.LocalReduceMotion
 import com.example.ui.theme.StageBurgundy
+import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
 import com.example.util.JalaliCalendar
@@ -1342,7 +1345,23 @@ fun LazyListScope.adminSupportAndNotifsSection(
     preselectedAudienceUsers: List<CrmMemberRecord> = emptyList(),
     onRemovePreselectedUser: (String) -> Unit = {},
     onClearPreselectedUsers: () -> Unit = {},
+    onClearAudiencePreview: () -> Unit = {},
     onSendTargetedNotification: ((
+        title: String,
+        body: String,
+        category: String,
+        routeKey: String,
+        audience: TargetedAudiencePayload,
+        imageUrl: String,
+        status: String,
+        scheduledAt: String,
+        targetVersionCode: Int,
+        targetVersionName: String,
+        downloadUrl: String,
+        actionLabel: String
+    ) -> Unit)? = null,
+    onUpdateTargetedNotification: ((
+        notificationId: String,
         title: String,
         body: String,
         category: String,
@@ -1382,6 +1401,7 @@ fun LazyListScope.adminSupportAndNotifsSection(
                 preselectedAudienceUsers = preselectedAudienceUsers,
                 onRemovePreselectedUser = onRemovePreselectedUser,
                 onClearPreselectedUsers = onClearPreselectedUsers,
+                onClearAudiencePreview = onClearAudiencePreview,
                 editingNotification = editingNotification,
                 onClearEdit = { onSelectEditNotification(null) },
                 onUploadImage = { fname, bytes, mime, onUploaded ->
@@ -1391,7 +1411,24 @@ fun LazyListScope.adminSupportAndNotifsSection(
                     val targetUserId = audience.targetUserId
                     val targetRole = audience.targetRole
                     val targetOrganizationId = audience.targetOrganizationId
-                    if (editingNotification != null && onUpdateNotificationWithUpdate != null) {
+                    if (editingNotification != null && onUpdateTargetedNotification != null) {
+                        onUpdateTargetedNotification(
+                            editingNotification.id,
+                            title,
+                            body,
+                            category,
+                            routeKey,
+                            audience,
+                            imageUrl,
+                            status,
+                            scheduledAt,
+                            targetVersionCode,
+                            targetVersionName,
+                            downloadUrl,
+                            actionLabel
+                        )
+                        onSelectEditNotification(null)
+                    } else if (editingNotification != null && onUpdateNotificationWithUpdate != null) {
                         onUpdateNotificationWithUpdate(
                             editingNotification.id,
                             title,
@@ -1579,15 +1616,19 @@ fun LazyListScope.adminSupportAndNotifsSection(
                                 }
                             }
                         }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            listOf("OPEN", "IN_PROGRESS", "ANSWERED", "CLOSED").forEach { st ->
-                                FilterChip(
-                                    selected = ticket.status == st,
-                                    onClick = { onUpdateTicketStatus(ticket.id, st) },
-                                    label = { Text(ticketStatusPersian(st), style = MaterialTheme.typography.labelSmall) }
+                        MokStandardDropdown(
+                            label = "وضعیت تیکت",
+                            options = listOf("OPEN", "IN_PROGRESS", "ANSWERED", "CLOSED").map { st ->
+                                MokDropdownOption(
+                                    value = st,
+                                    label = ticketStatusPersian(st),
+                                    testTag = "admin_ticket_${ticket.id}_status_$st"
                                 )
-                            }
-                        }
+                            },
+                            selectedValue = if (ticket.status.uppercase() == "NEW") "OPEN" else ticket.status.uppercase(),
+                            onSelect = { st -> onUpdateTicketStatus(ticket.id, st) },
+                            testTag = "admin_ticket_${ticket.id}_status_dropdown"
+                        )
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             OutlinedTextField(
                                 value = adminReply,
@@ -1708,6 +1749,7 @@ private fun NotificationComposerCard(
     preselectedAudienceUsers: List<CrmMemberRecord>,
     onRemovePreselectedUser: (String) -> Unit,
     onClearPreselectedUsers: () -> Unit,
+    onClearAudiencePreview: () -> Unit = {},
     editingNotification: AppNotification?,
     onClearEdit: () -> Unit,
     onUploadImage: (fileName: String, bytes: ByteArray, mimeType: String, onUploaded: (String) -> Unit) -> Unit,
@@ -1748,9 +1790,9 @@ private fun NotificationComposerCard(
     var targetRole by remember(editingNotification) { mutableStateOf(editingNotification?.targetRole.orEmpty()) }
     var targetOrgId by remember(editingNotification) { mutableStateOf(editingNotification?.targetOrganizationId.orEmpty()) }
     var targetUserId by remember(editingNotification) { mutableStateOf(editingNotification?.targetUserId.orEmpty()) }
-    var targetSectionType by remember(editingNotification) { mutableStateOf("") }
-    var targetSectionId by remember(editingNotification) { mutableStateOf("") }
-    var targetMembershipStatus by remember(editingNotification) { mutableStateOf("") }
+    var targetSectionType by remember(editingNotification) { mutableStateOf(editingNotification?.targetSectionType.orEmpty()) }
+    var targetSectionId by remember(editingNotification) { mutableStateOf(editingNotification?.targetSectionId.orEmpty()) }
+    var targetMembershipStatus by remember(editingNotification) { mutableStateOf(editingNotification?.targetMembershipStatus.orEmpty()) }
     var imageUrl by remember(editingNotification) { mutableStateOf(editingNotification?.imageUrl.orEmpty()) }
     var publishStatus by remember(editingNotification) { mutableStateOf(editingNotification?.status?.ifBlank { "PUBLISHED" } ?: "PUBLISHED") }
     var scheduledAt by remember(editingNotification) { mutableStateOf(editingNotification?.scheduledAt.orEmpty()) }
@@ -1868,22 +1910,24 @@ private fun NotificationComposerCard(
                 modifier = Modifier.fillMaxWidth().testTag("admin_notif_body_input")
             )
 
-            Text("دسته‌بندی اعلان:", style = MaterialTheme.typography.labelMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                categories.forEach { (key, label) ->
-                    FilterChip(
-                        selected = category == key,
-                        onClick = {
-                            category = key
-                            if (key == "APP_UPDATE" && (routeKey == "HOME" || routeKey == "PROGRAMS")) {
-                                routeKey = "APP_UPDATE"
-                            }
-                        },
-                        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
-                        modifier = Modifier.testTag("admin_notif_cat_$key")
+            MokStandardDropdown(
+                label = "دسته‌بندی اعلان",
+                options = categories.map { (key, label) ->
+                    MokDropdownOption(
+                        value = key,
+                        label = label,
+                        testTag = "admin_notif_cat_$key"
                     )
-                }
-            }
+                },
+                selectedValue = category,
+                onSelect = { key ->
+                    category = key
+                    if (key == "APP_UPDATE" && (routeKey == "HOME" || routeKey == "PROGRAMS")) {
+                        routeKey = "APP_UPDATE"
+                    }
+                },
+                testTag = "admin_notif_cat_dropdown"
+            )
 
             if (isAppUpdateCategory) {
                 Surface(
@@ -1946,19 +1990,52 @@ private fun NotificationComposerCard(
 
             TargetedNotificationAudienceSelector(
                 audienceMode = audienceMode,
-                onAudienceModeChange = { audienceMode = it },
+                onAudienceModeChange = { nextMode ->
+                    if (nextMode != audienceMode) {
+                        audienceMode = nextMode
+                        if (nextMode != "ROLE" && nextMode != "CUSTOM") targetRole = ""
+                        if (nextMode != "ORG") targetOrgId = ""
+                        if (nextMode != "USER") targetUserId = ""
+                        if (nextMode != "SECTION" && nextMode != "CUSTOM") {
+                            targetSectionType = ""
+                            targetSectionId = ""
+                        }
+                        if (nextMode != "MEMBERSHIP" && nextMode != "CUSTOM") {
+                            targetMembershipStatus = ""
+                        }
+                        onClearAudiencePreview()
+                    }
+                },
                 targetRole = targetRole,
-                onTargetRoleChange = { targetRole = it },
+                onTargetRoleChange = {
+                    targetRole = it
+                    onClearAudiencePreview()
+                },
                 targetOrgId = targetOrgId,
-                onTargetOrgIdChange = { targetOrgId = it },
+                onTargetOrgIdChange = {
+                    targetOrgId = it
+                    onClearAudiencePreview()
+                },
                 targetUserId = targetUserId,
-                onTargetUserIdChange = { targetUserId = it },
+                onTargetUserIdChange = {
+                    targetUserId = it
+                    onClearAudiencePreview()
+                },
                 targetSectionType = targetSectionType,
-                onTargetSectionTypeChange = { targetSectionType = it },
+                onTargetSectionTypeChange = {
+                    targetSectionType = it
+                    onClearAudiencePreview()
+                },
                 targetSectionId = targetSectionId,
-                onTargetSectionIdChange = { targetSectionId = it },
+                onTargetSectionIdChange = {
+                    targetSectionId = it
+                    onClearAudiencePreview()
+                },
                 targetMembershipStatus = targetMembershipStatus,
-                onTargetMembershipStatusChange = { targetMembershipStatus = it },
+                onTargetMembershipStatusChange = {
+                    targetMembershipStatus = it
+                    onClearAudiencePreview()
+                },
                 selectedUsers = preselectedAudienceUsers,
                 onRemoveSelectedUser = onRemovePreselectedUser,
                 onClearSelectedUsers = onClearPreselectedUsers,
@@ -1968,16 +2045,19 @@ private fun NotificationComposerCard(
                 onRequestAudiencePreview = { onRequestAudiencePreview(buildAudiencePayload()) }
             )
 
-            Text("صفحه مقصد پس از لمس اعلان:", style = MaterialTheme.typography.labelMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                routeTargets.forEach { (r, l) ->
-                    FilterChip(
-                        selected = routeKey == r,
-                        onClick = { routeKey = r },
-                        label = { Text(l, style = MaterialTheme.typography.labelSmall) }
+            MokStandardDropdown(
+                label = "صفحه مقصد پس از لمس اعلان",
+                options = routeTargets.map { (r, l) ->
+                    MokDropdownOption(
+                        value = r,
+                        label = l,
+                        testTag = "admin_notif_route_$r"
                     )
-                }
-            }
+                },
+                selectedValue = routeKey,
+                onSelect = { routeKey = it },
+                testTag = "admin_notif_route_dropdown"
+            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2007,24 +2087,36 @@ private fun NotificationComposerCard(
                 }
             }
 
-            Text("زمان و وضعیت انتشار:", style = MaterialTheme.typography.labelMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                listOf("PUBLISHED" to "انتشار فوری", "DRAFT" to "ذخیره پیش‌نویس", "SCHEDULED" to "زمان‌بندی‌شده").forEach { (st, lbl) ->
-                    FilterChip(
-                        selected = publishStatus == st,
-                        onClick = { publishStatus = st },
-                        label = { Text(lbl, style = MaterialTheme.typography.labelSmall) },
-                        modifier = Modifier.testTag("admin_notif_status_$st")
+            MokStandardDropdown(
+                label = "وضعیت و زمان انتشار",
+                options = listOf(
+                    "PUBLISHED" to ("انتشار فوری" to SuccessGreen),
+                    "DRAFT" to ("ذخیره پیش‌نویس" to FestivalAmber),
+                    "SCHEDULED" to ("زمان‌بندی‌شده" to ClassicalNavy)
+                ).map { (st, meta) ->
+                    MokDropdownOption(
+                        value = st,
+                        label = meta.first,
+                        badgeColor = meta.second,
+                        testTag = "admin_notif_status_$st"
                     )
-                }
-            }
+                },
+                selectedValue = publishStatus,
+                onSelect = { nextStatus ->
+                    publishStatus = nextStatus
+                    if (nextStatus != "SCHEDULED") {
+                        scheduledAt = ""
+                    }
+                },
+                testTag = "admin_notif_status_dropdown"
+            )
             if (publishStatus == "SCHEDULED") {
                 OutlinedTextField(
                     value = scheduledAt,
                     onValueChange = { scheduledAt = it },
                     label = { Text("تاریخ و ساعت انتشار (ISO مانند 2026-12-20T18:00:00Z)") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().testTag("admin_notif_scheduled_at_input")
                 )
             }
 

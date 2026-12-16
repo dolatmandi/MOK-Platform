@@ -94,6 +94,8 @@ import com.example.data.model.NewsComment
 import com.example.data.model.NewsPost
 import com.example.data.model.NewsSeedData
 import com.example.data.model.NotableMember
+import com.example.data.model.NotificationAudiencePreview
+import com.example.data.model.NotificationDeliveryLog
 import com.example.data.model.OrganizationItem
 import com.example.data.model.OrganizationMembershipItem
 import com.example.data.model.OunBaManConfig
@@ -657,6 +659,12 @@ class BetmoViewModel(
 
     private val _ticketVoiceUploading = MutableStateFlow(false)
     val ticketVoiceUploading: StateFlow<Boolean> = _ticketVoiceUploading.asStateFlow()
+
+    private val _notificationAudiencePreview = MutableStateFlow<NotificationAudiencePreview?>(null)
+    val notificationAudiencePreview: StateFlow<NotificationAudiencePreview?> = _notificationAudiencePreview.asStateFlow()
+
+    private val _notificationDeliveryLogs = MutableStateFlow<List<NotificationDeliveryLog>>(emptyList())
+    val notificationDeliveryLogs: StateFlow<List<NotificationDeliveryLog>> = _notificationDeliveryLogs.asStateFlow()
 
     private val _hasMoreNotifications = MutableStateFlow(true)
     val hasMoreNotifications: StateFlow<Boolean> = _hasMoreNotifications.asStateFlow()
@@ -3792,6 +3800,12 @@ class BetmoViewModel(
         targetUserId: String = "",
         targetRole: String = "",
         targetOrganizationId: String = "",
+        audienceMode: String = "ALL",
+        targetUserIds: List<String> = emptyList(),
+        targetSectionType: String = "",
+        targetSectionId: String = "",
+        targetMembershipStatus: String = "",
+        targetSummary: String = "",
         imageUrl: String = "",
         status: String = "PUBLISHED",
         scheduledAt: String = "",
@@ -3802,7 +3816,8 @@ class BetmoViewModel(
     ) = runMutation(
         if (status.equals("DRAFT", ignoreCase = true)) "پیش‌نویس اعلان ذخیره شد."
         else if (status.equals("SCHEDULED", ignoreCase = true)) "اعلان برای ارسال زمان‌بندی شد."
-        else "اعلان جدید با موفقیت منتشر و ارسال شد."
+        else "اعلان جدید با موفقیت منتشر و ارسال شد.",
+        onSuccess = { refreshNotificationDeliveryHistory() }
     ) {
         repository.community.sendNotification(
             session = _portalSession.value,
@@ -3813,6 +3828,12 @@ class BetmoViewModel(
             targetUserId = targetUserId,
             targetRole = targetRole,
             targetOrganizationId = targetOrganizationId,
+            audienceMode = audienceMode,
+            targetUserIds = targetUserIds,
+            targetSectionType = targetSectionType,
+            targetSectionId = targetSectionId,
+            targetMembershipStatus = targetMembershipStatus,
+            targetSummary = targetSummary,
             imageUrl = imageUrl,
             status = status,
             scheduledAt = scheduledAt,
@@ -3833,6 +3854,12 @@ class BetmoViewModel(
         targetUserId: String = "",
         targetRole: String = "",
         targetOrganizationId: String = "",
+        audienceMode: String = "ALL",
+        targetUserIds: List<String> = emptyList(),
+        targetSectionType: String = "",
+        targetSectionId: String = "",
+        targetMembershipStatus: String = "",
+        targetSummary: String = "",
         imageUrl: String = "",
         status: String = "PUBLISHED",
         scheduledAt: String = "",
@@ -3840,7 +3867,10 @@ class BetmoViewModel(
         targetVersionName: String = "",
         downloadUrl: String = "",
         actionLabel: String = ""
-    ) = runMutation("اعلان با موفقیت به‌روزرسانی شد.") {
+    ) = runMutation(
+        "اعلان با موفقیت به‌روزرسانی شد.",
+        onSuccess = { refreshNotificationDeliveryHistory() }
+    ) {
         repository.community.updateNotification(
             session = _portalSession.value,
             notificationId = notificationId,
@@ -3851,6 +3881,12 @@ class BetmoViewModel(
             targetUserId = targetUserId,
             targetRole = targetRole,
             targetOrganizationId = targetOrganizationId,
+            audienceMode = audienceMode,
+            targetUserIds = targetUserIds,
+            targetSectionType = targetSectionType,
+            targetSectionId = targetSectionId,
+            targetMembershipStatus = targetMembershipStatus,
+            targetSummary = targetSummary,
             imageUrl = imageUrl,
             status = status,
             scheduledAt = scheduledAt,
@@ -3859,6 +3895,46 @@ class BetmoViewModel(
             downloadUrl = downloadUrl,
             actionLabel = actionLabel
         )
+    }
+
+    fun clearNotificationAudiencePreview() {
+        _notificationAudiencePreview.value = null
+    }
+
+    fun requestNotificationAudiencePreview(
+        audienceMode: String,
+        targetUserId: String = "",
+        targetUserIds: List<String> = emptyList(),
+        targetRole: String = "",
+        targetOrganizationId: String = "",
+        targetSectionType: String = "",
+        targetSectionId: String = "",
+        targetMembershipStatus: String = ""
+    ) {
+        viewModelScope.launch {
+            repository.community.previewNotificationAudience(
+                session = _portalSession.value,
+                audienceMode = audienceMode,
+                targetUserId = targetUserId,
+                targetUserIds = targetUserIds,
+                targetRole = targetRole,
+                targetOrganizationId = targetOrganizationId,
+                targetSectionType = targetSectionType,
+                targetSectionId = targetSectionId,
+                targetMembershipStatus = targetMembershipStatus
+            ).onSuccess { preview ->
+                _notificationAudiencePreview.value = preview
+            }.onFailure { err ->
+                _toastMessage.tryEmit(err.localizedMessage ?: "برآورد مخاطبان اعلان ناموفق بود.")
+            }
+        }
+    }
+
+    fun refreshNotificationDeliveryHistory(limit: Int = 50) {
+        viewModelScope.launch {
+            repository.community.listNotificationDeliveryHistory(_portalSession.value, limit)
+                .onSuccess { logs -> _notificationDeliveryLogs.value = logs }
+        }
     }
 
     fun deleteNotification(

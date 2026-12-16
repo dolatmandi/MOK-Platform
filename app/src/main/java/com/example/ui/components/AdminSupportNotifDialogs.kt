@@ -69,6 +69,9 @@ import com.example.util.JalaliCalendar
 const val ADMIN_DELETE_CONFIRM_MESSAGE =
     "آیا از حذف این مورد اطمینان دارید؟ پس از تأیید، این عملیات قابل بازگشت نخواهد بود."
 
+const val ADMIN_NOTIFICATION_DELETE_CONFIRM_MESSAGE =
+    "آیا از حذف این اعلان اطمینان دارید؟ پس از تأیید، اعلان از فهرست اعلانات فعال کاربران حذف خواهد شد."
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AdminEntityActionBar(
@@ -184,6 +187,7 @@ fun AdminEntityActionBar(
 fun AdminItemDeleteConfirmDialog(
     title: String = "تأیید حذف",
     itemLabel: String = "",
+    confirmMessage: String = ADMIN_DELETE_CONFIRM_MESSAGE,
     isDeleting: Boolean = false,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
@@ -210,7 +214,7 @@ fun AdminItemDeleteConfirmDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = ADMIN_DELETE_CONFIRM_MESSAGE,
+                    text = confirmMessage,
                     style = MaterialTheme.typography.bodyMedium,
                     color = DarkBrown
                 )
@@ -563,36 +567,46 @@ fun AdminTicketQuickDetailDialog(
                                 .fillMaxWidth()
                                 .testTag("admin_ticket_edit_subject_input")
                         )
-                        Text("دسته‌بندی", style = MaterialTheme.typography.labelMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("GENERAL", "ORG", "TECH", "MEMBERSHIP", "BILLING").forEach { cat ->
-                                FilterChip(
-                                    selected = categoryDraft == cat,
-                                    onClick = { categoryDraft = cat },
-                                    label = { Text(formatTicketCategoryFa(cat), style = MaterialTheme.typography.labelSmall) }
+                        MokStandardDropdown(
+                            label = "دسته‌بندی",
+                            options = listOf("GENERAL", "ORG", "TECH", "MEMBERSHIP", "BILLING").map { cat ->
+                                MokDropdownOption(
+                                    value = cat,
+                                    label = formatTicketCategoryFa(cat),
+                                    testTag = "admin_ticket_edit_cat_$cat"
                                 )
-                            }
-                        }
-                        Text("وضعیت", style = MaterialTheme.typography.labelMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("OPEN", "PENDING", "IN_PROGRESS", "ANSWERED", "CLOSED").forEach { st ->
-                                FilterChip(
-                                    selected = statusDraft == st,
-                                    onClick = { statusDraft = st },
-                                    label = { Text(formatTicketStatusFa(st), style = MaterialTheme.typography.labelSmall) }
+                            },
+                            selectedValue = categoryDraft,
+                            onSelect = { categoryDraft = it },
+                            testTag = "admin_ticket_edit_cat_dropdown"
+                        )
+                        val normalizedDraftStatus = if (statusDraft.equals("NEW", ignoreCase = true)) "OPEN" else statusDraft.uppercase()
+                        MokStandardDropdown(
+                            label = "وضعیت",
+                            options = listOf("OPEN", "PENDING", "IN_PROGRESS", "ANSWERED", "CLOSED").map { st ->
+                                MokDropdownOption(
+                                    value = st,
+                                    label = formatTicketStatusFa(st),
+                                    testTag = "admin_ticket_edit_status_$st"
                                 )
-                            }
-                        }
-                        Text("اولویت", style = MaterialTheme.typography.labelMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("LOW", "NORMAL", "HIGH", "URGENT").forEach { pr ->
-                                FilterChip(
-                                    selected = priorityDraft == pr,
-                                    onClick = { priorityDraft = pr },
-                                    label = { Text(formatTicketPriorityFa(pr), style = MaterialTheme.typography.labelSmall) }
+                            },
+                            selectedValue = normalizedDraftStatus,
+                            onSelect = { statusDraft = it },
+                            testTag = "admin_ticket_edit_status_dropdown"
+                        )
+                        MokStandardDropdown(
+                            label = "اولویت",
+                            options = listOf("LOW", "NORMAL", "HIGH", "URGENT").map { pr ->
+                                MokDropdownOption(
+                                    value = pr,
+                                    label = formatTicketPriorityFa(pr),
+                                    testTag = "admin_ticket_edit_prio_$pr"
                                 )
-                            }
-                        }
+                            },
+                            selectedValue = priorityDraft,
+                            onSelect = { priorityDraft = it },
+                            testTag = "admin_ticket_edit_prio_dropdown"
+                        )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = {

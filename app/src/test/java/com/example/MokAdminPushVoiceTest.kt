@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.example.data.model.AdminSecuritySession
 import com.example.data.model.AppNotification
 import com.example.data.model.AuthAudience
@@ -260,12 +261,18 @@ class MokAdminPushVoiceTest {
         }
 
         composeRule.onNodeWithTag("admin_notification_composer_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("admin_notif_cat_dropdown").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("admin_notif_cat_NEWS").assertIsDisplayed()
         composeRule.onNodeWithTag("admin_notif_cat_ANNOUNCEMENT").assertIsDisplayed()
         composeRule.onNodeWithTag("admin_notif_cat_EVENT").assertIsDisplayed()
         composeRule.onNodeWithTag("admin_notif_cat_PROGRAM").assertIsDisplayed()
         composeRule.onNodeWithTag("admin_notif_cat_CALL").assertIsDisplayed()
         composeRule.onNodeWithTag("admin_notif_cat_MANAGEMENT").assertIsDisplayed()
+        composeRule.onNodeWithTag("admin_notif_cat_NEWS").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("admin_notif_audience_dropdown").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("admin_notif_audience_ORG").assertIsDisplayed()
     }
 

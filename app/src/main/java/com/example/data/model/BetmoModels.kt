@@ -1185,12 +1185,12 @@ object UserRequestStatus {
     )
 
     val filterStatuses: List<Pair<String, String>> = listOf(
-        "ALL" to "همه",
+        "ALL" to "همه وضعیت‌ها",
         NEW to "در انتظار بررسی",
         REVIEWING to "در حال بررسی",
         NEEDS_INFO to "نیاز به تکمیل",
-        APPROVED to "تأییدشده",
-        REJECTED to "ردشده",
+        APPROVED to "تأیید شده",
+        REJECTED to "رد شده",
         SUSPENDED to "معلق",
         CLOSED to "مختومه"
     )
@@ -1200,8 +1200,8 @@ object UserRequestStatus {
         REVIEWED -> "بررسی‌شده"
         REVIEWING -> "در حال بررسی"
         NEEDS_INFO -> "نیاز به تکمیل"
-        APPROVED -> "تأییدشده"
-        REJECTED -> "ردشده"
+        APPROVED -> "تأیید شده"
+        REJECTED -> "رد شده"
         SUSPENDED -> "معلق"
         RESOLVED -> "تکمیل‌شده"
         CLOSED -> "مختومه"
@@ -1358,6 +1358,17 @@ data class ProductItem(
 
 @Keep
 @IgnoreExtraProperties
+data class TicketStatusHistoryEntry(
+    val fromStatus: String = "",
+    val toStatus: String = "",
+    val actorId: String = "",
+    val actorUsername: String = "",
+    val actorRole: String = "",
+    val timestamp: String = ""
+)
+
+@Keep
+@IgnoreExtraProperties
 data class SupportTicket(
     @DocumentId val id: String = "",
     val ticketCode: String = "",
@@ -1366,14 +1377,15 @@ data class SupportTicket(
     val phone: String = "",
     val subject: String = "",
     val category: String = "GENERAL",
-    val status: String = "OPEN", // OPEN, IN_PROGRESS, ANSWERED, CLOSED
-    val priority: String = "NORMAL", // LOW, NORMAL, HIGH
+    val status: String = "OPEN", // OPEN, PENDING, IN_PROGRESS, ANSWERED, CLOSED
+    val priority: String = "NORMAL", // LOW, NORMAL, HIGH, URGENT
     val assignedAdminUsername: String = "",
     val assignedAdminTitle: String = "",
     val lastResponseAtText: String = "",
     val messagesCount: Int = 0,
     val internalNotesCount: Int = 0,
     val internalNotes: List<TicketInternalNote> = emptyList(),
+    val statusHistory: List<TicketStatusHistoryEntry> = emptyList(),
     val createdAtText: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
@@ -1424,6 +1436,10 @@ data class AppNotification(
     val deliveredCount: Int = 0,
     val failedCount: Int = 0,
     val audienceMode: String = "ALL",
+    val targetUserIds: List<String> = emptyList(),
+    val targetSectionType: String = "",
+    val targetSectionId: String = "",
+    val targetMembershipStatus: String = "",
     val targetSummary: String = "",
     val targetedRecipientsCount: Int = 0,
     val targetedTokensCount: Int = 0,

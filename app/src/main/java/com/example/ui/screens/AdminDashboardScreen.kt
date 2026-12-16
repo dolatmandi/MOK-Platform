@@ -90,6 +90,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.AdminSecuritySession
+import com.example.data.model.AppNotification
 import com.example.data.model.Artist
 import com.example.data.model.BackendAdminAccount
 import com.example.data.model.Campaign
@@ -122,7 +123,11 @@ import com.example.data.model.UserRequest
 import com.example.data.model.UserRequestStatus
 import com.example.data.model.UserRole
 import com.example.data.model.Venue
+import com.example.data.model.SupportTicket
 import com.example.data.model.Workshop
+import com.example.ui.components.AdminItemDeleteConfirmDialog
+import com.example.ui.components.AdminNotificationDetailDialog
+import com.example.ui.components.AdminTicketQuickDetailDialog
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.MetallicGoldBrush
 import com.example.ui.components.sectionMembershipManagementSection
@@ -246,6 +251,12 @@ fun AdminDashboardScreen(
     val chatModerationState by viewModel.chatModerationState.collectAsStateWithLifecycle()
     val onlinePresenceUsers by viewModel.onlinePresenceUsers.collectAsStateWithLifecycle()
     val teamForumAuthorizedUserIds by viewModel.teamForumAuthorizedUserIds.collectAsStateWithLifecycle()
+    val teamForumAccessStatus by viewModel.teamForumAccessStatus.collectAsStateWithLifecycle()
+    val teamForumCanManage by viewModel.teamForumCanManage.collectAsStateWithLifecycle()
+    val teamForumMembers by viewModel.teamForumMembers.collectAsStateWithLifecycle()
+    val teamForumLookupResults by viewModel.teamForumLookupResults.collectAsStateWithLifecycle()
+    val teamForumLookupLoading by viewModel.teamForumLookupLoading.collectAsStateWithLifecycle()
+    val teamForumLookupError by viewModel.teamForumLookupError.collectAsStateWithLifecycle()
     val ticketVoiceUploading by viewModel.ticketVoiceUploading.collectAsStateWithLifecycle()
     val identityChangeRequests by viewModel.identityChangeRequests.collectAsStateWithLifecycle()
     val recoveryAuditLogs by viewModel.recoveryAuditLogs.collectAsStateWithLifecycle()
@@ -253,6 +264,8 @@ fun AdminDashboardScreen(
     val sectionMembershipCounts by viewModel.sectionMembershipCounts.collectAsStateWithLifecycle()
     val sectionMembershipAuditLogs by viewModel.sectionMembershipAuditLogs.collectAsStateWithLifecycle()
     val isAdminMutationInProgress by viewModel.adminMutationInProgress.collectAsStateWithLifecycle()
+    val deletingTicketIds by viewModel.deletingTicketIds.collectAsStateWithLifecycle()
+    val deletingNotificationIds by viewModel.deletingNotificationIds.collectAsStateWithLifecycle()
     val selectedAdminDetails by viewModel.selectedAdminDetails.collectAsStateWithLifecycle()
     val adminDetailsLoading by viewModel.adminDetailsLoading.collectAsStateWithLifecycle()
     val cardColorThemeState = rememberCardColorThemeEditorState(cardThemeConfig)
@@ -262,6 +275,7 @@ fun AdminDashboardScreen(
     val context = LocalContext.current
     val isOwner = portalSession.role == UserRole.OWNER
     val isOwnerOrAdmin = isOwner || portalSession.role == UserRole.ADMIN
+    val canManageTeamForum = teamForumCanManage || portalSession.canManageTeamForum
     val scopedOrgId = if (portalSession.role.isOrgManager) portalSession.managedOrganizationId else ""
     val scopedOrganizations = if (scopedOrgId.isNotBlank()) organizations.filter { it.id == scopedOrgId } else organizations
     val scopedOrgMemberships = if (scopedOrgId.isNotBlank()) orgMemberships.filter { it.organizationId == scopedOrgId } else orgMemberships
@@ -340,7 +354,7 @@ fun AdminDashboardScreen(
             }
             add(AdminGridTileSpec("SUPPORT_NOTIFS", tileTitle, Icons.Default.SupportAgent, ClassicalNavy, openTickets))
         }
-        if (isOwnerOrAdmin || hasPerm("REQUESTS")) {
+        if (isOwnerOrAdmin || hasPerm("REQUESTS") || hasPerm("TEAM_FORUM")) {
             val openReportsCount = chatReports.count { it.status.equals("OPEN", true) || it.status.equals("PENDING", true) }
             add(AdminGridTileSpec("CHAT_OVERSIGHT", "اتاق‌های گفتگو و نظارت", Icons.Default.Forum, StageBurgundy, openReportsCount))
         }
@@ -376,6 +390,9 @@ fun AdminDashboardScreen(
                 viewModel.refreshSectionMemberships()
                 viewModel.refreshSectionMembershipAuditLogs()
             }
+            "CHAT_OVERSIGHT" -> {
+                viewModel.refreshTeamForumAccess()
+            }
             "SECURITY_USERS" -> {
                 viewModel.refreshBackendAdmins()
                 viewModel.refreshRecoveryAdminData()
@@ -403,7 +420,31 @@ fun AdminDashboardScreen(
     var resetPasswordAdmin by remember { mutableStateOf<BackendAdminAccount?>(null) }
     var suspendActionState by remember { mutableStateOf<Pair<BackendAdminAccount, Boolean>?>(null) }
     var showOwnAdminProfileDialog by remember { mutableStateOf(false) }
-    var editingNotification by remember { mutableStateOf<com.example.data.model.AppNotification?>(null) }
+    var editingNotification by remember { mutableStateOf<AppNotification?>(null) }
+    var pendingDeleteTicket by remember { mutableStateOf<SupportTicket?>(null) }
+    var pendingDeleteNotification by remember { mutableStateOf<AppNotification?>(null) }
+    var viewingTicketState by remember { mutableStateOf<Pair<SupportTicket, Boolean>?>(null) }
+    var viewingNotification by remember { mutableStateOf<AppNotification?>(null) }
+
+    LaunchedEffect(supportTickets) {
+        viewingTicketState?.let { (target, _) ->
+            if (supportTickets.none { it.id == target.id }) {
+                viewingTicketState = null
+            }
+        }
+    }
+    LaunchedEffect(notifications) {
+        editingNotification?.let { target ->
+            if (notifications.none { it.id == target.id }) {
+                editingNotification = null
+            }
+        }
+        viewingNotification?.let { target ->
+            if (notifications.none { it.id == target.id }) {
+                viewingNotification = null
+            }
+        }
+    }
 
     LaunchedEffect(backendAdmins) {
         editingAdminAccount?.let { target ->
@@ -728,8 +769,8 @@ fun AdminDashboardScreen(
                     authToken = portalSession.token,
                     editingNotification = editingNotification,
                     onSelectEditNotification = { editingNotification = it },
-                    canManageNotifications = isOwnerOrAdmin || hasPerm("PAGES"),
-                    canManageTickets = isOwnerOrAdmin || hasPerm("REQUESTS"),
+                    canManageNotifications = isOwner || hasPerm("PAGES"),
+                    canManageTickets = isOwner || hasPerm("REQUESTS"),
                     onSendNotificationWithUpdate = { title, body, category, routeKey, targetUserId, targetRole, targetOrganizationId, imageUrl, status, scheduledAt, targetVersionCode, targetVersionName, downloadUrl, actionLabel ->
                         viewModel.sendNotification(
                             title = title,
@@ -766,7 +807,18 @@ fun AdminDashboardScreen(
                             downloadUrl = downloadUrl,
                             actionLabel = actionLabel
                         )
-                    }
+                    },
+                    onDeleteTicket = { ticket ->
+                        if (isOwner || hasPerm("REQUESTS")) pendingDeleteTicket = ticket
+                    },
+                    onDeleteNotification = { notif ->
+                        if (isOwner || hasPerm("PAGES")) pendingDeleteNotification = notif
+                    },
+                    onViewTicketDetails = { ticket -> viewingTicketState = ticket to false },
+                    onEditTicket = { ticket -> viewingTicketState = ticket to true },
+                    onViewNotificationDetails = { notif -> viewingNotification = notif },
+                    deletingTicketIds = deletingTicketIds,
+                    deletingNotificationIds = deletingNotificationIds
                 )
                 "BTMO_STRUCTURE" -> adminOrganizationsFloorsPositionsSocialSection(
                     organizations = scopedOrganizations,
@@ -830,8 +882,16 @@ fun AdminDashboardScreen(
                     onUpdateReportStatus = { rid, st -> viewModel.updateChatReportStatus(rid, st) },
                     onOpenChatRoom = onOpenChatRoom,
                     isOwner = isOwner,
+                    canManageTeamForum = canManageTeamForum,
                     teamForumAuthorizedUserIds = teamForumAuthorizedUserIds,
-                    onUpdateTeamForumAccess = viewModel::updateTeamForumMemberAccess
+                    teamForumMembers = teamForumMembers,
+                    teamForumLookupResults = teamForumLookupResults,
+                    teamForumLookupLoading = teamForumLookupLoading,
+                    teamForumLookupError = teamForumLookupError,
+                    onLookupTeamForumUsers = viewModel::lookupTeamForumUsers,
+                    onClearTeamForumLookup = viewModel::clearTeamForumLookup,
+                    onUpdateTeamForumAccess = viewModel::updateTeamForumMemberAccess,
+                    onChangeTeamForumMemberAccess = viewModel::changeTeamForumMemberAccess
                 )
                 "MODERATION" -> adminModerationAndProductionsSection(
                     chatReports = chatReports,
@@ -1526,6 +1586,81 @@ fun AdminDashboardScreen(
                     phone = profile.phone,
                     nationalCode = profile.nationalCode,
                     membershipCategory = profile.membershipCategory
+                )
+            }
+        )
+    }
+    viewingTicketState?.let { (selectedTicket, startInEdit) ->
+        val freshTicket = supportTickets.firstOrNull { it.id == selectedTicket.id } ?: selectedTicket
+        val canManageTickets = isOwner || hasPerm("REQUESTS")
+        AdminTicketQuickDetailDialog(
+            ticket = freshTicket,
+            messages = ticketMessages.filter { it.ticketId == freshTicket.id },
+            startInEditMode = startInEdit,
+            canEdit = canManageTickets,
+            canDelete = canManageTickets,
+            isDeleting = freshTicket.id in deletingTicketIds,
+            authToken = portalSession.token,
+            onDismiss = { viewingTicketState = null },
+            onSaveEdit = { subject, category, status, priority ->
+                viewModel.updateSupportTicket(
+                    ticketId = freshTicket.id,
+                    status = status,
+                    priority = priority,
+                    category = category,
+                    subject = subject
+                )
+            },
+            onDelete = { pendingDeleteTicket = freshTicket }
+        )
+    }
+    viewingNotification?.let { selectedNotif ->
+        val freshNotif = notifications.firstOrNull { it.id == selectedNotif.id } ?: selectedNotif
+        val canManageNotifications = isOwner || hasPerm("PAGES")
+        AdminNotificationDetailDialog(
+            notification = freshNotif,
+            canEdit = canManageNotifications,
+            canDelete = canManageNotifications,
+            isDeleting = freshNotif.id in deletingNotificationIds,
+            onDismiss = { viewingNotification = null },
+            onEdit = {
+                editingNotification = freshNotif
+                viewingNotification = null
+            },
+            onDelete = { pendingDeleteNotification = freshNotif }
+        )
+    }
+    pendingDeleteTicket?.let { ticket ->
+        AdminItemDeleteConfirmDialog(
+            title = "حذف تیکت",
+            itemLabel = ticket.subject.ifBlank { ticket.ticketCode.ifBlank { ticket.id } },
+            isDeleting = ticket.id in deletingTicketIds,
+            onDismiss = { pendingDeleteTicket = null },
+            onConfirm = {
+                viewModel.deleteSupportTicket(
+                    ticketId = ticket.id,
+                    onSuccess = {
+                        if (viewingTicketState?.first?.id == ticket.id) viewingTicketState = null
+                    },
+                    onComplete = { pendingDeleteTicket = null }
+                )
+            }
+        )
+    }
+    pendingDeleteNotification?.let { notif ->
+        AdminItemDeleteConfirmDialog(
+            title = "حذف اعلان",
+            itemLabel = notif.title.ifBlank { notif.id },
+            isDeleting = notif.id in deletingNotificationIds,
+            onDismiss = { pendingDeleteNotification = null },
+            onConfirm = {
+                viewModel.deleteNotification(
+                    notificationId = notif.id,
+                    onSuccess = {
+                        if (editingNotification?.id == notif.id) editingNotification = null
+                        if (viewingNotification?.id == notif.id) viewingNotification = null
+                    },
+                    onComplete = { pendingDeleteNotification = null }
                 )
             }
         )

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Refresh
@@ -68,6 +69,7 @@ import com.example.data.model.AssignableAdminSummary
 import com.example.data.model.SupportTicket
 import com.example.data.model.SupportTicketMessage
 import com.example.data.model.TicketFilterQuery
+import com.example.ui.components.AdminEntityActionBar
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.VoiceMessagePlayerRow
 import com.example.ui.components.VoiceMessageRecorderBar
@@ -123,7 +125,11 @@ fun LazyListScope.adminTicketDashboardSection(
     isLoading: Boolean,
     onQueryChange: ((TicketFilterQuery) -> TicketFilterQuery) -> Unit,
     onRefresh: () -> Unit,
-    onOpenTicketWorkspace: (SupportTicket) -> Unit
+    onOpenTicketWorkspace: (SupportTicket) -> Unit,
+    onDeleteTicket: ((SupportTicket) -> Unit)? = null,
+    onViewTicketDetails: ((SupportTicket) -> Unit)? = null,
+    onEditTicket: ((SupportTicket) -> Unit)? = null,
+    deletingTicketIds: Set<String> = emptySet()
 ) {
     item(key = "admin_ticket_header_tabs") {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -241,7 +247,11 @@ fun LazyListScope.adminTicketDashboardSection(
                 }
             },
             onRowClick = onOpenTicketWorkspace,
-            onPageChange = { newPage -> onQueryChange { it.copy(page = newPage) } }
+            onPageChange = { newPage -> onQueryChange { it.copy(page = newPage) } },
+            onViewTicket = onViewTicketDetails ?: onOpenTicketWorkspace,
+            onEditTicket = onEditTicket ?: onOpenTicketWorkspace,
+            onDeleteTicket = onDeleteTicket,
+            deletingTicketIds = deletingTicketIds
         )
     }
 }
@@ -378,7 +388,11 @@ private fun TicketSpreadsheetTableCard(
     query: TicketFilterQuery,
     onToggleSort: (String) -> Unit,
     onRowClick: (SupportTicket) -> Unit,
-    onPageChange: (Int) -> Unit
+    onPageChange: (Int) -> Unit,
+    onViewTicket: (SupportTicket) -> Unit = onRowClick,
+    onEditTicket: (SupportTicket) -> Unit = onRowClick,
+    onDeleteTicket: ((SupportTicket) -> Unit)? = null,
+    deletingTicketIds: Set<String> = emptySet()
 ) {
     BetmoLuxuryGlassCard(
         shape = RoundedCornerShape(16.dp),
@@ -404,6 +418,7 @@ private fun TicketSpreadsheetTableCard(
                     TicketSortHeaderCell("وضعیت", "status", 125.dp, query, onToggleSort)
                     TicketHeaderCell("مدیر مسئول", 150.dp)
                     TicketHeaderCell("آخرین پاسخ", 145.dp)
+                    TicketHeaderCell("عملیات", 390.dp)
                 }
 
                 if (page.tickets.isEmpty()) {
@@ -525,6 +540,22 @@ private fun TicketSpreadsheetTableCard(
                                 modifier = Modifier.width(145.dp),
                                 maxLines = 1
                             )
+
+                            // 8. Actions
+                            Box(modifier = Modifier.width(390.dp)) {
+                                AdminEntityActionBar(
+                                    viewTag = "admin_view_ticket_btn_${ticket.id}",
+                                    editTag = "admin_edit_ticket_btn_${ticket.id}",
+                                    deleteTag = "admin_delete_ticket_btn_${ticket.id}",
+                                    deleteLabel = "حذف تیکت",
+                                    canEdit = true,
+                                    canDelete = onDeleteTicket != null,
+                                    isDeleting = ticket.id in deletingTicketIds,
+                                    onView = { onViewTicket(ticket) },
+                                    onEdit = { onEditTicket(ticket) },
+                                    onDelete = { onDeleteTicket?.invoke(ticket) }
+                                )
+                            }
                         }
                         HorizontalDivider(color = GoldAccent.copy(alpha = 0.22f))
                     }
@@ -632,7 +663,9 @@ fun AdminTicketWorkspaceDialog(
     onUpdateTicketMeta: (status: String?, priority: String?, assignedAdminUsername: String?, category: String?) -> Unit,
     onReplyText: (String) -> Unit,
     onReplyVoice: (bytes: ByteArray, durationSec: Int, fileName: String) -> Unit,
-    onAddInternalNote: (String) -> Unit
+    onAddInternalNote: (String) -> Unit,
+    onDeleteTicket: (() -> Unit)? = null,
+    isDeleting: Boolean = false
 ) {
     val resolvedTicket = detail?.ticket?.takeIf { it.id == ticket.id } ?: ticket
     val resolvedMessages = if (detail != null && detail.ticket.id == ticket.id) detail.messages else fallbackMessages
@@ -679,11 +712,30 @@ fun AdminTicketWorkspaceDialog(
                                 color = WarmWhite.copy(alpha = 0.85f)
                             )
                         }
-                        IconButton(
-                            onClick = onDismiss,
-                            modifier = Modifier.testTag("admin_ticket_workspace_close_btn")
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.Close, contentDescription = "بستن پنجره تیکت", tint = GoldLight)
+                            if (onDeleteTicket != null) {
+                                Button(
+                                    onClick = onDeleteTicket,
+                                    enabled = !isDeleting,
+                                    colors = ButtonDefaults.buttonColors(containerColor = ErrorRed, contentColor = WarmWhite),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("admin_ticket_workspace_delete_btn")
+                                ) {
+                                    Icon(Icons.Default.Delete, contentDescription = "حذف تیکت", modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("حذف تیکت", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            IconButton(
+                                onClick = onDismiss,
+                                modifier = Modifier.testTag("admin_ticket_workspace_close_btn")
+                            ) {
+                                Icon(Icons.Default.Close, contentDescription = "بستن پنجره تیکت", tint = GoldLight)
+                            }
                         }
                     }
                 }

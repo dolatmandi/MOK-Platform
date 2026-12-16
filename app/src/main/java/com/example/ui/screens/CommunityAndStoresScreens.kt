@@ -82,6 +82,7 @@ import com.example.data.model.ProductItem
 import com.example.data.model.SeedData
 import com.example.data.model.SmartMembershipSubmission
 import com.example.data.model.Store
+import com.example.data.model.TeamForumAccessStatus
 import com.example.ui.components.BetmoAccentBadge
 import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.BetmoEmptyStateCard
@@ -92,6 +93,7 @@ import com.example.ui.components.GlobalAdminAddButton
 import com.example.ui.components.GlobalAdminCardActionsRow
 import com.example.ui.components.GlobalAdminDeleteConfirmDialog
 import com.example.ui.components.LuxuryGoldButton
+import com.example.ui.components.ManagementForumEntryCard
 import com.example.ui.components.MusicalRhythmDivider
 import com.example.ui.components.RequestSubmissionDialog
 import com.example.ui.components.StaggeredLuxuryReveal
@@ -141,6 +143,7 @@ fun CommunityScreen(
     onSaveOrganization: ((OrganizationItem) -> Unit)? = null,
     onDeleteOrganization: ((String) -> Unit)? = null,
     canAccessTeamForum: Boolean = false,
+    teamForumAccessStatus: TeamForumAccessStatus = TeamForumAccessStatus.NONE,
     onOpenTeamForum: (() -> Unit)? = null
 ) {
     var editingOrgDialog by remember { mutableStateOf<Pair<Boolean, OrganizationItem?>>(false to null) }
@@ -227,81 +230,15 @@ fun CommunityScreen(
             }
         }
 
-        if (canAccessTeamForum && onOpenTeamForum != null) {
-            item(key = "organizations_private_team_forum") {
-                BetmoLuxuryGlassCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("organizations_team_forum_card"),
-                    shape = RoundedCornerShape(18.dp),
-                    borderStroke = BorderStroke(1.4.dp, GoldAccent),
-                    onClick = onOpenTeamForum
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(
-                                        LuxuryBlack.copy(alpha = 0.94f),
-                                        StageBurgundy.copy(alpha = 0.88f)
-                                    )
-                                )
-                            )
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = GoldAccent.copy(alpha = 0.22f),
-                                border = BorderStroke(1.dp, GoldAccent),
-                                modifier = Modifier.size(44.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.WorkspacePremium,
-                                        contentDescription = "تالار اختصاصی تیم MOK",
-                                        tint = GoldLight,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
-                            }
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = "تالار هم‌اندیشی و مدیریت MOK",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = GoldLight,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "فضای اختصاصی تعامل، هم‌اندیشی و هماهنگی مالک و اعضای مجاز مدیریت MOK",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = WarmWhite.copy(alpha = 0.92f)
-                                )
-                            }
-                        }
-                        Button(
-                            onClick = onOpenTeamForum,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = GoldAccent,
-                                contentColor = LuxuryBlack
-                            ),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("open_team_forum_btn")
-                        ) {
-                            Text("ورود به تالار (مخصوص اعضای مجاز)", fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
+        item(key = "organizations_private_team_forum") {
+            ManagementForumEntryCard(
+                canAccessTeamForum = canAccessTeamForum,
+                accessStatus = teamForumAccessStatus,
+                onOpenTeamForum = onOpenTeamForum,
+                cardTestTag = "organizations_team_forum_card",
+                buttonTestTag = "open_team_forum_btn",
+                statusTestTag = "organizations_team_forum_status"
+            )
         }
 
         itemsIndexed(sectorBars, key = { _, row -> row.first }) { idx, (tag, title, iconAndAction) ->

@@ -52,7 +52,17 @@ sealed class ChatSocketEvent {
         val isTyping: Boolean,
         val atMs: Long
     ) : ChatSocketEvent()
-    data class AccessRevoked(val roomId: String, val reason: String) : ChatSocketEvent()
+    data class AccessRevoked(
+        val roomId: String,
+        val reason: String,
+        val status: String = "REVOKED"
+    ) : ChatSocketEvent()
+    data class TeamForumAccessUpdated(
+        val roomId: String,
+        val canAccess: Boolean,
+        val accessStatus: String,
+        val reason: String = ""
+    ) : ChatSocketEvent()
     data class RoomAccessDenied(val roomId: String, val code: String, val message: String) : ChatSocketEvent()
 }
 
@@ -363,12 +373,23 @@ class ChatWebSocketClient {
                 _events.tryEmit(
                     ChatSocketEvent.AccessRevoked(
                         roomId = roomId,
-                        reason = obj.optString("reason", "دسترسی شما به این اتاق گفتگو لغو شد.")
+                        reason = obj.optString("reason", "دسترسی شما به این اتاق گفتگو لغو شد."),
+                        status = obj.optString("status", "REVOKED")
                     )
                 )
-                if (roomId.isBlank() || roomId == com.example.data.model.SeedData.TEAM_FORUM_ROOM_ID) {
+                if (roomId.isBlank()) {
                     disconnect()
                 }
+            }
+            "TEAM_FORUM_ACCESS_UPDATED" -> {
+                _events.tryEmit(
+                    ChatSocketEvent.TeamForumAccessUpdated(
+                        roomId = roomId.ifBlank { com.example.data.model.SeedData.TEAM_FORUM_ROOM_ID },
+                        canAccess = obj.optBoolean("canAccess", false),
+                        accessStatus = obj.optString("accessStatus", "NONE"),
+                        reason = obj.optString("reason", "")
+                    )
+                )
             }
             "ROOM_ACCESS_DENIED" -> {
                 _events.tryEmit(

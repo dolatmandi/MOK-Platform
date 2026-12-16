@@ -167,6 +167,10 @@ sealed interface ProfilePhotoUploadState {
     ) : ProfilePhotoUploadState
 }
 
+const val PRIMARY_OWNER_STABLE_ID = "owner_primary_admin"
+const val PRIMARY_OWNER_USERNAME = "admin"
+const val PRIMARY_OWNER_PHONE = "09189282867"
+
 data class PortalAuthSession(
     val authenticated: Boolean = false,
     val audience: AuthAudience = AuthAudience.VISITOR,
@@ -250,18 +254,32 @@ data class PortalAuthSession(
         get() = isAdminSession && role == UserRole.OWNER
 
     val resolvedIsPrimaryOwner: Boolean
-        get() = isAdminSession && (
-            isPrimaryOwner ||
-                (role == UserRole.OWNER && (username.equals("admin", ignoreCase = true) || phone == "09189282867"))
-            )
+        get() {
+            if (!isAdminSession || role != UserRole.OWNER) return false
+            val cleanId = userId.trim()
+            val cleanUsername = username.trim().removePrefix("@").trim()
+            val normPhone = com.example.util.IdentityValidators.normalizeIranianMobile(phone) ?: phone.trim()
+            if (cleanId.isNotBlank()) {
+                val isCanonicalId = cleanId.equals(PRIMARY_OWNER_STABLE_ID, ignoreCase = true) ||
+                    cleanId.equals("admin:$PRIMARY_OWNER_USERNAME", ignoreCase = true)
+                if (isCanonicalId) return true
+                val isLegacyPrimaryPhoneUserId = cleanId.equals("owner_$PRIMARY_OWNER_PHONE", ignoreCase = true) ||
+                    cleanId.startsWith("usr_", ignoreCase = true) ||
+                    cleanId.startsWith("u_", ignoreCase = true)
+                if (isLegacyPrimaryPhoneUserId && normPhone == PRIMARY_OWNER_PHONE) return true
+                return false
+            }
+            return cleanUsername.equals(PRIMARY_OWNER_USERNAME, ignoreCase = true) ||
+                normPhone == PRIMARY_OWNER_PHONE
+        }
 
     val resolvedAdminTierRank: Int
-        get() = if (adminTier > 0) adminTier else when {
+        get() = when {
             resolvedIsPrimaryOwner -> 100
             role == UserRole.OWNER -> 85
-            role == UserRole.ADMIN -> 70
-            role == UserRole.ORG_MANAGER -> 50
-            role == UserRole.EDITOR -> 30
+            role == UserRole.ADMIN -> if (adminTier in 60..80) adminTier else 70
+            role == UserRole.ORG_MANAGER -> if (adminTier in 40..60) adminTier else 50
+            role == UserRole.EDITOR -> if (adminTier in 20..40) adminTier else 30
             else -> 10
         }
 
@@ -277,6 +295,11 @@ data class PortalAuthSession(
     val canAccessAdminManagement: Boolean
         get() = isAdminSession && !mustChangePassword && (
             isOwner || (isAdmin && (permissions.isEmpty() || hasPermission("USERS")))
+            )
+
+    val canManageTeamForum: Boolean
+        get() = isAdminSession && !mustChangePassword && (
+            isOwner || hasPermission("TEAM_FORUM")
             )
 
     val isAngelsApproved: Boolean
@@ -345,16 +368,37 @@ data class BackendAdminAccount(
 ) {
     val parsedRole: UserRole get() = UserRole.fromRaw(role)
     val resolvedIsPrimaryOwner: Boolean
-        get() = isPrimaryOwner || (
-            parsedRole == UserRole.OWNER && (username.equals("admin", ignoreCase = true) || phone == "09189282867")
-            )
+        get() {
+            val cleanId = id.trim()
+            val cleanUsername = username.trim().removePrefix("@").trim()
+            val normPhone = com.example.util.IdentityValidators.normalizeIranianMobile(phone) ?: phone.trim()
+            if (cleanId.isNotBlank()) {
+                val isCanonicalId = cleanId.equals(PRIMARY_OWNER_STABLE_ID, ignoreCase = true) ||
+                    cleanId.equals("admin:$PRIMARY_OWNER_USERNAME", ignoreCase = true)
+                if (isCanonicalId) {
+                    return cleanUsername.isBlank() || cleanUsername.equals(PRIMARY_OWNER_USERNAME, ignoreCase = true)
+                }
+                if (accountSource.equals("USER_ROLE", ignoreCase = true) &&
+                    parsedRole == UserRole.OWNER &&
+                    normPhone == PRIMARY_OWNER_PHONE &&
+                    !isRevoked
+                ) {
+                    return true
+                }
+                return false
+            }
+            return parsedRole == UserRole.OWNER && (
+                cleanUsername.equals(PRIMARY_OWNER_USERNAME, ignoreCase = true) ||
+                    (accountSource.equals("USER_ROLE", ignoreCase = true) && normPhone == PRIMARY_OWNER_PHONE && !isRevoked)
+                )
+        }
     val resolvedTierRank: Int
-        get() = if (adminTier > 0) adminTier else when {
+        get() = when {
             resolvedIsPrimaryOwner -> 100
             parsedRole == UserRole.OWNER -> 85
-            parsedRole == UserRole.ADMIN -> 70
-            parsedRole == UserRole.ORG_MANAGER -> 50
-            parsedRole == UserRole.EDITOR -> 30
+            parsedRole == UserRole.ADMIN -> if (adminTier in 60..80) adminTier else 70
+            parsedRole == UserRole.ORG_MANAGER -> if (adminTier in 40..60) adminTier else 50
+            parsedRole == UserRole.EDITOR -> if (adminTier in 20..40) adminTier else 30
             else -> 10
         }
     val resolvedAccountStatus: String
@@ -392,16 +436,27 @@ data class BackendAdminAccount(
         return false
     }
 
-    fun isSelfFor(actor: PortalAuthSession): Boolean =
-        (id.isNotBlank() && actor.userId.isNotBlank() && id.equals(actor.userId, ignoreCase = true)) ||
-            (linkedUserId.isNotBlank() && actor.userId.isNotBlank() && linkedUserId.equals(actor.userId, ignoreCase = true)) ||
-            (username.isNotBlank() && actor.username.isNotBlank() && username.equals(actor.username, ignoreCase = true)) ||
-            (actor.resolvedIsPrimaryOwner && resolvedIsPrimaryOwner)
+    fun isSelfFor(actor: PortalAuthSession): Boolean {
+        val actorIsPrimary = actor.resolvedIsPrimaryOwner
+        val targetIsPrimary = resolvedIsPrimaryOwner
+        if (actorIsPrimary && targetIsPrimary) return true
+        if (actorIsPrimary != targetIsPrimary && id.isNotBlank()) return false
+        val cleanActorId = actor.userId.trim()
+        val cleanActorUsername = actor.username.trim().removePrefix("@").trim()
+        val cleanId = id.trim()
+        val cleanLinkedId = linkedUserId.trim()
+        val cleanUsername = username.trim().removePrefix("@").trim()
+        return (cleanId.isNotBlank() && cleanActorId.isNotBlank() && cleanId.equals(cleanActorId, ignoreCase = true)) ||
+            (cleanLinkedId.isNotBlank() && cleanActorId.isNotBlank() && cleanLinkedId.equals(cleanActorId, ignoreCase = true)) ||
+            (cleanUsername.isNotBlank() && cleanActorUsername.isNotBlank() && cleanUsername.equals(cleanActorUsername, ignoreCase = true))
+    }
 
     fun canActorManage(actor: PortalAuthSession): Boolean {
-        if (isSelfFor(actor) || resolvedIsPrimaryOwner) return false
-        if (canManage != null) return canManage
-        return actor.canAccessAdminManagement && actor.resolvedAdminTierRank > resolvedTierRank
+        if (isSelfFor(actor) || resolvedIsPrimaryOwner || !actor.canAccessAdminManagement) return false
+        if (parsedRole == UserRole.OWNER && !actor.resolvedIsPrimaryOwner) return false
+        if (actor.resolvedIsPrimaryOwner) return true
+        if (canManage != null) return canManage && actor.resolvedAdminTierRank > resolvedTierRank
+        return actor.resolvedAdminTierRank > resolvedTierRank
     }
 
     val fullName: String
@@ -1588,12 +1643,26 @@ object MokAccessPolicy {
 
     fun canAccessTeamForum(
         session: PortalAuthSession,
-        authorizedUserIds: Set<String> = emptySet()
+        authorizedUserIds: Set<String> = emptySet(),
+        serverAccessStatus: TeamForumAccessStatus? = null
     ): AccessCheckResult {
         if (!session.authenticated || session.isRevoked) {
             return AccessCheckResult.Denied(
                 "تالار هم‌اندیشی و مدیریت موک منحصراً ویژه مالک و اعضای مجاز مدیریت است."
             )
+        }
+        if (session.resolvedIsPrimaryOwner) {
+            return AccessCheckResult.Allowed
+        }
+        when (serverAccessStatus) {
+            TeamForumAccessStatus.GRANTED -> return AccessCheckResult.Allowed
+            TeamForumAccessStatus.DISABLED -> return AccessCheckResult.Denied(
+                "دسترسی شما به تالار هم‌اندیشی و مدیریت MOK موقتاً غیرفعال شده است."
+            )
+            TeamForumAccessStatus.REVOKED -> return AccessCheckResult.Denied(
+                "دسترسی شما به تالار هم‌اندیشی و مدیریت MOK لغو شده است."
+            )
+            TeamForumAccessStatus.NONE, null -> Unit
         }
         val roleAllowed = session.canAccessManagementChat ||
             session.role == UserRole.OWNER ||

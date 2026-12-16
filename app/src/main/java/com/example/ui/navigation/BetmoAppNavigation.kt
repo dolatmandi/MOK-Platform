@@ -163,6 +163,7 @@ import com.example.data.model.SectionType
 import com.example.data.model.SeedData
 import com.example.data.model.OrgIntroVideoCategory
 import com.example.data.model.Store
+import com.example.data.model.TeamForumAccessStatus
 import com.example.data.model.UserPosition
 import com.example.data.model.UserRole
 import com.example.data.model.Venue
@@ -557,6 +558,7 @@ private fun BetmoMainPortal(
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> viewModel.onAppForegroundChanged(true)
+                Lifecycle.Event.ON_RESUME -> viewModel.refreshTeamForumAccess()
                 Lifecycle.Event.ON_STOP -> viewModel.onAppForegroundChanged(false)
                 else -> Unit
             }
@@ -674,6 +676,12 @@ private fun BetmoMainPortal(
     val chatModerationState by viewModel.chatModerationState.collectAsStateWithLifecycle()
     val onlinePresenceUsers by viewModel.onlinePresenceUsers.collectAsStateWithLifecycle()
     val teamForumAuthorizedUserIds by viewModel.teamForumAuthorizedUserIds.collectAsStateWithLifecycle()
+    val teamForumAccessStatus by viewModel.teamForumAccessStatus.collectAsStateWithLifecycle()
+    val teamForumCanManage by viewModel.teamForumCanManage.collectAsStateWithLifecycle()
+    val teamForumMembers by viewModel.teamForumMembers.collectAsStateWithLifecycle()
+    val teamForumLookupResults by viewModel.teamForumLookupResults.collectAsStateWithLifecycle()
+    val teamForumLookupLoading by viewModel.teamForumLookupLoading.collectAsStateWithLifecycle()
+    val teamForumLookupError by viewModel.teamForumLookupError.collectAsStateWithLifecycle()
     val chatRoomHasMore by viewModel.chatRoomHasMore.collectAsStateWithLifecycle()
     val hallMediaConfigs by viewModel.hallMediaConfigs.collectAsStateWithLifecycle()
     val profilePhotoUploadState by viewModel.profilePhotoUploadState.collectAsStateWithLifecycle()
@@ -699,7 +707,13 @@ private fun BetmoMainPortal(
         onSessionUpdated(portalSession)
     }
 
-    LaunchedEffect(portalSession.authenticated, portalSession.userId, portalSession.token) {
+    LaunchedEffect(
+        portalSession.authenticated,
+        portalSession.userId,
+        portalSession.token,
+        portalSession.role,
+        portalSession.isRevoked
+    ) {
         viewModel.refreshTeamForumAccess()
     }
 
@@ -725,7 +739,11 @@ private fun BetmoMainPortal(
         portalSession.username.ifBlank { "مهمان MOK" }
     }
     val isEditor = portalSession.isAdminSession && !portalSession.mustChangePassword
-    val canAccessTeamForum = MokAccessPolicy.canAccessTeamForum(portalSession, teamForumAuthorizedUserIds) is AccessCheckResult.Allowed
+    val canAccessTeamForum = MokAccessPolicy.canAccessTeamForum(
+        session = portalSession,
+        authorizedUserIds = teamForumAuthorizedUserIds,
+        serverAccessStatus = teamForumAccessStatus
+    ) is AccessCheckResult.Allowed
     val snackbarHostState = remember { SnackbarHostState() }
     var inAppBrowserTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showElevatorModal by remember { mutableStateOf(false) }
@@ -758,6 +776,17 @@ private fun BetmoMainPortal(
         else -> rawCurrentRoute
     }
     val isAccessHome = currentRoute == BetmoRoutes.ACCESS
+    LaunchedEffect(portalSession.authenticated, portalSession.userId, currentRoute) {
+        if (portalSession.authenticated && currentRoute in setOf(
+                BetmoRoutes.COMMUNITY,
+                BetmoRoutes.ORG_TRACKS,
+                BetmoRoutes.CHAT_HUB,
+                BetmoRoutes.ADMIN
+            )
+        ) {
+            viewModel.refreshTeamForumAccess()
+        }
+    }
     LaunchedEffect(portalSession.authenticated, portalSession.userId, currentRoute) {
         if (!portalSession.authenticated) return@LaunchedEffect
         while (true) {
@@ -2092,6 +2121,7 @@ private fun BetmoMainPortal(
                                          navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
                                      },
                                      canAccessTeamForum = canAccessTeamForum,
+                                     teamForumAccessStatus = teamForumAccessStatus ?: TeamForumAccessStatus.NONE,
                                      onOpenTeamForum = {
                                          if (canAccessTeamForum) {
                                              navController.navigate(BetmoRoutes.chatHub(SeedData.TEAM_FORUM_ROOM_ID)) {
@@ -3024,6 +3054,16 @@ private fun BetmoMainPortal(
                                         )
                                     },
                                     teamForumAuthorizedUserIds = teamForumAuthorizedUserIds,
+                                    teamForumAccessStatus = teamForumAccessStatus,
+                                    teamForumCanManage = teamForumCanManage,
+                                    teamForumMembers = teamForumMembers,
+                                    teamForumLookupResults = teamForumLookupResults,
+                                    teamForumLookupLoading = teamForumLookupLoading,
+                                    teamForumLookupError = teamForumLookupError,
+                                    onLookupTeamForumUsers = viewModel::lookupTeamForumUsers,
+                                    onClearTeamForumLookup = viewModel::clearTeamForumLookup,
+                                    onChangeTeamForumMemberAccess = viewModel::changeTeamForumMemberAccess,
+                                    onRefreshTeamForumAccess = viewModel::refreshTeamForumAccess,
                                     chatRoomHasMore = chatRoomHasMore,
                                     onUpdateTeamForumAccess = viewModel::updateTeamForumMemberAccess,
                                     onRefreshRoomMessages = { rId ->
@@ -3511,6 +3551,7 @@ private fun BetmoMainPortal(
                                     onSaveOrganization = viewModel::saveOrganization,
                                     onDeleteOrganization = viewModel::deleteOrganization,
                                     canAccessTeamForum = canAccessTeamForum,
+                                    teamForumAccessStatus = teamForumAccessStatus ?: TeamForumAccessStatus.NONE,
                                     onOpenTeamForum = {
                                         if (canAccessTeamForum) {
                                             navController.navigate(BetmoRoutes.chatHub(SeedData.TEAM_FORUM_ROOM_ID)) {

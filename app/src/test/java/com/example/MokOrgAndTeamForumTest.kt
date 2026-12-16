@@ -4,6 +4,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -16,6 +18,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import com.example.data.model.AccessCheckResult
 import com.example.data.model.AppUser
+import com.example.data.model.AuthAudience
 import com.example.data.model.BtmoShowcaseConfig
 import com.example.data.model.ChatMessage
 import com.example.data.model.ChatModerationState
@@ -120,9 +123,12 @@ class MokOrgAndTeamForumTest {
         composeRule.onNodeWithTag("org_tracks_hub_list").performScrollToNode(hasTestTag("sector_card_MUSICIANS"))
         composeRule.onNodeWithText("تشکل نوازندگان و موزیسین‌های خارج از مجموعه").assertIsDisplayed()
 
-        // Obsolete 5th INDEPENDENT card and unauthorized Team Forum card MUST NOT exist
+        // Obsolete 5th INDEPENDENT card MUST NOT exist; Team Forum card IS publicly visible but disabled for unauthorized users
         assertEquals(0, composeRule.onAllNodesWithTag("sector_card_INDEPENDENT").fetchSemanticsNodes().size)
-        assertEquals(0, composeRule.onAllNodesWithTag("org_hub_team_forum_card").fetchSemanticsNodes().size)
+        composeRule.onNodeWithTag("org_tracks_hub_list").performScrollToNode(hasTestTag("org_hub_team_forum_card"))
+        composeRule.onNodeWithTag("org_hub_team_forum_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("org_hub_open_team_forum_btn").assertIsNotEnabled()
+        composeRule.onNodeWithText("مخصوص اعضای مجاز مدیریت MOK").assertIsDisplayed()
     }
 
     @Test
@@ -164,7 +170,7 @@ class MokOrgAndTeamForumTest {
     @Test
     fun communityOrganizationsScreen_hidesTeamForumFromOrdinaryUsersAndShowsForAuthorizedTeam() {
         var openedTeamForum = false
-        // Case 1: Unauthorized user MUST NOT see the private Team Forum card
+        // Case 1: Unauthorized user MUST see the publicly visible Team Forum card, with entry disabled
         composeRule.setContent {
             BetmoTheme(reduceMotion = true) {
                 CommunityScreen(
@@ -179,7 +185,13 @@ class MokOrgAndTeamForumTest {
             }
         }
         composeRule.waitForIdle()
-        assertEquals(0, composeRule.onAllNodesWithTag("organizations_team_forum_card").fetchSemanticsNodes().size)
+        composeRule.onNodeWithTag("community_list").performScrollToNode(hasTestTag("organizations_team_forum_card"))
+        composeRule.onNodeWithTag("organizations_team_forum_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("open_team_forum_btn").assertIsNotEnabled()
+        composeRule.onNodeWithText("ورود فعلاً غیرفعال است").assertIsDisplayed()
+        composeRule.onNodeWithText("مخصوص اعضای مجاز مدیریت MOK").assertIsDisplayed()
+        composeRule.onNodeWithTag("organizations_team_forum_card").performClick()
+        assertEquals(false, openedTeamForum)
         assertEquals(0, composeRule.onAllNodesWithTag("community_sector_independent_btn").fetchSemanticsNodes().size)
     }
 
@@ -203,9 +215,9 @@ class MokOrgAndTeamForumTest {
         composeRule.onNodeWithTag("community_list").performScrollToNode(hasTestTag("organizations_team_forum_card"))
         composeRule.onNodeWithTag("organizations_team_forum_card").assertIsDisplayed()
         composeRule.onNodeWithText("تالار هم‌اندیشی و مدیریت MOK").assertIsDisplayed()
-        composeRule.onNodeWithText("ورود به تالار (مخصوص اعضای مجاز)").assertIsDisplayed()
-        assertEquals(0, composeRule.onAllNodesWithText("محرمانه • اعضای مجاز").fetchSemanticsNodes().size)
-        composeRule.onNodeWithTag("open_team_forum_btn").performClick()
+        composeRule.onNodeWithText("دسترسی مجاز").assertIsDisplayed()
+        composeRule.onNodeWithText("ورود به تالار").assertIsDisplayed()
+        composeRule.onNodeWithTag("open_team_forum_btn").assertIsEnabled().performClick()
         assertTrue(openedTeamForum)
     }
 
@@ -249,6 +261,7 @@ class MokOrgAndTeamForumTest {
     fun chatHub_ownerSeesFocusedManagementHallWithoutExtraChrome() {
         val owner = PortalAuthSession(
             authenticated = true,
+            audience = AuthAudience.ADMIN,
             userId = "owner_1",
             displayName = "مالک MOK",
             publicUsername = "soheil_mok",
@@ -328,7 +341,10 @@ class MokOrgAndTeamForumTest {
                         chatMessages = emptyList(),
                         chatReports = emptyList(),
                         venues = emptyList(),
-                        managedUsers = emptyList(),
+                        managedUsers = listOf(
+                            AppUser(id = "ops_existing", userId = "ops_existing", name = "عضو فعلی", publicUsername = "ops_old", phone = "09120000001"),
+                            AppUser(id = "ops_new_7", userId = "ops_new_7", name = "عضو جدید", publicUsername = "ops_new", phone = "09120000007")
+                        ),
                         moderationState = ChatModerationState(),
                         onlinePresenceUsers = emptyList(),
                         onRefreshPresence = {},
@@ -347,10 +363,15 @@ class MokOrgAndTeamForumTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("oversight_test_list").performScrollToNode(hasTestTag("admin_team_forum_access_card"))
+        composeRule.onNodeWithTag("oversight_test_list").performScrollToNode(hasTestTag("admin_revoke_team_forum_ops_existing"))
         composeRule.onNodeWithTag("admin_revoke_team_forum_ops_existing").performClick()
         assertEquals("ops_existing" to false, granted.last())
 
+        composeRule.onNodeWithTag("oversight_test_list").performScrollToNode(hasTestTag("admin_team_forum_uid_input"))
         composeRule.onNodeWithTag("admin_team_forum_uid_input").performTextInput("ops_new_7")
+        composeRule.onNodeWithTag("admin_team_forum_search_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("team_forum_verified_candidate_card").assertIsDisplayed()
         composeRule.onNodeWithTag("admin_grant_team_forum_btn").performClick()
         assertEquals("ops_new_7" to true, granted.last())
     }

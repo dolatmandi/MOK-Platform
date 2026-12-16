@@ -47,6 +47,18 @@ import {
   normalizeMembershipStatus,
   queryAdminTickets,
 } from "./adminCrmModule.mjs";
+import {
+  TEAM_FORUM_PERMISSION_KEY,
+  TEAM_FORUM_PUBLIC_INFO,
+  TEAM_FORUM_ROOM_ID,
+  applyTeamForumMemberAction,
+  enrichTeamForumMemberRecord,
+  hasImplicitTeamForumRoleAccess,
+  isTeamForumRoom,
+  lookupTeamForumCandidateUsers,
+  normalizeTeamForumAccessConfig,
+  resolveCanonicalAccount,
+} from "./teamForumAccessModule.mjs";
 
 const BCRYPT_ROUNDS = 10;
 const MAX_FAILED_ATTEMPTS = 5;
@@ -75,7 +87,7 @@ export const ADMIN_TIER_RANK = Object.freeze({
 export const ADMIN_PERMISSION_KEYS = [
   "PAGES", "ARTISTS", "MEDIA", "EVENTS",
   "EVENTS_VIEW", "EVENTS_CREATE", "EVENTS_EDIT", "EVENTS_PUBLISH", "EVENTS_POSTERS", "EVENTS_DELETE", "EVENT_CATEGORIES",
-  "VENUES", "CAMPAIGNS", "REQUESTS", "TIMERS", "CHAIRS", "USERS", "CHAT",
+  "VENUES", "CAMPAIGNS", "REQUESTS", "TIMERS", "CHAIRS", "USERS", "CHAT", TEAM_FORUM_PERMISSION_KEY,
 ];
 export const ANGELS_STATUSES = ["NONE", "PENDING", "APPROVED", "REJECTED"];
 export const USER_POSITIONS = ["PUBLIC", "SPECIALIZED", "ATLAS", "ANGELS"];
@@ -556,6 +568,7 @@ export class BetmoAuthService {
     const clean = normalizePublicUsername(normalizedUsername);
     if (!clean) return false;
     for (const u of Object.values(this.state.users || {})) {
+      if (!u || u.isDeleted) continue;
       if (excludeActorId && u.userId === excludeActorId) continue;
       if (normalizePublicUsername(u.publicUsername) === clean) return true;
     }
@@ -616,9 +629,32 @@ export class BetmoAuthService {
       }
     }
     // Reconcile Primary Owner and administrator structure
-    const canonicalAdmin = this.state.admins?.[PRIMARY_OWNER_IDENTITY.username];
+    let canonicalAdmin = this.state.admins?.[PRIMARY_OWNER_IDENTITY.username];
+    if (!canonicalAdmin) {
+      for (const [storageKey, candidate] of Object.entries(this.state.admins || {})) {
+        if (
+          candidate &&
+          !candidate.isDeleted &&
+          String(candidate.id || "").trim() === PRIMARY_OWNER_IDENTITY.id &&
+          String(candidate.username || "").trim().toLowerCase() === PRIMARY_OWNER_IDENTITY.username
+        ) {
+          canonicalAdmin = candidate;
+          if (storageKey !== PRIMARY_OWNER_IDENTITY.username) {
+            delete this.state.admins[storageKey];
+            this.state.admins[PRIMARY_OWNER_IDENTITY.username] = canonicalAdmin;
+            changed = true;
+          }
+          break;
+        }
+      }
+    }
     const canonicalPhoneUser = this.state.users?.[PRIMARY_OWNER_IDENTITY.phone];
     if (canonicalAdmin) {
+      if (canonicalAdmin.isDeleted) {
+        canonicalAdmin.isDeleted = false;
+        canonicalAdmin.deletedAt = "";
+        changed = true;
+      }
       if (canonicalAdmin.id !== PRIMARY_OWNER_IDENTITY.id) {
         canonicalAdmin.id = PRIMARY_OWNER_IDENTITY.id;
         changed = true;
@@ -644,7 +680,7 @@ export class BetmoAuthService {
         canonicalAdmin.firstName = PRIMARY_OWNER_IDENTITY.fullName;
         changed = true;
       }
-      if (canonicalPhoneUser && canonicalAdmin.linkedUserId !== canonicalPhoneUser.userId) {
+      if (canonicalPhoneUser && !canonicalPhoneUser.isDeleted && canonicalAdmin.linkedUserId !== canonicalPhoneUser.userId) {
         canonicalAdmin.linkedUserId = canonicalPhoneUser.userId;
         changed = true;
       }
@@ -658,25 +694,49 @@ export class BetmoAuthService {
         this.state.primaryOwnerSubject = "admin:admin";
         changed = true;
       }
-    } else if (canonicalPhoneUser && canonicalPhoneUser.phoneVerified && canonicalPhoneUser.role === "Owner") {
+    } else if (canonicalPhoneUser && !canonicalPhoneUser.isDeleted && canonicalPhoneUser.phoneVerified && canonicalPhoneUser.role === "Owner") {
       if (this.state.primaryOwnerSubject !== `user:${PRIMARY_OWNER_IDENTITY.phone}`) {
         this.state.primaryOwnerSubject = `user:${PRIMARY_OWNER_IDENTITY.phone}`;
         changed = true;
       }
     }
 
-    for (const admin of Object.values(this.state.admins || {})) {
+    const usedAdminIds = new Set();
+    if (canonicalAdmin) usedAdminIds.add(PRIMARY_OWNER_IDENTITY.id);
+    for (const [storageKey, admin] of Object.entries(this.state.admins || {})) {
+      if (!admin) continue;
+      if (canonicalAdmin && admin !== canonicalAdmin && String(admin.id || "").trim() === PRIMARY_OWNER_IDENTITY.id) {
+        const base = String(admin.username || storageKey || "secondary").trim().toLowerCase().replace(/[^a-z0-9_.-]/g, "_") || "secondary";
+        let candidateId = `admin_${base}`;
+        let suffix = 1;
+        while (candidateId === PRIMARY_OWNER_IDENTITY.id || usedAdminIds.has(candidateId)) {
+          candidateId = `admin_${base}_${suffix++}`;
+        }
+        admin.id = candidateId;
+        changed = true;
+      }
       const adminActorId = `admin:${admin.username}`;
       const isPrimary = this._isPrimaryOwnerAdminEntry(admin);
       if (!admin.id) {
-        admin.id = isPrimary ? PRIMARY_OWNER_IDENTITY.id : `admin_${admin.username}`;
+        admin.id = isPrimary ? PRIMARY_OWNER_IDENTITY.id : `admin_${admin.username || storageKey}`;
         changed = true;
       }
+      if (!isPrimary && (admin.id === PRIMARY_OWNER_IDENTITY.id || usedAdminIds.has(admin.id))) {
+        const base = String(admin.username || storageKey || "admin").trim().toLowerCase().replace(/[^a-z0-9_.-]/g, "_") || "admin";
+        let candidateId = `admin_${base}`;
+        let suffix = 1;
+        while (candidateId === PRIMARY_OWNER_IDENTITY.id || usedAdminIds.has(candidateId)) {
+          candidateId = `admin_${base}_${suffix++}`;
+        }
+        admin.id = candidateId;
+        changed = true;
+      }
+      usedAdminIds.add(admin.id);
       if (Boolean(admin.isPrimaryOwner) !== isPrimary) {
         admin.isPrimaryOwner = isPrimary;
         changed = true;
       }
-      const normStatus = isPrimary ? "ACTIVE" : normalizeAdminAccountStatus(admin.accountStatus || admin.membershipStatus, admin.isRevoked);
+      const normStatus = isPrimary ? "ACTIVE" : normalizeAdminAccountStatus(admin.accountStatus || admin.membershipStatus, admin.isRevoked || admin.isDeleted);
       if (admin.accountStatus !== normStatus) {
         admin.accountStatus = normStatus;
         changed = true;
@@ -849,6 +909,7 @@ export class BetmoAuthService {
       }
     }
     for (const ticket of this.state.tickets || []) {
+      if (!ticket || ticket.isDeleted) continue;
       if (ticket?.audioUrl) {
         ensureMigratedMediaRef(ticket.audioUrl, {
           originalName: ticket.audioFileName || "support_voice.m4a",
@@ -993,35 +1054,66 @@ export class BetmoAuthService {
   }
 
   _resolvePrimaryOwnerSubject() {
-    if (this.state.admins?.[PRIMARY_OWNER_IDENTITY.username]) {
+    const canonicalAdmin = this.state.admins?.[PRIMARY_OWNER_IDENTITY.username];
+    if (canonicalAdmin && !canonicalAdmin.isDeleted) {
       return `admin:${PRIMARY_OWNER_IDENTITY.username}`;
     }
+    const byStableId = Object.values(this.state.admins || {}).find(
+      (a) => a && !a.isDeleted && String(a.id || "").trim() === PRIMARY_OWNER_IDENTITY.id
+    );
+    if (byStableId) {
+      return `admin:${String(byStableId.username || PRIMARY_OWNER_IDENTITY.username).trim().toLowerCase()}`;
+    }
     const phoneOwner = this.state.users?.[PRIMARY_OWNER_IDENTITY.phone];
-    if (phoneOwner && Boolean(phoneOwner.phoneVerified) && phoneOwner.role === "Owner") {
+    if (phoneOwner && !phoneOwner.isDeleted && Boolean(phoneOwner.phoneVerified) && phoneOwner.role === "Owner") {
       return `user:${PRIMARY_OWNER_IDENTITY.phone}`;
     }
-    const storedSubject = String(this.state.primaryOwnerSubject || "").trim();
+    const storedSubject = String(this.state.primaryOwnerSubject || "").trim().toLowerCase();
     if (storedSubject.startsWith("admin:")) {
       const uname = storedSubject.slice(6);
       const adm = this.state.admins?.[uname];
-      if (adm && adm.role === "Owner") return storedSubject;
+      if (adm && !adm.isDeleted && adm.role === "Owner") return storedSubject;
     }
-    const fallbackOwner = Object.values(this.state.admins || {}).find((a) => a && a.role === "Owner");
-    return fallbackOwner ? `admin:${fallbackOwner.username}` : "";
+    // Never fall back to an arbitrary admin merely because role === "Owner".
+    return "";
   }
 
   _isPrimaryOwnerAdminEntry(admin) {
-    if (!admin) return false;
+    if (!admin || admin.isDeleted) return false;
+    const aid = String(admin.id || "").trim();
     const uname = String(admin.username || "").trim().toLowerCase();
-    if (uname === PRIMARY_OWNER_IDENTITY.username) return true;
-    if (this.state.admins?.[PRIMARY_OWNER_IDENTITY.username]) return false;
-    const subject = this._resolvePrimaryOwnerSubject();
-    return subject === `admin:${uname}`;
+    const canonicalAdmin = this.state.admins?.[PRIMARY_OWNER_IDENTITY.username];
+    if (canonicalAdmin && !canonicalAdmin.isDeleted) {
+      if (aid) {
+        return aid === PRIMARY_OWNER_IDENTITY.id && uname === PRIMARY_OWNER_IDENTITY.username;
+      }
+      return uname === PRIMARY_OWNER_IDENTITY.username;
+    }
+    const byStableId = Object.values(this.state.admins || {}).find(
+      (a) => a && !a.isDeleted && String(a.id || "").trim() === PRIMARY_OWNER_IDENTITY.id
+    );
+    if (byStableId) {
+      return (
+        aid === PRIMARY_OWNER_IDENTITY.id &&
+        uname === String(byStableId.username || "").trim().toLowerCase()
+      );
+    }
+    const phoneOwner = this.state.users?.[PRIMARY_OWNER_IDENTITY.phone];
+    if (phoneOwner && !phoneOwner.isDeleted && Boolean(phoneOwner.phoneVerified) && phoneOwner.role === "Owner") {
+      return false;
+    }
+    const storedSubject = String(this.state.primaryOwnerSubject || "").trim().toLowerCase();
+    if (storedSubject && storedSubject === `admin:${uname}` && admin.role === "Owner") {
+      return true;
+    }
+    return false;
   }
 
   _isPrimaryOwnerUserEntry(user) {
-    if (!user || !Boolean(user.phoneVerified) || user.role !== "Owner") return false;
-    if (String(user.phone || "") === PRIMARY_OWNER_IDENTITY.phone) return true;
+    if (!user || user.isDeleted || !Boolean(user.phoneVerified) || user.role !== "Owner") return false;
+    if (String(user.userId || "").trim() === PRIMARY_OWNER_IDENTITY.id) return true;
+    const normPhone = normalizePhone(user.phone || "");
+    if (normPhone === PRIMARY_OWNER_IDENTITY.phone || String(user.phone || "") === PRIMARY_OWNER_IDENTITY.phone) return true;
     return false;
   }
 
@@ -1081,7 +1173,7 @@ export class BetmoAuthService {
     if (this.state.bootstrapCompleted) {
       return { created: false, reason: "BOOTSTRAP_ALREADY_COMPLETED" };
     }
-    const existingOwners = Object.values(this.state.admins).filter((a) => a.role === "Owner");
+    const existingOwners = Object.values(this.state.admins).filter((a) => a && !a.isDeleted && a.role === "Owner");
     if (existingOwners.length > 0) {
       this.state.bootstrapCompleted = true;
       this._persist();
@@ -1098,6 +1190,10 @@ export class BetmoAuthService {
 
     const isCanonicalAdmin = normalized === PRIMARY_OWNER_IDENTITY.username;
     const linkedPhoneUser = isCanonicalAdmin ? this.state.users?.[PRIMARY_OWNER_IDENTITY.phone] : null;
+    const existingPhoneOwner = this.state.users?.[PRIMARY_OWNER_IDENTITY.phone];
+    const hasVerifiedPhoneOwner = Boolean(
+      existingPhoneOwner && !existingPhoneOwner.isDeleted && existingPhoneOwner.phoneVerified && existingPhoneOwner.role === "Owner"
+    );
     this.state.admins[normalized] = {
       id: isCanonicalAdmin ? PRIMARY_OWNER_IDENTITY.id : `admin_${normalized}`,
       username: normalized,
@@ -1108,7 +1204,7 @@ export class BetmoAuthService {
         true
       ),
       role: "Owner",
-      isPrimaryOwner: isCanonicalAdmin || !this.state.admins?.[PRIMARY_OWNER_IDENTITY.username],
+      isPrimaryOwner: isCanonicalAdmin || !hasVerifiedPhoneOwner,
       permissions: ["ALL"],
       phone: isCanonicalAdmin ? PRIMARY_OWNER_IDENTITY.phone : "",
       firstName: isCanonicalAdmin ? PRIMARY_OWNER_IDENTITY.fullName : "",
@@ -1491,10 +1587,19 @@ export class BetmoAuthService {
       if (fName.length < 2) {
         return { ok: false, status: 400, code: "INVALID_NAME", message: "نام معتبر وارد کنید." };
       }
+      const isPrimarySelf = this._isPrimaryOwnerAdminEntry(admin);
       if (phone !== undefined && String(phone).trim()) {
         const normalizedPhone = normalizePhone(phone);
         if (!normalizedPhone) {
           return { ok: false, status: 400, code: "INVALID_PHONE", message: "شماره تماس معتبر وارد کنید." };
+        }
+        if (normalizedPhone === PRIMARY_OWNER_IDENTITY.phone && !isPrimarySelf) {
+          return {
+            ok: false,
+            status: 403,
+            code: "RESERVED_PRIMARY_OWNER_PHONE",
+            message: "این شماره تماس متعلق به مالک اصلی سیستم است و قابل ثبت برای سایر مدیران نیست.",
+          };
         }
         admin.phone = normalizedPhone;
       } else if (phone !== undefined) {
@@ -1554,6 +1659,7 @@ export class BetmoAuthService {
       const photos = Array.isArray(admin.profilePhotos) ? admin.profilePhotos : [];
       admin.updatedAt = new Date(this.nowFn()).toISOString();
       this._persist();
+      const isPrimary = this._isPrimaryOwnerAdminEntry(admin);
       return {
         ok: true,
         status: 200,
@@ -1561,6 +1667,7 @@ export class BetmoAuthService {
           token,
           authenticated: true,
           audience: "admin",
+          id: isPrimary ? PRIMARY_OWNER_IDENTITY.id : (admin.id || `admin_${admin.username}`),
           userId: `admin:${admin.username}`,
           username: admin.username,
           publicUsername: admin.publicUsername || "",
@@ -1574,7 +1681,10 @@ export class BetmoAuthService {
           missingIdentityFields: [],
           phoneVerified: true,
           role: admin.role,
-          roleLabel: roleToPersianLabel(admin.role),
+          roleLabel: isPrimary ? "مالک اصلی سیستم" : (admin.role === "Owner" ? "مالک فرعی" : roleToPersianLabel(admin.role)),
+          isPrimaryOwner: isPrimary,
+          adminTier: getAdminRoleRank(admin.role, isPrimary),
+          accountStatus: isPrimary ? "ACTIVE" : normalizeAdminAccountStatus(admin.accountStatus || admin.membershipStatus, admin.isRevoked),
           permissions: admin.permissions || [],
           organizationId: admin.managedOrganizationId || "",
           managedOrganizationId: admin.managedOrganizationId || "",
@@ -1655,6 +1765,14 @@ export class BetmoAuthService {
       return { ok: false, status: 400, code: "INVALID_PHONE", message: "شماره موبایل معتبر وارد کنید (مثال: 09123456789)." };
     }
     if (normalizedPhone !== u.phone) {
+      if (normalizedPhone === PRIMARY_OWNER_IDENTITY.phone && u.role === "Owner" && !this._isPrimaryOwnerUserEntry(u)) {
+        return {
+          ok: false,
+          status: 403,
+          code: "RESERVED_PRIMARY_OWNER_PHONE",
+          message: "این شماره موبایل متعلق به مالک اصلی سیستم است.",
+        };
+      }
       const clash = this.state.users[normalizedPhone];
       if (clash && clash.userId !== u.userId) {
         return { ok: false, status: 409, code: "DUPLICATE_PHONE", message: "این شماره موبایل قبلاً برای حساب دیگری ثبت شده است." };
@@ -1706,9 +1824,6 @@ export class BetmoAuthService {
     }
     u.profileMeta = nextMeta;
     if (isAdminActor) {
-      if (role !== undefined && USER_ROLES.includes(String(role).trim())) {
-        u.role = String(role).trim();
-      }
       if (angelsStatus !== undefined && ANGELS_STATUSES.includes(String(angelsStatus).trim().toUpperCase())) {
         u.angelsStatus = String(angelsStatus).trim().toUpperCase();
       }
@@ -1764,7 +1879,12 @@ export class BetmoAuthService {
   }
 
   _formatUserSessionResponse(user, token) {
-    const isVerifiedStaff = Boolean(user.phoneVerified) && ["Owner", "Admin"].includes(user.role) && !user.isRevoked;
+    const isVerifiedStaff =
+      Boolean(user.phoneVerified) &&
+      ["Owner", "Admin"].includes(user.role) &&
+      !user.isRevoked &&
+      !user.isDeleted &&
+      String(user.accountStatus || "").toUpperCase() !== "SUSPENDED";
     const isPrimary = this._isPrimaryOwnerUserEntry(user);
     const effectiveRole = (["Owner", "Admin"].includes(user.role) && !user.phoneVerified)
       ? "USER"
@@ -1802,7 +1922,7 @@ export class BetmoAuthService {
       role: effectiveRole,
       roleLabel: roleToPersianLabel(effectiveRole),
       isPrimaryOwner: isPrimary,
-      adminTier: isVerifiedStaff ? (isPrimary ? 0 : (effectiveRole === "Owner" || effectiveRole === "Admin" ? 1 : 2)) : 99,
+      adminTier: isVerifiedStaff ? getAdminRoleRank(effectiveRole, isPrimary) : ADMIN_TIER_RANK.USER,
       accountStatus: normalizeAdminAccountStatus(user.accountStatus || user.membershipStatus, user.isRevoked),
       permissions,
       isRevoked: Boolean(user.isRevoked),
@@ -1992,7 +2112,17 @@ export class BetmoAuthService {
         message: "کاربران عادی و سفیران اجازه دسترسی به پنل مدیریت را ندارند.",
       };
     }
-    const isPrimary = Boolean(check.admin.isPrimaryOwner) || this._isPrimaryOwnerAdminEntry(check.admin) || (check.user && this._isPrimaryOwnerUserEntry(check.user));
+    if (check.admin.isDeleted || check.user?.isDeleted) {
+      return {
+        ok: false,
+        status: 401,
+        code: "SESSION_REVOKED",
+        message: "نشست قبلی لغو شده است. لطفاً مجدداً وارد شوید.",
+      };
+    }
+    const isPrimary = check.user
+      ? this._isPrimaryOwnerUserEntry(check.user)
+      : this._isPrimaryOwnerAdminEntry(check.admin);
     const acctStatus = isPrimary ? "ACTIVE" : normalizeAdminAccountStatus(check.admin.accountStatus || check.admin.membershipStatus, check.admin.isRevoked);
     if (acctStatus === "SUSPENDED") {
       return {
@@ -2002,7 +2132,7 @@ export class BetmoAuthService {
         message: "این حساب مدیریتی موقتاً تعلیق شده است.",
       };
     }
-    if (check.admin.isRevoked || acctStatus === "INACTIVE") {
+    if (!isPrimary && (check.admin.isRevoked || acctStatus === "INACTIVE")) {
       return {
         ok: false,
         status: 403,
@@ -2105,7 +2235,7 @@ export class BetmoAuthService {
       status: 200,
       data: {
         token: freshToken,
-        id: admin.id || `admin_${admin.username}`,
+        id: isPrimary ? PRIMARY_OWNER_IDENTITY.id : (admin.id || `admin_${admin.username}`),
         username: admin.username,
         firstName: admin.firstName || "",
         lastName: admin.lastName || "",
@@ -2113,6 +2243,8 @@ export class BetmoAuthService {
         phoneVerified: true,
         role: admin.role,
         isPrimaryOwner: isPrimary,
+        adminTier: getAdminRoleRank(admin.role, isPrimary),
+        accountStatus: isPrimary ? "ACTIVE" : normalizeAdminAccountStatus(admin.accountStatus || admin.membershipStatus, admin.isRevoked),
         permissions: admin.permissions,
         organizationId: admin.managedOrganizationId || "",
         managedOrganizationId: admin.managedOrganizationId || "",
@@ -2157,20 +2289,62 @@ export class BetmoAuthService {
   }
 
   _getActorHierarchy(auth) {
-    const isPrimaryOwner =
-      Boolean(auth?.admin?.isPrimaryOwner) ||
-      this._isPrimaryOwnerAdminEntry(auth?.admin) ||
-      (auth?.user && this._isPrimaryOwnerUserEntry(auth.user));
+    const isPrimaryOwner = Boolean(
+      auth?.user
+        ? this._isPrimaryOwnerUserEntry(auth.user)
+        : this._isPrimaryOwnerAdminEntry(auth?.admin)
+    );
     const role = auth?.admin?.role || "USER";
     const rank = getAdminRoleRank(role, isPrimaryOwner);
     const actorUsername = String(auth?.admin?.username || "").trim().toLowerCase();
-    const actorId = String(auth?.admin?.id || auth?.user?.userId || `admin:${actorUsername}`);
+    const actorId = isPrimaryOwner
+      ? PRIMARY_OWNER_IDENTITY.id
+      : String(auth?.admin?.id || auth?.user?.userId || `admin:${actorUsername}`);
     return {
       isPrimaryOwner,
       role,
       rank,
       actorUsername,
       actorId,
+    };
+  }
+
+  _buildAdminTargetFromEntry(storageKey, adminEntry) {
+    if (!adminEntry || adminEntry.isDeleted) return null;
+    const rawLinkedUser =
+      (adminEntry.linkedUserId &&
+        Object.values(this.state.users || {}).find(
+          (u) => u && !u.isDeleted && u.userId === adminEntry.linkedUserId
+        )) ||
+      (adminEntry.phone && (() => {
+        const u = this._findUser(adminEntry.phone);
+        return u && !u.isDeleted ? u : null;
+      })()) ||
+      null;
+    const adminIsPrimary = this._isPrimaryOwnerAdminEntry(adminEntry);
+    const cleanAdminId = String(adminEntry.id || "").trim();
+    const hasDistinctNonPrimaryId =
+      Boolean(cleanAdminId) && cleanAdminId !== PRIMARY_OWNER_IDENTITY.id;
+    const linkedIsPrimary = Boolean(rawLinkedUser && this._isPrimaryOwnerUserEntry(rawLinkedUser));
+    // Never elevate a distinct non-primary admin record to Primary Owner merely via a colliding phone/linkedUserId.
+    const isPrimary = adminIsPrimary || (!hasDistinctNonPrimaryId && linkedIsPrimary && String(adminEntry.username || "").trim().toLowerCase() === PRIMARY_OWNER_IDENTITY.username);
+    const linkedUser = (!isPrimary && linkedIsPrimary) ? null : rawLinkedUser;
+    const acctStatus = isPrimary
+      ? "ACTIVE"
+      : normalizeAdminAccountStatus(adminEntry.accountStatus || adminEntry.membershipStatus, adminEntry.isRevoked);
+    const canonicalUsername = String(adminEntry.username || storageKey || adminEntry.id || "").trim().toLowerCase();
+    return {
+      source: "ADMIN_ACCOUNT",
+      key: canonicalUsername,
+      storageKey: storageKey || canonicalUsername,
+      username: canonicalUsername,
+      record: adminEntry,
+      adminEntry,
+      linkedUser,
+      staffUser: null,
+      isPrimaryOwner: isPrimary,
+      rank: getAdminRoleRank(adminEntry.role, isPrimary),
+      accountStatus: acctStatus,
     };
   }
 
@@ -2183,67 +2357,101 @@ export class BetmoAuthService {
     const rawLower = raw.toLowerCase();
     const normalizedPhone = normalizePhone(raw);
 
-    let matchedStorageKey = null;
-    let adminEntry = null;
-    const directCandidate = this.state.admins?.[normalized];
-    if (directCandidate && !directCandidate.isDeleted) {
-      matchedStorageKey = normalized;
-      adminEntry = directCandidate;
-    }
-    if (!adminEntry) {
+    // Direct canonical stable-ID lookup for Primary Owner
+    if (rawLower === PRIMARY_OWNER_IDENTITY.id || normalized === PRIMARY_OWNER_IDENTITY.id) {
+      const canonicalAdmin = this.state.admins?.[PRIMARY_OWNER_IDENTITY.username];
+      if (canonicalAdmin && !canonicalAdmin.isDeleted) {
+        return this._buildAdminTargetFromEntry(PRIMARY_OWNER_IDENTITY.username, canonicalAdmin);
+      }
       for (const [storageKey, candidate] of Object.entries(this.state.admins || {})) {
-        if (!candidate || candidate.isDeleted) continue;
-        const candId = String(candidate.id || "").trim().toLowerCase();
-        const candUsername = String(candidate.username || "").trim().toLowerCase();
-        const candLinkedUserId = String(candidate.linkedUserId || "").trim().toLowerCase();
-        const candPublic = normalizePublicUsername(candidate.publicUsername || "");
-        const candPhone = normalizePhone(candidate.phone || "");
-        if (
-          (candId && (candId === rawLower || candId === normalized)) ||
-          (candUsername && candUsername === normalized) ||
-          storageKey.trim().toLowerCase() === normalized ||
-          (candLinkedUserId && (candLinkedUserId === rawLower || candLinkedUserId === normalized)) ||
-          (normalizedPhone && candPhone && candPhone === normalizedPhone) ||
-          (candidate.phone && String(candidate.phone).trim() === raw) ||
-          (candPublic && candPublic === normalizePublicUsername(strippedAt))
-        ) {
-          matchedStorageKey = storageKey;
-          adminEntry = candidate;
-          break;
+        if (candidate && !candidate.isDeleted && this._isPrimaryOwnerAdminEntry(candidate)) {
+          return this._buildAdminTargetFromEntry(storageKey, candidate);
         }
       }
+      const phoneOwner = this.state.users?.[PRIMARY_OWNER_IDENTITY.phone];
+      if (phoneOwner && this._isPrimaryOwnerUserEntry(phoneOwner)) {
+        const userStorageKey = this._findUserStorageKey(phoneOwner) || phoneOwner.phone || phoneOwner.userId;
+        return {
+          source: "USER_ROLE",
+          key: userStorageKey,
+          storageKey: userStorageKey,
+          username: String(phoneOwner.phone || phoneOwner.userId || "").trim().toLowerCase(),
+          record: phoneOwner,
+          adminEntry: null,
+          linkedUser: phoneOwner,
+          staffUser: phoneOwner,
+          isPrimaryOwner: true,
+          rank: getAdminRoleRank(phoneOwner.role, true),
+          accountStatus: "ACTIVE",
+        };
+      }
+      return null;
     }
-    if (adminEntry) {
-      const linkedUser =
-        (adminEntry.linkedUserId &&
-          Object.values(this.state.users || {}).find(
-            (u) => u && !u.isDeleted && u.userId === adminEntry.linkedUserId
-          )) ||
-        (adminEntry.phone && (() => {
-          const u = this._findUser(adminEntry.phone);
-          return u && !u.isDeleted ? u : null;
-        })()) ||
-        null;
-      const isPrimary =
-        this._isPrimaryOwnerAdminEntry(adminEntry) ||
-        Boolean(linkedUser && this._isPrimaryOwnerUserEntry(linkedUser));
-      const acctStatus = isPrimary
-        ? "ACTIVE"
-        : normalizeAdminAccountStatus(adminEntry.accountStatus || adminEntry.membershipStatus, adminEntry.isRevoked);
-      const canonicalUsername = String(adminEntry.username || matchedStorageKey || adminEntry.id || "").trim().toLowerCase();
-      return {
-        source: "ADMIN_ACCOUNT",
-        key: canonicalUsername,
-        storageKey: matchedStorageKey || canonicalUsername,
-        username: canonicalUsername,
-        record: adminEntry,
-        adminEntry,
-        linkedUser,
-        staffUser: null,
-        isPrimaryOwner: isPrimary,
-        rank: getAdminRoleRank(adminEntry.role, isPrimary),
-        accountStatus: acctStatus,
-      };
+
+    // Pass 1: exact stable id match (highest priority so unique IDs can never be shadowed by phone/username collisions)
+    const entries = Object.entries(this.state.admins || {});
+    for (const [storageKey, candidate] of entries) {
+      if (!candidate || candidate.isDeleted) continue;
+      const candId = String(candidate.id || "").trim().toLowerCase();
+      if (candId && (candId === rawLower || candId === normalized)) {
+        return this._buildAdminTargetFromEntry(storageKey, candidate);
+      }
+    }
+
+    // Pass 2: direct storage key or exact username match
+    const directCandidate = this.state.admins?.[normalized];
+    if (directCandidate && !directCandidate.isDeleted) {
+      return this._buildAdminTargetFromEntry(normalized, directCandidate);
+    }
+    for (const [storageKey, candidate] of entries) {
+      if (!candidate || candidate.isDeleted) continue;
+      const candUsername = String(candidate.username || "").trim().toLowerCase();
+      if ((candUsername && candUsername === normalized) || storageKey.trim().toLowerCase() === normalized) {
+        return this._buildAdminTargetFromEntry(storageKey, candidate);
+      }
+    }
+
+    // Pass 3: secondary lookup by linkedUserId / phone / publicUsername (preferring Primary Owner if colliding)
+    let fuzzyMatch = null;
+    for (const [storageKey, candidate] of entries) {
+      if (!candidate || candidate.isDeleted) continue;
+      const candLinkedUserId = String(candidate.linkedUserId || "").trim().toLowerCase();
+      const candPublic = normalizePublicUsername(candidate.publicUsername || "");
+      const candPhone = normalizePhone(candidate.phone || "");
+      const matched =
+        (candLinkedUserId && (candLinkedUserId === rawLower || candLinkedUserId === normalized)) ||
+        (normalizedPhone && candPhone && candPhone === normalizedPhone) ||
+        (candidate.phone && String(candidate.phone).trim() === raw) ||
+        (candPublic && candPublic === normalizePublicUsername(strippedAt));
+      if (matched) {
+        if (this._isPrimaryOwnerAdminEntry(candidate)) {
+          return this._buildAdminTargetFromEntry(storageKey, candidate);
+        }
+        if (!fuzzyMatch) fuzzyMatch = [storageKey, candidate];
+      }
+    }
+    if (fuzzyMatch) {
+      // If looking up Primary Owner's phone while only a non-primary admin shares that phone, prefer the verified Primary Owner user when present.
+      if (normalizedPhone === PRIMARY_OWNER_IDENTITY.phone) {
+        const phoneOwner = this.state.users?.[PRIMARY_OWNER_IDENTITY.phone];
+        if (phoneOwner && this._isPrimaryOwnerUserEntry(phoneOwner)) {
+          const userStorageKey = this._findUserStorageKey(phoneOwner) || phoneOwner.phone || phoneOwner.userId;
+          return {
+            source: "USER_ROLE",
+            key: userStorageKey,
+            storageKey: userStorageKey,
+            username: String(phoneOwner.phone || phoneOwner.userId || "").trim().toLowerCase(),
+            record: phoneOwner,
+            adminEntry: null,
+            linkedUser: phoneOwner,
+            staffUser: phoneOwner,
+            isPrimaryOwner: true,
+            rank: getAdminRoleRank(phoneOwner.role, true),
+            accountStatus: "ACTIVE",
+          };
+        }
+      }
+      return this._buildAdminTargetFromEntry(fuzzyMatch[0], fuzzyMatch[1]);
     }
 
     const staffUser =
@@ -2253,40 +2461,23 @@ export class BetmoAuthService {
         (u) => u && !u.isDeleted && u.publicUsername && normalizePublicUsername(u.publicUsername) === normalizePublicUsername(strippedAt)
       ) ||
       null;
-    if (staffUser) {
+    if (staffUser && !staffUser.isDeleted) {
+      const staffIsPrimary = this._isPrimaryOwnerUserEntry(staffUser);
       // Check if this user is already consolidated into an active ADMIN_ACCOUNT record (e.g., 09189282867 -> @admin)
-      for (const [storageKey, a] of Object.entries(this.state.admins || {})) {
+      for (const [storageKey, a] of entries) {
         if (!a || a.isDeleted) continue;
+        if (staffIsPrimary && !this._isPrimaryOwnerAdminEntry(a)) continue;
         const sameLinkedId = a.linkedUserId && a.linkedUserId === staffUser.userId;
         const aPhone = normalizePhone(a.phone || "");
         const uPhone = normalizePhone(staffUser.phone || "");
         const samePhone = Boolean(aPhone && uPhone && aPhone === uPhone) || Boolean(a.phone && staffUser.phone && a.phone === staffUser.phone);
         if (sameLinkedId || samePhone) {
-          const isPrimary =
-            this._isPrimaryOwnerAdminEntry(a) ||
-            this._isPrimaryOwnerUserEntry(staffUser);
-          const acctStatus = isPrimary
-            ? "ACTIVE"
-            : normalizeAdminAccountStatus(a.accountStatus || a.membershipStatus, a.isRevoked);
-          const canonicalUsername = String(a.username || storageKey || a.id || "").trim().toLowerCase();
-          return {
-            source: "ADMIN_ACCOUNT",
-            key: canonicalUsername,
-            storageKey,
-            username: canonicalUsername,
-            record: a,
-            adminEntry: a,
-            linkedUser: staffUser,
-            staffUser: null,
-            isPrimaryOwner: isPrimary,
-            rank: getAdminRoleRank(a.role, isPrimary),
-            accountStatus: acctStatus,
-          };
+          return this._buildAdminTargetFromEntry(storageKey, a);
         }
       }
 
       if (["Owner", "Admin"].includes(staffUser.role) && !staffUser.isDeleted) {
-        const isPrimary = this._isPrimaryOwnerUserEntry(staffUser);
+        const isPrimary = staffIsPrimary;
         const acctStatus = isPrimary
           ? "ACTIVE"
           : normalizeAdminAccountStatus(staffUser.accountStatus || staffUser.membershipStatus, staffUser.isRevoked);
@@ -2313,6 +2504,10 @@ export class BetmoAuthService {
   _isSameActor(actorHierarchy, targetInfo) {
     if (!actorHierarchy || !targetInfo) return false;
     if (actorHierarchy.isPrimaryOwner && targetInfo.isPrimaryOwner) return true;
+    if (actorHierarchy.isPrimaryOwner !== targetInfo.isPrimaryOwner) {
+      const targetId = String(targetInfo.record?.id || targetInfo.record?.userId || "").trim();
+      if (targetId && targetId !== actorHierarchy.actorId) return false;
+    }
     if (targetInfo.username && targetInfo.username === actorHierarchy.actorUsername) return true;
     if (targetInfo.record?.id && targetInfo.record.id === actorHierarchy.actorId) return true;
     if (targetInfo.linkedUser?.userId && targetInfo.linkedUser.userId === actorHierarchy.actorId) return true;
@@ -2362,6 +2557,20 @@ export class BetmoAuthService {
         status: 403,
         code: "PRIMARY_OWNER_PROTECTED",
         message: "مالک اصلی سیستم قابل ویرایش، تغییر سطح، تعلیق، تغییر رمز یا حذف توسط هیچ حساب دیگری نیست.",
+      };
+    }
+
+    if (String(targetInfo.record?.role || "").trim() === "Owner" && !actor.isPrimaryOwner) {
+      this._recordUnauthorizedAdminAttempt(auth, {
+        actionName,
+        targetId: targetInfo.username,
+        reason: "تلاش مدیر غیرمالک اصلی برای تغییر یا حذف حساب Owner فرعی",
+      });
+      return {
+        ok: false,
+        status: 403,
+        code: "OWNER_PROTECTED",
+        message: "فقط مالک اصلی سیستم می‌تواند سایر حساب‌های Owner را مدیریت، ویرایش یا حذف کند.",
       };
     }
 
@@ -2417,18 +2626,28 @@ export class BetmoAuthService {
   }
 
   _collectAdminDependencies(targetInfo) {
+    const recordPhone = targetInfo.record?.phone;
+    const normRecordPhone = normalizePhone(recordPhone || "");
+    const safeRecordPhone =
+      recordPhone && (targetInfo.isPrimaryOwner || normRecordPhone !== PRIMARY_OWNER_IDENTITY.phone)
+        ? recordPhone
+        : null;
+    const safeLinkedUser =
+      targetInfo.linkedUser && (targetInfo.isPrimaryOwner || !this._isPrimaryOwnerUserEntry(targetInfo.linkedUser))
+        ? targetInfo.linkedUser
+        : null;
     const candidateIds = new Set(
       [
         targetInfo.record?.id,
         targetInfo.username,
         `admin:${targetInfo.username}`,
-        targetInfo.linkedUser?.userId,
-        targetInfo.linkedUser?.phone,
-        targetInfo.record?.phone,
+        safeLinkedUser?.userId,
+        safeLinkedUser?.phone,
+        safeRecordPhone,
       ].filter(Boolean)
     );
     const ticketCount = (this.state.tickets || []).filter(
-      (t) => candidateIds.has(t.userId) || candidateIds.has(t.assignedTo) || candidateIds.has(t.assignedAdminUsername)
+      (t) => t && !t.isDeleted && (candidateIds.has(t.userId) || candidateIds.has(t.assignedTo) || candidateIds.has(t.assignedAdminUsername))
     ).length;
     const requestCount = (this.state.requests || []).filter(
       (r) => candidateIds.has(r.userId) || candidateIds.has(r.reviewedByAdminId) || candidateIds.has(r.assignedTo)
@@ -2466,9 +2685,11 @@ export class BetmoAuthService {
       ? "ACTIVE"
       : normalizeAdminAccountStatus(r.accountStatus || r.membershipStatus, r.isRevoked);
     const nameParts = String(r.fullName || "").trim().split(/\s+/).filter(Boolean);
-    const resolvedId = isAdminSource
-      ? (r.id || (isPrimary ? PRIMARY_OWNER_IDENTITY.id : `admin_${r.username || targetInfo.key}`))
-      : (r.userId || r.phone || targetInfo.key || "");
+    const resolvedId = isPrimary
+      ? PRIMARY_OWNER_IDENTITY.id
+      : isAdminSource
+        ? (r.id || `admin_${r.username || targetInfo.key}`)
+        : (r.userId || r.phone || targetInfo.key || "");
     const resolvedUsername = isAdminSource
       ? (r.username || targetInfo.username || resolvedId)
       : (r.phone || r.userId || resolvedId);
@@ -2477,10 +2698,12 @@ export class BetmoAuthService {
       : (r.role === "Owner" ? "مالک فرعی" : roleToPersianLabel(r.role));
 
     const isSelf = actorHierarchy ? this._isSameActor(actorHierarchy, targetInfo) : false;
+    const isTargetOwner = String(r.role || "").trim() === "Owner";
     const canManage = Boolean(
       actorHierarchy &&
       !isSelf &&
       !isPrimary &&
+      (!isTargetOwner || actorHierarchy.isPrimaryOwner) &&
       actorHierarchy.rank > targetInfo.rank &&
       ["Owner", "Admin"].includes(actorHierarchy.role)
     );
@@ -2534,44 +2757,48 @@ export class BetmoAuthService {
     };
   }
 
-  listAdmins({ token }) {
-    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"], requiredPermission: "USERS" });
-    if (!auth.ok) return auth;
-    const actor = this._getActorHierarchy(auth);
-
+  _collectAllAdminTargets({ includeUnverifiedOwnerUsers = false } = {}) {
     const targets = [];
     const seenTargetKeys = new Set();
     const seenUserIds = new Set();
     const seenPhones = new Set();
     const seenUsernames = new Set();
+    const primaryPhoneUser = this.state.users?.[PRIMARY_OWNER_IDENTITY.phone];
+    const primaryPhoneUserId = primaryPhoneUser && this._isPrimaryOwnerUserEntry(primaryPhoneUser) ? primaryPhoneUser.userId : "";
 
     for (const [storageKey, a] of Object.entries(this.state.admins || {})) {
       if (!a || a.isDeleted) continue;
-      const lookupId = a.id || a.username || storageKey;
-      const targetInfo = this._findAdminTarget(lookupId);
+      const targetInfo = this._buildAdminTargetFromEntry(storageKey, a);
       if (!targetInfo) continue;
-      const dedupKey = `ADMIN_ACCOUNT:${targetInfo.storageKey || targetInfo.username}`;
+      const dedupKey = `ADMIN_ACCOUNT:${targetInfo.storageKey || targetInfo.record?.id || targetInfo.username}`;
       if (seenTargetKeys.has(dedupKey)) continue;
       seenTargetKeys.add(dedupKey);
-      seenUsernames.add(targetInfo.username);
-      if (targetInfo.linkedUser?.userId) seenUserIds.add(targetInfo.linkedUser.userId);
-      if (a.linkedUserId) seenUserIds.add(a.linkedUserId);
-      if (a.phone) {
-        seenPhones.add(a.phone);
-        const np = normalizePhone(a.phone);
-        if (np) seenPhones.add(np);
+      if (targetInfo.username && (targetInfo.isPrimaryOwner || targetInfo.username !== PRIMARY_OWNER_IDENTITY.phone)) {
+        seenUsernames.add(targetInfo.username);
       }
-      if (targetInfo.linkedUser?.phone) {
-        seenPhones.add(targetInfo.linkedUser.phone);
-        const np = normalizePhone(targetInfo.linkedUser.phone);
-        if (np) seenPhones.add(np);
+      if (targetInfo.linkedUser?.userId && (targetInfo.isPrimaryOwner || targetInfo.linkedUser.userId !== primaryPhoneUserId)) {
+        seenUserIds.add(targetInfo.linkedUser.userId);
       }
+      if (a.linkedUserId && (targetInfo.isPrimaryOwner || a.linkedUserId !== primaryPhoneUserId)) {
+        seenUserIds.add(a.linkedUserId);
+      }
+      const addPhoneIfSafe = (ph) => {
+        if (!ph) return;
+        const np = normalizePhone(ph);
+        if (!targetInfo.isPrimaryOwner && np === PRIMARY_OWNER_IDENTITY.phone) return;
+        seenPhones.add(ph);
+        if (np) seenPhones.add(np);
+      };
+      addPhoneIfSafe(a.phone);
+      addPhoneIfSafe(targetInfo.linkedUser?.phone);
       targets.push(targetInfo);
     }
 
     for (const u of Object.values(this.state.users || {})) {
       if (!u || u.isDeleted) continue;
-      if (!["Owner", "Admin"].includes(u.role) || !Boolean(u.phoneVerified)) continue;
+      const isStaff = ["Owner", "Admin"].includes(u.role) && Boolean(u.phoneVerified);
+      const isUnverifiedOwner = includeUnverifiedOwnerUsers && u.role === "Owner";
+      if (!isStaff && !isUnverifiedOwner) continue;
       const normPhone = normalizePhone(u.phone || "");
       if (
         (u.userId && seenUserIds.has(u.userId)) ||
@@ -2581,15 +2808,36 @@ export class BetmoAuthService {
       ) {
         continue;
       }
-      const targetInfo = this._findAdminTarget(u.userId || u.phone);
-      if (targetInfo) {
-        const dedupKey = `${targetInfo.source}:${targetInfo.storageKey || targetInfo.username}`;
-        if (!seenTargetKeys.has(dedupKey)) {
-          seenTargetKeys.add(dedupKey);
-          targets.push(targetInfo);
-        }
-      }
+      const isPrimary = this._isPrimaryOwnerUserEntry(u);
+      const userStorageKey = this._findUserStorageKey(u) || u.phone || u.userId;
+      const dedupKey = `USER_ROLE:${userStorageKey}`;
+      if (seenTargetKeys.has(dedupKey)) continue;
+      seenTargetKeys.add(dedupKey);
+      targets.push({
+        source: "USER_ROLE",
+        key: userStorageKey,
+        storageKey: userStorageKey,
+        username: String(u.phone || u.userId || "").trim().toLowerCase(),
+        record: u,
+        adminEntry: null,
+        linkedUser: u,
+        staffUser: u,
+        isPrimaryOwner: isPrimary,
+        rank: getAdminRoleRank(u.role, isPrimary),
+        accountStatus: isPrimary
+          ? "ACTIVE"
+          : normalizeAdminAccountStatus(u.accountStatus || u.membershipStatus, u.isRevoked),
+      });
     }
+
+    return targets;
+  }
+
+  listAdmins({ token }) {
+    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"], requiredPermission: "USERS" });
+    if (!auth.ok) return auth;
+    const actor = this._getActorHierarchy(auth);
+    const targets = this._collectAllAdminTargets();
 
     const visibleTargets = targets.filter((t) => {
       if (actor.isPrimaryOwner) return true;
@@ -2692,7 +2940,7 @@ export class BetmoAuthService {
   listUsers({ token }) {
     const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner"] });
     if (!auth.ok) return auth;
-    const users = Object.values(this.state.users).map((u) => {
+    const users = Object.values(this.state.users || {}).filter((u) => u && !u.isDeleted).map((u) => {
       const resolvedNid = u.nationalId || u.profileMeta?.nationalId || u.profileMeta?.national_id || "";
       const missingIdentityFields = [];
       if (String(u.firstName || "").trim().length < 2) missingIdentityFields.push("firstName");
@@ -2745,7 +2993,7 @@ export class BetmoAuthService {
       };
     }
     const target = this._findUser(phoneOrUserId);
-    if (!target) {
+    if (!target || target.isDeleted) {
       return { ok: false, status: 404, code: "USER_NOT_FOUND", message: "کاربر مورد نظر یافت نشد." };
     }
     if (this._isPrimaryOwnerUserEntry(target)) {
@@ -2777,18 +3025,23 @@ export class BetmoAuthService {
         message: "فقط مالک اصلی سیستم می‌تواند سطح سایر حساب‌های Owner را مدیریت کند.",
       };
     }
-    if (newRole === "Owner" && !actor.isPrimaryOwner) {
-      this._recordUnauthorizedAdminAttempt(auth, {
-        actionName: "PROMOTE_TO_OWNER",
-        targetId: target.userId,
-        reason: "تلاش مدیر غیرمالک اصلی برای ارتقا به Owner",
-      });
-      return {
-        ok: false,
-        status: 403,
-        code: "PRIMARY_OWNER_CREATION_FORBIDDEN",
-        message: "فقط مالک اصلی سیستم مجاز به مدیریت سطح Owner است.",
-      };
+    if (newRole === "Owner") {
+      const targetIsCanonicalPrimary =
+        String(target.userId || "").trim() === PRIMARY_OWNER_IDENTITY.id ||
+        normalizePhone(target.phone || "") === PRIMARY_OWNER_IDENTITY.phone;
+      if (!actor.isPrimaryOwner || !targetIsCanonicalPrimary) {
+        this._recordUnauthorizedAdminAttempt(auth, {
+          actionName: "PROMOTE_TO_OWNER",
+          targetId: target.userId,
+          reason: "تلاش برای ارتقای حساب غیرمالک اصلی به Owner",
+        });
+        return {
+          ok: false,
+          status: 403,
+          code: "PRIMARY_OWNER_CREATION_FORBIDDEN",
+          message: "ایجاد یا ارتقای حساب جدید به Owner مجاز نیست؛ فقط یک مالک اصلی در سیستم می‌تواند وجود داشته باشد.",
+        };
+      }
     }
     if (verifyPhone === true) {
       target.phoneVerified = true;
@@ -2838,13 +3091,13 @@ export class BetmoAuthService {
       metadata: { newRole, isRevoked: Boolean(target.isRevoked) },
     });
     if (isRevoked === true && !this._isPrimaryOwnerUserEntry(target)) {
-      const cfg = this.state.portalConfig?.mok_team_forum_access;
-      if (cfg && Array.isArray(cfg.authorizedUserIds)) {
-        cfg.authorizedUserIds = cfg.authorizedUserIds.filter((id) => id !== target.userId);
-      }
+      const revokedIds = new Set([target.userId, target.phone].filter(Boolean));
+      if (target.phone) revokedIds.add(`admin:${String(target.phone).toLowerCase()}`);
+      this._revokeTeamForumIdentities(revokedIds, auth.admin.username, "دسترسی حساب کاربری لغو شد.");
+      this.state.pushTokens = (this.state.pushTokens || []).filter((t) => !revokedIds.has(t?.actorId));
     }
     this._persist();
-    if (isRevoked === true && target.role !== "Owner") {
+    if (isRevoked === true && !this._isPrimaryOwnerUserEntry(target)) {
       const actorTargets = new Set([target.userId, target.phone].filter(Boolean));
       if (target.phone) actorTargets.add(`admin:${String(target.phone).toLowerCase()}`);
       for (const actorTarget of actorTargets) {
@@ -2920,7 +3173,7 @@ export class BetmoAuthService {
     if (!auth.ok) return auth;
     const actor = this._getActorHierarchy(auth);
     const target = this._findUser(phoneOrUserId);
-    if (!target) {
+    if (!target || target.isDeleted) {
       return { ok: false, status: 404, code: "USER_NOT_FOUND", message: "کاربر مورد نظر یافت نشد." };
     }
     const targetIsPrimary = this._isPrimaryOwnerUserEntry(target);
@@ -2938,8 +3191,13 @@ export class BetmoAuthService {
       if (targetIsPrimary && cleanRole !== "Owner") {
         return { ok: false, status: 403, code: "PRIMARY_OWNER_PROTECTED", message: "امکان کاهش سطح مالک اصلی وجود ندارد." };
       }
-      if (cleanRole === "Owner" && target.role !== "Owner" && !actor.isPrimaryOwner) {
-        return { ok: false, status: 403, code: "PRIMARY_OWNER_CREATION_FORBIDDEN", message: "ارتقا به مالک فقط توسط مالک اصلی مجاز است." };
+      if (cleanRole === "Owner" && target.role !== "Owner") {
+        const targetIsCanonicalPrimary =
+          String(target.userId || "").trim() === PRIMARY_OWNER_IDENTITY.id ||
+          normalizePhone(target.phone || "") === PRIMARY_OWNER_IDENTITY.phone;
+        if (!actor.isPrimaryOwner || !targetIsCanonicalPrimary) {
+          return { ok: false, status: 403, code: "PRIMARY_OWNER_CREATION_FORBIDDEN", message: "ارتقای حساب دیگر به Owner مجاز نیست." };
+        }
       }
       if (["Owner", "Admin", "ORG_MANAGER"].includes(cleanRole) && auth.admin.role !== "Owner") {
         return { ok: false, status: 403, code: "INSUFFICIENT_ROLE", message: "تخصیص نقش‌های مدیریتی فقط توسط مالک انجام می‌شود." };
@@ -2991,6 +3249,9 @@ export class BetmoAuthService {
       return { ok: false, status: 400, code: "INVALID_PHONE", message: "شماره تماس معتبر وارد کنید (مثال: 09123456789)." };
     }
     if (normalizedPhone !== target.phone) {
+      if (normalizedPhone === PRIMARY_OWNER_IDENTITY.phone && !targetIsPrimary && (target.role === "Owner" || String(role || "").trim() === "Owner")) {
+        return { ok: false, status: 403, code: "RESERVED_PRIMARY_OWNER_PHONE", message: "این شماره موبایل متعلق به مالک اصلی سیستم است." };
+      }
       const clash = this.state.users[normalizedPhone];
       if (clash && clash.userId !== target.userId) {
         return { ok: false, status: 409, code: "DUPLICATE_PHONE", message: "این شماره موبایل قبلاً برای حساب دیگری ثبت شده است." };
@@ -3009,8 +3270,9 @@ export class BetmoAuthService {
     if (organizationId !== undefined) target.organizationId = String(organizationId || "").trim().slice(0, 128);
     if (role !== undefined) target.role = String(role).trim();
     if (angelsStatus !== undefined) target.angelsStatus = String(angelsStatus).trim().toUpperCase();
-    if (typeof isRevoked === "boolean" && target.role !== "Owner") {
+    if (typeof isRevoked === "boolean" && !targetIsPrimary) {
       target.isRevoked = isRevoked;
+      target.accountStatus = isRevoked ? "INACTIVE" : "ACTIVE";
       if (isRevoked) target.tokenVersion = (target.tokenVersion || 1) + 1;
     }
     if (ageGroup !== undefined) target.ageGroup = String(ageGroup || "").trim().slice(0, 60);
@@ -3084,17 +3346,18 @@ export class BetmoAuthService {
     if (cleanTarget.startsWith("admin:")) {
       const uname = cleanTarget.slice(6).toLowerCase();
       const adm = this.state.admins[uname];
-      if (!adm) return { ok: false, status: 404, code: "USER_NOT_FOUND", message: "کاربر یافت نشد." };
+      if (!adm || adm.isDeleted) return { ok: false, status: 404, code: "USER_NOT_FOUND", message: "کاربر یافت نشد." };
       return { ok: true, kind: "admin", record: adm, ownerId: `admin:${adm.username}` };
     }
     const adminByHandle = Object.values(this.state.admins || {}).find(
-      (a) => normalizePublicUsername(a.publicUsername) === normalizePublicUsername(cleanTarget)
+      (a) => a && !a.isDeleted && normalizePublicUsername(a.publicUsername) === normalizePublicUsername(cleanTarget)
     );
     if (adminByHandle) {
       return { ok: true, kind: "admin", record: adminByHandle, ownerId: `admin:${adminByHandle.username}` };
     }
-    const targetUser = this._findUser(cleanTarget) || Object.values(this.state.users || {}).find(
-      (u) => normalizePublicUsername(u.publicUsername) === normalizePublicUsername(cleanTarget)
+    const foundUser = this._findUser(cleanTarget);
+    const targetUser = (foundUser && !foundUser.isDeleted ? foundUser : null) || Object.values(this.state.users || {}).find(
+      (u) => u && !u.isDeleted && normalizePublicUsername(u.publicUsername) === normalizePublicUsername(cleanTarget)
     );
     if (!targetUser) return { ok: false, status: 404, code: "USER_NOT_FOUND", message: "کاربر یافت نشد." };
     return { ok: true, kind: "user", record: targetUser, ownerId: targetUser.userId };
@@ -3185,9 +3448,11 @@ export class BetmoAuthService {
     let isTargetAdmin = false;
 
     const matchedAdmin = Object.values(this.state.admins || {}).find((a) =>
-      normalizePublicUsername(a.publicUsername) === normHandle ||
-      (clean.startsWith("admin:") && a.username === clean.slice(6).toLowerCase()) ||
-      normalizePublicUsername(a.username) === normHandle
+      a && !a.isDeleted && (
+        normalizePublicUsername(a.publicUsername) === normHandle ||
+        (clean.startsWith("admin:") && a.username === clean.slice(6).toLowerCase()) ||
+        normalizePublicUsername(a.username) === normHandle
+      )
     );
     if (matchedAdmin) {
       targetRecord = matchedAdmin;
@@ -3195,9 +3460,11 @@ export class BetmoAuthService {
       isTargetAdmin = true;
     } else {
       const matchedUser = Object.values(this.state.users || {}).find((u) =>
-        normalizePublicUsername(u.publicUsername) === normHandle ||
-        u.userId === clean ||
-        (isMgmtViewer && u.phone === clean)
+        u && !u.isDeleted && (
+          normalizePublicUsername(u.publicUsername) === normHandle ||
+          u.userId === clean ||
+          (isMgmtViewer && u.phone === clean)
+        )
       );
       if (matchedUser) {
         targetRecord = matchedUser;
@@ -3205,7 +3472,7 @@ export class BetmoAuthService {
       }
     }
 
-    if (!targetRecord || targetRecord.isRevoked) {
+    if (!targetRecord || targetRecord.isRevoked || targetRecord.isDeleted) {
       return { ok: false, status: 404, code: "USER_NOT_FOUND", message: "پروفایل عضو مورد نظر یافت نشد." };
     }
     const photos = Array.isArray(targetRecord.profilePhotos) ? targetRecord.profilePhotos : [];
@@ -3782,6 +4049,14 @@ export class BetmoAuthService {
     const cleanLast = String(lastName || "").trim().slice(0, 80);
     const cleanDisplay = String(displayTitle || "").trim().slice(0, 120) || [cleanFirst, cleanLast].filter(Boolean).join(" ").trim();
     const cleanPhone = String(phone || "").trim().slice(0, 24);
+    if (cleanPhone && normalizePhone(cleanPhone) === PRIMARY_OWNER_IDENTITY.phone) {
+      return {
+        ok: false,
+        status: 403,
+        code: "RESERVED_PRIMARY_OWNER_PHONE",
+        message: "شماره تماس مالک اصلی سیستم قابل اختصاص به سایر مدیران نیست.",
+      };
+    }
     const cleanNational = String(nationalCode || "").trim().slice(0, 20);
     const cleanCategory = String(membershipCategory || "").trim().slice(0, 80);
     const cleanLevel = String(userLevel || targetRole).trim().slice(0, 60);
@@ -3953,7 +4228,18 @@ export class BetmoAuthService {
     }
     if (typeof firstName === "string") record.firstName = firstName.trim().slice(0, 80);
     if (typeof lastName === "string") record.lastName = lastName.trim().slice(0, 80);
-    if (typeof phone === "string" && isAdminSource) record.phone = phone.trim().slice(0, 24);
+    if (typeof phone === "string" && isAdminSource) {
+      const nextPhone = phone.trim().slice(0, 24);
+      if (nextPhone && normalizePhone(nextPhone) === PRIMARY_OWNER_IDENTITY.phone && !targetInfo.isPrimaryOwner) {
+        return {
+          ok: false,
+          status: 403,
+          code: "RESERVED_PRIMARY_OWNER_PHONE",
+          message: "شماره تماس مالک اصلی سیستم قابل اختصاص به سایر مدیران نیست.",
+        };
+      }
+      record.phone = nextPhone;
+    }
     if (typeof nationalCode === "string") record.nationalCode = nationalCode.trim().slice(0, 20);
     if (typeof membershipCategory === "string") record.membershipCategory = membershipCategory.trim().slice(0, 80);
     if (typeof userLevel === "string") record.userLevel = userLevel.trim().slice(0, 60);
@@ -4027,13 +4313,9 @@ export class BetmoAuthService {
 
     const accessBlocked = Boolean(record.isRevoked) || record.accountStatus === "SUSPENDED" || record.accountStatus === "INACTIVE";
     if (accessBlocked) {
-      const cfg = this.state.portalConfig?.mok_team_forum_access;
-      if (cfg && Array.isArray(cfg.authorizedUserIds)) {
-        const linked = targetInfo.linkedUser;
-        if (linked?.userId) {
-          cfg.authorizedUserIds = cfg.authorizedUserIds.filter((id) => id !== linked.userId);
-        }
-      }
+      const revokedIds = new Set([`admin:${oldUsername}`, oldUsername, `admin:${currentKey}`, currentKey].filter(Boolean));
+      if (targetInfo.linkedUser?.userId) revokedIds.add(targetInfo.linkedUser.userId);
+      this._revokeTeamForumIdentities(revokedIds, auth.admin.username, "وضعیت حساب مدیریتی غیرفعال یا تعلیق شد.");
     }
     this._persist();
 
@@ -4238,10 +4520,9 @@ export class BetmoAuthService {
     record.updatedAt = nowIso;
 
     if (shouldInvalidate) {
-      const cfg = this.state.portalConfig?.mok_team_forum_access;
-      if (cfg && Array.isArray(cfg.authorizedUserIds) && targetInfo.linkedUser?.userId) {
-        cfg.authorizedUserIds = cfg.authorizedUserIds.filter((id) => id !== targetInfo.linkedUser.userId);
-      }
+      const revokedIds = new Set([`admin:${targetInfo.username}`, targetInfo.username].filter(Boolean));
+      if (targetInfo.linkedUser?.userId) revokedIds.add(targetInfo.linkedUser.userId);
+      this._revokeTeamForumIdentities(revokedIds, auth.admin.username, cleanReason || "سمت یا دسترسی مدیریتی لغو شد.");
     }
 
     this._recordAuditLog({
@@ -4302,10 +4583,23 @@ export class BetmoAuthService {
     if (!record) {
       return { ok: false, status: 404, code: "NOT_FOUND", message: "پروفایل مدیر یافت نشد." };
     }
+    let validatedNextPhone = null;
+    if (typeof phone === "string" && this.state.admins[username]) {
+      const nextPhone = phone.trim().slice(0, 24);
+      if (nextPhone && normalizePhone(nextPhone) === PRIMARY_OWNER_IDENTITY.phone && !this._isPrimaryOwnerAdminEntry(record)) {
+        return {
+          ok: false,
+          status: 403,
+          code: "RESERVED_PRIMARY_OWNER_PHONE",
+          message: "شماره تماس مالک اصلی سیستم قابل ثبت برای سایر مدیران نیست.",
+        };
+      }
+      validatedNextPhone = nextPhone;
+    }
     if (typeof firstName === "string") record.firstName = firstName.trim().slice(0, 80);
     if (typeof lastName === "string") record.lastName = lastName.trim().slice(0, 80);
     if (typeof displayTitle === "string") record.displayTitle = displayTitle.trim().slice(0, 120);
-    if (typeof phone === "string" && this.state.admins[username]) record.phone = phone.trim().slice(0, 24);
+    if (validatedNextPhone !== null) record.phone = validatedNextPhone;
     if (typeof nationalCode === "string") record.nationalCode = nationalCode.trim().slice(0, 20);
     if (typeof membershipCategory === "string") record.membershipCategory = membershipCategory.trim().slice(0, 80);
     if (!this.state.admins[username] && (record.firstName || record.lastName)) {
@@ -4338,6 +4632,223 @@ export class BetmoAuthService {
     };
   }
 
+  _executeAdminRemoval({
+    targetInfo,
+    actorId,
+    actorUsername,
+    actorRole,
+    mode = "REMOVE",
+    preserveUserAccount = true,
+    reason = "",
+    persist = true,
+  }) {
+    if (!targetInfo || targetInfo.isPrimaryOwner) {
+      return {
+        ok: false,
+        status: 403,
+        code: "PRIMARY_OWNER_PROTECTED",
+        message: "مالک اصلی سیستم قابل حذف نیست.",
+      };
+    }
+
+    const cleanMode = String(mode || "REMOVE").trim().toUpperCase();
+    const shouldDeleteFullAccount = cleanMode === "DELETE_ACCOUNT" || preserveUserAccount === false;
+    const deps = this._collectAdminDependencies(targetInfo);
+    const adminEntry = targetInfo.adminEntry;
+    const linkedUser =
+      targetInfo.linkedUser && !this._isPrimaryOwnerUserEntry(targetInfo.linkedUser)
+        ? targetInfo.linkedUser
+        : null;
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const targetRecordId = targetInfo.record?.id || targetInfo.record?.userId || targetInfo.username;
+    const previousRole = String(targetInfo.record?.role || "");
+    const rawTargetPhone = String(targetInfo.record?.phone || "").trim();
+    const safeTargetPhone =
+      rawTargetPhone && normalizePhone(rawTargetPhone) !== PRIMARY_OWNER_IDENTITY.phone ? rawTargetPhone : "";
+
+    let preservedUser = false;
+    let softDeleted = false;
+    let hardDeleted = false;
+
+    if (adminEntry) {
+      adminEntry.tokenVersion = (adminEntry.tokenVersion || 1) + 1;
+      for (const [k, candidate] of Object.entries(this.state.admins || {})) {
+        if (!candidate || this._isPrimaryOwnerAdminEntry(candidate)) continue;
+        if (
+          candidate === adminEntry ||
+          k === targetInfo.storageKey ||
+          (adminEntry.id && candidate.id === adminEntry.id)
+        ) {
+          delete this.state.admins[k];
+        }
+      }
+      if (shouldDeleteFullAccount) {
+        if (deps.hasBlockingDependencies) {
+          adminEntry.previousRole = previousRole;
+          adminEntry.role = "USER";
+          adminEntry.isPrimaryOwner = false;
+          adminEntry.isDeleted = true;
+          adminEntry.deletedAt = nowIso;
+          adminEntry.deletedBy = actorId;
+          adminEntry.accountStatus = "INACTIVE";
+          adminEntry.membershipStatus = "INACTIVE";
+          adminEntry.isRevoked = true;
+          adminEntry.revokedAt = nowIso;
+          adminEntry.permissions = [];
+          adminEntry.managedOrganizationId = "";
+          adminEntry.passwordHash = "";
+          adminEntry.initialPasswordDigest = null;
+          adminEntry.updatedAt = nowIso;
+          this.state.deletedAdmins = this.state.deletedAdmins || {};
+          const archiveKey = adminEntry.id || targetInfo.storageKey || targetInfo.username;
+          this.state.deletedAdmins[archiveKey] = adminEntry;
+          softDeleted = true;
+        } else {
+          hardDeleted = true;
+        }
+      }
+    }
+
+    if (linkedUser) {
+      if (shouldDeleteFullAccount) {
+        if (deps.hasBlockingDependencies) {
+          linkedUser.previousRole = String(linkedUser.role || previousRole);
+          linkedUser.isPrimaryOwner = false;
+          linkedUser.isDeleted = true;
+          linkedUser.deletedAt = nowIso;
+          linkedUser.deletedBy = actorId;
+          linkedUser.accountStatus = "INACTIVE";
+          linkedUser.isRevoked = true;
+          linkedUser.revokedAt = nowIso;
+          linkedUser.phoneVerified = false;
+          linkedUser.role = "USER";
+          linkedUser.permissions = [];
+          linkedUser.managedOrganizationId = "";
+          linkedUser.passwordHash = "";
+          linkedUser.tokenVersion = (linkedUser.tokenVersion || 1) + 1;
+          linkedUser.updatedAt = nowIso;
+          softDeleted = true;
+        } else {
+          linkedUser.tokenVersion = (linkedUser.tokenVersion || 1) + 1;
+          for (const [k, u] of Object.entries(this.state.users || {})) {
+            if (!u || this._isPrimaryOwnerUserEntry(u)) continue;
+            if (u === linkedUser || (linkedUser.userId && u.userId === linkedUser.userId)) {
+              delete this.state.users[k];
+            }
+          }
+          hardDeleted = true;
+        }
+      } else {
+        if (["Owner", "Admin", "ORG_MANAGER", "Content Manager", "Org Manager"].includes(linkedUser.role)) {
+          linkedUser.role = "USER";
+        }
+        linkedUser.isPrimaryOwner = false;
+        linkedUser.permissions = [];
+        linkedUser.managedOrganizationId = "";
+        linkedUser.tokenVersion = (linkedUser.tokenVersion || 1) + 1;
+        linkedUser.updatedAt = nowIso;
+        preservedUser = true;
+      }
+    }
+
+    // Revoke push tokens, forum access, and active realtime sessions strictly for the removed non-primary identity
+    const primaryProtectedIds = new Set([
+      PRIMARY_OWNER_IDENTITY.id,
+      PRIMARY_OWNER_IDENTITY.username,
+      `admin:${PRIMARY_OWNER_IDENTITY.username}`,
+      PRIMARY_OWNER_IDENTITY.phone,
+      `admin:${PRIMARY_OWNER_IDENTITY.phone}`,
+    ]);
+    const primaryPhoneUser = this.state.users?.[PRIMARY_OWNER_IDENTITY.phone];
+    if (primaryPhoneUser && this._isPrimaryOwnerUserEntry(primaryPhoneUser) && primaryPhoneUser.userId) {
+      primaryProtectedIds.add(primaryPhoneUser.userId);
+    }
+
+    const removedAdminActorId = `admin:${targetInfo.username}`;
+    const revokedIdentitySet = new Set(
+      [
+        removedAdminActorId,
+        targetInfo.username,
+        targetRecordId,
+        adminEntry?.id,
+        safeTargetPhone,
+        safeTargetPhone ? `admin:${safeTargetPhone.toLowerCase()}` : "",
+        linkedUser?.userId,
+        linkedUser?.phone,
+        linkedUser?.phone ? `admin:${String(linkedUser.phone).toLowerCase()}` : "",
+      ].filter((id) => Boolean(id) && !primaryProtectedIds.has(String(id)))
+    );
+
+    this.state.pushTokens = (this.state.pushTokens || []).filter(
+      (t) => !revokedIdentitySet.has(t?.actorId) && !revokedIdentitySet.has(t?.userId)
+    );
+    this._revokeTeamForumIdentities(revokedIdentitySet, actorUsername, reason || "دسترسی مدیریتی برکنار شد.");
+
+    const deleteAuditAction = softDeleted
+      ? "ADMIN_DELETE_SOFT"
+      : (hardDeleted ? "ADMIN_DELETE_HARD" : "ADMIN_REMOVE");
+
+    this._recordAuditLog({
+      actorId,
+      actorUsername,
+      actorRole,
+      action: deleteAuditAction,
+      targetType: "ADMIN",
+      targetId: targetInfo.username,
+      summary: softDeleted
+        ? `حذف نرم حساب مدیر ${targetInfo.username} (${previousRole}) با حفظ ${deps.total} سابقه وابسته و ممیزی`
+        : (hardDeleted
+          ? `حذف کامل حساب مدیر ${targetInfo.username} (${previousRole}) (بدون وابستگی فعال)`
+          : `برکناری و حذف دسترسی مدیر ${targetInfo.username}${preservedUser ? " (حساب کاربری عادی حفظ شد)" : ""}`),
+      metadata: {
+        mode: cleanMode,
+        previousRole,
+        targetRecordId,
+        softDeleted,
+        hardDeleted,
+        preservedUserAccount: preservedUser,
+        dependencyCount: deps.total,
+        ...(reason ? { reason } : {}),
+      },
+    });
+    if (persist) {
+      this._persist();
+    }
+
+    for (const actorTarget of revokedIdentitySet) {
+      this._emitChatEvent({
+        type: "ACCESS_REVOKED",
+        roomId: "room_mok_team_forum",
+        targetActorId: actorTarget,
+        reason: "دسترسی مدیریتی شما برکنار شد.",
+      });
+    }
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        removed: true,
+        mode: cleanMode,
+        id: targetRecordId,
+        username: targetInfo.username,
+        previousRole,
+        removedAccount: {
+          id: targetRecordId,
+          username: targetInfo.username,
+          phone: safeTargetPhone,
+          linkedUserId: linkedUser?.userId || "",
+        },
+        preservedUserAccount: preservedUser,
+        softDeleted,
+        hardDeleted,
+        dependencyCount: deps.total,
+        message: softDeleted
+          ? "حساب مدیر با حفظ سوابق تاریخی و ممیزی به‌صورت امن غیرفعال و حذف شد."
+          : "مدیر با موفقیت برکنار و تمام نشست‌های مدیریتی او باطل شد.",
+      },
+    };
+  }
+
   removeAdmin({ token, targetUsername, targetId = "", preserveUserAccount = true, mode = "REMOVE" }) {
     const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner", "Admin"], requiredPermission: "USERS" });
     if (!auth.ok) return auth;
@@ -4360,152 +4871,88 @@ export class BetmoAuthService {
     if (!authz.ok) return authz;
     const actor = authz.actor;
 
-    const cleanMode = String(mode || "REMOVE").trim().toUpperCase();
-    const shouldDeleteFullAccount = cleanMode === "DELETE_ACCOUNT" || preserveUserAccount === false;
-    const deps = this._collectAdminDependencies(targetInfo);
-    const adminEntry = targetInfo.adminEntry;
-    const linkedUser = targetInfo.linkedUser;
-    const nowIso = new Date(this.nowFn()).toISOString();
-    const targetRecordId = targetInfo.record?.id || targetInfo.record?.userId || targetInfo.username;
-
-    let preservedUser = false;
-    let softDeleted = false;
-    let hardDeleted = false;
-
-    if (adminEntry) {
-      adminEntry.tokenVersion = (adminEntry.tokenVersion || 1) + 1;
-      for (const [k, candidate] of Object.entries(this.state.admins || {})) {
-        if (
-          candidate === adminEntry ||
-          k === targetInfo.storageKey ||
-          k === targetInfo.key ||
-          (adminEntry.id && candidate?.id === adminEntry.id)
-        ) {
-          delete this.state.admins[k];
-        }
-      }
-      if (shouldDeleteFullAccount && !linkedUser) {
-        if (deps.hasBlockingDependencies) {
-          adminEntry.isDeleted = true;
-          adminEntry.deletedAt = nowIso;
-          adminEntry.accountStatus = "INACTIVE";
-          adminEntry.membershipStatus = "INACTIVE";
-          adminEntry.isRevoked = true;
-          adminEntry.revokedAt = nowIso;
-          adminEntry.permissions = [];
-          adminEntry.managedOrganizationId = "";
-          adminEntry.updatedAt = nowIso;
-          this.state.deletedAdmins = this.state.deletedAdmins || {};
-          this.state.deletedAdmins[adminEntry.id || targetInfo.storageKey || targetInfo.username] = adminEntry;
-          softDeleted = true;
-        } else {
-          hardDeleted = true;
-        }
-      }
-    }
-
-    if (linkedUser && !this._isPrimaryOwnerUserEntry(linkedUser)) {
-      if (shouldDeleteFullAccount) {
-        if (deps.hasBlockingDependencies) {
-          linkedUser.isDeleted = true;
-          linkedUser.deletedAt = nowIso;
-          linkedUser.accountStatus = "INACTIVE";
-          linkedUser.isRevoked = true;
-          linkedUser.role = "USER";
-          linkedUser.permissions = [];
-          linkedUser.managedOrganizationId = "";
-          linkedUser.tokenVersion = (linkedUser.tokenVersion || 1) + 1;
-          linkedUser.updatedAt = nowIso;
-          softDeleted = true;
-        } else {
-          linkedUser.tokenVersion = (linkedUser.tokenVersion || 1) + 1;
-          for (const [k, u] of Object.entries(this.state.users || {})) {
-            if (u === linkedUser || (linkedUser.userId && u?.userId === linkedUser.userId)) {
-              delete this.state.users[k];
-            }
-          }
-          hardDeleted = true;
-        }
-      } else {
-        if (["Owner", "Admin", "ORG_MANAGER", "Content Manager", "Org Manager"].includes(linkedUser.role)) {
-          linkedUser.role = "USER";
-        }
-        linkedUser.permissions = [];
-        linkedUser.managedOrganizationId = "";
-        linkedUser.tokenVersion = (linkedUser.tokenVersion || 1) + 1;
-        linkedUser.updatedAt = nowIso;
-        preservedUser = true;
-      }
-    }
-
-    // Revoke any push tokens bound to this removed admin identity
-    const removedAdminActorId = `admin:${targetInfo.username}`;
-    this.state.pushTokens = (this.state.pushTokens || []).filter(
-      (t) => t.actorId !== removedAdminActorId && t.actorId !== targetRecordId
-    );
-    if (linkedUser?.userId && this.state.portalConfig?.mok_team_forum_access?.authorizedUserIds) {
-      this.state.portalConfig.mok_team_forum_access.authorizedUserIds =
-        this.state.portalConfig.mok_team_forum_access.authorizedUserIds.filter((id) => id !== linkedUser.userId);
-    }
-
-    const deleteAuditAction = softDeleted
-      ? "ADMIN_DELETE_SOFT"
-      : (hardDeleted ? "ADMIN_DELETE_HARD" : "ADMIN_REMOVE");
-
-    this._recordAuditLog({
+    return this._executeAdminRemoval({
+      targetInfo,
       actorId: actor.actorId,
       actorUsername: auth.admin.username,
       actorRole: auth.admin.role,
-      action: deleteAuditAction,
-      targetType: "ADMIN",
-      targetId: targetInfo.username,
-      summary: softDeleted
-        ? `حذف نرم حساب مدیر ${targetInfo.username} با حفظ ${deps.total} سابقه وابسته و ممیزی`
-        : (hardDeleted
-          ? `حذف کامل حساب مدیر ${targetInfo.username} (بدون وابستگی فعال)`
-          : `برکناری و حذف دسترسی مدیر ${targetInfo.username}${preservedUser ? " (حساب کاربری عادی حفظ شد)" : ""}`),
-      metadata: {
-        mode: cleanMode,
-        targetRecordId,
-        softDeleted,
-        hardDeleted,
-        preservedUserAccount: preservedUser,
-        dependencyCount: deps.total,
-      },
+      mode,
+      preserveUserAccount,
     });
+  }
+
+  purgeSecondaryOwners({
+    dryRun = true,
+    actorId = "system_migration",
+    actorUsername = "system_migration",
+    mode = "DELETE_ACCOUNT",
+  } = {}) {
+    const allTargets = this._collectAllAdminTargets({ includeUnverifiedOwnerUsers: true });
+    const primaryTarget = allTargets.find((t) => t.isPrimaryOwner) || null;
+    const secondaryTargets = allTargets.filter(
+      (t) => !t.isPrimaryOwner && String(t.record?.role || "").trim() === "Owner" && !t.record?.isDeleted
+    );
+    const summarize = (t) => ({
+      id: t.isPrimaryOwner ? PRIMARY_OWNER_IDENTITY.id : String(t.record?.id || t.record?.userId || t.username),
+      username: t.username,
+      source: t.source,
+      role: t.record?.role || "",
+      phone: normalizePhone(t.record?.phone || "") === PRIMARY_OWNER_IDENTITY.phone && !t.isPrimaryOwner
+        ? "[COLLIDING_PRIMARY_PHONE_IGNORED]"
+        : String(t.record?.phone || ""),
+      isPrimaryOwner: t.isPrimaryOwner,
+    });
+    const primarySummary = primaryTarget ? summarize(primaryTarget) : null;
+    const secondarySummaries = secondaryTargets.map(summarize);
+
+    if (dryRun) {
+      return {
+        ok: true,
+        dryRun: true,
+        primaryOwner: primarySummary,
+        secondaryOwnersFound: secondarySummaries,
+        removed: [],
+        remainingOwnersCount: (primarySummary ? 1 : 0) + secondarySummaries.length,
+      };
+    }
+
+    const removed = [];
+    for (const target of secondaryTargets) {
+      const res = this._executeAdminRemoval({
+        targetInfo: target,
+        actorId,
+        actorUsername,
+        actorRole: "SYSTEM",
+        mode,
+        preserveUserAccount: String(mode || "").trim().toUpperCase() === "REMOVE",
+        reason: "SECONDARY_OWNER_CLEANUP_MIGRATION",
+        persist: false,
+      });
+      if (res.ok) {
+        removed.push({
+          id: res.data.id,
+          username: res.data.username,
+          source: target.source,
+          softDeleted: res.data.softDeleted,
+          hardDeleted: res.data.hardDeleted,
+          preservedUserAccount: res.data.preservedUserAccount,
+          dependencyCount: res.data.dependencyCount,
+        });
+      }
+    }
     this._persist();
 
-    const removedTargets = new Set([removedAdminActorId, targetInfo.username, targetRecordId]);
-    if (linkedUser?.userId) removedTargets.add(linkedUser.userId);
-    for (const actorTarget of removedTargets) {
-      if (!actorTarget) continue;
-      this._emitChatEvent({
-        type: "ACCESS_REVOKED",
-        roomId: "room_mok_team_forum",
-        targetActorId: actorTarget,
-        reason: "دسترسی مدیریتی شما برکنار شد.",
-      });
-    }
+    const afterTargets = this._collectAllAdminTargets({ includeUnverifiedOwnerUsers: true });
+    const remainingOwners = afterTargets.filter((t) => String(t.record?.role || "").trim() === "Owner" && !t.record?.isDeleted);
+    const remainingPrimary = afterTargets.find((t) => t.isPrimaryOwner) || null;
     return {
       ok: true,
-      status: 200,
-      data: {
-        removed: true,
-        mode: cleanMode,
-        id: targetRecordId,
-        username: targetInfo.username,
-        removedAccount: {
-          id: targetRecordId,
-          username: targetInfo.username,
-        },
-        preservedUserAccount: preservedUser,
-        softDeleted,
-        hardDeleted,
-        dependencyCount: deps.total,
-        message: softDeleted
-          ? "حساب مدیر با حفظ سوابق تاریخی و ممیزی به‌صورت امن غیرفعال و حذف شد."
-          : "مدیر با موفقیت برکنار و تمام نشست‌های مدیریتی او باطل شد.",
-      },
+      dryRun: false,
+      primaryOwner: primarySummary,
+      secondaryOwnersFound: secondarySummaries,
+      removed,
+      remainingOwnersCount: remainingOwners.length,
+      remainingPrimaryOwner: remainingPrimary ? summarize(remainingPrimary) : null,
     };
   }
 
@@ -4716,8 +5163,11 @@ export class BetmoAuthService {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
     const validType = ["MANAGEMENT", "TEAM_FORUM", "HALL", "HOUSE", "CLUB", "GROUP", "DIRECT"].includes(roomType) ? roomType : "GROUP";
-    if ((validType === "MANAGEMENT" || validType === "TEAM_FORUM" || validType === "HALL" || validType === "HOUSE" || validType === "CLUB") && auth.audience !== "admin") {
-      return { ok: false, status: 403, code: "ADMIN_REQUIRED", message: "ساخت اتاق رسمی مدیریت، تالار هم‌اندیشی، تالار، خانه یا کلوب فقط توسط مدیر مجاز است." };
+    if ((validType === "MANAGEMENT" || validType === "TEAM_FORUM") && !this._canManageTeamForum(auth)) {
+      return { ok: false, status: 403, code: "INSUFFICIENT_PERMISSION", message: "ساخت اتاق رسمی تالار هم‌اندیشی و مدیریت فقط توسط مالک یا مدیران دارای مجوز تالار مجاز است." };
+    }
+    if ((validType === "HALL" || validType === "HOUSE" || validType === "CLUB") && auth.audience !== "admin") {
+      return { ok: false, status: 403, code: "ADMIN_REQUIRED", message: "ساخت اتاق رسمی تالار، خانه یا کلوب فقط توسط مدیر مجاز است." };
     }
     const actorId = auth.audience === "user" ? auth.user.userId : `admin:${auth.admin.username}`;
     const resolvedExtraMembers = [];
@@ -4767,8 +5217,24 @@ export class BetmoAuthService {
   manageChatRoomMembers({ token, roomId, addUserId = "", removeUserId = "" }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
+    if (isTeamForumRoom(roomId, null)) {
+      return {
+        ok: false,
+        status: this._canManageTeamForum(auth) ? 400 : 403,
+        code: this._canManageTeamForum(auth) ? "USE_DEDICATED_ENDPOINT" : "TEAM_FORUM_ONLY",
+        message: "مدیریت اعضای تالار هم‌اندیشی و مدیریت MOK فقط از طریق بخش اختصاصی مدیریت دسترسی تالار انجام می‌شود.",
+      };
+    }
     const room = this.state.chatRooms.find((r) => r.id === roomId);
     if (!room) return { ok: false, status: 404, code: "ROOM_NOT_FOUND", message: "اتاق گفتگو یافت نشد." };
+    if (isTeamForumRoom(roomId, room)) {
+      return {
+        ok: false,
+        status: this._canManageTeamForum(auth) ? 400 : 403,
+        code: this._canManageTeamForum(auth) ? "USE_DEDICATED_ENDPOINT" : "TEAM_FORUM_ONLY",
+        message: "مدیریت اعضای تالار هم‌اندیشی و مدیریت MOK فقط از طریق بخش اختصاصی مدیریت دسترسی تالار انجام می‌شود.",
+      };
+    }
     const actorId = auth.audience === "user" ? auth.user.userId : `admin:${auth.admin.username}`;
     if (auth.audience !== "admin" && room.createdBy !== actorId) {
       return { ok: false, status: 403, code: "FORBIDDEN", message: "فقط سازنده اتاق یا مدیر می‌تواند اعضا را تغییر دهد." };
@@ -5059,13 +5525,30 @@ export class BetmoAuthService {
     if (!cleanReason) {
       return { ok: false, status: 400, code: "REASON_REQUIRED", message: "علت گزارش تخلف را وارد کنید." };
     }
+    const cleanRoomId = this._canonicalRoomId(roomId);
+    if (isTeamForumRoom(cleanRoomId) && !this._canAccessTeamForum(auth)) {
+      return {
+        ok: false,
+        status: 403,
+        code: "TEAM_FORUM_ONLY",
+        message: "دسترسی به تالار هم‌اندیشی و مدیریت MOK مجاز نیست.",
+      };
+    }
     const cleanMessageId = String(messageId || "").trim().slice(0, 128);
     let resolvedUserId = String(reportedUserId || "").trim().slice(0, 128);
     let resolvedUserName = String(reportedUserName || "").trim().slice(0, 120);
-    if (cleanMessageId && !resolvedUserId) {
+    if (cleanMessageId) {
       const targetMsg = (this.state.chatMessages || []).find((m) => m.id === cleanMessageId);
       if (targetMsg) {
-        resolvedUserId = String(targetMsg.senderId || "").slice(0, 128);
+        if (isTeamForumRoom(this._canonicalRoomId(targetMsg.roomId)) && !this._canAccessTeamForum(auth)) {
+          return {
+            ok: false,
+            status: 403,
+            code: "TEAM_FORUM_ONLY",
+            message: "دسترسی به پیام تالار هم‌اندیشی و مدیریت MOK مجاز نیست.",
+          };
+        }
+        if (!resolvedUserId) resolvedUserId = String(targetMsg.senderId || "").slice(0, 128);
         if (!resolvedUserName) resolvedUserName = String(targetMsg.senderName || "").slice(0, 120);
       }
     }
@@ -5704,20 +6187,31 @@ export class BetmoAuthService {
       data: {
         serverNowMs: this.nowFn(),
         portalConfig: safePortalConfig,
+        teamForumPublicInfo: { ...TEAM_FORUM_PUBLIC_INFO },
         collections,
       },
     };
   }
 
   savePortalConfig({ token, key, value }) {
-    const isOwnerOnlyKey = ["mok_events_display_config", "mok_event_categories", "mok_team_forum_access"].includes(key);
+    if (key === "mok_team_forum_access") {
+      const authCheck = this.requireActiveAdmin(token);
+      if (!authCheck.ok) return authCheck;
+      return {
+        ok: false,
+        status: 400,
+        code: "USE_DEDICATED_ENDPOINT",
+        message: "برای مدیریت دسترسی تالار هم‌اندیشی و مدیریت MOK باید از مسیر اختصاصی استفاده شود.",
+      };
+    }
+    const isOwnerOnlyKey = ["mok_events_display_config", "mok_event_categories"].includes(key);
     const perm = key === "mok_barg_rizan_videos" ? "MEDIA" : "PAGES";
     const auth = this.requireActiveAdmin(
       token,
       isOwnerOnlyKey ? { requiredRoles: ["Owner"] } : { requiredPermission: perm }
     );
     if (!auth.ok) return auth;
-    if (!["oun_ba_man_config", "registration_form_config", "mok_events_display_config", "mok_event_categories", "mok_notable_members", "mok_suggestions_public", "mok_club_public_programs", "mok_clinic_problems", "mok_house_subscriptions", "mok_club_subscriptions", "mok_space_memberships", "mok_club_executive_requests", "mok_managed_halls", "mok_btmo_showcase", "mok_barg_rizan_videos", "mok_card_theme_config", "mok_chat_moderation", "mok_hall_media_configs", "mok_admin_profiles", "mok_team_forum_access"].includes(key)) {
+    if (!["oun_ba_man_config", "registration_form_config", "mok_events_display_config", "mok_event_categories", "mok_notable_members", "mok_suggestions_public", "mok_club_public_programs", "mok_clinic_problems", "mok_house_subscriptions", "mok_club_subscriptions", "mok_space_memberships", "mok_club_executive_requests", "mok_managed_halls", "mok_btmo_showcase", "mok_barg_rizan_videos", "mok_card_theme_config", "mok_chat_moderation", "mok_hall_media_configs", "mok_admin_profiles"].includes(key)) {
       return { ok: false, status: 400, code: "INVALID_CONFIG_KEY", message: "کلید تنظیمات معتبر نیست." };
     }
     this.state.portalConfig[key] = value || {};
@@ -5725,10 +6219,10 @@ export class BetmoAuthService {
       this._recordAuditLog({
         actorUsername: auth.admin.username,
         actorRole: auth.admin.role,
-        action: key === "mok_events_display_config" ? "UPDATE_HOME_EVENT_DISPLAY" : key === "mok_team_forum_access" ? "UPDATE_TEAM_FORUM_ACCESS" : "UPDATE_EVENT_CATEGORIES",
+        action: key === "mok_events_display_config" ? "UPDATE_HOME_EVENT_DISPLAY" : "UPDATE_EVENT_CATEGORIES",
         targetType: "portal_config",
         targetId: key,
-        summary: key === "mok_events_display_config" ? "تغییر تنظیمات نمایش رویداد در صفحه اصلی" : key === "mok_team_forum_access" ? "به‌روزرسانی اعضای مجاز تالار هم‌اندیشی و مدیریت MOK" : "به‌روزرسانی دسته‌بندی رویدادها",
+        summary: key === "mok_events_display_config" ? "تغییر تنظیمات نمایش رویداد در صفحه اصلی" : "به‌روزرسانی دسته‌بندی رویدادها",
       });
     }
     this._persist();
@@ -5738,7 +6232,7 @@ export class BetmoAuthService {
   canAccessSupportTicket({ token, ticketId }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
-    const ticket = this.state.tickets.find((t) => t.id === ticketId);
+    const ticket = this.state.tickets.find((t) => t && !t.isDeleted && t.id === ticketId);
     if (!ticket) return { ok: false, status: 404, code: "NOT_FOUND", message: "تیکت یافت نشد." };
     const isAdmin = canAdminManageTickets(auth) && !auth.admin?.mustChangePassword;
     if (!isAdmin && (!auth.user || ticket.userId !== auth.user.userId)) {
@@ -5751,9 +6245,10 @@ export class BetmoAuthService {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
     const isAdmin = canAdminManageTickets(auth) && !auth.admin?.mustChangePassword;
+    const activeTickets = (this.state.tickets || []).filter((t) => t && !t.isDeleted);
     const rawTickets = isAdmin
-      ? this.state.tickets
-      : this.state.tickets.filter((t) => t.userId === auth.user?.userId);
+      ? activeTickets
+      : activeTickets.filter((t) => t.userId === auth.user?.userId);
     const tickets = isAdmin
       ? rawTickets.map((t) => ({ ...formatTicketForAdmin(t), messages: t.messages || [] }))
       : rawTickets.map((t) => formatTicketForUser(t));
@@ -5901,7 +6396,7 @@ export class BetmoAuthService {
   updateSupportTicketStatus({ token, ticketId, status }) {
     const auth = this.requireActiveAdmin(token, { requiredPermission: "REQUESTS" });
     if (!auth.ok) return auth;
-    const ticket = this.state.tickets.find((t) => t.id === ticketId);
+    const ticket = (this.state.tickets || []).find((t) => t && !t.isDeleted && t.id === ticketId);
     if (!ticket) return { ok: false, status: 404, code: "NOT_FOUND", message: "تیکت یافت نشد." };
     ticket.status = status;
     ticket.updatedAt = new Date(this.nowFn()).toISOString();
@@ -5928,7 +6423,7 @@ export class BetmoAuthService {
     if (!canAdminManageTickets(auth)) {
       return { ok: false, status: 403, code: "FORBIDDEN", message: "مجوز دسترسی به جزئیات تیکت وجود ندارد." };
     }
-    const ticket = (this.state.tickets || []).find((t) => t.id === ticketId);
+    const ticket = (this.state.tickets || []).find((t) => t && !t.isDeleted && t.id === ticketId);
     if (!ticket) {
       return { ok: false, status: 404, code: "NOT_FOUND", message: "تیکت یافت نشد." };
     }
@@ -5944,17 +6439,31 @@ export class BetmoAuthService {
     };
   }
 
-  updateAdminTicket({ token, ticketId, status, priority, assignedAdminUsername }) {
+  updateAdminTicket({ token, ticketId, status, priority, assignedAdminUsername, subject, category }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
     if (!canAdminManageTickets(auth)) {
       return { ok: false, status: 403, code: "FORBIDDEN", message: "مجوز بروزرسانی تیکت وجود ندارد." };
     }
-    const ticket = (this.state.tickets || []).find((t) => t.id === ticketId);
+    const ticket = (this.state.tickets || []).find((t) => t && !t.isDeleted && t.id === ticketId);
     if (!ticket) {
       return { ok: false, status: 404, code: "NOT_FOUND", message: "تیکت یافت نشد." };
     }
     const nowIso = new Date(this.nowFn()).toISOString();
+    if (typeof subject === "string") {
+      const cleanSubject = subject.trim().slice(0, 180);
+      if (!cleanSubject) {
+        return { ok: false, status: 400, code: "INVALID_SUBJECT", message: "موضوع تیکت نمی‌تواند خالی باشد." };
+      }
+      ticket.subject = cleanSubject;
+    }
+    if (typeof category === "string" && category.trim()) {
+      const cleanCat = category.trim().toUpperCase();
+      if (!["GENERAL", "ORG", "TECH", "MEMBERSHIP", "BILLING"].includes(cleanCat)) {
+        return { ok: false, status: 400, code: "INVALID_CATEGORY", message: "دسته‌بندی تیکت معتبر نیست." };
+      }
+      ticket.category = cleanCat;
+    }
     if (typeof status === "string" && status.trim()) {
       const cleanStatus = status.trim().toUpperCase();
       if (!TICKET_STATUSES.includes(cleanStatus)) {
@@ -6009,7 +6518,7 @@ export class BetmoAuthService {
     if (!canAdminManageTickets(auth)) {
       return { ok: false, status: 403, code: "FORBIDDEN", message: "مجوز ثبت یادداشت محرمانه وجود ندارد." };
     }
-    const ticket = (this.state.tickets || []).find((t) => t.id === ticketId);
+    const ticket = (this.state.tickets || []).find((t) => t && !t.isDeleted && t.id === ticketId);
     if (!ticket) {
       return { ok: false, status: 404, code: "NOT_FOUND", message: "تیکت یافت نشد." };
     }
@@ -6047,6 +6556,143 @@ export class BetmoAuthService {
     };
   }
 
+  deleteAdminTicket({ token, ticketId, mediaStore = null }) {
+    const auth = this.requireActiveAdmin(token, { requiredPermission: "REQUESTS" });
+    if (!auth.ok) return auth;
+    const cleanId = String(ticketId || "").trim();
+    if (!cleanId || cleanId.length > 160 || cleanId.includes("/")) {
+      return { ok: false, status: 400, code: "INVALID_TICKET_ID", message: "شناسه تیکت معتبر نیست." };
+    }
+    const list = Array.isArray(this.state.tickets) ? this.state.tickets : [];
+    const idx = list.findIndex((t) => t && !t.isDeleted && t.id === cleanId);
+    if (idx < 0) {
+      return { ok: false, status: 404, code: "TICKET_NOT_FOUND", message: "تیکت مورد نظر یافت نشد یا قبلاً حذف شده است." };
+    }
+    const ticket = list[idx];
+    if (auth.admin.role === "Org Manager") {
+      const managedOrgId = String(auth.admin.managedOrganizationId || "").trim();
+      const ticketUserOrgs = ticket.userId ? this._userApprovedOrgIds(ticket.userId) : [];
+      const inScope = managedOrgId && (
+        String(ticket.organizationId || "").trim() === managedOrgId ||
+        ticketUserOrgs.includes(managedOrgId)
+      );
+      if (!inScope) {
+        return {
+          ok: false,
+          status: 403,
+          code: "OUT_OF_SCOPE",
+          message: "شما فقط مجاز به حذف تیکت‌های اعضای تشکل تحت مدیریت خود هستید.",
+        };
+      }
+    }
+
+    const extractMediaId = (rawUrl) => {
+      const m = String(rawUrl || "").match(/\/api\/portal\/media\/([^/?#]+)/);
+      if (!m) return "";
+      try {
+        return path.basename(decodeURIComponent(m[1]));
+      } catch {
+        return "";
+      }
+    };
+    const linkedMediaSet = new Set();
+    const topMediaId = extractMediaId(ticket.audioUrl);
+    if (topMediaId) linkedMediaSet.add(topMediaId);
+    const messages = Array.isArray(ticket.messages) ? ticket.messages : [];
+    for (const msg of messages) {
+      const mId = extractMediaId(msg?.audioUrl);
+      if (mId) linkedMediaSet.add(mId);
+    }
+    for (const [mId, rec] of Object.entries(this.state.mediaFiles || {})) {
+      if (!rec) continue;
+      if (rec.ticketId === cleanId || (rec.visibility === "ticket" && rec.scopeId === cleanId)) {
+        linkedMediaSet.add(mId);
+      }
+    }
+    const linkedMediaIds = Array.from(linkedMediaSet);
+    const messagesCount = messages.length;
+    const internalNotesCount = Array.isArray(ticket.internalNotes) ? ticket.internalNotes.length : 0;
+    const hasDependencies = messagesCount > 0 || internalNotesCount > 0 || linkedMediaIds.length > 0;
+    const deletionMode = hasDependencies ? "SOFT" : "HARD";
+    const nowMs = this.nowFn();
+    const nowIso = new Date(nowMs).toISOString();
+    const actorId = String(auth.admin.id || auth.admin.stableId || `admin:${auth.admin.username}`).slice(0, 128);
+    const previousStatus = String(ticket.status || "");
+
+    if (hasDependencies) {
+      ticket.isDeleted = true;
+      ticket.deletedAt = nowIso;
+      ticket.deletedBy = auth.admin.username;
+      ticket.deletedById = actorId;
+      ticket.deletedByRole = auth.admin.role;
+      ticket.deletionMode = "SOFT";
+      ticket.updatedAt = nowIso;
+
+      const retentionDays = Math.max(1, Number(this.state.mediaRetentionPolicy?.retentionDays || 30));
+      const purgeAfterIso = new Date(nowMs + retentionDays * 24 * 60 * 60 * 1000).toISOString();
+      for (const mId of linkedMediaIds) {
+        const rec = this.state.mediaFiles?.[mId];
+        if (rec) {
+          rec.uploadStatus = "SOFT_DELETED";
+          rec.deletedAt = nowIso;
+          rec.purgeAfterIso = purgeAfterIso;
+          rec.deletedBy = actorId;
+          rec.updatedAt = nowIso;
+        }
+        if (mediaStore && typeof mediaStore.deleteMediaById === "function") {
+          mediaStore.deleteMediaById(mId, {
+            permanent: false,
+            reason: "TICKET_DELETED",
+            deletedBy: actorId,
+            retentionDays,
+          });
+        }
+      }
+    } else {
+      list.splice(idx, 1);
+      this.state.tickets = list;
+    }
+
+    this._recordAuditLog({
+      actorId,
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "DELETE_SUPPORT_TICKET",
+      targetType: "support_ticket",
+      targetId: ticket.id,
+      result: "SUCCESS",
+      summary: `حذف تیکت ${ticket.ticketCode || ticket.id} (${deletionMode === "SOFT" ? "حذف نرم" : "حذف کامل"})`,
+      metadata: {
+        ticketCode: ticket.ticketCode || "",
+        deletionMode,
+        previousStatus,
+        category: ticket.category || "",
+        messagesCount,
+        internalNotesCount,
+        mediaCount: linkedMediaIds.length,
+        deletedAt: nowIso,
+      },
+    });
+    this._persist();
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        deleted: true,
+        ticketId: ticket.id,
+        ticketCode: ticket.ticketCode || "",
+        deletionMode,
+        dependencies: {
+          messagesCount,
+          internalNotesCount,
+          mediaCount: linkedMediaIds.length,
+        },
+        deletedAt: nowIso,
+        message: "تیکت با موفقیت حذف شد.",
+      },
+    };
+  }
+
   _userApprovedOrgIds(userId) {
     if (!userId) return [];
     const fromMemberships = (this.state.orgMemberships || [])
@@ -6065,6 +6711,7 @@ export class BetmoAuthService {
   }
 
   _isNotificationVisibleToActor(n, { isAdmin, actorId, role, orgIds, nowMs, memberSnapshot = null }) {
+    if (!n || n.isDeleted) return false;
     if (isAdmin) return true;
     const status = String(n.status || "PUBLISHED").toUpperCase();
     if (status === "DRAFT") return false;
@@ -6309,8 +6956,8 @@ export class BetmoAuthService {
       ok: true,
       status: 200,
       data: {
-        deliveryLogs: (this.state.notificationDeliveryLogs || []).slice(0, safeLimit),
-        notifications: (this.state.notifications || []).slice(0, safeLimit),
+        deliveryLogs: (this.state.notificationDeliveryLogs || []).filter((l) => l && !l.notificationDeleted).slice(0, safeLimit),
+        notifications: (this.state.notifications || []).filter((n) => n && !n.isDeleted).slice(0, safeLimit),
       },
     };
   }
@@ -6397,7 +7044,7 @@ export class BetmoAuthService {
     }
     const cleanDedup = String(dedupKey || "").trim().slice(0, 120);
     if (cleanDedup) {
-      const duplicate = (this.state.notifications || []).find((n) => n.dedupKey === cleanDedup);
+      const duplicate = (this.state.notifications || []).find((n) => n && !n.isDeleted && n.dedupKey === cleanDedup);
       if (duplicate) {
         return { ok: true, status: 200, data: duplicate };
       }
@@ -6488,7 +7135,7 @@ export class BetmoAuthService {
   }) {
     const auth = this.requireActiveAdmin(token, { requiredPermission: "PAGES" });
     if (!auth.ok) return auth;
-    const notif = (this.state.notifications || []).find((n) => n.id === notificationId);
+    const notif = (this.state.notifications || []).find((n) => n && !n.isDeleted && n.id === notificationId);
     if (!notif) return { ok: false, status: 404, code: "NOT_FOUND", message: "اعلان یافت نشد." };
     const prevStatus = notif.status || "PUBLISHED";
     if (typeof title === "string" && title.trim()) notif.title = title.trim().slice(0, 160);
@@ -6548,6 +7195,104 @@ export class BetmoAuthService {
     return { ok: true, status: 200, data: notif };
   }
 
+  deleteNotification({ token, notificationId }) {
+    const auth = this.requireActiveAdmin(token, { requiredPermission: "PAGES" });
+    if (!auth.ok) return auth;
+    const cleanId = String(notificationId || "").trim();
+    if (!cleanId || cleanId.length > 160 || cleanId.includes("/")) {
+      return { ok: false, status: 400, code: "INVALID_NOTIFICATION_ID", message: "شناسه اعلان معتبر نیست." };
+    }
+    const list = Array.isArray(this.state.notifications) ? this.state.notifications : [];
+    const idx = list.findIndex((n) => n && !n.isDeleted && n.id === cleanId);
+    if (idx < 0) {
+      return { ok: false, status: 404, code: "NOTIFICATION_NOT_FOUND", message: "اعلان مورد نظر یافت نشد یا قبلاً حذف شده است." };
+    }
+    const notif = list[idx];
+    if (auth.admin.role === "Org Manager") {
+      const managedOrgId = String(auth.admin.managedOrganizationId || "").trim();
+      const inScope = managedOrgId &&
+        String(notif.targetOrganizationId || "").trim() === managedOrgId &&
+        String(notif.audienceMode || "").trim().toUpperCase() === "ORG";
+      if (!inScope) {
+        return {
+          ok: false,
+          status: 403,
+          code: "OUT_OF_SCOPE",
+          message: "شما فقط مجاز به حذف اعلان‌های اختصاصی تشکل تحت مدیریت خود هستید.",
+        };
+      }
+    }
+
+    const deliveredCount = Math.max(0, Number(notif.deliveredCount) || 0);
+    const readCount = Array.isArray(notif.readBy) ? notif.readBy.length : 0;
+    const allLogs = Array.isArray(this.state.notificationDeliveryLogs) ? this.state.notificationDeliveryLogs : [];
+    const matchingLogs = allLogs.filter((l) => l && l.notificationId === cleanId && !l.notificationDeleted);
+    const deliveryLogsCount = matchingLogs.length;
+    const hasDependencies = deliveredCount > 0 || readCount > 0 || deliveryLogsCount > 0;
+    const deletionMode = hasDependencies ? "SOFT" : "HARD";
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const actorId = String(auth.admin.id || auth.admin.stableId || `admin:${auth.admin.username}`).slice(0, 128);
+    const previousStatus = String(notif.status || "PUBLISHED");
+
+    if (hasDependencies) {
+      notif.isDeleted = true;
+      notif.deletedAt = nowIso;
+      notif.deletedBy = auth.admin.username;
+      notif.deletedById = actorId;
+      notif.deletedByRole = auth.admin.role;
+      notif.deletionMode = "SOFT";
+      notif.updatedAt = nowIso;
+      for (const log of allLogs) {
+        if (log && log.notificationId === cleanId) {
+          log.notificationDeleted = true;
+          log.notificationDeletedAt = nowIso;
+        }
+      }
+    } else {
+      list.splice(idx, 1);
+      this.state.notifications = list;
+      this.state.notificationDeliveryLogs = allLogs.filter((l) => l && l.notificationId !== cleanId);
+    }
+
+    this._recordAuditLog({
+      actorId,
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "DELETE_NOTIFICATION",
+      targetType: "notification",
+      targetId: notif.id,
+      result: "SUCCESS",
+      summary: `حذف اعلان ${notif.id} (${deletionMode === "SOFT" ? "حذف نرم" : "حذف کامل"})`,
+      metadata: {
+        category: notif.category || "",
+        previousStatus,
+        audienceMode: notif.audienceMode || "ALL",
+        deletionMode,
+        deliveredCount,
+        readCount,
+        deliveryLogsCount,
+        deletedAt: nowIso,
+      },
+    });
+    this._persist();
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        deleted: true,
+        notificationId: notif.id,
+        deletionMode,
+        dependencies: {
+          deliveredCount,
+          readCount,
+          deliveryLogsCount,
+        },
+        deletedAt: nowIso,
+        message: "اعلان با موفقیت حذف شد.",
+      },
+    };
+  }
+
   markNotificationRead({ token, notificationId }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
@@ -6559,7 +7304,7 @@ export class BetmoAuthService {
       : this._userApprovedOrgIds(actorId);
     const nowMs = this.nowFn();
     const memberSnapshot = !isAdmin ? this._buildMemberSnapshotForUser(actorId, nowMs) : null;
-    const n = this.state.notifications.find((x) => x.id === notificationId);
+    const n = (this.state.notifications || []).find((x) => x && !x.isDeleted && x.id === notificationId);
     if (!n) return { ok: false, status: 404, code: "NOT_FOUND", message: "اعلان یافت نشد." };
     if (!this._isNotificationVisibleToActor(n, { isAdmin, actorId, role, orgIds, nowMs, memberSnapshot })) {
       return { ok: false, status: 403, code: "FORBIDDEN", message: "دسترسی به این اعلان مجاز نیست." };
@@ -6601,7 +7346,7 @@ export class BetmoAuthService {
     if (!auth.ok) return auth;
     const users = Object.values(this.state.users || {});
     const rooms = this.state.chatRooms || [];
-    const tickets = this.state.tickets || [];
+    const tickets = (this.state.tickets || []).filter((t) => t && !t.isDeleted);
     return {
       ok: true,
       status: 200,
@@ -6660,6 +7405,15 @@ export class BetmoAuthService {
   recordPresenceHeartbeat({ token, roomId = "" }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
+    const cleanRoom = this._canonicalRoomId(roomId).slice(0, 128);
+    if (cleanRoom && isTeamForumRoom(cleanRoom) && !this._canAccessTeamForum(auth)) {
+      return {
+        ok: false,
+        status: 403,
+        code: "TEAM_FORUM_ONLY",
+        message: "دسترسی به تالار هم‌اندیشی و مدیریت MOK مجاز نیست.",
+      };
+    }
     const now = this.nowFn();
     if (!this._presenceMap) this._presenceMap = new Map();
     const userId = auth.audience === "user" ? auth.user.userId : `admin:${auth.admin.username}`;
@@ -6676,32 +7430,48 @@ export class BetmoAuthService {
       avatarUrl: info.avatarUrl || "",
       displayName,
       role,
-      roomId: this._canonicalRoomId(roomId).slice(0, 128),
+      roomId: cleanRoom,
       lastSeenMs: now,
     });
-    return this.getOnlinePresence({ token, roomId });
+    return this.getOnlinePresence({ token, roomId: cleanRoom });
   }
 
-  getOnlinePresence({ token, roomId = "", includeInternalIds = false } = {}) {
+  getOnlinePresence({ token, roomId = "", includeInternalIds = false, canViewTeamForum = null } = {}) {
     let isMgmtViewer = Boolean(includeInternalIds);
     let viewerActorId = "";
+    let resolvedAuth = null;
     if (token) {
       const auth = this.verifyToken(token);
       if (!auth.ok) return auth;
+      resolvedAuth = auth;
       viewerActorId = auth.user ? auth.user.userId : `admin:${auth.admin.username}`;
       if (auth.audience === "admin" || (["Owner", "Admin"].includes(auth.user?.role) && auth.user?.phoneVerified)) {
         isMgmtViewer = true;
       }
     }
+    const cleanRoom = this._canonicalRoomId(roomId);
+    const allowTeamForum = typeof canViewTeamForum === "boolean"
+      ? canViewTeamForum
+      : Boolean(resolvedAuth && this._canAccessTeamForum(resolvedAuth));
+    if (cleanRoom && isTeamForumRoom(cleanRoom) && !allowTeamForum) {
+      return {
+        ok: false,
+        status: resolvedAuth ? 403 : 401,
+        code: resolvedAuth ? "TEAM_FORUM_ONLY" : "AUTH_REQUIRED",
+        message: resolvedAuth
+          ? "مشاهده اعضای حاضر در تالار هم‌اندیشی و مدیریت MOK فقط برای اعضای مجاز امکان‌پذیر است."
+          : "احراز هویت برای مشاهده این بخش الزامی است.",
+      };
+    }
     const now = this.nowFn();
     const ttlMs = 90_000;
-    const cleanRoom = this._canonicalRoomId(roomId);
     const users = [];
     if (this._presenceMap) {
       for (const [k, entry] of this._presenceMap.entries()) {
         if (now - entry.lastSeenMs > ttlMs) {
           this._presenceMap.delete(k);
         } else if (!cleanRoom || entry.roomId === cleanRoom) {
+          if (isTeamForumRoom(entry.roomId) && !allowTeamForum) continue;
           const fresh = this._resolveSenderDisplayInfo(entry.userId);
           users.push({
             userId: isMgmtViewer || entry.userId === viewerActorId ? entry.userId : "",
@@ -6886,95 +7656,553 @@ export class BetmoAuthService {
     return { ok: true, status: 200, data: { moderation: mod } };
   }
 
+  _teamForumHelperOptions() {
+    return {
+      normalizePhone,
+      normalizeUsername: normalizePublicUsername,
+      nowMs: this.nowFn(),
+      isPrimaryOwnerUser: (u) => this._isPrimaryOwnerUserEntry(u),
+      isPrimaryOwnerAdmin: (a) => this._isPrimaryOwnerAdminEntry(a),
+    };
+  }
+
+  _readNormalizedTeamForumConfig({ includeRoomMemberIds = false } = {}) {
+    return normalizeTeamForumAccessConfig(
+      this.state.portalConfig?.mok_team_forum_access,
+      this.state,
+      { ...this._teamForumHelperOptions(), includeRoomMemberIds }
+    );
+  }
+
+  _revokeTeamForumIdentities(identitySet, actorUsername = "system", reason = "") {
+    if (!identitySet || identitySet.size === 0) return;
+    const cfg = this.state.portalConfig?.mok_team_forum_access;
+    if (!cfg || typeof cfg !== "object") return;
+    const lowerSet = new Set(Array.from(identitySet).map((x) => String(x || "").trim().toLowerCase()).filter(Boolean));
+    if (Array.isArray(cfg.authorizedUserIds)) {
+      cfg.authorizedUserIds = cfg.authorizedUserIds.filter((id) => !identitySet.has(id) && !lowerSet.has(String(id || "").trim().toLowerCase()));
+    }
+    if (Array.isArray(cfg.members)) {
+      const now = this.nowFn();
+      for (const m of cfg.members) {
+        if (!m || !m.userId) continue;
+        const mKey = String(m.userId).trim().toLowerCase();
+        if (lowerSet.has(mKey) && m.status !== "REVOKED") {
+          const fromStatus = m.status;
+          m.status = "REVOKED";
+          m.revokedAtMs = now;
+          m.revokedBy = actorUsername;
+          m.updatedAtMs = now;
+          m.updatedBy = actorUsername;
+          if (reason) m.reason = String(reason).slice(0, 300);
+          m.history = Array.isArray(m.history) ? m.history : [];
+          m.history.push({ action: "REVOKE", atMs: now, by: actorUsername, fromStatus, toStatus: "REVOKED", note: String(reason || "account_revoked").slice(0, 200) });
+        }
+      }
+    }
+  }
+
+  _collectTeamForumActorTargets(account) {
+    const targets = new Set();
+    if (!account) return targets;
+    if (account.userId) targets.add(account.userId);
+    if (account.adminKey) targets.add(account.adminKey);
+    const accPhone = normalizePhone(account.phone || "");
+    for (const adm of Object.values(this.state.admins || {})) {
+      if (!adm || !adm.username) continue;
+      const uname = String(adm.username).trim().toLowerCase();
+      const linkedMatch = adm.linkedUserId && String(adm.linkedUserId).trim().toLowerCase() === account.userId.toLowerCase();
+      const phoneMatch = accPhone && accPhone.length >= 10 && normalizePhone(adm.phone || "") === accPhone;
+      const keyMatch = `admin:${uname}` === account.userId.toLowerCase();
+      if (linkedMatch || phoneMatch || keyMatch) {
+        targets.add(`admin:${uname}`);
+        targets.add(uname);
+      }
+    }
+    return targets;
+  }
+
   _getTeamForumAuthorizedUserIds() {
-    const cfg = this.state.portalConfig?.mok_team_forum_access || {};
-    return Array.isArray(cfg.authorizedUserIds)
-      ? Array.from(new Set(cfg.authorizedUserIds.map((x) => String(x || "").trim()).filter(Boolean)))
-      : [];
+    return this._readNormalizedTeamForumConfig().config.authorizedUserIds;
+  }
+
+  _canManageTeamForum(auth) {
+    if (!auth || !auth.ok || auth.audience !== "admin" || !auth.admin) return false;
+    if (auth.admin.isDeleted || auth.user?.isDeleted) return false;
+    const isPrimary = auth.user
+      ? this._isPrimaryOwnerUserEntry(auth.user)
+      : this._isPrimaryOwnerAdminEntry(auth.admin);
+    if (isPrimary) return !auth.admin.mustChangePassword;
+    const acctStatus = normalizeAdminAccountStatus(auth.admin.accountStatus || auth.admin.membershipStatus, auth.admin.isRevoked);
+    if (auth.admin.isRevoked || acctStatus === "SUSPENDED" || acctStatus === "INACTIVE") return false;
+    if (auth.admin.mustChangePassword) return false;
+    if (auth.admin.role === "Owner") return true;
+    const perms = Array.isArray(auth.admin.permissions) ? auth.admin.permissions : [];
+    return hasEffectivePermission(perms, TEAM_FORUM_PERMISSION_KEY);
+  }
+
+  _findTeamForumMemberForAuth(auth, members = []) {
+    if (!auth || !auth.ok || !Array.isArray(members) || members.length === 0) return null;
+    const keys = new Set();
+    if (auth.user?.userId) keys.add(String(auth.user.userId).trim().toLowerCase());
+    if (auth.user?.id) keys.add(String(auth.user.id).trim().toLowerCase());
+    if (auth.admin?.username) {
+      const uname = String(auth.admin.username).trim().toLowerCase();
+      keys.add(`admin:${uname}`);
+      // Also resolve linked canonical userId if admin login didn't attach auth.user
+      const res = resolveCanonicalAccount(this.state, `admin:${uname}`, { ...this._teamForumHelperOptions(), includeDeleted: true });
+      if (res.ok && res.account?.userId) keys.add(res.account.userId.toLowerCase());
+    }
+    if (keys.size === 0) return null;
+    return members.find((m) => m?.userId && keys.has(String(m.userId).trim().toLowerCase())) || null;
+  }
+
+  _evaluateTeamForumAccess(auth) {
+    if (!auth || !auth.ok) {
+      return { canAccess: false, accessStatus: "NONE", reason: "احراز هویت الزامی است.", grantedAtMs: 0, updatedAtMs: 0 };
+    }
+    const isPrimary = Boolean(
+      (auth.user && this._isPrimaryOwnerUserEntry(auth.user)) ||
+      (auth.admin && this._isPrimaryOwnerAdminEntry(auth.admin))
+    );
+    if (isPrimary) {
+      return { canAccess: true, accessStatus: "GRANTED", reason: "PRIMARY_OWNER", grantedAtMs: 0, updatedAtMs: 0 };
+    }
+    if (auth.admin) {
+      const acctStatus = normalizeAdminAccountStatus(auth.admin.accountStatus || auth.admin.membershipStatus, auth.admin.isRevoked);
+      if (auth.admin.isDeleted || auth.admin.isRevoked || auth.admin.active === false || acctStatus === "SUSPENDED" || acctStatus === "INACTIVE") {
+        return { canAccess: false, accessStatus: "REVOKED", reason: "حساب مدیریتی غیرفعال یا لغو شده است.", grantedAtMs: 0, updatedAtMs: 0 };
+      }
+    }
+    if (auth.user && (auth.user.isDeleted || auth.user.isRevoked || auth.user.active === false)) {
+      return { canAccess: false, accessStatus: "REVOKED", reason: "حساب کاربری غیرفعال یا لغو شده است.", grantedAtMs: 0, updatedAtMs: 0 };
+    }
+
+    const { config } = this._readNormalizedTeamForumConfig();
+    const member = this._findTeamForumMemberForAuth(auth, config.members);
+    if (member) {
+      if (member.status === "DISABLED") {
+        return {
+          canAccess: false,
+          accessStatus: "DISABLED",
+          reason: member.reason || "دسترسی شما به تالار هم‌اندیشی و مدیریت MOK موقتاً غیرفعال شده است.",
+          grantedAtMs: member.grantedAtMs || 0,
+          updatedAtMs: member.updatedAtMs || 0,
+        };
+      }
+      if (member.status === "REVOKED") {
+        return {
+          canAccess: false,
+          accessStatus: "REVOKED",
+          reason: member.reason || "دسترسی شما به تالار هم‌اندیشی و مدیریت MOK لغو شده است.",
+          grantedAtMs: member.grantedAtMs || 0,
+          updatedAtMs: member.updatedAtMs || 0,
+        };
+      }
+      if (member.status === "ACTIVE") {
+        return {
+          canAccess: true,
+          accessStatus: "GRANTED",
+          reason: "EXPLICIT_GRANT",
+          grantedAtMs: member.grantedAtMs || 0,
+          updatedAtMs: member.updatedAtMs || 0,
+        };
+      }
+    }
+
+    if (this._canManageTeamForum(auth)) {
+      return { canAccess: true, accessStatus: "GRANTED", reason: "FORUM_MANAGER", grantedAtMs: 0, updatedAtMs: 0 };
+    }
+
+    const implicit = auth.audience === "admin"
+      ? hasImplicitTeamForumRoleAccess({ accountType: "admin", role: auth.admin?.role, phoneVerified: true, isPrimaryOwner: false })
+      : hasImplicitTeamForumRoleAccess({ accountType: "user", role: auth.user?.role, phoneVerified: Boolean(auth.user?.phoneVerified), isPrimaryOwner: false });
+
+    if (implicit) {
+      return { canAccess: true, accessStatus: "GRANTED", reason: "ROLE_ACCESS", grantedAtMs: 0, updatedAtMs: 0 };
+    }
+
+    return {
+      canAccess: false,
+      accessStatus: "NONE",
+      reason: "ورود به تالار هم‌اندیشی و مدیریت MOK فقط برای اعضای مجاز مدیریت امکان‌پذیر است.",
+      grantedAtMs: 0,
+      updatedAtMs: 0,
+    };
   }
 
   _canAccessTeamForum(auth) {
-    if (!auth || !auth.ok) return false;
-    if (auth.admin?.isRevoked || auth.user?.isRevoked) return false;
-    if (auth.audience === "admin") return true;
-    const roleUpper = String(auth.user?.role || "").trim().toUpperCase();
-    if (["ORG_MANAGER", "ORGMANAGER", "CONTENT MANAGER", "ORG MANAGER"].includes(roleUpper)) {
-      return true;
-    }
-    if (["OWNER", "ADMIN"].includes(roleUpper) && Boolean(auth.user?.phoneVerified)) {
-      return true;
-    }
-    const uid = String(auth.user?.userId || auth.user?.id || "").trim();
-    if (!uid) return false;
-    return this._getTeamForumAuthorizedUserIds().includes(uid);
+    return this._evaluateTeamForumAccess(auth).canAccess;
+  }
+
+  getTeamForumPublicInfo() {
+    return {
+      ok: true,
+      status: 200,
+      data: { ...TEAM_FORUM_PUBLIC_INFO, serverNowMs: this.nowFn() },
+    };
   }
 
   getTeamForumAccess({ token }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
-    const canAccess = this._canAccessTeamForum(auth);
-    const isAdmin = auth.audience === "admin" || (["OWNER", "ADMIN"].includes(String(auth.user?.role || "").toUpperCase()) && auth.user?.phoneVerified);
+    const evaluation = this._evaluateTeamForumAccess(auth);
+    const canManage = this._canManageTeamForum(auth);
+    const opts = this._teamForumHelperOptions();
+    const { config } = this._readNormalizedTeamForumConfig();
+    const enrichedMembers = canManage
+      ? config.members.map((m) => enrichTeamForumMemberRecord(m, this.state, opts)).filter(Boolean)
+      : [];
     return {
       ok: true,
       status: 200,
       data: {
-        canAccess,
-        roomId: "room_mok_team_forum",
-        authorizedUserIds: isAdmin ? this._getTeamForumAuthorizedUserIds() : [],
+        ...TEAM_FORUM_PUBLIC_INFO,
+        canAccess: evaluation.canAccess,
+        canManage,
+        accessStatus: evaluation.accessStatus,
+        reason: evaluation.reason,
+        grantedAtMs: evaluation.grantedAtMs,
+        updatedAtMs: evaluation.updatedAtMs,
+        authorizedUserIds: canManage ? config.authorizedUserIds : [],
+        members: enrichedMembers,
+        unresolvedLegacyCount: canManage ? config.unresolvedLegacyIds.length : 0,
+        serverNowMs: this.nowFn(),
       },
     };
   }
 
-  updateTeamForumAccess({ token, userId = "", grant = true, authorizedUserIds = null }) {
-    const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner"] });
+  lookupTeamForumUsers({ token, query = "", limit = 15 }) {
+    const auth = this.requireActiveAdmin(token, { requiredPermission: TEAM_FORUM_PERMISSION_KEY });
     if (!auth.ok) return auth;
-    const previousIds = this._getTeamForumAuthorizedUserIds();
-    let nextIds = [...previousIds];
-    if (Array.isArray(authorizedUserIds)) {
-      nextIds = Array.from(new Set(authorizedUserIds.map((x) => String(x || "").trim()).filter(Boolean)));
-    } else {
-      const cleanUserId = String(userId || "").trim().slice(0, 128);
-      if (!cleanUserId) {
-        return { ok: false, status: 400, code: "USER_ID_REQUIRED", message: "شناسه کاربر الزامی است." };
+    const cleanQuery = String(query || "").trim();
+    if (cleanQuery.length < 2) {
+      return {
+        ok: false,
+        status: 400,
+        code: "QUERY_TOO_SHORT",
+        message: "برای جست‌وجو حداقل ۲ کاراکتر (شماره موبایل، نام کاربری یا شناسه کاربری) وارد کنید.",
+      };
+    }
+    const opts = this._teamForumHelperOptions();
+    const { config } = this._readNormalizedTeamForumConfig();
+    const users = lookupTeamForumCandidateUsers(this.state, cleanQuery, {
+      ...opts,
+      members: config.members,
+      limit,
+    });
+    return {
+      ok: true,
+      status: 200,
+      data: { query: cleanQuery, users, total: users.length },
+    };
+  }
+
+  updateTeamForumAccess({
+    token,
+    userId = "",
+    identifier = "",
+    action = "",
+    grant = true,
+    reason = "",
+    authorizedUserIds = null,
+  }) {
+    const auth = this.requireActiveAdmin(token, { requiredPermission: TEAM_FORUM_PERMISSION_KEY });
+    if (!auth.ok) return auth;
+    const now = this.nowFn();
+    const opts = { ...this._teamForumHelperOptions(), nowMs: now };
+    const { config } = this._readNormalizedTeamForumConfig();
+    const previousActiveIds = new Set(config.authorizedUserIds);
+
+    const rawId = String(userId || identifier || "").trim().slice(0, 160);
+    if (Array.isArray(authorizedUserIds) && !rawId) {
+      const requestedRaw = Array.from(new Set(authorizedUserIds.map((x) => String(x || "").trim()).filter(Boolean)));
+      const resolvedAccounts = [];
+      for (const entry of requestedRaw) {
+        const res = resolveCanonicalAccount(this.state, entry, { ...opts, includeDeleted: false });
+        if (!res.ok) {
+          return {
+            ok: false,
+            status: res.reason === "AMBIGUOUS" ? 409 : 404,
+            code: res.reason === "AMBIGUOUS" ? "AMBIGUOUS_USER" : "USER_NOT_FOUND",
+            message: `کاربر واقعی برای شناسه «${entry}» یافت نشد.`,
+          };
+        }
+        if (!resolvedAccounts.some((a) => a.userId === res.account.userId)) {
+          resolvedAccounts.push(res.account);
+        }
       }
-      if (grant) {
-        if (!nextIds.includes(cleanUserId)) nextIds.push(cleanUserId);
-      } else {
-        nextIds = nextIds.filter((id) => id !== cleanUserId);
+      let nextMembers = [...config.members];
+      const nextActiveSet = new Set();
+      const addedAccounts = [];
+      const removedAccounts = [];
+      for (const acc of resolvedAccounts) {
+        nextActiveSet.add(acc.userId);
+        if (!previousActiveIds.has(acc.userId)) {
+          const applied = applyTeamForumMemberAction({
+            members: nextMembers,
+            account: acc,
+            action: "GRANT",
+            actorUsername: auth.admin.username,
+            reason,
+            nowMs: now,
+          });
+          if (!applied.ok) return applied;
+          nextMembers = applied.members;
+          addedAccounts.push(acc);
+        }
+      }
+      for (const prevId of previousActiveIds) {
+        if (!nextActiveSet.has(prevId)) {
+          const res = resolveCanonicalAccount(this.state, prevId, { ...opts, includeDeleted: true });
+          const acc = res.ok
+            ? res.account
+            : { userId: prevId, accountType: prevId.startsWith("admin:") ? "admin" : "user", fullName: "", username: "", phone: "", isPrimaryOwner: false };
+          const applied = applyTeamForumMemberAction({
+            members: nextMembers,
+            account: acc,
+            action: "REVOKE",
+            actorUsername: auth.admin.username,
+            reason,
+            nowMs: now,
+          });
+          if (!applied.ok) return applied;
+          nextMembers = applied.members;
+          removedAccounts.push(acc);
+        }
+      }
+      const nextIds = nextMembers.filter((m) => m.status === "ACTIVE").map((m) => m.userId);
+      this.state.portalConfig.mok_team_forum_access = {
+        ...config,
+        schemaVersion: 2,
+        authorizedUserIds: nextIds,
+        members: nextMembers,
+        updatedBy: auth.admin.username,
+        updatedAtMs: now,
+      };
+      this._recordAuditLog({
+        actorUsername: auth.admin.username,
+        actorRole: auth.admin.role,
+        action: "UPDATE_TEAM_FORUM_ACCESS",
+        targetType: "team_forum",
+        targetId: TEAM_FORUM_ROOM_ID,
+        summary: `به‌روزرسانی فهرست اعضای مجاز تالار هم‌اندیشی (${nextIds.length} نفر فعال)`,
+        metadata: { addedCount: addedAccounts.length, removedCount: removedAccounts.length },
+      });
+      this._persist();
+      for (const acc of removedAccounts) {
+        for (const targetActorId of this._collectTeamForumActorTargets(acc)) {
+          this._emitChatEvent({
+            type: "ACCESS_REVOKED",
+            roomId: TEAM_FORUM_ROOM_ID,
+            targetActorId,
+            status: "REVOKED",
+            reason: "دسترسی شما به تالار هم‌اندیشی و مدیریت MOK لغو شد.",
+          });
+        }
+      }
+      for (const acc of addedAccounts) {
+        for (const targetActorId of this._collectTeamForumActorTargets(acc)) {
+          this._emitChatEvent({
+            type: "TEAM_FORUM_ACCESS_UPDATED",
+            roomId: TEAM_FORUM_ROOM_ID,
+            targetActorId,
+            canAccess: true,
+            accessStatus: "GRANTED",
+            reason: "دسترسی شما به تالار هم‌اندیشی و مدیریت MOK فعال شد.",
+          });
+        }
+      }
+      return {
+        ok: true,
+        status: 200,
+        data: {
+          roomId: TEAM_FORUM_ROOM_ID,
+          authorizedUserIds: nextIds,
+          members: nextMembers.map((m) => enrichTeamForumMemberRecord(m, this.state, opts)).filter(Boolean),
+        },
+      };
+    }
+
+    if (!rawId) {
+      return { ok: false, status: 400, code: "USER_ID_REQUIRED", message: "شناسه، نام کاربری یا شماره موبایل کاربر الزامی است." };
+    }
+
+    const cleanAction = String(action || "").trim().toUpperCase();
+    const resolvedAction = cleanAction
+      ? (cleanAction === "REENABLE" ? "ENABLE" : cleanAction)
+      : (grant ? "GRANT" : "REVOKE");
+    const isRemovalAction = resolvedAction === "DISABLE" || resolvedAction === "REVOKE";
+
+    const lookup = resolveCanonicalAccount(this.state, rawId, { ...opts, includeDeleted: isRemovalAction });
+    let targetAccount = null;
+    if (lookup.ok) {
+      targetAccount = lookup.account;
+    } else if (lookup.reason === "AMBIGUOUS") {
+      return {
+        ok: false,
+        status: 409,
+        code: "AMBIGUOUS_USER",
+        message: "بیش از یک حساب با این مشخصات یافت شد. لطفاً از طریق جست‌وجو حساب دقیق را انتخاب کنید.",
+      };
+    } else if (isRemovalAction) {
+      const existingMember = config.members.find(
+        (m) => m.userId.toLowerCase() === rawId.toLowerCase() || (m.legacyRawId && m.legacyRawId.toLowerCase() === rawId.toLowerCase())
+      );
+      if (existingMember) {
+        targetAccount = {
+          userId: existingMember.userId,
+          accountType: existingMember.accountType || "user",
+          fullName: existingMember.fullName || "",
+          username: existingMember.username || "",
+          phone: existingMember.phone || "",
+          isPrimaryOwner: false,
+          isDeleted: false,
+          isRevoked: false,
+        };
       }
     }
+
+    if (!targetAccount) {
+      return {
+        ok: false,
+        status: 404,
+        code: "USER_NOT_FOUND",
+        message: "کاربر واقعی با این مشخصات در سیستم یافت نشد. لطفاً ابتدا کاربر را جست‌وجو و انتخاب کنید.",
+      };
+    }
+
+    const applied = applyTeamForumMemberAction({
+      members: config.members,
+      account: targetAccount,
+      action: resolvedAction,
+      actorUsername: auth.admin.username,
+      reason,
+      nowMs: now,
+    });
+    if (!applied.ok) return applied;
+
     this.state.portalConfig.mok_team_forum_access = {
-      authorizedUserIds: nextIds,
+      ...config,
+      schemaVersion: 2,
+      authorizedUserIds: applied.authorizedUserIds,
+      members: applied.members,
       updatedBy: auth.admin.username,
-      updatedAtMs: this.nowFn(),
+      updatedAtMs: now,
+    };
+
+    const actionLabels = {
+      GRANT: "اعطای",
+      ENABLE: "فعال‌سازی مجدد",
+      DISABLE: "غیرفعال‌سازی موقت",
+      REVOKE: "لغو",
     };
     this._recordAuditLog({
       actorUsername: auth.admin.username,
       actorRole: auth.admin.role,
-      action: "UPDATE_TEAM_FORUM_ACCESS",
+      action: applied.auditAction,
       targetType: "team_forum",
-      targetId: "room_mok_team_forum",
-      summary: userId
-        ? `${grant ? "اعطای" : "لغو"} دسترسی تالار هم‌اندیشی و مدیریت MOK برای کاربر ${userId}`
-        : `به‌روزرسانی فهرست اعضای مجاز تالار هم‌اندیشی (${nextIds.length} نفر)`,
+      targetId: targetAccount.userId,
+      summary: `${actionLabels[applied.action] || "تغییر"} دسترسی تالار هم‌اندیشی و مدیریت MOK برای ${targetAccount.fullName || targetAccount.userId} (${targetAccount.userId})`,
+      metadata: {
+        roomId: TEAM_FORUM_ROOM_ID,
+        action: applied.action,
+        fromStatus: applied.fromStatus,
+        toStatus: applied.toStatus,
+        accountType: targetAccount.accountType,
+        ...(reason ? { reason: String(reason).trim().slice(0, 200) } : {}),
+      },
     });
     this._persist();
-    const removedIds = previousIds.filter((id) => !nextIds.includes(id));
-    for (const removedId of removedIds) {
-      this._emitChatEvent({
-        type: "ACCESS_REVOKED",
-        roomId: "room_mok_team_forum",
-        targetActorId: removedId,
-        reason: "دسترسی شما به تالار هم‌اندیشی و مدیریت MOK لغو شد.",
-      });
+
+    const actorTargets = this._collectTeamForumActorTargets(targetAccount);
+    if (applied.toStatus === "DISABLED" || applied.toStatus === "REVOKED") {
+      if (this._presenceMap) {
+        for (const t of actorTargets) {
+          const p = this._presenceMap.get(t);
+          if (p && isTeamForumRoom(p.roomId)) this._presenceMap.delete(t);
+        }
+      }
+      const revokeMsg = applied.toStatus === "DISABLED"
+        ? "دسترسی شما به تالار هم‌اندیشی و مدیریت MOK موقتاً غیرفعال شد."
+        : "دسترسی شما به تالار هم‌اندیشی و مدیریت MOK لغو شد.";
+      for (const targetActorId of actorTargets) {
+        this._emitChatEvent({
+          type: "ACCESS_REVOKED",
+          roomId: TEAM_FORUM_ROOM_ID,
+          targetActorId,
+          status: applied.toStatus,
+          reason: revokeMsg,
+        });
+      }
+    } else if (applied.toStatus === "ACTIVE") {
+      for (const targetActorId of actorTargets) {
+        this._emitChatEvent({
+          type: "TEAM_FORUM_ACCESS_UPDATED",
+          roomId: TEAM_FORUM_ROOM_ID,
+          targetActorId,
+          canAccess: true,
+          accessStatus: "GRANTED",
+          reason: "دسترسی شما به تالار هم‌اندیشی و مدیریت MOK فعال شد.",
+        });
+      }
     }
+
     return {
       ok: true,
       status: 200,
       data: {
-        roomId: "room_mok_team_forum",
-        authorizedUserIds: nextIds,
+        roomId: TEAM_FORUM_ROOM_ID,
+        action: applied.action,
+        member: enrichTeamForumMemberRecord(applied.member, this.state, opts),
+        authorizedUserIds: applied.authorizedUserIds,
+        members: applied.members.map((m) => enrichTeamForumMemberRecord(m, this.state, opts)).filter(Boolean),
       },
+    };
+  }
+
+  migrateTeamForumAccess({ dryRun = true, includeRoomMemberIds = true } = {}) {
+    const rawBefore = this.state.portalConfig?.mok_team_forum_access || {};
+    const beforeSummary = {
+      schemaVersion: Number(rawBefore.schemaVersion) || 1,
+      authorizedUserIdsCount: Array.isArray(rawBefore.authorizedUserIds) ? rawBefore.authorizedUserIds.length : 0,
+      membersCount: Array.isArray(rawBefore.members) ? rawBefore.members.length : 0,
+      unresolvedLegacyCount: Array.isArray(rawBefore.unresolvedLegacyIds) ? rawBefore.unresolvedLegacyIds.length : 0,
+    };
+    const { config, report } = this._readNormalizedTeamForumConfig({ includeRoomMemberIds });
+    const afterSummary = {
+      schemaVersion: config.schemaVersion,
+      authorizedUserIdsCount: config.authorizedUserIds.length,
+      membersCount: config.members.length,
+      unresolvedLegacyCount: config.unresolvedLegacyIds.length,
+    };
+    const changed = JSON.stringify(rawBefore) !== JSON.stringify(config);
+    if (!dryRun && changed) {
+      this.state.portalConfig = this.state.portalConfig || {};
+      this.state.portalConfig.mok_team_forum_access = config;
+      this._recordAuditLog({
+        actorUsername: "system_migration",
+        actorRole: "Owner",
+        action: "MIGRATE_TEAM_FORUM_ACCESS",
+        targetType: "team_forum",
+        targetId: TEAM_FORUM_ROOM_ID,
+        summary: `مهاجرت ایمن دسترسی‌های تالار هم‌اندیشی (${afterSummary.authorizedUserIdsCount} فعال، ${afterSummary.unresolvedLegacyCount} نیازمند بررسی)`,
+        metadata: {
+          remappedCount: report.remappedToCanonical.length,
+          revokedOrDeletedCount: report.revokedOrDeletedAccounts.length,
+          ambiguousCount: report.ambiguous.length,
+          unresolvedCount: report.unresolved.length,
+        },
+      });
+      this._persist();
+    }
+    return {
+      ok: true,
+      dryRun: Boolean(dryRun),
+      changed,
+      beforeSummary,
+      afterSummary,
+      report,
     };
   }
 
@@ -7149,17 +8377,27 @@ export class BetmoAuthService {
   getAdminChatOversight({ token }) {
     const auth = this.requireActiveAdmin(token);
     if (!auth.ok) return auth;
-    const presence = this.getOnlinePresence({ includeInternalIds: true });
+    const canAccessForum = this._canAccessTeamForum(auth);
+    const canManageForum = this._canManageTeamForum(auth);
+    const presence = this.getOnlinePresence({ includeInternalIds: true, canViewTeamForum: canAccessForum });
+    const opts = this._teamForumHelperOptions();
+    const { config } = this._readNormalizedTeamForumConfig();
+    const rooms = (this.state.chatRooms || []).filter((r) => canAccessForum || !isTeamForumRoom(r?.id, r));
+    const reports = (this.state.chatReports || []).filter((rep) => canAccessForum || !isTeamForumRoom(rep?.roomId));
     return {
       ok: true,
       status: 200,
       data: {
-        rooms: this.state.chatRooms || [],
-        messagesCount: (this.state.chatMessages || []).length,
-        reports: this.state.chatReports || [],
+        rooms,
+        messagesCount: (this.state.chatMessages || []).filter((m) => canAccessForum || !isTeamForumRoom(m?.roomId)).length,
+        reports,
         moderation: this.state.portalConfig?.mok_chat_moderation || { disabledRoomIds: [], bans: [], deletedMessageIds: [], messageReactions: {} },
         onlineUsers: presence.data?.users || [],
-        teamForumAuthorizedUserIds: this._getTeamForumAuthorizedUserIds(),
+        canManageTeamForum: canManageForum,
+        teamForumAuthorizedUserIds: canManageForum ? config.authorizedUserIds : [],
+        teamForumMembers: canManageForum
+          ? config.members.map((m) => enrichTeamForumMemberRecord(m, this.state, opts)).filter(Boolean)
+          : [],
         auditLogs: (this.state.auditLogs || []).slice(-100),
       },
     };
@@ -7771,7 +9009,7 @@ export class BetmoAuthService {
       return { ok: false, status: 404, code: "NOT_FOUND", message: "عضو مورد نظر یافت نشد یا در محدوده دسترسی شما نیست." };
     }
     const memberTickets = (this.state.tickets || [])
-      .filter((t) => t.userId === member.userId || (member.phone && t.phone === member.phone))
+      .filter((t) => t && !t.isDeleted && (t.userId === member.userId || (member.phone && t.phone === member.phone)))
       .map((t) => formatTicketForAdmin(t));
     return {
       ok: true,
@@ -7877,9 +9115,10 @@ export class BetmoAuthService {
       }
       let updatedCount = 0;
       const suspendFlag = cleanAction === "SUSPEND_USER";
+      const actor = this._getActorHierarchy(auth);
       for (const uid of targetIds) {
         const user = this._findUser(uid);
-        if (!user || user.role === "Owner") continue;
+        if (!user || user.isDeleted || this._isPrimaryOwnerUserEntry(user) || (user.role === "Owner" && !actor.isPrimaryOwner)) continue;
         user.isRevoked = suspendFlag;
         user.revokedAt = suspendFlag ? nowIso : "";
         if (suspendFlag) {
@@ -8054,6 +9293,9 @@ export class BetmoAuthService {
       return { ok: false, status: 403, code: "FORBIDDEN", message: "شما مجوز حذف این پیام را ندارید." };
     }
     const cleanRoomId = this._canonicalRoomId(targetMsg.roomId);
+    if (isTeamForumRoom(cleanRoomId) && !this._canAccessTeamForum(auth) && !this._canManageTeamForum(auth)) {
+      return { ok: false, status: 403, code: "TEAM_FORUM_ONLY", message: "شما مجوز حذف پیام در تالار هم‌اندیشی و مدیریت MOK را ندارید." };
+    }
     if (!isAdminModerator) {
       const access = this.canAccessChatRoom({ token, roomId: cleanRoomId });
       if (!access.ok) return access;
@@ -8960,19 +10202,27 @@ export class BetmoAuthService {
     const cleanMeta = meta || { visibility: "public", scopeId: "" };
     const vis = String(cleanMeta.visibility || "public").trim();
     if (vis === "public" || vis === "profile_photo") return true;
-    if (vis === "ticket" && !cleanActor) return true; // legacy ticket signed URL without actor param
+    if (vis === "ticket" && !cleanActor) {
+      const legacyTicket = (this.state.tickets || []).find((x) => x && x.id === (cleanMeta.scopeId || cleanMeta.ticketId));
+      return Boolean(legacyTicket && !legacyTicket.isDeleted);
+    }
     if (!cleanActor) return false;
 
     if (cleanActor.startsWith("admin:")) {
       const uname = cleanActor.slice(6).toLowerCase();
       const adm = this.state.admins?.[uname];
-      if (!adm || adm.isRevoked || adm.active === false) return false;
-      if (vis === "ticket") return canAdminManageTickets(adm);
+      const admStatus = adm ? normalizeAdminAccountStatus(adm.accountStatus || adm.membershipStatus, adm.isRevoked) : "INACTIVE";
+      if (!adm || adm.isDeleted || adm.isRevoked || adm.active === false || admStatus === "SUSPENDED" || admStatus === "INACTIVE") return false;
+      if (vis === "ticket") {
+        const t = (this.state.tickets || []).find((x) => x && x.id === (cleanMeta.scopeId || cleanMeta.ticketId));
+        if (t && t.isDeleted) return false;
+        return canAdminManageTickets(adm);
+      }
       if (vis === "room") {
         const roomId = this._canonicalRoomId(cleanMeta.scopeId || cleanMeta.roomId || "");
         const room = (this.state.chatRooms || []).find((r) => r.id === roomId);
         if (roomId === "room_mok_team_forum" || room?.roomType === "TEAM_FORUM" || room?.roomType === "MANAGEMENT") {
-          return this._canAccessTeamForum({ audience: "admin", admin: adm });
+          return this._canAccessTeamForum({ ok: true, audience: "admin", admin: adm });
         }
         return true;
       }
@@ -8983,10 +10233,10 @@ export class BetmoAuthService {
     }
 
     const user = this._findUser(cleanActor);
-    if (!user || user.isRevoked || user.active === false) return false;
-    const fakeAuth = { audience: "user", user };
+    if (!user || user.isDeleted || user.isRevoked || user.active === false) return false;
+    const fakeAuth = { ok: true, audience: "user", user };
     if (vis === "ticket") {
-      const t = (this.state.tickets || []).find((x) => x.id === (cleanMeta.scopeId || cleanMeta.ticketId));
+      const t = (this.state.tickets || []).find((x) => x && !x.isDeleted && x.id === (cleanMeta.scopeId || cleanMeta.ticketId));
       if (!t) return false;
       const isAdminSupport = (user.role === "Owner" || user.role === "Admin") && user.phoneVerified;
       return isAdminSupport || t.userId === user.userId;

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -316,7 +317,10 @@ fun LazyListScope.adminSecurityAndUsersSection(
             }
         }
     } else {
-        items(backendAdmins, key = { it.id.ifBlank { it.username } }) { account ->
+        itemsIndexed(
+            backendAdmins,
+            key = { idx, it -> "${it.accountSource}_${it.id.ifBlank { it.username }}_$idx" }
+        ) { _, account ->
             val isTargetPrimaryOwner = account.resolvedIsPrimaryOwner
             val isTargetOwner = account.parsedRole == UserRole.OWNER
             val isSelf = account.isSelfFor(portalSession)
@@ -528,9 +532,9 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                     onClick = {
                                         if (account.parsedRole != roleEnum) {
                                             val defaultPerms = when (roleEnum) {
-                                                UserRole.EDITOR -> SeedData.adminPermissionOptions.map { it.first }
+                                                UserRole.EDITOR -> SeedData.adminPermissionOptions.map { it.first }.filterNot { it == "TEAM_FORUM" }
                                                 UserRole.ORG_MANAGER -> listOf("PAGES", "MEDIA", "EVENTS", "REQUESTS", "CHAIRS", "TIMERS")
-                                                else -> SeedData.adminPermissionOptions.map { it.first } + listOf("USERS")
+                                                else -> SeedData.adminPermissionOptions.map { it.first }.filterNot { it == "TEAM_FORUM" } + listOf("USERS")
                                             }
                                             onUpdateBackendAdminRole(
                                                 account.targetIdentifier,
@@ -692,8 +696,14 @@ fun LazyListScope.adminSecurityAndUsersSection(
                 color = DeepGold
             )
         }
-        items(managedUsers, key = { "sec_user_${it.id}" }) { appUser ->
+        itemsIndexed(
+            managedUsers,
+            key = { idx, it -> "sec_user_${it.id.ifBlank { it.phone }}_$idx" }
+        ) { _, appUser ->
             val currentOrgName = organizations.firstOrNull { it.id == appUser.managedOrganizationId }?.shortTitle.orEmpty()
+            val normalizedUserPhone = com.example.util.IdentityValidators.normalizeIranianMobile(appUser.phone) ?: appUser.phone.trim()
+            val isPrimaryUser = appUser.id.equals(com.example.data.model.PRIMARY_OWNER_STABLE_ID, ignoreCase = true) ||
+                (appUser.parsedRole == UserRole.OWNER && normalizedUserPhone == com.example.data.model.PRIMARY_OWNER_PHONE)
             BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
@@ -711,6 +721,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                             Text(
                                 text = buildString {
                                     append("نقش فعلی: ${appUser.parsedRole.persianLabel}")
+                                    if (isPrimaryUser) append(" • مالک اصلی (محافظت‌شده)")
                                     if (currentOrgName.isNotBlank()) append(" • تشکل: $currentOrgName")
                                     if (appUser.isRevoked) append(" • مسدود/لغو شده")
                                 },
@@ -727,11 +738,14 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                     !appUser.isRevoked
                                 )
                             },
+                            enabled = !isPrimaryUser,
                             modifier = Modifier.testTag("toggle_user_revoke_${appUser.id}")
                         ) {
                             Text(
                                 text = if (appUser.isRevoked) "رفع لغو" else "لغو دسترسی",
-                                color = if (appUser.isRevoked) TraditionalJade else MaterialTheme.colorScheme.error
+                                color = if (isPrimaryUser) MaterialTheme.colorScheme.onSurfaceVariant
+                                else if (appUser.isRevoked) TraditionalJade
+                                else MaterialTheme.colorScheme.error
                             )
                         }
                     }
@@ -750,6 +764,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                         assignableRoles.forEach { roleOption ->
                             FilterChip(
                                 selected = appUser.parsedRole == roleOption,
+                                enabled = !isPrimaryUser,
                                 onClick = {
                                     val defaultOrg = if (roleOption == UserRole.ORG_MANAGER && appUser.managedOrganizationId.isBlank()) {
                                         organizations.firstOrNull()?.id.orEmpty()
@@ -770,6 +785,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                             organizations.take(8).forEach { org ->
                                 FilterChip(
                                     selected = appUser.managedOrganizationId == org.id,
+                                    enabled = !isPrimaryUser,
                                     onClick = {
                                         onUpdateManagedUser(appUser.id, UserRole.ORG_MANAGER, org.id, appUser.isRevoked)
                                     },
@@ -1384,7 +1400,7 @@ fun AddBackendAdminDialog(
                                 val perms = if (selectedRole == "Content Manager" || selectedRole == "Org Manager") {
                                     selectedPermissions.toList().ifEmpty { listOf("PAGES") }
                                 } else {
-                                    SeedData.adminPermissionOptions.map { it.first } + listOf("USERS")
+                                    (selectedPermissions.toList() + SeedData.adminPermissionOptions.map { it.first }.filterNot { it == "TEAM_FORUM" } + listOf("USERS")).distinct()
                                 }
                                 onCreateBackendAdmin(
                                     username.trim(),
@@ -1444,7 +1460,9 @@ fun EditBackendAdminDialog(
 ) {
     val isTargetPrimaryOwner = account.resolvedIsPrimaryOwner
     val isTargetOwner = account.parsedRole == UserRole.OWNER
-    val canManageThisTarget = !isTargetPrimaryOwner && creatorTierRank > account.resolvedTierRank
+    val canManageThisTarget = !isTargetPrimaryOwner &&
+        (!isTargetOwner || creatorTierRank >= 100) &&
+        creatorTierRank > account.resolvedTierRank
     var editedUsername by remember(account) { mutableStateOf(account.username) }
     var selectedRole by remember(account) {
         mutableStateOf(

@@ -45,6 +45,10 @@ import com.example.data.model.SfuJoinCredentials
 import com.example.data.model.SpaceSubscriptionMember
 import com.example.data.model.SupportTicket
 import com.example.data.model.SupportTicketMessage
+import com.example.data.model.TeamForumAccessStatus
+import com.example.data.model.TeamForumMemberRecord
+import com.example.data.model.TeamForumMemberStatus
+import com.example.data.model.TeamForumUserLookupResult
 import com.example.data.model.UserPosition
 import com.example.data.model.UserRequest
 import com.example.data.model.UserRole
@@ -402,6 +406,7 @@ object AdminAuthClient {
             buildList {
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
+                    if (obj.optBoolean("isDeleted", false)) continue
                     add(parseBackendAdminJson(obj))
                 }
             }
@@ -642,7 +647,8 @@ object AdminAuthClient {
             buildList {
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
-                    val uid = obj.optString("id")
+                    if (obj.optBoolean("isDeleted", false)) continue
+                    val uid = obj.optString("id").ifBlank { obj.optString("userId") }
                     add(
                         AppUser(
                             id = uid,
@@ -2197,6 +2203,50 @@ object AdminAuthClient {
         )
     }
 
+    suspend fun updateAdminTicket(
+        token: String,
+        ticketId: String,
+        status: String? = null,
+        priority: String? = null,
+        category: String? = null,
+        subject: String? = null,
+        assignedAdminUsername: String? = null,
+        overrideBaseUrl: String? = null
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            if (!status.isNullOrBlank()) put("status", status.trim())
+            if (!priority.isNullOrBlank()) put("priority", priority.trim())
+            if (!category.isNullOrBlank()) put("category", category.trim())
+            if (subject != null) put("subject", subject.trim())
+            if (assignedAdminUsername != null) put("assignedAdminUsername", assignedAdminUsername.trim())
+        }
+        requestJson(
+            "PATCH",
+            "$baseUrl/api/admin/tickets/${URLEncoder.encode(ticketId.trim(), "UTF-8")}",
+            body,
+            token = token
+        )
+    }
+
+    suspend fun deleteAdminTicket(
+        token: String,
+        ticketId: String,
+        overrideBaseUrl: String? = null
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJson(
+            "DELETE",
+            "$baseUrl/api/admin/tickets/${URLEncoder.encode(ticketId.trim(), "UTF-8")}",
+            payload = null,
+            token = token
+        ).map { obj ->
+            obj.optString("message", "").trim().ifBlank { "تیکت با موفقیت حذف شد." }
+        }
+    }
+
     suspend fun registerPushToken(
         token: String,
         deviceToken: String,
@@ -2366,6 +2416,23 @@ object AdminAuthClient {
         }
     }
 
+    suspend fun deleteNotification(
+        token: String,
+        notificationId: String,
+        overrideBaseUrl: String? = null
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJson(
+            "DELETE",
+            "$baseUrl/api/admin/notifications/${URLEncoder.encode(notificationId.trim(), "UTF-8")}",
+            payload = null,
+            token = token
+        ).map { obj ->
+            obj.optString("message", "").trim().ifBlank { "اعلان با موفقیت حذف شد." }
+        }
+    }
+
     suspend fun markNotificationRead(
         token: String,
         notificationId: String,
@@ -2495,7 +2562,18 @@ object AdminAuthClient {
 
     data class TeamForumAccessInfo(
         val canAccess: Boolean = false,
-        val authorizedUserIds: Set<String> = emptySet()
+        val canManage: Boolean = false,
+        val accessStatus: com.example.data.model.TeamForumAccessStatus = com.example.data.model.TeamForumAccessStatus.NONE,
+        val reason: String = "",
+        val grantedAtMs: Long = 0L,
+        val authorizedUserIds: Set<String> = emptySet(),
+        val members: List<com.example.data.model.TeamForumMemberRecord> = emptyList()
+    )
+
+    data class TeamForumMutationResult(
+        val authorizedUserIds: Set<String> = emptySet(),
+        val members: List<com.example.data.model.TeamForumMemberRecord> = emptyList(),
+        val member: com.example.data.model.TeamForumMemberRecord? = null
     )
 
     data class ChatMessagesPage(
@@ -2503,6 +2581,40 @@ object AdminAuthClient {
         val hasMore: Boolean = false,
         val nextBeforeId: String = ""
     )
+
+    private fun parseTeamForumMember(m: JSONObject?): com.example.data.model.TeamForumMemberRecord? {
+        if (m == null) return null
+        val uid = m.optString("userId", "").trim()
+        if (uid.isBlank()) return null
+        return com.example.data.model.TeamForumMemberRecord(
+            userId = uid,
+            accountType = m.optString("accountType", "user").trim().ifBlank { "user" },
+            fullName = m.optString("fullName", "").trim(),
+            username = m.optString("username", "").trim(),
+            phone = m.optString("phone", "").trim(),
+            role = m.optString("role", "").trim(),
+            status = com.example.data.model.TeamForumMemberStatus.fromRaw(m.optString("status", "ACTIVE")),
+            grantedAtMs = m.optLong("grantedAtMs", 0L),
+            grantedBy = m.optString("grantedBy", "").trim(),
+            updatedAtMs = m.optLong("updatedAtMs", 0L),
+            updatedBy = m.optString("updatedBy", "").trim(),
+            disabledAtMs = if (m.isNull("disabledAtMs")) null else m.optLong("disabledAtMs", 0L).takeIf { it > 0L },
+            revokedAtMs = if (m.isNull("revokedAtMs")) null else m.optLong("revokedAtMs", 0L).takeIf { it > 0L },
+            reason = m.optString("reason", "").trim(),
+            isPrimaryOwner = m.optBoolean("isPrimaryOwner", false),
+            accountRevoked = m.optBoolean("accountRevoked", false),
+            accountDeleted = m.optBoolean("accountDeleted", false)
+        )
+    }
+
+    private fun parseTeamForumMembersArray(arr: JSONArray?): List<com.example.data.model.TeamForumMemberRecord> {
+        if (arr == null) return emptyList()
+        return buildList {
+            for (i in 0 until arr.length()) {
+                parseTeamForumMember(arr.optJSONObject(i))?.let(::add)
+            }
+        }
+    }
 
     suspend fun fetchTeamForumAccess(
         token: String,
@@ -2517,9 +2629,86 @@ object AdminAuthClient {
                     idsArr.optString(i).trim().takeIf { it.isNotBlank() }?.let(::add)
                 }
             }
+            val canAccess = obj.optBoolean("canAccess", false)
+            val rawStatus = obj.optString("accessStatus", "")
+            val status = if (rawStatus.isNotBlank()) {
+                com.example.data.model.TeamForumAccessStatus.fromRaw(rawStatus)
+            } else if (canAccess) {
+                com.example.data.model.TeamForumAccessStatus.GRANTED
+            } else {
+                com.example.data.model.TeamForumAccessStatus.NONE
+            }
             TeamForumAccessInfo(
-                canAccess = obj.optBoolean("canAccess", false),
-                authorizedUserIds = ids
+                canAccess = canAccess,
+                canManage = obj.optBoolean("canManage", false),
+                accessStatus = status,
+                reason = obj.optString("reason", "").trim(),
+                grantedAtMs = obj.optLong("grantedAtMs", 0L),
+                authorizedUserIds = ids,
+                members = parseTeamForumMembersArray(obj.optJSONArray("members"))
+            )
+        }
+    }
+
+    suspend fun lookupTeamForumUsers(
+        token: String,
+        query: String,
+        overrideBaseUrl: String? = null
+    ): Result<List<com.example.data.model.TeamForumUserLookupResult>> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+        requestJson("GET", "$baseUrl/api/admin/team-forum/users/lookup?q=$encoded", payload = null, token = token).map { obj ->
+            val arr = obj.optJSONArray("users") ?: JSONArray()
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val u = arr.optJSONObject(i) ?: continue
+                    val uid = u.optString("userId", "").trim()
+                    if (uid.isBlank()) continue
+                    add(
+                        com.example.data.model.TeamForumUserLookupResult(
+                            userId = uid,
+                            accountType = u.optString("accountType", "user").trim(),
+                            fullName = u.optString("fullName", "").trim(),
+                            username = u.optString("username", "").trim(),
+                            phone = u.optString("phone", "").trim(),
+                            role = u.optString("role", "").trim(),
+                            isRevoked = u.optBoolean("isRevoked", false),
+                            isPrimaryOwner = u.optBoolean("isPrimaryOwner", false),
+                            hasImplicitRoleAccess = u.optBoolean("hasImplicitRoleAccess", false),
+                            currentForumStatus = u.optString("currentForumStatus", "NONE").trim()
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    suspend fun changeTeamForumMemberAccess(
+        token: String,
+        userId: String,
+        action: String,
+        reason: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<TeamForumMutationResult> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            put("userId", userId.trim())
+            put("action", action.trim().uppercase())
+            if (reason.isNotBlank()) put("reason", reason.trim())
+        }
+        requestJson("PUT", "$baseUrl/api/admin/team-forum/access", body, token = token).map { obj ->
+            val idsArr = obj.optJSONArray("authorizedUserIds") ?: JSONArray()
+            val ids = buildSet {
+                for (i in 0 until idsArr.length()) {
+                    idsArr.optString(i).trim().takeIf { it.isNotBlank() }?.let(::add)
+                }
+            }
+            TeamForumMutationResult(
+                authorizedUserIds = ids,
+                members = parseTeamForumMembersArray(obj.optJSONArray("members")),
+                member = parseTeamForumMember(obj.optJSONObject("member"))
             )
         }
     }
@@ -2529,22 +2718,12 @@ object AdminAuthClient {
         userId: String,
         grant: Boolean,
         overrideBaseUrl: String? = null
-    ): Result<Set<String>> = withContext(Dispatchers.IO) {
-        val baseUrl = baseUrlOrNull(overrideBaseUrl)
-            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
-        val body = JSONObject().apply {
-            put("userId", userId.trim())
-            put("grant", grant)
-        }
-        requestJson("PUT", "$baseUrl/api/admin/team-forum/access", body, token = token).map { obj ->
-            val idsArr = obj.optJSONArray("authorizedUserIds") ?: JSONArray()
-            buildSet {
-                for (i in 0 until idsArr.length()) {
-                    idsArr.optString(i).trim().takeIf { it.isNotBlank() }?.let(::add)
-                }
-            }
-        }
-    }
+    ): Result<Set<String>> = changeTeamForumMemberAccess(
+        token = token,
+        userId = userId,
+        action = if (grant) "GRANT" else "REVOKE",
+        overrideBaseUrl = overrideBaseUrl
+    ).map { it.authorizedUserIds }
 
     suspend fun fetchChatMessagesPage(
         token: String,

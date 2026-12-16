@@ -199,7 +199,7 @@ export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null) {
   const rawUsers = Object.values(state.users || {});
 
   for (const u of rawUsers) {
-    if (!u || !u.userId) continue;
+    if (!u || !u.userId || u.isDeleted) continue;
     const normPhone = normalizeIranPhone(u.phone);
     usersById.set(u.userId, u);
     if (normPhone) usersByPhone.set(normPhone, u);
@@ -208,7 +208,7 @@ export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null) {
   const membersByUserId = new Map();
 
   for (const u of rawUsers) {
-    if (!u || !u.userId) continue;
+    if (!u || !u.userId || u.isDeleted) continue;
     const normPhone = normalizeIranPhone(u.phone);
     const createdAt = u.createdAt || "";
     const lastActiveAt = u.lastActiveAt || u.updatedAt || u.createdAt || "";
@@ -395,6 +395,7 @@ export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null) {
 
   // 5. Ticket counts per user
   for (const t of state.tickets || []) {
+    if (!t || t.isDeleted) continue;
     const m = attachToUser(t.userId, t.phone);
     if (!m) continue;
     m.ticketsCount += 1;
@@ -740,7 +741,7 @@ export function formatTicketForUser(ticket) {
 }
 
 export function queryAdminTickets(tickets = [], query = {}) {
-  const formatted = tickets.map((t) => formatTicketForAdmin(t));
+  const formatted = tickets.filter((t) => t && !t.isDeleted).map((t) => formatTicketForAdmin(t));
   const counts = {
     ALL: formatted.length,
     NEW: formatted.filter((t) => t.statusBucket === "NEW").length,

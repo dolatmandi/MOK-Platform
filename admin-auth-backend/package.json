@@ -6,7 +6,9 @@
   "description": "Server-side Bootstrap Admin & Argon2id/scrypt authentication service for BTMO",
   "scripts": {
     "start": "node src/server.mjs",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "migrate:remove-secondary-owners": "node scripts/remove-secondary-owners.mjs",
+    "migrate:team-forum-access": "node scripts/migrate-team-forum-access.mjs"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3"

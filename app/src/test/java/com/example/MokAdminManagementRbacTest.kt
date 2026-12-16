@@ -1,6 +1,10 @@
 package com.example
 
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
@@ -624,6 +628,188 @@ class MokAdminManagementRbacTest {
         } finally {
             server.stop(0)
         }
+    }
+
+    @Test
+    fun corruptSecondaryOwners_withStalePrimaryFlagsAndCollidingPhone_neverMasqueradeAsPrimary() {
+        val primary = primaryOwnerSession()
+        val phonePrimary = PortalAuthSession(
+            authenticated = true,
+            audience = AuthAudience.ADMIN,
+            userId = "u_soheil",
+            username = "09189282867",
+            phone = "09189282867",
+            role = UserRole.OWNER,
+            permissions = listOf("ALL"),
+            isPrimaryOwner = false,
+            adminTier = 0 // legacy tier rank 0 must still resolve to 100
+        )
+        val secondaryActor = PortalAuthSession(
+            authenticated = true,
+            audience = AuthAudience.ADMIN,
+            userId = "adm_sec_1",
+            username = "sec_1",
+            phone = "09189282867",
+            role = UserRole.OWNER,
+            permissions = listOf("ALL"),
+            isPrimaryOwner = true, // stale flag
+            adminTier = 100
+        )
+        val tier1Admin = PortalAuthSession(
+            authenticated = true,
+            audience = AuthAudience.ADMIN,
+            userId = "adm_tier1",
+            username = "tier1",
+            role = UserRole.ADMIN,
+            permissions = listOf("USERS"),
+            isPrimaryOwner = false,
+            adminTier = 70
+        )
+        val legacyUserSession = PortalAuthSession(
+            authenticated = true,
+            audience = AuthAudience.USER,
+            userId = "u_regular",
+            role = UserRole.USER,
+            adminTier = 99 // legacy USER tier value must resolve to 10
+        )
+
+        assertTrue(phonePrimary.resolvedIsPrimaryOwner)
+        assertEquals(100, phonePrimary.resolvedAdminTierRank)
+        assertFalse(secondaryActor.resolvedIsPrimaryOwner)
+        assertEquals(85, secondaryActor.resolvedAdminTierRank)
+        assertEquals(10, legacyUserSession.resolvedAdminTierRank)
+
+        val sec1 = BackendAdminAccount(
+            id = "adm_sec_1",
+            username = "sec_1",
+            role = "Owner",
+            permissions = listOf("ALL"),
+            mustChangePassword = false,
+            phone = "09189282867",
+            linkedUserId = "u_soheil",
+            isPrimaryOwner = true,
+            adminTier = 100,
+            canManage = false
+        )
+        val sec2 = BackendAdminAccount(
+            id = "adm_sec_2",
+            username = "sec_2",
+            role = "Owner",
+            permissions = listOf("ALL"),
+            mustChangePassword = false,
+            phone = "09189282867",
+            isPrimaryOwner = true,
+            adminTier = 100,
+            canManage = false
+        )
+        val secWithCollidingId = BackendAdminAccount(
+            id = "owner_primary_admin",
+            username = "sec_spoof",
+            role = "Owner",
+            permissions = listOf("ALL"),
+            mustChangePassword = false,
+            isPrimaryOwner = true,
+            adminTier = 100
+        )
+
+        listOf(sec1, sec2, secWithCollidingId).forEach { target ->
+            assertFalse("${target.username} must not resolve as Primary Owner", target.resolvedIsPrimaryOwner)
+            assertEquals(85, target.resolvedTierRank)
+            assertFalse(target.isSelfFor(phonePrimary))
+            assertTrue(target.canActorManage(primary))
+            assertTrue(target.canActorManage(phonePrimary))
+            assertFalse(target.canActorManage(secondaryActor))
+            assertFalse(target.canActorManage(tier1Admin))
+        }
+    }
+
+    @Test
+    fun primaryOwnerUi_deletesBothCorruptSecondaryOwnersViaDeleteAccount_andKeepsPrimaryIntact() {
+        val primary = primaryOwnerSession()
+        val submittedDeletions = mutableListOf<Pair<String, String>>()
+        val sec1 = BackendAdminAccount(
+            id = "adm_sec_1",
+            username = "sec_1",
+            firstName = "مالک فرعی یک",
+            role = "Owner",
+            permissions = listOf("ALL"),
+            mustChangePassword = false,
+            phone = "09189282867",
+            isPrimaryOwner = true,
+            adminTier = 100,
+            canManage = false
+        )
+        val sec2 = BackendAdminAccount(
+            id = "adm_sec_2",
+            username = "sec_2",
+            firstName = "مالک فرعی دو",
+            role = "Owner",
+            permissions = listOf("ALL"),
+            mustChangePassword = false,
+            phone = "09123334455",
+            isPrimaryOwner = true,
+            adminTier = 100,
+            canManage = false
+        )
+
+        composeRule.setContent {
+            BetmoTheme {
+                var admins by remember { mutableStateOf(listOf(primaryOwnerAccount(), sec1, sec2)) }
+                var pendingRemove by remember { mutableStateOf<BackendAdminAccount?>(null) }
+
+                LazyColumn(modifier = Modifier.testTag("admin_sec_delete_two_list")) {
+                    adminSecurityAndUsersSection(
+                        portalSession = primary,
+                        adminSession = AdminSecuritySession(authenticated = true, username = "admin"),
+                        backendAdmins = admins,
+                        onLogoutAllSessions = {},
+                        onSignOutAdmin = {},
+                        onRefreshAdmins = {},
+                        onOpenAddAdminDialog = {},
+                        onRemoveBackendAdmin = { pendingRemove = it },
+                        onUpdateBackendAdminRole = { _, _, _, _, _ -> }
+                    )
+                }
+
+                pendingRemove?.let { target ->
+                    ConfirmRemoveAdminDialog(
+                        account = target,
+                        onDismiss = { pendingRemove = null },
+                        onConfirmWithMode = { mode ->
+                            submittedDeletions.add(target.id to mode)
+                            admins = admins.filterNot { it.id == target.id }
+                        }
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Both Secondary Owners expose full delete flow while Primary Owner stays protected
+        composeRule.onNodeWithTag("remove_admin_btn_admin").assertDoesNotExist()
+        composeRule.onNodeWithTag("admin_sec_delete_two_list")
+            .performScrollToNode(hasTestTag("remove_admin_btn_sec_1"))
+        composeRule.onNodeWithTag("remove_admin_btn_sec_1").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("remove_mode_delete_radio").performClick()
+        composeRule.onNodeWithTag("confirm_remove_admin_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("remove_admin_btn_sec_1").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("admin_sec_delete_two_list")
+            .performScrollToNode(hasTestTag("remove_admin_btn_sec_2"))
+        composeRule.onNodeWithTag("remove_admin_btn_sec_2").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("remove_mode_delete_radio").performClick()
+        composeRule.onNodeWithTag("confirm_remove_admin_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("remove_admin_btn_sec_2").assertDoesNotExist()
+
+        assertEquals(listOf("adm_sec_1" to "DELETE_ACCOUNT", "adm_sec_2" to "DELETE_ACCOUNT"), submittedDeletions)
+        // Primary Owner & management screen remain intact
+        composeRule.onNodeWithTag("admin_details_btn_admin").assertIsDisplayed()
+        composeRule.onNodeWithText("مالک اصلی سیستم (رتبه ۱۰۰)").assertIsDisplayed()
+        composeRule.onNodeWithText("امنیت مدیریت MOK، دسترسی ۶گانه و نشست‌ها").assertIsDisplayed()
     }
 }
 

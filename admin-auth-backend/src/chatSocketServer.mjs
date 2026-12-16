@@ -130,27 +130,49 @@ export class ChatSocketCoordinator {
 
   dispatchEvent(event) {
     if (!event || !event.type) return;
+    const matchesTargetActor = (ctx, targetId) => {
+      if (!targetId) return false;
+      const tLower = targetId.toLowerCase();
+      return (
+        String(ctx.actorId || "").toLowerCase() === tLower ||
+        String(ctx.rawUserId || "").toLowerCase() === tLower ||
+        String(ctx.actorId || "").toLowerCase() === `admin:${tLower}`
+      );
+    };
     if (event.type === "ACCESS_REVOKED") {
       const targetId = String(event.targetActorId || "").trim();
       const targetRoomId = event.roomId ? this._canonicalRoomId(event.roomId) : "";
       for (const ctx of Array.from(this.clients)) {
-        const actorMatch =
-          targetId &&
-          (ctx.actorId === targetId ||
-            ctx.rawUserId === targetId ||
-            ctx.actorId === `admin:${targetId}`);
-        if (!actorMatch) continue;
-        if (targetRoomId && !ctx.rooms.has(targetRoomId)) continue;
+        if (!matchesTargetActor(ctx, targetId)) continue;
+        const isTeamForumEvent = targetRoomId === "room_mok_team_forum";
+        const isSubscribed = !targetRoomId || ctx.rooms.has(targetRoomId);
+        if (!isSubscribed && !isTeamForumEvent) continue;
         this._send(ctx, {
           type: "ACCESS_REVOKED",
           roomId: targetRoomId,
+          status: event.status || "REVOKED",
           reason: event.reason || "دسترسی شما به این اتاق گفتگو لغو شد.",
         });
-        if (!targetRoomId || targetRoomId === "room_mok_team_forum") {
+        if (!targetRoomId || (isTeamForumEvent && isSubscribed && ctx.rooms.size <= 1)) {
           this._removeClient(ctx);
-        } else {
+        } else if (isSubscribed) {
           this._unsubscribeClientFromRoom(ctx, targetRoomId);
         }
+      }
+      return;
+    }
+    if (event.type === "TEAM_FORUM_ACCESS_UPDATED") {
+      const targetId = String(event.targetActorId || "").trim();
+      const targetRoomId = event.roomId ? this._canonicalRoomId(event.roomId) : "room_mok_team_forum";
+      for (const ctx of Array.from(this.clients)) {
+        if (!matchesTargetActor(ctx, targetId)) continue;
+        this._send(ctx, {
+          type: "TEAM_FORUM_ACCESS_UPDATED",
+          roomId: targetRoomId,
+          canAccess: Boolean(event.canAccess),
+          accessStatus: event.accessStatus || (event.canAccess ? "GRANTED" : "NONE"),
+          reason: event.reason || "",
+        });
       }
       return;
     }
@@ -427,6 +449,18 @@ export class ChatSocketCoordinator {
     if (type === "TYPING") {
       const roomId = this._canonicalRoomId(msg.roomId || "");
       if (!roomId || !ctx.rooms.has(roomId)) return;
+      if (roomId === "room_mok_team_forum" && typeof this.authService?.canAccessChatRoom === "function") {
+        const access = await this.authService.canAccessChatRoom({ token: ctx.token, roomId });
+        if (!access.ok) {
+          this._send(ctx, {
+            type: "ACCESS_REVOKED",
+            roomId,
+            reason: access.message || "دسترسی شما به این اتاق گفتگو لغو شد.",
+          });
+          this._unsubscribeClientFromRoom(ctx, roomId);
+          return;
+        }
+      }
       const subscribers = this.roomSubscribers.get(roomId);
       if (!subscribers) return;
       const payload = {

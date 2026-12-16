@@ -77,6 +77,9 @@ import com.example.data.model.OnlinePresenceUser
 import com.example.data.model.OrganizationItem
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.SeedData
+import com.example.data.model.TeamForumAccessStatus
+import com.example.data.model.TeamForumMemberRecord
+import com.example.data.model.TeamForumUserLookupResult
 import com.example.data.model.UserRole
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.LuxuryGoldButton
@@ -100,6 +103,7 @@ import com.example.ui.components.chat.rememberChatPalette
 import com.example.ui.theme.CreamBg
 import com.example.ui.theme.DarkBrown
 import com.example.ui.theme.DeepGold
+import com.example.ui.theme.ForumShieldBlue
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.LuxuryBlack
@@ -157,6 +161,16 @@ fun BtmoChatHubScreen(
     onUploadMediaBytes: ((folder: String, fileName: String, bytes: ByteArray, mimeType: String, fallbackDataUri: String, onComplete: (String) -> Unit) -> Unit)? = null,
     onPostVoiceMessage: ((roomId: String, audioUrl: String, fileName: String, sizeBytes: Long, durationSec: Int) -> Unit)? = null,
     teamForumAuthorizedUserIds: Set<String> = emptySet(),
+    teamForumAccessStatus: TeamForumAccessStatus? = null,
+    teamForumCanManage: Boolean = false,
+    teamForumMembers: List<TeamForumMemberRecord> = emptyList(),
+    teamForumLookupResults: List<TeamForumUserLookupResult> = emptyList(),
+    teamForumLookupLoading: Boolean = false,
+    teamForumLookupError: String? = null,
+    onLookupTeamForumUsers: ((String) -> Unit)? = null,
+    onClearTeamForumLookup: (() -> Unit)? = null,
+    onChangeTeamForumMemberAccess: ((userId: String, action: String) -> Unit)? = null,
+    onRefreshTeamForumAccess: (() -> Unit)? = null,
     chatRoomHasMore: Map<String, Boolean> = emptyMap(),
     onUpdateTeamForumAccess: ((userId: String, grant: Boolean) -> Unit)? = null,
     onRefreshRoomMessages: ((roomId: String) -> Unit)? = null,
@@ -196,8 +210,22 @@ fun BtmoChatHubScreen(
     val isFocusedManagementHall = remember(canonicalInitialRoomId) {
         canonicalInitialRoomId == SeedData.TEAM_FORUM_ROOM_ID
     }
-    val canAccessTeamForum = remember(portalSession, teamForumAuthorizedUserIds) {
-        MokAccessPolicy.canAccessTeamForum(portalSession, teamForumAuthorizedUserIds) is AccessCheckResult.Allowed
+    val canAccessTeamForum = remember(portalSession, teamForumAuthorizedUserIds, teamForumAccessStatus) {
+        MokAccessPolicy.canAccessTeamForum(
+            session = portalSession,
+            authorizedUserIds = teamForumAuthorizedUserIds,
+            serverAccessStatus = teamForumAccessStatus
+        ) is AccessCheckResult.Allowed
+    }
+    val canManageTeamForum = remember(portalSession, teamForumCanManage) {
+        teamForumCanManage || portalSession.canManageTeamForum
+    }
+    val hasTeamForumMutationHandler = onUpdateTeamForumAccess != null || onChangeTeamForumMemberAccess != null
+
+    LaunchedEffect(isFocusedManagementHall, portalSession.authenticated, portalSession.userId, portalSession.token) {
+        if (isFocusedManagementHall && portalSession.authenticated) {
+            onRefreshTeamForumAccess?.invoke()
+        }
     }
 
     if (!portalSession.authenticated) {
@@ -226,13 +254,17 @@ fun BtmoChatHubScreen(
         return
     }
 
-    val bypassRulesForTeamForum = isFocusedManagementHall && canAccessTeamForum
-    if (!portalSession.chatRulesAccepted && !portalSession.isAdminSession && !bypassRulesForTeamForum) {
-        ChatRulesGateView(onAcceptChatRules = onAcceptChatRules)
-        return
-    }
-
     if (isFocusedManagementHall && !canAccessTeamForum) {
+        val deniedTitle = when (teamForumAccessStatus) {
+            TeamForumAccessStatus.DISABLED -> "دسترسی شما موقتاً غیرفعال است"
+            TeamForumAccessStatus.REVOKED -> "دسترسی شما به تالار لغو شده است"
+            else -> "مخصوص اعضای مجاز مدیریت MOK"
+        }
+        val deniedBody = when (teamForumAccessStatus) {
+            TeamForumAccessStatus.DISABLED -> "دسترسی شما به تالار هم‌اندیشی و مدیریت MOK به‌صورت موقت غیرفعال شده است. ورود فعلاً غیرفعال است."
+            TeamForumAccessStatus.REVOKED -> "دسترسی شما به تالار هم‌اندیشی و مدیریت MOK توسط مدیریت لغو شده است."
+            else -> "تالار هم‌اندیشی و مدیریت MOK فقط برای مالک و اعضای تأییدشده و مجاز مدیریت قابل ورود و مشاهده است."
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -241,27 +273,38 @@ fun BtmoChatHubScreen(
                 .testTag("management_hall_access_denied_card"),
             contentAlignment = Alignment.Center
         ) {
-            BetmoLuxuryGlassCard(shape = RoundedCornerShape(22.dp), borderStroke = BorderStroke(1.3.dp, StageBurgundy)) {
+            BetmoLuxuryGlassCard(shape = RoundedCornerShape(22.dp), borderStroke = BorderStroke(1.3.dp, ForumShieldBlue)) {
                 Column(
                     modifier = Modifier.padding(22.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(Icons.Default.Lock, contentDescription = null, tint = StageBurgundy, modifier = Modifier.size(36.dp))
+                    Icon(
+                        imageVector = Icons.Default.Shield,
+                        contentDescription = "آیکون سپر آبی تالار هم‌اندیشی و مدیریت MOK",
+                        tint = ForumShieldBlue,
+                        modifier = Modifier.size(40.dp)
+                    )
                     Text(
-                        text = "دسترسی محدود به اعضای مجاز مدیریت",
+                        text = deniedTitle,
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "تالار هم‌اندیشی و مدیریت موک فقط برای مالک و اعضای مجاز تیم مدیریت قابل مشاهده و استفاده است.",
+                        text = deniedBody,
                         style = MaterialTheme.typography.bodyMedium,
                         color = DarkBrown
                     )
                 }
             }
         }
+        return
+    }
+
+    val bypassRulesForTeamForum = isFocusedManagementHall && canAccessTeamForum
+    if (!portalSession.chatRulesAccepted && !portalSession.isAdminSession && !bypassRulesForTeamForum) {
+        ChatRulesGateView(onAcceptChatRules = onAcceptChatRules)
         return
     }
 
@@ -689,12 +732,12 @@ fun BtmoChatHubScreen(
                         }
                         Spacer(Modifier.width(6.dp))
                         val isTeamForumActive = activeRoom?.id == SeedData.TEAM_FORUM_ROOM_ID || activeRoom?.roomType.equals("TEAM_FORUM", ignoreCase = true)
-                        if (isTeamForumActive && portalSession.role == UserRole.OWNER && onUpdateTeamForumAccess != null) {
+                        if (isTeamForumActive && canManageTeamForum && hasTeamForumMutationHandler) {
                             IconButton(
                                 onClick = { showTeamForumAccessDialog = true },
                                 modifier = Modifier.size(48.dp).testTag("team_forum_access_manage_btn")
                             ) {
-                                Icon(Icons.Default.Shield, contentDescription = "مدیریت دسترسی اعضای تالار MOK", tint = StageBurgundy)
+                                Icon(Icons.Default.Shield, contentDescription = "مدیریت دسترسی اعضای تالار MOK", tint = ForumShieldBlue)
                             }
                         } else if (activeRoom != null && activeRoom.roomType.uppercase() in setOf("GROUP", "DM", "DIRECT")) {
                             IconButton(
@@ -731,7 +774,7 @@ fun BtmoChatHubScreen(
                     connectionStatus = chatConnectionStatus,
                     typingUsers = roomTypingUsers,
                     isFocusedManagementHall = isFocusedManagementHall,
-                    isOwner = portalSession.role == UserRole.OWNER,
+                    isOwner = canManageTeamForum,
                     selectedMessageCount = selectedMessages.size,
                     canDeleteSelected = canDeleteAllSelected,
                     searchQuery = inRoomSearchQuery,
@@ -758,7 +801,7 @@ fun BtmoChatHubScreen(
                         selectedMessageIds = emptySet()
                     },
                     onOpenChatSettings = { showChatSettingsDialog = true },
-                    onOpenTeamForumAccess = if (isFocusedManagementHall && portalSession.role == UserRole.OWNER && onUpdateTeamForumAccess != null) {
+                    onOpenTeamForumAccess = if (isFocusedManagementHall && canManageTeamForum && hasTeamForumMutationHandler) {
                         { showTeamForumAccessDialog = true }
                     } else null,
                     onOpenMembers = if (activeRoom != null && activeRoom.roomType.uppercase() in setOf("GROUP", "DM", "DIRECT")) {
@@ -774,7 +817,7 @@ fun BtmoChatHubScreen(
 
                 val activeRoomAccess = when {
                     activeRoomId == SeedData.TEAM_FORUM_ROOM_ID || activeRoom?.roomType.equals("TEAM_FORUM", ignoreCase = true) ->
-                        MokAccessPolicy.canAccessTeamForum(portalSession, teamForumAuthorizedUserIds)
+                        MokAccessPolicy.canAccessTeamForum(portalSession, teamForumAuthorizedUserIds, teamForumAccessStatus)
                     activeRoom != null && activeRoom.roomType.uppercase() in setOf("HOUSE", "CLUB") && onCheckSubscribedChatAccess != null ->
                         onCheckSubscribedChatAccess(activeRoom)
                     activeRoom != null ->
@@ -1179,12 +1222,22 @@ fun BtmoChatHubScreen(
         )
     }
 
-    if (showTeamForumAccessDialog && portalSession.role == UserRole.OWNER && onUpdateTeamForumAccess != null) {
+    if (showTeamForumAccessDialog && canManageTeamForum && hasTeamForumMutationHandler) {
         TeamForumAccessDialog(
             teamForumAuthorizedUserIds = teamForumAuthorizedUserIds,
             managedUsers = managedUsers,
-            onUpdateTeamForumAccess = onUpdateTeamForumAccess,
-            onDismiss = { showTeamForumAccessDialog = false }
+            onUpdateTeamForumAccess = onUpdateTeamForumAccess ?: { uid, grant ->
+                onChangeTeamForumMemberAccess?.invoke(uid, if (grant) "GRANT" else "REVOKE")
+                Unit
+            },
+            onDismiss = { showTeamForumAccessDialog = false },
+            teamForumMembers = teamForumMembers,
+            lookupResults = teamForumLookupResults,
+            lookupLoading = teamForumLookupLoading,
+            lookupError = teamForumLookupError,
+            onLookupUsers = onLookupTeamForumUsers,
+            onClearLookup = onClearTeamForumLookup,
+            onChangeMemberAccess = onChangeTeamForumMemberAccess
         )
     }
 

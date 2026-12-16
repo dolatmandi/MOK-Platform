@@ -112,6 +112,7 @@ import com.example.data.model.SupportTicket
 import com.example.data.model.SupportTicketMessage
 import com.example.data.model.TicketFilterQuery
 import com.example.notifications.MokPushNotificationManager
+import com.example.ui.components.AdminEntityActionBar
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.VoiceMessagePlayerRow
 import com.example.ui.components.VoiceMessageRecorderBar
@@ -1362,7 +1363,14 @@ fun LazyListScope.adminSupportAndNotifsSection(
     isTicketsLoading: Boolean = false,
     onTicketFilterQueryChange: ((TicketFilterQuery) -> TicketFilterQuery) -> Unit = {},
     onRefreshAdminTickets: () -> Unit = {},
-    onOpenTicketWorkspace: (SupportTicket) -> Unit = {}
+    onOpenTicketWorkspace: (SupportTicket) -> Unit = {},
+    onDeleteTicket: ((SupportTicket) -> Unit)? = null,
+    onDeleteNotification: ((AppNotification) -> Unit)? = null,
+    onViewTicketDetails: ((SupportTicket) -> Unit)? = null,
+    onEditTicket: ((SupportTicket) -> Unit)? = null,
+    onViewNotificationDetails: ((AppNotification) -> Unit)? = null,
+    deletingTicketIds: Set<String> = emptySet(),
+    deletingNotificationIds: Set<String> = emptySet()
 ) {
     if (canManageNotifications) {
         item {
@@ -1477,7 +1485,11 @@ fun LazyListScope.adminSupportAndNotifsSection(
                 isLoading = isTicketsLoading,
                 onQueryChange = onTicketFilterQueryChange,
                 onRefresh = onRefreshAdminTickets,
-                onOpenTicketWorkspace = onOpenTicketWorkspace
+                onOpenTicketWorkspace = onOpenTicketWorkspace,
+                onDeleteTicket = onDeleteTicket,
+                onViewTicketDetails = onViewTicketDetails ?: onOpenTicketWorkspace,
+                onEditTicket = onEditTicket ?: onOpenTicketWorkspace,
+                deletingTicketIds = deletingTicketIds
             )
         } else {
             item {
@@ -1512,6 +1524,19 @@ fun LazyListScope.adminSupportAndNotifsSection(
                                 Text(ticketStatusPersian(ticket.status), style = MaterialTheme.typography.labelSmall, color = TraditionalJade, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
                             }
                         }
+                        AdminEntityActionBar(
+                            viewTag = "admin_view_ticket_btn_${ticket.id}",
+                            editTag = "admin_edit_ticket_btn_${ticket.id}",
+                            deleteTag = "admin_delete_ticket_btn_${ticket.id}",
+                            deleteLabel = "حذف تیکت",
+                            canEdit = true,
+                            canDelete = onDeleteTicket != null,
+                            isDeleting = ticket.id in deletingTicketIds,
+                            onView = { (onViewTicketDetails ?: onOpenTicketWorkspace).invoke(ticket) },
+                            onEdit = { (onEditTicket ?: onOpenTicketWorkspace).invoke(ticket) },
+                            onDelete = { onDeleteTicket?.invoke(ticket) }
+                        )
+                        HorizontalDivider(color = GoldAccent.copy(alpha = 0.25f))
                         msgs.takeLast(6).forEach { m ->
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
@@ -1604,7 +1629,10 @@ fun LazyListScope.adminSupportAndNotifsSection(
                 deliveryLogs = deliveryLogs,
                 onRefreshHistory = onRefreshNotificationHistory,
                 onSelectEditNotification = onSelectEditNotification,
-                canEdit = onUpdateNotification != null || onUpdateNotificationWithUpdate != null
+                canEdit = onUpdateNotification != null || onUpdateNotificationWithUpdate != null,
+                onViewNotificationDetails = onViewNotificationDetails,
+                onDeleteNotification = onDeleteNotification,
+                deletingNotificationIds = deletingNotificationIds
             )
         } else {
             item {
@@ -1615,39 +1643,26 @@ fun LazyListScope.adminSupportAndNotifsSection(
                     fontWeight = FontWeight.Bold
                 )
             }
-            items(notifications.take(20), key = { "adm_notif_${it.id}" }) { n ->
+            items(notifications, key = { "adm_notif_${it.id}" }) { n ->
                 val catLabel = MokPushNotificationManager.notificationCategoryPersian(n.category)
                 val statusFa = when (n.status.uppercase()) {
                     "DRAFT" -> "پیش‌نویس"
                     "SCHEDULED" -> "زمان‌بندی‌شده"
                     else -> "منتشرشده"
                 }
+                val canEditNotif = onUpdateNotification != null || onUpdateNotificationWithUpdate != null
                 BetmoLuxuryGlassCard(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.testTag("admin_notif_row_${n.id}")
                 ) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(n.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
-                                Text(
-                                    text = "$catLabel • $statusFa • تحویل: ${n.deliveryStatus}${if (n.deliveredCount > 0) " (${n.deliveredCount} دستگاه)" else ""}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = DeepGold
-                                )
-                            }
-                            if (onUpdateNotification != null || onUpdateNotificationWithUpdate != null) {
-                                IconButton(
-                                    onClick = { onSelectEditNotification(n) },
-                                    modifier = Modifier.testTag("admin_edit_notif_btn_${n.id}")
-                                ) {
-                                    Icon(Icons.Default.Edit, contentDescription = "ویرایش اعلان", tint = DarkBrown)
-                                }
-                            }
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(Modifier.fillMaxWidth()) {
+                            Text(n.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "$catLabel • $statusFa • تحویل: ${n.deliveryStatus}${if (n.deliveredCount > 0) " (${n.deliveredCount} دستگاه)" else ""}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = DeepGold
+                            )
                         }
                         Text(n.body, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
                         if (n.isAppUpdate && (n.targetVersionName.isNotBlank() || n.targetVersionCode > 0)) {
@@ -1663,6 +1678,19 @@ fun LazyListScope.adminSupportAndNotifsSection(
                         if (n.scheduledAt.isNotBlank()) {
                             Text("زمان انتشار: ${n.scheduledAt}", style = MaterialTheme.typography.labelSmall, color = ClassicalNavy)
                         }
+                        HorizontalDivider(color = GoldAccent.copy(alpha = 0.25f))
+                        AdminEntityActionBar(
+                            viewTag = "admin_view_notif_btn_${n.id}",
+                            editTag = "admin_edit_notif_btn_${n.id}",
+                            deleteTag = "admin_delete_notif_btn_${n.id}",
+                            deleteLabel = "حذف اعلان",
+                            canEdit = canEditNotif,
+                            canDelete = onDeleteNotification != null,
+                            isDeleting = n.id in deletingNotificationIds,
+                            onView = { onViewNotificationDetails?.invoke(n) ?: onSelectEditNotification(n) },
+                            onEdit = { onSelectEditNotification(n) },
+                            onDelete = { onDeleteNotification?.invoke(n) }
+                        )
                     }
                 }
             }

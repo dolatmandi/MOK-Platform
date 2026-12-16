@@ -96,7 +96,9 @@ import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.BetmoTopBar
 import com.example.ui.components.EventCountdownBanner
 import com.example.ui.components.GuestAuthPromptDialog
+import com.example.ui.components.LocalMokGlobalBannerData
 import com.example.ui.components.LocalOpenNewsAction
+import com.example.ui.components.MokGlobalBannerData
 import com.example.ui.components.OrganizationAtlasAngelsSection
 import com.example.ui.components.PersianDateTimePickerDialog
 import com.example.ui.components.PublicSpecializedRedirectDialog
@@ -1371,8 +1373,30 @@ class ExampleRobolectricTest {
     }
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("chat_room_search_input").assertIsDisplayed()
-    composeRule.onNodeWithTag("chat_composer_actions_row").performScrollToNode(hasTestTag("pick_chat_file_btn"))
-    composeRule.onNodeWithTag("pick_chat_file_btn").assertIsDisplayed()
+    // Redundant 3-button attachment toolbar above composer must be removed
+    composeRule.onAllNodesWithTag("chat_composer_actions_row").assertCountEquals(0)
+    composeRule.onAllNodesWithTag("pick_chat_image_btn").assertCountEquals(0)
+    composeRule.onAllNodesWithTag("pick_chat_video_btn").assertCountEquals(0)
+    composeRule.onAllNodesWithTag("pick_chat_file_btn").assertCountEquals(0)
+    // Core composer controls (emoji, input, voice mic, send, and paperclip) remain intact
+    composeRule.onNodeWithTag("chat_emoji_picker_btn").assertIsDisplayed()
+    composeRule.onNodeWithTag("chat_message_input").assertIsDisplayed()
+    composeRule.onNodeWithTag("record_voice_message_btn").assertIsDisplayed()
+    composeRule.onNodeWithTag("chat_open_attachment_sheet_btn").assertIsDisplayed()
+    composeRule.onNodeWithTag("chat_message_input").performTextInput("سلام")
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("chat_send_btn").assertIsDisplayed()
+    // Paperclip opens the full attachment bottom sheet with all options
+    composeRule.onNodeWithTag("chat_open_attachment_sheet_btn").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("chat_attachment_picker_sheet").assertIsDisplayed()
+    composeRule.onNodeWithTag("sheet_pick_image_btn").assertIsDisplayed()
+    composeRule.onNodeWithTag("sheet_pick_multi_images_btn").assertIsDisplayed()
+    composeRule.onNodeWithTag("sheet_pick_video_btn").assertIsDisplayed()
+    composeRule.onAllNodesWithTag("sheet_pick_file_btn").assertCountEquals(1)
+    composeRule.onNodeWithTag("sheet_pick_file_btn").assertIsEnabled().assert(hasClickAction())
+    composeRule.onAllNodesWithTag("sheet_pick_link_btn").assertCountEquals(1)
+    composeRule.onNodeWithTag("sheet_pick_link_btn").assertIsEnabled().assert(hasClickAction())
   }
 
   @Test
@@ -1402,24 +1426,33 @@ class ExampleRobolectricTest {
   fun bandExplorerScreen_removesOunBaManBranchesAndPreservesKermanshahMusicNightsBanner() {
     composeRule.setContent {
       BetmoTheme {
-        BandExplorerScreen(
-          selectedPath = null,
-          contactSettings = SeedData.defaultContactSettings,
-          onSelectPath = {},
-          onOpenPathDetail = {},
-          onOpenContact = {},
-          eventTimers = SeedData.defaultEventCountdownTimers
-        )
+        CompositionLocalProvider(
+          LocalMokGlobalBannerData provides MokGlobalBannerData(
+            eventTimers = SeedData.defaultEventCountdownTimers
+          )
+        ) {
+          BandExplorerScreen(
+            selectedPath = null,
+            contactSettings = SeedData.defaultContactSettings,
+            onSelectPath = {},
+            onOpenPathDetail = {},
+            onOpenContact = {},
+            eventTimers = SeedData.defaultEventCountdownTimers
+          )
+        }
       }
     }
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("band_header_banner").assertIsDisplayed()
     assertEquals(0, composeRule.onAllNodesWithTag("event_countdown_card_timer_kermanshah_nights").fetchSemanticsNodes().size)
-    assertEquals(0, composeRule.onAllNodesWithTag("relocated_event_countdown_banner").fetchSemanticsNodes().size)
     assertEquals(0, composeRule.onAllNodesWithTag("event_countdown_card_timer_band_showcase").fetchSemanticsNodes().size)
     assertEquals(0, composeRule.onAllNodesWithTag("band_oun_ba_man_section").fetchSemanticsNodes().size)
     assertEquals(0, composeRule.onAllNodesWithTag("oun_branch_DARK").fetchSemanticsNodes().size)
     assertEquals(0, composeRule.onAllNodesWithTag("oun_dark_genre_folk").fetchSemanticsNodes().size)
+    composeRule.onNodeWithTag("band_explorer_list").performScrollToNode(hasTestTag("global_lower_news_event_row"))
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("global_mok_news_banner").assertIsDisplayed()
+    composeRule.onNodeWithTag("relocated_event_countdown_banner").assertIsDisplayed()
   }
 
   @Test

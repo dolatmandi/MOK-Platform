@@ -5,6 +5,7 @@ import path from "node:path";
 import os from "node:os";
 import { BtmoAuthService, hashPassword, PRIMARY_OWNER_IDENTITY } from "../src/authCore.mjs";
 import { createBtmoHttpServer } from "../src/server.mjs";
+import { runSecondaryOwnerMigration } from "../scripts/remove-secondary-owners.mjs";
 
 function setupPrimaryOwnerService() {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "mok-rbac-mgmt-"));
@@ -643,4 +644,381 @@ test("Stable ID, @username, +98 phone, key-mismatched legacy records, and post-r
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test("CRITICAL: two colliding Secondary Owners are subordinate, deletable via DELETE_ACCOUNT (with soft-delete scrubbing & token revocation), isolated from Primary Owner, and handled by read-only dry-run/apply migration", async () => {
+  const { storePath, primaryToken } = setupPrimaryOwnerService();
+  const secret = "mok_test_rbac_hierarchy_secret_key_2026_64chars";
+
+  // Seed persisted store with:
+  // 1) Primary Owner phone-linked user (09189282867)
+  // 2) sec_owner_1 (ADMIN_ACCOUNT with stale isPrimaryOwner=true, colliding id="owner_primary_admin", colliding phone="09189282867", plus a ticket dependency)
+  // 3) sec_owner_2 (USER_ROLE with role="Owner", phoneVerified=true, phone="09123334455", stale isPrimaryOwner=true, plus request/pushToken/forum auth)
+  // 4) tier1_admin (Admin with USERS permission) & normal_user (USER)
+  const raw = JSON.parse(fs.readFileSync(storePath, "utf8"));
+  raw.users["09189282867"] = {
+    userId: "u_soheil_primary",
+    firstName: "soheildolatmandi",
+    lastName: "",
+    phone: "09189282867",
+    phoneVerified: true,
+    role: "Owner",
+    permissions: ["ALL"],
+    passwordHash: hashPassword("SoheilPhonePass#2026!"),
+    tokenVersion: 1,
+    isRevoked: false,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  raw.admins["sec_owner_1"] = {
+    id: "owner_primary_admin",
+    username: "sec_owner_1",
+    publicUsername: "sec_owner_1_pub",
+    firstName: "مالک فرعی",
+    lastName: "اول",
+    phone: "09189282867",
+    linkedUserId: "u_soheil_primary",
+    role: "Owner",
+    isPrimaryOwner: true,
+    permissions: ["ALL"],
+    isRevoked: false,
+    mustChangePassword: false,
+    passwordHash: hashPassword("SecOwnerOnePass#2026!"),
+    tokenVersion: 1,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  raw.users["09123334455"] = {
+    userId: "u_sec_owner_2",
+    firstName: "مالک فرعی",
+    lastName: "دوم",
+    phone: "09123334455",
+    phoneVerified: true,
+    nationalId: "0012345679",
+    publicUsername: "sec_owner_2_pub",
+    role: "Owner",
+    isPrimaryOwner: true,
+    permissions: ["ALL"],
+    passwordHash: hashPassword("SecOwnerTwoPass#2026!"),
+    tokenVersion: 1,
+    isRevoked: false,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  raw.users["09129990011"] = {
+    userId: "u_normal_member",
+    firstName: "کاربر",
+    lastName: "عادی",
+    phone: "09129990011",
+    phoneVerified: true,
+    role: "USER",
+    permissions: [],
+    passwordHash: hashPassword("NormalUserPass#2026!"),
+    tokenVersion: 1,
+    isRevoked: false,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  raw.tickets = [
+    ...(raw.tickets || []),
+    {
+      id: "tkt_sec1_dep",
+      userId: "admin:sec_owner_1",
+      userName: "sec_owner_1",
+      subject: "سابقه تیکت مالک فرعی اول",
+      status: "OPEN",
+      createdAt: new Date().toISOString(),
+    },
+    {
+      id: "tkt_sec2_dep",
+      userId: "u_sec_owner_2",
+      userName: "مالک فرعی دوم",
+      subject: "سابقه تیکت مالک فرعی دوم",
+      status: "OPEN",
+      createdAt: new Date().toISOString(),
+    },
+  ];
+  raw.pushTokens = [
+    ...(raw.pushTokens || []),
+    { actorId: "admin:admin", deviceToken: "fcm_primary_admin", platform: "ANDROID", valid: true },
+    { actorId: "u_soheil_primary", deviceToken: "fcm_primary_phone", platform: "ANDROID", valid: true },
+    { actorId: "admin:sec_owner_1", deviceToken: "fcm_sec1_device", platform: "ANDROID", valid: true },
+    { actorId: "u_sec_owner_2", deviceToken: "fcm_sec2_device", platform: "ANDROID", valid: true },
+  ];
+  raw.portalConfig = {
+    ...(raw.portalConfig || {}),
+    mok_team_forum_access: {
+      authorizedUserIds: ["admin:admin", "u_soheil_primary", "admin:sec_owner_1", "u_sec_owner_2"],
+    },
+  };
+  fs.writeFileSync(storePath, JSON.stringify(raw, null, 2));
+
+  // First test dry-run migration on a separate clone to confirm 0 byte mutations on --dry-run, then --apply
+  const migDir = fs.mkdtempSync(path.join(os.tmpdir(), "mok-mig-verify-"));
+  const migStore = path.join(migDir, "admin-auth-store.json");
+  fs.copyFileSync(storePath, migStore);
+  const originalBytes = fs.readFileSync(migStore);
+  const dryRunRes = runSecondaryOwnerMigration({ storePath: migStore, apply: false, mode: "DELETE_ACCOUNT" });
+  assert.equal(dryRunRes.ok, true);
+  assert.equal(dryRunRes.dryRun, true);
+  assert.equal(dryRunRes.secondaryOwnersFound.length, 2);
+  assert.equal(dryRunRes.primaryOwner?.id, "owner_primary_admin");
+  assert.equal(dryRunRes.backupPath, null);
+  assert.deepEqual(fs.readFileSync(migStore), originalBytes, "dry-run must never mutate the target store file");
+
+  const applyRes = runSecondaryOwnerMigration({ storePath: migStore, apply: true, mode: "DELETE_ACCOUNT" });
+  assert.equal(applyRes.ok, true);
+  assert.equal(applyRes.dryRun, false);
+  assert.ok(applyRes.backupPath && fs.existsSync(applyRes.backupPath));
+  assert.equal(applyRes.removed.length, 2);
+  assert.equal(applyRes.remainingOwnersCount, 1);
+  assert.equal(applyRes.remainingPrimaryOwner?.id, "owner_primary_admin");
+  const invalidModeRes = runSecondaryOwnerMigration({ storePath: migStore, apply: false, mode: "NUKE" });
+  assert.equal(invalidModeRes.ok, false);
+  assert.equal(invalidModeRes.error, "INVALID_MODE");
+  fs.rmSync(migDir, { recursive: true, force: true });
+
+  // Now reload main store and verify _migrateState normalized IDs & protection
+  const service = new BtmoAuthService({ storePath, tokenSecret: secret });
+  assert.equal(service.state.admins.admin.id, "owner_primary_admin");
+  assert.equal(service.state.admins.admin.isPrimaryOwner, true);
+  assert.notEqual(service.state.admins.sec_owner_1.id, "owner_primary_admin");
+  assert.equal(service.state.admins.sec_owner_1.isPrimaryOwner, false);
+  const sec1Id = service.state.admins.sec_owner_1.id;
+
+  // Verify phone-logged-in Primary Owner gets tier 100 and sec_owner_2 gets tier 85 (not legacy 0/1)
+  const primaryPhoneLogin = service.loginUser({ phone: "09189282867", password: "SoheilPhonePass#2026!" });
+  assert.equal(primaryPhoneLogin.ok, true);
+  assert.equal(primaryPhoneLogin.data.isPrimaryOwner, true);
+  assert.equal(primaryPhoneLogin.data.adminTier, 100);
+  const primaryPhoneToken = primaryPhoneLogin.data.token;
+
+  const sec1Login = service.loginAdmin({ username: "sec_owner_1", password: "SecOwnerOnePass#2026!" });
+  assert.equal(sec1Login.ok, true);
+  assert.equal(sec1Login.data.isPrimaryOwner, false);
+  assert.equal(sec1Login.data.adminTier, 85);
+  const sec1Token = sec1Login.data.token;
+
+  const sec2Login = service.loginUser({ phone: "09123334455", password: "SecOwnerTwoPass#2026!" });
+  assert.equal(sec2Login.ok, true);
+  assert.equal(sec2Login.data.isPrimaryOwner, false);
+  assert.equal(sec2Login.data.adminTier, 85);
+  const sec2Token = sec2Login.data.token;
+
+  // Primary Owner updateOwnProfile preserves id, isPrimaryOwner, and adminTier
+  const ownProfileRes = service.updateOwnProfile({
+    token: primaryToken,
+    firstName: "soheildolatmandi",
+    lastName: "",
+  });
+  assert.equal(ownProfileRes.ok, true);
+  assert.equal(ownProfileRes.data.id, "owner_primary_admin");
+  assert.equal(ownProfileRes.data.isPrimaryOwner, true);
+  assert.equal(ownProfileRes.data.adminTier, 100);
+
+  // Create Tier-1 Admin to verify non-primary admins cannot touch any Owner
+  const tier1Create = service.createAdmin({
+    token: primaryToken,
+    username: "tier1_guard",
+    password: "TierOneGuardPass#2026!",
+    role: "Admin",
+    permissions: ["USERS", "PAGES"],
+  });
+  assert.equal(tier1Create.ok, true);
+  const tier1Temp = service.loginAdmin({ username: "tier1_guard", password: "TierOneGuardPass#2026!" });
+  const tier1Rot = service.changePassword({
+    token: tier1Temp.data.token,
+    newPassword: "TierOneGuardNewPass#2026!",
+    confirmPassword: "TierOneGuardNewPass#2026!",
+  });
+  const tier1Token = tier1Rot.data.token;
+
+  // Neither Secondary Owner nor Tier-1 Admin can modify/delete Primary Owner or each other
+  assert.equal(service.removeAdmin({ token: sec1Token, targetId: "owner_primary_admin", mode: "DELETE_ACCOUNT" }).status, 403);
+  assert.equal(service.removeAdmin({ token: sec1Token, targetId: "u_sec_owner_2", mode: "DELETE_ACCOUNT" }).status, 403);
+  assert.equal(service.removeAdmin({ token: sec2Token, targetId: sec1Id, mode: "DELETE_ACCOUNT" }).status, 403);
+  assert.equal(service.updateAdminRole({ token: sec2Token, targetUsername: sec1Id, newRole: "Admin" }).status, 403);
+  assert.equal(service.removeAdmin({ token: tier1Token, targetId: sec1Id, mode: "DELETE_ACCOUNT" }).status, 403);
+  assert.equal(service.removeAdmin({ token: tier1Token, targetId: "u_sec_owner_2", mode: "DELETE_ACCOUNT" }).status, 403);
+
+  // Non-primary cannot claim Primary Owner's reserved phone 09189282867 or promote a third user to Owner
+  assert.equal(
+    service.createAdmin({
+      token: primaryToken,
+      username: "hijack_phone_adm",
+      password: "HijackPhonePass#2026!",
+      role: "Admin",
+      permissions: ["PAGES"],
+      phone: "09189282867",
+    }).status,
+    403
+  );
+  assert.equal(
+    service.updateAdminRole({ token: primaryToken, targetUsername: tier1Create.data.id, phone: "09189282867" }).status,
+    403
+  );
+  const tier1OwnAttempt = service.updateOwnAdminProfile({
+    token: tier1Token,
+    firstName: "ShouldNotPersist",
+    phone: "09189282867",
+  });
+  assert.equal(tier1OwnAttempt.status, 403);
+  assert.notEqual(service.state.admins.tier1_guard.firstName, "ShouldNotPersist");
+  assert.equal(
+    service.updateOwnProfile({ token: sec1Token, phone: "09189282867" }).status,
+    403
+  );
+  assert.equal(
+    service.setUserRole({ token: primaryToken, phoneOrUserId: "u_normal_member", newRole: "Owner", verifyPhone: true }).status,
+    403
+  );
+
+  // Primary Owner can list all 3 owners without colliding rows collapsing; only 1 is Primary Owner
+  const beforeList = service.listAdmins({ token: primaryToken }).data.admins;
+  assert.equal(beforeList.filter((a) => a.isPrimaryOwner).length, 1);
+  assert.equal(beforeList.find((a) => a.id === "owner_primary_admin")?.isPrimaryOwner, true);
+  assert.equal(beforeList.find((a) => a.id === sec1Id)?.isPrimaryOwner, false);
+  assert.equal(beforeList.find((a) => a.id === "u_sec_owner_2")?.isPrimaryOwner, false);
+
+  // Primary Owner can revoke/edit sec_owner_2 via adminUpdateUserProfile (previously blocked by role !== "Owner")
+  const revokeSec2 = service.adminUpdateUserProfile({
+    token: primaryToken,
+    phoneOrUserId: "u_sec_owner_2",
+    isRevoked: true,
+  });
+  assert.equal(revokeSec2.ok, true);
+  assert.equal(service.requireActiveAdmin(sec2Token).status, 401);
+
+  const server = createBtmoHttpServer(service);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  try {
+    // Delete sec_owner_1 using phone-logged-in Primary Owner token + JSON body { mode: "DELETE_ACCOUNT" }
+    const delSec1Resp = await fetch(`${baseUrl}/api/admin/admins/${encodeURIComponent(sec1Id)}`, {
+      method: "DELETE",
+      headers: {
+        Authorization: `Bearer ${primaryPhoneToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ mode: "DELETE_ACCOUNT", preserveUserAccount: false }),
+    });
+    assert.equal(delSec1Resp.status, 200);
+    const delSec1Json = await delSec1Resp.json();
+    assert.equal(delSec1Json.removed, true);
+    assert.equal(delSec1Json.mode, "DELETE_ACCOUNT");
+    assert.equal(delSec1Json.softDeleted, true);
+
+    // Primary Owner account, linked user, tokens, push tokens, and forum access must remain completely intact!
+    assert.ok(service.state.admins.admin);
+    assert.equal(Boolean(service.state.admins.admin.isDeleted), false);
+    assert.ok(service.state.users["09189282867"] && !service.state.users["09189282867"].isDeleted);
+    assert.equal(service.requireActiveAdmin(primaryToken).ok, true);
+    assert.equal(service.requireActiveAdmin(primaryPhoneToken).ok, true);
+    assert.ok(service.state.pushTokens.some((p) => p.deviceToken === "fcm_primary_admin"));
+    assert.ok(service.state.pushTokens.some((p) => p.deviceToken === "fcm_primary_phone"));
+
+    // sec_owner_1 is archived in deletedAdmins with scrubbed credentials/role & revoked session
+    const archivedSec1 = Object.values(service.state.deletedAdmins || {}).find((d) => d.id === sec1Id || d.username === "sec_owner_1");
+    assert.ok(archivedSec1, "sec_owner_1 with dependencies must be archived in deletedAdmins");
+    assert.equal(archivedSec1.passwordHash, "");
+    assert.equal(archivedSec1.role, "USER");
+    assert.equal(archivedSec1.isPrimaryOwner, false);
+    assert.equal(archivedSec1.isDeleted, true);
+    assert.equal(service.requireActiveAdmin(sec1Token).status, 401);
+    assert.equal(service.loginAdmin({ username: "sec_owner_1", password: "SecOwnerOnePass#2026!" }).status, 401);
+
+    // Delete sec_owner_2 via HTTP query param mode=DELETE_ACCOUNT
+    const delSec2Resp = await fetch(
+      `${baseUrl}/api/admin/admins/${encodeURIComponent("u_sec_owner_2")}?mode=DELETE_ACCOUNT&preserveUser=false`,
+      {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${primaryToken}` },
+      }
+    );
+    assert.equal(delSec2Resp.status, 200);
+    const delSec2Json = await delSec2Resp.json();
+    assert.equal(delSec2Json.removed, true);
+    assert.equal(delSec2Json.mode, "DELETE_ACCOUNT");
+    assert.equal(delSec2Json.softDeleted, true);
+
+    // Verify sec_owner_2 is scrubbed, cannot log in, hidden from all read paths, pushTokens & forum access removed
+    const softSec2 = service.state.users["09123334455"];
+    assert.equal(softSec2.isDeleted, true);
+    assert.equal(softSec2.role, "USER");
+    assert.equal(softSec2.isPrimaryOwner, false);
+    assert.equal(softSec2.passwordHash, "");
+    assert.equal(softSec2.phoneVerified, false);
+    assert.equal(service.requireActiveAdmin(sec2Token).status, 401);
+    assert.equal(service.loginUser({ phone: "09123334455", password: "SecOwnerTwoPass#2026!" }).ok, false);
+    assert.equal(service.state.pushTokens.some((p) => p.deviceToken === "fcm_sec1_device"), false);
+    assert.equal(service.state.pushTokens.some((p) => p.deviceToken === "fcm_sec2_device"), false);
+    assert.equal(service.state.portalConfig.mok_team_forum_access.authorizedUserIds.includes("u_sec_owner_2"), false);
+    assert.equal(service.state.portalConfig.mok_team_forum_access.authorizedUserIds.includes("admin:sec_owner_1"), false);
+    assert.equal(service.state.portalConfig.mok_team_forum_access.authorizedUserIds.includes("admin:admin"), true);
+
+    // Malformed JSON body on DELETE returns 400 INVALID_JSON
+    const badJsonResp = await fetch(`${baseUrl}/api/admin/admins/${encodeURIComponent(sec1Id)}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${primaryToken}`, "Content-Type": "application/json" },
+      body: "{bad-json",
+    });
+    assert.equal(badJsonResp.status, 400);
+
+    // Reload from disk and verify neither deleted Secondary Owner reappears anywhere; tickets & audit logs remain intact
+    const afterReload = new BtmoAuthService({ storePath, tokenSecret: secret });
+    const afterAdmins = afterReload.listAdmins({ token: primaryToken }).data.admins;
+    assert.equal(afterAdmins.filter((a) => a.role === "Owner").length, 1);
+    assert.equal(afterAdmins.find((a) => a.role === "Owner")?.id, "owner_primary_admin");
+    assert.equal(afterAdmins.some((a) => a.id === sec1Id || a.username === "sec_owner_1" || a.id === "u_sec_owner_2"), false);
+    const afterUsers = afterReload.listUsers({ token: primaryToken }).data.users;
+    assert.equal(afterUsers.some((u) => u.userId === "u_sec_owner_2" || u.phone === "09123334455"), false);
+    const afterCrm = afterReload.listCrmMembers({ token: primaryToken }).data.members;
+    assert.equal(afterCrm.some((m) => m.userId === "u_sec_owner_2" || m.phone === "09123334455"), false);
+    assert.equal(afterReload.getAdminDetails({ token: primaryToken, targetUsername: sec1Id }).status, 404);
+    assert.equal(afterReload.getAdminDetails({ token: primaryToken, targetUsername: "u_sec_owner_2" }).status, 404);
+    assert.equal(afterReload.getPublicUserProfile({ token: primaryToken, identifier: "u_sec_owner_2" }).status, 404);
+    assert.ok(afterReload.state.tickets.some((t) => t.id === "tkt_sec1_dep"));
+    assert.ok(afterReload.state.tickets.some((t) => t.id === "tkt_sec2_dep"));
+    assert.ok(afterReload.listAuditLogs({ token: primaryToken }).data.logs.length > 0);
+    // Primary Owner still cannot be deleted, demoted, or suspended
+    assert.equal(afterReload.removeAdmin({ token: primaryToken, targetId: "owner_primary_admin", mode: "DELETE_ACCOUNT" }).status, 403);
+    assert.equal(afterReload.updateAdminRole({ token: primaryToken, targetUsername: "owner_primary_admin", newRole: "Admin" }).status, 403);
+    assert.equal(afterReload.setAdminAccountStatus({ token: primaryToken, targetUsername: "owner_primary_admin", action: "SUSPEND" }).status, 403);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+
+  // Missing canonical admins["admin"] and empty primaryOwnerSubject must NOT auto-promote a stray Owner admin
+  const strayDir = fs.mkdtempSync(path.join(os.tmpdir(), "mok-stray-owner-"));
+  const strayStore = path.join(strayDir, "store.json");
+  fs.writeFileSync(
+    strayStore,
+    JSON.stringify({
+      bootstrapCompleted: true,
+      admins: {
+        stray_owner: {
+          id: "adm_stray_1",
+          username: "stray_owner",
+          role: "Owner",
+          isPrimaryOwner: true,
+          permissions: ["ALL"],
+          isRevoked: false,
+          mustChangePassword: false,
+          passwordHash: hashPassword("StrayOwnerPass#2026!"),
+          tokenVersion: 1,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+      },
+      users: {},
+      auditLogs: [],
+    })
+  );
+  const straySvc = new BtmoAuthService({ storePath: strayStore, tokenSecret: secret });
+  const strayLogin = straySvc.loginAdmin({ username: "stray_owner", password: "StrayOwnerPass#2026!" });
+  assert.equal(strayLogin.ok, true);
+  assert.equal(strayLogin.data.isPrimaryOwner, false);
+  assert.equal(strayLogin.data.adminTier, 85);
+  fs.rmSync(strayDir, { recursive: true, force: true });
+});
+
 

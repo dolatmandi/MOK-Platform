@@ -795,6 +795,8 @@ export function createPortalMediaStore(baseDir = "./data/media", options = {}) {
         receivedBytes: currentPartSize,
         totalBytes: session.totalBytes,
         status: session.status,
+        visibility: session.visibility || "public",
+        scopeId: session.scopeId || "",
       },
     };
   }

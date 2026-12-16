@@ -77,6 +77,10 @@ import com.example.data.model.SuggestionItem
 import com.example.data.model.SuggestionStatus
 import com.example.data.model.SupportTicket
 import com.example.data.model.SupportTicketMessage
+import com.example.data.model.TeamForumAccessStatus
+import com.example.data.model.TeamForumMemberRecord
+import com.example.data.model.TeamForumMemberStatus
+import com.example.data.model.TeamForumUserLookupResult
 import com.example.data.model.TimerDisplayPlacement
 import com.example.data.model.UserPosition
 import com.example.data.model.UserRole
@@ -161,6 +165,9 @@ class BtmoCommunityRepository(
     private val localOnlinePresence = MutableStateFlow<List<com.example.data.model.OnlinePresenceUser>>(emptyList())
     private val localHallMediaConfigs = MutableStateFlow<Map<String, com.example.data.model.HallMediaConfig>>(emptyMap())
     private val localTeamForumAuthorizedUserIds = MutableStateFlow<Set<String>>(emptySet())
+    private val localTeamForumAccessStatus = MutableStateFlow<TeamForumAccessStatus?>(null)
+    private val localTeamForumCanManage = MutableStateFlow(false)
+    private val localTeamForumMembers = MutableStateFlow<List<TeamForumMemberRecord>>(emptyList())
     private val localChatRoomHasMore = MutableStateFlow<Map<String, Boolean>>(emptyMap())
 
     private fun <T> observeWithFallback(
@@ -298,9 +305,14 @@ class BtmoCommunityRepository(
         return combine(
             observeWithFallback("chat_rooms", query, ChatRoom::class.java, localChatRooms),
             localChatModeration,
-            localTeamForumAuthorizedUserIds
-        ) { rooms, mod, teamForumIds ->
-            val canAccessTeamForum = MokAccessPolicy.canAccessTeamForum(session, teamForumIds) is AccessCheckResult.Allowed
+            localTeamForumAuthorizedUserIds,
+            localTeamForumAccessStatus
+        ) { rooms, mod, teamForumIds, serverForumStatus ->
+            val canAccessTeamForum = MokAccessPolicy.canAccessTeamForum(
+                session = session,
+                authorizedUserIds = teamForumIds,
+                serverAccessStatus = serverForumStatus
+            ) is AccessCheckResult.Allowed
             var merged = rooms.filterNot {
                 it.id == SeedData.MANAGEMENT_CHAT_ROOM_ID || it.roomType.equals("MANAGEMENT", ignoreCase = true)
             }
@@ -325,9 +337,14 @@ class BtmoCommunityRepository(
         return combine(
             observeWithFallback("chat_messages", db?.collection("chat_messages"), ChatMessage::class.java, localChatMessages),
             localChatModeration,
-            localTeamForumAuthorizedUserIds
-        ) { messages, mod, teamForumIds ->
-            val canAccessTeamForum = MokAccessPolicy.canAccessTeamForum(session, teamForumIds) is AccessCheckResult.Allowed
+            localTeamForumAuthorizedUserIds,
+            localTeamForumAccessStatus
+        ) { messages, mod, teamForumIds, serverForumStatus ->
+            val canAccessTeamForum = MokAccessPolicy.canAccessTeamForum(
+                session = session,
+                authorizedUserIds = teamForumIds,
+                serverAccessStatus = serverForumStatus
+            ) is AccessCheckResult.Allowed
             messages
                 .filter { it.id !in mod.deletedMessageIds }
                 .map { msg ->
@@ -350,6 +367,12 @@ class BtmoCommunityRepository(
     }
 
     fun observeTeamForumAuthorizedUserIds(): Flow<Set<String>> = localTeamForumAuthorizedUserIds
+
+    fun observeTeamForumAccessStatus(): Flow<TeamForumAccessStatus?> = localTeamForumAccessStatus
+
+    fun observeTeamForumCanManage(): Flow<Boolean> = localTeamForumCanManage
+
+    fun observeTeamForumMembers(): Flow<List<TeamForumMemberRecord>> = localTeamForumMembers
 
     fun observeChatRoomHasMore(): Flow<Map<String, Boolean>> = localChatRoomHasMore
 
@@ -856,7 +879,7 @@ class BtmoCommunityRepository(
                         if (users.isNotEmpty()) localUsers.value = users
                     }
                 }
-                if (session.isAdminSession && !session.mustChangePassword && session.role == UserRole.OWNER) {
+                if (session.isAdminSession && !session.mustChangePassword && session.resolvedIsPrimaryOwner) {
                     AdminAuthClient.listAuditLogs(session.token).onSuccess { logs ->
                         if (logs.isNotEmpty()) localAuditLogs.value = logs
                     }
@@ -1375,7 +1398,11 @@ class BtmoCommunityRepository(
         }
         require(cleanRoomId.isNotBlank()) { "اتاق گفتگو مشخص نشده است." }
         if (cleanRoomId == SeedData.TEAM_FORUM_ROOM_ID) {
-            val teamCheck = MokAccessPolicy.canAccessTeamForum(session, localTeamForumAuthorizedUserIds.value)
+            val teamCheck = MokAccessPolicy.canAccessTeamForum(
+                session = session,
+                authorizedUserIds = localTeamForumAuthorizedUserIds.value,
+                serverAccessStatus = localTeamForumAccessStatus.value
+            )
             if (teamCheck is AccessCheckResult.Denied) error(teamCheck.message)
         }
         val room = localChatRooms.value.firstOrNull { it.id == cleanRoomId }
@@ -1489,6 +1516,9 @@ class BtmoCommunityRepository(
                     localChatMessages.value = localChatMessages.value.filterNot {
                         it.id == msg.id || (cleanClientId.isNotBlank() && it.clientMessageId == cleanClientId)
                     }
+                    if (cleanRoomId == SeedData.TEAM_FORUM_ROOM_ID && httpErr.statusCode == 403) {
+                        handleTeamForumAccessRevoked("REVOKED")
+                    }
                     throw httpErr
                 }
                 val errReason = err?.localizedMessage ?: "خطا در ارسال پیام به سرور"
@@ -1505,6 +1535,9 @@ class BtmoCommunityRepository(
             }
         }
         upsertChatMessageDedup(finalMsg)
+        if (finalMsg.roomId == SeedData.TEAM_FORUM_ROOM_ID || finalMsg.roomId == SeedData.MANAGEMENT_CHAT_ROOM_ID) {
+            return@runCatching
+        }
         runCatching {
             db?.collection("chat_messages")?.document(finalMsg.id)?.set(
                 mapOf(
@@ -2280,6 +2313,97 @@ class BtmoCommunityRepository(
         }
     }
 
+    suspend fun updateSupportTicket(
+        session: PortalAuthSession,
+        ticketId: String,
+        status: String? = null,
+        priority: String? = null,
+        category: String? = null,
+        subject: String? = null,
+        overrideBaseUrl: String? = null
+    ): Result<Unit> = runCatching {
+        requireAdminSession(session, "REQUESTS")
+        val cleanId = ticketId.trim()
+        require(cleanId.isNotEmpty()) { "شناسه تیکت معتبر نیست." }
+        val cleanStatus = status?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+        if (cleanStatus != null) {
+            require(cleanStatus in listOf("OPEN", "NEW", "PENDING", "IN_PROGRESS", "ANSWERED", "CLOSED")) {
+                "وضعیت تیکت معتبر نیست."
+            }
+        }
+        val cleanPriority = priority?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+        if (cleanPriority != null) {
+            require(cleanPriority in listOf("LOW", "NORMAL", "HIGH", "URGENT")) {
+                "اولویت تیکت معتبر نیست."
+            }
+        }
+        val cleanCategory = category?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+        if (cleanCategory != null) {
+            require(cleanCategory in listOf("GENERAL", "ORG", "TECH", "MEMBERSHIP", "BILLING")) {
+                "دسته‌بندی تیکت معتبر نیست."
+            }
+        }
+        val cleanSubject = subject?.trim()?.take(180)
+        if (cleanSubject != null) {
+            require(cleanSubject.isNotEmpty()) { "موضوع تیکت نمی‌تواند خالی باشد." }
+        }
+        val backendConfigured = !overrideBaseUrl.isNullOrBlank() || AdminAuthClient.isConfigured()
+        if (backendConfigured && session.token.isNotBlank()) {
+            AdminAuthClient.updateAdminTicket(
+                token = session.token,
+                ticketId = cleanId,
+                status = cleanStatus,
+                priority = cleanPriority,
+                category = cleanCategory,
+                subject = cleanSubject,
+                overrideBaseUrl = overrideBaseUrl
+            ).getOrThrow()
+        }
+        val existing = localTickets.value.firstOrNull { it.id == cleanId }
+        if (existing != null) {
+            val normalizedStatus = if (cleanStatus == "NEW") "OPEN" else cleanStatus
+            localTickets.upsertLocal(
+                cleanId,
+                { it.id },
+                existing.copy(
+                    status = normalizedStatus ?: existing.status,
+                    priority = cleanPriority ?: existing.priority,
+                    category = cleanCategory ?: existing.category,
+                    subject = cleanSubject ?: existing.subject,
+                    updatedAt = Timestamp.now()
+                )
+            )
+        }
+    }
+
+    suspend fun deleteSupportTicket(
+        session: PortalAuthSession,
+        ticketId: String,
+        overrideBaseUrl: String? = null
+    ): Result<String> = runCatching {
+        requireAdminSession(session, "REQUESTS")
+        val cleanId = ticketId.trim()
+        require(cleanId.isNotEmpty()) { "شناسه تیکت معتبر نیست." }
+        val backendConfigured = !overrideBaseUrl.isNullOrBlank() || AdminAuthClient.isConfigured()
+        val message = if (backendConfigured) {
+            check(session.token.isNotBlank()) { "نشست مدیریتی معتبر نیست. لطفاً مجدداً وارد شوید." }
+            AdminAuthClient.deleteAdminTicket(
+                token = session.token,
+                ticketId = cleanId,
+                overrideBaseUrl = overrideBaseUrl
+            ).getOrThrow()
+        } else {
+            check(localTickets.value.any { it.id == cleanId }) {
+                "تیکت مورد نظر یافت نشد یا قبلاً حذف شده است."
+            }
+            "تیکت با موفقیت حذف شد."
+        }
+        localTickets.value = localTickets.value.filterNot { it.id == cleanId }
+        localTicketMessages.value = localTicketMessages.value.filterNot { it.ticketId == cleanId }
+        recordLocalAudit(session, "DELETE_SUPPORT_TICKET", "support_ticket", cleanId, "حذف تیکت $cleanId")
+        message
+    }
+
     suspend fun sendNotification(
         session: PortalAuthSession,
         title: String,
@@ -2431,6 +2555,33 @@ class BtmoCommunityRepository(
             )
             localNotifications.upsertLocal(notificationId, { it.id }, next)
         }
+    }
+
+    suspend fun deleteNotification(
+        session: PortalAuthSession,
+        notificationId: String,
+        overrideBaseUrl: String? = null
+    ): Result<String> = runCatching {
+        requireAdminSession(session, "PAGES")
+        val cleanId = notificationId.trim()
+        require(cleanId.isNotEmpty()) { "شناسه اعلان معتبر نیست." }
+        val backendConfigured = !overrideBaseUrl.isNullOrBlank() || AdminAuthClient.isConfigured()
+        val message = if (backendConfigured) {
+            check(session.token.isNotBlank()) { "نشست مدیریتی معتبر نیست. لطفاً مجدداً وارد شوید." }
+            AdminAuthClient.deleteNotification(
+                token = session.token,
+                notificationId = cleanId,
+                overrideBaseUrl = overrideBaseUrl
+            ).getOrThrow()
+        } else {
+            check(localNotifications.value.any { it.id == cleanId }) {
+                "اعلان مورد نظر یافت نشد یا قبلاً حذف شده است."
+            }
+            "اعلان با موفقیت حذف شد."
+        }
+        localNotifications.value = localNotifications.value.filterNot { it.id == cleanId }
+        recordLocalAudit(session, "DELETE_NOTIFICATION", "notification", cleanId, "حذف اعلان $cleanId")
+        message
     }
 
     suspend fun loadMoreNotifications(session: PortalAuthSession, offset: Int, limit: Int = 30): Result<Int> = runCatching {
@@ -4944,56 +5095,176 @@ class BtmoCommunityRepository(
         localHallMediaConfigs.value = localHallMediaConfigs.value + (cleanVenueId to updated)
     }
 
-    suspend fun refreshTeamForumAccess(session: PortalAuthSession) {
+    private fun purgeCachedTeamForumMessages() {
+        localChatMessages.value = localChatMessages.value.filterNot {
+            it.roomId == SeedData.TEAM_FORUM_ROOM_ID || it.roomId == SeedData.MANAGEMENT_CHAT_ROOM_ID
+        }
+        localChatRoomHasMore.value = localChatRoomHasMore.value - SeedData.TEAM_FORUM_ROOM_ID
+    }
+
+    fun handleTeamForumAccessRevoked(rawStatus: String = "REVOKED") {
+        val status = TeamForumAccessStatus.fromRaw(rawStatus).let {
+            if (it == TeamForumAccessStatus.DISABLED) it else TeamForumAccessStatus.REVOKED
+        }
+        localTeamForumAccessStatus.value = status
+        localTeamForumCanManage.value = false
+        localTeamForumAuthorizedUserIds.value = emptySet()
+        purgeCachedTeamForumMessages()
+    }
+
+    fun handleTeamForumAccessUpdated(session: PortalAuthSession, canAccess: Boolean, rawStatus: String) {
+        val status = TeamForumAccessStatus.fromRaw(rawStatus).let {
+            if (it == TeamForumAccessStatus.NONE && canAccess) TeamForumAccessStatus.GRANTED else it
+        }
+        localTeamForumAccessStatus.value = status
+        if (canAccess) {
+            if (session.userId.isNotBlank()) {
+                localTeamForumAuthorizedUserIds.value = localTeamForumAuthorizedUserIds.value + session.userId
+            }
+        } else {
+            localTeamForumAuthorizedUserIds.value = if (session.userId.isNotBlank()) {
+                localTeamForumAuthorizedUserIds.value - session.userId
+            } else {
+                emptySet()
+            }
+            purgeCachedTeamForumMessages()
+        }
+    }
+
+    suspend fun refreshTeamForumAccess(
+        session: PortalAuthSession,
+        overrideBaseUrl: String? = null
+    ) {
         if (!session.authenticated || session.isRevoked) {
             localTeamForumAuthorizedUserIds.value = emptySet()
+            localTeamForumAccessStatus.value = TeamForumAccessStatus.NONE
+            localTeamForumCanManage.value = false
+            localTeamForumMembers.value = emptyList()
+            purgeCachedTeamForumMessages()
             return
         }
-        if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
-            AdminAuthClient.fetchTeamForumAccess(session.token).onSuccess { info ->
+        val configured = !overrideBaseUrl.isNullOrBlank() || AdminAuthClient.isConfigured()
+        if (configured && session.token.isNotBlank()) {
+            AdminAuthClient.fetchTeamForumAccess(session.token, overrideBaseUrl).onSuccess { info ->
                 val nextIds = info.authorizedUserIds.toMutableSet()
                 if (info.canAccess && session.userId.isNotBlank()) {
                     nextIds.add(session.userId)
+                } else if (!info.canAccess && session.userId.isNotBlank()) {
+                    nextIds.remove(session.userId)
                 }
                 localTeamForumAuthorizedUserIds.value = nextIds
+                localTeamForumAccessStatus.value = info.accessStatus
+                localTeamForumCanManage.value = info.canManage
+                localTeamForumMembers.value = info.members
+                if (!info.canAccess) {
+                    purgeCachedTeamForumMessages()
+                }
+            }.onFailure { err ->
+                val httpErr = err as? com.example.auth.BackendHttpException
+                if (httpErr != null && httpErr.statusCode in listOf(401, 403)) {
+                    localTeamForumAuthorizedUserIds.value = emptySet()
+                    localTeamForumAccessStatus.value = TeamForumAccessStatus.REVOKED
+                    localTeamForumCanManage.value = false
+                    localTeamForumMembers.value = emptyList()
+                    purgeCachedTeamForumMessages()
+                }
             }
+        }
+    }
+
+    suspend fun lookupTeamForumUsers(
+        session: PortalAuthSession,
+        query: String,
+        overrideBaseUrl: String? = null
+    ): Result<List<TeamForumUserLookupResult>> = runCatching {
+        check(session.canManageTeamForum || localTeamForumCanManage.value) {
+            "مدیریت اعضای مجاز تالار هم‌اندیشی و مدیریت MOK منحصراً در اختیار مالک یا مدیران دارای مجوز است."
+        }
+        val cleanQuery = query.trim()
+        require(cleanQuery.length >= 2) {
+            "برای جست‌وجو حداقل ۲ کاراکتر وارد کنید."
+        }
+        val configured = !overrideBaseUrl.isNullOrBlank() || AdminAuthClient.isConfigured()
+        check(configured && session.token.isNotBlank()) {
+            "اتصال به سرور برای جست‌وجوی حساب‌های واقعی برقرار نیست."
+        }
+        AdminAuthClient.lookupTeamForumUsers(session.token, cleanQuery, overrideBaseUrl).getOrThrow()
+    }
+
+    suspend fun changeTeamForumMemberAccess(
+        session: PortalAuthSession,
+        userId: String,
+        action: String,
+        reason: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<Set<String>> = runCatching {
+        check(session.canManageTeamForum || localTeamForumCanManage.value) {
+            "مدیریت اعضای مجاز تالار هم‌اندیشی و مدیریت MOK منحصراً در اختیار مالک یا مدیران دارای مجوز است."
+        }
+        val cleanUserId = userId.trim()
+        require(cleanUserId.isNotBlank()) { "شناسه کاربر معتبر نیست." }
+        val cleanAction = action.trim().uppercase().let { if (it == "REENABLE") "ENABLE" else it }
+        require(cleanAction in setOf("GRANT", "DISABLE", "ENABLE", "REVOKE")) { "عملیات معتبر نیست." }
+
+        val configured = !overrideBaseUrl.isNullOrBlank() || AdminAuthClient.isConfigured()
+        if (configured && session.token.isNotBlank()) {
+            // Backend is the single source of truth — never silently fake success on failure.
+            val remote = AdminAuthClient.changeTeamForumMemberAccess(
+                token = session.token,
+                userId = cleanUserId,
+                action = cleanAction,
+                reason = reason,
+                overrideBaseUrl = overrideBaseUrl
+            ).getOrThrow()
+            localTeamForumAuthorizedUserIds.value = remote.authorizedUserIds
+            if (remote.members.isNotEmpty() || cleanAction == "REVOKE" || cleanAction == "DISABLE") {
+                localTeamForumMembers.value = remote.members
+            }
+            recordLocalAudit(
+                session,
+                "${cleanAction}_TEAM_FORUM_ACCESS",
+                "team_forum",
+                cleanUserId,
+                "تغییر وضعیت دسترسی تالار هم‌اندیشی ($cleanAction) برای $cleanUserId"
+            )
+            remote.authorizedUserIds
+        } else {
+            val isGrant = cleanAction == "GRANT" || cleanAction == "ENABLE"
+            val updatedIds = if (isGrant) {
+                localTeamForumAuthorizedUserIds.value + cleanUserId
+            } else {
+                localTeamForumAuthorizedUserIds.value - cleanUserId
+            }
+            val now = System.currentTimeMillis()
+            val newStatus = when (cleanAction) {
+                "DISABLE" -> TeamForumMemberStatus.DISABLED
+                "REVOKE" -> TeamForumMemberStatus.REVOKED
+                else -> TeamForumMemberStatus.ACTIVE
+            }
+            val currentList = localTeamForumMembers.value.toMutableList()
+            val existingIdx = currentList.indexOfFirst { it.userId == cleanUserId }
+            if (existingIdx >= 0) {
+                currentList[existingIdx] = currentList[existingIdx].copy(status = newStatus, updatedAtMs = now)
+            } else {
+                currentList.add(0, TeamForumMemberRecord(userId = cleanUserId, status = newStatus, grantedAtMs = now, updatedAtMs = now))
+            }
+            localTeamForumMembers.value = currentList
+            localTeamForumAuthorizedUserIds.value = updatedIds
+            updatedIds
         }
     }
 
     suspend fun updateTeamForumAccess(
         session: PortalAuthSession,
         userId: String,
-        grant: Boolean
-    ): Result<Set<String>> = runCatching {
-        check(session.isAdminSession && !session.isRevoked && session.role == UserRole.OWNER) {
-            "مدیریت اعضای مجاز تالار هم‌اندیشی و مدیریت MOK منحصراً در اختیار مالک سامانه است."
-        }
-        val cleanUserId = userId.trim()
-        require(cleanUserId.isNotBlank()) { "شناسه کاربر معتبر نیست." }
-        val updatedIds = if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
-            val remote = AdminAuthClient.updateTeamForumAccess(session.token, cleanUserId, grant)
-            if (remote.isSuccess) {
-                remote.getOrThrow()
-            } else {
-                val httpErr = remote.exceptionOrNull() as? com.example.auth.BackendHttpException
-                if (httpErr != null && httpErr.statusCode in listOf(401, 403)) throw httpErr
-                if (grant) localTeamForumAuthorizedUserIds.value + cleanUserId
-                else localTeamForumAuthorizedUserIds.value - cleanUserId
-            }
-        } else {
-            if (grant) localTeamForumAuthorizedUserIds.value + cleanUserId
-            else localTeamForumAuthorizedUserIds.value - cleanUserId
-        }
-        localTeamForumAuthorizedUserIds.value = updatedIds
-        recordLocalAudit(
-            session,
-            if (grant) "GRANT_TEAM_FORUM_ACCESS" else "REVOKE_TEAM_FORUM_ACCESS",
-            "team_forum",
-            cleanUserId,
-            "${if (grant) "اعطای" else "لغو"} دسترسی تالار هم‌اندیشی و مدیریت MOK برای $cleanUserId"
-        )
-        updatedIds
-    }
+        grant: Boolean,
+        overrideBaseUrl: String? = null
+    ): Result<Set<String>> = changeTeamForumMemberAccess(
+        session = session,
+        userId = userId,
+        action = if (grant) "GRANT" else "REVOKE",
+        overrideBaseUrl = overrideBaseUrl
+    )
 
     suspend fun fetchChatMessagesPage(
         session: PortalAuthSession,
@@ -5008,16 +5279,27 @@ class BtmoCommunityRepository(
             roomId.trim()
         }
         if (cleanRoomId == SeedData.TEAM_FORUM_ROOM_ID) {
-            val checkRes = MokAccessPolicy.canAccessTeamForum(session, localTeamForumAuthorizedUserIds.value)
+            val checkRes = MokAccessPolicy.canAccessTeamForum(
+                session = session,
+                authorizedUserIds = localTeamForumAuthorizedUserIds.value,
+                serverAccessStatus = localTeamForumAccessStatus.value
+            )
             if (checkRes is AccessCheckResult.Denied) error(checkRes.message)
         }
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
-            val page = AdminAuthClient.fetchChatMessagesPage(
+            val remote = AdminAuthClient.fetchChatMessagesPage(
                 token = session.token,
                 roomId = cleanRoomId,
                 limit = limit,
                 beforeId = beforeId
-            ).getOrThrow()
+            )
+            val page = remote.getOrElse { err ->
+                val httpErr = err as? com.example.auth.BackendHttpException
+                if (cleanRoomId == SeedData.TEAM_FORUM_ROOM_ID && httpErr != null && httpErr.statusCode == 403) {
+                    handleTeamForumAccessRevoked("REVOKED")
+                }
+                throw err
+            }
             if (page.messages.isNotEmpty()) {
                 val mergedById = linkedMapOf<String, ChatMessage>()
                 if (beforeId.isNotBlank()) {

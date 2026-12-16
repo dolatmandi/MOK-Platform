@@ -50,6 +50,8 @@ val DarkSurfaceVariant = Color(0xFF102E57)
 val DarkOnSurface = CreamBg
 val ErrorRed = Color(0xFFB3261E)
 val SuccessGreen = Color(0xFF1F6E43)
+val ForumShieldBlue = Color(0xFF1976D2)
+val ForumShieldBlueSoft = Color(0xFFD6EAFF)
 
 // Band Categorization System Exact Colors (Reference Image)
 val BandHeaderGray = Color(0xFFE5E7EB)

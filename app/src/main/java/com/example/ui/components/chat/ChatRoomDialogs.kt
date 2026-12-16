@@ -320,11 +320,20 @@ fun TeamForumAccessDialog(
     teamForumAuthorizedUserIds: Set<String>,
     managedUsers: List<AppUser>,
     onUpdateTeamForumAccess: (userId: String, grant: Boolean) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    teamForumMembers: List<com.example.data.model.TeamForumMemberRecord> = emptyList(),
+    lookupResults: List<com.example.data.model.TeamForumUserLookupResult> = emptyList(),
+    lookupLoading: Boolean = false,
+    lookupError: String? = null,
+    onLookupUsers: ((String) -> Unit)? = null,
+    onClearLookup: (() -> Unit)? = null,
+    onChangeMemberAccess: ((userId: String, action: String) -> Unit)? = null
 ) {
-    var grantUserIdInput by remember { mutableStateOf("") }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            onClearLookup?.invoke()
+            onDismiss()
+        },
         containerColor = WarmWhite,
         title = {
             Text(
@@ -338,69 +347,38 @@ fun TeamForumAccessDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 340.dp)
+                    .heightIn(max = 440.dp)
                     .verticalScroll(rememberScrollState())
                     .testTag("team_forum_access_dialog")
             ) {
-                Text(
-                    text = "تالار هم‌اندیشی و مدیریت موک فقط ویژه مالک و اعضای مجاز مدیریت است. از این بخش می‌توانید اعضای مجاز تیم مدیریت را اضافه یا حذف کنید.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = DarkBrown.copy(alpha = 0.8f)
+                com.example.ui.components.TeamForumAccessManagementSection(
+                    teamForumAuthorizedUserIds = teamForumAuthorizedUserIds,
+                    teamForumMembers = teamForumMembers,
+                    managedUsers = managedUsers,
+                    lookupResults = lookupResults,
+                    lookupLoading = lookupLoading,
+                    lookupError = lookupError,
+                    onLookupUsers = onLookupUsers,
+                    onClearLookup = onClearLookup,
+                    onUpdateTeamForumAccess = onUpdateTeamForumAccess,
+                    onChangeMemberAccess = onChangeMemberAccess,
+                    inputTestTag = "team_forum_dialog_uid_input",
+                    searchButtonTestTag = "team_forum_dialog_search_btn",
+                    grantButtonTestTag = "team_forum_dialog_grant_btn",
+                    revokeTagPrefix = "team_forum_dialog_revoke_",
+                    disableTagPrefix = "team_forum_dialog_disable_",
+                    enableTagPrefix = "team_forum_dialog_enable_"
                 )
-                if (teamForumAuthorizedUserIds.isEmpty()) {
-                    Text(
-                        text = "هنوز عضو اجرایی اختصاصی اضافه نشده است.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = DeepGold
-                    )
-                } else {
-                    teamForumAuthorizedUserIds.sorted().forEach { uid ->
-                        val label = managedUsers.firstOrNull { it.id == uid }?.name?.ifBlank { uid } ?: uid
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("$label ($uid)", style = MaterialTheme.typography.bodySmall, color = DarkBrown, modifier = Modifier.weight(1f))
-                            TextButton(onClick = { onUpdateTeamForumAccess(uid, false) }) {
-                                Text("لغو", color = MaterialTheme.colorScheme.error)
-                            }
-                        }
-                    }
-                }
-                OutlinedTextField(
-                    value = grantUserIdInput,
-                    onValueChange = { grantUserIdInput = it },
-                    label = { Text("شناسه کاربر (User ID)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("team_forum_dialog_uid_input")
-                )
-                if (managedUsers.isNotEmpty()) {
-                    managedUsers.take(5).forEach { u ->
-                        if (u.id !in teamForumAuthorizedUserIds) {
-                            TextButton(onClick = { onUpdateTeamForumAccess(u.id, true) }) {
-                                Text("اعطای دسترسی به ${u.name.ifBlank { u.id }}", color = DeepGold)
-                            }
-                        }
-                    }
-                }
             }
         },
         confirmButton = {
-            Button(
+            TextButton(
                 onClick = {
-                    val clean = grantUserIdInput.trim()
-                    if (clean.isNotBlank()) {
-                        onUpdateTeamForumAccess(clean, true)
-                        grantUserIdInput = ""
-                    }
+                    onClearLookup?.invoke()
+                    onDismiss()
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
-                modifier = Modifier.testTag("team_forum_dialog_grant_btn")
-            ) { Text("اعطای دسترسی") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("بستن", color = DeepGold) }
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) { Text("بستن", color = DeepGold) }
         }
     )
 }

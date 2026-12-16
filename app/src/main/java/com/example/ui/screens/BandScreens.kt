@@ -277,8 +277,7 @@ fun BandExplorerScreen(
                 item {
                     BetmoContactFooter(
                         contactSettings = contactSettings,
-                        onOpenContactPage = onOpenContact,
-                        showEventBanner = false
+                        onOpenContactPage = onOpenContact
                     )
                 }
                 item { Spacer(Modifier.height(72.dp)) }
@@ -616,8 +615,7 @@ fun BandPathDetailScreen(
 
                 BetmoContactFooter(
                     contactSettings = contactSettings,
-                    onOpenContactPage = onOpenContact,
-                    showEventBanner = false
+                    onOpenContactPage = onOpenContact
                 )
                 Spacer(Modifier.height(72.dp))
             }

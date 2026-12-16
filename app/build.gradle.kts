@@ -7,29 +7,27 @@ plugins {
 
 android {
     namespace = "com.example"
-    compileSdk 36
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.aistudio.betmo.mqrxpk"
-        minSdk 24
-        targetSdk 36
+        minSdk = 24
+        targetSdk = 36
         versionCode = 2
         versionName = "1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("String", "ADMIN_AUTH_URL", "\"\"")
-        buildConfigField("String", "CRISP_WEBSITE_ID", "\"\"")
     }
 
     signingConfigs {
-        release {
-            def keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
+        create("release") {
+            val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
             storeFile = file(keystorePath)
             storePassword = System.getenv("STORE_PASSWORD")
             keyAlias = "upload"
             keyPassword = System.getenv("KEY_PASSWORD")
         }
-        debugConfig {
+        create("debugConfig") {
             storeFile = file("${rootDir}/debug.keystore")
             storePassword = "android"
             keyAlias = "androiddebugkey"
@@ -39,8 +37,8 @@ android {
 
     buildTypes {
         release {
-            crunchPngs = false
-            minifyEnabled = false
+            isCrunchPngs = false
+            isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("release")
         }
@@ -49,8 +47,8 @@ android {
         }
     }
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_11
-        targetCompatibility JavaVersion.VERSION_11
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
     }
     buildFeatures {
         compose = true
@@ -58,7 +56,7 @@ android {
     }
     testOptions {
         unitTests {
-            includeAndroidResources = true
+            isIncludeAndroidResources = true
         }
     }
     dependenciesInfo {
@@ -120,47 +118,46 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
 
-def releaseKeystorePathProvider = providers.environmentVariable("KEYSTORE_PATH")
-def releaseStorePasswordProvider = providers.environmentVariable("STORE_PASSWORD")
-def releaseKeyPasswordProvider = providers.environmentVariable("KEY_PASSWORD")
-def defaultReleaseKeystorePath = "${rootDir.absolutePath}/my-upload-key.jks"
+val releaseKeystorePathProvider = providers.environmentVariable("KEYSTORE_PATH")
+val releaseStorePasswordProvider = providers.environmentVariable("STORE_PASSWORD")
+val releaseKeyPasswordProvider = providers.environmentVariable("KEY_PASSWORD")
+val defaultReleaseKeystorePath = "${rootDir.absolutePath}/my-upload-key.jks"
 
-def verifyReleaseSigningCredentials = tasks.register("verifyReleaseSigningCredentials") {
+val verifyReleaseSigningCredentials = tasks.register("verifyReleaseSigningCredentials") {
     group = "verification"
     description = "Validates that persistent release keystore and signing credentials are present before generating release APK/AAB."
     doLast {
-        def customPath = releaseKeystorePathProvider.getOrNull()?.trim()
-        def keystorePath = customPath ?: defaultReleaseKeystorePath
-        def keystoreFile = new File(keystorePath)
-        def missing = []
-        if (!keystoreFile.exists() || !keystoreFile.isFile()) {
-            missing << "Release keystore file not found at '${keystorePath}' (set KEYSTORE_PATH or restore my-upload-key.jks)"
+        val customPath = releaseKeystorePathProvider.getOrNull()?.trim()
+        val keystorePath = customPath ?: defaultReleaseKeystorePath
+        val keystoreFile = File(keystorePath)
+        val missing = mutableListOf<String>()
+        if (!keystoreFile.exists() || !keystoreFile.isFile) {
+            missing.add("Release keystore file not found at '$keystorePath' (set KEYSTORE_PATH or restore my-upload-key.jks)")
         }
-        if (!releaseStorePasswordProvider.getOrNull()?.trim()) {
-            missing << "STORE_PASSWORD environment variable is missing"
+        if (releaseStorePasswordProvider.getOrNull()?.trim().isNullOrEmpty()) {
+            missing.add("STORE_PASSWORD environment variable is missing")
         }
-        if (!releaseKeyPasswordProvider.getOrNull()?.trim()) {
-            missing << "KEY_PASSWORD environment variable is missing"
+        if (releaseKeyPasswordProvider.getOrNull()?.trim().isNullOrEmpty()) {
+            missing.add("KEY_PASSWORD environment variable is missing")
         }
-        if (!missing.isEmpty()) {
-            throw new GradleException(
+        if (missing.isNotEmpty()) {
+            throw GradleException(
                 "Release build aborted to protect permanent MOK signing identity:\n - " +
-                missing.join("\n - ")
+                missing.joinToString("\n - ")
             )
         }
     }
 }
 
-tasks.configureEach { task ->
-    if (task.name in [
+tasks.configureEach {
+    if (name in listOf(
         "assembleRelease",
         "bundleRelease",
         "packageRelease",
         "signReleaseBundle",
         "packageReleaseUniversalApk",
         "validateSigningRelease"
-    ]) {
-        task.dependsOn(verifyReleaseSigningCredentials)
+    )) {
+        dependsOn(verifyReleaseSigningCredentials)
     }
 }
-

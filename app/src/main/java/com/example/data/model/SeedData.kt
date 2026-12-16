@@ -614,7 +614,8 @@ object SeedData {
         "REQUESTS" to "درخواست‌ها، سفیران و تخلفات",
         "TIMERS" to "شمارش معکوس رویدادها",
         "CHAIRS" to "کرسی‌های آزاداندیشی",
-        "USERS" to "مدیریت کاربران و نقش‌ها"
+        "USERS" to "مدیریت کاربران و نقش‌ها",
+        "TEAM_FORUM" to "مدیریت دسترسی تالار هم‌اندیشی و مدیریت"
     )
 
     val defaultProducts: List<ProductItem> = listOf(

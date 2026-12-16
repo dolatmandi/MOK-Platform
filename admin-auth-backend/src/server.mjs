@@ -599,12 +599,21 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
 
       if (req.method === "DELETE" && url.pathname.startsWith("/api/admin/admins/")) {
         const targetUsername = decodeURIComponent(url.pathname.replace(/^\/api\/admin\/admins\//, "").replace(/\/+$/, ""));
-        const targetId = url.searchParams.get("targetId") || "";
-        const mode = url.searchParams.get("mode") || "REMOVE";
+        let body = {};
+        try {
+          body = await readJsonBody(req);
+        } catch {
+          return sendJson(res, 400, { error: "INVALID_JSON", message: "بدنه درخواست نامعتبر است." });
+        }
+        const targetId = url.searchParams.get("targetId") || String(body?.targetId || body?.id || "").trim();
+        const mode = url.searchParams.get("mode") || String(body?.mode || body?.action || "REMOVE").trim();
+        const preserveParam = url.searchParams.get("preserveUser");
         const preserveUser =
           mode.toUpperCase() === "DELETE_ACCOUNT"
             ? false
-            : url.searchParams.get("preserveUser") !== "false";
+            : (preserveParam !== null
+              ? preserveParam !== "false"
+              : body?.preserveUserAccount !== false && body?.preserveUser !== false);
         const result = await authService.removeAdmin({
           token: extractBearer(req),
           targetUsername,
@@ -964,8 +973,37 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         );
       }
 
+      if (req.method === "GET" && url.pathname === "/api/portal/team-forum/public-info") {
+        const result = typeof authService.getTeamForumPublicInfo === "function"
+          ? await authService.getTeamForumPublicInfo()
+          : {
+              ok: true,
+              status: 200,
+              data: {
+                roomId: "room_mok_team_forum",
+                title: "تالار هم‌اندیشی و مدیریت MOK",
+                description: "فضای اختصاصی تعامل، هم‌اندیشی و هماهنگی مالک و اعضای مجاز مدیریت MOK",
+                isPrivate: true,
+              },
+            };
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+
       if (req.method === "GET" && url.pathname === "/api/portal/team-forum/access") {
         const result = await authService.getTeamForumAccess({ token: extractBearer(req) });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/admin/team-forum/users/lookup") {
+        const result = await authService.lookupTeamForumUsers({
+          token: extractBearer(req),
+          query: url.searchParams.get("q") || url.searchParams.get("query") || "",
+          limit: Number(url.searchParams.get("limit") || 15),
+        });
         return sendJson(
           res,
           result.status,
@@ -978,7 +1016,10 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         const result = await authService.updateTeamForumAccess({
           token: extractBearer(req),
           userId: body.userId || "",
+          identifier: body.identifier || "",
+          action: body.action || "",
           grant: body.grant !== false,
+          reason: body.reason || "",
           authorizedUserIds: Array.isArray(body.authorizedUserIds) ? body.authorizedUserIds : null,
         });
         return sendJson(
@@ -1238,6 +1279,13 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         } else {
           chunkBuf = await readRawBody(req, 10 * 1024 * 1024);
         }
+        const chunkStatus = mediaStore.getUploadSessionStatus({ uploadId, ownerUserId: actorId });
+        if (chunkStatus.ok && (chunkStatus.data?.scopeId === "room_mok_team_forum" || chunkStatus.data?.scopeId === "room_mok_management")) {
+          const roomCheck = await authService.canAccessChatRoom({ token, roomId: "room_mok_team_forum" });
+          if (!roomCheck.ok) {
+            return sendJson(res, roomCheck.status, { error: roomCheck.code, message: roomCheck.message });
+          }
+        }
         const chunkRes = mediaStore.appendUploadChunk({
           uploadId,
           offset,
@@ -1268,6 +1316,19 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           : (auth.admin?.publicUsername || auth.admin?.username || "");
         const body = await readJsonBody(req).catch(() => ({}));
         const statusBefore = mediaStore.getUploadSessionStatus({ uploadId, ownerUserId: actorId });
+        const requestedRoomId = String(body.roomId || "").trim();
+        const sessionScopeId = String(statusBefore.data?.scopeId || "").trim();
+        if (
+          sessionScopeId === "room_mok_team_forum" ||
+          sessionScopeId === "room_mok_management" ||
+          requestedRoomId === "room_mok_team_forum" ||
+          requestedRoomId === "room_mok_management"
+        ) {
+          const roomCheck = await authService.canAccessChatRoom({ token, roomId: "room_mok_team_forum" });
+          if (!roomCheck.ok) {
+            return sendJson(res, roomCheck.status, { error: roomCheck.code, message: roomCheck.message });
+          }
+        }
         const finRes = mediaStore.finalizeUploadSession({
           uploadId,
           expectedSha256: body.expectedSha256 || body.sha256 || "",
@@ -1421,7 +1482,18 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           actorRole === "ORG MANAGER" ||
           actorRole === "ORG_MANAGER";
         const isOwner = Boolean(actorId && existingMedia?.meta?.ownerUserId && existingMedia.meta.ownerUserId === actorId);
-        if (!isManagement && !isOwner) {
+        const dbRec = authService.state?.mediaFiles?.[mediaId] || null;
+        const targetRoomId = String(dbRec?.roomId || dbRec?.scopeId || existingMedia?.meta?.roomId || existingMedia?.meta?.scopeId || "").trim();
+        if (targetRoomId === "room_mok_team_forum" || targetRoomId === "room_mok_management") {
+          const canAccessForum = typeof authService._canAccessTeamForum === "function" && authService._canAccessTeamForum(auth);
+          const canManageForum = typeof authService._canManageTeamForum === "function" && authService._canManageTeamForum(auth);
+          if (!canAccessForum && !canManageForum) {
+            return sendJson(res, 403, { error: "TEAM_FORUM_ONLY", message: "شما مجوز حذف فایل‌های تالار هم‌اندیشی و مدیریت MOK را ندارید." });
+          }
+          if (!canManageForum && !isOwner) {
+            return sendJson(res, 403, { error: "FORBIDDEN", message: "تنها فرستنده فایل یا مدیران مجاز تالار می‌توانند این فایل را حذف کنند." });
+          }
+        } else if (!isManagement && !isOwner) {
           return sendJson(res, 403, { error: "FORBIDDEN", message: "تنها مالک فایل یا مدیران مجاز می‌توانند فایل‌های رسانه‌ای را حذف کنند." });
         }
         const permanent = url.searchParams.get("permanent") === "true" && actorRole === "OWNER";
@@ -1772,6 +1844,31 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           status: body.status,
           priority: body.priority,
           assignedAdminUsername: body.assignedAdminUsername,
+          subject: body.subject,
+          category: body.category,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "DELETE" && url.pathname.startsWith("/api/admin/tickets/")) {
+        const rawSegment = url.pathname.slice("/api/admin/tickets/".length);
+        if (!rawSegment || rawSegment.includes("/")) {
+          return sendJson(res, 400, { error: "INVALID_TICKET_ID", message: "شناسه تیکت معتبر نیست." });
+        }
+        let ticketId;
+        try {
+          ticketId = decodeURIComponent(rawSegment);
+        } catch {
+          return sendJson(res, 400, { error: "INVALID_TICKET_ID", message: "شناسه تیکت معتبر نیست." });
+        }
+        const result = await authService.deleteAdminTicket({
+          token: extractBearer(req),
+          ticketId,
+          mediaStore,
         });
         return sendJson(
           res,
@@ -1867,6 +1964,28 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           token: extractBearer(req),
           notificationId,
           ...body,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "DELETE" && url.pathname.startsWith("/api/admin/notifications/")) {
+        const rawSegment = url.pathname.slice("/api/admin/notifications/".length);
+        if (!rawSegment || rawSegment.includes("/")) {
+          return sendJson(res, 400, { error: "INVALID_NOTIFICATION_ID", message: "شناسه اعلان معتبر نیست." });
+        }
+        let notificationId;
+        try {
+          notificationId = decodeURIComponent(rawSegment);
+        } catch {
+          return sendJson(res, 400, { error: "INVALID_NOTIFICATION_ID", message: "شناسه اعلان معتبر نیست." });
+        }
+        const result = await authService.deleteNotification({
+          token: extractBearer(req),
+          notificationId,
         });
         return sendJson(
           res,

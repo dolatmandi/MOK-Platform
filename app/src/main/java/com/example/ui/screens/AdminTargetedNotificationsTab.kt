@@ -54,6 +54,7 @@ import com.example.data.model.NotificationAudiencePreview
 import com.example.data.model.NotificationDeliveryLog
 import com.example.data.model.OrganizationItem
 import com.example.notifications.MokPushNotificationManager
+import com.example.ui.components.AdminEntityActionBar
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.theme.ClassicalNavy
 import com.example.ui.theme.CreamBg
@@ -369,7 +370,10 @@ fun LazyListScope.adminNotificationDeliveryHistorySection(
     deliveryLogs: List<NotificationDeliveryLog>,
     onRefreshHistory: () -> Unit,
     onSelectEditNotification: (AppNotification) -> Unit,
-    canEdit: Boolean
+    canEdit: Boolean,
+    onViewNotificationDetails: ((AppNotification) -> Unit)? = null,
+    onDeleteNotification: ((AppNotification) -> Unit)? = null,
+    deletingNotificationIds: Set<String> = emptySet()
 ) {
     if (notifications.isEmpty() && deliveryLogs.isEmpty()) return
 
@@ -457,7 +461,7 @@ fun LazyListScope.adminNotificationDeliveryHistorySection(
         }
     }
 
-    notifications.take(20).forEach { n ->
+    notifications.forEach { n ->
         item(key = "adm_notif_card_${n.id}") {
             val catLabel = MokPushNotificationManager.notificationCategoryPersian(n.category)
             val statusFa = when (n.status.uppercase()) {
@@ -469,28 +473,14 @@ fun LazyListScope.adminNotificationDeliveryHistorySection(
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.testTag("admin_notif_row_${n.id}")
             ) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(n.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
-                            Text(
-                                text = "$catLabel • $statusFa • مخاطب: ${n.targetSummary.ifBlank { n.audienceMode }} • تحویل: ${n.deliveryStatus}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = DeepGold
-                            )
-                        }
-                        if (canEdit) {
-                            IconButton(
-                                onClick = { onSelectEditNotification(n) },
-                                modifier = Modifier.size(48.dp).testTag("admin_edit_notif_btn_${n.id}")
-                            ) {
-                                Icon(Icons.Default.Edit, contentDescription = "ویرایش اعلان", tint = DarkBrown)
-                            }
-                        }
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(Modifier.fillMaxWidth()) {
+                        Text(n.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "$catLabel • $statusFa • مخاطب: ${n.targetSummary.ifBlank { n.audienceMode }} • تحویل: ${n.deliveryStatus}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = DeepGold
+                        )
                     }
                     Text(n.body, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
                     if (n.isAppUpdate && (n.targetVersionName.isNotBlank() || n.targetVersionCode > 0)) {
@@ -506,6 +496,19 @@ fun LazyListScope.adminNotificationDeliveryHistorySection(
                     if (n.scheduledAt.isNotBlank()) {
                         Text("زمان انتشار: ${n.scheduledAt}", style = MaterialTheme.typography.labelSmall, color = ClassicalNavy)
                     }
+                    HorizontalDivider(color = GoldAccent.copy(alpha = 0.25f))
+                    AdminEntityActionBar(
+                        viewTag = "admin_view_notif_btn_${n.id}",
+                        editTag = "admin_edit_notif_btn_${n.id}",
+                        deleteTag = "admin_delete_notif_btn_${n.id}",
+                        deleteLabel = "حذف اعلان",
+                        canEdit = canEdit,
+                        canDelete = onDeleteNotification != null,
+                        isDeleting = n.id in deletingNotificationIds,
+                        onView = { onViewNotificationDetails?.invoke(n) ?: onSelectEditNotification(n) },
+                        onEdit = { onSelectEditNotification(n) },
+                        onDelete = { onDeleteNotification?.invoke(n) }
+                    )
                 }
             }
         }

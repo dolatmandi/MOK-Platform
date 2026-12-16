@@ -47,6 +47,18 @@ service cloud.firestore {
       );
     }
 
+    function isPrimaryOwnerTarget(userId) {
+      return userId == 'owner_primary_admin' ||
+             existing().get('userId', '') == 'owner_primary_admin';
+    }
+
+    function isPrimaryOwner() {
+      return isOwner() && (
+        request.auth.uid == 'owner_primary_admin' ||
+        (userDocExists() && userData().get('userId', '') == 'owner_primary_admin')
+      );
+    }
+
     function isAdmin() {
       return isOwner() || (
         isSignedIn() && isNotRevoked() && (
@@ -61,6 +73,39 @@ service cloud.firestore {
         isSignedIn() && isNotRevoked() && (
           ('role' in request.auth.token && request.auth.token.role in ['EDITOR', 'CONTENT_MANAGER', 'ORG_MANAGER']) ||
           (userDocExists() && userRole() in ['EDITOR', 'CONTENT_MANAGER', 'ORG_MANAGER'])
+        )
+      );
+    }
+
+    function isTeamForumRoomId(roomId) {
+      return roomId in ['room_mok_team_forum', 'room_mok_management'];
+    }
+
+    function isTeamForumRoomDoc(data) {
+      return data.get('roomType', '') in ['TEAM_FORUM', 'MANAGEMENT'];
+    }
+
+    function hasTeamForumManagePermission() {
+      return isPrimaryOwner() || isOwner() || (
+        isAdmin() && userDocExists() &&
+        userData().get('permissions', '').matches('.*(^|,)(TEAM_FORUM|ALL)(,|$).*')
+      );
+    }
+
+    function teamForumMemberDocExists() {
+      return isSignedIn() && exists(/databases/$(database)/documents/team_forum_members/$(request.auth.uid));
+    }
+
+    function teamForumMemberStatus() {
+      return get(/databases/$(database)/documents/team_forum_members/$(request.auth.uid)).data.get('status', 'NONE');
+    }
+
+    function hasTeamForumAccess() {
+      return isPrimaryOwner() || (
+        isSignedIn() && isNotRevoked() && (
+          teamForumMemberDocExists()
+            ? teamForumMemberStatus() == 'ACTIVE'
+            : (hasTeamForumManagePermission() || isAdmin() || (userDocExists() && userRole() == 'ORG_MANAGER'))
         )
       );
     }
@@ -489,13 +534,20 @@ service cloud.firestore {
                        isValidUser(incoming()) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
-                       !(existing().role in ['OWNER', 'MASTER'] && incoming().role != existing().role && request.auth.uid != userId) &&
+                       !(isPrimaryOwnerTarget(userId) && (incoming().role != existing().role || incoming().get('isRevoked', false) == true || request.auth.uid != userId)) &&
+                       !(existing().role in ['OWNER', 'MASTER'] && request.auth.uid != userId && !isPrimaryOwner()) &&
+                       !(incoming().role in ['OWNER', 'MASTER'] && incoming().role != existing().role) &&
                        (
                          (isOwner() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'role', 'angelsStatus', 'organizationId', 'managedOrganizationId', 'isRevoked', 'position', 'permissions', 'sessionVersion', 'updatedAt'])) ||
                          (isAdmin() && !(existing().role in ['OWNER', 'MASTER', 'ADMIN']) && (incoming().role in ['USER', 'STUDENT', 'AMBASSADOR', 'ORG_MANAGER', 'GUEST'] || incoming().role == existing().role) && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'angelsStatus', 'organizationId', 'managedOrganizationId', 'position', 'updatedAt'])) ||
                          (request.auth.uid == userId && incoming().role == existing().role && incoming().get('managedOrganizationId', '') == existing().get('managedOrganizationId', '') && incoming().get('isRevoked', false) == existing().get('isRevoked', false) && (!('angelsStatus' in incoming()) || incoming().angelsStatus == existing().get('angelsStatus', 'NONE')) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'organizationId', 'position', 'sessionVersion', 'updatedAt']))
                        );
-      allow delete: if isOwner() && isValidId(userId) && !(existing().role in ['OWNER', 'MASTER']);
+      allow delete: if isValidId(userId) &&
+                       !isPrimaryOwnerTarget(userId) &&
+                       (
+                         (isPrimaryOwner() && request.auth.uid != userId) ||
+                         (isOwner() && !(existing().role in ['OWNER', 'MASTER']))
+                       );
     }
 
     match /organizations/{orgId} {
@@ -753,44 +805,92 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    match /team_forum_members/{memberId} {
+      allow get: if isSignedIn() && isValidId(memberId) && (hasTeamForumManagePermission() || request.auth.uid == memberId);
+      allow list: if hasTeamForumManagePermission();
+      allow create, update: if hasTeamForumManagePermission() && isValidId(memberId) &&
+                               incoming().userId == memberId &&
+                               incoming().status in ['ACTIVE', 'DISABLED', 'REVOKED'] &&
+                               !(memberId == 'owner_primary_admin' && incoming().status != 'ACTIVE');
+      allow delete: if false;
+    }
+
     match /chat_rooms/{roomId} {
-      allow get: if isSignedIn() && isValidId(roomId) && (isEditor() || existing().roomType in ['HOUSE', 'CLUB'] || request.auth.uid in existing().memberIds);
-      allow list: if isSignedIn() && (isEditor() || resource.data.active == true);
+      allow get: if isSignedIn() && isValidId(roomId) && (
+        (isTeamForumRoomId(roomId) || isTeamForumRoomDoc(existing()))
+          ? hasTeamForumAccess()
+          : (isEditor() || existing().roomType in ['HOUSE', 'CLUB', 'HALL'] || request.auth.uid in existing().memberIds)
+      );
+      allow list: if isSignedIn() && (
+        (isTeamForumRoomId(roomId) || isTeamForumRoomDoc(resource.data))
+          ? hasTeamForumAccess()
+          : (isEditor() || (resource.data.active == true && resource.data.roomType in ['HOUSE', 'CLUB', 'HALL']))
+      );
       allow create: if isSignedIn() && isValidId(roomId) &&
+                       (!(isTeamForumRoomId(roomId) || isTeamForumRoomDoc(incoming())) || hasTeamForumManagePermission()) &&
                        incoming().createdBy == request.auth.uid &&
                        incoming().active == true &&
                        incoming().keys().hasAll(['title', 'roomType', 'scopeKey', 'memberIds', 'createdBy', 'active', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['title', 'roomType', 'scopeKey', 'memberIds', 'createdBy', 'active', 'createdAt', 'updatedAt']) &&
                        isValidChatRoom(incoming());
       allow update: if isSignedIn() && isValidId(roomId) &&
-                       (isEditor() || existing().createdBy == request.auth.uid) &&
+                       ((isTeamForumRoomId(roomId) || isTeamForumRoomDoc(existing()) || isTeamForumRoomDoc(incoming()))
+                         ? hasTeamForumManagePermission()
+                         : (isEditor() || existing().createdBy == request.auth.uid)) &&
                        isValidChatRoom(incoming()) &&
                        incoming().createdAt == existing().createdAt;
-      allow delete: if isEditor() && isValidId(roomId);
+      allow delete: if isValidId(roomId) && (
+        (isTeamForumRoomId(roomId) || isTeamForumRoomDoc(existing()))
+          ? false
+          : isEditor()
+      );
     }
 
     match /chat_messages/{messageId} {
-      allow get: if isSignedIn() && isValidId(messageId);
-      allow list: if isSignedIn();
+      allow get: if isSignedIn() && isValidId(messageId) && (
+        isTeamForumRoomId(resource.data.get('roomId', ''))
+          ? hasTeamForumAccess()
+          : true
+      );
+      allow list: if isSignedIn() && (
+        isTeamForumRoomId(resource.data.get('roomId', ''))
+          ? hasTeamForumAccess()
+          : true
+      );
       allow create: if isSignedIn() && isValidId(messageId) &&
+                       (!isTeamForumRoomId(incoming().get('roomId', '')) || hasTeamForumAccess()) &&
                        incoming().senderId == request.auth.uid &&
                        incoming().keys().hasAll(['roomId', 'senderId', 'senderName', 'senderRole', 'messageType', 'text', 'attachmentUrl', 'createdAt']) &&
                        incoming().keys().hasOnly(['roomId', 'senderId', 'senderName', 'senderRole', 'messageType', 'text', 'attachmentUrl', 'createdAt']) &&
                        isValidChatMessage(incoming());
       allow update: if false;
-      allow delete: if isSignedIn() && isValidId(messageId) && (isEditor() || existing().senderId == request.auth.uid);
+      allow delete: if isSignedIn() && isValidId(messageId) && (
+        isTeamForumRoomId(existing().get('roomId', ''))
+          ? (hasTeamForumManagePermission() || (hasTeamForumAccess() && existing().senderId == request.auth.uid))
+          : (isEditor() || existing().senderId == request.auth.uid)
+      );
     }
 
     match /chat_reports/{reportId} {
-      allow get: if isSignedIn() && isValidId(reportId) && (isEditor() || resource.data.reporterId == request.auth.uid);
-      allow list: if isSignedIn() && (isEditor() || resource.data.reporterId == request.auth.uid);
+      allow get: if isSignedIn() && isValidId(reportId) && (
+        isTeamForumRoomId(resource.data.get('roomId', ''))
+          ? hasTeamForumAccess()
+          : (isEditor() || resource.data.reporterId == request.auth.uid)
+      );
+      allow list: if isSignedIn() && (
+        isTeamForumRoomId(resource.data.get('roomId', ''))
+          ? hasTeamForumAccess()
+          : (isEditor() || resource.data.reporterId == request.auth.uid)
+      );
       allow create: if isSignedIn() && isValidId(reportId) &&
+                       (!isTeamForumRoomId(incoming().get('roomId', '')) || hasTeamForumAccess()) &&
                        incoming().reporterId == request.auth.uid &&
                        incoming().status == 'NEW' &&
                        incoming().keys().hasAll(['reporterId', 'reporterName', 'roomId', 'messageId', 'reportedUserId', 'reportedUserName', 'reason', 'status', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['reporterId', 'reporterName', 'roomId', 'messageId', 'reportedUserId', 'reportedUserName', 'reason', 'status', 'createdAt', 'updatedAt']) &&
                        isValidChatReport(incoming());
-      allow update: if isEditor() && isValidId(reportId) &&
+      allow update: if isValidId(reportId) &&
+                       (isTeamForumRoomId(existing().get('roomId', '')) ? hasTeamForumAccess() : isEditor()) &&
                        isValidChatReport(incoming()) &&
                        incoming().reporterId == existing().reporterId &&
                        incoming().createdAt == existing().createdAt &&

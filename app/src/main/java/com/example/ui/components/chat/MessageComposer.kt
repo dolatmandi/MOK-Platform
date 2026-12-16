@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -35,17 +34,14 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -113,9 +109,9 @@ fun MessageComposer(
     onRemoveStagedAttachment: (String) -> Unit,
     onPreviewStagedImage: (List<String>, Int) -> Unit,
     onOpenAttachmentSheet: () -> Unit,
-    onPickSingleImage: () -> Unit,
-    onPickVideo: () -> Unit,
-    onPickFile: () -> Unit,
+    onPickSingleImage: () -> Unit = {},
+    onPickVideo: () -> Unit = {},
+    onPickFile: () -> Unit = {},
     onSendOrSaveMessage: () -> Unit,
     onVoiceRecorded: (fileName: String, bytes: ByteArray, mimeType: String, durationSec: Int) -> Unit,
     isRoomDisabledBanner: String? = null,
@@ -469,46 +465,6 @@ fun MessageComposer(
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
-            }
-
-            // Compact quick-attachment bar (keeps pick_chat_image_btn / pick_chat_video_btn / pick_chat_file_btn testTags accessible)
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.testTag("chat_composer_actions_row")
-            ) {
-                item {
-                    OutlinedButton(
-                        onClick = onPickSingleImage,
-                        border = BorderStroke(0.7.dp, palette.composerBorder),
-                        modifier = Modifier.height(40.dp).testTag("pick_chat_image_btn")
-                    ) {
-                        Icon(Icons.Default.Image, contentDescription = null, tint = palette.accent, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("تصویر", style = MaterialTheme.typography.labelSmall, color = palette.headerContent)
-                    }
-                }
-                item {
-                    OutlinedButton(
-                        onClick = onPickVideo,
-                        border = BorderStroke(0.7.dp, palette.composerBorder),
-                        modifier = Modifier.height(40.dp).testTag("pick_chat_video_btn")
-                    ) {
-                        Icon(Icons.Default.VideoLibrary, contentDescription = null, tint = palette.accent, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("ویدئو", style = MaterialTheme.typography.labelSmall, color = palette.headerContent)
-                    }
-                }
-                item {
-                    OutlinedButton(
-                        onClick = onPickFile,
-                        border = BorderStroke(0.7.dp, palette.composerBorder),
-                        modifier = Modifier.height(40.dp).testTag("pick_chat_file_btn")
-                    ) {
-                        Icon(Icons.Default.AttachFile, contentDescription = null, tint = palette.accent, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("فایل", style = MaterialTheme.typography.labelSmall, color = palette.headerContent)
-                    }
-                }
             }
 
             recorderError?.let { err ->

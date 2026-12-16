@@ -113,6 +113,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.example.data.model.IdentityChangeRequestItem
 import com.example.data.model.RecoveryAuditLogItem
+import com.example.data.model.TeamForumAccessStatus
+import com.example.data.model.TeamForumMemberRecord
+import com.example.data.model.TeamForumUserLookupResult
 import com.example.data.model.RecoveryVerificationBundle
 import com.example.data.model.SectionManagementAction
 import com.example.data.model.SectionMembershipAuditLog
@@ -201,9 +204,16 @@ class BetmoViewModel(
 
     private val _backendAdmins = MutableStateFlow<List<BackendAdminAccount>>(emptyList())
     val backendAdmins: StateFlow<List<BackendAdminAccount>> = _backendAdmins.asStateFlow()
+    private var backendAdminsRefreshJob: Job? = null
 
     private val _adminMutationInProgress = MutableStateFlow(false)
     val adminMutationInProgress: StateFlow<Boolean> = _adminMutationInProgress.asStateFlow()
+
+    private val _deletingTicketIds = MutableStateFlow<Set<String>>(emptySet())
+    val deletingTicketIds: StateFlow<Set<String>> = _deletingTicketIds.asStateFlow()
+
+    private val _deletingNotificationIds = MutableStateFlow<Set<String>>(emptySet())
+    val deletingNotificationIds: StateFlow<Set<String>> = _deletingNotificationIds.asStateFlow()
 
     private val _selectedAdminDetails = MutableStateFlow<AdminAuthClient.AdminDetailsPayload?>(null)
     val selectedAdminDetails: StateFlow<AdminAuthClient.AdminDetailsPayload?> = _selectedAdminDetails.asStateFlow()
@@ -367,6 +377,27 @@ class BetmoViewModel(
     val teamForumAuthorizedUserIds: StateFlow<Set<String>> =
         repository.community.observeTeamForumAuthorizedUserIds()
             .safeState(emptySet(), "اعضای تالار هم‌اندیشی")
+
+    val teamForumAccessStatus: StateFlow<TeamForumAccessStatus?> =
+        repository.community.observeTeamForumAccessStatus()
+            .safeState(null, "وضعیت دسترسی تالار هم‌اندیشی")
+
+    val teamForumCanManage: StateFlow<Boolean> =
+        repository.community.observeTeamForumCanManage()
+            .safeState(false, "مجوز مدیریت تالار هم‌اندیشی")
+
+    val teamForumMembers: StateFlow<List<TeamForumMemberRecord>> =
+        repository.community.observeTeamForumMembers()
+            .safeState(emptyList(), "فهرست اعضای تالار هم‌اندیشی")
+
+    private val _teamForumLookupResults = MutableStateFlow<List<TeamForumUserLookupResult>>(emptyList())
+    val teamForumLookupResults: StateFlow<List<TeamForumUserLookupResult>> = _teamForumLookupResults.asStateFlow()
+
+    private val _teamForumLookupLoading = MutableStateFlow(false)
+    val teamForumLookupLoading: StateFlow<Boolean> = _teamForumLookupLoading.asStateFlow()
+
+    private val _teamForumLookupError = MutableStateFlow<String?>(null)
+    val teamForumLookupError: StateFlow<String?> = _teamForumLookupError.asStateFlow()
 
     val chatRoomHasMore: StateFlow<Map<String, Boolean>> =
         repository.community.observeChatRoomHasMore()
@@ -1009,6 +1040,7 @@ class BetmoViewModel(
                     (now - lastSyncAttemptEpochMs) >= intervalMs
                 if (shouldPollNow) {
                     performSyncWithBackend(force = false, overrideBaseUrl = null, silent = true)
+                    repository.community.refreshTeamForumAccess(_portalSession.value)
                 }
                 delay(intervalMs)
             }
@@ -1557,11 +1589,12 @@ class BetmoViewModel(
         extraIdentifier: String = ""
     ) {
         _backendAdmins.value = _backendAdmins.value.filterNot { account ->
+            if (account.resolvedIsPrimaryOwner) return@filterNot false
             account.matchesIdentifier(identifier) ||
                 (extraIdentifier.isNotBlank() && account.matchesIdentifier(extraIdentifier))
         }
         val currentDetails = _selectedAdminDetails.value?.admin
-        if (currentDetails != null && (
+        if (currentDetails != null && !currentDetails.resolvedIsPrimaryOwner && (
                 currentDetails.matchesIdentifier(identifier) ||
                     (extraIdentifier.isNotBlank() && currentDetails.matchesIdentifier(extraIdentifier))
                 )
@@ -1573,13 +1606,18 @@ class BetmoViewModel(
     fun refreshBackendAdmins(overrideBaseUrl: String? = null) {
         val session = _portalSession.value
         if (!session.canAccessAdminManagement || session.token.isBlank()) {
+            backendAdminsRefreshJob?.cancel()
+            backendAdminsRefreshJob = null
             _backendAdmins.value = emptyList()
             return
         }
-        viewModelScope.launch {
+        backendAdminsRefreshJob?.cancel()
+        backendAdminsRefreshJob = viewModelScope.launch {
             AdminAuthClient.listAdmins(session.token, overrideBaseUrl).onSuccess { list ->
                 _backendAdmins.value = list.distinctBy {
-                    it.id.trim().ifBlank { it.username.trim().lowercase() }
+                    it.id.trim().lowercase().ifBlank {
+                        "${it.accountSource.trim().lowercase()}:${it.username.trim().lowercase()}"
+                    }
                 }
             }
         }
@@ -1889,6 +1927,8 @@ class BetmoViewModel(
                     overrideBaseUrl = overrideBaseUrl
                 ).fold(
                     onSuccess = { obj ->
+                        backendAdminsRefreshJob?.cancel()
+                        backendAdminsRefreshJob = null
                         val removedObj = obj.optJSONObject("removedAccount")
                         val removedId = removedObj?.optString("id").orEmpty()
                         val removedUsername = removedObj?.optString("username").orEmpty()
@@ -1896,8 +1936,11 @@ class BetmoViewModel(
                             identifier = resolvedLookup,
                             extraIdentifier = targetId.ifBlank { removedId.ifBlank { removedUsername } }
                         )
-                        if (removedUsername.isNotBlank()) {
-                            removeStaleAdminFromLocalList(removedUsername, removedId)
+                        if (removedUsername.isNotBlank() || removedId.isNotBlank()) {
+                            removeStaleAdminFromLocalList(
+                                identifier = removedId.ifBlank { removedUsername },
+                                extraIdentifier = removedUsername
+                            )
                         }
                         refreshBackendAdmins(overrideBaseUrl)
                         refreshAdminAuditLogs()
@@ -3007,9 +3050,27 @@ class BetmoViewModel(
                         if (event.roomId.isNotBlank()) {
                             _chatOnlineCountByRoom.value = _chatOnlineCountByRoom.value - event.roomId
                         }
+                        if (event.roomId.isBlank() || event.roomId == SeedData.TEAM_FORUM_ROOM_ID) {
+                            repository.community.handleTeamForumAccessRevoked(event.status)
+                            refreshTeamForumAccess()
+                        }
+                    }
+                    is ChatSocketEvent.TeamForumAccessUpdated -> {
+                        repository.community.handleTeamForumAccessUpdated(
+                            session = _portalSession.value,
+                            canAccess = event.canAccess,
+                            rawStatus = event.accessStatus
+                        )
+                        if (event.reason.isNotBlank()) {
+                            _toastMessage.tryEmit(event.reason)
+                        }
+                        refreshTeamForumAccess()
                     }
                     is ChatSocketEvent.RoomAccessDenied -> {
                         _toastMessage.tryEmit(event.message)
+                        if (event.roomId == SeedData.TEAM_FORUM_ROOM_ID) {
+                            refreshTeamForumAccess()
+                        }
                     }
                 }
             }
@@ -3680,6 +3741,49 @@ class BetmoViewModel(
             repository.community.updateTicketStatus(_portalSession.value, ticketId, status)
         }
 
+    fun updateSupportTicket(
+        ticketId: String,
+        status: String? = null,
+        priority: String? = null,
+        category: String? = null,
+        subject: String? = null
+    ) = runMutation("تغییرات تیکت با موفقیت ذخیره شد.", onSuccess = { refreshAdminStats() }) {
+        repository.community.updateSupportTicket(
+            session = _portalSession.value,
+            ticketId = ticketId,
+            status = status,
+            priority = priority,
+            category = category,
+            subject = subject
+        )
+    }
+
+    fun deleteSupportTicket(
+        ticketId: String,
+        onSuccess: () -> Unit = {},
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        val cleanId = ticketId.trim()
+        if (cleanId.isEmpty() || cleanId in _deletingTicketIds.value) return
+        viewModelScope.launch {
+            _deletingTicketIds.value = _deletingTicketIds.value + cleanId
+            val res = repository.community.deleteSupportTicket(_portalSession.value, cleanId)
+            _deletingTicketIds.value = _deletingTicketIds.value - cleanId
+            res.fold(
+                onSuccess = { msg ->
+                    refreshAdminStats()
+                    _toastMessage.tryEmit(msg.ifBlank { "تیکت با موفقیت حذف شد." })
+                    onSuccess()
+                    onComplete(true)
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "خطا در حذف تیکت.")
+                    onComplete(false)
+                }
+            )
+        }
+    }
+
     fun sendNotification(
         title: String,
         body: String,
@@ -3755,6 +3859,31 @@ class BetmoViewModel(
             downloadUrl = downloadUrl,
             actionLabel = actionLabel
         )
+    }
+
+    fun deleteNotification(
+        notificationId: String,
+        onSuccess: () -> Unit = {},
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        val cleanId = notificationId.trim()
+        if (cleanId.isEmpty() || cleanId in _deletingNotificationIds.value) return
+        viewModelScope.launch {
+            _deletingNotificationIds.value = _deletingNotificationIds.value + cleanId
+            val res = repository.community.deleteNotification(_portalSession.value, cleanId)
+            _deletingNotificationIds.value = _deletingNotificationIds.value - cleanId
+            res.fold(
+                onSuccess = { msg ->
+                    _toastMessage.tryEmit(msg.ifBlank { "اعلان با موفقیت حذف شد." })
+                    onSuccess()
+                    onComplete(true)
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "خطا در حذف اعلان.")
+                    onComplete(false)
+                }
+            )
+        }
     }
 
     fun markNotificationRead(notificationId: String) {
@@ -4538,13 +4667,49 @@ class BetmoViewModel(
         }
     }
 
-    fun updateTeamForumMemberAccess(userId: String, grant: Boolean) =
-        runMutation(
-            if (grant) "دسترسی کاربر به «تالار هم‌اندیشی و مدیریت MOK» فعال شد."
-            else "دسترسی کاربر به «تالار هم‌اندیشی و مدیریت MOK» لغو شد."
-        ) {
-            repository.community.updateTeamForumAccess(_portalSession.value, userId, grant).map { }
+    fun lookupTeamForumUsers(query: String) {
+        val clean = query.trim()
+        if (clean.length < 2) {
+            _teamForumLookupResults.value = emptyList()
+            _teamForumLookupError.value = "برای جست‌وجو حداقل ۲ کاراکتر وارد کنید."
+            return
         }
+        viewModelScope.launch {
+            _teamForumLookupLoading.value = true
+            _teamForumLookupError.value = null
+            repository.community.lookupTeamForumUsers(_portalSession.value, clean)
+                .onSuccess { list ->
+                    _teamForumLookupResults.value = list
+                }
+                .onFailure { err ->
+                    _teamForumLookupResults.value = emptyList()
+                    _teamForumLookupError.value = err.localizedMessage ?: "خطا در جست‌وجوی کاربر"
+                }
+            _teamForumLookupLoading.value = false
+        }
+    }
+
+    fun clearTeamForumLookup() {
+        _teamForumLookupResults.value = emptyList()
+        _teamForumLookupError.value = null
+        _teamForumLookupLoading.value = false
+    }
+
+    fun changeTeamForumMemberAccess(userId: String, action: String, reason: String = "") {
+        val cleanAction = action.trim().uppercase().let { if (it == "REENABLE") "ENABLE" else it }
+        val successMsg = when (cleanAction) {
+            "GRANT" -> "دسترسی کاربر به «تالار هم‌اندیشی و مدیریت MOK» فعال شد."
+            "ENABLE" -> "دسترسی کاربر به «تالار هم‌اندیشی و مدیریت MOK» مجدداً فعال شد."
+            "DISABLE" -> "دسترسی کاربر به «تالار هم‌اندیشی و مدیریت MOK» موقتاً غیرفعال شد."
+            else -> "دسترسی کاربر به «تالار هم‌اندیشی و مدیریت MOK» لغو شد."
+        }
+        runMutation(successMsg) {
+            repository.community.changeTeamForumMemberAccess(_portalSession.value, userId, cleanAction, reason).map { }
+        }
+    }
+
+    fun updateTeamForumMemberAccess(userId: String, grant: Boolean) =
+        changeTeamForumMemberAccess(userId, if (grant) "GRANT" else "REVOKE")
 
     fun refreshChatRoomMessages(roomId: String, limit: Int = 30) {
         if (roomId.isBlank()) return

@@ -58,6 +58,7 @@ import com.example.data.model.OrganizationItem
 import com.example.data.model.OrganizationMembershipItem
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.Store
+import com.example.data.model.TeamForumAccessStatus
 import com.example.data.model.UserPosition
 import com.example.data.model.Venue
 import com.example.data.model.Workshop
@@ -65,6 +66,7 @@ import com.example.ui.components.BetmoAccentBadge
 import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoSectionHeroCard
+import com.example.ui.components.ManagementForumEntryCard
 import com.example.ui.components.MusicalRhythmDivider
 import com.example.ui.theme.ClassicalNavy
 import com.example.ui.theme.ContemporaryTeal
@@ -482,6 +484,7 @@ fun OrganizationCategoryHubScreen(
     onOpenContact: () -> Unit,
     onOpenMusiciansSector: () -> Unit = {},
     canAccessTeamForum: Boolean = false,
+    teamForumAccessStatus: TeamForumAccessStatus = TeamForumAccessStatus.NONE,
     onOpenTeamForum: (() -> Unit)? = null
 ) {
     val tracks = remember {
@@ -640,50 +643,15 @@ fun OrganizationCategoryHubScreen(
                 }
             }
 
-            if (canAccessTeamForum && onOpenTeamForum != null) {
-                item(key = "org_hub_private_team_forum") {
-                    BetmoLuxuryGlassCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("org_hub_team_forum_card"),
-                        shape = RoundedCornerShape(20.dp),
-                        borderStroke = BorderStroke(1.4.dp, GoldAccent),
-                        onClick = onOpenTeamForum
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(LuxuryBlack.copy(alpha = 0.94f))
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "تالار هم‌اندیشی و مدیریت MOK",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = GoldLight,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "فضای اختصاصی تعامل، هم‌اندیشی و هماهنگی مالک و اعضای مجاز مدیریت MOK",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = WarmWhite.copy(alpha = 0.92f)
-                            )
-                            Button(
-                                onClick = onOpenTeamForum,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = GoldAccent,
-                                    contentColor = LuxuryBlack
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                                    .testTag("org_hub_open_team_forum_btn")
-                            ) {
-                                Text("ورود به تالار (مخصوص اعضای مجاز)", fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
+            item(key = "org_hub_private_team_forum") {
+                ManagementForumEntryCard(
+                    canAccessTeamForum = canAccessTeamForum,
+                    accessStatus = teamForumAccessStatus,
+                    onOpenTeamForum = onOpenTeamForum,
+                    cardTestTag = "org_hub_team_forum_card",
+                    buttonTestTag = "org_hub_open_team_forum_btn",
+                    statusTestTag = "org_hub_team_forum_status"
+                )
             }
 
             item { BetmoContactFooter(contactSettings = contactSettings, onOpenContactPage = onOpenContact) }

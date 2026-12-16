@@ -59,12 +59,16 @@ import com.example.data.model.ChatReport
 import com.example.data.model.ChatRoom
 import com.example.data.model.OnlinePresenceUser
 import com.example.data.model.SeedData
+import com.example.data.model.TeamForumMemberRecord
+import com.example.data.model.TeamForumUserLookupResult
 import com.example.data.model.Venue
 import com.example.ui.components.BetmoLuxuryGlassCard
+import com.example.ui.components.TeamForumAccessManagementSection
 import com.example.ui.theme.CreamBg
 import com.example.ui.theme.DarkBrown
 import com.example.ui.theme.DeepGold
 import com.example.ui.theme.ErrorRed
+import com.example.ui.theme.ForumShieldBlue
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.StageBurgundy
@@ -105,8 +109,16 @@ fun LazyListScope.adminChatOversightSection(
     onUpdateReportStatus: (reportId: String, status: String) -> Unit,
     onOpenChatRoom: ((String) -> Unit)? = null,
     isOwner: Boolean = false,
+    canManageTeamForum: Boolean = isOwner,
     teamForumAuthorizedUserIds: Set<String> = emptySet(),
-    onUpdateTeamForumAccess: ((userId: String, grant: Boolean) -> Unit)? = null
+    teamForumMembers: List<TeamForumMemberRecord> = emptyList(),
+    teamForumLookupResults: List<TeamForumUserLookupResult> = emptyList(),
+    teamForumLookupLoading: Boolean = false,
+    teamForumLookupError: String? = null,
+    onLookupTeamForumUsers: ((String) -> Unit)? = null,
+    onClearTeamForumLookup: (() -> Unit)? = null,
+    onUpdateTeamForumAccess: ((userId: String, grant: Boolean) -> Unit)? = null,
+    onChangeTeamForumMemberAccess: ((userId: String, action: String) -> Unit)? = null
 ) {
     val mergedRooms = buildList {
         val byId = linkedMapOf<String, ChatRoom>()
@@ -230,99 +242,67 @@ fun LazyListScope.adminChatOversightSection(
         }
     }
 
-    // 1.5 Owner-only Private Team Forum Access Management
-    if (isOwner && onUpdateTeamForumAccess != null) {
+    // 1.5 Owner / TEAM_FORUM-permitted Admin Private Team Forum Access Management
+    if (canManageTeamForum && (onUpdateTeamForumAccess != null || onChangeTeamForumMemberAccess != null)) {
         item(key = "oversight_team_forum_access") {
-            var grantUserId by remember { mutableStateOf("") }
             BetmoLuxuryGlassCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("admin_team_forum_access_card"),
                 shape = RoundedCornerShape(16.dp),
-                borderStroke = BorderStroke(1.2.dp, StageBurgundy.copy(alpha = 0.65f))
+                borderStroke = BorderStroke(1.2.dp, ForumShieldBlue.copy(alpha = 0.7f))
             ) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "مدیریت دسترسی تالار هم‌اندیشی و مدیریت MOK",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f)
-                        )
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Shield,
+                                contentDescription = "آیکون سپر آبی مدیریت تالار MOK",
+                                tint = ForumShieldBlue,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Text(
+                                text = "مدیریت دسترسی تالار هم‌اندیشی و مدیریت MOK",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = DarkBrown,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                         if (onOpenChatRoom != null) {
                             OutlinedButton(
                                 onClick = { onOpenChatRoom(SeedData.TEAM_FORUM_ROOM_ID) },
-                                modifier = Modifier.testTag("admin_open_team_forum_btn")
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("admin_open_team_forum_btn")
                             ) {
                                 Text("ورود به تالار", style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     }
-                    Text(
-                        text = "این تالار ویژه مالک و اعضای مجاز مدیریت موک است. از این بخش می‌توانید برای اعضای منتخب تیم مدیریت دسترسی اختصاصی تعریف یا لغو کنید.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = DarkBrown.copy(alpha = 0.78f)
+                    TeamForumAccessManagementSection(
+                        teamForumAuthorizedUserIds = teamForumAuthorizedUserIds,
+                        teamForumMembers = teamForumMembers,
+                        managedUsers = managedUsers,
+                        lookupResults = teamForumLookupResults,
+                        lookupLoading = teamForumLookupLoading,
+                        lookupError = teamForumLookupError,
+                        onLookupUsers = onLookupTeamForumUsers,
+                        onClearLookup = onClearTeamForumLookup,
+                        onUpdateTeamForumAccess = onUpdateTeamForumAccess,
+                        onChangeMemberAccess = onChangeTeamForumMemberAccess,
+                        inputTestTag = "admin_team_forum_uid_input",
+                        searchButtonTestTag = "admin_team_forum_search_btn",
+                        grantButtonTestTag = "admin_grant_team_forum_btn",
+                        revokeTagPrefix = "admin_revoke_team_forum_",
+                        disableTagPrefix = "admin_disable_team_forum_",
+                        enableTagPrefix = "admin_enable_team_forum_"
                     )
-                    if (teamForumAuthorizedUserIds.isEmpty()) {
-                        Text(
-                            text = "هیچ کاربر اجرایی خارج از نقش‌های مدیریتی به‌صورت اختصاصی اضافه نشده است.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = DeepGold
-                        )
-                    } else {
-                        teamForumAuthorizedUserIds.sorted().forEach { uid ->
-                            val label = managedUsers.firstOrNull { it.id == uid }?.name?.ifBlank { uid } ?: uid
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "$label ($uid)",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = DarkBrown,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                TextButton(
-                                    onClick = { onUpdateTeamForumAccess(uid, false) },
-                                    modifier = Modifier.testTag("admin_revoke_team_forum_$uid")
-                                ) {
-                                    Text("لغو دسترسی", color = ErrorRed)
-                                }
-                            }
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = grantUserId,
-                            onValueChange = { grantUserId = it },
-                            label = { Text("شناسه کاربر اجرایی (User ID)") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f).testTag("admin_team_forum_uid_input")
-                        )
-                        Button(
-                            onClick = {
-                                val clean = grantUserId.trim()
-                                if (clean.isNotBlank()) {
-                                    onUpdateTeamForumAccess(clean, true)
-                                    grantUserId = ""
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
-                            modifier = Modifier.testTag("admin_grant_team_forum_btn")
-                        ) {
-                            Text("اعطای دسترسی")
-                        }
-                    }
                 }
             }
         }

@@ -126,7 +126,9 @@ fun MusiciansSectorScreen(
         onUploaded: (String) -> Unit
     ) -> Unit = { _, _, _, _, _ -> },
     onSaveIntroVideo: (newVideoUrl: String, newCoverUrl: String) -> Unit = { _, _ -> },
-    onOpenOrganization: ((String) -> Unit)? = null
+    onOpenOrganization: ((String) -> Unit)? = null,
+    onSaveNotableMember: ((NotableMember) -> Unit)? = null,
+    onDeleteNotableMember: ((String) -> Unit)? = null
 ) {
     val sectorOrgs = organizations.filter { it.active && it.resolvedSectorKey() == "MUSICIANS" }
     val musiciansOrg = sectorOrgs.firstOrNull { it.id == "org_musicians" } ?: sectorOrgs.firstOrNull()
@@ -139,7 +141,7 @@ fun MusiciansSectorScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBg),
+            .background(com.example.ui.theme.mokScreenBackgroundFallback()),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
@@ -350,8 +352,11 @@ fun MusiciansSectorScreen(
                         ?: "تشکل نوازندگان و موزیسین‌های خارج از مجموعه",
                     notableMembers = notableMembers,
                     currentUserName = session.displayName,
+                    canManageCards = session.canManageNotableMemberCards,
                     onUploadPhoto = onUploadMemberPhoto,
-                    onRegisterMember = onRegisterOrgMemberInGazette
+                    onRegisterMember = onRegisterOrgMemberInGazette,
+                    onSaveMember = onSaveNotableMember,
+                    onDeleteMember = onDeleteNotableMember
                 )
             }
 

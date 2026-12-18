@@ -135,7 +135,7 @@ fun NewsScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(CreamBg),
+                .background(com.example.ui.theme.mokScreenBackgroundFallback()),
             contentAlignment = Alignment.TopCenter
         ) {
             LazyColumn(
@@ -180,14 +180,17 @@ fun NewsScreen(
                             }
                         }
                         Text(
-                            text = "اخبار جامعه موسیقی کرمانشاه",
+                            text = com.example.ui.cms.mokCmsText("news.hub.title", "اخبار جامعه موسیقی کرمانشاه"),
                             style = MaterialTheme.typography.headlineSmall,
                             color = GoldLight,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.testTag("news_screen_title")
                         )
                         Text(
-                            text = "تازه‌ترین اطلاعیه‌ها، فراخوان‌های اجرا، رویدادهای آموزشی، گزارش‌های تصویری و ویدئوهای تشکل‌های موسیقی.",
+                            text = com.example.ui.cms.mokCmsText(
+                                "news.hub.subtitle",
+                                "تازه‌ترین اطلاعیه‌ها، فراخوان‌های اجرا، رویدادهای آموزشی، گزارش‌های تصویری و ویدئوهای تشکل‌های موسیقی."
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = WarmWhite.copy(alpha = 0.92f)
                         )

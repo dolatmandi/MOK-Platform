@@ -816,7 +816,9 @@ fun OrganizationDetailScreen(
     audioRooms: List<AudioRoomItem> = emptyList(),
     onRequestSectionMembership: (note: String) -> Unit = {},
     onJoinAudioRoom: (roomId: String) -> Unit = {},
-    onCreateAudioRoom: (title: String, description: String, accessLevel: AudioRoomAccessLevel) -> Unit = { _, _, _ -> }
+    onCreateAudioRoom: (title: String, description: String, accessLevel: AudioRoomAccessLevel) -> Unit = { _, _, _ -> },
+    onSaveNotableMember: ((NotableMember) -> Unit)? = null,
+    onDeleteNotableMember: ((String) -> Unit)? = null
 ) {
     var showMembershipDialog by remember { mutableStateOf(false) }
 
@@ -832,7 +834,7 @@ fun OrganizationDetailScreen(
     val orgMemberships = memberships.filter { it.organizationId == organization.id }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().background(CreamBg),
+        modifier = Modifier.fillMaxSize().background(com.example.ui.theme.mokScreenBackgroundFallback()),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -953,8 +955,11 @@ fun OrganizationDetailScreen(
                 organizationName = organization.name,
                 notableMembers = notableMembers,
                 currentUserName = session.displayName,
+                canManageCards = session.canManageNotableMemberCards,
                 onUploadPhoto = onUploadMemberPhoto,
-                onRegisterMember = onRegisterOrgMemberInGazette
+                onRegisterMember = onRegisterOrgMemberInGazette,
+                onSaveMember = onSaveNotableMember,
+                onDeleteMember = onDeleteNotableMember
             )
         }
 

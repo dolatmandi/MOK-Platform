@@ -306,7 +306,7 @@ fun PositionDetailScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBg)
+            .background(com.example.ui.theme.mokScreenBackgroundFallback())
             .testTag("position_detail_screen_${posEnum.key}"),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -697,7 +697,7 @@ fun AngelsSkillCenterScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBg)
+            .background(com.example.ui.theme.mokScreenBackgroundFallback())
             .testTag("angels_skill_unlocked_screen"),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)

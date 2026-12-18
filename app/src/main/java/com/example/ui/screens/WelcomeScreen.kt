@@ -61,6 +61,8 @@ import com.example.ui.components.LuxuryGoldButton
 import com.example.ui.components.MetallicGoldBrush
 import com.example.ui.components.StaggeredLuxuryReveal
 import com.example.ui.components.goldShimmerSweep
+import com.example.ui.cms.MokCmsVisibilityBox
+import com.example.ui.cms.mokCmsText
 import com.example.ui.theme.CinzelFontFamily
 import com.example.ui.theme.DarkBrown
 import com.example.ui.theme.DeepGold
@@ -78,18 +80,38 @@ fun WelcomeScreen(
 ) {
     var dontShowAgain by remember { mutableStateOf(false) }
 
-    LoopingVideoBackground(
-        videoResId = R.raw.bg_piano_mok,
-        fallbackImageRes = R.drawable.bg_piano_mok_poster,
-        contentDescription = "پس‌زمینه موسیقی و پیانو MOK",
-        testTagName = "welcome_piano_video_bg",
-        scrimBrush = Brush.verticalGradient(
+    val welcomeColors = com.example.ui.theme.rememberMokResolvedColors(
+        componentId = "screen_welcome",
+        sectionId = com.example.ui.theme.MokThemeSections.ACCESS,
+        defaultContainerColor = MokDeepNavy,
+        defaultBackgroundColor = MokMidnight
+    )
+    val effectiveScrim = when {
+        welcomeColors.hasCustomGradient -> welcomeColors.surfaceGradientBrush() ?: Brush.verticalGradient(
+            listOf(MokMidnight.copy(alpha = 0.68f), MokDeepNavy.copy(alpha = 0.62f), MokMidnight.copy(alpha = 0.88f))
+        )
+        welcomeColors.hasBackgroundOverride || welcomeColors.hasSurfaceOverride -> Brush.verticalGradient(
+            listOf(
+                welcomeColors.backgroundColor.copy(alpha = 0.72f),
+                welcomeColors.containerColor.copy(alpha = 0.66f),
+                welcomeColors.backgroundColor.copy(alpha = 0.90f)
+            )
+        )
+        else -> Brush.verticalGradient(
             listOf(
                 MokMidnight.copy(alpha = 0.68f),
                 MokDeepNavy.copy(alpha = 0.62f),
                 MokMidnight.copy(alpha = 0.88f)
             )
         )
+    }
+
+    LoopingVideoBackground(
+        videoResId = R.raw.bg_piano_mok,
+        fallbackImageRes = R.drawable.bg_piano_mok_poster,
+        contentDescription = "پس‌زمینه موسیقی و پیانو MOK",
+        testTagName = "welcome_piano_video_bg",
+        scrimBrush = effectiveScrim
     ) {
         FloatingMusicalAtmosphere(darkTheme = true)
 
@@ -142,7 +164,7 @@ fun WelcomeScreen(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = stringResource(R.string.btmo_welcome_title),
+                    text = mokCmsText("welcome.hero.title", stringResource(R.string.btmo_welcome_title)),
                     style = MaterialTheme.typography.headlineMedium,
                     color = WarmWhite,
                     fontWeight = FontWeight.Bold,
@@ -150,21 +172,25 @@ fun WelcomeScreen(
                 )
                 Spacer(modifier = Modifier.height(16.dp))
 
-                BetmoLuxuryGlassCard(
-                    shape = RoundedCornerShape(24.dp),
-                    containerColor = WarmWhite.copy(alpha = 0.95f),
-                    enableShimmer = false
+                MokCmsVisibilityBox(
+                    componentId = "screen_welcome",
+                    titleFa = "کارت خوش‌آمدگویی MOK"
                 ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    BetmoLuxuryGlassCard(
+                        shape = RoundedCornerShape(24.dp),
+                        containerColor = WarmWhite.copy(alpha = 0.95f),
+                        enableShimmer = false
                     ) {
-                        Text(
-                            text = stringResource(R.string.btmo_welcome_body),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = DarkBrown,
-                            textAlign = TextAlign.Justify
-                        )
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Text(
+                                text = mokCmsText("welcome.hero.desc", stringResource(R.string.btmo_welcome_body)),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = DarkBrown,
+                                textAlign = TextAlign.Justify
+                            )
                         StaggeredLuxuryReveal(index = 0) {
                             WelcomeHighlightRow(
                                 icon = Icons.Default.Groups,
@@ -187,6 +213,7 @@ fun WelcomeScreen(
                             )
                         }
                     }
+                }
                 }
             }
 
@@ -214,7 +241,7 @@ fun WelcomeScreen(
                             .testTag("welcome_start_button")
                     ) {
                         Text(
-                            text = "ورود آزاد و مشاهده بدون ثبت‌نام",
+                            text = mokCmsText("welcome.btn.enter", "ورود آزاد و مشاهده بدون ثبت‌نام"),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MokMidnight
@@ -244,7 +271,7 @@ fun WelcomeScreen(
                         ) {
                             Icon(Icons.Default.HowToReg, contentDescription = null, tint = GoldLight, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("ثبت‌نام", color = WarmWhite, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(mokCmsText("welcome.btn.auth", "ثبت‌نام"), color = WarmWhite, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
                         OutlinedButton(
                             onClick = { onOpenLogin?.invoke() ?: onContinue(dontShowAgain) },
@@ -277,7 +304,7 @@ fun WelcomeScreen(
                             modifier = Modifier.testTag("welcome_skip_checkbox")
                         )
                         Text(
-                            text = "در ورودهای بعدی مستقیماً وارد صفحه خانه شو",
+                            text = mokCmsText("welcome.skip.checkbox", "در ورودهای بعدی مستقیماً وارد صفحه خانه شو"),
                             style = MaterialTheme.typography.bodySmall,
                             color = WarmWhite
                         )

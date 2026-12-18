@@ -16,6 +16,7 @@ import com.example.data.model.ChatAppearancePreferences
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.UserPosition
 import com.example.data.model.UserRole
+import com.example.ui.cms.MokCmsConfig
 import com.example.ui.theme.MokCardThemeConfig
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -61,6 +62,7 @@ class PreferencesRepository(private val context: Context) {
     private val smartMembershipRecordsKey = stringSetPreferencesKey("smart_membership_records")
     private val authSessionJsonKey = stringPreferencesKey("auth_session_json")
     private val cardThemeConfigJsonKey = stringPreferencesKey("mok_card_theme_config_json")
+    private val cmsConfigJsonKey = stringPreferencesKey("mok_cms_config_json")
     private val readNotificationIdsKey = stringSetPreferencesKey("mok_read_notification_ids")
     private val shownOsNotificationIdsKey = stringSetPreferencesKey("mok_shown_os_notification_ids")
     private val pushDeviceTokenKey = stringPreferencesKey("mok_push_device_token")
@@ -73,6 +75,10 @@ class PreferencesRepository(private val context: Context) {
 
     val savedCardThemeConfigJson: Flow<String> = context.betmoDataStore.data.map { prefs ->
         prefs[cardThemeConfigJsonKey] ?: ""
+    }
+
+    val savedCmsConfigJson: Flow<String> = context.betmoDataStore.data.map { prefs ->
+        prefs[cmsConfigJsonKey] ?: ""
     }
 
     val readNotificationIds: Flow<Set<String>> = context.betmoDataStore.data.map { prefs ->
@@ -299,6 +305,19 @@ class PreferencesRepository(private val context: Context) {
     suspend fun clearCardThemeConfig() {
         context.betmoDataStore.edit { prefs ->
             prefs.remove(cardThemeConfigJsonKey)
+        }
+    }
+
+    suspend fun saveCmsConfig(config: MokCmsConfig) {
+        val raw = config.toJson().toString()
+        context.betmoDataStore.edit { prefs ->
+            prefs[cmsConfigJsonKey] = raw
+        }
+    }
+
+    suspend fun clearCmsConfig() {
+        context.betmoDataStore.edit { prefs ->
+            prefs.remove(cmsConfigJsonKey)
         }
     }
 

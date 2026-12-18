@@ -243,7 +243,7 @@ fun SmartMembershipScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(CreamBg),
+                .background(com.example.ui.theme.mokScreenBackgroundFallback()),
             contentAlignment = Alignment.TopCenter
         ) {
             LazyColumn(

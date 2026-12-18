@@ -80,10 +80,22 @@ fun ForceChangePasswordScreen(
     val passwordsMatch = newPassword.isNotEmpty() && newPassword == confirmPassword
     val canSubmit = !isLoading && hasMinLength && passwordsMatch
 
+    val screenColors = com.example.ui.theme.rememberMokResolvedColors(
+        componentId = "screen_force_change_password",
+        sectionId = com.example.ui.theme.MokThemeSections.ADMIN,
+        defaultContainerColor = WarmWhite,
+        defaultBackgroundColor = LuxuryBlack,
+        defaultTitleColor = DarkBrown,
+        defaultTextColor = DarkBrown,
+        defaultBorderColor = GoldAccent
+    )
+    val hasScreenBg = com.example.ui.theme.LocalMokScreenComponentId.current != null &&
+        (screenColors.hasBackgroundOverride || screenColors.hasCustomGradient)
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(LuxuryDarkGoldBrush)
+            .then(if (hasScreenBg) Modifier else Modifier.background(LuxuryDarkGoldBrush))
             .padding(20.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -95,8 +107,13 @@ fun ForceChangePasswordScreen(
                 .widthIn(max = 540.dp)
                 .verticalScroll(rememberScrollState()),
             shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = WarmWhite),
-            border = BorderStroke(1.8.dp, MetallicGoldBrush),
+            colors = CardDefaults.cardColors(
+                containerColor = if (screenColors.hasSurfaceOverride) screenColors.containerColor else WarmWhite
+            ),
+            border = BorderStroke(
+                1.8.dp,
+                if (screenColors.hasBorderOverride) androidx.compose.ui.graphics.SolidColor(screenColors.borderColor) else MetallicGoldBrush
+            ),
             elevation = CardDefaults.cardElevation(defaultElevation = 10.dp)
         ) {
             Column(

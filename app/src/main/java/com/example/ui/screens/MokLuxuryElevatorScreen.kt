@@ -405,6 +405,27 @@ fun GoldenElevatorModal(
         ridePhase = ElevatorRidePhase.IDLE
     }
 
+    val elevatorColors = com.example.ui.theme.rememberMokResolvedColors(
+        componentId = "chrome_elevator_modal",
+        sectionId = com.example.ui.theme.MokThemeSections.ACCESS,
+        defaultContainerColor = MokMidnight,
+        defaultBackgroundColor = MokDeepNavy,
+        defaultTitleColor = GoldLight,
+        defaultTextColor = WarmWhite,
+        defaultBorderColor = GoldAccent
+    )
+    val sheetBg = if (elevatorColors.hasSurfaceOverride || elevatorColors.hasBackgroundOverride) {
+        elevatorColors.containerColor
+    } else {
+        MokMidnight
+    }
+    val sheetBrush = elevatorColors.surfaceGradientBrush()
+        ?: if (elevatorColors.hasSurfaceOverride || elevatorColors.hasBackgroundOverride) {
+            Brush.verticalGradient(listOf(elevatorColors.containerColor, elevatorColors.backgroundColor))
+        } else {
+            ObsidianMarbleBrush
+        }
+
     ModalBottomSheet(
         onDismissRequest = {
             if (activeRide != null) {
@@ -416,14 +437,14 @@ fun GoldenElevatorModal(
             }
         },
         sheetState = sheetState,
-        containerColor = MokMidnight,
+        containerColor = sheetBg,
         dragHandle = null,
         modifier = Modifier.testTag("golden_elevator_sheet")
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(ObsidianMarbleBrush)
+                .background(sheetBrush)
                 .navigationBarsPadding(),
             contentAlignment = Alignment.TopCenter
         ) {

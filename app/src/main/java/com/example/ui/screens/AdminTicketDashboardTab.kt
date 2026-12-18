@@ -522,7 +522,7 @@ private fun TicketSpreadsheetTableCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(CreamBg)
+                    .background(com.example.ui.theme.mokScreenBackgroundFallback())
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically

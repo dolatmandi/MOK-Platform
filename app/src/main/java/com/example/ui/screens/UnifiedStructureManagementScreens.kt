@@ -22,6 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ListAlt
 import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Apartment
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Badge
@@ -31,14 +33,19 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Comment
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Stadium
 import androidx.compose.material.icons.filled.TableView
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -68,7 +75,10 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.AdminAnalyticsReport
 import com.example.data.model.AdminCenterCategoryKey
 import com.example.data.model.AdminCenterNavDestination
+import com.example.data.model.BargRizanArchiveVideo
 import com.example.data.model.ClubExecutiveRequest
+import com.example.data.model.ManagedHallBanner
+import com.example.data.model.MediaItem
 import com.example.data.model.SectionManagementAction
 import com.example.data.model.SectionMembershipAuditLog
 import com.example.data.model.SectionMembershipStatus
@@ -79,6 +89,7 @@ import com.example.data.model.StructureSettingsUpdate
 import com.example.data.model.UnifiedMembershipRow
 import com.example.data.model.UnifiedStructureDetail
 import com.example.data.model.UnifiedStructureItem
+import com.example.data.model.XlsxExportDataset
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.MembershipHistoryDialog
 import com.example.ui.components.MembershipRejectReasonDialog
@@ -134,10 +145,16 @@ fun LazyListScope.unifiedAdminCenterOverviewSection(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OverviewStatTile("کل کاربران", analytics.totalUsers, ClassicalNavy, Modifier.weight(1f))
-                    OverviewStatTile("در انتظار بررسی", analytics.pendingMemberships, FestivalAmber, Modifier.weight(1f))
+                    val displayedUsersCount = analytics.totalUnifiedAccounts.coerceAtLeast(analytics.totalUsers)
+                    val totalStructsCount = analytics.totalStructures.takeIf { it > 0 } ?: structures.size
+                    OverviewStatTile("کل کاربران", displayedUsersCount, ClassicalNavy, Modifier.weight(1f))
+                    OverviewStatTile("مدیران RBAC", analytics.totalAdmins, DeepGold, Modifier.weight(1f))
+                    OverviewStatTile("کاربران عادی", analytics.ordinaryUsersCount, TraditionalJade, Modifier.weight(1f))
                     OverviewStatTile("اعضای فعال", analytics.activeMemberships, SuccessGreen, Modifier.weight(1f))
-                    OverviewStatTile("نزدیک انقضا / منقضی", analytics.expiringSoonMemberships + analytics.expiredMemberships, StageBurgundy, Modifier.weight(1f))
+                    OverviewStatTile("در انتظار بررسی", analytics.pendingMemberships, FestivalAmber, Modifier.weight(1f))
+                    OverviewStatTile("منقضی / لغوشده", analytics.expiredMemberships + analytics.revokedMemberships, StageBurgundy, Modifier.weight(1f))
+                    OverviewStatTile("ساختارها", totalStructsCount, DeepGold, Modifier.weight(1f))
+                    OverviewStatTile("مصرف ظرفیت٪", analytics.overallUtilizationPercent.toInt(), TraditionalJade, Modifier.weight(1f))
                 }
             }
         }
@@ -149,6 +166,36 @@ fun LazyListScope.unifiedAdminCenterOverviewSection(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            QuickCenterRouteCard(
+                title = "تمامی کاربران MOK",
+                subtitle = "${JalaliCalendar.toPersianDigits(analytics.totalUnifiedAccounts.coerceAtLeast(analytics.totalUsers).toString())} کاربر • ${JalaliCalendar.toPersianDigits(analytics.totalAdmins.toString())} مدیر",
+                accent = ClassicalNavy,
+                modifier = Modifier.weight(1f).testTag("center_quick_all_users"),
+                onClick = {
+                    onNavigate(
+                        AdminCenterNavDestination(
+                            routeId = "CRM_USERS",
+                            category = AdminCenterCategoryKey.USERS_MEMBERSHIPS,
+                            title = "تمامی کاربران MOK"
+                        )
+                    )
+                }
+            )
+            QuickCenterRouteCard(
+                title = "مدیریت یکپارچه ظرفیت‌ها",
+                subtitle = "${JalaliCalendar.toPersianDigits(structures.size.toString())} ساختار • تکمیل ${JalaliCalendar.toPersianDigits(analytics.overallUtilizationPercent.toString())}٪",
+                accent = DeepGold,
+                modifier = Modifier.weight(1f).testTag("center_quick_capacity"),
+                onClick = {
+                    onNavigate(
+                        AdminCenterNavDestination(
+                            routeId = "CAPACITY_ALL",
+                            category = AdminCenterCategoryKey.CAPACITY_MGMT,
+                            title = "مدیریت یکپارچه ظرفیت‌ها"
+                        )
+                    )
+                }
+            )
             QuickCenterRouteCard(
                 title = "تأیید عضویت و درخواست‌ها",
                 subtitle = "${JalaliCalendar.toPersianDigits(analytics.pendingMemberships.toString())} در انتظار بررسی",
@@ -229,8 +276,24 @@ fun LazyListScope.unifiedAdminCenterOverviewSection(
                 }
             )
             QuickCenterRouteCard(
-                title = "گزارش‌ها و خروجی Excel",
-                subtitle = "آمار، ممیزی، عملکرد مدیران و CSV",
+                title = "ابزارهای مدیریت تخصصی",
+                subtitle = "اجراها، قطعات، نظرات، آرشیو و زیرساخت تالار",
+                accent = FestivalAmber,
+                modifier = Modifier.weight(1f).testTag("center_quick_tools"),
+                onClick = {
+                    onNavigate(
+                        AdminCenterNavDestination(
+                            routeId = "ACT_EXEC_REQUESTS",
+                            category = AdminCenterCategoryKey.ACTIVITIES_CONTENT,
+                            title = "درخواست‌های اجرا",
+                            activityTabKey = "EXEC_REQUESTS"
+                        )
+                    )
+                }
+            )
+            QuickCenterRouteCard(
+                title = "گزارش‌ها و خروجی Excel (XLSX)",
+                subtitle = "آمار واقعی، روندها، ممیزی، عملکرد و اکسل",
                 accent = TraditionalJade,
                 modifier = Modifier.weight(1f).testTag("center_quick_reports"),
                 onClick = {
@@ -342,9 +405,12 @@ fun LazyListScope.unifiedStructureDirectorySection(
 ) {
     val sectionType = destination.sectionType
     val filtered = structures.filter { item ->
+        val matchesSector = destination.orgSectorKey.isBlank() ||
+            item.sectorKey.equals(destination.orgSectorKey, ignoreCase = true) ||
+            (destination.orgSectorKey.equals("STUDENT", ignoreCase = true) && item.sectorKey.equals("STUDENT_SCHOOL", ignoreCase = true))
         (sectionType == null || item.sectionType == sectionType) &&
             (destination.subCategoryKey.isBlank() || item.subCategoryKey.equals(destination.subCategoryKey, ignoreCase = true)) &&
-            (destination.orgSectorKey.isBlank() || item.sectorKey.equals(destination.orgSectorKey, ignoreCase = true))
+            matchesSector
     }
 
     item {
@@ -461,23 +527,27 @@ fun LazyListScope.unifiedStructureDirectorySection(
                         }
                     }
 
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text("فعال: ${JalaliCalendar.toPersianDigits(item.activeMembersCount.toString())}", style = MaterialTheme.typography.labelSmall, color = TraditionalJade, fontWeight = FontWeight.Bold)
                         if (item.pendingRequestsCount > 0) {
                             Text("در انتظار: ${JalaliCalendar.toPersianDigits(item.pendingRequestsCount.toString())}", style = MaterialTheme.typography.labelSmall, color = FestivalAmber, fontWeight = FontWeight.Bold)
                         }
-                        if (item.capacity > 0) {
-                            Text("ظرفیت: ${JalaliCalendar.toPersianDigits(item.capacity.toString())} نفر", style = MaterialTheme.typography.labelSmall, color = DarkBrown)
+                        if (item.isUnlimited) {
+                            Text("ظرفیت: نامحدود", style = MaterialTheme.typography.labelSmall, color = ClassicalNavy, fontWeight = FontWeight.SemiBold)
+                        } else {
+                            Text("ظرفیت: ${JalaliCalendar.toPersianDigits(item.capacity.toString())} • باقی‌مانده: ${JalaliCalendar.toPersianDigits(item.remainingCapacity.toString())} (${JalaliCalendar.toPersianDigits(item.utilizationPercent.toString())}٪)", style = MaterialTheme.typography.labelSmall, color = DarkBrown)
                         }
+                        Text(item.capacityStatusLabelFa, style = MaterialTheme.typography.labelSmall, color = DeepGold, fontWeight = FontWeight.SemiBold)
                         if (item.expiringSoonCount > 0) {
                             Text("نزدیک انقضا: ${JalaliCalendar.toPersianDigits(item.expiringSoonCount.toString())}", style = MaterialTheme.typography.labelSmall, color = StageBurgundy, fontWeight = FontWeight.Bold)
                         }
                     }
 
-                    if (item.capacity > 0) {
+                    if (!item.isUnlimited && item.capacity > 0) {
                         LinearProgressIndicator(
                             progress = { ratio },
                             color = if (ratio > 0.9f) StageBurgundy else TraditionalJade,
@@ -860,37 +930,104 @@ fun LazyListScope.unifiedActivitiesContentSection(
     onSelectTab: (String) -> Unit,
     onUpdateExecRequestStatus: (String, String, String) -> Unit,
     onDeletePieceProposal: (String) -> Unit,
-    onDeleteArchiveComment: (String) -> Unit
+    onDeleteArchiveComment: (String) -> Unit,
+    bargRizanVideos: List<BargRizanArchiveVideo> = emptyList(),
+    clubArchiveMedia: List<MediaItem> = emptyList(),
+    managedHallBanners: List<ManagedHallBanner> = emptyList(),
+    searchQuery: String = "",
+    onSearchQueryChange: (String) -> Unit = {},
+    execStageFilter: String = "ALL",
+    onExecStageFilterChange: (String) -> Unit = {},
+    onUpdateExecRequestWorkflow: ((
+        requestId: String,
+        status: String,
+        adminNote: String,
+        trainingSupportNote: String,
+        hallAssignment: String,
+        scheduledDateTimeText: String,
+        equipmentNeeds: String
+    ) -> Unit)? = null,
+    onPublishExecRequestVideo: ((
+        requestId: String,
+        clubId: String,
+        clubTitle: String,
+        videoTitle: String,
+        videoUrl: String,
+        performersSummary: String,
+        description: String
+    ) -> Unit)? = null,
+    onSaveManagedHallBanner: (ManagedHallBanner) -> Unit = {},
+    onDeleteManagedHallBanner: (String) -> Unit = {},
+    onNavigateToRealHallsCapacity: () -> Unit = {}
 ) {
-    item {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(
-                "EXEC_REQUESTS" to "درخواست‌های اجرا (${execRequests.size})",
-                "PIECE_PROPOSALS" to "پیشنهاد قطعات (${pieceProposals.size})",
-                "ARCHIVE_COMMENTS" to "نظرات و دیدگاه‌ها (${archiveComments.size})",
-                "ARCHIVE" to "آرشیو (${execRequests.count { it.status.equals("ARCHIVED", true) || it.status.equals("COMPLETED", true) }})"
-            ).forEach { (key, label) ->
-                FilterChip(
-                    selected = activeTabKey == key,
-                    onClick = { onSelectTab(key) },
-                    label = { Text(label) },
-                    modifier = Modifier.testTag("unified_activity_tab_$key")
-                )
+    val archiveRequestsCount = execRequests.count {
+        it.status.equals("ARCHIVED", true) ||
+            it.status.equals("COMPLETED", true) ||
+            it.status.equals("FILMED_PUBLISHED", true) ||
+            it.publishedVideoUrl.isNotBlank()
+    }
+    val qTrim = searchQuery.trim()
+
+    item(key = "tools_header_and_tabs") {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "ابزارهای مدیریت تخصصی MOK",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = DarkBrown,
+                        fontWeight = FontWeight.Bold
+                    )
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = onSearchQueryChange,
+                        label = { Text("جستجو در عنوان، نام کاربر، کلوب یا تالار...") },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = "جستجو", tint = DeepGold) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("tools_search_input")
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(
+                            "EXEC_REQUESTS" to "درخواست‌های اجرا (${execRequests.size})",
+                            "PIECE_PROPOSALS" to "پیشنهاد قطعات (${pieceProposals.size})",
+                            "ARCHIVE_COMMENTS" to "نظرات (${archiveComments.size})",
+                            "ARCHIVE" to "آرشیو (${archiveRequestsCount + bargRizanVideos.size + clubArchiveMedia.size})",
+                            "HALLS_INFRA" to "زیرساخت تالارها (${managedHallBanners.size})"
+                        ).forEach { (key, label) ->
+                            FilterChip(
+                                selected = activeTabKey == key,
+                                onClick = { onSelectTab(key) },
+                                label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                                modifier = Modifier.testTag("unified_activity_tab_$key")
+                            )
+                        }
+                    }
+                }
             }
         }
     }
 
     when (activeTabKey) {
         "PIECE_PROPOSALS" -> {
-            if (pieceProposals.isEmpty()) {
-                item { EmptyInfoCard("هنوز پیشنهاد قطعه‌ای ثبت نشده است.") }
+            val shown = pieceProposals.filter { p ->
+                qTrim.isBlank() ||
+                    p.pieceTitle.contains(qTrim, true) ||
+                    p.composerOrStyle.contains(qTrim, true) ||
+                    p.proposerName.contains(qTrim, true) ||
+                    p.spaceTitle.contains(qTrim, true)
+            }
+            if (shown.isEmpty()) {
+                item { EmptyInfoCard("پیشنهاد قطعه‌ای مطابق جستجو ثبت نشده است.") }
             } else {
-                items(pieceProposals, key = { "prop_${it.id}" }) { p ->
+                items(shown, key = { "prop_${it.id}" }) { p ->
                     BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
                         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(p.pieceTitle.ifBlank { p.composerOrStyle }, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
-                                Text("${p.proposerName} • ${p.spaceTitle.ifBlank { p.spaceId }}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                                Text("${p.proposerName} • ${p.spaceTitle.ifBlank { p.spaceId }} • وضعیت: ${p.statusTitleFa()}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                                if (p.neededInstruments.isNotEmpty()) {
+                                    Text("سازهای مورد نیاز: ${p.neededInstruments.joinToString("، ")}", style = MaterialTheme.typography.labelSmall, color = ClassicalNavy)
+                                }
                                 if (p.description.isNotBlank()) Text(p.description, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
                             }
                             IconButton(onClick = { onDeletePieceProposal(p.id) }) {
@@ -902,10 +1039,17 @@ fun LazyListScope.unifiedActivitiesContentSection(
             }
         }
         "ARCHIVE_COMMENTS" -> {
-            if (archiveComments.isEmpty()) {
-                item { EmptyInfoCard("هنوز نظر یا دیدگاهی ثبت نشده است.") }
+            val shown = archiveComments.filter { c ->
+                qTrim.isBlank() ||
+                    c.userName.contains(qTrim, true) ||
+                    c.body.contains(qTrim, true) ||
+                    c.spaceId.contains(qTrim, true) ||
+                    c.mediaId.contains(qTrim, true)
+            }
+            if (shown.isEmpty()) {
+                item { EmptyInfoCard("نظر یا دیدگاهی مطابق جستجو ثبت نشده است.") }
             } else {
-                items(archiveComments, key = { "cmt_${it.id}" }) { c ->
+                items(shown, key = { "cmt_${it.id}" }) { c ->
                     BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
                         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -921,39 +1065,287 @@ fun LazyListScope.unifiedActivitiesContentSection(
                 }
             }
         }
-        else -> {
-            val shown = if (activeTabKey == "ARCHIVE") {
-                execRequests.filter {
-                    it.status.equals("ARCHIVED", ignoreCase = true) ||
-                        it.status.equals("COMPLETED", ignoreCase = true) ||
-                        it.status.equals("APPROVED", ignoreCase = true)
-                }
-            } else {
-                execRequests
+        "ARCHIVE" -> {
+            val archivedRequests = execRequests.filter { req ->
+                (req.status.equals("ARCHIVED", ignoreCase = true) ||
+                    req.status.equals("COMPLETED", ignoreCase = true) ||
+                    req.status.equals("FILMED_PUBLISHED", ignoreCase = true) ||
+                    req.publishedVideoUrl.isNotBlank()) &&
+                    (qTrim.isBlank() || req.title.contains(qTrim, true) || req.userName.contains(qTrim, true) || req.clubTitle.contains(qTrim, true))
             }
-            if (shown.isEmpty()) {
-                item { EmptyInfoCard("رکوردی در این بخش ثبت نشده است.") }
+            val filteredClubMedia = clubArchiveMedia.filter { m ->
+                (m.sourceSection.equals("CLUB_ARCHIVE", ignoreCase = true) || m.genreTag.isNotBlank()) &&
+                    (qTrim.isBlank() || m.title.contains(qTrim, true) || m.genreTag.contains(qTrim, true))
+            }
+            val filteredBargRizan = bargRizanVideos.filter { v ->
+                qTrim.isBlank() || v.title.contains(qTrim, true) || v.description.contains(qTrim, true)
+            }
+            if (archivedRequests.isEmpty() && filteredClubMedia.isEmpty() && filteredBargRizan.isEmpty()) {
+                item { EmptyInfoCard("موردی در آرشیو اجراها و ویدئوها ثبت نشده است.") }
             } else {
-                items(shown, key = { "exec_${it.id}" }) { req ->
-                    BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(req.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
-                            Text("${req.userName} • ${req.clubTitle.ifBlank { req.clubId }} • وضعیت: ${req.status}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
-                            if (req.description.isNotBlank()) Text(req.description, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
-                            if (activeTabKey != "ARCHIVE") {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                    Button(
-                                        onClick = { onUpdateExecRequestStatus(req.id, "APPROVED", "تأیید درخواست اجرا") },
-                                        colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen, contentColor = Color.White),
-                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                                    ) { Text("تأیید") }
-                                    OutlinedButton(
-                                        onClick = { onUpdateExecRequestStatus(req.id, "ARCHIVED", "انتقال به آرشیو") },
-                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                                    ) { Text("آرشیو", color = DarkBrown) }
+                if (archivedRequests.isNotEmpty()) {
+                    item(key = "arch_exec_hdr") {
+                        Text("اجراهای آرشیو و منتشرشده کلوب‌ها (${archivedRequests.size})", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                    }
+                    items(archivedRequests, key = { "arch_exec_${it.id}" }) { req ->
+                        BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(req.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                                Text("${req.userName} • ${req.clubTitle.ifBlank { req.clubId }} • ${req.statusTitleFa()}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                                if (req.publishedVideoUrl.isNotBlank()) {
+                                    Text("لینک ویدئو: ${req.publishedVideoUrl}", style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
+                                }
+                                if (req.adminNote.isNotBlank()) {
+                                    Text("یادداشت: ${req.adminNote}", style = MaterialTheme.typography.labelSmall, color = ClassicalNavy)
                                 }
                             }
                         }
+                    }
+                }
+                if (filteredClubMedia.isNotEmpty()) {
+                    item(key = "arch_media_hdr") {
+                        Text("ویدئوهای آرشیو کلوب (${filteredClubMedia.size})", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                    }
+                    items(filteredClubMedia, key = { "arch_med_${it.id}" }) { m ->
+                        BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
+                            Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.VideoLibrary, contentDescription = null, tint = StageBurgundy)
+                                Column(Modifier.weight(1f)) {
+                                    Text(m.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                                    Text("${m.genreTag.ifBlank { m.sourceSection }} • ${m.mediaType}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                                }
+                            }
+                        }
+                    }
+                }
+                if (filteredBargRizan.isNotEmpty()) {
+                    item(key = "arch_br_hdr") {
+                        Text("آرشیو ویدئوهای برگ‌ریزان (${filteredBargRizan.size})", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                    }
+                    items(filteredBargRizan, key = { "arch_br_${it.id}" }) { v ->
+                        BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
+                            Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.VideoLibrary, contentDescription = null, tint = TraditionalJade)
+                                Column(Modifier.weight(1f)) {
+                                    Text(v.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                                    if (v.createdAtText.isNotBlank()) Text(v.createdAtText, style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                                    if (v.description.isNotBlank()) Text(v.description, style = MaterialTheme.typography.bodySmall, color = DarkBrown, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        "HALLS_INFRA" -> {
+            item(key = "tools_halls_infra_actions") {
+                var showAddHallDialog by remember { mutableStateOf(false) }
+                BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Button(
+                            onClick = { showAddHallDialog = true },
+                            colors = ButtonDefaults.buttonColors(containerColor = MokDeepNavy, contentColor = GoldLight),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("tools_add_hall_banner_btn")
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = "افزودن بنر تالار", modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("افزودن زیرساخت / بنر تالار", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = onNavigateToRealHallsCapacity,
+                            border = BorderStroke(1.dp, GoldAccent),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        ) {
+                            Icon(Icons.Default.Stadium, contentDescription = null, tint = DeepGold, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("ظرفیت تالارهای واقعی", color = DarkBrown, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+                if (showAddHallDialog) {
+                    ToolsManagedHallBannerDialog(
+                        initial = ManagedHallBanner(),
+                        onDismiss = { showAddHallDialog = false },
+                        onSave = onSaveManagedHallBanner
+                    )
+                }
+            }
+            val shownHalls = managedHallBanners.filter { h ->
+                qTrim.isBlank() || h.title.contains(qTrim, true) || h.address.contains(qTrim, true) || h.description.contains(qTrim, true)
+            }
+            if (shownHalls.isEmpty()) {
+                item { EmptyInfoCard("هنوز زیرساخت یا بنر تالاری ثبت نشده است.") }
+            } else {
+                items(shownHalls, key = { "hall_inf_${it.id}" }) { banner ->
+                    var editingThis by remember(banner.id) { mutableStateOf(false) }
+                    BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp), modifier = Modifier.testTag("tools_hall_banner_card_${banner.id}")) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(banner.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                                    if (banner.eventDateTimeText.isNotBlank()) {
+                                        Text("زمان برنامه: ${banner.eventDateTimeText}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                                    }
+                                    if (banner.address.isNotBlank()) {
+                                        Text("نشانی: ${banner.address}", style = MaterialTheme.typography.labelSmall, color = ClassicalNavy)
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = if (banner.active) SuccessGreen.copy(alpha = 0.14f) else ErrorRed.copy(alpha = 0.14f)
+                                ) {
+                                    Text(
+                                        text = if (banner.active) "فعال" else "غیرفعال",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (banner.active) SuccessGreen else ErrorRed,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                            if (banner.description.isNotBlank()) {
+                                Text(banner.description, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                OutlinedButton(
+                                    onClick = { editingThis = true },
+                                    border = BorderStroke(1.dp, GoldAccent),
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                                ) {
+                                    Icon(Icons.Default.Edit, contentDescription = "ویرایش تالار", tint = DarkBrown, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("ویرایش", color = DarkBrown, style = MaterialTheme.typography.labelSmall)
+                                }
+                                IconButton(
+                                    onClick = { onDeleteManagedHallBanner(banner.id) },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(Icons.Default.Delete, contentDescription = "حذف زیرساخت تالار", tint = ErrorRed)
+                                }
+                            }
+                        }
+                    }
+                    if (editingThis) {
+                        ToolsManagedHallBannerDialog(
+                            initial = banner,
+                            onDismiss = { editingThis = false },
+                            onSave = onSaveManagedHallBanner
+                        )
+                    }
+                }
+            }
+        }
+        else -> {
+            item(key = "tools_exec_stage_filters") {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(
+                        "ALL" to "همه (${execRequests.size})",
+                        "NEW" to "جدید",
+                        "IN_REVIEW" to "در حال بررسی",
+                        "APPROVED" to "تأییدشده",
+                        "SCHEDULED" to "زمان‌بندی‌شده",
+                        "FILMED_PUBLISHED" to "منتشرشده",
+                        "REJECTED" to "ردشده"
+                    ).forEach { (stKey, lbl) ->
+                        FilterChip(
+                            selected = execStageFilter == stKey,
+                            onClick = { onExecStageFilterChange(stKey) },
+                            label = { Text(lbl, style = MaterialTheme.typography.labelSmall) }
+                        )
+                    }
+                }
+            }
+            val shown = execRequests.filter { req ->
+                val matchesStatus = execStageFilter == "ALL" || req.status.equals(execStageFilter, ignoreCase = true)
+                val matchesSearch = qTrim.isBlank() ||
+                    req.title.contains(qTrim, true) ||
+                    req.userName.contains(qTrim, true) ||
+                    req.clubTitle.contains(qTrim, true) ||
+                    req.hallAssignment.contains(qTrim, true)
+                matchesStatus && matchesSearch
+            }
+            if (shown.isEmpty()) {
+                item { EmptyInfoCard("درخواست اجرایی مطابق فیلتر ثبت نشده است.") }
+            } else {
+                items(shown, key = { "exec_${it.id}" }) { req ->
+                    var showWorkflowDialog by remember(req.id) { mutableStateOf(false) }
+                    var showPublishDialog by remember(req.id) { mutableStateOf(false) }
+                    BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp), modifier = Modifier.testTag("tools_exec_card_${req.id}")) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(req.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                                    Text("${req.userName} • ${req.clubTitle.ifBlank { req.clubId }}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                                }
+                                Surface(shape = RoundedCornerShape(999.dp), color = MokDeepNavy.copy(alpha = 0.1f)) {
+                                    Text(
+                                        text = "مرحله ${JalaliCalendar.toPersianDigits(req.stageNumber().toString())}/۹ • ${req.statusTitleFa()}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = ClassicalNavy,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                            if (req.description.isNotBlank()) Text(req.description, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                            val metaLines = buildList {
+                                if (req.hallAssignment.isNotBlank()) add("تالار: ${req.hallAssignment}")
+                                if (req.scheduledDateTimeText.isNotBlank()) add("زمان: ${req.scheduledDateTimeText}")
+                                if (req.equipmentNeeds.isNotBlank()) add("تجهیزات: ${req.equipmentNeeds}")
+                                if (req.trainingSupportNote.isNotBlank()) add("آموزش: ${req.trainingSupportNote}")
+                                if (req.adminNote.isNotBlank()) add("یادداشت مدیر: ${req.adminNote}")
+                            }
+                            if (metaLines.isNotEmpty()) {
+                                Text(metaLines.joinToString(" • "), style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
+                            }
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                Button(
+                                    onClick = { showWorkflowDialog = true },
+                                    colors = ButtonDefaults.buttonColors(containerColor = MokDeepNavy, contentColor = GoldLight),
+                                    modifier = Modifier.heightIn(min = 48.dp).testTag("tools_exec_workflow_btn_${req.id}")
+                                ) { Text("مدیریت ۹ مرحله‌ای", style = MaterialTheme.typography.labelSmall) }
+                                if (onPublishExecRequestVideo != null) {
+                                    OutlinedButton(
+                                        onClick = { showPublishDialog = true },
+                                        border = BorderStroke(1.dp, TraditionalJade),
+                                        modifier = Modifier.heightIn(min = 48.dp).testTag("tools_exec_publish_btn_${req.id}")
+                                    ) { Text("انتشار فیلم آرشیو", color = TraditionalJade, style = MaterialTheme.typography.labelSmall) }
+                                }
+                                OutlinedButton(
+                                    onClick = { onUpdateExecRequestStatus(req.id, "APPROVED", "تأیید درخواست اجرا") },
+                                    border = BorderStroke(1.dp, SuccessGreen),
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) { Text("تأیید فوری", color = SuccessGreen, style = MaterialTheme.typography.labelSmall) }
+                                OutlinedButton(
+                                    onClick = { onUpdateExecRequestStatus(req.id, "ARCHIVED", "انتقال به آرشیو") },
+                                    border = BorderStroke(1.dp, GoldAccent),
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) { Text("آرشیو", color = DarkBrown, style = MaterialTheme.typography.labelSmall) }
+                            }
+                        }
+                    }
+                    if (showWorkflowDialog) {
+                        ToolsClubWorkflowDialog(
+                            req = req,
+                            onDismiss = { showWorkflowDialog = false },
+                            onSaveWorkflow = { id, st, note, tr, hall, sch, eq ->
+                                if (onUpdateExecRequestWorkflow != null) {
+                                    onUpdateExecRequestWorkflow(id, st, note, tr, hall, sch, eq)
+                                } else {
+                                    onUpdateExecRequestStatus(id, st, note)
+                                }
+                            }
+                        )
+                    }
+                    if (showPublishDialog && onPublishExecRequestVideo != null) {
+                        ToolsPublishArchiveVideoDialog(
+                            req = req,
+                            onDismiss = { showPublishDialog = false },
+                            onPublish = onPublishExecRequestVideo
+                        )
                     }
                 }
             }
@@ -967,20 +1359,25 @@ fun LazyListScope.unifiedReportsAnalyticsSection(
     report: AdminAnalyticsReport,
     onSelectReportTab: (String) -> Unit,
     onShareExcelCsv: () -> Unit,
-    onSaveExcelCsvToDevice: () -> Unit
+    onSaveExcelCsvToDevice: () -> Unit,
+    selectedXlsxDataset: XlsxExportDataset = XlsxExportDataset.USERS,
+    onSelectXlsxDataset: (XlsxExportDataset) -> Unit = {},
+    onExportXlsx: (dataset: XlsxExportDataset, saveToDevice: Boolean) -> Unit = { _, save ->
+        if (save) onSaveExcelCsvToDevice() else onShareExcelCsv()
+    }
 ) {
     item {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(
-                "USERS_MEMBERS" to "آمار کاربران، اعضا و درخواست‌ها",
-                "STRUCTURES_EXPIRED" to "آمار ساختارها و منقضی‌شده‌ها",
+                "USERS_MEMBERS" to "آمار کاربران، اعضا و روندها",
+                "STRUCTURES_EXPIRED" to "ساختارها، ظرفیت و منقضی‌ها",
                 "MANAGERS" to "عملکرد مدیران",
-                "EXCEL" to "خروجی Excel"
+                "EXCEL" to "خروجی Excel (XLSX)"
             ).forEach { (key, label) ->
                 FilterChip(
                     selected = activeReportTab == key,
                     onClick = { onSelectReportTab(key) },
-                    label = { Text(label) },
+                    label = { Text(label, style = MaterialTheme.typography.labelSmall) },
                     modifier = Modifier.testTag("unified_report_tab_$key")
                 )
             }
@@ -996,32 +1393,42 @@ fun LazyListScope.unifiedReportsAnalyticsSection(
                 ) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Default.TableView, contentDescription = null, tint = TraditionalJade)
-                            Text("خروجی اکسل اعضا، عضویت‌ها و ساختارهای MOK", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                            Icon(Icons.Default.TableView, contentDescription = "خروجی اکسل واقعی", tint = TraditionalJade)
+                            Text("خروجی واقعی Excel (.xlsx) با رعایت فیلترها و مجوزها", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
                         }
                         Text(
-                            text = "فایل خروجی با فرمت CSV سازگار با Microsoft Excel (همراه با UTF-8 BOM برای نمایش صحیح حروف فارسی) و شامل ستون‌های ردیف، نام، تماس، ساختار، دسته، زیرمجموعه، وضعیت، شروع/پایان اعتبار ۳۰ روزه و تعداد تمدید تولید می‌شود.",
+                            text = "فایل استاندارد اکسل (OOXML XLSX) با ستون‌های فارسی، تاریخ خوانا، حفظ صفر ابتدای شماره تماس و شناسه‌ها، بدون داده‌های تکراری و همراه با ثبت ممیزی تولید می‌شود:",
                             style = MaterialTheme.typography.bodySmall,
                             color = DarkBrown
                         )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            XlsxExportDataset.entries.forEach { ds ->
+                                FilterChip(
+                                    selected = selectedXlsxDataset == ds,
+                                    onClick = { onSelectXlsxDataset(ds) },
+                                    label = { Text(ds.titleFa, style = MaterialTheme.typography.labelSmall) },
+                                    modifier = Modifier.testTag("xlsx_dataset_chip_${ds.wireKey}")
+                                )
+                            }
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             Button(
-                                onClick = onShareExcelCsv,
+                                onClick = { onExportXlsx(selectedXlsxDataset, false) },
                                 colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade, contentColor = Color.White),
                                 modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("report_excel_share_btn")
                             ) {
-                                Icon(Icons.Default.Share, contentDescription = null)
+                                Icon(Icons.Default.Share, contentDescription = "اشتراک‌گذاری XLSX")
                                 Spacer(Modifier.width(4.dp))
-                                Text("اشتراک‌گذاری CSV / Excel", fontWeight = FontWeight.Bold)
+                                Text("اشتراک‌گذاری XLSX", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall)
                             }
                             OutlinedButton(
-                                onClick = onSaveExcelCsvToDevice,
+                                onClick = { onExportXlsx(selectedXlsxDataset, true) },
                                 border = BorderStroke(1.dp, DarkBrown),
                                 modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("report_excel_save_btn")
                             ) {
-                                Icon(Icons.Default.Download, contentDescription = null, tint = DarkBrown)
+                                Icon(Icons.Default.Download, contentDescription = "ذخیره فایل XLSX در دستگاه", tint = DarkBrown)
                                 Spacer(Modifier.width(4.dp))
-                                Text("ذخیره فایل در دستگاه", color = DarkBrown, fontWeight = FontWeight.Bold)
+                                Text("ذخیره XLSX در دستگاه", color = DarkBrown, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     }
@@ -1030,14 +1437,14 @@ fun LazyListScope.unifiedReportsAnalyticsSection(
         }
         "MANAGERS" -> {
             if (report.managerPerformance.isEmpty()) {
-                item { EmptyInfoCard("هنوز عملکرد ثبت‌شده‌ای برای مدیران وجود ندارد.") }
+                item { EmptyInfoCard("هنوز عملکرد ثبت‌شده‌ای برای مدیران در دیتابیس ثبت نشده است.") }
             } else {
                 items(report.managerPerformance, key = { "mgr_${it.username}" }) { mgr ->
                     BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("${mgr.username}${if (mgr.role.isNotBlank()) " (${mgr.role})" else ""}", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
                             Text(
-                                text = "کل اقدامات: ${mgr.totalActions} • تأیید: ${mgr.approvedCount} • تمدید: ${mgr.renewedCount} • رد: ${mgr.rejectedCount} • لغو: ${mgr.revokedCount}",
+                                text = "کل اقدامات: ${JalaliCalendar.toPersianDigits(mgr.totalActions.toString())} • تأیید: ${JalaliCalendar.toPersianDigits(mgr.approvedCount.toString())} • تمدید: ${JalaliCalendar.toPersianDigits(mgr.renewedCount.toString())} • رد: ${JalaliCalendar.toPersianDigits(mgr.rejectedCount.toString())} • لغو: ${JalaliCalendar.toPersianDigits(mgr.revokedCount.toString())}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = DeepGold
                             )
@@ -1050,10 +1457,28 @@ fun LazyListScope.unifiedReportsAnalyticsSection(
             }
         }
         "STRUCTURES_EXPIRED" -> {
+            item {
+                BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("خلاصه ظرفیت مصرف‌شده ساختارها", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "کل ساختارها: ${JalaliCalendar.toPersianDigits(report.totalStructures.toString())} • ظرفیت محدود ثبت‌شده: ${JalaliCalendar.toPersianDigits(report.totalCapacityAllStructures.toString())} نفر • اشغال‌شده: ${JalaliCalendar.toPersianDigits(report.totalOccupiedSlots.toString())} • درصد مصرف کلی: ${JalaliCalendar.toPersianDigits(report.overallUtilizationPercent.toString())}٪",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ClassicalNavy
+                        )
+                        LinearProgressIndicator(
+                            progress = { (report.overallUtilizationPercent.toFloat() / 100f).coerceIn(0f, 1f) },
+                            color = if (report.overallUtilizationPercent > 85) StageBurgundy else TraditionalJade,
+                            trackColor = GoldAccent.copy(alpha = 0.22f),
+                            modifier = Modifier.fillMaxWidth().height(7.dp)
+                        )
+                    }
+                }
+            }
             items(report.categoryStats, key = { "cat_stat_${it.categoryKey}" }) { cs ->
                 BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("${cs.categoryLabel} (${cs.structuresCount} ساختار)", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                        Text("${cs.categoryLabel} (${JalaliCalendar.toPersianDigits(cs.structuresCount.toString())} ساختار)", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
                         Text(
                             text = "فعال: ${cs.activeMembers} • در انتظار: ${cs.pendingRequests} • نزدیک انقضا: ${cs.expiringSoon} • منقضی: ${cs.expiredMembers} • لغوشده: ${cs.revokedCount}",
                             style = MaterialTheme.typography.bodySmall,
@@ -1067,13 +1492,40 @@ fun LazyListScope.unifiedReportsAnalyticsSection(
             item {
                 BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("شاخص‌های کلیدی کاربران و عضویت‌ها", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
-                        Text("• کل کاربران: ${report.totalUsers} (فعال: ${report.activeUserAccounts} | معلق: ${report.suspendedUserAccounts})", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
-                        Text("• کل رکوردهای عضویت: ${report.totalMemberships}", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
-                        Text("• اعضای فعال ۳۰ روزه: ${report.activeMemberships} | در انتظار: ${report.pendingMemberships}", style = MaterialTheme.typography.bodySmall, color = TraditionalJade)
-                        Text("• نزدیک به انقضا: ${report.expiringSoonMemberships} | منقضی‌شده: ${report.expiredMemberships}", style = MaterialTheme.typography.bodySmall, color = FestivalAmber)
-                        Text("• ردشده: ${report.rejectedMemberships} | لغوشده: ${report.revokedMemberships} | تمدیدها: ${report.renewalTotalCount}", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
-                        Text("• نرخ تأیید: ${report.approvalRatePercent}٪", style = MaterialTheme.typography.titleSmall, color = DeepGold, fontWeight = FontWeight.Bold)
+                        Text("داشبورد آماری کاربران، مدیران و عضویت‌ها (داده واقعی)", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                        Text("• کل حساب‌های یکپارچه: ${report.totalUnifiedAccounts.coerceAtLeast(report.totalUsers)} (کاربران ثبت‌شده: ${report.totalUsers} | کاربران عادی: ${report.ordinaryUsersCount})", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                        Text("• مدیران RBAC: ${report.totalAdmins} (فعال: ${report.activeAdminsCount}) | حساب‌های فعال: ${report.activeUserAccounts} | معلق: ${report.suspendedUserAccounts}", style = MaterialTheme.typography.bodySmall, color = ClassicalNavy)
+                        Text("• اعضای فعال ۳۰ روزه: ${report.activeMemberships} | در انتظار: ${report.pendingMemberships} | کل رکوردها: ${report.totalMemberships}", style = MaterialTheme.typography.bodySmall, color = TraditionalJade)
+                        Text("• نزدیک انقضا: ${report.expiringSoonMemberships} | منقضی‌شده: ${report.expiredMemberships} | رد/لغوشده: ${report.rejectedMemberships + report.revokedMemberships}", style = MaterialTheme.typography.bodySmall, color = FestivalAmber)
+                        Text("• نرخ تأیید: ${report.approvalRatePercent}٪ • مصرف ظرفیت کل: ${report.overallUtilizationPercent}٪", style = MaterialTheme.typography.titleSmall, color = DeepGold, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            if (report.membershipTrend.isNotEmpty() || report.registrationTrend.isNotEmpty()) {
+                item {
+                    BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("روند عضویت و ثبت‌نام‌های اخیر", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                            if (report.membershipTrend.isNotEmpty()) {
+                                val maxVal = report.membershipTrend.maxOfOrNull { it.active + it.pending + it.expired }?.coerceAtLeast(1) ?: 1
+                                report.membershipTrend.takeLast(7).forEach { pt ->
+                                    val totalPt = pt.active + pt.pending + pt.expired
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text("${pt.date}: فعال ${pt.active} • در انتظار ${pt.pending} • منقضی ${pt.expired}", style = MaterialTheme.typography.labelSmall, color = DarkBrown)
+                                        LinearProgressIndicator(
+                                            progress = { (totalPt.toFloat() / maxVal.toFloat()).coerceIn(0.05f, 1f) },
+                                            color = TraditionalJade,
+                                            trackColor = GoldAccent.copy(alpha = 0.2f),
+                                            modifier = Modifier.fillMaxWidth().height(5.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            if (report.registrationTrend.isNotEmpty()) {
+                                HorizontalDivider(color = GoldAccent.copy(alpha = 0.25f))
+                                Text("ثبت‌نام کاربران اخیر: ${report.registrationTrend.takeLast(7).joinToString(" | ") { "${it.date}: ${it.count}" }}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                            }
+                        }
                     }
                 }
             }

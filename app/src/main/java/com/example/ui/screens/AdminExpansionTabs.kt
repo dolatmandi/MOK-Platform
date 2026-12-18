@@ -48,6 +48,8 @@ import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.VideoFile
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -70,6 +72,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -465,12 +468,18 @@ private fun MusicClinicProblemsAdminCard(
                 color = DeepGold
             )
 
+            val clinicCms = com.example.ui.cms.LocalMokCmsConfig.current
+            val clinicEditor = com.example.ui.cms.LocalMokCmsAdminEditor.current
             problems.sortedBy { it.sortOrder }.forEach { axis ->
+                val axisVisId = "clinic_axis_${axis.id}"
+                val isAxisHidden = clinicCms.isHidden(axisVisId) || !axis.active
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = WarmWhite,
                     border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.45f)),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .alpha(if (isAxisHidden) 0.50f else 1f)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(10.dp),
@@ -478,7 +487,7 @@ private fun MusicClinicProblemsAdminCard(
                     ) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "${axis.sortOrder}. ${axis.title} (${if (axis.active) "فعال" else "غیرفعال"})",
+                                text = "${axis.sortOrder}. ${axis.title} (${if (!isAxisHidden) "فعال" else "مخفی از کاربران"})",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = DarkBrown,
                                 fontWeight = FontWeight.Bold
@@ -492,8 +501,18 @@ private fun MusicClinicProblemsAdminCard(
                         }) {
                             Icon(Icons.Default.Edit, contentDescription = "ویرایش موضوع کلینیک", tint = DarkBrown)
                         }
-                        IconButton(onClick = { onDeleteProblem(axis.id) }) {
-                            Icon(Icons.Default.Delete, contentDescription = "حذف موضوع کلینیک", tint = MaterialTheme.colorScheme.error)
+                        IconButton(
+                            onClick = {
+                                clinicEditor.onToggleVisibility(axisVisId, axis.title)
+                                onSaveProblem(axis.copy(active = isAxisHidden))
+                            },
+                            modifier = Modifier.testTag("admin_clinic_eye_${axis.id}")
+                        ) {
+                            Icon(
+                                imageVector = if (isAxisHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                contentDescription = if (isAxisHidden) "نمایان کردن موضوع کلینیک" else "مخفی کردن موضوع کلینیک",
+                                tint = if (isAxisHidden) MaterialTheme.colorScheme.error else DarkBrown
+                            )
                         }
                     }
                 }
@@ -609,12 +628,18 @@ private fun InternalBannersAdminCard(
                 color = DarkBrown,
                 fontWeight = FontWeight.Bold
             )
+            val bannerCms = com.example.ui.cms.LocalMokCmsConfig.current
+            val bannerEditor = com.example.ui.cms.LocalMokCmsAdminEditor.current
             banners.forEach { b ->
+                val bannerVisId = "internal_banner_${b.id}"
+                val isBannerHidden = bannerCms.isHidden(bannerVisId) || !b.active
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = WarmWhite,
                     border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.45f)),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .alpha(if (isBannerHidden) 0.50f else 1f)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(10.dp),
@@ -622,7 +647,7 @@ private fun InternalBannersAdminCard(
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                text = "${b.title} (${if (b.active) "فعال" else "غیرفعال"})",
+                                text = "${b.title} (${if (!isBannerHidden) "فعال" else "مخفی از کاربران"})",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = DarkBrown,
                                 fontWeight = FontWeight.Bold
@@ -644,8 +669,18 @@ private fun InternalBannersAdminCard(
                         }) {
                             Icon(Icons.Default.Edit, contentDescription = "ویرایش بنر", tint = DarkBrown)
                         }
-                        IconButton(onClick = { onDeleteBanner(b.id) }) {
-                            Icon(Icons.Default.Delete, contentDescription = "حذف بنر", tint = MaterialTheme.colorScheme.error)
+                        IconButton(
+                            onClick = {
+                                bannerEditor.onToggleVisibility(bannerVisId, b.title)
+                                onSaveBanner(b.copy(active = isBannerHidden))
+                            },
+                            modifier = Modifier.testTag("admin_banner_eye_${b.id}")
+                        ) {
+                            Icon(
+                                imageVector = if (isBannerHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                contentDescription = if (isBannerHidden) "نمایان کردن بنر" else "مخفی کردن بنر",
+                                tint = if (isBannerHidden) MaterialTheme.colorScheme.error else DarkBrown
+                            )
                         }
                     }
                 }
@@ -1153,19 +1188,48 @@ private fun RegistrationFormAdminEditorCard(
 
     BetmoLuxuryGlassCard(shape = RoundedCornerShape(18.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("فیلدهای پویای فرم ثبت‌نام ۳ مرحله‌ای", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+            Text(
+                text = com.example.ui.cms.mokCmsText("admin.reg_form.title", "فیلدهای پویای فرم ثبت‌نام ۳ مرحله‌ای"),
+                style = MaterialTheme.typography.titleMedium,
+                color = DarkBrown,
+                fontWeight = FontWeight.Bold
+            )
+            val regFormCms = com.example.ui.cms.LocalMokCmsConfig.current
+            val regFormEditor = com.example.ui.cms.LocalMokCmsAdminEditor.current
             fields.forEachIndexed { idx, field ->
+                val fieldVisId = "reg_field_${field.id}"
+                val isFieldHidden = regFormCms.isHidden(fieldVisId) || !field.active
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .alpha(if (isFieldHidden) 0.50f else 1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("${field.label} (گام ${field.step})", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = "${field.label} (گام ${field.step})${if (isFieldHidden) " • مخفی" else ""}",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = DarkBrown,
+                            fontWeight = FontWeight.SemiBold
+                        )
                         Text(if (field.required) "اجباری" else "اختیاری", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                     }
-                    IconButton(onClick = { fields = fields.filterIndexed { i, _ -> i != idx } }) {
-                        Icon(Icons.Default.Delete, contentDescription = "حذف فیلد", tint = MaterialTheme.colorScheme.error)
+                    IconButton(
+                        onClick = {
+                            val nextActive = isFieldHidden
+                            fields = fields.mapIndexed { i, item ->
+                                if (i == idx) item.copy(active = nextActive) else item
+                            }
+                            regFormEditor.onToggleVisibility(fieldVisId, field.label)
+                        },
+                        modifier = Modifier.testTag("admin_reg_field_eye_${field.id}")
+                    ) {
+                        Icon(
+                            imageVector = if (isFieldHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                            contentDescription = if (isFieldHidden) "نمایان کردن فیلد" else "مخفی کردن فیلد",
+                            tint = if (isFieldHidden) MaterialTheme.colorScheme.error else DarkBrown
+                        )
                     }
                 }
             }

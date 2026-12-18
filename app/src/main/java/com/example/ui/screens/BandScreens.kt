@@ -167,7 +167,7 @@ fun BandExplorerScreen(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .background(CreamBg)
+                .background(com.example.ui.theme.mokScreenBackgroundFallback())
         ) {
             val isWideFourColumn = maxWidth >= 840.dp
 
@@ -399,7 +399,7 @@ fun BandPathDetailScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(CreamBg),
+                .background(com.example.ui.theme.mokScreenBackgroundFallback()),
             contentAlignment = Alignment.TopCenter
         ) {
             Column(

@@ -173,11 +173,25 @@ fun AuthScreen(
     var adminLoading by remember { mutableStateOf(false) }
     var adminError by remember { mutableStateOf<String?>(null) }
 
+    val hasScreenBg = com.example.ui.theme.LocalMokScreenComponentId.current != null
+    val authScreenColors = com.example.ui.theme.rememberMokResolvedColors(
+        componentId = "screen_auth",
+        sectionId = com.example.ui.theme.MokThemeSections.ACCESS,
+        defaultContainerColor = WarmWhite,
+        defaultBackgroundColor = CreamBg,
+        defaultTitleColor = DarkBrown,
+        defaultSubtitleColor = DeepGold,
+        defaultTextColor = DarkBrown
+    )
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(listOf(WarmWhite, CreamBg, WarmWhite))
+            .then(
+                if (hasScreenBg && (authScreenColors.hasBackgroundOverride || authScreenColors.hasSurfaceOverride || authScreenColors.hasCustomGradient)) {
+                    Modifier
+                } else {
+                    Modifier.background(Brush.verticalGradient(listOf(WarmWhite, CreamBg, WarmWhite)))
+                }
             )
     ) {
         FloatingMusicalAtmosphere(darkTheme = false)
@@ -222,14 +236,14 @@ fun AuthScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = stringResource(R.string.btmo_signin_title),
+                    text = com.example.ui.cms.mokCmsText("auth.hero.title", stringResource(R.string.btmo_signin_title)),
                     style = MaterialTheme.typography.headlineSmall,
                     color = DarkBrown,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center
                 )
                 Text(
-                    text = stringResource(R.string.btmo_signin_subtitle),
+                    text = com.example.ui.cms.mokCmsText("auth.hero.subtitle", stringResource(R.string.btmo_signin_subtitle)),
                     style = MaterialTheme.typography.bodySmall,
                     color = DarkBrown.copy(alpha = 0.78f),
                     textAlign = TextAlign.Center
@@ -244,6 +258,8 @@ fun AuthScreen(
                     .fillMaxWidth()
                     .widthIn(max = 540.dp)
                     .testTag("user_auth_card"),
+                cardId = "auth_user_card",
+                sectionId = com.example.ui.theme.MokThemeSections.ACCESS,
                 shape = RoundedCornerShape(24.dp),
                 containerColor = WarmWhite.copy(alpha = 0.94f)
             ) {
@@ -290,7 +306,7 @@ fun AuthScreen(
                         FilterChip(
                             selected = !userIsRegisterMode,
                             onClick = { userIsRegisterMode = false; userError = null },
-                            label = { Text("ورود کاربر") },
+                            label = { Text(com.example.ui.cms.mokCmsText("auth.tab.login", "ورود کاربر")) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = DarkBrown,
                                 selectedLabelColor = GoldLight
@@ -300,7 +316,7 @@ fun AuthScreen(
                         FilterChip(
                             selected = userIsRegisterMode,
                             onClick = { userIsRegisterMode = true; userError = null },
-                            label = { Text("ثبت‌نام عضو جدید") },
+                            label = { Text(com.example.ui.cms.mokCmsText("auth.tab.register", "ثبت‌نام عضو جدید")) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = DarkBrown,
                                 selectedLabelColor = GoldLight
@@ -480,7 +496,7 @@ fun AuthScreen(
                                 modifier = Modifier.testTag("forgot_password_button")
                             ) {
                                 Text(
-                                    text = "بازیابی حساب / فراموشی رمز (بدون پیامک)",
+                                    text = com.example.ui.cms.mokCmsText("auth.btn.forgot_password", "بازیابی حساب / فراموشی رمز (بدون پیامک)"),
                                     color = DeepGold,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -768,7 +784,11 @@ fun AuthScreen(
                             Icon(Icons.Default.Person, contentDescription = null, tint = GoldAccent)
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = if (userIsRegisterMode) "ثبت‌نام و ورود کاربر" else "ورود با شماره موبایل",
+                                text = if (userIsRegisterMode) {
+                                    com.example.ui.cms.mokCmsText("auth.btn.submit_register", "ثبت‌نام و ورود کاربر")
+                                } else {
+                                    com.example.ui.cms.mokCmsText("auth.btn.submit_login", "ورود با شماره موبایل")
+                                },
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -797,20 +817,38 @@ fun AuthScreen(
             // =========================================================================
             // CARD 2: «ورود مدیریت BETMO» (Separated Admin Username + Password Route)
             // =========================================================================
+            val adminCardColors = com.example.ui.theme.rememberMokResolvedColors(
+                componentId = "auth_admin_card",
+                sectionId = com.example.ui.theme.MokThemeSections.ADMIN,
+                defaultContainerColor = LuxuryBlack,
+                defaultTitleColor = GoldLight,
+                defaultSubtitleColor = WarmWhite,
+                defaultTextColor = WarmWhite,
+                defaultIconColor = GoldLight,
+                defaultBorderColor = GoldAccent
+            )
+            val adminBg = if (adminCardColors.hasSurfaceOverride || adminCardColors.hasBackgroundOverride) adminCardColors.containerColor else LuxuryBlack
+            val adminTitleColor = if (adminCardColors.hasTitleOverride || adminCardColors.hasSurfaceOverride) adminCardColors.titleColor else GoldLight
+            val adminSubtitleColor = if (adminCardColors.hasSubtitleOverride || adminCardColors.hasSurfaceOverride) adminCardColors.subtitleColor else WarmWhite.copy(alpha = 0.78f)
+            val adminIconTint = if (adminCardColors.hasIconOverride || adminCardColors.hasSurfaceOverride) adminCardColors.iconTintColor else GoldLight
+            val adminBorderBrush = if (adminCardColors.hasBorderOverride) androidx.compose.ui.graphics.SolidColor(adminCardColors.borderColor) else MetallicGoldBrush
+            val adminCardGrad = adminCardColors.surfaceGradientBrush()
+                ?: if (adminCardColors.hasSurfaceOverride || adminCardColors.hasBackgroundOverride) null else LuxuryDarkGoldBrush
+
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 540.dp)
                     .testTag("admin_auth_card"),
                 shape = RoundedCornerShape(24.dp),
-                color = LuxuryBlack,
-                border = BorderStroke(1.5.dp, MetallicGoldBrush),
+                color = adminBg,
+                border = BorderStroke(1.5.dp, adminBorderBrush),
                 shadowElevation = 8.dp
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(LuxuryDarkGoldBrush)
+                        .then(if (adminCardGrad != null) Modifier.background(adminCardGrad) else Modifier)
                         .padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -825,7 +863,7 @@ fun AuthScreen(
                             Icon(
                                 imageVector = Icons.Default.AdminPanelSettings,
                                 contentDescription = null,
-                                tint = GoldLight,
+                                tint = adminIconTint,
                                 modifier = Modifier.padding(10.dp)
                             )
                         }
@@ -833,13 +871,13 @@ fun AuthScreen(
                             Text(
                                 text = "ورود مدیریت MOK",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = GoldLight,
+                                color = adminTitleColor,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
                                 text = "مسیر اختصاصی مالک (Owner)، ادمین و مدیر محتوا",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = WarmWhite.copy(alpha = 0.78f)
+                                color = adminSubtitleColor
                             )
                         }
                     }
@@ -969,7 +1007,7 @@ fun AuthScreen(
                     .testTag("continue_as_visitor_button")
             ) {
                 Text(
-                    text = "ورود آزاد (مشاهده عمومی بدون ثبت‌نام)",
+                    text = com.example.ui.cms.mokCmsText("auth.btn.guest_back", "ورود آزاد (مشاهده عمومی بدون ثبت‌نام)"),
                     color = DarkBrown,
                     fontWeight = FontWeight.Bold
                 )

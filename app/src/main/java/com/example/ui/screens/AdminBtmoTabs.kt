@@ -25,6 +25,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.VideoFile
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -47,6 +49,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -130,14 +133,34 @@ fun LazyListScope.adminOrganizationsFloorsPositionsSocialSection(
         }
     }
     items(organizations, key = { "org_${it.id}" }) { org ->
-        BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
+        val cmsConfig = com.example.ui.cms.LocalMokCmsConfig.current
+        val cmsEditor = com.example.ui.cms.LocalMokCmsAdminEditor.current
+        val orgVisId = "org_card_${org.id}"
+        val isOrgHidden = cmsConfig.isHidden(orgVisId)
+        BetmoLuxuryGlassCard(
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.alpha(if (isOrgHidden) 0.50f else 1f)
+        ) {
             Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(org.name, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
-                    Text("${org.categoryType} • ${if (org.active) "فعال" else "غیرفعال"}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                    Text(
+                        text = "${org.categoryType} • ${if (isOrgHidden) "مخفی از کاربران" else if (org.active) "فعال" else "غیرفعال"}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isOrgHidden) MaterialTheme.colorScheme.error else DeepGold
+                    )
                 }
                 IconButton(onClick = { onEditOrg(org) }) { Icon(Icons.Default.Edit, contentDescription = "ویرایش") }
-                IconButton(onClick = { onDeleteOrg(org.id) }) { Icon(Icons.Default.Delete, contentDescription = "حذف", tint = MaterialTheme.colorScheme.error) }
+                IconButton(
+                    onClick = { cmsEditor.onToggleVisibility(orgVisId, org.name) },
+                    modifier = Modifier.testTag("admin_org_eye_${org.id}")
+                ) {
+                    Icon(
+                        imageVector = if (isOrgHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                        contentDescription = if (isOrgHidden) "نمایان کردن تشکل" else "مخفی کردن تشکل",
+                        tint = if (isOrgHidden) MaterialTheme.colorScheme.error else DarkBrown
+                    )
+                }
             }
         }
     }
@@ -761,24 +784,58 @@ fun LazyListScope.adminHousesClubsAndUsersSection(
         }
     }
     items(houses, key = { "house_${it.id}" }) { house ->
-        BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
+        val cmsConfig = com.example.ui.cms.LocalMokCmsConfig.current
+        val cmsEditor = com.example.ui.cms.LocalMokCmsAdminEditor.current
+        val houseVisId = "house_card_${house.id}"
+        val isHouseHidden = cmsConfig.isHidden(houseVisId) || !house.active
+        BetmoLuxuryGlassCard(
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.alpha(if (isHouseHidden) 0.50f else 1f)
+        ) {
             Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("${house.name} (${if (house.active) "فعال" else "مخفی"})", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                    Text("${house.name} (${if (!isHouseHidden) "فعال" else "مخفی از کاربران"})", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
                     Text("ساز: ${house.instrumentName}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                 }
                 IconButton(onClick = { onEditHouse(house) }) { Icon(Icons.Default.Edit, contentDescription = "ویرایش") }
+                IconButton(
+                    onClick = { cmsEditor.onToggleVisibility(houseVisId, house.name) },
+                    modifier = Modifier.testTag("admin_house_eye_${house.id}")
+                ) {
+                    Icon(
+                        imageVector = if (isHouseHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                        contentDescription = if (isHouseHidden) "نمایان کردن خانه ساز" else "مخفی کردن خانه ساز",
+                        tint = if (isHouseHidden) MaterialTheme.colorScheme.error else DarkBrown
+                    )
+                }
             }
         }
     }
     items(clubs, key = { "club_${it.id}" }) { club ->
-        BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
+        val cmsConfig = com.example.ui.cms.LocalMokCmsConfig.current
+        val cmsEditor = com.example.ui.cms.LocalMokCmsAdminEditor.current
+        val clubVisId = "club_card_${club.id}"
+        val isClubHidden = cmsConfig.isHidden(clubVisId) || !club.active
+        BetmoLuxuryGlassCard(
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.alpha(if (isClubHidden) 0.50f else 1f)
+        ) {
             Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("${club.name} (${if (club.active) "فعال" else "مخفی"})", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                    Text("${club.name} (${if (!isClubHidden) "فعال" else "مخفی از کاربران"})", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
                     Text("سبک: ${club.genreName}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                 }
                 IconButton(onClick = { onEditClub(club) }) { Icon(Icons.Default.Edit, contentDescription = "ویرایش") }
+                IconButton(
+                    onClick = { cmsEditor.onToggleVisibility(clubVisId, club.name) },
+                    modifier = Modifier.testTag("admin_club_eye_${club.id}")
+                ) {
+                    Icon(
+                        imageVector = if (isClubHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                        contentDescription = if (isClubHidden) "نمایان کردن کلوب" else "مخفی کردن کلوب",
+                        tint = if (isClubHidden) MaterialTheme.colorScheme.error else DarkBrown
+                    )
+                }
             }
         }
     }

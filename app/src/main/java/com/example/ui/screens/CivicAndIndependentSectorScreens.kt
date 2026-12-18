@@ -127,7 +127,9 @@ fun CivicSectorScreen(
         mimeType: String,
         onUploaded: (String) -> Unit
     ) -> Unit = { _, _, _, _, _ -> },
-    onSaveIntroVideo: (newVideoUrl: String, newCoverUrl: String) -> Unit = { _, _ -> }
+    onSaveIntroVideo: (newVideoUrl: String, newCoverUrl: String) -> Unit = { _, _ -> },
+    onSaveNotableMember: ((NotableMember) -> Unit)? = null,
+    onDeleteNotableMember: ((String) -> Unit)? = null
 ) {
     val civicOrg = organizations.firstOrNull { it.active && it.resolvedSectorKey() == "CIVIC" }
     val targetOrgId = civicOrg?.id ?: "org_civic"
@@ -137,7 +139,7 @@ fun CivicSectorScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBg),
+            .background(com.example.ui.theme.mokScreenBackgroundFallback()),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
@@ -249,8 +251,11 @@ fun CivicSectorScreen(
                     organizationName = civicOrg?.name ?: "تشکلهای شهروندی موسیقی",
                     notableMembers = notableMembers,
                     currentUserName = session.displayName,
+                    canManageCards = session.canManageNotableMemberCards,
                     onUploadPhoto = onUploadMemberPhoto,
-                    onRegisterMember = onRegisterOrgMemberInGazette
+                    onRegisterMember = onRegisterOrgMemberInGazette,
+                    onSaveMember = onSaveNotableMember,
+                    onDeleteMember = onDeleteNotableMember
                 )
             }
 
@@ -321,7 +326,7 @@ fun IndependentSectorScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBg),
+            .background(com.example.ui.theme.mokScreenBackgroundFallback()),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(

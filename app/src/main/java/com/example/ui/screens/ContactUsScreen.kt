@@ -89,7 +89,7 @@ fun ContactUsScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBg)
+            .background(com.example.ui.theme.mokScreenBackgroundFallback())
             .testTag("contact_us_list"),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)

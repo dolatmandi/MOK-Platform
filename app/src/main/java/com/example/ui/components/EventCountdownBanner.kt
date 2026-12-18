@@ -78,6 +78,7 @@ import com.example.ui.theme.MokMidnight
 import com.example.ui.theme.MokNavySlate
 import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.rememberMokResolvedColors
 import com.example.util.JalaliCalendar
 import com.example.util.PosterMediaValidator
 import com.example.util.ServerClock
@@ -236,23 +237,51 @@ fun EventCountdownBanner(
     val blockOrder = homeConfig?.infoBlockOrder?.takeIf { it.isNotEmpty() }
         ?: listOf("POSTER", "COUNTDOWN", "DESCRIPTION", "LOCATION", "ACTIONS")
 
+    val bannerColors = rememberMokResolvedColors(
+        componentId = "event_countdown_banner_card",
+        sectionId = com.example.ui.theme.MokThemeSections.WORKSHOPS,
+        defaultContainerColor = MokMidnight,
+        defaultBackgroundColor = MokDeepNavy,
+        defaultTitleColor = WarmWhite,
+        defaultSubtitleColor = GoldLight,
+        defaultTextColor = WarmWhite,
+        defaultBorderColor = GoldAccent,
+        defaultIconColor = MokMidnight
+    )
+    val bannerBg = if (bannerColors.hasSurfaceOverride || bannerColors.hasBackgroundOverride) bannerColors.containerColor else MokMidnight
+    val bannerBorder = if (bannerColors.hasBorderOverride) androidx.compose.ui.graphics.SolidColor(bannerColors.borderColor) else MetallicGoldBrush
+    val bannerGrad = bannerColors.surfaceGradientBrush()
+        ?: if (bannerColors.hasSurfaceOverride || bannerColors.hasBackgroundOverride) {
+            Brush.verticalGradient(listOf(bannerColors.containerColor, bannerColors.containerSecondaryColor))
+        } else {
+            Brush.verticalGradient(listOf(MokMidnight, MokDeepNavy, MokMidnight))
+        }
+    val bannerSubtitleColor = if (bannerColors.hasSubtitleOverride || bannerColors.hasSurfaceOverride) bannerColors.subtitleColor else GoldLight
+    val bannerTitleColor = if (bannerColors.hasTitleOverride || bannerColors.hasSurfaceOverride) bannerColors.titleColor else WarmWhite
+    val bannerIconBadgeBg = when {
+        isCancelled -> StageBurgundy
+        bannerColors.hasButtonOverride -> bannerColors.buttonColor
+        else -> GoldAccent
+    }
+    val bannerIconTint = when {
+        isCancelled -> WarmWhite
+        bannerColors.hasIconOverride -> bannerColors.iconTintColor
+        else -> MokMidnight
+    }
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .testTag("event_countdown_banner"),
         shape = RoundedCornerShape(if (compact) 18.dp else 22.dp),
-        color = MokMidnight,
-        border = BorderStroke(1.5.dp, MetallicGoldBrush),
+        color = bannerBg,
+        border = BorderStroke(1.5.dp, bannerBorder),
         shadowElevation = if (compact) 5.dp else 8.dp
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(MokMidnight, MokDeepNavy, MokMidnight)
-                    )
-                )
+                .background(bannerGrad)
         ) {
             Column(
                 modifier = Modifier
@@ -275,13 +304,13 @@ fun EventCountdownBanner(
                             modifier = Modifier
                                 .size(if (compact) 32.dp else 38.dp)
                                 .clip(RoundedCornerShape(if (compact) 10.dp else 12.dp))
-                                .background(if (isCancelled) StageBurgundy else GoldAccent),
+                                .background(bannerIconBadgeBg),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Timer,
                                 contentDescription = "شمارش معکوس رویداد",
-                                tint = if (isCancelled) WarmWhite else MokMidnight,
+                                tint = bannerIconTint,
                                 modifier = Modifier.size(if (compact) 18.dp else 22.dp)
                             )
                         }
@@ -289,13 +318,13 @@ fun EventCountdownBanner(
                             Text(
                                 text = "شمارش معکوس رویداد",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = GoldLight,
+                                color = bannerSubtitleColor,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
                                 text = resolvedTitle,
                                 style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
-                                color = WarmWhite,
+                                color = bannerTitleColor,
                                 fontWeight = FontWeight.Bold
                             )
                         }

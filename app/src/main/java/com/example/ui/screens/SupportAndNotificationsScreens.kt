@@ -109,7 +109,7 @@ fun SupportTicketsScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(CreamBg)
+                .background(com.example.ui.theme.mokScreenBackgroundFallback())
                 .padding(24.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
@@ -144,7 +144,7 @@ fun SupportTicketsScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBg)
+            .background(com.example.ui.theme.mokScreenBackgroundFallback())
             .testTag("support_tickets_screen"),
         contentPadding = PaddingValues(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -156,7 +156,12 @@ fun SupportTicketsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("تیکت‌های پشتیبانی من", style = MaterialTheme.typography.titleLarge, color = DarkBrown, fontWeight = FontWeight.Bold)
+                Text(
+                    text = com.example.ui.cms.mokCmsText("support.hub.title", "تیکت‌های پشتیبانی من"),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = DarkBrown,
+                    fontWeight = FontWeight.Bold
+                )
                 Button(
                     onClick = { showCreateDialog = true },
                     colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
@@ -164,7 +169,7 @@ fun SupportTicketsScreen(
                 ) {
                     Icon(Icons.Default.Add, contentDescription = null)
                     Spacer(Modifier.width(4.dp))
-                    Text("تیکت جدید")
+                    Text(com.example.ui.cms.mokCmsText("support.btn.new_ticket", "تیکت جدید"))
                 }
             }
         }
@@ -467,7 +472,7 @@ fun NotificationsScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBg)
+            .background(com.example.ui.theme.mokScreenBackgroundFallback())
             .testTag("notifications_screen"),
         contentPadding = PaddingValues(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -486,7 +491,7 @@ fun NotificationsScreen(
                     Icon(Icons.Default.Notifications, contentDescription = null, tint = DeepGold)
                     Column {
                         Text(
-                            text = "مرکز اعلان‌ها و اطلاعیه‌های MOK",
+                            text = com.example.ui.cms.mokCmsText("notifs.hub.title", "مرکز اعلان‌ها و اطلاعیه‌های MOK"),
                             style = MaterialTheme.typography.titleLarge,
                             color = DarkBrown,
                             fontWeight = FontWeight.Bold
@@ -672,7 +677,12 @@ fun NotificationsScreen(
                     shape = RoundedCornerShape(18.dp)
                 ) {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("اعلان جدیدی در این بخش ثبت نشده است.", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = com.example.ui.cms.mokCmsText("notifs.empty.text", "اعلان جدیدی در این بخش ثبت نشده است."),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = DarkBrown,
+                            fontWeight = FontWeight.Bold
+                        )
                         Text("اطلاعیه‌های رسمی، اخبار، رویدادها، فراخوان‌ها، برنامه‌های اجرایی، به‌روزرسانی‌های برنامه و پیام‌های مهم مدیریتی MOK در این بخش نمایش داده می‌شوند.", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
                     }
                 }
@@ -915,27 +925,40 @@ fun AppUpdateDetailsDialog(
     val isNewerAvailable = notification.targetVersionCode > installedVersionCode
     val isUpToDate = notification.targetVersionCode in 1..installedVersionCode
 
+    val updateDialogColors = com.example.ui.theme.rememberMokResolvedColors(
+        componentId = "dialog_app_update",
+        sectionId = com.example.ui.theme.MokThemeSections.ACCESS,
+        defaultContainerColor = WarmWhite,
+        defaultTitleColor = DarkBrown,
+        defaultSubtitleColor = TraditionalJade,
+        defaultTextColor = DarkBrown,
+        defaultIconColor = TraditionalJade
+    )
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = WarmWhite,
+        containerColor = if (updateDialogColors.hasSurfaceOverride || updateDialogColors.hasBackgroundOverride) updateDialogColors.containerColor else WarmWhite,
         title = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.testTag("app_update_details_dialog")
             ) {
-                Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = TraditionalJade)
+                Icon(
+                    Icons.Default.SystemUpdate,
+                    contentDescription = null,
+                    tint = if (updateDialogColors.hasIconOverride) updateDialogColors.iconTintColor else TraditionalJade
+                )
                 Column {
                     Text(
                         text = notification.title.ifBlank { "اطلاعیه به‌روزرسانی MOK" },
                         style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
+                        color = if (updateDialogColors.hasTitleOverride || updateDialogColors.hasSurfaceOverride) updateDialogColors.titleColor else DarkBrown,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "به‌روزرسانی رسمی پلتفرم MOK",
                         style = MaterialTheme.typography.labelSmall,
-                        color = TraditionalJade,
+                        color = if (updateDialogColors.hasSubtitleOverride || updateDialogColors.hasSurfaceOverride) updateDialogColors.subtitleColor else TraditionalJade,
                         fontWeight = FontWeight.SemiBold
                     )
                 }

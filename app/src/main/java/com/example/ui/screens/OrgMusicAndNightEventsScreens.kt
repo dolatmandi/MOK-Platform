@@ -96,7 +96,7 @@ fun OrgMusicEventsScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBg)
+            .background(com.example.ui.theme.mokScreenBackgroundFallback())
             .testTag("screen_${eventKey.key}"),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -315,7 +315,7 @@ fun NoWinnerContestScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBg)
+            .background(com.example.ui.theme.mokScreenBackgroundFallback())
             .testTag("screen_${eventKey.key}"),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -517,7 +517,7 @@ fun PanjerehEventScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBg)
+            .background(com.example.ui.theme.mokScreenBackgroundFallback())
             .testTag("screen_${eventKey.key}"),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -664,7 +664,7 @@ fun MusicNightsEventScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBg)
+            .background(com.example.ui.theme.mokScreenBackgroundFallback())
             .testTag("screen_${eventKey.key}"),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)

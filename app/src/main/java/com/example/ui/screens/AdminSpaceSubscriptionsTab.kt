@@ -19,6 +19,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -41,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -132,7 +135,11 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
             items(clubs, key = { "admin_ccfg_${it.id}" }) { club ->
                 val cfg = clubConfigs.firstOrNull { it.clubId == club.id }
                     ?: ClubSubscriptionConfig(clubId = club.id)
-                BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
+                BetmoLuxuryGlassCard(
+                    shape = RoundedCornerShape(16.dp),
+                    sectionId = "ADMIN",
+                    cardId = "admin_capacity_card"
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -530,7 +537,14 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                 }
             }
             items(hallBanners, key = { "admin_hbanner_${it.id}" }) { banner ->
-                BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
+                val cmsConfig = com.example.ui.cms.LocalMokCmsConfig.current
+                val cmsEditor = com.example.ui.cms.LocalMokCmsAdminEditor.current
+                val bannerVisId = "hall_banner_${banner.id}"
+                val isBannerHidden = cmsConfig.isHidden(bannerVisId) || !banner.active
+                BetmoLuxuryGlassCard(
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.alpha(if (isBannerHidden) 0.50f else 1f)
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -541,9 +555,9 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(banner.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
                             Text(
-                                text = "${banner.eventDateTimeText.ifBlank { "بدون تاریخ" }} | ${if (banner.active) "آماده انتشار" else "پیش‌نویس"}",
+                                text = "${banner.eventDateTimeText.ifBlank { "بدون تاریخ" }} | ${if (isBannerHidden) "مخفی از کاربران" else if (banner.active) "آماده انتشار" else "پیش‌نویس"}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = DeepGold
+                                color = if (isBannerHidden) MaterialTheme.colorScheme.error else DeepGold
                             )
                             if (banner.address.isNotBlank()) {
                                 Text(banner.address, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
@@ -556,8 +570,15 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                             }) {
                                 Icon(Icons.Default.Edit, contentDescription = "ویرایش", tint = DeepGold)
                             }
-                            IconButton(onClick = { onDeleteHallBanner(banner.id) }) {
-                                Icon(Icons.Default.Delete, contentDescription = "حذف", tint = MaterialTheme.colorScheme.error)
+                            IconButton(
+                                onClick = { cmsEditor.onToggleVisibility(bannerVisId, banner.title) },
+                                modifier = Modifier.testTag("admin_hbanner_eye_${banner.id}")
+                            ) {
+                                Icon(
+                                    imageVector = if (isBannerHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = if (isBannerHidden) "نمایان کردن تالار" else "مخفی کردن تالار",
+                                    tint = if (isBannerHidden) MaterialTheme.colorScheme.error else DarkBrown
+                                )
                             }
                         }
                     }

@@ -302,6 +302,11 @@ data class PortalAuthSession(
             isOwner || hasPermission("TEAM_FORUM")
             )
 
+    val canManageNotableMemberCards: Boolean
+        get() = isAdminSession && !mustChangePassword && (
+            role == UserRole.OWNER || hasPermission("PAGES") || hasPermission("ARTISTS")
+            )
+
     val isAngelsApproved: Boolean
         get() = isAdminSession || (authenticated && angelsStatus == AngelsStatus.APPROVED)
 
@@ -367,6 +372,7 @@ data class BackendAdminAccount(
     val allowedActions: List<String> = emptyList()
 ) {
     val parsedRole: UserRole get() = UserRole.fromRaw(role)
+    val roleLabelFa: String get() = parsedRole.persianLabel
     val resolvedIsPrimaryOwner: Boolean
         get() {
             val cleanId = id.trim()
@@ -2169,7 +2175,8 @@ data class StudentOnboardingData(
 
 data class HouseSubscriptionConfig(
     val houseId: String = "",
-    val membershipEnabled: Boolean = true
+    val membershipEnabled: Boolean = true,
+    val capacityCount: Int = 40
 )
 
 data class ClubSubscriptionConfig(

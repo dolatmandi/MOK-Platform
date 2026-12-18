@@ -103,6 +103,8 @@ fun LiveAudioRoomsSection(
         modifier = modifier
             .fillMaxWidth()
             .testTag("live_audio_rooms_section_${sectionType.wireValue}_$sectionId"),
+        cardId = "audio_rooms_strip_card",
+        sectionId = com.example.ui.theme.MokThemeSections.PERFORMANCES,
         shape = RoundedCornerShape(18.dp),
         borderStroke = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.65f))
     ) {

@@ -206,7 +206,7 @@ fun QuickAccessHubScreen(
             ) {
                 MusicalRhythmDivider(accentColor = DeepGold)
                 Text(
-                    text = "دسترسی سریع بخش‌های MOK",
+                    text = com.example.ui.cms.mokCmsText("home.section.quick_access_title", "دسترسی سریع بخش‌های MOK"),
                     style = MaterialTheme.typography.titleLarge,
                     color = DarkBrown,
                     fontWeight = FontWeight.Bold
@@ -367,7 +367,7 @@ fun InstrumentCategoryScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBg),
+            .background(com.example.ui.theme.mokScreenBackgroundFallback()),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -606,7 +606,7 @@ fun ArtistDetailScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBg),
+            .background(com.example.ui.theme.mokScreenBackgroundFallback()),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {

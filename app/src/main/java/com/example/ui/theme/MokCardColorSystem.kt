@@ -2,11 +2,17 @@ package com.example.ui.theme
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.sin
 
 @Immutable
 data class MokColorPalette(
@@ -40,37 +46,274 @@ enum class MokColorResolutionScope(val labelFa: String) {
     DEFAULT("پیش‌فرض MOK"),
     GLOBAL("پالت سراسری"),
     SECTION("تنظیم اختصاصی بخش"),
-    CARD("تنظیم اختصاصی کادر")
+    CARD("تنظیم اختصاصی جزء")
+}
+
+enum class MokColorPropertyRole(
+    val key: String,
+    val titleFa: String,
+    val shortTitleFa: String
+) {
+    SURFACE("surface", "رنگ سطح / کادر", "سطح"),
+    BACKGROUND("background", "رنگ پس‌زمینه", "پس‌زمینه"),
+    TITLE("title", "رنگ عنوان", "عنوان"),
+    SUBTITLE("subtitle", "رنگ زیرعنوان", "زیرعنوان"),
+    TEXT("text", "رنگ متن", "متن"),
+    BORDER("border", "رنگ حاشیه", "حاشیه"),
+    ICON("icon", "رنگ آیکون", "آیکون"),
+    BUTTON("button", "رنگ دکمه", "دکمه"),
+    BUTTON_TEXT("buttonText", "رنگ متن دکمه", "متن دکمه"),
+    SELECTED("selected", "رنگ حالت انتخاب‌شده", "انتخاب‌شده"),
+    UNSELECTED("unselected", "رنگ حالت انتخاب‌نشده", "انتخاب‌نشده"),
+    PRESSED("pressed", "رنگ فشرده‌شده / هاور", "فشرده/هاور"),
+    GRADIENT("gradient", "رنگ گرادیانت", "گرادیانت");
+
+    companion object {
+        val ALL_STANDARD_ROLES: List<MokColorPropertyRole> = listOf(
+            SURFACE,
+            BACKGROUND,
+            TITLE,
+            SUBTITLE,
+            TEXT,
+            BORDER,
+            ICON,
+            BUTTON,
+            BUTTON_TEXT,
+            SELECTED,
+            UNSELECTED,
+            PRESSED,
+            GRADIENT
+        )
+    }
 }
 
 @Immutable
 data class MokCardColorOverride(
     val paletteId: String = "",
     val shadeIndex: Int = 5,
-    val customHex: String = ""
+    val customHex: String = "",
+    val backgroundHex: String = "",
+    val surfaceHex: String = "",
+    val titleHex: String = "",
+    val subtitleHex: String = "",
+    val textHex: String = "",
+    val borderHex: String = "",
+    val iconHex: String = "",
+    val buttonHex: String = "",
+    val buttonTextHex: String = "",
+    val selectedHex: String = "",
+    val unselectedHex: String = "",
+    val pressedHex: String = "",
+    val gradientColors: List<String> = emptyList(),
+    val gradientAngleDeg: Int = 90
 ) {
+    private fun cleanGradientList(): List<String> =
+        gradientColors.mapNotNull { normalizeHexColor(it) }.take(4)
+
+    val hasValidGradient: Boolean
+        get() = cleanGradientList().size >= 2
+
+    val hasPrimarySurfaceFill: Boolean
+        get() = normalizeHexColor(surfaceHex) != null ||
+            normalizeHexColor(backgroundHex) != null ||
+            normalizeHexColor(customHex) != null ||
+            MokColorPalettes.findById(paletteId) != null ||
+            hasValidGradient
+
+    val hasAnyRoleColor: Boolean
+        get() = listOf(
+            backgroundHex,
+            surfaceHex,
+            titleHex,
+            subtitleHex,
+            textHex,
+            borderHex,
+            iconHex,
+            buttonHex,
+            buttonTextHex,
+            selectedHex,
+            unselectedHex,
+            pressedHex
+        ).any { normalizeHexColor(it) != null } || hasValidGradient
+
     val isValid: Boolean
-        get() = normalizeHexColor(customHex) != null || MokColorPalettes.findById(paletteId) != null
+        get() = normalizeHexColor(customHex) != null ||
+            MokColorPalettes.findById(paletteId) != null ||
+            hasAnyRoleColor
+
+    fun resolvePrimaryContainerHex(): String? {
+        normalizeHexColor(surfaceHex)?.let { return it }
+        normalizeHexColor(backgroundHex)?.let { return it }
+        normalizeHexColor(customHex)?.let { return it }
+        val palette = MokColorPalettes.findById(paletteId)
+        if (palette != null) {
+            return palette.shadeHex(shadeIndex.coerceIn(0, 5))
+        }
+        return cleanGradientList().firstOrNull()
+    }
 
     fun resolveHex(): String? {
-        normalizeHexColor(customHex)?.let { return it }
-        val palette = MokColorPalettes.findById(paletteId) ?: return null
-        return palette.shadeHex(shadeIndex.coerceIn(0, 5))
+        resolvePrimaryContainerHex()?.let { return it }
+        return listOf(
+            buttonHex,
+            selectedHex,
+            titleHex,
+            textHex,
+            subtitleHex,
+            borderHex,
+            iconHex,
+            buttonTextHex,
+            unselectedHex,
+            pressedHex
+        ).firstNotNullOfOrNull { normalizeHexColor(it) }
     }
 
     fun resolveColor(): Color? = resolveHex()?.let { parseHexColorOrDefault(it, WarmWhite) }
 
-    fun displayLabelFa(): String {
-        normalizeHexColor(customHex)?.let { return "رنگ دلخواه ($it)" }
-        val palette = MokColorPalettes.findById(paletteId) ?: return "پیش‌فرض"
+    fun hexForRole(role: MokColorPropertyRole): String? = when (role) {
+        MokColorPropertyRole.SURFACE -> {
+            normalizeHexColor(surfaceHex)
+                ?: normalizeHexColor(customHex)
+                ?: MokColorPalettes.findById(paletteId)?.shadeHex(shadeIndex.coerceIn(0, 5))
+        }
+        MokColorPropertyRole.BACKGROUND -> normalizeHexColor(backgroundHex)
+        MokColorPropertyRole.TITLE -> normalizeHexColor(titleHex)
+        MokColorPropertyRole.SUBTITLE -> normalizeHexColor(subtitleHex)
+        MokColorPropertyRole.TEXT -> normalizeHexColor(textHex)
+        MokColorPropertyRole.BORDER -> normalizeHexColor(borderHex)
+        MokColorPropertyRole.ICON -> normalizeHexColor(iconHex)
+        MokColorPropertyRole.BUTTON -> normalizeHexColor(buttonHex)
+        MokColorPropertyRole.BUTTON_TEXT -> normalizeHexColor(buttonTextHex)
+        MokColorPropertyRole.SELECTED -> normalizeHexColor(selectedHex)
+        MokColorPropertyRole.UNSELECTED -> normalizeHexColor(unselectedHex)
+        MokColorPropertyRole.PRESSED -> normalizeHexColor(pressedHex)
+        MokColorPropertyRole.GRADIENT -> cleanGradientList().firstOrNull()
+    }
+
+    fun withRoleHex(role: MokColorPropertyRole, rawHex: String?): MokCardColorOverride {
+        val hex = normalizeHexColor(rawHex).orEmpty()
+        return when (role) {
+            MokColorPropertyRole.SURFACE -> copy(
+                paletteId = "",
+                shadeIndex = 0,
+                customHex = hex,
+                surfaceHex = hex
+            )
+            MokColorPropertyRole.BACKGROUND -> copy(backgroundHex = hex)
+            MokColorPropertyRole.TITLE -> copy(titleHex = hex)
+            MokColorPropertyRole.SUBTITLE -> copy(subtitleHex = hex)
+            MokColorPropertyRole.TEXT -> copy(textHex = hex)
+            MokColorPropertyRole.BORDER -> copy(borderHex = hex)
+            MokColorPropertyRole.ICON -> copy(iconHex = hex)
+            MokColorPropertyRole.BUTTON -> copy(buttonHex = hex)
+            MokColorPropertyRole.BUTTON_TEXT -> copy(buttonTextHex = hex)
+            MokColorPropertyRole.SELECTED -> copy(selectedHex = hex)
+            MokColorPropertyRole.UNSELECTED -> copy(unselectedHex = hex)
+            MokColorPropertyRole.PRESSED -> copy(pressedHex = hex)
+            MokColorPropertyRole.GRADIENT -> {
+                if (hex.isEmpty()) {
+                    copy(gradientColors = emptyList())
+                } else {
+                    val current = cleanGradientList().toMutableList()
+                    if (current.isEmpty()) {
+                        current.add(hex)
+                        current.add(colorToHex(blendColor(parseHexColorOrDefault(hex, WarmWhite), LuxuryBlack, 0.35f)))
+                    } else {
+                        current[0] = hex
+                    }
+                    copy(gradientColors = current.take(4))
+                }
+            }
+        }
+    }
+
+    fun withRolePalette(role: MokColorPropertyRole, paletteId: String, shadeIndex: Int): MokCardColorOverride {
+        val cleanPaletteId = paletteId.trim().lowercase()
+        val palette = MokColorPalettes.findById(cleanPaletteId) ?: return this
         val idx = shadeIndex.coerceIn(0, 5)
-        return "${palette.nameFa} • طیف ${idx + 1} (${palette.shadeHex(idx)})"
+        val hex = palette.shadeHex(idx)
+        return when (role) {
+            MokColorPropertyRole.SURFACE -> copy(
+                paletteId = cleanPaletteId,
+                shadeIndex = idx,
+                customHex = "",
+                surfaceHex = ""
+            )
+            else -> withRoleHex(role, hex)
+        }
+    }
+
+    fun withGradient(colors: List<String>, angleDeg: Int = gradientAngleDeg): MokCardColorOverride {
+        val clean = colors.mapNotNull { normalizeHexColor(it) }.take(4)
+        return copy(
+            gradientColors = clean,
+            gradientAngleDeg = ((angleDeg % 360) + 360) % 360
+        )
+    }
+
+    fun clearGradient(): MokCardColorOverride = copy(gradientColors = emptyList())
+
+    fun activeRoleCount(): Int {
+        var count = 0
+        if (normalizeHexColor(surfaceHex) != null || normalizeHexColor(customHex) != null || MokColorPalettes.findById(paletteId) != null) count++
+        if (normalizeHexColor(backgroundHex) != null) count++
+        if (normalizeHexColor(titleHex) != null) count++
+        if (normalizeHexColor(subtitleHex) != null) count++
+        if (normalizeHexColor(textHex) != null) count++
+        if (normalizeHexColor(borderHex) != null) count++
+        if (normalizeHexColor(iconHex) != null) count++
+        if (normalizeHexColor(buttonHex) != null) count++
+        if (normalizeHexColor(buttonTextHex) != null) count++
+        if (normalizeHexColor(selectedHex) != null) count++
+        if (normalizeHexColor(unselectedHex) != null) count++
+        if (normalizeHexColor(pressedHex) != null) count++
+        if (hasValidGradient) count++
+        return count
+    }
+
+    fun displayLabelFa(): String {
+        val roleCount = activeRoleCount()
+        if (hasValidGradient && roleCount <= 1) {
+            val g = cleanGradientList()
+            return "گرادیانت ${g.size} رنگ (${g.joinToString(" ← ")})"
+        }
+        normalizeHexColor(surfaceHex)?.let {
+            return if (roleCount > 1) "رنگ سطح $it (+${roleCount - 1} تنظیم)" else "رنگ دلخواه ($it)"
+        }
+        normalizeHexColor(customHex)?.let {
+            return if (roleCount > 1) "رنگ دلخواه $it (+${roleCount - 1} تنظیم)" else "رنگ دلخواه ($it)"
+        }
+        val palette = MokColorPalettes.findById(paletteId)
+        if (palette != null) {
+            val idx = shadeIndex.coerceIn(0, 5)
+            val base = "${palette.nameFa} • طیف ${idx + 1} (${palette.shadeHex(idx)})"
+            return if (roleCount > 1) "$base (+${roleCount - 1} تنظیم)" else base
+        }
+        val firstHex = resolveHex() ?: return "پیش‌فرض"
+        return if (roleCount > 1) "$roleCount ویژگی رنگی ($firstHex)" else "رنگ ویژگی ($firstHex)"
     }
 
     fun toJson(): JSONObject = JSONObject().apply {
         if (paletteId.isNotBlank()) put("paletteId", paletteId)
         put("shadeIndex", shadeIndex.coerceIn(0, 5))
         normalizeHexColor(customHex)?.let { put("customHex", it) }
+        normalizeHexColor(backgroundHex)?.let { put("backgroundHex", it) }
+        normalizeHexColor(surfaceHex)?.let { put("surfaceHex", it) }
+        normalizeHexColor(titleHex)?.let { put("titleHex", it) }
+        normalizeHexColor(subtitleHex)?.let { put("subtitleHex", it) }
+        normalizeHexColor(textHex)?.let { put("textHex", it) }
+        normalizeHexColor(borderHex)?.let { put("borderHex", it) }
+        normalizeHexColor(iconHex)?.let { put("iconHex", it) }
+        normalizeHexColor(buttonHex)?.let { put("buttonHex", it) }
+        normalizeHexColor(buttonTextHex)?.let { put("buttonTextHex", it) }
+        normalizeHexColor(selectedHex)?.let { put("selectedHex", it) }
+        normalizeHexColor(unselectedHex)?.let { put("unselectedHex", it) }
+        normalizeHexColor(pressedHex)?.let { put("pressedHex", it) }
+        val cleanGrad = cleanGradientList()
+        if (cleanGrad.size >= 2) {
+            put("gradientColors", JSONArray(cleanGrad))
+            put("gradientAngleDeg", ((gradientAngleDeg % 360) + 360) % 360)
+        }
     }
 
     companion object {
@@ -91,10 +334,32 @@ data class MokCardColorOverride(
             val customHex = normalizeHexColor(obj.optString("customHex", "")).orEmpty()
             val paletteId = obj.optString("paletteId", "").trim().lowercase()
             val shadeIndex = obj.optInt("shadeIndex", 5).coerceIn(0, 5)
+            val gradArray = obj.optJSONArray("gradientColors")
+            val gradColors = buildList {
+                if (gradArray != null) {
+                    for (i in 0 until minOf(gradArray.length(), 4)) {
+                        normalizeHexColor(gradArray.optString(i, ""))?.let { add(it) }
+                    }
+                }
+            }
             val candidate = MokCardColorOverride(
                 paletteId = if (customHex.isNotEmpty()) "" else paletteId,
                 shadeIndex = shadeIndex,
-                customHex = customHex
+                customHex = customHex,
+                backgroundHex = normalizeHexColor(obj.optString("backgroundHex", "")).orEmpty(),
+                surfaceHex = normalizeHexColor(obj.optString("surfaceHex", "")).orEmpty(),
+                titleHex = normalizeHexColor(obj.optString("titleHex", "")).orEmpty(),
+                subtitleHex = normalizeHexColor(obj.optString("subtitleHex", "")).orEmpty(),
+                textHex = normalizeHexColor(obj.optString("textHex", "")).orEmpty(),
+                borderHex = normalizeHexColor(obj.optString("borderHex", "")).orEmpty(),
+                iconHex = normalizeHexColor(obj.optString("iconHex", "")).orEmpty(),
+                buttonHex = normalizeHexColor(obj.optString("buttonHex", "")).orEmpty(),
+                buttonTextHex = normalizeHexColor(obj.optString("buttonTextHex", "")).orEmpty(),
+                selectedHex = normalizeHexColor(obj.optString("selectedHex", "")).orEmpty(),
+                unselectedHex = normalizeHexColor(obj.optString("unselectedHex", "")).orEmpty(),
+                pressedHex = normalizeHexColor(obj.optString("pressedHex", "")).orEmpty(),
+                gradientColors = gradColors,
+                gradientAngleDeg = obj.optInt("gradientAngleDeg", 90)
             )
             return candidate.takeIf { it.isValid }
         }
@@ -114,12 +379,15 @@ data class MokCardThemeConfig(
             sectionOverrides.values.any { it.isValid } ||
             cardOverrides.values.any { it.isValid }
 
-    fun withGlobalOverride(override: MokCardColorOverride?, updatedBy: String = this.updatedBy, nowMs: Long = System.currentTimeMillis()): MokCardThemeConfig =
-        copy(
-            globalOverride = override?.takeIf { it.isValid },
-            updatedAtEpochMs = nowMs,
-            updatedBy = updatedBy
-        )
+    fun withGlobalOverride(
+        override: MokCardColorOverride?,
+        updatedBy: String = this.updatedBy,
+        nowMs: Long = System.currentTimeMillis()
+    ): MokCardThemeConfig = copy(
+        globalOverride = override?.takeIf { it.isValid },
+        updatedAtEpochMs = nowMs,
+        updatedBy = updatedBy
+    )
 
     fun withSectionOverride(
         sectionId: String,
@@ -171,7 +439,7 @@ data class MokCardThemeConfig(
     fun toJson(): JSONObject = JSONObject().apply {
         globalOverride?.takeIf { it.isValid }?.let { put("globalOverride", it.toJson()) }
         val sectionsJson = JSONObject()
-        sectionOverrides.entries.take(100).forEach { (k, v) ->
+        sectionOverrides.entries.take(1000).forEach { (k, v) ->
             val cleanKey = sanitizeThemeKey(k)
             if (cleanKey != null && v.isValid) {
                 sectionsJson.put(cleanKey, v.toJson())
@@ -179,7 +447,7 @@ data class MokCardThemeConfig(
         }
         put("sectionOverrides", sectionsJson)
         val cardsJson = JSONObject()
-        cardOverrides.entries.take(200).forEach { (k, v) ->
+        cardOverrides.entries.take(2500).forEach { (k, v) ->
             val cleanKey = sanitizeThemeKey(k)
             if (cleanKey != null && v.isValid) {
                 cardsJson.put(cleanKey, v.toJson())
@@ -197,7 +465,7 @@ data class MokCardThemeConfig(
             val sections = LinkedHashMap<String, MokCardColorOverride>()
             obj.optJSONObject("sectionOverrides")?.let { secObj ->
                 val keys = secObj.keys()
-                while (keys.hasNext() && sections.size < 100) {
+                while (keys.hasNext() && sections.size < 1000) {
                     val key = sanitizeThemeKey(keys.next()) ?: continue
                     MokCardColorOverride.fromJson(secObj.optJSONObject(key))?.let { sections[key] = it }
                 }
@@ -205,7 +473,7 @@ data class MokCardThemeConfig(
             val cards = LinkedHashMap<String, MokCardColorOverride>()
             obj.optJSONObject("cardOverrides")?.let { cardObj ->
                 val keys = cardObj.keys()
-                while (keys.hasNext() && cards.size < 200) {
+                while (keys.hasNext() && cards.size < 2500) {
                     val key = sanitizeThemeKey(keys.next()) ?: continue
                     MokCardColorOverride.fromJson(cardObj.optJSONObject(key))?.let { cards[key] = it }
                 }
@@ -241,8 +509,53 @@ data class ResolvedMokCardColors(
     val iconTintColor: Color,
     val isDarkSurface: Boolean,
     val contrastRatio: Double,
-    val resolvedHex: String
-)
+    val resolvedHex: String,
+    val backgroundColor: Color = containerColor,
+    val titleColor: Color = primaryTextColor,
+    val subtitleColor: Color = secondaryTextColor,
+    val buttonColor: Color = accentColor,
+    val buttonContentColor: Color = badgeContentColor,
+    val selectedColor: Color = accentColor,
+    val unselectedColor: Color = secondaryTextColor,
+    val pressedColor: Color = containerSecondaryColor,
+    val gradientColors: List<Color> = emptyList(),
+    val gradientAngleDeg: Int = 90,
+    val hasCustomGradient: Boolean = false,
+    val hasSurfaceOverride: Boolean = isCustomized,
+    val hasBackgroundOverride: Boolean = false,
+    val hasBorderOverride: Boolean = false,
+    val hasButtonOverride: Boolean = false,
+    val hasTitleOverride: Boolean = false,
+    val hasSubtitleOverride: Boolean = false,
+    val hasTextOverride: Boolean = false,
+    val hasIconOverride: Boolean = false,
+    val hasSelectedOverride: Boolean = false,
+    val hasUnselectedOverride: Boolean = false,
+    val hasPressedOverride: Boolean = false,
+    val readabilityWarning: Boolean = contrastRatio < 4.5
+) {
+    fun surfaceGradientBrush(): Brush? {
+        if (!hasCustomGradient || gradientColors.size < 2) return null
+        return angledLinearGradient(gradientColors, gradientAngleDeg)
+    }
+
+    fun surfaceBrushOrColor(): Brush {
+        surfaceGradientBrush()?.let { return it }
+        return Brush.verticalGradient(listOf(containerColor, containerColor))
+    }
+}
+
+fun angledLinearGradient(colors: List<Color>, angleDeg: Int): Brush {
+    val safeColors = if (colors.size >= 2) colors else listOf(colors.firstOrNull() ?: WarmWhite, WarmWhite)
+    val rad = (((angleDeg % 360) + 360) % 360) * (PI / 180.0)
+    val dx = cos(rad).toFloat()
+    val dy = sin(rad).toFloat()
+    return Brush.linearGradient(
+        colors = safeColors,
+        start = Offset(if (dx >= 0f) 0f else Float.POSITIVE_INFINITY, if (dy >= 0f) 0f else Float.POSITIVE_INFINITY),
+        end = Offset(if (dx >= 0f) Float.POSITIVE_INFINITY else 0f, if (dy >= 0f) Float.POSITIVE_INFINITY else 0f)
+    )
+}
 
 object MokColorPalettes {
     val midnightEmerald = MokColorPalette(
@@ -340,19 +653,19 @@ object MokThemeSections {
     const val PAYKARHA = "paykarha"
 
     val all: List<MokThemeSectionDescriptor> = listOf(
-        MokThemeSectionDescriptor(ACCESS, "صفحه اصلی و دسترسی‌ها", "کادرها و بنرهای صفحه نخست MOK"),
-        MokThemeSectionDescriptor(ORGANIZATIONS, "تشکل‌ها", "دسته‌بندی تشکل‌ها و صفحات پنج‌گانه تشکل‌ها"),
-        MokThemeSectionDescriptor(WORKSHOPS, "کارگاه‌ها و برنامه‌ها", "رویدادها، کارگاه‌های آموزشی و برنامه‌ها"),
+        MokThemeSectionDescriptor(ACCESS, "صفحه اصلی و دسترسی‌ها", "کادرها، نوارها و بنرهای سراسری MOK"),
+        MokThemeSectionDescriptor(ORGANIZATIONS, "تشکل‌ها", "دسته‌بندی تشکل‌ها، انجمن‌ها و صفحات پنج‌گانه"),
+        MokThemeSectionDescriptor(WORKSHOPS, "کارگاه‌ها و برنامه‌ها", "رویدادها، کارگاه‌های آموزشی، کرسی‌ها و کلینیک موزیک"),
         MokThemeSectionDescriptor(GROUP_PERFORMANCE, "گروه‌نوازی و جشنواره‌ها", "جشنواره شب‌های موسیقی کرمانشاه و گروه‌نوازی"),
         MokThemeSectionDescriptor(NEWS, "اخبار و اطلاعیه‌ها", "فید یکپارچه اخبار و کارت‌های اطلاع‌رسانی"),
-        MokThemeSectionDescriptor(PROFILE, "پروفایل کاربری", "اطلاعات کاربری، عضویت‌ها و تنظیمات حساب"),
-        MokThemeSectionDescriptor(ADMIN, "پنل مدیریت", "داشبورد مدیریت MOK و کارت‌های آماری"),
-        MokThemeSectionDescriptor(PERFORMANCES, "اجراها و تالارها", "تالارها، صحنه‌های اجرا و فضاهای هنری"),
+        MokThemeSectionDescriptor(PROFILE, "پروفایل کاربری", "اطلاعات کاربری، عضویت هوشمند و تنظیمات حساب"),
+        MokThemeSectionDescriptor(ADMIN, "پنل مدیریت", "داشبورد مدیریت MOK، مرکز یکپارچه و کارت‌های آماری"),
+        MokThemeSectionDescriptor(PERFORMANCES, "اجراها و تالارها", "تالارها، اتاق‌های صوتی، صحنه‌های اجرا و فضاهای هنری"),
         MokThemeSectionDescriptor(CLUBS, "کلوب‌ها و سرای نوازندگان", "کلوب‌های سبک موسیقی و خانه‌های ساز"),
         MokThemeSectionDescriptor(BARG_RIZAN, "برگ‌ریزان", "آرشیو ویدئویی و آثار هنری برگ‌ریزان"),
-        MokThemeSectionDescriptor(STORES, "فروشگاه‌ها و خدمات", "فروشگاه‌های ساز و خدمات تخصصی موسیقی"),
+        MokThemeSectionDescriptor(STORES, "فروشگاه‌ها و خدمات", "فروشگاه‌های ساز، آرک موسیقی و خدمات تخصصی"),
         MokThemeSectionDescriptor(BTMO_EDUCATION, "آموزش موسیقی و معرفی BTMO", "صفحه معرفی BTMO و ویدئوهای آموزشی"),
-        MokThemeSectionDescriptor(PAYKARHA, "پای‌کارها و پویش‌ها", "پویش‌ها، پیشنهادات و فعالیت‌های مشارکتی")
+        MokThemeSectionDescriptor(PAYKARHA, "پای‌کارها و پویش‌ها", "پویش‌ها، سفیران، اطلس‌ها، انجلز و پیشنهادات")
     )
 
     fun sectionIdForRoute(route: String?): String {
@@ -361,19 +674,20 @@ object MokThemeSections {
             "access", "landing", "search", "notifications", "support_tickets", "contact" -> ACCESS
             "org_tracks", "sector_student", "sector_university", "azad_kanoon",
             "sector_civic", "sector_musicians", "sector_independent", "community",
-            "community_group", "org", "colorful_portals", "golden_angels_portal",
-            "atlas_portal", "ambassador_portal", "angels_skill_center" -> ORGANIZATIONS
-            "programs", "workshop", "event", "chairs", "clinic_music", "talent_plan" -> WORKSHOPS
-            "event_hub", "band", "band_detail" -> GROUP_PERFORMANCE
+            "community_group", "org", "community_onboarding" -> ORGANIZATIONS
+            "programs", "workshop", "event", "event_hub", "chairs", "clinic_music", "talent_plan" -> WORKSHOPS
+            "band", "band_detail", "oun_ba_man" -> GROUP_PERFORMANCE
             "news" -> NEWS
-            "profile", "student_onboarding", "smart_membership", "community_onboarding" -> PROFILE
+            "profile", "student_onboarding", "smart_membership", "about_us" -> PROFILE
             "admin" -> ADMIN
             "performances", "venue", "artist" -> PERFORMANCES
             "clubs", "saraye_navazandegan", "house", "instrument" -> CLUBS
             "barg_rizan", "video", "notable_members" -> BARG_RIZAN
-            "stores", "store", "product", "music_services", "arc_music", "arc_sub", "arc_core" -> STORES
+            "stores", "store", "product", "music_services", "arc_music", "arc_sub", "arc_core", "custom_category" -> STORES
             "about_btmo", "btmo_subpage", "positions", "position" -> BTMO_EDUCATION
-            "paykarha", "campaigns", "campaign", "oun_ba_man", "suggestions" -> PAYKARHA
+            "paykarha", "campaigns", "campaign", "suggestions", "ambassador_portal",
+            "atlas_portal", "colorful_portals", "golden_angels_portal", "angels_skill_center" -> PAYKARHA
+            "chat_hub" -> ORGANIZATIONS
             else -> ACCESS
         }
     }
@@ -399,6 +713,7 @@ object MokThemeCardSlots {
 
 val LocalMokCardThemeConfig = compositionLocalOf { MokCardThemeConfig() }
 val LocalMokSectionId = compositionLocalOf { MokThemeSections.ACCESS }
+val LocalMokScreenComponentId = compositionLocalOf<String?> { null }
 val LocalMokResolvedCardColors = compositionLocalOf<ResolvedMokCardColors?> { null }
 
 private val THEME_KEY_REGEX = Regex("^[a-zA-Z0-9_:\\-]{1,80}$")
@@ -431,6 +746,52 @@ fun colorToHex(color: Color): String {
 }
 
 /**
+ * Converts HSV values (hue 0..360, saturation 0..1, value 0..1) into an sRGB Color & #RRGGBB hex.
+ */
+fun hsvToColor(hue: Float, saturation: Float, value: Float): Color {
+    val h = ((hue % 360f) + 360f) % 360f
+    val s = saturation.coerceIn(0f, 1f)
+    val v = value.coerceIn(0f, 1f)
+    val c = v * s
+    val x = c * (1f - kotlin.math.abs((h / 60f) % 2f - 1f))
+    val m = v - c
+    val (r1, g1, b1) = when {
+        h < 60f -> Triple(c, x, 0f)
+        h < 120f -> Triple(x, c, 0f)
+        h < 180f -> Triple(0f, c, x)
+        h < 240f -> Triple(0f, x, c)
+        h < 300f -> Triple(x, 0f, c)
+        else -> Triple(c, 0f, x)
+    }
+    return Color(
+        red = (r1 + m).coerceIn(0f, 1f),
+        green = (g1 + m).coerceIn(0f, 1f),
+        blue = (b1 + m).coerceIn(0f, 1f),
+        alpha = 1f
+    )
+}
+
+/**
+ * Extracts (hue 0..360, saturation 0..1, value 0..1) from an sRGB Color.
+ */
+fun colorToHsv(color: Color): Triple<Float, Float, Float> {
+    val r = color.red.coerceIn(0f, 1f)
+    val g = color.green.coerceIn(0f, 1f)
+    val b = color.blue.coerceIn(0f, 1f)
+    val cMax = max(r, max(g, b))
+    val cMin = min(r, min(g, b))
+    val delta = cMax - cMin
+    val hue = when {
+        delta <= 1e-5f -> 0f
+        cMax == r -> 60f * (((g - b) / delta) % 6f)
+        cMax == g -> 60f * (((b - r) / delta) + 2f)
+        else -> 60f * (((r - g) / delta) + 4f)
+    }.let { if (it < 0f) it + 360f else it }
+    val sat = if (cMax <= 1e-5f) 0f else (delta / cMax).coerceIn(0f, 1f)
+    return Triple(hue, sat, cMax.coerceIn(0f, 1f))
+}
+
+/**
  * WCAG 2.1 relative luminance for an sRGB color (0.0 = black, 1.0 = white).
  */
 fun wcagRelativeLuminance(color: Color): Double {
@@ -454,7 +815,7 @@ fun wcagContrastRatio(foreground: Color, background: Color): Double {
     return (lighter + 0.05) / (darker + 0.05)
 }
 
-private fun blendColor(a: Color, b: Color, ratioB: Float): Color {
+fun blendColor(a: Color, b: Color, ratioB: Float): Color {
     val t = ratioB.coerceIn(0f, 1f)
     val inv = 1f - t
     return Color(
@@ -466,8 +827,8 @@ private fun blendColor(a: Color, b: Color, ratioB: Float): Color {
 }
 
 /**
- * Layered 4-level card & section color resolver:
- * 1. Individual card override (`cardId`, or `"$sectionId:$cardId"`)
+ * Layered 4-level card, component & section color resolver with independent per-property fallback:
+ * 1. Individual card/component override (`cardId`, or `"$sectionId:$cardId"`)
  * 2. Section / page override (`sectionId`)
  * 3. Global default palette override
  * 4. MOK default theme color
@@ -477,7 +838,17 @@ fun resolveMokCardColors(
     sectionId: String? = null,
     cardId: String? = null,
     defaultContainerColor: Color = WarmWhite,
-    defaultAccentColor: Color = GoldAccent
+    defaultAccentColor: Color = GoldAccent,
+    defaultBackgroundColor: Color = CreamBg,
+    defaultTextColor: Color? = null,
+    defaultTitleColor: Color? = null,
+    defaultSubtitleColor: Color? = null,
+    defaultBorderColor: Color? = null,
+    defaultIconColor: Color? = null,
+    defaultButtonColor: Color? = null,
+    defaultButtonContentColor: Color? = null,
+    defaultSelectedColor: Color? = null,
+    defaultUnselectedColor: Color? = null
 ): ResolvedMokCardColors {
     val cleanSection = sanitizeThemeKey(sectionId)
     val cleanCard = sanitizeThemeKey(cardId)
@@ -489,17 +860,63 @@ fun resolveMokCardColors(
     val sectionOverride = cleanSection?.let { config.sectionOverrides[it]?.takeIf { o -> o.isValid } }
     val globalOverride = config.globalOverride?.takeIf { it.isValid }
 
-    val (scope, chosenOverride) = when {
-        scopedCardOverride != null -> MokColorResolutionScope.CARD to scopedCardOverride
-        directCardOverride != null -> MokColorResolutionScope.CARD to directCardOverride
-        sectionOverride != null -> MokColorResolutionScope.SECTION to sectionOverride
-        globalOverride != null -> MokColorResolutionScope.GLOBAL to globalOverride
-        else -> MokColorResolutionScope.DEFAULT to null
+    val layerChain = listOfNotNull(
+        scopedCardOverride?.let { MokColorResolutionScope.CARD to it },
+        directCardOverride?.let { MokColorResolutionScope.CARD to it },
+        sectionOverride?.let { MokColorResolutionScope.SECTION to it },
+        globalOverride?.let { MokColorResolutionScope.GLOBAL to it }
+    )
+
+    val primarySurfaceEntry = layerChain.firstOrNull { (_, ov) -> ov.hasPrimarySurfaceFill }
+    val anyEntry = layerChain.firstOrNull()
+
+    val scope = primarySurfaceEntry?.first ?: anyEntry?.first ?: MokColorResolutionScope.DEFAULT
+    val chosenOverride = primarySurfaceEntry?.second ?: anyEntry?.second
+    val isCustomized = anyEntry != null
+    val hasSurfaceOverride = primarySurfaceEntry != null
+
+    fun pickRoleHex(selector: (MokCardColorOverride) -> String?): Pair<MokColorResolutionScope, String>? {
+        for ((sc, ov) in layerChain) {
+            val h = normalizeHexColor(selector(ov))
+            if (h != null) return sc to h
+        }
+        return null
     }
 
-    val container = chosenOverride?.resolveColor() ?: defaultContainerColor
-    val isCustomized = chosenOverride != null
-    val resolvedHex = chosenOverride?.resolveHex() ?: colorToHex(container)
+    val explicitGradientEntry = layerChain.firstOrNull { (_, ov) -> ov.hasValidGradient }
+    val gradientHexes = explicitGradientEntry?.second?.gradientColors
+        ?.mapNotNull { normalizeHexColor(it) }
+        ?.take(4)
+        ?: emptyList()
+    val gradientColorList = gradientHexes.map { parseHexColorOrDefault(it, defaultContainerColor) }
+    val gradientAngleDeg = explicitGradientEntry?.second?.gradientAngleDeg ?: 90
+    val hasCustomGradient = gradientColorList.size >= 2
+
+    val explicitSurfaceHex = pickRoleHex {
+        normalizeHexColor(it.surfaceHex)
+            ?: normalizeHexColor(it.customHex)
+            ?: MokColorPalettes.findById(it.paletteId)?.shadeHex(it.shadeIndex)
+    }
+    val explicitBackgroundHex = pickRoleHex { it.backgroundHex }
+
+    val container = when {
+        explicitSurfaceHex != null -> parseHexColorOrDefault(explicitSurfaceHex.second, defaultContainerColor)
+        hasCustomGradient -> gradientColorList.first()
+        explicitBackgroundHex != null -> parseHexColorOrDefault(explicitBackgroundHex.second, defaultContainerColor)
+        else -> defaultContainerColor
+    }
+    val backgroundColor = when {
+        explicitBackgroundHex != null -> parseHexColorOrDefault(explicitBackgroundHex.second, defaultBackgroundColor)
+        explicitSurfaceHex != null -> parseHexColorOrDefault(explicitSurfaceHex.second, defaultContainerColor)
+        hasCustomGradient -> gradientColorList.first()
+        else -> defaultBackgroundColor
+    }
+
+    val resolvedHex = explicitSurfaceHex?.second
+        ?: gradientHexes.firstOrNull()
+        ?: explicitBackgroundHex?.second
+        ?: anyEntry?.second?.resolveHex()
+        ?: colorToHex(container)
 
     val lightInk = Color(0xFFFFFFFF)
     val warmDarkInk = Color(0xFF16120D)
@@ -509,50 +926,100 @@ fun resolveMokCardColors(
     val isDarkSurface = contrastWithLight >= contrastWithPureDark
 
     val darkInk = if (wcagContrastRatio(warmDarkInk, container) >= 4.5) warmDarkInk else pureDarkInk
-    val primaryText = if (isDarkSurface) lightInk else darkInk
-    val secondaryText = if (isDarkSurface) {
+    val autoPrimaryText = if (isDarkSurface) lightInk else darkInk
+    val autoSecondaryText = if (isDarkSurface) {
         lightInk.copy(alpha = 0.88f)
     } else {
         if (wcagContrastRatio(Color(0xFF3E342A), container) >= 4.5) Color(0xFF3E342A) else pureDarkInk.copy(alpha = 0.88f)
     }
-    val bestContrast = wcagContrastRatio(primaryText, container)
 
-    val secondaryContainer = if (isDarkSurface) {
+    val explicitText = pickRoleHex { it.textHex }
+    val explicitTitle = pickRoleHex { it.titleHex }
+    val explicitSubtitle = pickRoleHex { it.subtitleHex }
+
+    val primaryText = explicitText?.let { parseHexColorOrDefault(it.second, autoPrimaryText) }
+        ?: defaultTextColor
+        ?: autoPrimaryText
+    val titleColor = explicitTitle?.let { parseHexColorOrDefault(it.second, primaryText) }
+        ?: explicitText?.let { parseHexColorOrDefault(it.second, primaryText) }
+        ?: defaultTitleColor
+        ?: primaryText
+    val subtitleColor = explicitSubtitle?.let { parseHexColorOrDefault(it.second, autoSecondaryText) }
+        ?: defaultSubtitleColor
+        ?: autoSecondaryText
+
+    val bestContrast = wcagContrastRatio(titleColor, container)
+
+    val secondaryContainer = if (hasCustomGradient && gradientColorList.size >= 2) {
+        gradientColorList.last()
+    } else if (isDarkSurface) {
         blendColor(container, Color.White, 0.10f)
     } else {
         blendColor(container, Color.Black, 0.04f)
     }
 
     val palette = chosenOverride?.let { MokColorPalettes.findById(it.paletteId) }
-    val accent = when {
+    val autoAccent = when {
         palette != null && isDarkSurface -> palette.shadeColor(4)
         palette != null && !isDarkSurface -> palette.shadeColor(1)
-        isCustomized && isDarkSurface -> blendColor(container, Color.White, 0.65f)
-        isCustomized && !isDarkSurface -> blendColor(container, Color.Black, 0.52f)
+        hasSurfaceOverride && isDarkSurface -> blendColor(container, Color.White, 0.65f)
+        hasSurfaceOverride && !isDarkSurface -> blendColor(container, Color.Black, 0.52f)
         else -> defaultAccentColor
     }
 
-    val border = if (isDarkSurface) {
-        accent.copy(alpha = 0.58f)
+    val explicitBorder = pickRoleHex { it.borderHex }
+    val autoBorder = if (isDarkSurface) autoAccent.copy(alpha = 0.58f) else autoAccent.copy(alpha = 0.42f)
+    val border = explicitBorder?.let { parseHexColorOrDefault(it.second, autoBorder) }
+        ?: defaultBorderColor
+        ?: autoBorder
+
+    val explicitIcon = pickRoleHex { it.iconHex }
+    val autoIconTint = if (isDarkSurface) {
+        if (wcagContrastRatio(autoAccent, container) >= 3.5) autoAccent else lightInk
     } else {
-        accent.copy(alpha = 0.42f)
+        if (wcagContrastRatio(autoAccent, container) >= 3.5) autoAccent else darkInk
     }
+    val iconTint = explicitIcon?.let { parseHexColorOrDefault(it.second, autoIconTint) }
+        ?: defaultIconColor
+        ?: autoIconTint
+
+    val explicitButton = pickRoleHex { it.buttonHex }
+    val buttonColor = explicitButton?.let { parseHexColorOrDefault(it.second, autoAccent) }
+        ?: defaultButtonColor
+        ?: autoAccent
+    val autoButtonContent = if (wcagContrastRatio(lightInk, buttonColor) >= wcagContrastRatio(pureDarkInk, buttonColor)) {
+        lightInk
+    } else {
+        darkInk
+    }
+    val explicitButtonText = pickRoleHex { it.buttonTextHex }
+    val buttonContentColor = explicitButtonText?.let { parseHexColorOrDefault(it.second, autoButtonContent) }
+        ?: defaultButtonContentColor
+        ?: autoButtonContent
+
+    val explicitSelected = pickRoleHex { it.selectedHex }
+    val selectedColor = explicitSelected?.let { parseHexColorOrDefault(it.second, buttonColor) }
+        ?: defaultSelectedColor
+        ?: buttonColor
+
+    val explicitUnselected = pickRoleHex { it.unselectedHex }
+    val unselectedColor = explicitUnselected?.let { parseHexColorOrDefault(it.second, subtitleColor) }
+        ?: defaultUnselectedColor
+        ?: subtitleColor
+
+    val explicitPressed = pickRoleHex { it.pressedHex }
+    val autoPressed = if (isDarkSurface) blendColor(container, Color.White, 0.16f) else blendColor(container, Color.Black, 0.09f)
+    val pressedColor = explicitPressed?.let { parseHexColorOrDefault(it.second, autoPressed) } ?: autoPressed
 
     val badgeBg = if (isDarkSurface) {
         Color.White.copy(alpha = 0.16f)
     } else {
-        accent.copy(alpha = 0.14f)
+        selectedColor.copy(alpha = 0.14f)
     }
     val badgeFg = if (isDarkSurface) {
         lightInk
     } else {
-        // Ensure badge text also keeps high contrast against light surface
-        if (wcagContrastRatio(accent, container) >= 4.5) accent else darkInk
-    }
-    val iconTint = if (isDarkSurface) {
-        if (wcagContrastRatio(accent, container) >= 3.5) accent else lightInk
-    } else {
-        if (wcagContrastRatio(accent, container) >= 3.5) accent else darkInk
+        if (wcagContrastRatio(selectedColor, container) >= 4.5) selectedColor else darkInk
     }
 
     return ResolvedMokCardColors(
@@ -561,14 +1028,37 @@ fun resolveMokCardColors(
         containerColor = container,
         containerSecondaryColor = secondaryContainer,
         primaryTextColor = primaryText,
-        secondaryTextColor = secondaryText,
+        secondaryTextColor = subtitleColor,
         borderColor = border,
-        accentColor = accent,
+        accentColor = selectedColor,
         badgeContainerColor = badgeBg,
         badgeContentColor = badgeFg,
         iconTintColor = iconTint,
         isDarkSurface = isDarkSurface,
         contrastRatio = bestContrast,
-        resolvedHex = resolvedHex
+        resolvedHex = resolvedHex,
+        backgroundColor = backgroundColor,
+        titleColor = titleColor,
+        subtitleColor = subtitleColor,
+        buttonColor = buttonColor,
+        buttonContentColor = buttonContentColor,
+        selectedColor = selectedColor,
+        unselectedColor = unselectedColor,
+        pressedColor = pressedColor,
+        gradientColors = gradientColorList,
+        gradientAngleDeg = gradientAngleDeg,
+        hasCustomGradient = hasCustomGradient,
+        hasSurfaceOverride = hasSurfaceOverride,
+        hasBackgroundOverride = explicitBackgroundHex != null,
+        hasBorderOverride = explicitBorder != null,
+        hasButtonOverride = explicitButton != null || explicitButtonText != null,
+        hasTitleOverride = explicitTitle != null,
+        hasSubtitleOverride = explicitSubtitle != null,
+        hasTextOverride = explicitText != null,
+        hasIconOverride = explicitIcon != null,
+        hasSelectedOverride = explicitSelected != null,
+        hasUnselectedOverride = explicitUnselected != null,
+        hasPressedOverride = explicitPressed != null,
+        readabilityWarning = bestContrast < 4.5
     )
 }

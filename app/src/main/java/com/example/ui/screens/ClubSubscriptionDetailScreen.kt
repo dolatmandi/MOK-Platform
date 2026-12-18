@@ -139,7 +139,7 @@ fun ClubSubscriptionDetailScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBg)
+            .background(com.example.ui.theme.mokScreenBackgroundFallback())
             .testTag("club_subscription_detail_${venue.id}"),
         contentPadding = PaddingValues(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -175,6 +175,8 @@ fun ClubSubscriptionDetailScreen(
                     .fillMaxWidth()
                     .widthIn(max = 760.dp)
                     .testTag("club_capacity_card"),
+                cardId = "club_subscription_detail_card",
+                sectionId = com.example.ui.theme.MokThemeSections.CLUBS,
                 shape = RoundedCornerShape(18.dp),
                 borderStroke = BorderStroke(1.dp, stageAccent.copy(alpha = 0.5f))
             ) {

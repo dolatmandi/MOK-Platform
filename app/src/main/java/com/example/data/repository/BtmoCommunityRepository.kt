@@ -166,6 +166,7 @@ class BtmoCommunityRepository(
     private val localOunBaManNeeds = MutableStateFlow(EventsRedesignSeedData.defaultOunBaManNeeds)
     private val localEventRegistrations = MutableStateFlow<List<EventRegistrationApplication>>(emptyList())
     private val localCardThemeConfig = MutableStateFlow(com.example.ui.theme.MokCardThemeConfig())
+    private val localCmsConfig = MutableStateFlow(com.example.ui.cms.MokCmsConfig())
     private val localChatModeration = MutableStateFlow(com.example.data.model.ChatModerationState())
     private val localOnlinePresence = MutableStateFlow<List<com.example.data.model.OnlinePresenceUser>>(emptyList())
     private val localHallMediaConfigs = MutableStateFlow<Map<String, com.example.data.model.HallMediaConfig>>(emptyMap())
@@ -663,6 +664,14 @@ class BtmoCommunityRepository(
         }
     }
 
+    fun observeCmsConfig(): Flow<com.example.ui.cms.MokCmsConfig> = localCmsConfig
+
+    fun applyLocalCmsConfig(config: com.example.ui.cms.MokCmsConfig) {
+        if (config.updatedAtEpochMs >= localCmsConfig.value.updatedAtEpochMs) {
+            localCmsConfig.value = config
+        }
+    }
+
     fun observeBargRizanArchiveVideos(isEditor: Boolean): Flow<List<BargRizanArchiveVideo>> =
         localBargRizanVideos.map { list ->
             list.filter { isEditor || it.published }
@@ -810,6 +819,12 @@ class BtmoCommunityRepository(
             val currentLocal = localCardThemeConfig.value
             if (remoteTheme.updatedAtEpochMs >= currentLocal.updatedAtEpochMs) {
                 localCardThemeConfig.value = remoteTheme
+            }
+        }
+        bundle.cmsConfig?.let { remoteCms ->
+            val currentLocal = localCmsConfig.value
+            if (remoteCms.updatedAtEpochMs >= currentLocal.updatedAtEpochMs) {
+                localCmsConfig.value = remoteCms
             }
         }
     }
@@ -1999,6 +2014,61 @@ class BtmoCommunityRepository(
         runCatching { db?.collection("users")?.document(targetUserId)?.update(fsUpdate)?.await() }
     }
 
+    suspend fun mergeLocalUsers(
+        session: PortalAuthSession,
+        primaryUserId: String,
+        secondaryUserId: String,
+        resolvedPhone: String = "",
+        reason: String
+    ): Result<com.example.data.model.UserMergeResult> = runCatching {
+        requireAdminSession(session)
+        val canManageUsers = session.role == UserRole.OWNER || session.role == UserRole.ADMIN || session.hasPermission("USERS")
+        check(canManageUsers) { "فقط مالک یا مدیر دارای دسترسی کاربران مجاز به ادغام دستی حساب‌ها است." }
+        require(primaryUserId.isNotBlank() && secondaryUserId.isNotBlank() && primaryUserId != secondaryUserId) {
+            "شناسه دو حساب مجزا برای ادغام الزامی است."
+        }
+        require(reason.trim().length >= 3) { "ثبت دلیل ادغام دستی حساب‌ها الزامی است." }
+        val primary = localUsers.value.firstOrNull { it.userId == primaryUserId || it.id == primaryUserId }
+            ?: error("حساب اصلی یافت نشد.")
+        val secondary = localUsers.value.firstOrNull { it.userId == secondaryUserId || it.id == secondaryUserId }
+            ?: error("حساب ثانویه یافت نشد.")
+        if (UserRole.fromRaw(secondary.role) == UserRole.OWNER) {
+            error("امکان ادغام یا غیرفعال‌سازی حساب مالک وجود ندارد.")
+        }
+        val cleanPhone = resolvedPhone.trim().ifBlank { primary.phone.ifBlank { secondary.phone } }
+        val updatedPrimary = primary.copy(
+            phone = cleanPhone,
+            name = primary.name.ifBlank { secondary.name }
+        )
+        val updatedSecondary = secondary.copy(
+            isRevoked = true,
+            displayTitle = "ادغام دستی در حساب ${primary.userId.ifBlank { primary.id }}: ${reason.trim()}".take(120)
+        )
+        localUsers.upsertLocal(updatedPrimary.id, { it.id }, updatedPrimary)
+        localUsers.upsertLocal(updatedSecondary.id, { it.id }, updatedSecondary)
+        var migratedCount = 0
+        localSpaceMemberships.value = localSpaceMemberships.value.map { sp ->
+            if (sp.userId == secondaryUserId) {
+                migratedCount += 1
+                sp.copy(userId = primaryUserId, phone = cleanPhone.ifBlank { sp.phone })
+            } else sp
+        }
+        recordLocalAudit(
+            session = session,
+            actionType = "CRM_MANUAL_USER_MERGE",
+            targetType = "btmo_users",
+            targetId = primaryUserId,
+            summary = "ادغام دستی حساب $secondaryUserId در $primaryUserId ($migratedCount عضویت منتقل شد) — دلیل: ${reason.trim()}"
+        )
+        com.example.data.model.UserMergeResult(
+            primaryUserId = primaryUserId,
+            secondaryUserId = secondaryUserId,
+            migratedSectionCount = migratedCount,
+            resolvedPhone = cleanPhone,
+            mergedAt = UnifiedAdminProjectionHelper.toIsoUtc(ServerClock.nowMs())
+        )
+    }
+
     private suspend fun syncToBackendAndFirestore(
         session: PortalAuthSession,
         collection: String,
@@ -3093,6 +3163,9 @@ class BtmoCommunityRepository(
         mimeType: String
     ): Result<String> = runCatching {
         requireAdminSession(session)
+        if (session.role != UserRole.OWNER && !session.hasPermission("PAGES") && !session.hasPermission("ARTISTS")) {
+            error("دسترسی به بارگذاری تصویر کارت اعضای اتلس و انجلز برای حساب شما مجاز نیست.")
+        }
         require(bytes.isNotEmpty()) { "فایل تصویر انتخاب‌شده خالی است." }
         require(bytes.size <= 10 * 1024 * 1024) { "حجم تصویر نباید بیشتر از ۱۰ مگابایت باشد." }
         val cleanMime = mimeType.ifBlank { "image/jpeg" }.lowercase()
@@ -3115,24 +3188,12 @@ class BtmoCommunityRepository(
         fileName: String,
         bytes: ByteArray,
         mimeType: String
-    ): Result<String> = runCatching {
-        check(session.authenticated) { "برای بارگذاری تصویر عضویت، ابتدا وارد حساب کاربری شوید." }
-        require(bytes.isNotEmpty()) { "فایل تصویر انتخاب‌شده خالی است." }
-        require(bytes.size <= 10 * 1024 * 1024) { "حجم تصویر نباید بیشتر از ۱۰ مگابایت باشد." }
-        val cleanMime = mimeType.ifBlank { "image/jpeg" }.lowercase()
-        require(cleanMime.startsWith("image/")) { "فقط فایل‌های تصویری مجاز هستند." }
-        val safeName = fileName.trim().replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "member.jpg" }
-        check(AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
-            "سرور آپلود رسانه در دسترس نیست."
-        }
-        AdminAuthClient.uploadPortalMedia(
-            token = session.token,
-            folder = "notable-members",
-            fileName = safeName,
-            mimeType = cleanMime,
-            bytes = bytes
-        ).getOrThrow()
-    }
+    ): Result<String> = uploadNotableMemberPhoto(
+        session = session,
+        fileName = fileName,
+        bytes = bytes,
+        mimeType = mimeType
+    )
 
     suspend fun registerOrgMemberInGazette(
         session: PortalAuthSession,
@@ -3144,6 +3205,10 @@ class BtmoCommunityRepository(
         trackType: String, // "ATLAS" or "ANGELS"
         photoUrl: String
     ): Result<NotableMember> = runCatching {
+        requireAdminSession(session)
+        if (session.role != UserRole.OWNER && !session.hasPermission("PAGES") && !session.hasPermission("ARTISTS")) {
+            error("فقط مدیران مجاز MOK می‌توانند کارت عضویت اتلس و انجلز ثبت کنند.")
+        }
         val cleanFirst = firstName.trim()
         val cleanLast = lastName.trim()
         val cleanInst = instrument.trim()
@@ -3152,7 +3217,7 @@ class BtmoCommunityRepository(
         val fullName = "$cleanFirst $cleanLast".trim().take(160)
         val isAngels = trackType.equals("ANGELS", ignoreCase = true)
         val sector = if (isAngels) NotableMemberSector.GOLDEN_ANGELS else NotableMemberSector.ATLAS
-        val categoryLabel = if (isAngels) "انجلس (Angels)" else "اطلس (Atlas)"
+        val categoryLabel = if (isAngels) "انجلز (Angels)" else "اتلس (Atlas)"
         val id = "org_member_${System.currentTimeMillis()}"
         val member = NotableMember(
             id = id,
@@ -3168,35 +3233,10 @@ class BtmoCommunityRepository(
             featured = false,
             published = true,
             sortOrder = (localNotableMembers.value.size + 1).toLong(),
-            createdAtText = "ثبت‌شده در $categoryLabel"
+            createdAtText = "منتشرشده در $categoryLabel"
         )
-        localNotableMembers.upsertLocal(id, { it.id }, member)
-
-        val requestType = if (isAngels) "ANGELS" else "ATLAS"
-        val userId = session.userId.ifBlank { "guest_${System.currentTimeMillis()}" }
-        val phone = session.phone.ifBlank { "ثبت تشکل" }
-        val reqDesc = buildString {
-            append("نام و نام خانوادگی: $fullName | ساز: $cleanInst | دسته: $categoryLabel | تشکل: $organizationName")
-            if (description.isNotBlank()) append(" | توضیحات: ${description.trim()}")
-            if (photoUrl.isNotBlank()) append(" | تصویر: $photoUrl")
-        }
-        runCatching {
-            val map = mapOf(
-                "userId" to userId,
-                "userName" to fullName,
-                "phone" to phone,
-                "requestType" to requestType,
-                "targetTitle" to "$categoryLabel — $organizationName",
-                "description" to reqDesc.take(2000),
-                "participantRole" to categoryLabel,
-                "instrument" to cleanInst,
-                "status" to "NEW",
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            db?.collection("requests")?.document("req_${System.currentTimeMillis()}")?.set(map)?.await()
-        }
-        member
+        saveNotableMember(session, member).getOrThrow()
+        localNotableMembers.value.firstOrNull { it.id == id } ?: member
     }
 
     // --- PROPOSALS & SUGGESTIONS PORTAL ---
@@ -4159,6 +4199,81 @@ class BtmoCommunityRepository(
         recordLocalAudit(session, "UPDATE_CLUB_EXEC_REQUEST", "btmo_system_state", requestId, "تغییر وضعیت درخواست کلوب ${existing.title} به $normalized")
     }
 
+    suspend fun updateClubExecutiveRequestWorkflow(
+        session: PortalAuthSession,
+        requestId: String,
+        status: String,
+        adminNote: String,
+        trainingSupportNote: String,
+        hallAssignment: String,
+        scheduledDateTimeText: String,
+        equipmentNeeds: String
+    ): Result<Unit> = runCatching {
+        requireAdminSession(session, "PAGES")
+        val normalized = status.trim().uppercase()
+        val allowed = setOf(
+            "NEW", "GROUP_FORMING", "IN_REVIEW", "APPROVED", "REHEARSAL",
+            "SCHEDULED", "PERFORMED", "FILMED_PUBLISHED", "FEEDBACK_OPEN",
+            "NEEDS_INFO", "REJECTED", "COMPLETED", "ARCHIVED"
+        )
+        require(normalized in allowed) { "مرحله یا وضعیت درخواست اجرایی نامعتبر است." }
+        val existing = localClubExecutiveRequests.value.firstOrNull { it.id == requestId }
+            ?: error("درخواست کلوب یافت نشد.")
+        val updated = existing.copy(
+            status = normalized,
+            adminNote = adminNote.trim().take(1000),
+            trainingSupportNote = trainingSupportNote.trim().take(1000),
+            hallAssignment = hallAssignment.trim().take(300),
+            scheduledDateTimeText = scheduledDateTimeText.trim().take(120),
+            equipmentNeeds = equipmentNeeds.trim().take(500)
+        )
+        localClubExecutiveRequests.upsertLocal(requestId, { it.id }, updated)
+        persistPortalConfigList(
+            session,
+            "mok_club_executive_requests",
+            PortalJsonMappers.encodeClubExecutiveRequests(localClubExecutiveRequests.value)
+        )
+        recordLocalAudit(
+            session,
+            "UPDATE_CLUB_EXEC_WORKFLOW",
+            "btmo_system_state",
+            requestId,
+            "به‌روزرسانی گردش کار ۹ مرحله‌ای «${existing.title}» به مرحله $normalized"
+        )
+    }
+
+    suspend fun markClubExecutionVideoPublished(
+        session: PortalAuthSession,
+        requestId: String,
+        mediaId: String,
+        videoUrl: String,
+        performersSummary: String
+    ): Result<Unit> = runCatching {
+        requireAdminSession(session, "PAGES")
+        val existing = localClubExecutiveRequests.value.firstOrNull { it.id == requestId }
+            ?: error("درخواست کلوب یافت نشد.")
+        val updated = existing.copy(
+            status = "FILMED_PUBLISHED",
+            publishedVideoMediaId = mediaId.trim(),
+            publishedVideoUrl = videoUrl.trim().take(1000),
+            groupMembersSummary = existing.groupMembersSummary.ifBlank { performersSummary.trim().take(400) },
+            adminNote = existing.adminNote.ifBlank { "فیلم اجرا در آرشیو کلوب منتشر شد." }
+        )
+        localClubExecutiveRequests.upsertLocal(requestId, { it.id }, updated)
+        persistPortalConfigList(
+            session,
+            "mok_club_executive_requests",
+            PortalJsonMappers.encodeClubExecutiveRequests(localClubExecutiveRequests.value)
+        )
+        recordLocalAudit(
+            session,
+            "PUBLISH_CLUB_EXEC_VIDEO",
+            "btmo_system_state",
+            requestId,
+            "انتشار فیلم اجرای «${existing.title}» در آرشیو کلوب"
+        )
+    }
+
     suspend fun saveManagedHallBanner(
         session: PortalAuthSession,
         banner: ManagedHallBanner
@@ -4238,6 +4353,10 @@ class BtmoCommunityRepository(
             if (themeCfg.hasAnyCustomization || themeCfg.updatedAtEpochMs > 0L) {
                 put("cardThemeConfig", themeCfg.toJson())
             }
+            val cmsCfg = localCmsConfig.value
+            if (cmsCfg.hasAnyCustomization || cmsCfg.updatedAtEpochMs > 0L) {
+                put("cmsConfig", cmsCfg.toJson())
+            }
         }
         persistPortalConfigList(
             session,
@@ -4263,15 +4382,22 @@ class BtmoCommunityRepository(
         )
         localCardThemeConfig.value = clean
         val encodedTheme = clean.toJson()
-        // Persist to dedicated key AND mirror inside mok_btmo_showcase so existing live server allowlists persist immediately.
-        runCatching {
+        val primaryRes = runCatching {
             persistPortalConfigList(session, "mok_card_theme_config", encodedTheme)
         }
         val showcaseWithTheme = PortalJsonMappers.encodeBtmoShowcaseConfig(localBtmoShowcaseConfig.value).apply {
             put("cardThemeConfig", encodedTheme)
+            val cmsCfg = localCmsConfig.value
+            if (cmsCfg.hasAnyCustomization || cmsCfg.updatedAtEpochMs > 0L) {
+                put("cmsConfig", cmsCfg.toJson())
+            }
         }
-        runCatching {
+        val mirrorRes = runCatching {
             persistPortalConfigList(session, "mok_btmo_showcase", showcaseWithTheme)
+        }
+        if (AdminAuthClient.isConfigured() && session.token.isNotBlank() && primaryRes.isFailure && mirrorRes.isFailure) {
+            throw (primaryRes.exceptionOrNull() ?: mirrorRes.exceptionOrNull()
+                ?: IllegalStateException("خطا در ذخیره تنظیمات رنگ روی سرور"))
         }
         recordLocalAudit(
             session,
@@ -4279,6 +4405,52 @@ class BtmoCommunityRepository(
             "btmo_system_state",
             "mok_card_theme_config",
             "به‌روزرسانی پالت و رنگ‌بندی کادرها و بخش‌های MOK"
+        )
+    }
+
+    suspend fun saveCmsConfig(
+        session: PortalAuthSession,
+        config: com.example.ui.cms.MokCmsConfig
+    ): Result<Unit> = runCatching {
+        requireAdminSession(session)
+        val allowed = session.role == UserRole.OWNER ||
+            session.role == UserRole.ADMIN ||
+            session.hasPermission("PAGES")
+        check(allowed) {
+            "فقط مالک، مدیر ارشد یا ادمین دارای دسترسی صفحات مجاز به ویرایش متن‌ها و کنترل نمایش است."
+        }
+        val nowMs = ServerClock.nowMs().takeIf { it > 0L } ?: System.currentTimeMillis()
+        val actorLabel = session.displayName.ifBlank { session.username.ifBlank { session.phone } }
+        val clean = config.copy(
+            visibilityOverrides = config.visibilityOverrides.filterKeys { !config.isProtectedComponent(it) },
+            updatedAtEpochMs = maxOf(config.updatedAtEpochMs, nowMs),
+            updatedBy = actorLabel.take(120)
+        )
+        localCmsConfig.value = clean
+        val encodedCms = clean.toJson()
+        val primaryRes = runCatching {
+            persistPortalConfigList(session, "mok_cms_config", encodedCms)
+        }
+        val showcaseWithCms = PortalJsonMappers.encodeBtmoShowcaseConfig(localBtmoShowcaseConfig.value).apply {
+            val themeCfg = localCardThemeConfig.value
+            if (themeCfg.hasAnyCustomization || themeCfg.updatedAtEpochMs > 0L) {
+                put("cardThemeConfig", themeCfg.toJson())
+            }
+            put("cmsConfig", encodedCms)
+        }
+        val mirrorRes = runCatching {
+            persistPortalConfigList(session, "mok_btmo_showcase", showcaseWithCms)
+        }
+        if (AdminAuthClient.isConfigured() && session.token.isNotBlank() && primaryRes.isFailure && mirrorRes.isFailure) {
+            throw (primaryRes.exceptionOrNull() ?: mirrorRes.exceptionOrNull()
+                ?: IllegalStateException("خطا در ذخیره تنظیمات متن و نمایش روی سرور"))
+        }
+        recordLocalAudit(
+            session,
+            "SAVE_CMS_CONFIG",
+            "btmo_system_state",
+            "mok_cms_config",
+            "به‌روزرسانی متن‌ها و وضعیت نمایش اجزای رابط کاربری MOK"
         )
     }
 

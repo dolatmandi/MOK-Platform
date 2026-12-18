@@ -29,12 +29,20 @@ data class CrmMembershipEntry(
 
 data class CrmMemberRecord(
     val userId: String = "",
+    val publicUsername: String = "",
+    val adminUsername: String = "",
+    val linkedAdminId: String = "",
     val fullName: String = "",
     val firstName: String = "",
     val lastName: String = "",
     val phone: String = "",
     val role: String = "USER",
     val roleLabel: String = "کاربر عادی",
+    val isAdminAccount: Boolean = false,
+    val isOrdinaryUser: Boolean = false,
+    val isPrimaryOwner: Boolean = false,
+    val adminPermissions: List<String> = emptyList(),
+    val hasDuplicatePhone: Boolean = false,
     val organizationId: String = "",
     val primaryInstrument: String = "",
     val avatarUrl: String = "",
@@ -50,10 +58,13 @@ data class CrmMemberRecord(
     val categoriesSummary: String = "",
     val destinationsSummary: String = "",
     val categories: List<String> = emptyList(),
-    val membershipStatusSummary: String = "NONE", // ACTIVE, PENDING, SUSPENDED, REJECTED, REVOKED, NONE
+    val membershipStatusSummary: String = "NONE", // ACTIVE, PENDING, EXPIRED, SUSPENDED, REJECTED, REVOKED, NONE
     val membershipCount: Int = 0,
     val activeMembershipCount: Int = 0,
     val pendingMembershipCount: Int = 0,
+    val expiredMembershipCount: Int = 0,
+    val revokedMembershipCount: Int = 0,
+    val rejectedMembershipCount: Int = 0,
     val ticketCount: Int = 0,
     val openTicketCount: Int = 0,
     val memberships: List<CrmMembershipEntry> = emptyList()
@@ -64,10 +75,14 @@ data class CrmSummaryCounters(
     val activeAccounts: Int = 0,
     val inactiveAccounts: Int = 0,
     val suspendedAccounts: Int = 0,
+    val ordinaryUsers: Int = 0,
+    val adminsCount: Int = 0,
     val activeMemberships: Int = 0,
     val pendingMemberships: Int = 0,
     val expiringSoonMemberships: Int = 0,
-    val expiredMemberships: Int = 0
+    val expiredMemberships: Int = 0,
+    val revokedMemberships: Int = 0,
+    val duplicatePhoneGroupsCount: Int = 0
 )
 
 data class CrmFacetOption(
@@ -101,6 +116,8 @@ data class CrmMemberDetail(
 
 data class CrmFilterQuery(
     val q: String = "",
+    val accountCategory: String = "ALL", // ALL, ACTIVE_MEMBERS, ORDINARY_USERS, ADMINS, PENDING_EXPIRED_REVOKED, DUPLICATE_PHONE
+    val includeAdmins: Boolean = true,
     val sectionType: String = "ALL",
     val sectionId: String = "",
     val membershipStatus: String = "ALL",
@@ -114,7 +131,41 @@ data class CrmFilterQuery(
     val sortBy: String = "createdAt",
     val sortDir: String = "desc",
     val page: Int = 1,
-    val pageSize: Int = 15
+    val pageSize: Int = 20
+)
+
+data class DuplicatePhoneAccountItem(
+    val accountKind: String = "USER",
+    val userId: String = "",
+    val fullName: String = "",
+    val phone: String = "",
+    val normalizedPhone: String = "",
+    val role: String = "USER",
+    val roleLabel: String = "کاربر عادی",
+    val createdAt: String = "",
+    val membershipCount: Int = 0,
+    val activeMembershipCount: Int = 0,
+    val isRevoked: Boolean = false
+)
+
+data class DuplicatePhoneGroup(
+    val normalizedPhone: String = "",
+    val duplicateCount: Int = 0,
+    val accounts: List<DuplicatePhoneAccountItem> = emptyList()
+)
+
+data class DuplicatePhoneScanResult(
+    val totalDuplicatePhones: Int = 0,
+    val totalAffectedAccounts: Int = 0,
+    val groups: List<DuplicatePhoneGroup> = emptyList()
+)
+
+data class UserMergeResult(
+    val primaryUserId: String = "",
+    val secondaryUserId: String = "",
+    val migratedSectionCount: Int = 0,
+    val resolvedPhone: String = "",
+    val mergedAt: String = ""
 )
 
 data class NotificationAudiencePreview(

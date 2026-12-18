@@ -19,14 +19,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.MergeType
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.TableView
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -42,6 +48,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,6 +59,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -62,6 +70,9 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.CrmFilterQuery
 import com.example.data.model.CrmMemberRecord
 import com.example.data.model.CrmMembersPage
+import com.example.data.model.DuplicatePhoneGroup
+import com.example.data.model.DuplicatePhoneScanResult
+import com.example.data.model.XlsxExportDataset
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.theme.ClassicalNavy
 import com.example.ui.theme.CreamBg
@@ -73,6 +84,7 @@ import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.MokDeepNavy
 import com.example.ui.theme.MokRoyalNavy
+import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
@@ -106,9 +118,19 @@ fun LazyListScope.adminMemberCrmSection(
     onClearSelection: () -> Unit,
     onOpenMemberDetail: (CrmMemberRecord) -> Unit,
     onExecuteBulkAction: (userIds: List<String>, action: String, durationDays: Int, note: String) -> Unit,
-    onSendTargetedNotifToSelected: (List<CrmMemberRecord>) -> Unit
+    onSendTargetedNotifToSelected: (List<CrmMemberRecord>) -> Unit,
+    duplicateScan: DuplicatePhoneScanResult = DuplicatePhoneScanResult(),
+    onMergeDuplicateUsers: (
+        primaryUserId: String,
+        secondaryUserId: String,
+        resolvedPhone: String,
+        reason: String
+    ) -> Unit = { _, _, _, _ -> },
+    onExportXlsx: (XlsxExportDataset) -> Unit = {}
 ) {
     item(key = "crm_header_kpis") {
+        var showDuplicateDialog by remember { mutableStateOf(false) }
+
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -117,14 +139,14 @@ fun LazyListScope.adminMemberCrmSection(
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = "مدیریت اعضا و کاربران (CRM متمرکز)",
+                        text = "تمامی کاربران MOK",
                         style = MaterialTheme.typography.titleLarge,
                         color = DarkBrown,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.testTag("crm_section_title")
                     )
                     Text(
-                        text = "نمای یکپارچه همه اعضا در تشکل‌ها، خانه‌ها، کلوب‌ها، باشگاه‌ها، تالارها و عضویت هوشمند",
+                        text = "بانک جامع کاربران، اعضا، مدیران RBAC و کاربران عادی — هر کاربر یک‌بار با پرونده یکپارچه",
                         style = MaterialTheme.typography.labelSmall,
                         color = DeepGold
                     )
@@ -136,7 +158,7 @@ fun LazyListScope.adminMemberCrmSection(
                     if (isLoading) {
                         CircularProgressIndicator(modifier = Modifier.size(20.dp), color = DeepGold)
                     } else {
-                        Icon(Icons.Default.Refresh, contentDescription = "بروزرسانی فهرست اعضا", tint = DarkBrown)
+                        Icon(Icons.Default.Refresh, contentDescription = "بروزرسانی فهرست کاربران", tint = DarkBrown)
                     }
                 }
             }
@@ -149,28 +171,52 @@ fun LazyListScope.adminMemberCrmSection(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 CrmKpiChip(
-                    label = "کل اعضا",
+                    label = "کل کاربران",
                     count = page.summary.totalUsers,
                     accent = MokRoyalNavy,
-                    selected = query.accountStatus == "ALL" && query.membershipStatus == "ALL",
+                    selected = query.accountCategory == "ALL" && query.accountStatus == "ALL" && query.membershipStatus == "ALL",
                     tag = "crm_kpi_total",
-                    onClick = { onQueryChange { CrmFilterQuery(pageSize = it.pageSize) } }
+                    onClick = { onQueryChange { CrmFilterQuery(includeAdmins = true, pageSize = it.pageSize) } }
                 )
                 CrmKpiChip(
-                    label = "حساب فعال",
-                    count = page.summary.activeAccounts,
+                    label = "اعضای فعال",
+                    count = page.summary.activeMemberships,
                     accent = SuccessGreen,
-                    selected = query.accountStatus == "ACTIVE",
-                    tag = "crm_kpi_active_accounts",
-                    onClick = { onQueryChange { it.copy(accountStatus = if (it.accountStatus == "ACTIVE") "ALL" else "ACTIVE", page = 1) } }
+                    selected = query.accountCategory == "ACTIVE_MEMBERS",
+                    tag = "crm_kpi_active_members",
+                    onClick = { onQueryChange { it.copy(accountCategory = if (it.accountCategory == "ACTIVE_MEMBERS") "ALL" else "ACTIVE_MEMBERS", page = 1) } }
                 )
                 CrmKpiChip(
-                    label = "عضویت معلق",
+                    label = "مدیران RBAC",
+                    count = page.summary.adminsCount,
+                    accent = DeepGold,
+                    selected = query.accountCategory == "ADMINS",
+                    tag = "crm_kpi_admins",
+                    onClick = { onQueryChange { it.copy(accountCategory = if (it.accountCategory == "ADMINS") "ALL" else "ADMINS", includeAdmins = true, page = 1) } }
+                )
+                CrmKpiChip(
+                    label = "کاربران عادی",
+                    count = page.summary.ordinaryUsers,
+                    accent = TraditionalJade,
+                    selected = query.accountCategory == "ORDINARY_USERS",
+                    tag = "crm_kpi_ordinary_users",
+                    onClick = { onQueryChange { it.copy(accountCategory = if (it.accountCategory == "ORDINARY_USERS") "ALL" else "ORDINARY_USERS", page = 1) } }
+                )
+                CrmKpiChip(
+                    label = "عضویت در انتظار",
                     count = page.summary.pendingMemberships,
                     accent = FestivalAmber,
                     selected = query.membershipStatus == "PENDING",
                     tag = "crm_kpi_pending_memberships",
                     onClick = { onQueryChange { it.copy(membershipStatus = if (it.membershipStatus == "PENDING") "ALL" else "PENDING", page = 1) } }
+                )
+                CrmKpiChip(
+                    label = "شماره تکراری",
+                    count = duplicateScan.totalDuplicatePhones.coerceAtLeast(page.summary.duplicatePhoneGroupsCount),
+                    accent = StageBurgundy,
+                    selected = query.accountCategory == "DUPLICATE_PHONE",
+                    tag = "crm_kpi_duplicate_phones",
+                    onClick = { onQueryChange { it.copy(accountCategory = if (it.accountCategory == "DUPLICATE_PHONE") "ALL" else "DUPLICATE_PHONE", includeAdmins = true, page = 1) } }
                 )
                 CrmKpiChip(
                     label = "حساب معلق",
@@ -181,6 +227,58 @@ fun LazyListScope.adminMemberCrmSection(
                     onClick = { onQueryChange { it.copy(accountStatus = if (it.accountStatus == "SUSPENDED") "ALL" else "SUSPENDED", page = 1) } }
                 )
             }
+
+            // Export + Duplicate Phone Manual Review Strip
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                OutlinedButton(
+                    onClick = { onExportXlsx(XlsxExportDataset.USERS) },
+                    border = BorderStroke(1.dp, TraditionalJade),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("crm_export_users_xlsx_btn")
+                ) {
+                    Icon(Icons.Default.TableView, contentDescription = "خروجی اکسل کاربران", tint = TraditionalJade, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("خروجی Excel کاربران", color = TraditionalJade, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(
+                    onClick = { onExportXlsx(XlsxExportDataset.ADMINS) },
+                    border = BorderStroke(1.dp, DeepGold),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("crm_export_admins_xlsx_btn")
+                ) {
+                    Icon(Icons.Default.Download, contentDescription = "خروجی اکسل مدیران", tint = DeepGold, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("خروجی Excel مدیران", color = DarkBrown, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                }
+                if (duplicateScan.totalDuplicatePhones > 0 && canManageUsers) {
+                    Button(
+                        onClick = { showDuplicateDialog = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = StageBurgundy, contentColor = WarmWhite),
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("crm_review_duplicates_btn")
+                    ) {
+                        Icon(Icons.Default.MergeType, contentDescription = "بررسی و ادغام دستی شماره‌های تکراری", modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            "بررسی ${JalaliCalendar.toPersianDigits(duplicateScan.totalDuplicatePhones.toString())} شماره تکراری (ادغام دستی)",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+
+        if (showDuplicateDialog) {
+            DuplicatePhoneManualMergeDialog(
+                scan = duplicateScan,
+                onDismiss = { showDuplicateDialog = false },
+                onConfirmMerge = { primaryId, secondaryId, phone, reason ->
+                    onMergeDuplicateUsers(primaryId, secondaryId, phone, reason)
+                    showDuplicateDialog = false
+                }
+            )
         }
     }
 
@@ -292,7 +390,11 @@ private fun CrmSearchAndFiltersCard(
     }
     val selectedCommunityTitle = communityOptions.firstOrNull { it.id == query.sectionId }?.title ?: "همه مقصدها / جوامع"
 
-    BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
+    BetmoLuxuryGlassCard(
+        shape = RoundedCornerShape(16.dp),
+        sectionId = "ADMIN",
+        cardId = "admin_crm_card"
+    ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -322,6 +424,33 @@ private fun CrmSearchAndFiltersCard(
             }
 
             if (filtersExpanded) {
+                Text("نوع حساب و نقش MOK:", style = MaterialTheme.typography.labelSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(
+                        "ALL" to "همه کاربران",
+                        "ACTIVE_MEMBERS" to "اعضای فعال",
+                        "ORDINARY_USERS" to "کاربران عادی",
+                        "ADMINS" to "مدیران RBAC",
+                        "PENDING_OR_EXPIRED" to "در انتظار/منقضی/لغو",
+                        "DUPLICATE_PHONE" to "شماره تکراری"
+                    ).forEach { (catKey, lbl) ->
+                        FilterChip(
+                            selected = query.accountCategory == catKey,
+                            onClick = {
+                                onQueryChange {
+                                    it.copy(
+                                        accountCategory = catKey,
+                                        includeAdmins = true,
+                                        page = 1
+                                    )
+                                }
+                            },
+                            label = { Text(lbl, style = MaterialTheme.typography.labelSmall) },
+                            modifier = Modifier.testTag("crm_filter_category_$catKey")
+                        )
+                    }
+                }
+
                 // Section category filter
                 Text("دسته‌بندی بخش MOK:", style = MaterialTheme.typography.labelSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -602,6 +731,8 @@ private fun CrmSpreadsheetTableCard(
 
     BetmoLuxuryGlassCard(
         shape = RoundedCornerShape(16.dp),
+        sectionId = "ADMIN",
+        cardId = "admin_crm_card",
         borderStroke = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.55f)),
         modifier = Modifier.testTag("crm_spreadsheet_table")
     ) {
@@ -631,9 +762,9 @@ private fun CrmSpreadsheetTableCard(
                             modifier = Modifier.testTag("crm_select_all_checkbox")
                         )
                     }
-                    CrmSortHeaderCell("نام کامل", "fullName", 170.dp, query, onToggleSort)
-                    CrmSortHeaderCell("شماره موبایل", "phone", 125.dp, query, onToggleSort)
-                    CrmHeaderCell("دسته و مقصد عضویت", 210.dp)
+                    CrmSortHeaderCell("کاربر و نقش", "fullName", 195.dp, query, onToggleSort)
+                    CrmSortHeaderCell("شماره تماس", "phone", 125.dp, query, onToggleSort)
+                    CrmHeaderCell("ساختارها و عضویت‌ها", 210.dp)
                     CrmSortHeaderCell("تاریخ ثبت‌نام / عضویت", "createdAt", 150.dp, query, onToggleSort)
                     CrmSortHeaderCell("وضعیت عضویت", "membershipStatus", 120.dp, query, onToggleSort)
                     CrmSortHeaderCell("وضعیت فعالیت حساب", "accountStatus", 130.dp, query, onToggleSort)
@@ -676,28 +807,59 @@ private fun CrmSpreadsheetTableCard(
                                 )
                             }
 
-                            // 1. Full name + multi-membership badge
-                            Column(modifier = Modifier.width(170.dp).padding(end = 6.dp)) {
-                                Text(
-                                    text = member.fullName,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = DarkBrown,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = buildString {
-                                        append(member.roleLabel)
-                                        if (member.membershipCount > 1) {
-                                            append(" • ${JalaliCalendar.toPersianDigits(member.membershipCount.toString())} عضویت")
-                                        }
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = DeepGold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                            // 1. Full name + avatar initials + username + RBAC/Ordinary badge + duplicate flag
+                            Row(
+                                modifier = Modifier.width(195.dp).padding(end = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (member.isAdminAccount) MokDeepNavy else GoldLight.copy(alpha = 0.35f),
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = member.fullName.trim().take(1).ifBlank { "ک" },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (member.isAdminAccount) GoldLight else DarkBrown,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = member.fullName,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = DarkBrown,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = buildString {
+                                            val uname = member.publicUsername.ifBlank { member.adminUsername }
+                                            if (uname.isNotBlank()) append("@$uname • ")
+                                            append(if (member.isOrdinaryUser) "کاربر عادی" else member.roleLabel)
+                                            if (member.membershipCount > 0) {
+                                                append(" • ${JalaliCalendar.toPersianDigits(member.membershipCount.toString())} عضویت")
+                                            }
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = DeepGold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (member.hasDuplicatePhone) {
+                                        Text(
+                                            text = "شماره تکراری",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = StageBurgundy,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
                             }
 
                             // 2. Mobile number
@@ -786,7 +948,7 @@ private fun CrmSpreadsheetTableCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(CreamBg)
+                    .background(com.example.ui.theme.mokScreenBackgroundFallback())
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -874,4 +1036,140 @@ private fun isoDateDaysAgo(days: Int): String {
     return SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
         timeZone = TimeZone.getTimeZone("UTC")
     }.format(Date(ms))
+}
+
+@Composable
+private fun DuplicatePhoneManualMergeDialog(
+    scan: DuplicatePhoneScanResult,
+    onDismiss: () -> Unit,
+    onConfirmMerge: (primaryUserId: String, secondaryUserId: String, resolvedPhone: String, reason: String) -> Unit
+) {
+    var selectedGroupIndex by remember(scan.groups.size) { mutableStateOf(0) }
+    val activeGroup: DuplicatePhoneGroup? = scan.groups.getOrNull(selectedGroupIndex)
+    val userAccounts = activeGroup?.accounts?.filter { it.accountKind != "ADMIN" }.orEmpty()
+    var primaryId by remember(activeGroup?.normalizedPhone) { mutableStateOf(userAccounts.firstOrNull()?.userId.orEmpty()) }
+    var secondaryId by remember(activeGroup?.normalizedPhone) { mutableStateOf(userAccounts.getOrNull(1)?.userId.orEmpty()) }
+    var resolvedPhone by remember(activeGroup?.normalizedPhone) { mutableStateOf(activeGroup?.accounts?.firstOrNull()?.phone.orEmpty()) }
+    var mergeReason by remember { mutableStateOf("") }
+    var confirmChecked by remember { mutableStateOf(false) }
+
+    val canSubmit = primaryId.isNotBlank() &&
+        secondaryId.isNotBlank() &&
+        primaryId != secondaryId &&
+        mergeReason.trim().length >= 3 &&
+        confirmChecked
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = WarmWhite,
+        modifier = Modifier.testTag("crm_duplicate_merge_dialog"),
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Default.WarningAmber, contentDescription = "هشدار شماره تکراری", tint = StageBurgundy)
+                Text("بررسی شماره‌های تکراری و ادغام دستی", color = DarkBrown, fontWeight = FontWeight.Bold)
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 460.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "ادغام خودکار هرگز انجام نمی‌شود. تنها با انتخاب صریح حساب اصلی، ذکر دلیل و تأیید مدیر مجاز و ثبت در گزارش ممیزی انجام می‌گیرد.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = StageBurgundy
+                )
+                if (activeGroup == null) {
+                    Text("شماره تکراری یافت نشد.", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                } else {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        scan.groups.forEachIndexed { idx, grp ->
+                            FilterChip(
+                                selected = idx == selectedGroupIndex,
+                                onClick = {
+                                    selectedGroupIndex = idx
+                                    confirmChecked = false
+                                },
+                                label = { Text("${JalaliCalendar.toPersianDigits(grp.normalizedPhone)} (${grp.duplicateCount})") }
+                            )
+                        }
+                    }
+                    if (userAccounts.size < 2) {
+                        Text(
+                            text = "حداقل دو حساب کاربری غیرمدیر با این شماره برای ادغام لازم است.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DeepGold
+                        )
+                    } else {
+                        Text("انتخاب حساب اصلی (نگهدارنده سوابق):", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = DarkBrown)
+                        userAccounts.forEach { acc ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        primaryId = acc.userId
+                                        if (secondaryId == acc.userId) {
+                                            secondaryId = userAccounts.firstOrNull { it.userId != acc.userId }?.userId.orEmpty()
+                                        }
+                                    },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(selected = primaryId == acc.userId, onClick = {
+                                    primaryId = acc.userId
+                                    if (secondaryId == acc.userId) {
+                                        secondaryId = userAccounts.firstOrNull { it.userId != acc.userId }?.userId.orEmpty()
+                                    }
+                                })
+                                Column(Modifier.weight(1f)) {
+                                    Text("${acc.fullName} (${acc.userId})", style = MaterialTheme.typography.labelMedium, color = DarkBrown)
+                                    Text("${acc.roleLabel} • ${acc.membershipCount} عضویت", style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                                }
+                            }
+                        }
+                        Text("حساب ثانویه برای انتقال عضویت‌ها و مسدودسازی: $secondaryId", style = MaterialTheme.typography.labelSmall, color = ClassicalNavy)
+                        OutlinedTextField(
+                            value = resolvedPhone,
+                            onValueChange = { resolvedPhone = it },
+                            label = { Text("شماره تماس نهایی حساب") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = mergeReason,
+                            onValueChange = { mergeReason = it },
+                            label = { Text("دلیل ادغام (ثبت الزامی در ممیزی) *") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("crm_merge_reason_input")
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { confirmChecked = !confirmChecked }) {
+                            Checkbox(
+                                checked = confirmChecked,
+                                onCheckedChange = { confirmChecked = it },
+                                modifier = Modifier.testTag("crm_merge_confirm_checkbox")
+                            )
+                            Text("انتقال عضویت‌ها و غیرفعال‌سازی حساب ثانویه را تأیید می‌کنم.", style = MaterialTheme.typography.labelSmall, color = DarkBrown)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirmMerge(primaryId, secondaryId, resolvedPhone.trim(), mergeReason.trim()) },
+                enabled = canSubmit,
+                colors = ButtonDefaults.buttonColors(containerColor = StageBurgundy, contentColor = WarmWhite),
+                modifier = Modifier.heightIn(min = 48.dp).testTag("crm_merge_confirm_btn")
+            ) { Text("اجرای ادغام دستی") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text("انصراف", color = DarkBrown)
+            }
+        }
+    )
 }

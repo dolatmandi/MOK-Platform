@@ -46,6 +46,8 @@ import com.example.data.model.SectionManagementAction
 import com.example.data.model.SectionMembershipStatus
 import com.example.data.model.SectionType
 import com.example.data.model.UserRole
+import com.example.data.model.UnifiedStructureItem
+import com.example.data.model.XlsxExportDataset
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.UnifiedAdminBreadcrumbBar
 import com.example.ui.components.UnifiedAdminMenuPanel
@@ -56,7 +58,7 @@ import com.example.ui.theme.DarkBrown
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.WarmWhite
 import com.example.ui.viewmodel.BetmoViewModel
-import com.example.util.MembershipCsvExporter
+import com.example.util.MembershipXlsxExporter
 import kotlinx.coroutines.launch
 
 @Composable
@@ -86,12 +88,16 @@ fun UnifiedAdminCenterWorkspace(
     val execRequests by viewModel.clubExecutiveRequests.collectAsStateWithLifecycle()
     val pieceProposals by viewModel.pieceProposals.collectAsStateWithLifecycle()
     val archiveComments by viewModel.archiveComments.collectAsStateWithLifecycle()
+    val bargRizanVideos by viewModel.bargRizanVideos.collectAsStateWithLifecycle()
+    val mediaItems by viewModel.mediaItems.collectAsStateWithLifecycle()
+    val managedHallBanners by viewModel.managedHallBanners.collectAsStateWithLifecycle()
 
     val crmMembersPage by viewModel.crmMembersPage.collectAsStateWithLifecycle()
     val crmFilterQuery by viewModel.crmFilterQuery.collectAsStateWithLifecycle()
     val crmLoading by viewModel.crmLoading.collectAsStateWithLifecycle()
     val selectedCrmDetail by viewModel.selectedCrmMemberDetail.collectAsStateWithLifecycle()
     val crmDetailLoading by viewModel.crmDetailLoading.collectAsStateWithLifecycle()
+    val duplicatePhoneScan by viewModel.duplicatePhoneScanResult.collectAsStateWithLifecycle()
 
     var currentDestination by remember {
         mutableStateOf(
@@ -110,22 +116,28 @@ fun UnifiedAdminCenterWorkspace(
     var membershipSubTab by remember { mutableStateOf("LISTS") }
     var showSuspendedList by remember { mutableStateOf(false) }
     var selectedSectionFilter by remember { mutableStateOf<SectionType?>(null) }
+    var capacitySectionFilter by remember { mutableStateOf<SectionType?>(null) }
+    var capacitySearch by remember { mutableStateOf("") }
+    var toolsSearch by remember { mutableStateOf("") }
+    var toolsExecStageFilter by remember { mutableStateOf("ALL") }
+    var selectedXlsxDataset by remember { mutableStateOf(XlsxExportDataset.USERS) }
     var selectedCrmUserIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var activeCrmDetailRecordId by remember { mutableStateOf<String?>(null) }
-    var pendingCsvToSave by remember { mutableStateOf<String?>(null) }
+    var pendingXlsxToSave by remember { mutableStateOf<Pair<String, ByteArray>?>(null) }
+    var editingCapacityStructure by remember { mutableStateOf<UnifiedStructureItem?>(null) }
     var centerFeedback by remember { mutableStateOf("") }
 
-    val csvCreateLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("text/csv")
+    val xlsxCreateLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     ) { targetUri ->
-        val content = pendingCsvToSave
-        if (targetUri != null && content != null) {
-            MembershipCsvExporter.writeCsvToUri(context, targetUri, content).fold(
-                onSuccess = { centerFeedback = "فایل خروجی اکسل (CSV) با موفقیت ذخیره شد." },
+        val pending = pendingXlsxToSave
+        if (targetUri != null && pending != null) {
+            MembershipXlsxExporter.writeXlsxToUri(context, targetUri, pending.second).fold(
+                onSuccess = { centerFeedback = "فایل خروجی اکسل (${pending.first}) با موفقیت ذخیره شد." },
                 onFailure = { centerFeedback = it.localizedMessage ?: "خطا در ذخیره فایل اکسل" }
             )
         }
-        pendingCsvToSave = null
+        pendingXlsxToSave = null
     }
 
     LaunchedEffect(Unit) {
@@ -133,6 +145,7 @@ fun UnifiedAdminCenterWorkspace(
         viewModel.refreshSectionMembershipAuditLogs()
         viewModel.refreshUnifiedAdminCenter()
         viewModel.refreshCrmMembers()
+        viewModel.refreshDuplicatePhoneGroups()
     }
 
     LaunchedEffect(currentDestination.sectionType, currentDestination.sectionId) {
@@ -150,6 +163,9 @@ fun UnifiedAdminCenterWorkspace(
             backStack.add(currentDestination)
         }
         currentDestination = next
+        if (next.category == AdminCenterCategoryKey.CAPACITY_MGMT) {
+            capacitySectionFilter = next.sectionType
+        }
         if (next.auditMode) {
             membershipSubTab = "AUDIT"
         } else if (next.routeId.startsWith("MEMBERSHIPS_")) {
@@ -190,6 +206,13 @@ fun UnifiedAdminCenterWorkspace(
     val canManageStructures = isOwnerOrAdmin || portalSession.hasPermission("PAGES") || portalSession.hasPermission("ARTISTS")
     val canManageContent = isOwnerOrAdmin || portalSession.hasPermission("REQUESTS") || portalSession.hasPermission("PAGES")
 
+    val clubArchiveMedia = remember(mediaItems) {
+        mediaItems.filter {
+            it.sourceSection.equals("CLUB_ARCHIVE", ignoreCase = true) ||
+                it.id.startsWith("club_arch_")
+        }
+    }
+
     val menuTree = remember(
         unifiedStructures,
         analyticsReport,
@@ -198,6 +221,8 @@ fun UnifiedAdminCenterWorkspace(
         execRequests.size,
         pieceProposals.size,
         archiveComments.size,
+        managedHallBanners.size,
+        bargRizanVideos.size,
         canManageUsers,
         canManageStructures,
         canManageContent
@@ -205,50 +230,79 @@ fun UnifiedAdminCenterWorkspace(
         buildAdminCenterMenuTree(
             structures = unifiedStructures,
             analytics = analyticsReport,
-            totalUsersCount = analyticsReport.totalUsers.coerceAtLeast(managedUsers.size),
+            totalUsersCount = analyticsReport.totalUnifiedAccounts.coerceAtLeast(analyticsReport.totalUsers.coerceAtLeast(managedUsers.size)),
             auditLogsCount = sectionAuditLogs.size,
             execRequestsCount = execRequests.size,
             pieceProposalsCount = pieceProposals.size,
             commentsCount = archiveComments.size,
             archiveCount = execRequests.count {
                 it.status.equals("ARCHIVED", ignoreCase = true) ||
-                    it.status.equals("COMPLETED", ignoreCase = true)
+                    it.status.equals("COMPLETED", ignoreCase = true) ||
+                    it.status.equals("FILMED_PUBLISHED", ignoreCase = true) ||
+                    it.publishedVideoUrl.isNotBlank()
             },
             canManageUsers = canManageUsers,
             canManageStructures = canManageStructures,
-            canManageContent = canManageContent
+            canManageContent = canManageContent,
+            hallBannersCount = managedHallBanners.size,
+            bargRizanVideosCount = bargRizanVideos.size
         )
     }
 
-    fun shareCsvExport() {
-        viewModel.exportUnifiedMembershipsCsvContent { res ->
-            res.onSuccess { csv ->
-                MembershipCsvExporter.exportToCacheAndShareIntent(context, csv).fold(
-                    onSuccess = { intent ->
-                        runCatching { context.startActivity(intent) }
-                            .onFailure { centerFeedback = "برنامه‌ای برای اشتراک‌گذاری فایل CSV یافت نشد." }
-                    },
-                    onFailure = { centerFeedback = it.localizedMessage ?: "خطا در آماده‌سازی فایل خروجی" }
-                )
-            }
+    fun exportUnifiedXlsx(dataset: XlsxExportDataset, saveToDevice: Boolean) {
+        val activeSearch = when {
+            currentDestination.routeId == "CRM_USERS" -> crmFilterQuery.q
+            currentDestination.category == AdminCenterCategoryKey.CAPACITY_MGMT -> capacitySearch
+            else -> unifiedQuery.searchQuery
         }
-    }
-
-    fun saveCsvExport() {
-        viewModel.exportUnifiedMembershipsCsvContent { res ->
-            res.onSuccess { csv ->
-                pendingCsvToSave = csv
-                csvCreateLauncher.launch("mok_unified_memberships.csv")
-            }
+        viewModel.exportUnifiedXlsxBytes(
+            dataset = dataset,
+            searchQuery = activeSearch
+        ) { res ->
+            res.fold(
+                onSuccess = { (fileName, bytes) ->
+                    if (saveToDevice) {
+                        pendingXlsxToSave = fileName to bytes
+                        xlsxCreateLauncher.launch(fileName)
+                    } else {
+                        MembershipXlsxExporter.exportToCacheAndShareIntent(
+                            context = context,
+                            xlsxBytes = bytes,
+                            fileNamePrefix = fileName.removeSuffix(".xlsx")
+                        ).fold(
+                            onSuccess = { intent ->
+                                runCatching { context.startActivity(intent) }
+                                    .onFailure { centerFeedback = "برنامه‌ای برای اشتراک‌گذاری فایل XLSX یافت نشد." }
+                            },
+                            onFailure = { centerFeedback = it.localizedMessage ?: "خطا در آماده‌سازی فایل خروجی XLSX" }
+                        )
+                    }
+                },
+                onFailure = { centerFeedback = it.localizedMessage ?: "خطا در تولید خروجی اکسل" }
+            )
         }
     }
 
     val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val unifiedCenterColors = com.example.ui.theme.rememberMokResolvedColors(
+        componentId = "screen_unified_admin_center",
+        sectionId = com.example.ui.theme.MokThemeSections.ADMIN,
+        defaultContainerColor = CreamBg,
+        defaultBackgroundColor = CreamBg,
+        defaultTitleColor = com.example.ui.theme.DarkBrown,
+        defaultTextColor = com.example.ui.theme.DarkBrown
+    )
+    val centerGrad = unifiedCenterColors.surfaceGradientBrush()
+    val centerBg = if (unifiedCenterColors.hasBackgroundOverride || unifiedCenterColors.hasSurfaceOverride) {
+        unifiedCenterColors.backgroundColor
+    } else {
+        com.example.ui.theme.mokScreenBackgroundFallback()
+    }
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(CreamBg)
+            .then(if (centerGrad != null) Modifier.background(centerGrad) else Modifier.background(centerBg))
             .testTag("unified_admin_center_workspace")
     ) {
         val isCompact = maxWidth < 840.dp
@@ -297,7 +351,7 @@ fun UnifiedAdminCenterWorkspace(
                                 analytics = analyticsReport,
                                 structures = unifiedStructures,
                                 onNavigate = ::navigateTo,
-                                onExportExcel = ::shareCsvExport
+                                onExportExcel = { exportUnifiedXlsx(XlsxExportDataset.ACTIVE_MEMBERS, false) }
                             )
                         }
                         currentDestination.routeId == "CRM_USERS" -> {
@@ -310,7 +364,10 @@ fun UnifiedAdminCenterWorkspace(
                                 canManageMemberships = isOwnerOrAdmin || portalSession.hasPermission("REQUESTS"),
                                 canSendNotifications = isOwnerOrAdmin || portalSession.hasPermission("PAGES"),
                                 onQueryChange = { viewModel.updateCrmQuery(it) },
-                                onRefresh = { viewModel.refreshCrmMembers() },
+                                onRefresh = {
+                                    viewModel.refreshCrmMembers()
+                                    viewModel.refreshDuplicatePhoneGroups()
+                                },
                                 onToggleSelectUser = { uid ->
                                     selectedCrmUserIds = if (uid in selectedCrmUserIds) selectedCrmUserIds - uid else selectedCrmUserIds + uid
                                 },
@@ -327,6 +384,60 @@ fun UnifiedAdminCenterWorkspace(
                                 },
                                 onSendTargetedNotifToSelected = {
                                     centerFeedback = "برای ارسال اعلان هدفمند، از بخش «تیکت‌ها و اعلان‌ها» استفاده کنید."
+                                },
+                                duplicateScan = duplicatePhoneScan,
+                                onMergeDuplicateUsers = { primaryId, secondaryId, resolvedPhone, reason ->
+                                    viewModel.mergeDuplicateUsers(
+                                        primaryUserId = primaryId,
+                                        secondaryUserId = secondaryId,
+                                        resolvedPhone = resolvedPhone,
+                                        reason = reason
+                                    ) { res ->
+                                        res.fold(
+                                            onSuccess = {
+                                                centerFeedback = "ادغام دستی حساب‌ها با موفقیت انجام شد (${it.primaryUserId} ← ${it.secondaryUserId})."
+                                            },
+                                            onFailure = {
+                                                centerFeedback = it.localizedMessage ?: "خطا در ادغام دستی حساب‌ها"
+                                            }
+                                        )
+                                    }
+                                },
+                                onExportXlsx = { ds -> exportUnifiedXlsx(ds, false) }
+                            )
+                        }
+                        currentDestination.category == AdminCenterCategoryKey.CAPACITY_MGMT -> {
+                            unifiedCapacityManagementSection(
+                                structures = unifiedStructures,
+                                analytics = analyticsReport,
+                                selectedSectionFilter = capacitySectionFilter ?: currentDestination.sectionType,
+                                canEditCapacity = canManageStructures,
+                                searchQuery = capacitySearch,
+                                onSearchQueryChange = { capacitySearch = it },
+                                onSelectSectionFilter = { secType -> capacitySectionFilter = secType },
+                                onOpenStructureDetail = { st ->
+                                    val destCat = when (st.sectionType) {
+                                        SectionType.HOUSE -> AdminCenterCategoryKey.HOUSES
+                                        SectionType.CLUB -> AdminCenterCategoryKey.CLUBS
+                                        SectionType.HALL -> AdminCenterCategoryKey.HALLS
+                                        SectionType.ORGANIZATION -> AdminCenterCategoryKey.ORGANIZATIONS
+                                    }
+                                    navigateTo(
+                                        AdminCenterNavDestination(
+                                            routeId = "${st.sectionType.wireValue}_UNIT_${st.id}",
+                                            category = destCat,
+                                            title = st.title,
+                                            sectionType = st.sectionType,
+                                            sectionId = st.id,
+                                            subCategoryKey = st.subCategoryKey,
+                                            orgSectorKey = st.sectorKey
+                                        )
+                                    )
+                                },
+                                onEditCapacity = { st -> editingCapacityStructure = st },
+                                onSaveCapacitySettings = { upd ->
+                                    viewModel.updateUnifiedStructureSettings(upd)
+                                    centerFeedback = "تنظیمات ظرفیت «${upd.title}» ذخیره و همگام‌سازی شد."
                                 }
                             )
                         }
@@ -387,7 +498,14 @@ fun UnifiedAdminCenterWorkspace(
                                 onBulkAction = { ids, action, note ->
                                     viewModel.performBulkSectionMembershipAction(ids, action, note)
                                 },
-                                onExportCsv = { shareCsvExport() },
+                                onExportCsv = {
+                                    val ds = if (currentDestination.membershipFilterStatus == "ACTIVE") {
+                                        XlsxExportDataset.ACTIVE_MEMBERS
+                                    } else {
+                                        XlsxExportDataset.APPLICATIONS
+                                    }
+                                    exportUnifiedXlsx(ds, false)
+                                },
                                 onOpenUserCrmProfile = { uid ->
                                     activeCrmDetailRecordId = uid
                                     viewModel.loadCrmMemberDetail(uid)
@@ -456,7 +574,28 @@ fun UnifiedAdminCenterWorkspace(
                                     viewModel.updateClubExecutiveRequestStatus(id, st, note)
                                 },
                                 onDeletePieceProposal = { viewModel.deletePieceProposal(it) },
-                                onDeleteArchiveComment = { viewModel.deleteArchiveComment(it) }
+                                onDeleteArchiveComment = { viewModel.deleteArchiveComment(it) },
+                                bargRizanVideos = bargRizanVideos,
+                                clubArchiveMedia = clubArchiveMedia,
+                                managedHallBanners = managedHallBanners,
+                                searchQuery = toolsSearch,
+                                onSearchQueryChange = { toolsSearch = it },
+                                execStageFilter = toolsExecStageFilter,
+                                onExecStageFilterChange = { toolsExecStageFilter = it },
+                                onUpdateExecRequestWorkflow = viewModel::updateClubExecutionRequestWorkflow,
+                                onPublishExecRequestVideo = viewModel::publishClubExecutionVideoToArchive,
+                                onSaveManagedHallBanner = viewModel::saveManagedHallBanner,
+                                onDeleteManagedHallBanner = viewModel::deleteManagedHallBanner,
+                                onNavigateToRealHallsCapacity = {
+                                    navigateTo(
+                                        AdminCenterNavDestination(
+                                            routeId = "CAPACITY_HALLS",
+                                            category = AdminCenterCategoryKey.CAPACITY_MGMT,
+                                            title = "ظرفیت تالارها",
+                                            sectionType = SectionType.HALL
+                                        )
+                                    )
+                                }
                             )
                         }
                         currentDestination.category == AdminCenterCategoryKey.REPORTS_STATS -> {
@@ -471,8 +610,11 @@ fun UnifiedAdminCenterWorkspace(
                                         )
                                     )
                                 },
-                                onShareExcelCsv = ::shareCsvExport,
-                                onSaveExcelCsvToDevice = ::saveCsvExport
+                                onShareExcelCsv = { exportUnifiedXlsx(selectedXlsxDataset, false) },
+                                onSaveExcelCsvToDevice = { exportUnifiedXlsx(selectedXlsxDataset, true) },
+                                selectedXlsxDataset = selectedXlsxDataset,
+                                onSelectXlsxDataset = { selectedXlsxDataset = it },
+                                onExportXlsx = { ds, saveToDevice -> exportUnifiedXlsx(ds, saveToDevice) }
                             )
                         }
                         else -> {
@@ -480,7 +622,7 @@ fun UnifiedAdminCenterWorkspace(
                                 analytics = analyticsReport,
                                 structures = unifiedStructures,
                                 onNavigate = ::navigateTo,
-                                onExportExcel = ::shareCsvExport
+                                onExportExcel = { exportUnifiedXlsx(XlsxExportDataset.ACTIVE_MEMBERS, false) }
                             )
                         }
                     }
@@ -557,5 +699,18 @@ fun UnifiedAdminCenterWorkspace(
                 }
             )
         }
+    }
+
+    val editingTarget = editingCapacityStructure
+    if (editingTarget != null) {
+        CapacityEditDialog(
+            structure = editingTarget,
+            onDismiss = { editingCapacityStructure = null },
+            onSave = { upd ->
+                viewModel.updateUnifiedStructureSettings(upd)
+                centerFeedback = "تنظیمات ظرفیت «${upd.title}» ذخیره و همگام‌سازی شد."
+                editingCapacityStructure = null
+            }
+        )
     }
 }

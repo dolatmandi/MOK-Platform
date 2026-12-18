@@ -59,6 +59,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -190,10 +191,13 @@ fun CommunityScreen(
         )
     }
 
+    val cmsConfig = com.example.ui.cms.LocalMokCmsConfig.current
+    val cmsEditor = com.example.ui.cms.LocalMokCmsAdminEditor.current
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBg)
+            .background(com.example.ui.theme.mokScreenBackgroundFallback())
             .testTag("community_list"),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -311,9 +315,13 @@ fun CommunityScreen(
                 activeOrgs
             }
             itemsIndexed(editableOrgs, key = { idx, org -> "comm_admin_org_${org.id}_$idx" }) { _, org ->
+                val orgVisId = "org_card_${org.id}"
+                val isOrgHidden = cmsConfig.isHidden(orgVisId)
+                if (isOrgHidden && !cmsEditor.canEditCms) return@itemsIndexed
                 BetmoLuxuryGlassCard(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .alpha(if (isOrgHidden) 0.45f else 1f)
                         .testTag("community_admin_org_card_${org.id}"),
                     shape = RoundedCornerShape(16.dp),
                     onClick = { onOpenOrganization(org.id) }
@@ -322,12 +330,22 @@ fun CommunityScreen(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(
-                            text = org.shortTitle.ifBlank { org.name },
-                            style = MaterialTheme.typography.titleSmall,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = org.shortTitle.ifBlank { org.name },
+                                style = MaterialTheme.typography.titleSmall,
+                                color = DarkBrown,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (isOrgHidden) {
+                                com.example.ui.cms.MokCmsHiddenStatusPill()
+                            }
+                        }
                         if (org.description.isNotBlank()) {
                             Text(
                                 text = org.description,
@@ -339,11 +357,11 @@ fun CommunityScreen(
                         }
                         GlobalAdminCardActionsRow(
                             onEdit = { editingOrgDialog = true to org },
-                            onDelete = if (!portalSession.role.isOrgManager && onDeleteOrganization != null) {
-                                { deletingOrgTarget = org }
-                            } else null,
+                            onDelete = null,
                             editTag = "community_admin_edit_org_${org.id}",
-                            deleteTag = "community_admin_delete_org_${org.id}"
+                            visibilityComponentId = orgVisId,
+                            visibilityTitleFa = org.shortTitle.ifBlank { org.name },
+                            visibilityTag = "community_admin_eye_org_${org.id}"
                         )
                     }
                 }
@@ -413,7 +431,7 @@ fun CommunityGroupDetailScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBg)
+            .background(com.example.ui.theme.mokScreenBackgroundFallback())
     ) {
         ScrollableTabRow(
             selectedTabIndex = selectedTab,
@@ -670,7 +688,7 @@ fun StoresScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBg)
+            .background(com.example.ui.theme.mokScreenBackgroundFallback())
             .testTag(if (activeServicesMode) "music_services_screen" else "stores_screen"),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -1210,7 +1228,7 @@ fun StoreDetailScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(CreamBg)
+                .background(com.example.ui.theme.mokScreenBackgroundFallback())
                 .padding(24.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -1221,7 +1239,7 @@ fun StoreDetailScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBg),
+            .background(com.example.ui.theme.mokScreenBackgroundFallback()),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {

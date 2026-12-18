@@ -61,18 +61,33 @@ fun InAppBrowserDialog(
     var isLoading by remember { mutableStateOf(true) }
     var hasError by remember { mutableStateOf(false) }
 
+    val browserColors = com.example.ui.theme.rememberMokResolvedColors(
+        componentId = "dialog_in_app_browser",
+        sectionId = com.example.ui.theme.MokThemeSections.ACCESS,
+        defaultContainerColor = NavyBlue,
+        defaultBackgroundColor = PureWhite,
+        defaultTitleColor = PureWhite,
+        defaultIconColor = GoldAccent,
+        defaultTextColor = PureWhite
+    )
+    val topBarContainer = if (browserColors.hasSurfaceOverride) browserColors.containerColor else NavyBlue
+    val topBarTitle = if (browserColors.hasTitleOverride || browserColors.hasSurfaceOverride) browserColors.titleColor else PureWhite
+    val topBarIcon = if (browserColors.hasIconOverride) browserColors.iconTintColor else GoldAccent
+    val bodyBg = if (browserColors.hasBackgroundOverride) browserColors.backgroundColor else androidx.compose.material3.MaterialTheme.colorScheme.background
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Scaffold(
+            containerColor = bodyBg,
             topBar = {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = NavyBlue,
-                        titleContentColor = PureWhite,
-                        navigationIconContentColor = PureWhite,
-                        actionIconContentColor = GoldAccent
+                        containerColor = topBarContainer,
+                        titleContentColor = topBarTitle,
+                        navigationIconContentColor = topBarTitle,
+                        actionIconContentColor = topBarIcon
                     ),
                     navigationIcon = {
                         IconButton(onClick = onDismiss) {

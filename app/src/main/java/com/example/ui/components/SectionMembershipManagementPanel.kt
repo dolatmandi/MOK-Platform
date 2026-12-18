@@ -1180,6 +1180,8 @@ fun SectionMembershipUserCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("section_user_card_${sectionType.wireValue}_$sectionId"),
+        cardId = "section_membership_panel",
+        sectionId = com.example.ui.theme.MokThemeSections.ORGANIZATIONS,
         shape = RoundedCornerShape(18.dp),
         borderStroke = BorderStroke(1.1.dp, statusColor.copy(alpha = 0.5f))
     ) {

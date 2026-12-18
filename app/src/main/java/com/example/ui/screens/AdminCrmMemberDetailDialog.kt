@@ -70,6 +70,7 @@ import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.MokDeepNavy
 import com.example.ui.theme.MokRoyalNavy
+import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
@@ -152,15 +153,21 @@ fun CrmMemberDetailDialog(
                     ) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = resolvedMember.fullName.ifBlank { "پرونده عضو MOK" },
+                                text = resolvedMember.fullName.ifBlank { "پرونده کاربر MOK" },
                                 style = MaterialTheme.typography.titleMedium,
                                 color = GoldLight,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            val unameDisplay = resolvedMember.publicUsername.ifBlank { resolvedMember.adminUsername }
                             Text(
-                                text = "${JalaliCalendar.toPersianDigits(resolvedMember.phone)} • ${resolvedMember.roleLabel} • شناسه: ${resolvedMember.userId}",
+                                text = buildString {
+                                    append(JalaliCalendar.toPersianDigits(resolvedMember.phone.ifBlank { "—" }))
+                                    if (unameDisplay.isNotBlank()) append(" • @$unameDisplay")
+                                    append(" • ${if (resolvedMember.isOrdinaryUser) "کاربر عادی" else resolvedMember.roleLabel}")
+                                    append(" • شناسه: ${resolvedMember.userId}")
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = WarmWhite.copy(alpha = 0.85f)
                             )
@@ -206,8 +213,12 @@ fun CrmMemberDetailDialog(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 CrmStatusPill("حساب: $accLabel", accColor)
-                                CrmStatusPill("عضویت‌ها: ${JalaliCalendar.toPersianDigits(resolvedMember.membershipCount.toString())}", ClassicalNavy)
+                                CrmStatusPill(if (resolvedMember.isAdminAccount) "مدیر RBAC" else if (resolvedMember.isOrdinaryUser) "کاربر عادی" else "عضو ساختار", TraditionalJade)
+                                CrmStatusPill("عضویت‌ها: ${JalaliCalendar.toPersianDigits(resolvedMember.membershipCount.toString())} (فعال ${JalaliCalendar.toPersianDigits(resolvedMember.activeMembershipCount.toString())})", ClassicalNavy)
                                 CrmStatusPill("تیکت‌ها: ${JalaliCalendar.toPersianDigits(resolvedMember.ticketCount.toString())}", DeepGold)
+                                if (resolvedMember.hasDuplicatePhone) {
+                                    CrmStatusPill("شماره تکراری شناسایی‌شده", StageBurgundy)
+                                }
                             }
                             Text(
                                 text = "ثبت‌نام: ${formatCrmDate(resolvedMember.registrationDate)} • آخرین فعالیت: ${formatCrmDate(resolvedMember.lastActiveAt)}",
@@ -464,27 +475,38 @@ private fun CrmMembershipCardRow(
                         Button(
                             onClick = {
                                 onAction(
-                                    "APPROVE",
-                                    "تأیید و فعال‌سازی عضویت",
-                                    "عضویت در «${entry.sectionTitle}» فعال شود؟"
+                                    if (entry.status in setOf("EXPIRED", "REVOKED", "CANCELLED")) "RENEW" else "APPROVE",
+                                    if (entry.status in setOf("EXPIRED", "REVOKED", "CANCELLED")) "تمدید / فعال‌سازی مجدد عضویت" else "تأیید و فعال‌سازی عضویت",
+                                    "عضویت در «${entry.sectionTitle}» برای دوره ۳۰ روزه فعال شود؟"
                                 )
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade, contentColor = WarmWhite),
                             modifier = Modifier.heightIn(min = 48.dp).testTag("crm_membership_approve_${entry.id}")
-                        ) { Text("تأیید / فعال‌سازی", style = MaterialTheme.typography.labelSmall) }
+                        ) { Text(if (entry.status in setOf("EXPIRED", "REVOKED", "CANCELLED")) "تمدید ۳۰ روزه" else "تأیید / فعال‌سازی", style = MaterialTheme.typography.labelSmall) }
                     }
                     if (entry.status == "ACTIVE") {
                         OutlinedButton(
                             onClick = {
                                 onAction(
-                                    "SUSPEND",
-                                    "تعلیق عضویت",
-                                    "عضویت کاربر در «${entry.sectionTitle}» معلق شود؟"
+                                    "RENEW",
+                                    "تمدید عضویت فعال",
+                                    "اعتبار عضویت در «${entry.sectionTitle}» به مدت ۳۰ روز تمدید شود؟"
+                                )
+                            },
+                            border = BorderStroke(1.dp, TraditionalJade),
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("crm_membership_renew_${entry.id}")
+                        ) { Text("تمدید ۳۰ روزه", color = TraditionalJade, style = MaterialTheme.typography.labelSmall) }
+                        OutlinedButton(
+                            onClick = {
+                                onAction(
+                                    "REVOKE",
+                                    "لغو عضویت",
+                                    "عضویت کاربر در «${entry.sectionTitle}» لغو شود؟"
                                 )
                             },
                             border = BorderStroke(1.dp, ErrorRed),
                             modifier = Modifier.heightIn(min = 48.dp).testTag("crm_membership_suspend_${entry.id}")
-                        ) { Text("تعلیق", color = ErrorRed, style = MaterialTheme.typography.labelSmall) }
+                        ) { Text("لغو عضویت", color = ErrorRed, style = MaterialTheme.typography.labelSmall) }
                     }
                     if (entry.status == "PENDING") {
                         OutlinedButton(

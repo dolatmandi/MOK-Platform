@@ -127,7 +127,7 @@ fun ProposalsPortalScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBg)
+            .background(com.example.ui.theme.mokScreenBackgroundFallback())
             .testTag("proposals_portal_list"),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -1096,15 +1096,27 @@ fun CreateOrganizationDialog(
     var targetAudience by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
 
+    val dialogColors = com.example.ui.theme.rememberMokResolvedColors(
+        componentId = "dialog_create_organization",
+        sectionId = com.example.ui.theme.MokThemeSections.ORGANIZATIONS,
+        defaultContainerColor = WarmWhite,
+        defaultTitleColor = DarkBrown,
+        defaultTextColor = DarkBrown,
+        defaultIconColor = DeepGold
+    )
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = WarmWhite,
+        containerColor = if (dialogColors.hasSurfaceOverride || dialogColors.hasBackgroundOverride) dialogColors.containerColor else WarmWhite,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Default.AddBusiness, contentDescription = null, tint = DeepGold)
+                Icon(
+                    Icons.Default.AddBusiness,
+                    contentDescription = null,
+                    tint = if (dialogColors.hasIconOverride) dialogColors.iconTintColor else DeepGold
+                )
                 Text(
                     text = "درخواست ایجاد تشکل جدید در MOK",
-                    color = DarkBrown,
+                    color = if (dialogColors.hasTitleOverride || dialogColors.hasSurfaceOverride) dialogColors.titleColor else DarkBrown,
                     fontWeight = FontWeight.Bold
                 )
             }

@@ -2687,10 +2687,8 @@ class ExampleRobolectricTest {
 
   @Test
   fun performancesAndOrganizationAtlasAngelsSection_supportDualModeAndDynamicGazetteSubmission() {
-    var capturedFirst = ""
-    var capturedLast = ""
-    var capturedTrack = ""
-    var capturedInst = ""
+    var capturedSavedMember: NotableMember? = null
+    val isAdminState = mutableStateOf(false)
     val step = mutableIntStateOf(0)
 
     composeRule.setContent {
@@ -2722,14 +2720,9 @@ class ExampleRobolectricTest {
                 )
               ),
               currentUserName = "",
+              canManageCards = isAdminState.value,
               onUploadPhoto = { _, _, _, onUploaded, _ -> onUploaded("") },
-              onRegisterMember = { first, last, inst, _, _, trackType, _, onSuccess ->
-                capturedFirst = first
-                capturedLast = last
-                capturedTrack = trackType
-                capturedInst = inst
-                onSuccess()
-              }
+              onSaveMember = { member -> capturedSavedMember = member }
             )
           }
         }
@@ -2747,6 +2740,12 @@ class ExampleRobolectricTest {
     step.intValue = 1
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("org_gazette_member_card_nm_dyn_1").performScrollTo().assertIsDisplayed()
+    // Regular user cannot see management button
+    composeRule.onAllNodesWithTag("org_gazette_toggle_form_btn").assertCountEquals(0)
+
+    // Switch to authenticated admin: add-card button and form appear
+    isAdminState.value = true
+    composeRule.waitForIdle()
     composeRule.onNodeWithTag("org_gazette_toggle_form_btn").performScrollTo().performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("org_gazette_first_name").performScrollTo().performTextInput("آرش")
@@ -2755,10 +2754,9 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithTag("org_gazette_submit_btn").performScrollTo().performClick()
     composeRule.waitForIdle()
 
-    assertEquals("آرش", capturedFirst)
-    assertEquals("مرادی", capturedLast)
-    assertEquals("ATLAS", capturedTrack)
-    assertEquals("سنتور", capturedInst)
+    assertEquals("آرش مرادی", capturedSavedMember?.fullName)
+    assertEquals(NotableMemberSector.ATLAS.key, capturedSavedMember?.sector)
+    assertEquals("سنتور", capturedSavedMember?.instrumentOrSpecialty)
   }
 
   @Test

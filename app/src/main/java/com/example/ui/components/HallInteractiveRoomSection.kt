@@ -114,6 +114,8 @@ fun HallInteractiveRoomSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("hall_live_stream_card"),
+            cardId = "hall_interactive_room_card",
+            sectionId = com.example.ui.theme.MokThemeSections.PERFORMANCES,
             shape = RoundedCornerShape(18.dp),
             borderStroke = BorderStroke(
                 1.2.dp,

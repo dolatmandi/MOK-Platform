@@ -256,7 +256,7 @@ fun ProfileScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .background(CreamBg)
+                .background(com.example.ui.theme.mokScreenBackgroundFallback())
                 .testTag("profile_screen_list"),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -440,7 +440,10 @@ fun ProfileScreen(
                                         .height(48.dp)
                                         .testTag("profile_complete_identity_btn")
                                 ) {
-                                    Text("تکمیل مشخصات هویتی", fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = com.example.ui.cms.mokCmsText("profile.btn.edit_identity", "تکمیل مشخصات هویتی"),
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
                             }
                         }
@@ -909,7 +912,10 @@ fun ProfileScreen(
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
-                                Text("خروج از حساب کاربری", fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = com.example.ui.cms.mokCmsText("profile.btn.logout", "خروج از حساب کاربری"),
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                         }
                     }

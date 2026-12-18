@@ -211,7 +211,24 @@ function resolveSpaceMembershipStatus(item, nowMs = Date.now()) {
   return normalizeMembershipStatus(raw || "PENDING");
 }
 
-export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null) {
+function formatCrmRoleLabel(role, isPrimaryOwner = false) {
+  if (isPrimaryOwner) return "مالک اصلی سیستم";
+  switch (String(role || "USER").trim()) {
+    case "Owner":
+      return "مالک";
+    case "Admin":
+      return "مدیر ارشد";
+    case "Org Manager":
+      return "مدیر بخش";
+    case "Content Manager":
+      return "مدیر محتوا";
+    default:
+      return "کاربر عادی";
+  }
+}
+
+export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null, options = {}) {
+  const includeStandaloneAdmins = Boolean(options?.includeStandaloneAdmins);
   const titleMap = resolveSectionTitleLookup(state);
   const usersById = new Map();
   const usersByPhone = new Map();
@@ -221,10 +238,24 @@ export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null) {
     if (!u || !u.userId || u.isDeleted) continue;
     const normPhone = normalizeIranPhone(u.phone);
     usersById.set(u.userId, u);
-    if (normPhone) usersByPhone.set(normPhone, u);
+    if (normPhone && !usersByPhone.has(normPhone)) usersByPhone.set(normPhone, u);
+  }
+
+  // Index admins (never creating new roles; strictly using existing RBAC roles)
+  const adminsList = Object.values(state.admins || {}).filter((a) => a && !a.isDeleted);
+  const adminByUserId = new Map();
+  const adminByPhone = new Map();
+  const adminByUsername = new Map();
+  for (const a of adminsList) {
+    const uname = String(a.username || "").trim().toLowerCase();
+    if (uname) adminByUsername.set(uname, a);
+    if (a.linkedUserId) adminByUserId.set(String(a.linkedUserId), a);
+    const aPhone = normalizeIranPhone(a.phone);
+    if (aPhone && aPhone.length >= 7 && !adminByPhone.has(aPhone)) adminByPhone.set(aPhone, a);
   }
 
   const membersByUserId = new Map();
+  const matchedAdminUsernames = new Set();
 
   for (const u of rawUsers) {
     if (!u || !u.userId || u.isDeleted) continue;
@@ -244,29 +275,58 @@ export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null) {
       : (u.assignedOrgTitle || "");
 
     const resolvedNid = String(u.nationalId || u.profileMeta?.nationalId || u.profileMeta?.national_id || "").trim();
+    const linkedAdmin =
+      adminByUserId.get(u.userId) ||
+      (normPhone && adminByPhone.get(normPhone)) ||
+      (u.username && adminByUsername.get(String(u.username).trim().toLowerCase())) ||
+      null;
+    if (linkedAdmin?.username) {
+      matchedAdminUsernames.add(String(linkedAdmin.username).trim().toLowerCase());
+    }
+
+    const effectiveRole = linkedAdmin?.role || u.role || "USER";
+    const isAdminAccount = Boolean(linkedAdmin) || ["Owner", "Admin", "Org Manager", "Content Manager"].includes(effectiveRole);
+    const adminUnameLower = String(linkedAdmin?.username || "").toLowerCase();
+    const isPrimaryOwner = Boolean(u.isPrimaryOwner) ||
+      adminUnameLower === "admin" ||
+      linkedAdmin?.id === "owner_primary_admin" ||
+      (u.phone === "09182297475" && effectiveRole === "Owner");
 
     const showFullPii = !auth || canAdminViewApplicantPii(auth);
     const displayPhone = showFullPii ? (u.phone || normPhone) : maskPhoneNumber(u.phone || normPhone);
 
     membersByUserId.set(u.userId, {
       userId: u.userId,
+      username: linkedAdmin?.username || u.publicUsername || u.username || "",
+      publicUsername: u.publicUsername || linkedAdmin?.publicUsername || "",
       firstName: u.firstName || "",
       lastName: u.lastName || "",
       fullName: u.fullName || `${u.firstName || ""} ${u.lastName || ""}`.trim() || displayPhone || u.userId,
       phone: displayPhone,
+      normalizedPhone: showFullPii ? normPhone : "",
       phoneVerified: Boolean(u.phoneVerified),
       hasNationalId: Boolean(resolvedNid),
       nationalIdMasked: maskNationalId(resolvedNid),
-      role: u.role || "USER",
-      position: u.position || "PUBLIC",
+      role: effectiveRole,
+      roleLabel: formatCrmRoleLabel(effectiveRole, isPrimaryOwner),
+      isAdminAccount,
+      isPrimaryOwner,
+      adminUsername: linkedAdmin?.username || (isAdminAccount ? (u.username || u.phone || "") : ""),
+      adminPermissions: Array.isArray(linkedAdmin?.permissions)
+        ? linkedAdmin.permissions
+        : Array.isArray(u.permissions)
+          ? u.permissions
+          : [],
+      linkedAdminId: linkedAdmin?.id || "",
+      position: u.position || (linkedAdmin?.position || "PUBLIC"),
       angelsStatus: u.angelsStatus || "NONE",
-      organizationId: u.organizationId || "",
-      managedOrganizationId: u.managedOrganizationId || "",
+      organizationId: u.organizationId || linkedAdmin?.managedOrganizationId || "",
+      managedOrganizationId: u.managedOrganizationId || linkedAdmin?.managedOrganizationId || "",
       organizationTitle: orgTitle,
-      primaryInstrument: u.primaryInstrument || "",
+      primaryInstrument: u.primaryInstrument || linkedAdmin?.primaryInstrument || "",
       ageGroup: u.ageGroup || "",
       goalSummary: u.goalSummary || "",
-      avatarUrl: u.avatarUrl || "",
+      avatarUrl: u.avatarUrl || linkedAdmin?.avatarUrl || u.profileMeta?.avatarUrl || "",
       isRevoked: Boolean(u.isRevoked),
       createdAt,
       createdAtMs: parseTimestampMs(createdAt),
@@ -278,6 +338,68 @@ export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null) {
       ticketsCount: 0,
       openTicketsCount: 0,
     });
+  }
+
+  // Include standalone RBAC admin accounts not already linked to a user row (strictly deduplicated)
+  const isOrgManagerCaller = auth?.admin?.role === "Org Manager";
+  if (includeStandaloneAdmins && !isOrgManagerCaller) {
+    for (const a of adminsList) {
+      const uname = String(a.username || "").trim();
+      if (!uname || matchedAdminUsernames.has(uname.toLowerCase())) continue;
+      const adminRowId = a.id || `admin:${uname}`;
+      const normPhone = normalizeIranPhone(a.phone);
+      const showFullPii = !auth || canAdminViewApplicantPii(auth);
+      const displayPhone = a.phone ? (showFullPii ? (a.phone || normPhone) : maskPhoneNumber(a.phone || normPhone)) : "";
+      const createdAt = a.createdAt || "";
+      const lastActiveAt = a.updatedAt || a.createdAt || "";
+      const lastActiveMs = parseTimestampMs(lastActiveAt);
+      const daysSinceActive = lastActiveMs > 0 ? Math.max(0, Math.floor((nowMs - lastActiveMs) / DAY_MS)) : 0;
+      const isPrimaryOwner = uname.toLowerCase() === "admin" || a.id === "owner_primary_admin" || Boolean(a.isPrimaryOwner);
+      const acctStatusRaw = String(a.accountStatus || (a.isRevoked ? "INACTIVE" : "ACTIVE")).toUpperCase();
+      const accountActivityStatus = a.isRevoked ? "SUSPENDED" : acctStatusRaw === "SUSPENDED" ? "SUSPENDED" : "ACTIVE";
+      const orgTitle = a.managedOrganizationId
+        ? (titleMap.get(`ORGANIZATION:${a.managedOrganizationId}`) || a.managedOrganizationId)
+        : "";
+      membersByUserId.set(`admin:${uname}`, {
+        userId: `admin:${uname}`,
+        username: uname,
+        publicUsername: a.publicUsername || uname,
+        firstName: a.firstName || "",
+        lastName: a.lastName || "",
+        fullName: a.displayTitle || `${a.firstName || ""} ${a.lastName || ""}`.trim() || uname,
+        phone: displayPhone,
+        normalizedPhone: showFullPii ? normPhone : "",
+        phoneVerified: Boolean(normPhone),
+        hasNationalId: Boolean(a.nationalCode),
+        nationalIdMasked: maskNationalId(a.nationalCode || ""),
+        role: a.role || "Admin",
+        roleLabel: formatCrmRoleLabel(a.role || "Admin", isPrimaryOwner),
+        isAdminAccount: true,
+        isPrimaryOwner,
+        adminUsername: uname,
+        adminPermissions: Array.isArray(a.permissions) ? a.permissions : [],
+        linkedAdminId: adminRowId,
+        position: a.position || "SPECIALIZED",
+        angelsStatus: a.angelsStatus || "APPROVED",
+        organizationId: a.managedOrganizationId || "",
+        managedOrganizationId: a.managedOrganizationId || "",
+        organizationTitle: orgTitle,
+        primaryInstrument: a.primaryInstrument || "",
+        ageGroup: a.ageGroup || "",
+        goalSummary: a.goalSummary || "",
+        avatarUrl: a.avatarUrl || a.profileMeta?.avatarUrl || "",
+        isRevoked: Boolean(a.isRevoked),
+        createdAt,
+        createdAtMs: parseTimestampMs(createdAt),
+        lastActiveAt,
+        lastActiveAtMs: lastActiveMs,
+        daysSinceActive,
+        accountActivityStatus,
+        memberships: [],
+        ticketsCount: 0,
+        openTicketsCount: 0,
+      });
+    }
   }
 
   const attachToUser = (userId, phone) => {
@@ -527,12 +649,16 @@ export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null) {
     const activeMembershipCount = m.memberships.filter((x) => x.status === "ACTIVE").length;
     const pendingMembershipCount = m.memberships.filter((x) => x.status === "PENDING").length;
     const expiredMembershipCount = m.memberships.filter((x) => x.status === "EXPIRED").length;
+    const revokedMembershipCount = m.memberships.filter((x) => x.status === "REVOKED").length;
+    const rejectedMembershipCount = m.memberships.filter((x) => x.status === "REJECTED").length;
     const expiringSoonCount = m.memberships.filter((x) => Boolean(x.isExpiringSoon)).length;
+    const isOrdinaryUser = !m.isAdminAccount && activeMembershipCount === 0;
 
     allMembers.push({
       ...m,
+      isOrdinaryUser,
       categories,
-      membershipCategorySummary: categories.join("، ") || "عضو پایه",
+      membershipCategorySummary: categories.join("، ") || (m.isAdminAccount ? "مدیر سیستم" : "کاربر عادی"),
       destinations,
       membershipDestinationSummary: destinations.join("، ") || "ثبت‌نام عمومی پلتفرم",
       membershipStatuses: statusSet,
@@ -541,10 +667,25 @@ export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null) {
       activeMembershipCount,
       pendingMembershipCount,
       expiredMembershipCount,
+      revokedMembershipCount,
+      rejectedMembershipCount,
       expiringSoonCount,
       latestMembershipAt,
       latestMembershipAtMs,
     });
+  }
+
+  // Flag accounts sharing duplicate normalized phone numbers for admin inspection (never auto-merged)
+  const phoneCounts = new Map();
+  for (const m of allMembers) {
+    const p = normalizeIranPhone(m.normalizedPhone || m.phone);
+    if (p && p.length >= 7 && !p.includes("*")) {
+      phoneCounts.set(p, (phoneCounts.get(p) || 0) + 1);
+    }
+  }
+  for (const m of allMembers) {
+    const p = normalizeIranPhone(m.normalizedPhone || m.phone);
+    m.hasDuplicatePhone = Boolean(p && (phoneCounts.get(p) || 0) > 1);
   }
 
   return allMembers;
@@ -556,6 +697,7 @@ export function filterAndSortCrmMembers(allMembers, query = {}, nowMs = Date.now
   const sectionId = String(query.sectionId || "").trim();
   const membershipStatus = String(query.membershipStatus || "ALL").trim().toUpperCase();
   const accountStatus = String(query.accountStatus || "ALL").trim().toUpperCase();
+  const accountCategory = String(query.accountCategory || "ALL").trim().toUpperCase();
   const roleFilter = String(query.role || "ALL").trim();
   const regFromMs = parseTimestampMs(query.registeredFrom);
   const regToMs = parseTimestampMs(query.registeredTo);
@@ -573,6 +715,9 @@ export function filterAndSortCrmMembers(allMembers, query = {}, nowMs = Date.now
         m.lastName,
         m.phone,
         m.userId,
+        m.publicUsername,
+        m.adminUsername,
+        m.roleLabel,
         m.membershipDestinationSummary,
         m.membershipCategorySummary,
         m.primaryInstrument,
@@ -582,6 +727,17 @@ export function filterAndSortCrmMembers(allMembers, query = {}, nowMs = Date.now
         .toLowerCase();
       const normQ = normalizeIranPhone(q);
       if (!hay.includes(q) && (!normQ || !String(m.phone || "").includes(normQ))) return false;
+    }
+
+    if (accountCategory && accountCategory !== "ALL") {
+      if (accountCategory === "ACTIVE_MEMBERS" && !(m.activeMembershipCount > 0)) return false;
+      if (accountCategory === "ORDINARY_USERS" && !m.isOrdinaryUser) return false;
+      if (accountCategory === "ADMINS" && !m.isAdminAccount) return false;
+      if (accountCategory === "PENDING_EXPIRED_REVOKED") {
+        const hasTargetSt = (m.pendingMembershipCount > 0 || m.expiredMembershipCount > 0 || m.revokedMembershipCount > 0);
+        if (!hasTargetSt) return false;
+      }
+      if (accountCategory === "DUPLICATE_PHONE" && !m.hasDuplicatePhone) return false;
     }
 
     if (sectionType !== "ALL" && sectionType) {
@@ -674,12 +830,17 @@ export function filterAndSortCrmMembers(allMembers, query = {}, nowMs = Date.now
     return cmp * sortDir;
   });
 
-  const safePageSize = Math.max(1, Math.min(100, Number(query.pageSize) || 20));
+  const safePageSize = Math.max(1, Math.min(500, Number(query.pageSize) || 20));
   const total = sorted.length;
   const totalPages = Math.max(1, Math.ceil(total / safePageSize));
   const safePage = Math.max(1, Math.min(totalPages, Number(query.page) || 1));
   const offset = (safePage - 1) * safePageSize;
   const paged = sorted.slice(offset, offset + safePageSize);
+
+  const dupPhonesSet = new Set();
+  for (const m of allMembers) {
+    if (m.hasDuplicatePhone && m.normalizedPhone) dupPhonesSet.add(m.normalizedPhone);
+  }
 
   const summary = {
     totalMembers: allMembers.length,
@@ -687,9 +848,13 @@ export function filterAndSortCrmMembers(allMembers, query = {}, nowMs = Date.now
     activeMembers: allMembers.filter((m) => m.accountActivityStatus === "ACTIVE").length,
     inactiveMembers: allMembers.filter((m) => m.accountActivityStatus === "INACTIVE").length,
     suspendedMembers: allMembers.filter((m) => m.isRevoked || m.membershipStatuses.includes("SUSPENDED")).length,
+    ordinaryUsers: allMembers.filter((m) => m.isOrdinaryUser).length,
+    adminsCount: allMembers.filter((m) => m.isAdminAccount).length,
     pendingMemberships: allMembers.filter((m) => m.membershipStatuses.includes("PENDING")).length,
     expiredMemberships: allMembers.filter((m) => m.membershipStatuses.includes("EXPIRED")).length,
+    revokedMemberships: allMembers.filter((m) => m.membershipStatuses.includes("REVOKED")).length,
     expiringSoonMemberships: allMembers.filter((m) => (m.expiringSoonCount || 0) > 0).length,
+    duplicatePhoneGroupsCount: dupPhonesSet.size,
   };
 
   return {
@@ -700,6 +865,216 @@ export function filterAndSortCrmMembers(allMembers, query = {}, nowMs = Date.now
     pageSize: safePageSize,
     totalPages,
     summary,
+  };
+}
+
+/**
+ * Detects duplicate phone numbers across active (non-deleted) user and admin accounts.
+ * NEVER performs automatic merging.
+ */
+export function findDuplicatePhoneGroups(state, auth = null, nowMs = Date.now()) {
+  const showFullPii = !auth || canAdminViewApplicantPii(auth);
+  const allAccounts = buildUnifiedCrmMembers(state, nowMs, auth, { includeStandaloneAdmins: true });
+  const grouped = new Map();
+
+  for (const u of Object.values(state.users || {})) {
+    if (!u || !u.userId || u.isDeleted) continue;
+    const norm = normalizeIranPhone(u.phone);
+    if (!norm || norm.length < 7) continue;
+    const enriched = allAccounts.find((m) => m.userId === u.userId);
+    const list = grouped.get(norm) || [];
+    list.push({
+      accountKind: enriched?.isAdminAccount ? "ADMIN" : "USER",
+      userId: u.userId,
+      fullName: u.fullName || `${u.firstName || ""} ${u.lastName || ""}`.trim() || u.userId,
+      phone: showFullPii ? (u.phone || norm) : maskPhoneNumber(u.phone || norm),
+      normalizedPhone: showFullPii ? norm : "",
+      role: enriched?.role || u.role || "USER",
+      roleLabel: enriched?.roleLabel || "کاربر عادی",
+      createdAt: u.createdAt || "",
+      membershipCount: enriched?.membershipCount || 0,
+      activeMembershipCount: enriched?.activeMembershipCount || 0,
+      isRevoked: Boolean(u.isRevoked),
+    });
+    grouped.set(norm, list);
+  }
+
+  for (const a of Object.values(state.admins || {})) {
+    if (!a || a.isDeleted) continue;
+    const norm = normalizeIranPhone(a.phone);
+    if (!norm || norm.length < 7) continue;
+    const list = grouped.get(norm) || [];
+    const alreadyInList = list.some(
+      (item) => (a.linkedUserId && item.userId === a.linkedUserId) || item.userId === `admin:${a.username}`
+    );
+    if (alreadyInList) continue;
+    list.push({
+      accountKind: "ADMIN",
+      userId: `admin:${a.username}`,
+      fullName: a.displayTitle || `${a.firstName || ""} ${a.lastName || ""}`.trim() || a.username,
+      phone: showFullPii ? (a.phone || norm) : maskPhoneNumber(a.phone || norm),
+      normalizedPhone: showFullPii ? norm : "",
+      role: a.role || "Admin",
+      roleLabel: formatCrmRoleLabel(a.role || "Admin", String(a.username || "").toLowerCase() === "admin" || a.id === "owner_primary_admin" || Boolean(a.isPrimaryOwner)),
+      createdAt: a.createdAt || "",
+      membershipCount: 0,
+      activeMembershipCount: 0,
+      isRevoked: Boolean(a.isRevoked),
+    });
+    grouped.set(norm, list);
+  }
+
+  const groups = [];
+  for (const [phone, accounts] of grouped.entries()) {
+    if (accounts.length > 1) {
+      groups.push({
+        normalizedPhone: showFullPii ? phone : maskPhoneNumber(phone),
+        duplicateCount: accounts.length,
+        accounts: accounts.sort((a, b) => Date.parse(a.createdAt || "") - Date.parse(b.createdAt || "")),
+      });
+    }
+  }
+  groups.sort((a, b) => b.duplicateCount - a.duplicateCount);
+  return {
+    totalDuplicatePhones: groups.length,
+    totalAffectedAccounts: groups.reduce((acc, g) => acc + g.duplicateCount, 0),
+    groups,
+  };
+}
+
+/**
+ * Authorized manual merge of two duplicate user accounts.
+ * Requires explicit `confirmMerge: true` and audit reason; never runs automatically.
+ */
+export function mergeDuplicateUserAccounts({
+  state,
+  primaryUserId,
+  secondaryUserId,
+  resolvedPhone = "",
+  confirmMerge = false,
+  reason = "",
+  actorUsername = "admin",
+  nowIso = new Date().toISOString(),
+}) {
+  if (!confirmMerge) {
+    return {
+      ok: false,
+      status: 400,
+      code: "EXPLICIT_CONFIRM_REQUIRED",
+      message: "ادغام حساب‌ها به‌صورت خودکار مجاز نیست و باید صراحتاً توسط مدیر مجاز تأیید شود.",
+    };
+  }
+  const cleanPrimaryId = String(primaryUserId || "").trim();
+  const cleanSecondaryId = String(secondaryUserId || "").trim();
+  if (!cleanPrimaryId || !cleanSecondaryId || cleanPrimaryId === cleanSecondaryId) {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_MERGE_TARGETS",
+      message: "دو شناسه حساب متفاوت برای ادغام الزامی است.",
+    };
+  }
+  const allUserEntries = Object.entries(state.users || {});
+  const primaryEntry = allUserEntries.find(([, u]) => u && !u.isDeleted && u.userId === cleanPrimaryId);
+  const secondaryEntry = allUserEntries.find(([, u]) => u && !u.isDeleted && u.userId === cleanSecondaryId);
+  if (!primaryEntry || !secondaryEntry) {
+    return {
+      ok: false,
+      status: 404,
+      code: "USER_NOT_FOUND",
+      message: "یکی یا هر دو حساب کاربری مورد نظر برای ادغام یافت نشدند.",
+    };
+  }
+  const [primaryKey, primary] = primaryEntry;
+  const [, secondary] = secondaryEntry;
+
+  // Transfer sectionMemberships with dedupe by (sectionType, sectionId)
+  const existingKeys = new Set(
+    (state.sectionMemberships || [])
+      .filter((sm) => sm.userId === primary.userId)
+      .map((sm) => `${normalizeSectionType(sm.sectionType)}:${sm.sectionId}`)
+  );
+  let migratedSectionCount = 0;
+  for (const sm of state.sectionMemberships || []) {
+    if (sm.userId !== secondary.userId) continue;
+    const key = `${normalizeSectionType(sm.sectionType)}:${sm.sectionId}`;
+    if (!existingKeys.has(key)) {
+      sm.userId = primary.userId;
+      sm.userName = primary.fullName || sm.userName;
+      sm.userPhone = primary.phone || sm.userPhone;
+      sm.updatedAt = nowIso;
+      existingKeys.add(key);
+      migratedSectionCount++;
+    } else {
+      sm.mergedDuplicate = true;
+      sm.mergedIntoUserId = primary.userId;
+      sm.updatedAt = nowIso;
+    }
+  }
+
+  for (const om of state.orgMemberships || []) {
+    if (om.userId === secondary.userId) {
+      om.userId = primary.userId;
+      om.userName = primary.fullName || om.userName;
+      om.userPhone = primary.phone || om.userPhone;
+      om.updatedAt = nowIso;
+    }
+  }
+  const spaceItems = state.portalConfig?.mok_space_memberships?.items;
+  if (Array.isArray(spaceItems)) {
+    for (const sp of spaceItems) {
+      if (sp.userId === secondary.userId) {
+        sp.userId = primary.userId;
+        sp.userName = primary.fullName || sp.userName;
+        sp.phone = primary.phone || sp.phone;
+      }
+    }
+  }
+  for (const req of state.requests || []) {
+    if (req.userId === secondary.userId) {
+      req.userId = primary.userId;
+      req.updatedAt = nowIso;
+    }
+  }
+  for (const t of state.tickets || []) {
+    if (t.userId === secondary.userId) {
+      t.userId = primary.userId;
+      t.userName = primary.fullName || t.userName;
+      t.updatedAt = nowIso;
+    }
+  }
+
+  if (resolvedPhone && normalizeIranPhone(resolvedPhone).length >= 7) {
+    const cleanPhone = normalizeIranPhone(resolvedPhone);
+    if (cleanPhone !== primary.phone && !state.users[cleanPhone]) {
+      delete state.users[primaryKey];
+      primary.phone = cleanPhone;
+      state.users[cleanPhone] = primary;
+    }
+  }
+  if (!primary.avatarUrl && secondary.avatarUrl) primary.avatarUrl = secondary.avatarUrl;
+  if (!primary.primaryInstrument && secondary.primaryInstrument) primary.primaryInstrument = secondary.primaryInstrument;
+  if (!primary.organizationId && secondary.organizationId) primary.organizationId = secondary.organizationId;
+  primary.updatedAt = nowIso;
+
+  secondary.isDeleted = true;
+  secondary.isRevoked = true;
+  secondary.tokenVersion = (secondary.tokenVersion || 1) + 1;
+  secondary.mergedIntoUserId = primary.userId;
+  secondary.mergedAt = nowIso;
+  secondary.mergedBy = actorUsername;
+  secondary.mergeReason = String(reason || "ادغام دستی شماره تکراری").slice(0, 500);
+  secondary.updatedAt = nowIso;
+
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      primaryUserId: primary.userId,
+      secondaryUserId: secondary.userId,
+      migratedSectionCount,
+      mergedAt: nowIso,
+    },
   };
 }
 

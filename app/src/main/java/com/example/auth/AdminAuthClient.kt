@@ -55,7 +55,10 @@ import com.example.data.model.TeamForumMemberRecord
 import com.example.data.model.TeamForumMemberStatus
 import com.example.data.model.TeamForumUserLookupResult
 import com.example.data.model.AdminAnalyticsReport
+import com.example.data.model.AnalyticsMembershipTrendPoint
+import com.example.data.model.AnalyticsRegistrationTrendPoint
 import com.example.data.model.ClubExecutiveRequest
+import com.example.data.model.DuplicatePhoneScanResult
 import com.example.data.model.HierarchicalFilterNode
 import com.example.data.model.ManagerPerformanceStat
 import com.example.data.model.MembershipDetailDossier
@@ -66,9 +69,11 @@ import com.example.data.model.UnifiedMembershipsPage
 import com.example.data.model.UnifiedMembershipsQuery
 import com.example.data.model.UnifiedStructureDetail
 import com.example.data.model.UnifiedStructureItem
+import com.example.data.model.UserMergeResult
 import com.example.data.model.UserPosition
 import com.example.data.model.UserRequest
 import com.example.data.model.UserRole
+import com.example.data.model.XlsxExportDataset
 import com.example.data.mapper.PortalJsonMappers
 import com.example.util.IdentityValidators
 import com.example.util.ServerClock
@@ -1957,7 +1962,8 @@ object AdminAuthClient {
         val ounBaManViewpoints: List<com.example.data.model.OunBaManViewpoint>? = null,
         val ounBaManNeeds: List<com.example.data.model.OunBaManNeedItem>? = null,
         val eventRegistrations: List<com.example.data.model.EventRegistrationApplication>? = null,
-        val cardThemeConfig: com.example.ui.theme.MokCardThemeConfig? = null
+        val cardThemeConfig: com.example.ui.theme.MokCardThemeConfig? = null,
+        val cmsConfig: com.example.ui.cms.MokCmsConfig? = null
     )
 
     suspend fun fetchServerTime(overrideBaseUrl: String? = null): Result<Long> =
@@ -2034,6 +2040,20 @@ object AdminAuthClient {
                 )
                 val embedded = com.example.ui.theme.MokCardThemeConfig.fromJson(
                     obj.optJSONObject("mok_btmo_showcase")?.optJSONObject("cardThemeConfig")
+                )
+                when {
+                    dedicated == null -> embedded
+                    embedded == null -> dedicated
+                    dedicated.updatedAtEpochMs >= embedded.updatedAtEpochMs -> dedicated
+                    else -> embedded
+                }
+            },
+            cmsConfig = run {
+                val dedicated = com.example.ui.cms.MokCmsConfig.fromJson(
+                    obj.optJSONObject("mok_cms_config")
+                )
+                val embedded = com.example.ui.cms.MokCmsConfig.fromJson(
+                    obj.optJSONObject("mok_btmo_showcase")?.optJSONObject("cmsConfig")
                 )
                 when {
                     dedicated == null -> embedded
@@ -2558,6 +2578,8 @@ object AdminAuthClient {
             ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
         val params = buildList {
             if (query.q.isNotBlank()) add("q=${URLEncoder.encode(query.q.trim(), "UTF-8")}")
+            if (query.includeAdmins) add("includeAdmins=true")
+            if (query.accountCategory.isNotBlank() && query.accountCategory != "ALL") add("accountCategory=${URLEncoder.encode(query.accountCategory, "UTF-8")}")
             if (query.sectionType.isNotBlank() && query.sectionType != "ALL") add("sectionType=${URLEncoder.encode(query.sectionType, "UTF-8")}")
             if (query.sectionId.isNotBlank()) add("sectionId=${URLEncoder.encode(query.sectionId.trim(), "UTF-8")}")
             if (query.membershipStatus.isNotBlank() && query.membershipStatus != "ALL") add("membershipStatus=${URLEncoder.encode(query.membershipStatus, "UTF-8")}")
@@ -2571,6 +2593,39 @@ object AdminAuthClient {
         }.joinToString("&")
         requestJson("GET", "$baseUrl/api/admin/crm/members?$params", payload = null, token = token).map { obj ->
             com.example.data.mapper.AdminCrmJsonMappers.mapCrmMembersPage(obj)
+        }
+    }
+
+    suspend fun getCrmDuplicatePhones(
+        token: String,
+        overrideBaseUrl: String? = null
+    ): Result<DuplicatePhoneScanResult> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJson("GET", "$baseUrl/api/admin/crm/duplicate-phones", payload = null, token = token).map { obj ->
+            com.example.data.mapper.AdminCrmJsonMappers.mapDuplicatePhoneScanResult(obj)
+        }
+    }
+
+    suspend fun mergeCrmDuplicateUsers(
+        token: String,
+        primaryUserId: String,
+        secondaryUserId: String,
+        resolvedPhone: String = "",
+        reason: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<UserMergeResult> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            put("primaryUserId", primaryUserId.trim())
+            put("secondaryUserId", secondaryUserId.trim())
+            if (resolvedPhone.isNotBlank()) put("resolvedPhone", resolvedPhone.trim())
+            put("confirmMerge", true)
+            if (reason.isNotBlank()) put("reason", reason.trim())
+        }
+        requestJson("POST", "$baseUrl/api/admin/crm/users/merge", body, token = token).map { obj ->
+            com.example.data.mapper.AdminCrmJsonMappers.mapUserMergeResult(obj)
         }
     }
 
@@ -3466,9 +3521,13 @@ object AdminAuthClient {
             put("infrastructure", update.infrastructure.trim())
             put("equipment", update.equipment.trim())
             put("facilities", JSONArray(update.facilities))
+            put("capacityCount", update.capacity.coerceAtLeast(0))
             put("capacity", update.capacity.coerceAtLeast(0))
             put("active", update.active)
             put("membershipEnabled", update.membershipEnabled)
+            if (update.expectedVersion != null && update.expectedVersion > 0) {
+                put("expectedVersion", update.expectedVersion)
+            }
         }
         val path = "/api/admin/unified/structures/${encodePathSegment(update.sectionType.wireValue)}/${encodePathSegment(update.sectionId)}"
         requestJson("PATCH", "$baseUrl$path", body, token = token).map { obj ->
@@ -3543,6 +3602,35 @@ object AdminAuthClient {
             if (searchQuery.isNotBlank()) add("q=${URLEncoder.encode(searchQuery.trim(), "UTF-8")}")
         }.joinToString("&")
         requestText("GET", "$baseUrl/api/admin/unified/export.csv?$params", token = token)
+    }
+
+    suspend fun exportUnifiedXlsx(
+        token: String,
+        dataset: XlsxExportDataset,
+        filterKey: String = "ALL",
+        statusBucket: String = "ALL",
+        searchQuery: String = "",
+        sectionTypeFilter: String = "",
+        accountCategory: String = "ALL",
+        overrideBaseUrl: String? = null
+    ): Result<Pair<String, ByteArray>> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val params = buildList {
+            add("dataset=${URLEncoder.encode(dataset.wireKey, "UTF-8")}")
+            add("format=json")
+            if (filterKey.isNotBlank() && filterKey != "ALL") add("filterKey=${URLEncoder.encode(filterKey, "UTF-8")}")
+            if (statusBucket.isNotBlank() && statusBucket != "ALL") add("status=${URLEncoder.encode(statusBucket, "UTF-8")}")
+            if (searchQuery.isNotBlank()) add("q=${URLEncoder.encode(searchQuery.trim(), "UTF-8")}")
+            if (sectionTypeFilter.isNotBlank() && sectionTypeFilter != "ALL") add("sectionType=${URLEncoder.encode(sectionTypeFilter, "UTF-8")}")
+            if (accountCategory.isNotBlank() && accountCategory != "ALL") add("accountCategory=${URLEncoder.encode(accountCategory, "UTF-8")}")
+        }.joinToString("&")
+        requestJson("GET", "$baseUrl/api/admin/unified/export.xlsx?$params", payload = null, token = token).map { obj ->
+            val fname = obj.optString("filename", "${dataset.defaultFilenamePrefix}.xlsx")
+            val b64 = obj.optString("base64", "")
+            val bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+            fname to bytes
+        }
     }
 
     suspend fun listSectionMembershipAuditLogs(
@@ -3914,32 +4002,48 @@ object AdminAuthClient {
                 }
             }
         }
+        val capVal = obj.optInt("capacityCount", obj.optInt("capacity", 0))
+        val actVal = obj.optInt("activeCount", obj.optInt("activeMembersCount", 0))
+        val isUnlim = if (obj.has("isUnlimited")) obj.optBoolean("isUnlimited", capVal <= 0) else capVal <= 0
+        val remVal = if (obj.has("remainingCapacity")) {
+            obj.optInt("remainingCapacity", -1)
+        } else if (isUnlim) {
+            -1
+        } else {
+            (capVal - actVal).coerceAtLeast(0)
+        }
+        val utilPct = obj.optDouble("utilizationPercent", if (!isUnlim && capVal > 0) kotlin.math.round((actVal * 1000.0) / capVal) / 10.0 else 0.0)
         return UnifiedStructureItem(
             id = obj.optString("id"),
             sectionType = SectionType.fromRaw(obj.optString("sectionType", "HOUSE")),
             title = obj.optString("title", obj.optString("name", "")),
-            subCategoryKey = obj.optString("subCategoryKey", ""),
-            subCategoryLabel = obj.optString("subCategoryLabel", ""),
-            sectorKey = obj.optString("sectorKey", ""),
+            subCategoryKey = obj.optString("subGroup", obj.optString("subCategoryKey", "")),
+            subCategoryLabel = obj.optString("subGroupLabel", obj.optString("subCategoryLabel", "")),
+            sectorKey = obj.optString("sectorKey", obj.optString("subGroup", "")),
             city = obj.optString("city", ""),
             address = obj.optString("address", ""),
             description = obj.optString("description", ""),
             infrastructure = obj.optString("infrastructure", ""),
             equipment = obj.optString("equipment", ""),
             facilities = facilities,
-            capacity = obj.optInt("capacity", 0),
+            capacity = capVal,
+            remainingCapacity = remVal,
+            utilizationPercent = utilPct,
+            isUnlimited = isUnlim,
+            capacityStatus = obj.optString("capacityStatus", if (isUnlim) "UNLIMITED" else "AVAILABLE"),
+            version = obj.optInt("version", 1).coerceAtLeast(1),
             active = obj.optBoolean("active", true),
-            membershipEnabled = obj.optBoolean("membershipEnabled", true),
+            membershipEnabled = obj.optBoolean("membershipEnabled", obj.optBoolean("active", true)),
             statusLabel = obj.optString("statusLabel", if (obj.optBoolean("active", true)) "فعال" else "غیرفعال"),
-            sourceKind = obj.optString("sourceKind", "CORE"),
+            sourceKind = obj.optString("source", obj.optString("sourceKind", "CORE")),
             assignedManagers = managers,
-            activeMembersCount = obj.optInt("activeMembersCount", 0),
-            pendingRequestsCount = obj.optInt("pendingRequestsCount", 0),
+            activeMembersCount = actVal,
+            pendingRequestsCount = obj.optInt("pendingCount", obj.optInt("pendingRequestsCount", 0)),
             expiringSoonCount = obj.optInt("expiringSoonCount", 0),
             expiredCount = obj.optInt("expiredCount", 0),
             rejectedCount = obj.optInt("rejectedCount", 0),
             revokedCount = obj.optInt("revokedCount", 0),
-            totalMembershipsCount = obj.optInt("totalMembershipsCount", 0)
+            totalMembershipsCount = obj.optInt("totalRecordsCount", obj.optInt("totalMembershipsCount", 0))
         )
     }
 
@@ -4045,20 +4149,21 @@ object AdminAuthClient {
     }
 
     private fun parseAdminAnalyticsReport(obj: JSONObject): AdminAnalyticsReport {
-        val catArr = obj.optJSONArray("categoryStats") ?: JSONArray()
+        val uStats = obj.optJSONObject("userStats")
+        val catArr = obj.optJSONArray("categoryBreakdown") ?: obj.optJSONArray("categoryStats") ?: JSONArray()
         val categories = buildList {
             for (i in 0 until catArr.length()) {
                 val c = catArr.optJSONObject(i) ?: continue
                 add(
                     StructureCategoryStat(
-                        categoryKey = c.optString("categoryKey"),
-                        categoryLabel = c.optString("categoryLabel"),
+                        categoryKey = c.optString("sectionType", c.optString("categoryKey")),
+                        categoryLabel = c.optString("label", c.optString("categoryLabel")),
                         structuresCount = c.optInt("structuresCount", 0),
                         totalCapacity = c.optInt("totalCapacity", 0),
-                        activeMembers = c.optInt("activeMembers", 0),
-                        pendingRequests = c.optInt("pendingRequests", 0),
-                        expiringSoon = c.optInt("expiringSoon", 0),
-                        expiredMembers = c.optInt("expiredMembers", 0),
+                        activeMembers = c.optInt("activeCount", c.optInt("activeMembers", 0)),
+                        pendingRequests = c.optInt("pendingCount", c.optInt("pendingRequests", 0)),
+                        expiringSoon = c.optInt("expiringSoonCount", c.optInt("expiringSoon", 0)),
+                        expiredMembers = c.optInt("expiredCount", c.optInt("expiredMembers", 0)),
                         rejectedCount = c.optInt("rejectedCount", 0),
                         revokedCount = c.optInt("revokedCount", 0)
                     )
@@ -4071,46 +4176,84 @@ object AdminAuthClient {
                 val m = mgrArr.optJSONObject(i) ?: continue
                 add(
                     ManagerPerformanceStat(
-                        username = m.optString("username"),
-                        role = m.optString("role", ""),
-                        approvedCount = m.optInt("approvedCount", 0),
-                        rejectedCount = m.optInt("rejectedCount", 0),
-                        revokedCount = m.optInt("revokedCount", 0),
-                        renewedCount = m.optInt("renewedCount", 0),
+                        username = m.optString("actorUsername", m.optString("username")),
+                        role = m.optString("actorRole", m.optString("role", "")),
+                        approvedCount = m.optInt("approvals", m.optInt("approvedCount", 0)),
+                        rejectedCount = m.optInt("rejections", m.optInt("rejectedCount", 0)),
+                        revokedCount = m.optInt("revocations", m.optInt("revokedCount", 0)),
+                        renewedCount = m.optInt("renewals", m.optInt("renewedCount", 0)),
                         totalActions = m.optInt("totalActions", 0),
                         lastActionAt = m.optString("lastActionAt", "")
                     )
                 )
             }
         }
-        val topArr = obj.optJSONArray("topStructuresByOccupancy") ?: JSONArray()
+        val regTrendArr = obj.optJSONArray("registrationTrend") ?: JSONArray()
+        val regTrend = buildList {
+            for (i in 0 until regTrendArr.length()) {
+                val t = regTrendArr.optJSONObject(i) ?: continue
+                add(AnalyticsRegistrationTrendPoint(date = t.optString("date"), count = t.optInt("count", 0)))
+            }
+        }
+        val memTrendArr = obj.optJSONArray("membershipTrend") ?: JSONArray()
+        val memTrend = buildList {
+            for (i in 0 until memTrendArr.length()) {
+                val t = memTrendArr.optJSONObject(i) ?: continue
+                add(
+                    AnalyticsMembershipTrendPoint(
+                        date = t.optString("date"),
+                        total = t.optInt("total", 0),
+                        active = t.optInt("active", 0),
+                        pending = t.optInt("pending", 0),
+                        expired = t.optInt("expired", 0)
+                    )
+                )
+            }
+        }
+        val structArr = obj.optJSONArray("structures")
+        val topArr = obj.optJSONArray("topStructuresByOccupancy") ?: structArr ?: JSONArray()
         val topStructures = buildList {
             for (i in 0 until topArr.length()) {
                 topArr.optJSONObject(i)?.let { add(parseUnifiedStructureItem(it)) }
             }
         }
+        val totAct = uStats?.optInt("activeMembershipsCount", 0) ?: obj.optInt("activeMemberships", 0)
+        val totRej = uStats?.optInt("rejectedCount", 0) ?: obj.optInt("rejectedMemberships", 0)
+        val totRev = uStats?.optInt("revokedCount", 0) ?: obj.optInt("revokedMemberships", 0)
+        val reviewedSum = totAct + totRej + totRev
+        val computedRate = if (reviewedSum > 0) ((totAct * 100.0) / reviewedSum).toInt() else obj.optInt("approvalRatePercent", 0)
+
         return AdminAnalyticsReport(
-            totalUsers = obj.optInt("totalUsers", 0),
-            activeUserAccounts = obj.optInt("activeUserAccounts", 0),
+            totalUsers = uStats?.optInt("totalUsers", 0) ?: obj.optInt("totalUsers", 0),
+            totalUnifiedAccounts = uStats?.optInt("totalUnifiedAccounts", uStats.optInt("totalUsers", 0)) ?: obj.optInt("totalUnifiedAccounts", 0),
+            totalAdmins = uStats?.optInt("totalAdmins", 0) ?: obj.optInt("totalAdmins", 0),
+            activeAdminsCount = uStats?.optInt("activeAdminsCount", 0) ?: obj.optInt("activeAdminsCount", 0),
+            ordinaryUsersCount = uStats?.optInt("ordinaryUsersCount", 0) ?: obj.optInt("ordinaryUsersCount", 0),
+            activeUserAccounts = uStats?.optInt("activeStructureMembersUsers", 0) ?: obj.optInt("activeUserAccounts", 0),
             suspendedUserAccounts = obj.optInt("suspendedUserAccounts", 0),
-            totalMemberships = obj.optInt("totalMemberships", 0),
-            pendingMemberships = obj.optInt("pendingMemberships", 0),
-            activeMemberships = obj.optInt("activeMemberships", 0),
-            expiringSoonMemberships = obj.optInt("expiringSoonMemberships", 0),
-            expiredMemberships = obj.optInt("expiredMemberships", 0),
-            rejectedMemberships = obj.optInt("rejectedMemberships", 0),
-            revokedMemberships = obj.optInt("revokedMemberships", 0),
-            renewalTotalCount = obj.optInt("renewalTotalCount", 0),
-            totalStructures = obj.optInt("totalStructures", 0),
-            housesCount = obj.optInt("housesCount", 0),
-            clubsCount = obj.optInt("clubsCount", 0),
-            hallsCount = obj.optInt("hallsCount", 0),
-            organizationsCount = obj.optInt("organizationsCount", 0),
-            approvalRatePercent = obj.optInt("approvalRatePercent", 0),
+            totalMemberships = uStats?.optInt("totalMembershipRecords", 0) ?: obj.optInt("totalMemberships", 0),
+            pendingMemberships = uStats?.optInt("pendingRequestsCount", 0) ?: obj.optInt("pendingMemberships", 0),
+            activeMemberships = totAct,
+            expiringSoonMemberships = uStats?.optInt("expiringSoonCount", 0) ?: obj.optInt("expiringSoonMemberships", 0),
+            expiredMemberships = uStats?.optInt("expiredCount", 0) ?: obj.optInt("expiredMemberships", 0),
+            rejectedMemberships = totRej,
+            revokedMemberships = totRev,
+            renewalTotalCount = obj.optInt("renewalTotalCount", managers.sumOf { it.renewedCount }),
+            totalStructures = topStructures.size.takeIf { it > 0 } ?: obj.optInt("totalStructures", categories.sumOf { it.structuresCount }),
+            housesCount = categories.firstOrNull { it.categoryKey == "HOUSE" }?.structuresCount ?: obj.optInt("housesCount", 0),
+            clubsCount = categories.firstOrNull { it.categoryKey == "CLUB" }?.structuresCount ?: obj.optInt("clubsCount", 0),
+            hallsCount = categories.firstOrNull { it.categoryKey == "HALL" }?.structuresCount ?: obj.optInt("hallsCount", 0),
+            organizationsCount = categories.firstOrNull { it.categoryKey == "ORGANIZATION" }?.structuresCount ?: obj.optInt("organizationsCount", 0),
+            totalCapacityAllStructures = uStats?.optInt("totalCapacityAllStructures", 0) ?: obj.optInt("totalCapacityAllStructures", 0),
+            totalOccupiedSlots = uStats?.optInt("totalOccupiedSlots", 0) ?: obj.optInt("totalOccupiedSlots", 0),
+            overallUtilizationPercent = uStats?.optDouble("overallUtilizationPercent", 0.0) ?: obj.optDouble("overallUtilizationPercent", 0.0),
+            approvalRatePercent = computedRate,
             categoryStats = categories,
             managerPerformance = managers,
+            registrationTrend = regTrend,
+            membershipTrend = memTrend,
             expiringSoonMembers = parseUnifiedMembershipRowList(obj.optJSONArray("expiringSoonMembers")),
-            topStructuresByOccupancy = topStructures
+            topStructuresByOccupancy = topStructures.sortedByDescending { it.activeMembersCount + it.pendingRequestsCount }.take(12)
         )
     }
 

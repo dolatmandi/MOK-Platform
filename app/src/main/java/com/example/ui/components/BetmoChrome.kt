@@ -41,6 +41,8 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SupportAgent
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -71,6 +73,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
@@ -96,6 +99,7 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import com.example.R
 import com.example.data.model.BackendSyncState
 import com.example.data.model.BreadcrumbEntry
@@ -105,6 +109,11 @@ import com.example.data.model.InternalBanner
 import com.example.data.model.OrganizationItem
 import com.example.data.model.SyncConnectionStatus
 import com.example.data.model.UserPosition
+import com.example.ui.cms.LocalMokCmsAdminEditor
+import com.example.ui.cms.LocalMokCmsConfig
+import com.example.ui.cms.MokAppCmsRegistry
+import com.example.ui.cms.mokCmsComponentVisibleForCurrentUser
+import com.example.ui.cms.mokCmsText
 import com.example.ui.theme.CinzelFontFamily
 import com.example.ui.theme.CreamBg
 import com.example.ui.theme.DarkBrown
@@ -112,12 +121,16 @@ import com.example.ui.theme.DeepGold
 import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
+import com.example.ui.theme.LocalMokResolvedCardColors
 import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.MokDeepNavy
 import com.example.ui.theme.MokMidnight
+import com.example.ui.theme.MokThemeSections
 import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.mokAdaptedColorScheme
+import com.example.ui.theme.rememberMokResolvedColors
 import com.example.util.UrlUtils
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -133,15 +146,32 @@ fun BetmoTopBar(
     syncState: BackendSyncState? = null,
     onRetrySync: (() -> Unit)? = null
 ) {
+    val resolved = rememberMokResolvedColors(
+        componentId = "chrome_top_bar",
+        sectionId = MokThemeSections.ACCESS,
+        defaultContainerColor = LuxuryBlack,
+        defaultAccentColor = GoldAccent,
+        defaultTitleColor = WarmWhite,
+        defaultSubtitleColor = GoldLight,
+        defaultTextColor = WarmWhite,
+        defaultIconColor = GoldLight,
+        defaultBorderColor = GoldAccent
+    )
+    val barGrad = if (resolved.hasCustomGradient) resolved.surfaceGradientBrush() else null
+    val barContainer = if (resolved.hasSurfaceOverride || resolved.hasBackgroundOverride) resolved.containerColor else LuxuryBlack
+    val barTitleColor = if (resolved.hasTitleOverride || resolved.hasTextOverride || resolved.hasSurfaceOverride) resolved.titleColor else WarmWhite
+    val barSubtitleColor = if (resolved.hasSubtitleOverride || resolved.hasSurfaceOverride) resolved.subtitleColor else GoldLight
+    val barIconColor = if (resolved.hasIconOverride || resolved.hasSurfaceOverride) resolved.iconTintColor else GoldLight
+
     BoxWithConstraints {
         val isCompactBar = maxWidth < 380.dp
-        Column {
+        Column(modifier = if (barGrad != null) Modifier.background(barGrad) else Modifier) {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = LuxuryBlack,
-                    titleContentColor = WarmWhite,
-                    navigationIconContentColor = GoldLight,
-                    actionIconContentColor = GoldLight
+                    containerColor = if (barGrad != null) Color.Transparent else barContainer,
+                    titleContentColor = barTitleColor,
+                    navigationIconContentColor = barIconColor,
+                    actionIconContentColor = barIconColor
                 ),
                 navigationIcon = {
                     IconButton(
@@ -161,8 +191,11 @@ fun BetmoTopBar(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.2.dp, MetallicGoldBrush),
-                            color = LuxuryBlack,
+                            border = BorderStroke(
+                                1.2.dp,
+                                if (resolved.hasBorderOverride) Brush.linearGradient(listOf(resolved.borderColor, resolved.borderColor)) else MetallicGoldBrush
+                            ),
+                            color = barContainer,
                             modifier = Modifier
                                 .size(34.dp)
                                 .testTag("top_bar_logo")
@@ -183,12 +216,15 @@ fun BetmoTopBar(
                                 style = MaterialTheme.typography.titleMedium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                color = WarmWhite
+                                color = barTitleColor
                             )
                             Text(
-                                text = if (showBtmoAccent) "مرکز تخصصی MOK" else "MOK | موسیقی کرمانشاه",
+                                text = mokCmsText(
+                                    "chrome.topbar.brand_subtitle",
+                                    if (showBtmoAccent) "مرکز تخصصی MOK" else "MOK | موسیقی کرمانشاه"
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = GoldLight,
+                                color = barSubtitleColor,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -196,6 +232,22 @@ fun BetmoTopBar(
                     }
                 },
                 actions = {
+                    val cmsEditor = LocalMokCmsAdminEditor.current
+                    if (cmsEditor.inlineEditMode) {
+                        val topBarTarget = MokAppCmsRegistry.editableTargetForComponent("chrome_top_bar")
+                        if (topBarTarget != null) {
+                            IconButton(
+                                onClick = { cmsEditor.onOpenTextEditor(topBarTarget) },
+                                modifier = Modifier.testTag("cms_inline_pencil_chrome_top_bar")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Edit,
+                                    contentDescription = "ویرایش عنوان نوار بالا",
+                                    tint = GoldLight
+                                )
+                            }
+                        }
+                    }
                     if (syncState != null && onRetrySync != null) {
                         BackendConnectionStatusBar(
                             syncState = syncState,
@@ -214,8 +266,11 @@ fun BetmoTopBar(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = GoldAccent.copy(alpha = 0.14f),
-                            border = BorderStroke(0.9.dp, GoldAccent.copy(alpha = 0.45f))
+                            color = if (resolved.hasButtonOverride) resolved.buttonColor else GoldAccent.copy(alpha = 0.14f),
+                            border = BorderStroke(
+                                0.9.dp,
+                                if (resolved.hasBorderOverride) resolved.borderColor else GoldAccent.copy(alpha = 0.45f)
+                            )
                         ) {
                             Row(
                                 modifier = Modifier.padding(
@@ -225,10 +280,11 @@ fun BetmoTopBar(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
+                                val chipInk = if (resolved.hasButtonOverride) resolved.buttonContentColor else barIconColor
                                 Icon(
                                     imageVector = Icons.Default.Apartment,
                                     contentDescription = null,
-                                    tint = GoldLight,
+                                    tint = chipInk,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
@@ -238,7 +294,7 @@ fun BetmoTopBar(
                                         lineHeight = 14.sp
                                     ),
                                     fontWeight = FontWeight.Bold,
-                                    color = GoldLight,
+                                    color = chipInk,
                                     maxLines = 1,
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis,
@@ -284,7 +340,13 @@ fun BetmoTopBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(1.5.dp)
-                    .background(MetallicGoldBrush)
+                    .background(
+                        if (resolved.hasBorderOverride) {
+                            Brush.horizontalGradient(listOf(resolved.borderColor, resolved.borderColor))
+                        } else {
+                            MetallicGoldBrush
+                        }
+                    )
             )
         }
     }
@@ -301,14 +363,31 @@ fun BackendConnectionStatusBar(
         SyncConnectionStatus.SYNCING -> syncState.isNetworkAvailable && syncState.lastSyncedEpochMs > 0L
         SyncConnectionStatus.OFFLINE, SyncConnectionStatus.ERROR -> false
     }
-    val containerColor = if (isConnected) TraditionalJade else ErrorRed
+    val defaultBg = if (isConnected) TraditionalJade else ErrorRed
+    val resolved = rememberMokResolvedColors(
+        componentId = "chrome_sync_status_pill",
+        sectionId = MokThemeSections.ACCESS,
+        defaultContainerColor = defaultBg,
+        defaultTextColor = WarmWhite
+    )
+    val containerColor = if (isConnected && (resolved.hasSurfaceOverride || resolved.hasBackgroundOverride)) {
+        resolved.containerColor
+    } else {
+        defaultBg
+    }
+    val contentColor = if (isConnected && (resolved.hasTextOverride || resolved.hasSurfaceOverride)) {
+        resolved.primaryTextColor
+    } else {
+        WarmWhite
+    }
     val label = if (isConnected) "آنلاین" else "آفلاین"
 
     Surface(
         onClick = onRetry,
         shape = RoundedCornerShape(50),
         color = containerColor,
-        contentColor = WarmWhite,
+        contentColor = contentColor,
+        border = if (resolved.hasBorderOverride) BorderStroke(1.dp, resolved.borderColor) else null,
         shadowElevation = 0.dp,
         modifier = modifier.testTag("backend_sync_status_bar")
     ) {
@@ -316,7 +395,7 @@ fun BackendConnectionStatusBar(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            color = WarmWhite,
+            color = contentColor,
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
         )
@@ -329,12 +408,25 @@ fun GlobalAdminStatusPill(
     onOpenAdminPanel: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val resolved = rememberMokResolvedColors(
+        componentId = "chrome_admin_status_pill",
+        sectionId = MokThemeSections.ADMIN,
+        defaultContainerColor = LuxuryBlack,
+        defaultTextColor = GoldLight,
+        defaultIconColor = GoldAccent,
+        defaultBorderColor = GoldAccent.copy(alpha = 0.7f)
+    )
+    val bg = if (resolved.hasSurfaceOverride || resolved.hasBackgroundOverride) resolved.containerColor else LuxuryBlack
+    val fg = if (resolved.hasTextOverride || resolved.hasSurfaceOverride) resolved.primaryTextColor else GoldLight
+    val iconTint = if (resolved.hasIconOverride || resolved.hasSurfaceOverride) resolved.iconTintColor else GoldAccent
+    val border = if (resolved.hasBorderOverride || resolved.hasSurfaceOverride) resolved.borderColor else GoldAccent.copy(alpha = 0.7f)
+
     Surface(
         onClick = onOpenAdminPanel,
         shape = RoundedCornerShape(50),
-        color = LuxuryBlack,
-        contentColor = GoldLight,
-        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.7f)),
+        color = bg,
+        contentColor = fg,
+        border = BorderStroke(1.dp, border),
         shadowElevation = 2.dp,
         modifier = modifier.testTag("global_admin_status_pill")
     ) {
@@ -346,14 +438,14 @@ fun GlobalAdminStatusPill(
             Icon(
                 imageVector = Icons.Default.AdminPanelSettings,
                 contentDescription = "حالت مدیریت فعال",
-                tint = GoldAccent,
+                tint = iconTint,
                 modifier = Modifier.size(13.dp)
             )
             Text(
                 text = "حالت مدیریت • $roleLabel",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                color = GoldLight,
+                color = fg,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -368,15 +460,35 @@ fun GlobalAdminAddButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val resolved = rememberMokResolvedColors(
+        componentId = "chrome_admin_add_bar",
+        sectionId = MokThemeSections.ADMIN,
+        defaultContainerColor = LuxuryBlack,
+        defaultTitleColor = GoldLight,
+        defaultTextColor = GoldLight,
+        defaultIconColor = GoldAccent,
+        defaultBorderColor = GoldAccent.copy(alpha = 0.7f),
+        defaultButtonColor = GoldAccent,
+        defaultButtonContentColor = LuxuryBlack
+    )
+    val grad = if (resolved.hasCustomGradient) resolved.surfaceGradientBrush() else null
+    val bg = if (resolved.hasSurfaceOverride || resolved.hasBackgroundOverride) resolved.containerColor else LuxuryBlack
+    val fg = if (resolved.hasTitleOverride || resolved.hasTextOverride || resolved.hasSurfaceOverride) resolved.titleColor else GoldLight
+    val iconTint = if (resolved.hasIconOverride || resolved.hasSurfaceOverride) resolved.iconTintColor else GoldAccent
+    val border = if (resolved.hasBorderOverride || resolved.hasSurfaceOverride) resolved.borderColor else GoldAccent.copy(alpha = 0.7f)
+    val btnBg = if (resolved.hasButtonOverride) resolved.buttonColor else GoldAccent
+    val btnFg = if (resolved.hasButtonOverride || resolved.hasTextOverride) resolved.buttonContentColor else LuxuryBlack
+
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = LuxuryBlack,
-        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.7f)),
+        color = if (grad != null) Color.Transparent else bg,
+        border = BorderStroke(1.dp, border),
         modifier = modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(if (grad != null) Modifier.background(grad) else Modifier)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
@@ -389,13 +501,13 @@ fun GlobalAdminAddButton(
                 Icon(
                     imageVector = Icons.Default.AdminPanelSettings,
                     contentDescription = "مدیریت محتوا",
-                    tint = GoldAccent,
+                    tint = iconTint,
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
                     text = label,
                     style = MaterialTheme.typography.titleSmall,
-                    color = GoldLight,
+                    color = fg,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -405,8 +517,8 @@ fun GlobalAdminAddButton(
             Button(
                 onClick = onClick,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = GoldAccent,
-                    contentColor = LuxuryBlack
+                    containerColor = btnBg,
+                    contentColor = btnFg
                 ),
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier
@@ -429,13 +541,41 @@ fun GlobalAdminCardActionsRow(
     deleteTag: String = "",
     editContentDescription: String = "ویرایش",
     deleteContentDescription: String = "حذف",
+    visibilityComponentId: String? = null,
+    visibilityTitleFa: String = "",
+    visibilityTag: String = "",
+    cmsEditableTarget: com.example.ui.cms.MokCmsEditableTarget? = null,
+    cmsEditTag: String = "",
     modifier: Modifier = Modifier
 ) {
+    val cms = com.example.ui.cms.LocalMokCmsConfig.current
+    val cmsEditor = com.example.ui.cms.LocalMokCmsAdminEditor.current
+    val targetVisId = visibilityComponentId?.trim().orEmpty()
+    val supportsVisEye = targetVisId.isNotBlank() && cmsEditor.canEditCms && !cms.isProtectedComponent(targetVisId)
+    val isHidden = supportsVisEye && cms.isHidden(targetVisId)
+
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.End,
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (cmsEditableTarget != null && cmsEditor.canEditCms) {
+            TextButton(
+                onClick = { cmsEditor.onOpenTextEditor(cmsEditableTarget) },
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .then(if (cmsEditTag.isNotBlank()) Modifier.testTag(cmsEditTag) else Modifier)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Edit,
+                    contentDescription = "ویرایش متن «${cmsEditableTarget.titleFa}»",
+                    tint = DeepGold,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(4.dp))
+                Text("متن", color = DarkBrown, fontWeight = FontWeight.SemiBold)
+            }
+        }
         TextButton(
             onClick = onEdit,
             modifier = Modifier
@@ -451,7 +591,27 @@ fun GlobalAdminCardActionsRow(
             Spacer(Modifier.width(4.dp))
             Text("ویرایش", color = DarkBrown, fontWeight = FontWeight.SemiBold)
         }
-        if (onDelete != null) {
+        if (supportsVisEye) {
+            TextButton(
+                onClick = { cmsEditor.onToggleVisibility(targetVisId, visibilityTitleFa) },
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .then(if (visibilityTag.isNotBlank()) Modifier.testTag(visibilityTag) else Modifier)
+            ) {
+                Icon(
+                    imageVector = if (isHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                    contentDescription = if (isHidden) "نمایان کردن «$visibilityTitleFa»" else "مخفی کردن «$visibilityTitleFa»",
+                    tint = if (isHidden) ErrorRed else DarkBrown,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = if (isHidden) "مخفی (بازگردانی)" else "مخفی کردن",
+                    color = if (isHidden) ErrorRed else DarkBrown,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        } else if (onDelete != null) {
             TextButton(
                 onClick = onDelete,
                 modifier = Modifier
@@ -478,15 +638,30 @@ fun GlobalAdminDeleteConfirmDialog(
     onDismiss: () -> Unit,
     confirmTag: String = "global_admin_delete_confirm_btn"
 ) {
+    val resolved = rememberMokResolvedColors(
+        componentId = "dialog_admin_delete_confirm",
+        sectionId = MokThemeSections.ADMIN,
+        defaultContainerColor = WarmWhite,
+        defaultTitleColor = DarkBrown,
+        defaultTextColor = DarkBrown,
+        defaultButtonColor = ErrorRed,
+        defaultButtonContentColor = WarmWhite
+    )
+    val bg = if (resolved.hasSurfaceOverride || resolved.hasBackgroundOverride) resolved.containerColor else WarmWhite
+    val titleFg = if (resolved.hasTitleOverride || resolved.hasSurfaceOverride) resolved.titleColor else DarkBrown
+    val bodyFg = if (resolved.hasTextOverride || resolved.hasSurfaceOverride) resolved.primaryTextColor else DarkBrown
+    val confirmBg = if (resolved.hasButtonOverride) resolved.buttonColor else ErrorRed
+    val confirmFg = if (resolved.hasButtonOverride) resolved.buttonContentColor else WarmWhite
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = WarmWhite,
-        title = { Text("تأیید حذف", color = DarkBrown, fontWeight = FontWeight.Bold) },
-        text = { Text("آیا از حذف «$itemTitle» اطمینان دارید؟", color = DarkBrown) },
+        containerColor = bg,
+        title = { Text(mokCmsText("dialog.delete_confirm.title", "تأیید حذف"), color = titleFg, fontWeight = FontWeight.Bold) },
+        text = { Text("آیا از حذف «$itemTitle» اطمینان دارید؟", color = bodyFg) },
         confirmButton = {
             Button(
                 onClick = onConfirm,
-                colors = ButtonDefaults.buttonColors(containerColor = ErrorRed, contentColor = WarmWhite),
+                colors = ButtonDefaults.buttonColors(containerColor = confirmBg, contentColor = confirmFg),
                 modifier = Modifier.heightIn(min = 48.dp).testTag(confirmTag)
             ) { Text("حذف") }
         },
@@ -494,7 +669,7 @@ fun GlobalAdminDeleteConfirmDialog(
             TextButton(
                 onClick = onDismiss,
                 modifier = Modifier.heightIn(min = 48.dp)
-            ) { Text("انصراف", color = DarkBrown) }
+            ) { Text(mokCmsText("dialog.delete_confirm.btn_cancel", "انصراف"), color = bodyFg) }
         }
     )
 }
@@ -514,32 +689,68 @@ fun PersistentSupportFab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val resolved = rememberMokResolvedColors(
+        componentId = "chrome_support_fab",
+        sectionId = MokThemeSections.ACCESS,
+        defaultContainerColor = LuxuryBlack,
+        defaultButtonColor = LuxuryBlack,
+        defaultButtonContentColor = GoldLight,
+        defaultTextColor = GoldLight,
+        defaultIconColor = GoldAccent
+    )
+    val grad = if (resolved.hasCustomGradient) resolved.surfaceGradientBrush() else null
+    val bg = when {
+        resolved.hasButtonOverride -> resolved.buttonColor
+        resolved.hasSurfaceOverride || resolved.hasBackgroundOverride -> resolved.containerColor
+        else -> LuxuryBlack
+    }
+    val fg = when {
+        resolved.hasTextOverride || resolved.hasButtonOverride -> resolved.buttonContentColor
+        resolved.hasSurfaceOverride -> resolved.primaryTextColor
+        else -> GoldLight
+    }
+    val iconTint = if (resolved.hasIconOverride || resolved.hasSurfaceOverride || resolved.hasButtonOverride) resolved.iconTintColor else GoldAccent
+    val borderBrush = if (resolved.hasBorderOverride) {
+        Brush.linearGradient(listOf(resolved.borderColor, resolved.borderColor))
+    } else {
+        MetallicGoldBrush
+    }
+
+    if (!mokCmsComponentVisibleForCurrentUser("chrome_support_fab")) {
+        return
+    }
+    val fabHidden = LocalMokCmsConfig.current.isHidden("chrome_support_fab")
+    val fabLabel = mokCmsText("chrome.support_fab.label", "پشتیبانی")
     Surface(
         onClick = onClick,
         modifier = modifier
             .heightIn(min = 48.dp)
+            .alpha(if (fabHidden) 0.45f else 1f)
+            .then(if (fabHidden) Modifier.testTag("cms_dimmed_container_chrome_support_fab") else Modifier)
             .testTag("persistent_support_fab"),
         shape = RoundedCornerShape(24.dp),
-        color = LuxuryBlack,
-        contentColor = GoldAccent,
-        border = BorderStroke(1.2.dp, MetallicGoldBrush),
+        color = if (grad != null) Color.Transparent else bg,
+        contentColor = fg,
+        border = BorderStroke(1.2.dp, borderBrush),
         shadowElevation = 6.dp
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier
+                .then(if (grad != null) Modifier.background(grad) else Modifier)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Icon(
                 imageVector = Icons.Default.SupportAgent,
-                contentDescription = "پشتیبانی",
-                tint = GoldAccent,
+                contentDescription = fabLabel,
+                tint = iconTint,
                 modifier = Modifier.size(20.dp)
             )
             Text(
-                text = "پشتیبانی",
+                text = fabLabel,
                 style = MaterialTheme.typography.labelMedium,
-                color = GoldLight,
+                color = fg,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 softWrap = false,
@@ -555,20 +766,48 @@ fun QuickAccessFloatingButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val resolved = rememberMokResolvedColors(
+        componentId = "chrome_quick_access_fab",
+        sectionId = MokThemeSections.ACCESS,
+        defaultContainerColor = LuxuryBlack,
+        defaultButtonColor = LuxuryBlack,
+        defaultButtonContentColor = GoldLight,
+        defaultTextColor = GoldLight,
+        defaultIconColor = GoldAccent
+    )
+    val grad = if (resolved.hasCustomGradient) resolved.surfaceGradientBrush() else null
+    val bg = when {
+        resolved.hasButtonOverride -> resolved.buttonColor
+        resolved.hasSurfaceOverride || resolved.hasBackgroundOverride -> resolved.containerColor
+        else -> LuxuryBlack
+    }
+    val fg = when {
+        resolved.hasTextOverride || resolved.hasButtonOverride -> resolved.buttonContentColor
+        resolved.hasSurfaceOverride -> resolved.primaryTextColor
+        else -> GoldLight
+    }
+    val iconTint = if (resolved.hasIconOverride || resolved.hasSurfaceOverride || resolved.hasButtonOverride) resolved.iconTintColor else GoldAccent
+    val borderBrush = if (resolved.hasBorderOverride) {
+        Brush.linearGradient(listOf(resolved.borderColor, resolved.borderColor))
+    } else {
+        MetallicGoldBrush
+    }
+
     Surface(
         onClick = onClick,
         modifier = modifier
             .size(54.dp)
             .testTag("quick_access_floating_button"),
         shape = CircleShape,
-        color = LuxuryBlack,
-        contentColor = GoldLight,
-        border = BorderStroke(1.2.dp, MetallicGoldBrush),
+        color = if (grad != null) Color.Transparent else bg,
+        contentColor = fg,
+        border = BorderStroke(1.2.dp, borderBrush),
         shadowElevation = 8.dp
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .then(if (grad != null) Modifier.background(grad) else Modifier)
                 .padding(4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
@@ -576,13 +815,13 @@ fun QuickAccessFloatingButton(
             Icon(
                 imageVector = Icons.Default.GridView,
                 contentDescription = "دسترسی سریع صفحه نخست MOK",
-                tint = GoldAccent,
+                tint = iconTint,
                 modifier = Modifier.size(20.dp)
             )
             Text(
                 text = "دسترسی",
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = androidx.compose.ui.unit.TextUnit(8.5f, androidx.compose.ui.unit.TextUnitType.Sp)),
-                color = GoldLight,
+                color = fg,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1
             )
@@ -599,101 +838,120 @@ fun SupportHelpDialog(
     onOpenSupportTickets: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val resolved = rememberMokResolvedColors(
+        componentId = "dialog_support_help",
+        sectionId = MokThemeSections.ACCESS,
+        defaultContainerColor = WarmWhite,
+        defaultTitleColor = DarkBrown,
+        defaultSubtitleColor = DeepGold,
+        defaultTextColor = DarkBrown,
+        defaultIconColor = DeepGold,
+        defaultButtonColor = DarkBrown,
+        defaultButtonContentColor = WarmWhite
+    )
+    val bg = if (resolved.hasSurfaceOverride || resolved.hasBackgroundOverride) resolved.containerColor else WarmWhite
+    val titleColor = if (resolved.hasTitleOverride || resolved.hasSurfaceOverride) resolved.titleColor else DarkBrown
+    val subtitleColor = if (resolved.hasSubtitleOverride || resolved.hasSurfaceOverride) resolved.subtitleColor else DeepGold
+    val bodyColor = if (resolved.hasTextOverride || resolved.hasSurfaceOverride) resolved.primaryTextColor else DarkBrown
+    val iconColor = if (resolved.hasIconOverride || resolved.hasSurfaceOverride) resolved.iconTintColor else DeepGold
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = WarmWhite,
+        containerColor = bg,
         title = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(Icons.Default.SupportAgent, contentDescription = null, tint = DeepGold)
+                Icon(Icons.Default.SupportAgent, contentDescription = null, tint = iconColor)
                 Text(
-                    text = "پشتیبانی و راهنمایی MOK",
+                    text = mokCmsText("support.dialog.title", "پشتیبانی و راهنمایی MOK"),
                     style = MaterialTheme.typography.titleLarge,
-                    color = DarkBrown,
+                    color = titleColor,
                     fontWeight = FontWeight.Bold
                 )
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    text = if (onOpenCrispChat != null) {
-                        "ابتدا از راهنمای پاسخگویی، گفتگوی آنلاین یا تیکت استفاده کنید؛ در صورت نیاز تماس مستقیم هم در پایان همین بخش در دسترس است."
-                    } else {
-                        "برای دریافت راهنمایی و پشتیبانی می‌توانید از بخش تیکت پشتیبانی یا تماس مستقیم زیر استفاده کنید."
-                    },
-                    style = MaterialTheme.typography.titleSmall,
-                    color = DeepGold,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = contactSettings.supportText.ifBlank {
-                        "هرجا سؤال یا مشکلی داشتید، با ما تماس بگیرید."
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = DarkBrown
-                )
-                if (onOpenCrispChat != null) {
-                    LuxuryGoldButton(
-                        onClick = {
-                            onDismiss()
-                            onOpenCrispChat()
+            CompositionLocalProvider(LocalMokResolvedCardColors provides resolved) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = if (onOpenCrispChat != null) {
+                            "ابتدا از راهنمای پاسخگویی، گفتگوی آنلاین یا تیکت استفاده کنید؛ در صورت نیاز تماس مستقیم هم در پایان همین بخش در دسترس است."
+                        } else {
+                            "برای دریافت راهنمایی و پشتیبانی می‌توانید از بخش تیکت پشتیبانی یا تماس مستقیم زیر استفاده کنید."
                         },
-                        darkStyle = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("support_dialog_crisp_btn")
-                    ) {
-                        Icon(Icons.Default.Forum, contentDescription = null, tint = GoldAccent)
-                        Spacer(Modifier.width(8.dp))
-                        Text("گفتگوی آنلاین پشتیبانی (Crisp)", fontWeight = FontWeight.Bold)
-                    }
-                }
-                if (onOpenSupportTickets != null) {
-                    OutlinedButton(
-                        onClick = {
-                            onDismiss()
-                            onOpenSupportTickets()
+                        style = MaterialTheme.typography.titleSmall,
+                        color = subtitleColor,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = contactSettings.supportText.ifBlank {
+                            "هرجا سؤال یا مشکلی داشتید، با ما تماس بگیرید."
                         },
-                        border = BorderStroke(1.2.dp, DeepGold),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("support_dialog_tickets_btn")
-                    ) {
-                        Text("ارسال و پیگیری تیکت پشتیبانی", color = DarkBrown, fontWeight = FontWeight.Bold)
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = bodyColor
+                    )
+                    if (onOpenCrispChat != null) {
+                        LuxuryGoldButton(
+                            onClick = {
+                                onDismiss()
+                                onOpenCrispChat()
+                            },
+                            darkStyle = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("support_dialog_crisp_btn")
+                        ) {
+                            Icon(Icons.Default.Forum, contentDescription = null, tint = GoldAccent)
+                            Spacer(Modifier.width(8.dp))
+                            Text("گفتگوی آنلاین پشتیبانی (Crisp)", fontWeight = FontWeight.Bold)
+                        }
                     }
-                }
-                HorizontalDivider(color = GoldAccent.copy(alpha = 0.25f))
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = LuxuryBlack,
-                    border = BorderStroke(1.dp, MetallicGoldBrush),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "شماره تماس مستقیم پشتیبانی تشکل‌های موسیقی کرمانشاه",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = GoldLight
-                        )
-                        Button(
-                            onClick = { UrlUtils.dialPhone(context, contactSettings.primaryPhone) },
+                    if (onOpenSupportTickets != null) {
+                        OutlinedButton(
+                            onClick = {
+                                onDismiss()
+                                onOpenSupportTickets()
+                            },
+                            border = BorderStroke(1.2.dp, if (resolved.hasBorderOverride) resolved.borderColor else DeepGold),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
-                                .testTag("support_dialog_call_btn"),
-                            colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = LuxuryBlack)
+                                .testTag("support_dialog_tickets_btn")
                         ) {
-                            Icon(Icons.Default.Call, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                Text(contactSettings.primaryPhone, fontWeight = FontWeight.Bold)
+                            Text("ارسال و پیگیری تیکت پشتیبانی", color = bodyColor, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    HorizontalDivider(color = GoldAccent.copy(alpha = 0.25f))
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = LuxuryBlack,
+                        border = BorderStroke(1.dp, MetallicGoldBrush),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "شماره تماس مستقیم پشتیبانی تشکل‌های موسیقی کرمانشاه",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = GoldLight
+                            )
+                            Button(
+                                onClick = { UrlUtils.dialPhone(context, contactSettings.primaryPhone) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("support_dialog_call_btn"),
+                                colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = LuxuryBlack)
+                            ) {
+                                Icon(Icons.Default.Call, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                    Text(contactSettings.primaryPhone, fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
                     }
@@ -706,7 +964,10 @@ fun SupportHelpDialog(
                     onDismiss()
                     onOpenContactPage()
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (resolved.hasButtonOverride) resolved.buttonColor else DarkBrown,
+                    contentColor = if (resolved.hasButtonOverride) resolved.buttonContentColor else WarmWhite
+                ),
                 modifier = Modifier.testTag("support_dialog_contact_page_btn")
             ) {
                 Text("صفحه ارتباط با ما و پیام")
@@ -714,7 +975,7 @@ fun SupportHelpDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("بستن", color = DeepGold)
+                Text("بستن", color = subtitleColor)
             }
         }
     )
@@ -727,15 +988,34 @@ fun CrispChatDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val resolved = rememberMokResolvedColors(
+        componentId = "dialog_crisp_chat",
+        sectionId = MokThemeSections.ACCESS,
+        defaultContainerColor = WarmWhite,
+        defaultTitleColor = DarkBrown,
+        defaultSubtitleColor = DeepGold,
+        defaultTextColor = DarkBrown,
+        defaultIconColor = GoldLight,
+        defaultButtonColor = DarkBrown,
+        defaultButtonContentColor = GoldLight
+    )
+    val bg = if (resolved.hasSurfaceOverride || resolved.hasBackgroundOverride) resolved.containerColor else WarmWhite
+    val titleColor = if (resolved.hasTitleOverride || resolved.hasSurfaceOverride) resolved.titleColor else DarkBrown
+    val subtitleColor = if (resolved.hasSubtitleOverride || resolved.hasSurfaceOverride) resolved.subtitleColor else DeepGold
+    val bodyColor = if (resolved.hasTextOverride || resolved.hasSurfaceOverride) resolved.primaryTextColor else DarkBrown
+    val btnBg = if (resolved.hasButtonOverride) resolved.buttonColor else GoldAccent
+    val btnFg = if (resolved.hasButtonOverride) resolved.buttonContentColor else LuxuryBlack
+    val grad = resolved.surfaceGradientBrush()
+
     if (websiteId.isNullOrBlank()) {
         AlertDialog(
             onDismissRequest = onDismiss,
-            containerColor = WarmWhite,
+            containerColor = bg,
             title = {
                 Text(
                     text = "گفتگوی آنلاین پشتیبانی (Crisp)",
                     style = MaterialTheme.typography.titleLarge,
-                    color = DarkBrown,
+                    color = titleColor,
                     fontWeight = FontWeight.Bold
                 )
             },
@@ -747,16 +1027,16 @@ fun CrispChatDialog(
                     Text(
                         text = "شناسه Crisp Website ID هنوز در تنظیمات برنامه (CRISP_WEBSITE_ID در Secrets) ثبت نشده است.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = DarkBrown
+                        color = bodyColor
                     )
                     Text(
                         text = "تا زمان فعال‌سازی چت آنلاین، می‌توانید از تماس مستقیم با پشتیبانی استفاده کنید.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = DeepGold
+                        color = subtitleColor
                     )
                     Button(
                         onClick = { UrlUtils.dialPhone(context, contactSettings.primaryPhone) },
-                        colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = LuxuryBlack),
+                        colors = ButtonDefaults.buttonColors(containerColor = btnBg, contentColor = btnFg),
                         modifier = Modifier.fillMaxWidth().height(48.dp)
                     ) {
                         Icon(Icons.Default.Call, contentDescription = null)
@@ -767,7 +1047,7 @@ fun CrispChatDialog(
             },
             confirmButton = {
                 TextButton(onClick = onDismiss) {
-                    Text("بستن", color = DarkBrown)
+                    Text("بستن", color = titleColor)
                 }
             }
         )
@@ -777,6 +1057,10 @@ fun CrispChatDialog(
     val crispUrl = "https://go.crisp.chat/chat/embed/?website_id=$websiteId"
     var isLoading by remember { mutableStateOf(true) }
     var hasError by remember { mutableStateOf(false) }
+    val headerBg = if (resolved.hasSurfaceOverride || resolved.hasBackgroundOverride) resolved.containerColor else LuxuryBlack
+    val headerTitle = if (resolved.hasTitleOverride || resolved.hasSurfaceOverride) resolved.titleColor else WarmWhite
+    val headerIcon = if (resolved.hasIconOverride || resolved.hasSurfaceOverride) resolved.iconTintColor else GoldLight
+    val borderBrush = if (resolved.hasBorderOverride) SolidColor(resolved.borderColor) else MetallicGoldBrush
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -790,14 +1074,14 @@ fun CrispChatDialog(
                 .padding(16.dp)
                 .testTag("crisp_webview_dialog"),
             shape = RoundedCornerShape(22.dp),
-            color = WarmWhite,
-            border = BorderStroke(1.2.dp, MetallicGoldBrush)
+            color = bg,
+            border = BorderStroke(1.2.dp, borderBrush)
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(LuxuryBlack)
+                        .then(if (grad != null) Modifier.background(grad) else Modifier.background(headerBg))
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -806,20 +1090,20 @@ fun CrispChatDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Default.Forum, contentDescription = null, tint = GoldLight)
+                        Icon(Icons.Default.Forum, contentDescription = null, tint = headerIcon)
                         Text(
                             text = "پشتیبانی آنلاین MOK",
                             style = MaterialTheme.typography.titleSmall,
-                            color = WarmWhite,
+                            color = headerTitle,
                             fontWeight = FontWeight.Bold
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(onClick = { UrlUtils.openExternalBrowser(context, crispUrl) }) {
-                            Text("مرورگر", color = GoldLight)
+                            Text("مرورگر", color = headerIcon)
                         }
                         TextButton(onClick = onDismiss) {
-                            Text("بستن", color = WarmWhite)
+                            Text("بستن", color = headerTitle)
                         }
                     }
                 }
@@ -836,21 +1120,25 @@ fun CrispChatDialog(
                             Text(
                                 text = "امکان بارگذاری پنجره گفتگوی آنلاین وجود ندارد.",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = DarkBrown,
+                                color = bodyColor,
                                 fontWeight = FontWeight.Bold
                             )
                             Button(
                                 onClick = { UrlUtils.openExternalBrowser(context, crispUrl) },
-                                colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (resolved.hasButtonOverride) resolved.buttonColor else DarkBrown,
+                                    contentColor = if (resolved.hasButtonOverride) resolved.buttonContentColor else GoldLight
+                                ),
                                 modifier = Modifier.fillMaxWidth().height(48.dp)
                             ) {
                                 Text("باز کردن گفتگو در مرورگر")
                             }
                             OutlinedButton(
                                 onClick = { UrlUtils.dialPhone(context, contactSettings.primaryPhone) },
+                                border = BorderStroke(1.dp, if (resolved.hasBorderOverride) resolved.borderColor else DeepGold),
                                 modifier = Modifier.fillMaxWidth().height(48.dp)
                             ) {
-                                Text("تماس مستقیم با پشتیبانی")
+                                Text("تماس مستقیم با پشتیبانی", color = bodyColor)
                             }
                         }
                     } else {
@@ -868,10 +1156,10 @@ fun CrispChatDialog(
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .background(WarmWhite.copy(alpha = 0.72f)),
+                                    .background(bg.copy(alpha = 0.72f)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                CircularProgressIndicator(color = DeepGold)
+                                CircularProgressIndicator(color = subtitleColor)
                             }
                         }
                     }
@@ -887,53 +1175,69 @@ fun GuestAuthPromptDialog(
     onGoRegister: () -> Unit,
     onGoLogin: () -> Unit
 ) {
+    val resolved = rememberMokResolvedColors(
+        componentId = "dialog_guest_auth_prompt",
+        sectionId = MokThemeSections.ACCESS,
+        defaultContainerColor = WarmWhite,
+        defaultTitleColor = DarkBrown,
+        defaultSubtitleColor = DeepGold,
+        defaultTextColor = DarkBrown,
+        defaultIconColor = DeepGold
+    )
+    val bg = if (resolved.hasSurfaceOverride || resolved.hasBackgroundOverride) resolved.containerColor else WarmWhite
+    val titleFg = if (resolved.hasTitleOverride || resolved.hasSurfaceOverride) resolved.titleColor else DarkBrown
+    val bodyFg = if (resolved.hasTextOverride || resolved.hasSurfaceOverride) resolved.primaryTextColor else DarkBrown
+    val iconFg = if (resolved.hasIconOverride || resolved.hasSurfaceOverride) resolved.iconTintColor else DeepGold
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = WarmWhite,
+        containerColor = bg,
         title = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(Icons.Default.Lock, contentDescription = null, tint = DeepGold)
+                Icon(Icons.Default.Lock, contentDescription = null, tint = iconFg)
                 Text(
-                    text = "نیاز به حساب کاربری",
+                    text = mokCmsText("dialog.guest.title", "نیاز به حساب کاربری"),
                     style = MaterialTheme.typography.titleLarge,
-                    color = DarkBrown,
+                    color = titleFg,
                     fontWeight = FontWeight.Bold
                 )
             }
         },
         text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.testTag("guest_auth_prompt_dialog")
-            ) {
-                Text(
-                    text = "برای استفاده از این امکان، لطفاً حساب کاربری خود را ایجاد کنید.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = DarkBrown,
-                    fontWeight = FontWeight.SemiBold
-                )
-                LuxuryGoldButton(
-                    onClick = {
-                        onDismiss()
-                        onGoRegister()
-                    },
-                    darkStyle = true,
-                    modifier = Modifier.fillMaxWidth().testTag("guest_prompt_register_btn")
+            CompositionLocalProvider(LocalMokResolvedCardColors provides resolved) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.testTag("guest_auth_prompt_dialog")
                 ) {
-                    Text("ثبت‌نام و عضویت", fontWeight = FontWeight.Bold)
-                }
-                LuxuryGoldButton(
-                    onClick = {
-                        onDismiss()
-                        onGoLogin()
-                    },
-                    darkStyle = false,
-                    modifier = Modifier.fillMaxWidth().testTag("guest_prompt_login_btn")
-                ) {
-                    Text("ورود کاربران", fontWeight = FontWeight.Bold)
+                    Text(
+                        text = mokCmsText("dialog.guest.body", "برای استفاده از این امکان، لطفاً حساب کاربری خود را ایجاد کنید."),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = bodyFg,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    LuxuryGoldButton(
+                        onClick = {
+                            onDismiss()
+                            onGoRegister()
+                        },
+                        darkStyle = true,
+                        modifier = Modifier.fillMaxWidth().testTag("guest_prompt_register_btn")
+                    ) {
+                        Text(mokCmsText("dialog.guest.btn_login", "ثبت‌نام و عضویت"), fontWeight = FontWeight.Bold)
+                    }
+                    LuxuryGoldButton(
+                        onClick = {
+                            onDismiss()
+                            onGoLogin()
+                        },
+                        darkStyle = false,
+                        modifier = Modifier.fillMaxWidth().testTag("guest_prompt_login_btn")
+                    ) {
+                        Text("ورود کاربران", fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         },
@@ -943,7 +1247,7 @@ fun GuestAuthPromptDialog(
                 onClick = onDismiss,
                 modifier = Modifier.testTag("guest_prompt_cancel_btn")
             ) {
-                Text("انصراف", color = DeepGold)
+                Text(mokCmsText("dialog.delete_confirm.btn_cancel", "انصراف"), color = if (resolved.hasSubtitleOverride || resolved.hasSurfaceOverride) resolved.subtitleColor else DeepGold)
             }
         }
     )
@@ -958,65 +1262,80 @@ fun PublicSpecializedRedirectDialog(
     onGoContact: () -> Unit,
     onChangePosition: () -> Unit
 ) {
+    val resolved = rememberMokResolvedColors(
+        componentId = "dialog_public_redirect",
+        sectionId = MokThemeSections.ACCESS,
+        defaultContainerColor = WarmWhite,
+        defaultTitleColor = DarkBrown,
+        defaultSubtitleColor = DeepGold,
+        defaultTextColor = DarkBrown
+    )
+    val bg = if (resolved.hasSurfaceOverride || resolved.hasBackgroundOverride) resolved.containerColor else WarmWhite
+    val titleFg = if (resolved.hasTitleOverride || resolved.hasSurfaceOverride) resolved.titleColor else DarkBrown
+    val bodyFg = if (resolved.hasTextOverride || resolved.hasSurfaceOverride) resolved.primaryTextColor else DarkBrown
+    val accentFg = if (resolved.hasSubtitleOverride || resolved.hasSurfaceOverride) resolved.subtitleColor else DeepGold
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = WarmWhite,
+        containerColor = bg,
         title = {
             Text(
                 text = "پیشنهاد مسیر مناسب‌تر",
                 style = MaterialTheme.typography.titleLarge,
-                color = DarkBrown,
+                color = titleFg,
                 fontWeight = FontWeight.Bold
             )
         },
         text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.testTag("public_redirect_dialog")
-            ) {
-                Text(
-                    text = "به نظر می‌رسد بخش اجراها و رویدادها برای آشنایی شما با فعالیت‌های موسیقی مناسب‌تر باشد.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = DarkBrown
-                )
-                LuxuryGoldButton(
-                    onClick = { onDismiss(); onGoPerformances() },
-                    darkStyle = true,
-                    modifier = Modifier.fillMaxWidth().testTag("redirect_performances_btn")
+            CompositionLocalProvider(LocalMokResolvedCardColors provides resolved) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.testTag("public_redirect_dialog")
                 ) {
-                    Text("مشاهده اجراها", fontWeight = FontWeight.Bold)
-                }
-                LuxuryGoldButton(
-                    onClick = { onDismiss(); onGoEvents() },
-                    darkStyle = false,
-                    modifier = Modifier.fillMaxWidth().testTag("redirect_events_btn")
-                ) {
-                    Text("رویدادها", fontWeight = FontWeight.Bold)
-                }
-                OutlinedButton(
-                    onClick = { onDismiss(); onGoBargRizan() },
-                    border = BorderStroke(1.dp, DeepGold),
-                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("redirect_barg_rizan_btn")
-                ) {
-                    Text("برگ\u200Cریزان", color = DarkBrown, fontWeight = FontWeight.SemiBold)
-                }
-                OutlinedButton(
-                    onClick = { onDismiss(); onGoContact() },
-                    border = BorderStroke(1.dp, DeepGold),
-                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("redirect_contact_btn")
-                ) {
-                    Text("راه‌های ارتباطی", color = DarkBrown, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = "به نظر می‌رسد بخش اجراها و رویدادها برای آشنایی شما با فعالیت‌های موسیقی مناسب‌تر باشد.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = bodyFg
+                    )
+                    LuxuryGoldButton(
+                        onClick = { onDismiss(); onGoPerformances() },
+                        darkStyle = true,
+                        modifier = Modifier.fillMaxWidth().testTag("redirect_performances_btn")
+                    ) {
+                        Text("مشاهده اجراها", fontWeight = FontWeight.Bold)
+                    }
+                    LuxuryGoldButton(
+                        onClick = { onDismiss(); onGoEvents() },
+                        darkStyle = false,
+                        modifier = Modifier.fillMaxWidth().testTag("redirect_events_btn")
+                    ) {
+                        Text("رویدادها", fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = { onDismiss(); onGoBargRizan() },
+                        border = BorderStroke(1.dp, if (resolved.hasBorderOverride) resolved.borderColor else DeepGold),
+                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("redirect_barg_rizan_btn")
+                    ) {
+                        Text("برگ\u200Cریزان", color = bodyFg, fontWeight = FontWeight.SemiBold)
+                    }
+                    OutlinedButton(
+                        onClick = { onDismiss(); onGoContact() },
+                        border = BorderStroke(1.dp, if (resolved.hasBorderOverride) resolved.borderColor else DeepGold),
+                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("redirect_contact_btn")
+                    ) {
+                        Text("راه‌های ارتباطی", color = bodyFg, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         },
         confirmButton = {
             TextButton(onClick = { onDismiss(); onChangePosition() }) {
-                Text("تغییر جایگاه به تخصصی", color = DeepGold, fontWeight = FontWeight.Bold)
+                Text("تغییر جایگاه به تخصصی", color = accentFg, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("بستن", color = DarkBrown)
+                Text("بستن", color = bodyFg)
             }
         }
     )
@@ -1069,6 +1388,24 @@ fun BetmoContactFooter(
         }
     }
 
+    val bannerResolved = rememberMokResolvedColors(
+        componentId = "banner_global_news_countdown",
+        sectionId = MokThemeSections.NEWS,
+        defaultContainerColor = LuxuryBlack,
+        defaultTitleColor = GoldLight,
+        defaultSubtitleColor = WarmWhite.copy(alpha = 0.78f),
+        defaultTextColor = WarmWhite,
+        defaultIconColor = GoldLight
+    )
+    val bannerGrad = if (bannerResolved.hasCustomGradient) bannerResolved.surfaceGradientBrush() else null
+    val bannerSurface = if (bannerResolved.hasSurfaceOverride || bannerResolved.hasBackgroundOverride) bannerResolved.containerColor else LuxuryBlack
+    val bannerTitleFg = if (bannerResolved.hasTitleOverride || bannerResolved.hasSurfaceOverride) bannerResolved.titleColor else GoldLight
+    val bannerBorderBrush = if (bannerResolved.hasBorderOverride) {
+        Brush.linearGradient(listOf(bannerResolved.borderColor, bannerResolved.borderColor))
+    } else {
+        MetallicGoldBrush
+    }
+
     if (!showEventBanner || activeTimers.isEmpty()) {
         Surface(
             onClick = handleOpenNews,
@@ -1077,22 +1414,29 @@ fun BetmoContactFooter(
                 .heightIn(min = 84.dp)
                 .testTag("global_mok_news_banner"),
             shape = RoundedCornerShape(20.dp),
-            color = LuxuryBlack,
-            border = BorderStroke(1.2.dp, MetallicGoldBrush),
+            color = if (bannerGrad != null) Color.Transparent else bannerSurface,
+            border = BorderStroke(1.2.dp, bannerBorderBrush),
             shadowElevation = 5.dp
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(DarkBrown, LuxuryBlack)))
+                    .background(
+                        bannerGrad
+                            ?: if (bannerResolved.hasSurfaceOverride || bannerResolved.hasBackgroundOverride) {
+                                Brush.verticalGradient(listOf(bannerResolved.containerColor, bannerResolved.containerSecondaryColor))
+                            } else {
+                                Brush.verticalGradient(listOf(DarkBrown, LuxuryBlack))
+                            }
+                    )
                     .padding(horizontal = 16.dp, vertical = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.2.dp, GoldAccent),
-                    color = LuxuryBlack
+                    border = BorderStroke(1.2.dp, if (bannerResolved.hasBorderOverride) bannerResolved.borderColor else GoldAccent),
+                    color = bannerSurface
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.mok_logo),
@@ -1108,7 +1452,7 @@ fun BetmoContactFooter(
                 Text(
                     text = "اخبار MOK",
                     style = MaterialTheme.typography.titleLarge,
-                    color = GoldLight,
+                    color = bannerTitleFg,
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1127,7 +1471,7 @@ fun BetmoContactFooter(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                             contentDescription = "ورود به اخبار MOK",
-                            tint = GoldLight,
+                            tint = if (bannerResolved.hasIconOverride || bannerResolved.hasSurfaceOverride) bannerResolved.iconTintColor else GoldLight,
                             modifier = Modifier.size(19.dp)
                         )
                     }
@@ -1305,8 +1649,13 @@ fun BetmoEmptyStateCard(
 ) {
     BetmoLuxuryGlassCard(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp)
+        shape = RoundedCornerShape(20.dp),
+        cardId = "control_empty_state_card"
     ) {
+        val resolved = LocalMokResolvedCardColors.current
+        val titleFg = if (resolved?.isCustomized == true) resolved.titleColor else DarkBrown
+        val subFg = if (resolved?.isCustomized == true) resolved.subtitleColor else MaterialTheme.colorScheme.onSurfaceVariant
+        val iconFg = if (resolved?.isCustomized == true) resolved.iconTintColor else DeepGold
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1324,20 +1673,20 @@ fun BetmoEmptyStateCard(
                 Icon(
                     imageVector = Icons.Default.MusicNote,
                     contentDescription = null,
-                    tint = DeepGold,
+                    tint = iconFg,
                     modifier = Modifier.size(28.dp)
                 )
             }
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
-                color = DarkBrown,
+                color = titleFg,
                 fontWeight = FontWeight.Bold
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = subFg
             )
             if (isEditor) {
                 LuxuryGoldButton(onClick = onOpenAdmin, darkStyle = true) {
@@ -1348,7 +1697,7 @@ fun BetmoEmptyStateCard(
                     onClick = onContactSupport,
                     modifier = Modifier.height(48.dp)
                 ) {
-                    Text("ارتباط و راهنمایی از پشتیبانی", color = DeepGold, fontWeight = FontWeight.SemiBold)
+                    Text("ارتباط و راهنمایی از پشتیبانی", color = iconFg, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -1366,8 +1715,13 @@ fun BetmoLinkActionCard(
             .fillMaxWidth()
             .testTag("external_link_card_${link.id}"),
         shape = RoundedCornerShape(16.dp),
+        cardId = "control_external_link_card",
         onClick = { onOpenLink(link) }
     ) {
+        val resolved = LocalMokResolvedCardColors.current
+        val titleFg = if (resolved?.isCustomized == true) resolved.titleColor else DarkBrown
+        val subFg = if (resolved?.isCustomized == true) resolved.subtitleColor else MaterialTheme.colorScheme.onSurfaceVariant
+        val iconFg = if (resolved?.isCustomized == true) resolved.iconTintColor else DeepGold
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1385,21 +1739,21 @@ fun BetmoLinkActionCard(
                 Icon(
                     imageVector = Icons.Default.Language,
                     contentDescription = null,
-                    tint = DeepGold
+                    tint = iconFg
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = link.title,
                     style = MaterialTheme.typography.titleSmall,
-                    color = DarkBrown,
+                    color = titleFg,
                     fontWeight = FontWeight.Bold
                 )
                 if (link.description.isNotBlank()) {
                     Text(
                         text = link.description,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = subFg,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1408,7 +1762,7 @@ fun BetmoLinkActionCard(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                 contentDescription = "باز کردن لینک",
-                tint = DeepGold
+                tint = iconFg
             )
         }
     }
@@ -1428,18 +1782,32 @@ fun RequestSubmissionDialog(
     var description by remember { mutableStateOf("") }
     var validationError by remember { mutableStateOf<String?>(null) }
 
+    val resolved = rememberMokResolvedColors(
+        componentId = "dialog_request_submission",
+        sectionId = MokThemeSections.ACCESS,
+        defaultContainerColor = WarmWhite,
+        defaultTitleColor = DarkBrown,
+        defaultSubtitleColor = DeepGold,
+        defaultTextColor = DarkBrown,
+        defaultButtonColor = DarkBrown,
+        defaultButtonContentColor = WarmWhite
+    )
+    val bg = if (resolved.hasSurfaceOverride || resolved.hasBackgroundOverride) resolved.containerColor else WarmWhite
+    val titleFg = if (resolved.hasTitleOverride || resolved.hasSurfaceOverride) resolved.titleColor else DarkBrown
+    val subFg = if (resolved.hasSubtitleOverride || resolved.hasSurfaceOverride) resolved.subtitleColor else DeepGold
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = WarmWhite,
+        containerColor = bg,
         title = {
-            Text(text = title, style = MaterialTheme.typography.titleLarge, color = DarkBrown, fontWeight = FontWeight.Bold)
+            Text(text = title, style = MaterialTheme.typography.titleLarge, color = titleFg, fontWeight = FontWeight.Bold)
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = "بخش مرتبط: $targetTitle",
                     style = MaterialTheme.typography.labelMedium,
-                    color = DeepGold,
+                    color = subFg,
                     fontWeight = FontWeight.SemiBold
                 )
                 OutlinedTextField(
@@ -1486,7 +1854,10 @@ fun RequestSubmissionDialog(
                         }
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (resolved.hasButtonOverride) resolved.buttonColor else DarkBrown,
+                    contentColor = if (resolved.hasButtonOverride) resolved.buttonContentColor else WarmWhite
+                ),
                 modifier = Modifier.testTag("submit_request_confirm")
             ) {
                 Text("ثبت درخواست")
@@ -1494,7 +1865,7 @@ fun RequestSubmissionDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("انصراف", color = DeepGold)
+                Text("انصراف", color = subFg)
             }
         }
     )
@@ -1507,28 +1878,55 @@ fun InternalBannerStrip(
     onOpenBannerRoute: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val visibleBanners = remember(banners, placement) {
+    val cms = com.example.ui.cms.LocalMokCmsConfig.current
+    val cmsEditor = com.example.ui.cms.LocalMokCmsAdminEditor.current
+    val isStripHidden = cms.isHidden("internal_banner_strip")
+    if (isStripHidden && !cmsEditor.canEditCms) return
+
+    val visibleBanners = remember(banners, placement, cms, cmsEditor.canEditCms) {
         banners.filter {
-            it.active && (it.placement.equals("ALL", ignoreCase = true) ||
-                it.placement.equals(placement, ignoreCase = true))
+            val routeOk = it.placement.equals("ALL", ignoreCase = true) ||
+                it.placement.equals(placement, ignoreCase = true)
+            val visId = "internal_banner_${it.id}"
+            val itemHidden = cms.isHidden(visId) || !it.active
+            routeOk && (!itemHidden || cmsEditor.canEditCms)
         }.sortedBy { it.sortOrder }
     }
     if (visibleBanners.isEmpty()) return
 
+    val bannerResolved = rememberMokResolvedColors(
+        componentId = "chrome_internal_banner_strip",
+        sectionId = MokThemeSections.ACCESS,
+        defaultContainerColor = LuxuryBlack,
+        defaultTitleColor = GoldLight,
+        defaultSubtitleColor = WarmWhite.copy(alpha = 0.86f),
+        defaultButtonColor = GoldAccent,
+        defaultButtonContentColor = LuxuryBlack
+    )
+    val stripGrad = if (bannerResolved.hasCustomGradient) bannerResolved.surfaceGradientBrush() else null
+    val stripBg = if (bannerResolved.hasSurfaceOverride || bannerResolved.hasBackgroundOverride) bannerResolved.containerColor else LuxuryBlack
+    val stripBorder = if (bannerResolved.hasBorderOverride) bannerResolved.borderColor else GoldAccent.copy(alpha = 0.72f)
+    val stripTitle = if (bannerResolved.hasTitleOverride || bannerResolved.hasSurfaceOverride) bannerResolved.titleColor else GoldLight
+    val stripSub = if (bannerResolved.hasSubtitleOverride || bannerResolved.hasSurfaceOverride) bannerResolved.subtitleColor else WarmWhite.copy(alpha = 0.86f)
+
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .alpha(if (isStripHidden) 0.45f else 1f)
             .testTag("internal_banner_strip_$placement"),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         visibleBanners.forEach { banner ->
+            val bannerVisId = "internal_banner_${banner.id}"
+            val isBannerHidden = cms.isHidden(bannerVisId) || !banner.active
             val accent = Color(banner.accentColorHex)
             Surface(
                 shape = RoundedCornerShape(18.dp),
-                color = LuxuryBlack,
-                border = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.72f)),
+                color = if (stripGrad != null) Color.Transparent else stripBg,
+                border = BorderStroke(1.2.dp, stripBorder),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .alpha(if (isBannerHidden) 0.45f else 1f)
                     .clickable { onOpenBannerRoute(banner.targetRouteKey) }
                     .testTag("internal_banner_${banner.id}")
             ) {
@@ -1536,9 +1934,12 @@ fun InternalBannerStrip(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(
-                            Brush.horizontalGradient(
-                                listOf(accent.copy(alpha = 0.35f), LuxuryBlack)
-                            )
+                            stripGrad
+                                ?: if (bannerResolved.hasSurfaceOverride || bannerResolved.hasBackgroundOverride) {
+                                    Brush.horizontalGradient(listOf(stripBg, bannerResolved.containerSecondaryColor))
+                                } else {
+                                    Brush.horizontalGradient(listOf(accent.copy(alpha = 0.35f), LuxuryBlack))
+                                }
                         )
                         .padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1562,14 +1963,14 @@ fun InternalBannerStrip(
                         Text(
                             text = banner.title,
                             style = MaterialTheme.typography.titleSmall,
-                            color = GoldLight,
+                            color = stripTitle,
                             fontWeight = FontWeight.Bold
                         )
                         if (banner.subtitle.isNotBlank()) {
                             Text(
                                 text = banner.subtitle,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = WarmWhite.copy(alpha = 0.86f),
+                                color = stripSub,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1647,6 +2048,22 @@ fun PositionApplicationDialog(
         UserPosition.PUBLIC -> "POSITION_PUBLIC"
     }
 
+    val dialogResolved = rememberMokResolvedColors(
+        componentId = "dialog_position_application",
+        sectionId = MokThemeSections.PAYKARHA,
+        defaultContainerColor = WarmWhite,
+        defaultTitleColor = DarkBrown,
+        defaultSubtitleColor = StageBurgundy,
+        defaultTextColor = DarkBrown,
+        defaultBorderColor = GoldAccent,
+        defaultButtonColor = DarkBrown,
+        defaultButtonContentColor = GoldLight
+    )
+    val dlgBg = if (dialogResolved.hasSurfaceOverride || dialogResolved.hasBackgroundOverride) dialogResolved.containerColor else WarmWhite
+    val dlgBorder = if (dialogResolved.hasBorderOverride || dialogResolved.hasSurfaceOverride) dialogResolved.borderColor else GoldAccent
+    val dlgTitleFg = if (dialogResolved.hasTitleOverride || dialogResolved.hasSurfaceOverride) dialogResolved.titleColor else DarkBrown
+    val dlgSubFg = if (dialogResolved.hasSubtitleOverride || dialogResolved.hasSurfaceOverride) dialogResolved.subtitleColor else StageBurgundy
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -1657,8 +2074,8 @@ fun PositionApplicationDialog(
                 .widthIn(max = 560.dp)
                 .testTag("position_application_dialog_${position.key}"),
             shape = RoundedCornerShape(24.dp),
-            color = WarmWhite,
-            border = BorderStroke(1.5.dp, GoldAccent)
+            color = dlgBg,
+            border = BorderStroke(1.5.dp, dlgBorder)
         ) {
             Column(
                 modifier = Modifier
@@ -1675,17 +2092,17 @@ fun PositionApplicationDialog(
                         Text(
                             text = "فرم درخواست عضویت: ${position.titleFa}",
                             style = MaterialTheme.typography.titleMedium,
-                            color = DarkBrown,
+                            color = dlgTitleFg,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = "ثبت فرم به‌معنای ارسال درخواست جهت بررسی است و تأیید نهایی توسط مدیریت انجام می‌شود.",
                             style = MaterialTheme.typography.labelSmall,
-                            color = StageBurgundy
+                            color = dlgSubFg
                         )
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "بستن", tint = DarkBrown)
+                        Icon(Icons.Default.Close, contentDescription = "بستن", tint = dlgTitleFg)
                     }
                 }
 

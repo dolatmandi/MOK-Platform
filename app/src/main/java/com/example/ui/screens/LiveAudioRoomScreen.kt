@@ -133,12 +133,20 @@ fun LiveAudioRoomScreen(
     val listeners = room.listeners
     val speakQueue = room.speakQueue
 
+    val audioRoomColors = com.example.ui.theme.rememberMokResolvedColors(
+        componentId = "screen_live_audio_room",
+        sectionId = com.example.ui.theme.MokThemeSections.PERFORMANCES,
+        defaultContainerColor = CreamBg,
+        defaultBackgroundColor = CreamBg,
+        defaultTitleColor = DarkBrown,
+        defaultTextColor = DarkBrown
+    )
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
             .systemBarsPadding()
             .testTag("live_audio_room_screen"),
-        containerColor = CreamBg,
+        containerColor = if (audioRoomColors.hasBackgroundOverride || audioRoomColors.hasSurfaceOverride) audioRoomColors.backgroundColor else CreamBg,
         topBar = {
             Surface(
                 color = LuxuryBlack,

@@ -231,7 +231,7 @@ fun ProductDetailScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(CreamBg)
+                .background(com.example.ui.theme.mokScreenBackgroundFallback())
                 .padding(24.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
@@ -246,7 +246,7 @@ fun ProductDetailScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBg)
+            .background(com.example.ui.theme.mokScreenBackgroundFallback())
             .testTag("product_detail_${product.id}"),
         contentPadding = PaddingValues(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -429,7 +429,7 @@ fun HouseDetailScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(CreamBg)
+                .background(com.example.ui.theme.mokScreenBackgroundFallback())
                 .padding(24.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
@@ -464,7 +464,7 @@ fun HouseDetailScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBg)
+            .background(com.example.ui.theme.mokScreenBackgroundFallback())
             .testTag("house_detail_${house.id}"),
         contentPadding = PaddingValues(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

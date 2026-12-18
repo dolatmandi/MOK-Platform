@@ -29,6 +29,7 @@ import {
   buildDynamicStructureCatalog,
   buildMembershipDetailDossier,
   buildMembershipsCsv,
+  buildUnifiedXlsxDataset,
   canonicalStructureId,
   collectUnifiedMembershipRecords,
   queryUnifiedMemberships,
@@ -57,8 +58,10 @@ import {
   doesMemberMatchNotificationTarget,
   doesNotificationHaveTargeting,
   filterAndSortCrmMembers,
+  findDuplicatePhoneGroups,
   formatTicketForAdmin,
   formatTicketForUser,
+  mergeDuplicateUserAccounts,
   normalizeMembershipStatus,
   queryAdminTickets,
 } from "./adminCrmModule.mjs";
@@ -416,6 +419,191 @@ export function sanitizePublicProfileMeta(meta) {
   delete copy.nationalId;
   delete copy.national_id;
   return copy;
+}
+
+const MOK_THEME_COLOR_ROLE_KEYS = [
+  "hex",
+  "backgroundHex",
+  "surfaceHex",
+  "textHex",
+  "titleHex",
+  "subtitleHex",
+  "borderHex",
+  "iconHex",
+  "buttonHex",
+  "buttonTextHex",
+  "selectedHex",
+  "unselectedHex",
+  "pressedHex",
+];
+
+function sanitizeThemeHex(raw) {
+  if (typeof raw !== "string") return null;
+  const clean = raw.trim().replace(/^#/, "").toUpperCase();
+  if (/^[0-9A-F]{6}$/.test(clean) || /^[0-9A-F]{8}$/.test(clean)) {
+    return `#${clean}`;
+  }
+  return null;
+}
+
+function sanitizeThemeKey(raw) {
+  if (typeof raw !== "string") return null;
+  const clean = raw.trim();
+  if (!clean || clean.length > 80 || !/^[A-Za-z0-9_.:-]+$/.test(clean)) return null;
+  return clean;
+}
+
+function sanitizeThemeOverride(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const out = {};
+  let hasAnyValue = false;
+
+  if (typeof raw.paletteId === "string" && raw.paletteId.trim()) {
+    out.paletteId = raw.paletteId.trim().slice(0, 64);
+    hasAnyValue = true;
+  }
+  if (Number.isFinite(Number(raw.shadeIndex))) {
+    const shade = Math.trunc(Number(raw.shadeIndex));
+    if (shade >= 0 && shade <= 5) {
+      out.shadeIndex = shade;
+      hasAnyValue = true;
+    }
+  }
+
+  for (const key of MOK_THEME_COLOR_ROLE_KEYS) {
+    const normalized = sanitizeThemeHex(raw[key]);
+    if (normalized) {
+      out[key] = normalized;
+      hasAnyValue = true;
+    }
+  }
+
+  if (Array.isArray(raw.gradientColors)) {
+    const stops = raw.gradientColors
+      .map((item) => sanitizeThemeHex(item))
+      .filter(Boolean)
+      .slice(0, 4);
+    if (stops.length > 0) {
+      out.gradientColors = stops;
+      hasAnyValue = true;
+    }
+  }
+  if (Number.isFinite(Number(raw.gradientAngleDeg))) {
+    const angle = Math.max(0, Math.min(360, Number(raw.gradientAngleDeg)));
+    out.gradientAngleDeg = angle;
+  }
+
+  return hasAnyValue ? out : null;
+}
+
+export function sanitizeMokCardThemeConfig(raw, fallbackActor = "") {
+  const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const globalOverride = sanitizeThemeOverride(src.globalOverride);
+
+  const sectionOverrides = {};
+  if (src.sectionOverrides && typeof src.sectionOverrides === "object" && !Array.isArray(src.sectionOverrides)) {
+    for (const [k, v] of Object.entries(src.sectionOverrides)) {
+      if (Object.keys(sectionOverrides).length >= 1000) break;
+      const cleanKey = sanitizeThemeKey(k);
+      const cleanOverride = cleanKey ? sanitizeThemeOverride(v) : null;
+      if (cleanKey && cleanOverride) {
+        sectionOverrides[cleanKey] = cleanOverride;
+      }
+    }
+  }
+
+  const cardOverrides = {};
+  if (src.cardOverrides && typeof src.cardOverrides === "object" && !Array.isArray(src.cardOverrides)) {
+    for (const [k, v] of Object.entries(src.cardOverrides)) {
+      if (Object.keys(cardOverrides).length >= 2500) break;
+      const cleanKey = sanitizeThemeKey(k);
+      const cleanOverride = cleanKey ? sanitizeThemeOverride(v) : null;
+      if (cleanKey && cleanOverride) {
+        cardOverrides[cleanKey] = cleanOverride;
+      }
+    }
+  }
+
+  const updatedAtEpochMs = Number.isFinite(Number(src.updatedAtEpochMs)) && Number(src.updatedAtEpochMs) > 0
+    ? Math.trunc(Number(src.updatedAtEpochMs))
+    : Date.now();
+  const updatedBy = String(src.updatedBy || fallbackActor || "").trim().slice(0, 120);
+
+  return {
+    ...(globalOverride ? { globalOverride } : {}),
+    sectionOverrides,
+    cardOverrides,
+    updatedAtEpochMs,
+    ...(updatedBy ? { updatedBy } : {}),
+  };
+}
+
+export const PROTECTED_CMS_COMPONENT_IDS = new Set([
+  "screen_admin_dashboard",
+  "screen_auth",
+  "screen_force_change_password",
+  "chrome_top_bar",
+  "admin_tile_CMS_TEXT_VISIBILITY",
+  "admin_tile_SECURITY_USERS",
+  "admin_tile_CARD_COLOR_THEME",
+  "btn_login_submit",
+]);
+
+function sanitizeCmsKey(raw) {
+  const clean = String(raw || "").trim().slice(0, 120);
+  if (!clean) return "";
+  return /^[a-zA-Z0-9_.-:]+$/.test(clean) ? clean : "";
+}
+
+export function sanitizeMokCmsConfig(raw, fallbackActor = "") {
+  const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+
+  const textOverrides = {};
+  if (src.textOverrides && typeof src.textOverrides === "object" && !Array.isArray(src.textOverrides)) {
+    for (const [k, v] of Object.entries(src.textOverrides)) {
+      if (Object.keys(textOverrides).length >= 3000) break;
+      const cleanKey = sanitizeCmsKey(k);
+      const val = typeof v === "string" ? v.replace(/\s+$/g, "").slice(0, 4000) : "";
+      if (cleanKey && val.trim().length > 0) {
+        textOverrides[cleanKey] = val;
+      }
+    }
+  }
+
+  const updatedAtEpochMs = Number.isFinite(Number(src.updatedAtEpochMs)) && Number(src.updatedAtEpochMs) > 0
+    ? Math.trunc(Number(src.updatedAtEpochMs))
+    : Date.now();
+  const updatedBy = String(src.updatedBy || fallbackActor || "").trim().slice(0, 120);
+
+  const visibilityOverrides = {};
+  if (src.visibilityOverrides && typeof src.visibilityOverrides === "object" && !Array.isArray(src.visibilityOverrides)) {
+    for (const [k, v] of Object.entries(src.visibilityOverrides)) {
+      if (Object.keys(visibilityOverrides).length >= 2000) break;
+      const cleanId = sanitizeCmsKey(k);
+      if (!cleanId || PROTECTED_CMS_COMPONENT_IDS.has(cleanId)) continue;
+      const item = v && typeof v === "object" && !Array.isArray(v) ? v : null;
+      if (!item) continue;
+      const rawHidden = Boolean(item.isHidden) || String(item.visibilityStatus || "").toUpperCase() === "HIDDEN";
+      if (!rawHidden) continue;
+      const itemStamp = Number.isFinite(Number(item.updatedAtEpochMs)) && Number(item.updatedAtEpochMs) > 0
+        ? Math.trunc(Number(item.updatedAtEpochMs))
+        : updatedAtEpochMs;
+      const itemActor = String(item.updatedBy || updatedBy || fallbackActor || "").trim().slice(0, 120);
+      visibilityOverrides[cleanId] = {
+        isHidden: true,
+        visibilityStatus: "HIDDEN",
+        updatedAtEpochMs: itemStamp,
+        ...(itemActor ? { updatedBy: itemActor } : {}),
+      };
+    }
+  }
+
+  return {
+    textOverrides,
+    visibilityOverrides,
+    updatedAtEpochMs,
+    ...(updatedBy ? { updatedBy } : {}),
+  };
 }
 
 export function isEphemeralOrUnsafeClientUrl(raw) {
@@ -5660,8 +5848,18 @@ export class BetmoAuthService {
     if (!perm) {
       return { ok: false, status: 400, code: "INVALID_COLLECTION", message: "مجموعه نامعتبر است." };
     }
-    const auth = this.requireActiveAdmin(token, { requiredPermission: perm });
+    const auth = this.requireActiveAdmin(
+      token,
+      collection === "notable_members" ? {} : { requiredPermission: perm }
+    );
     if (!auth.ok) return auth;
+
+    if (collection === "notable_members" && auth.admin.role !== "Owner") {
+      const perms = Array.isArray(auth.admin.permissions) ? auth.admin.permissions : [];
+      if (!hasEffectivePermission(perms, "PAGES") && !hasEffectivePermission(perms, "ARTISTS")) {
+        return { ok: false, status: 403, code: "INSUFFICIENT_PERMISSION", message: "دسترسی به مدیریت کارت‌های اعضا برای حساب شما فعال نیست." };
+      }
+    }
 
     if (collection === "event_categories" && auth.admin.role !== "Owner") {
       return { ok: false, status: 403, code: "OWNER_REQUIRED", message: "فقط مالک سامانه مجاز به مدیریت دسته‌بندی رویدادها است." };
@@ -5676,6 +5874,16 @@ export class BetmoAuthService {
       const posterFields = [item?.imageUrl, item?.image_url, item?.posterUrl, item?.poster_url];
       if (posterFields.some((p) => !isSafePosterImageUrl(p))) {
         return { ok: false, status: 400, code: "INVALID_POSTER", message: "فرمت یا نشانی پوستر مجاز نیست." };
+      }
+    }
+    if (collection === "notable_members") {
+      const cleanName = String(item?.fullName || "").trim();
+      if (!cleanName) {
+        return { ok: false, status: 400, code: "INVALID_INPUT", message: "نام و نام خانوادگی عضو الزامی است." };
+      }
+      const rawPhoto = String(item?.photoUrl || "").trim();
+      if (rawPhoto && !isSafePosterImageUrl(rawPhoto) && !/^\/api\/portal\/media\/[a-zA-Z0-9._-]+(\?.*)?$/i.test(rawPhoto)) {
+        return { ok: false, status: 400, code: "INVALID_POSTER", message: "فرمت یا نشانی تصویر کارت مجاز نیست." };
       }
     }
 
@@ -5813,8 +6021,17 @@ export class BetmoAuthService {
     if (!perm) {
       return { ok: false, status: 400, code: "INVALID_COLLECTION", message: "مجموعه نامعتبر است." };
     }
-    const auth = this.requireActiveAdmin(token, { requiredPermission: perm });
+    const auth = this.requireActiveAdmin(
+      token,
+      collection === "notable_members" ? {} : { requiredPermission: perm }
+    );
     if (!auth.ok) return auth;
+    if (collection === "notable_members" && auth.admin.role !== "Owner") {
+      const perms = Array.isArray(auth.admin.permissions) ? auth.admin.permissions : [];
+      if (!hasEffectivePermission(perms, "PAGES") && !hasEffectivePermission(perms, "ARTISTS")) {
+        return { ok: false, status: 403, code: "INSUFFICIENT_PERMISSION", message: "دسترسی به حذف کارت‌های اعضا برای حساب شما فعال نیست." };
+      }
+    }
     if (collection === "event_categories" && auth.admin.role !== "Owner") {
       return { ok: false, status: 403, code: "OWNER_REQUIRED", message: "فقط مالک سامانه مجاز به حذف دسته‌بندی رویدادها است." };
     }
@@ -6220,16 +6437,110 @@ export class BetmoAuthService {
       };
     }
     const isOwnerOnlyKey = ["mok_events_display_config", "mok_event_categories"].includes(key);
+    const isCardThemeKey = key === "mok_card_theme_config";
+    const isCmsConfigKey = key === "mok_cms_config";
     const perm = key === "mok_barg_rizan_videos" ? "MEDIA" : "PAGES";
     const auth = this.requireActiveAdmin(
       token,
-      isOwnerOnlyKey ? { requiredRoles: ["Owner"] } : { requiredPermission: perm }
+      isOwnerOnlyKey
+        ? { requiredRoles: ["Owner"] }
+        : (key === "mok_notable_members" || isCardThemeKey || isCmsConfigKey)
+          ? {}
+          : { requiredPermission: perm }
     );
     if (!auth.ok) return auth;
-    if (!["oun_ba_man_config", "registration_form_config", "mok_events_display_config", "mok_event_categories", "mok_notable_members", "mok_suggestions_public", "mok_club_public_programs", "mok_clinic_problems", "mok_house_subscriptions", "mok_club_subscriptions", "mok_space_memberships", "mok_club_executive_requests", "mok_managed_halls", "mok_btmo_showcase", "mok_barg_rizan_videos", "mok_card_theme_config", "mok_chat_moderation", "mok_hall_media_configs", "mok_admin_profiles"].includes(key)) {
+    if (key === "mok_notable_members" && auth.admin.role !== "Owner") {
+      const perms = Array.isArray(auth.admin.permissions) ? auth.admin.permissions : [];
+      if (!hasEffectivePermission(perms, "PAGES") && !hasEffectivePermission(perms, "ARTISTS")) {
+        return { ok: false, status: 403, code: "INSUFFICIENT_PERMISSION", message: "دسترسی به تنظیمات کارت‌های اعضا برای حساب شما فعال نیست." };
+      }
+    }
+    if ((isCardThemeKey || isCmsConfigKey) && auth.admin.role !== "Owner" && auth.admin.role !== "Admin") {
+      const perms = Array.isArray(auth.admin.permissions) ? auth.admin.permissions : [];
+      if (!hasEffectivePermission(perms, "PAGES")) {
+        return {
+          ok: false,
+          status: 403,
+          code: "INSUFFICIENT_PERMISSION",
+          message: isCmsConfigKey
+            ? "فقط مالک، مدیر ارشد یا ادمین دارای دسترسی صفحات مجاز به ویرایش متن‌ها و تنظیمات نمایش است."
+            : "فقط مالک، مدیر ارشد یا ادمین دارای دسترسی صفحات مجاز به تغییر سیستم رنگ است.",
+        };
+      }
+    }
+    if (!["oun_ba_man_config", "registration_form_config", "mok_events_display_config", "mok_event_categories", "mok_notable_members", "mok_suggestions_public", "mok_club_public_programs", "mok_clinic_problems", "mok_house_subscriptions", "mok_club_subscriptions", "mok_space_memberships", "mok_club_executive_requests", "mok_managed_halls", "mok_btmo_showcase", "mok_barg_rizan_videos", "mok_card_theme_config", "mok_cms_config", "mok_chat_moderation", "mok_hall_media_configs", "mok_admin_profiles"].includes(key)) {
       return { ok: false, status: 400, code: "INVALID_CONFIG_KEY", message: "کلید تنظیمات معتبر نیست." };
     }
-    this.state.portalConfig[key] = value || {};
+    if (isCardThemeKey) {
+      const actor = auth.admin.displayName || auth.admin.username || auth.admin.phone || "";
+      this.state.portalConfig[key] = sanitizeMokCardThemeConfig(value, actor);
+      this._recordAuditLog({
+        actorUsername: auth.admin.username,
+        actorRole: auth.admin.role,
+        action: "UPDATE_CARD_THEME_CONFIG",
+        targetType: "portal_config",
+        targetId: "mok_card_theme_config",
+        summary: "به‌روزرسانی سیستم مدیریت رنگ و ظاهر MOK",
+      });
+    } else if (isCmsConfigKey) {
+      const actor = auth.admin.displayName || auth.admin.username || auth.admin.phone || "";
+      this.state.portalConfig[key] = sanitizeMokCmsConfig(value, actor);
+      this._recordAuditLog({
+        actorUsername: auth.admin.username,
+        actorRole: auth.admin.role,
+        action: "UPDATE_CMS_CONFIG",
+        targetType: "portal_config",
+        targetId: "mok_cms_config",
+        summary: "به‌روزرسانی متن‌ها و وضعیت نمایش اجزای رابط کاربری MOK",
+      });
+    } else if (key === "mok_btmo_showcase" && value && typeof value === "object" && !Array.isArray(value)) {
+      const copy = { ...value };
+      const actor = auth.admin.displayName || auth.admin.username || auth.admin.phone || "";
+      if (copy.cardThemeConfig && typeof copy.cardThemeConfig === "object") {
+        copy.cardThemeConfig = sanitizeMokCardThemeConfig(copy.cardThemeConfig, actor);
+      }
+      if (copy.cmsConfig && typeof copy.cmsConfig === "object") {
+        copy.cmsConfig = sanitizeMokCmsConfig(copy.cmsConfig, actor);
+      }
+      this.state.portalConfig[key] = copy;
+    } else {
+      this.state.portalConfig[key] = value || {};
+    }
+    if (key === "mok_club_subscriptions" && Array.isArray(value?.items)) {
+      this.state.portalConfig.mok_structure_settings = this.state.portalConfig.mok_structure_settings || {};
+      const nowIso = new Date(this.nowFn()).toISOString();
+      for (const item of value.items) {
+        if (!item?.clubId) continue;
+        const canonId = canonicalStructureId("CLUB", item.clubId);
+        const sKey = `CLUB:${canonId}`;
+        const prev = this.state.portalConfig.mok_structure_settings[sKey] || {};
+        this.state.portalConfig.mok_structure_settings[sKey] = {
+          ...prev,
+          ...(item.capacityCount !== undefined ? { capacityCount: Math.max(0, Number(item.capacityCount) || 0) } : {}),
+          ...(typeof item.active === "boolean" ? { active: item.active } : {}),
+          version: Number(prev.version || 1) + 1,
+          updatedBy: auth.admin.username,
+          updatedAt: nowIso,
+        };
+      }
+    }
+    if (key === "mok_house_subscriptions" && Array.isArray(value?.items)) {
+      this.state.portalConfig.mok_structure_settings = this.state.portalConfig.mok_structure_settings || {};
+      const nowIso = new Date(this.nowFn()).toISOString();
+      for (const item of value.items) {
+        if (!item?.houseId) continue;
+        const sKey = `HOUSE:${item.houseId}`;
+        const prev = this.state.portalConfig.mok_structure_settings[sKey] || {};
+        this.state.portalConfig.mok_structure_settings[sKey] = {
+          ...prev,
+          ...(item.capacityCount !== undefined ? { capacityCount: Math.max(0, Number(item.capacityCount) || 0) } : {}),
+          ...(typeof item.membershipEnabled === "boolean" ? { active: item.membershipEnabled } : {}),
+          version: Number(prev.version || 1) + 1,
+          updatedBy: auth.admin.username,
+          updatedAt: nowIso,
+        };
+      }
+    }
     if (isOwnerOnlyKey) {
       this._recordAuditLog({
         actorUsername: auth.admin.username,
@@ -9325,7 +9636,12 @@ export class BetmoAuthService {
     }
     this._expireTimedOutMemberships();
     const nowMs = this.nowFn();
-    const allMembers = buildUnifiedCrmMembers(this.state, nowMs, auth);
+    const acctCat = String(query?.accountCategory || "").trim().toUpperCase();
+    const includeStandaloneAdmins =
+      String(query?.includeAdmins || "").trim().toLowerCase() === "true" ||
+      acctCat === "ADMINS" ||
+      acctCat === "ALL_ACCOUNTS";
+    const allMembers = buildUnifiedCrmMembers(this.state, nowMs, auth, { includeStandaloneAdmins });
     const result = filterAndSortCrmMembers(allMembers, query, nowMs);
     return {
       ok: true,
@@ -9349,7 +9665,7 @@ export class BetmoAuthService {
     }
     this._expireTimedOutMemberships();
     const cleanUserId = String(userId || "").trim();
-    const allMembers = buildUnifiedCrmMembers(this.state, this.nowFn(), auth);
+    const allMembers = buildUnifiedCrmMembers(this.state, this.nowFn(), auth, { includeStandaloneAdmins: true });
     const member = allMembers.find((m) => m.userId === cleanUserId || m.phone === cleanUserId);
     if (!member) {
       return { ok: false, status: 404, code: "NOT_FOUND", message: "عضو مورد نظر یافت نشد یا در محدوده دسترسی شما نیست." };
@@ -9357,14 +9673,125 @@ export class BetmoAuthService {
     const memberTickets = (this.state.tickets || [])
       .filter((t) => t && !t.isDeleted && (t.userId === member.userId || (member.phone && t.phone === member.phone)))
       .map((t) => formatTicketForAdmin(t));
+    const memIdSet = new Set((member.memberships || []).map((x) => x.id));
+    const secAuditLogs = (this.state.sectionMembershipAuditLogs || [])
+      .filter((l) => l.userId === member.userId || memIdSet.has(l.membershipId))
+      .map((l) => ({
+        id: l.id,
+        action: `SECTION_MEMBERSHIP_${l.action || "UPDATE"}`,
+        actorUsername: l.actorUsername || "",
+        actorRole: l.actorRole || "",
+        targetType: `section:${l.sectionType || ""}`,
+        targetId: l.sectionId || l.membershipId || "",
+        summary: `${l.action || ""} (${l.previousStatus || "—"} -> ${l.newStatus || "—"})${l.note ? ` • ${l.note}` : ""}`,
+        createdAt: l.createdAt || "",
+      }));
+    const coreAuditLogs = (this.state.auditLogs || [])
+      .filter((l) =>
+        l.targetId === member.userId ||
+        l.targetId === member.adminUsername ||
+        l.metadata?.primaryUserId === member.userId ||
+        l.metadata?.secondaryUserId === member.userId ||
+        memIdSet.has(l.targetId) ||
+        memIdSet.has(l.metadata?.membershipId)
+      );
+    const auditLogs = [...secAuditLogs, ...coreAuditLogs]
+      .sort((a, b) => Date.parse(String(b.createdAt || "")) - Date.parse(String(a.createdAt || "")))
+      .slice(0, 60);
+
     return {
       ok: true,
       status: 200,
       data: {
         member,
         tickets: memberTickets,
+        auditLogs,
+        canEditProfile: canAdminMutateUserAccount(auth),
       },
     };
+  }
+
+  getCrmDuplicatePhones({ token }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (!canAdminViewCrmMembers(auth)) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "مجوز بررسی شماره‌های تکراری وجود ندارد." };
+    }
+    this._expireTimedOutMemberships();
+    return {
+      ok: true,
+      status: 200,
+      data: findDuplicatePhoneGroups(this.state, auth, this.nowFn()),
+    };
+  }
+
+  mergeCrmDuplicateUsers({
+    token,
+    primaryUserId,
+    secondaryUserId,
+    resolvedPhone = "",
+    confirmMerge = false,
+    reason = "",
+  }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (!canAdminMutateUserAccount(auth)) {
+      return {
+        ok: false,
+        status: 403,
+        code: "FORBIDDEN",
+        message: "فقط مالک یا مدیر دارای مجوز کاربران می‌تواند ادغام دستی حساب‌ها را انجام دهد.",
+      };
+    }
+    const primaryUser = this._findUser(primaryUserId);
+    const secondaryUser = this._findUser(secondaryUserId);
+    if (secondaryUser && this._isPrimaryOwnerUserEntry(secondaryUser)) {
+      return {
+        ok: false,
+        status: 403,
+        code: "PRIMARY_OWNER_PROTECTED",
+        message: "امکان ادغام یا غیرفعال‌سازی حساب مالک اصلی سیستم وجود ندارد.",
+      };
+    }
+    const actor = this._getActorHierarchy(auth);
+    if (secondaryUser && secondaryUser.role === "Owner" && !actor.isPrimaryOwner) {
+      return {
+        ok: false,
+        status: 403,
+        code: "HIERARCHY_FORBIDDEN",
+        message: "ادغام حساب با سطح مالک فقط توسط مالک اصلی سیستم مجاز است.",
+      };
+    }
+    const nowMs = this.nowFn();
+    const nowIso = new Date(nowMs).toISOString();
+    const res = mergeDuplicateUserAccounts({
+      state: this.state,
+      primaryUserId: primaryUser?.userId || primaryUserId,
+      secondaryUserId: secondaryUser?.userId || secondaryUserId,
+      resolvedPhone,
+      confirmMerge: Boolean(confirmMerge),
+      reason,
+      actorUsername: auth.admin.username,
+      nowIso,
+    });
+    if (!res.ok) return res;
+
+    this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "CRM_MANUAL_USER_MERGE",
+      targetType: "CRM_USERS",
+      targetId: res.data.primaryUserId,
+      summary: `ادغام دستی حساب ${res.data.secondaryUserId} در ${res.data.primaryUserId} (انتقال ${res.data.migratedSectionCount} عضویت بخش)${reason ? ` • علت: ${reason}` : ""}`,
+      metadata: {
+        primaryUserId: res.data.primaryUserId,
+        secondaryUserId: res.data.secondaryUserId,
+        migratedSectionCount: res.data.migratedSectionCount,
+        reason: String(reason || ""),
+      },
+    });
+    this._persist();
+    return res;
   }
 
   reviewCrmMembership({ token, source, membershipId, action, adminNote = "", reason = "", allowResubmit = undefined, durationDays = 30 }) {
@@ -9708,6 +10135,25 @@ export class BetmoAuthService {
     this.state.portalConfig = this.state.portalConfig || {};
     this.state.portalConfig.mok_structure_settings = this.state.portalConfig.mok_structure_settings || {};
     const prev = this.state.portalConfig.mok_structure_settings[key] || {};
+    const currentVersion = Number(prev.version || 1);
+    if (
+      settings.expectedVersion !== undefined &&
+      settings.expectedVersion !== null &&
+      Number(settings.expectedVersion) !== currentVersion
+    ) {
+      return {
+        ok: false,
+        status: 409,
+        code: "CONCURRENT_MODIFICATION",
+        message: "تنظیمات این ساختار هم‌زمان توسط مدیر دیگری تغییر کرده است. اطلاعات را تازه‌سازی کنید.",
+      };
+    }
+
+    const beforeCatalog = buildDynamicStructureCatalog(this.state, auth, this.nowFn());
+    const beforeStruct = beforeCatalog.structures.find((s) => s.sectionType === cleanType && s.id === cleanId);
+    const previousCapacity = beforeStruct ? Number(beforeStruct.capacityCount || 0) : Number(prev.capacityCount || 0);
+    const nextCapacity = settings.capacityCount !== undefined ? Math.max(0, Number(settings.capacityCount) || 0) : previousCapacity;
+
     const next = {
       ...prev,
       ...(typeof settings.title === "string" && settings.title.trim() ? { title: settings.title.trim().slice(0, 160) } : {}),
@@ -9723,18 +10169,25 @@ export class BetmoAuthService {
       ...(typeof settings.ticketUrl === "string" && isSafeHttpUrl(settings.ticketUrl) ? { ticketUrl: settings.ticketUrl.trim().slice(0, 500) } : {}),
       ...(typeof settings.eventDateTimeText === "string" ? { eventDateTimeText: settings.eventDateTimeText.trim().slice(0, 160) } : {}),
       ...(Array.isArray(settings.assignedManagers) ? { assignedManagers: settings.assignedManagers.map((x) => String(x || "").trim()).filter(Boolean).slice(0, 20) } : {}),
+      version: currentVersion + 1,
       updatedBy: auth.admin.username,
       updatedAt: new Date(this.nowFn()).toISOString(),
     };
     this.state.portalConfig.mok_structure_settings[key] = next;
 
-    // Sync active/capacity with legacy house/club subscription lists if applicable
-    if (cleanType === "HOUSE" && typeof settings.active === "boolean") {
+    // Sync active/capacity with legacy house/club/hall subscription lists if applicable
+    if (cleanType === "HOUSE" && (typeof settings.active === "boolean" || settings.capacityCount !== undefined)) {
       const cfg = this.state.portalConfig.mok_house_subscriptions || { items: [] };
       const items = Array.isArray(cfg.items) ? [...cfg.items] : [];
       const hIdx = items.findIndex((x) => x.houseId === cleanId);
-      if (hIdx >= 0) items[hIdx] = { ...items[hIdx], membershipEnabled: settings.active };
-      else items.push({ houseId: cleanId, membershipEnabled: settings.active });
+      const prevHouse = hIdx >= 0 ? items[hIdx] : { houseId: cleanId, membershipEnabled: true };
+      const merged = {
+        ...prevHouse,
+        ...(typeof settings.active === "boolean" ? { membershipEnabled: settings.active } : {}),
+        ...(settings.capacityCount !== undefined ? { capacityCount: Math.max(0, Number(settings.capacityCount) || 0) } : {}),
+      };
+      if (hIdx >= 0) items[hIdx] = merged;
+      else items.push(merged);
       this.state.portalConfig.mok_house_subscriptions = { ...cfg, items };
     }
     if (cleanType === "CLUB" && (typeof settings.active === "boolean" || settings.capacityCount !== undefined)) {
@@ -9759,6 +10212,7 @@ export class BetmoAuthService {
         items[hIdx] = {
           ...items[hIdx],
           ...(typeof settings.active === "boolean" ? { active: settings.active } : {}),
+          ...(settings.capacityCount !== undefined ? { capacityCount: Math.max(0, Number(settings.capacityCount) || 0) } : {}),
           ...(typeof settings.title === "string" && settings.title.trim() ? { title: settings.title.trim() } : {}),
           ...(typeof settings.ticketUrl === "string" && isSafeHttpUrl(settings.ticketUrl) ? { ticketUrl: settings.ticketUrl.trim() } : {}),
           ...(typeof settings.eventDateTimeText === "string" ? { eventDateTimeText: settings.eventDateTimeText.trim() } : {}),
@@ -9767,13 +10221,23 @@ export class BetmoAuthService {
       }
     }
 
+    const capChanged = settings.capacityCount !== undefined && nextCapacity !== previousCapacity;
     this._recordAuditLog({
       actorUsername: auth.admin.username,
       actorRole: auth.admin.role,
-      action: "UPDATE_STRUCTURE_SETTINGS",
+      action: capChanged ? "UPDATE_STRUCTURE_CAPACITY" : "UPDATE_STRUCTURE_SETTINGS",
       targetType: `structure:${cleanType}`,
       targetId: cleanId,
-      summary: `به‌روزرسانی تنظیمات ساختار ${cleanType}:${cleanId}`,
+      summary: capChanged
+        ? `تغییر ظرفیت ساختار ${cleanType}:${cleanId} از ${previousCapacity === 0 ? "نامحدود" : previousCapacity} به ${nextCapacity === 0 ? "نامحدود" : nextCapacity}`
+        : `به‌روزرسانی تنظیمات ساختار ${cleanType}:${cleanId}`,
+      metadata: {
+        sectionType: cleanType,
+        sectionId: cleanId,
+        previousCapacity,
+        newCapacity: nextCapacity,
+        version: next.version,
+      },
     });
     this._persist();
     return this.getUnifiedStructureDetail({ token, sectionType: cleanType, sectionId: cleanId });
@@ -9841,6 +10305,36 @@ export class BetmoAuthService {
         filename: `mok-memberships-${new Date(nowMs).toISOString().slice(0, 10)}.csv`,
       },
     };
+  }
+
+  exportUnifiedXlsx({ token, dataset = "APPLICATIONS", query = {} }) {
+    const auth = this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    this._expireTimedOutMemberships();
+    const nowMs = this.nowFn();
+    const result = buildUnifiedXlsxDataset({
+      state: this.state,
+      auth,
+      dataset,
+      query,
+      nowMs,
+    });
+    if (!result.ok) return result;
+    this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "ADMIN_XLSX_EXPORT",
+      targetType: `xlsx:${result.data.dataset}`,
+      targetId: result.data.filename,
+      summary: `خروجی اکسل ${result.data.sheetName} (${result.data.count} ردیف) با رعایت فیلترهای فعال`,
+      metadata: {
+        dataset: result.data.dataset,
+        count: result.data.count,
+        filters: query,
+      },
+    });
+    this._persist();
+    return result;
   }
 
   listSectionMembershipAuditLogs({ token, sectionType = "", sectionId = "", limit = 100 }) {

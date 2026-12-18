@@ -118,7 +118,9 @@ fun StudentSchoolSectorScreen(
         mimeType: String,
         onUploaded: (String) -> Unit
     ) -> Unit = { _, _, _, _, _ -> },
-    onSaveIntroVideo: (newVideoUrl: String, newCoverUrl: String) -> Unit = { _, _ -> }
+    onSaveIntroVideo: (newVideoUrl: String, newCoverUrl: String) -> Unit = { _, _ -> },
+    onSaveNotableMember: ((NotableMember) -> Unit)? = null,
+    onDeleteNotableMember: ((String) -> Unit)? = null
 ) {
     val studentOrg = organizations.firstOrNull { it.active && it.resolvedSectorKey() == "STUDENT_SCHOOL" }
     val targetOrgId = studentOrg?.id ?: "org_student_school"
@@ -150,7 +152,7 @@ fun StudentSchoolSectorScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBg),
+            .background(com.example.ui.theme.mokScreenBackgroundFallback()),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
@@ -301,8 +303,11 @@ fun StudentSchoolSectorScreen(
                     organizationName = "تشکل‌های دانش‌آموزی موسیقی کرمانشاه",
                     notableMembers = notableMembers,
                     currentUserName = session.displayName,
+                    canManageCards = session.canManageNotableMemberCards,
                     onUploadPhoto = onUploadMemberPhoto,
-                    onRegisterMember = onRegisterOrgMemberInGazette
+                    onRegisterMember = onRegisterOrgMemberInGazette,
+                    onSaveMember = onSaveNotableMember,
+                    onDeleteMember = onDeleteNotableMember
                 )
             }
 

@@ -75,7 +75,7 @@ fun ChatRulesGateView(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBg)
+            .background(com.example.ui.theme.mokScreenBackgroundFallback())
             .verticalScroll(rememberScrollState())
             .padding(18.dp)
             .testTag("chat_rules_gate_screen"),

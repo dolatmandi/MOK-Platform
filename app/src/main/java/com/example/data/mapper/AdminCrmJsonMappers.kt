@@ -10,10 +10,14 @@ import com.example.data.model.CrmMemberRecord
 import com.example.data.model.CrmMembersPage
 import com.example.data.model.CrmMembershipEntry
 import com.example.data.model.CrmSummaryCounters
+import com.example.data.model.DuplicatePhoneAccountItem
+import com.example.data.model.DuplicatePhoneGroup
+import com.example.data.model.DuplicatePhoneScanResult
 import com.example.data.model.NotificationAudiencePreview
 import com.example.data.model.NotificationDeliveryLog
 import com.example.data.model.TicketInternalNote
 import com.example.data.model.TicketStatusCounts
+import com.example.data.model.UserMergeResult
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -27,14 +31,14 @@ object AdminCrmJsonMappers {
                         source = m.str("source", default = "SECTION"),
                         id = m.str("id"),
                         sectionType = m.str("sectionType"),
-                        sectionTypeLabel = m.str("sectionTypeLabel"),
+                        sectionTypeLabel = m.str("sectionTypeLabel", "categoryLabel"),
                         sectionId = m.str("sectionId"),
                         sectionTitle = m.str("sectionTitle"),
                         status = m.str("status", default = "PENDING"),
                         rawStatus = m.str("rawStatus", default = m.str("status", default = "PENDING")),
                         createdAt = m.str("createdAt"),
                         reviewedAt = m.str("reviewedAt"),
-                        reviewedBy = m.str("reviewedBy"),
+                        reviewedBy = m.str("reviewedBy", "approvedBy"),
                         adminNote = m.str("adminNote"),
                         subUnit = m.str("subUnit"),
                         trackKey = m.str("trackKey"),
@@ -54,33 +58,44 @@ object AdminCrmJsonMappers {
         }
         return CrmMemberRecord(
             userId = o.str("userId", "id"),
+            publicUsername = o.str("publicUsername", "username"),
+            adminUsername = o.str("adminUsername"),
+            linkedAdminId = o.str("linkedAdminId"),
             fullName = o.str("fullName", "name"),
             firstName = o.str("firstName"),
             lastName = o.str("lastName"),
             phone = o.str("phone"),
             role = o.str("role", default = "USER"),
             roleLabel = o.str("roleLabel", default = "کاربر عادی"),
+            isAdminAccount = o.bool("isAdminAccount"),
+            isOrdinaryUser = o.bool("isOrdinaryUser"),
+            isPrimaryOwner = o.bool("isPrimaryOwner"),
+            adminPermissions = o.strList("adminPermissions"),
+            hasDuplicatePhone = o.bool("hasDuplicatePhone"),
             organizationId = o.str("organizationId"),
             primaryInstrument = o.str("primaryInstrument"),
             avatarUrl = o.str("avatarUrl"),
             nationalIdMasked = o.str("nationalIdMasked"),
             hasNationalId = o.bool("hasNationalId"),
             registrationDate = o.str("registrationDate", "createdAt"),
-            firstMembershipDate = o.str("firstMembershipDate"),
+            firstMembershipDate = o.str("firstMembershipDate", "latestMembershipAt"),
             lastActiveAt = o.str("lastActiveAt"),
-            inactiveDays = o.intVal("inactiveDays"),
+            inactiveDays = o.intVal("inactiveDays", "daysSinceActive"),
             accountActivityStatus = o.str("accountActivityStatus", default = "ACTIVE"),
             isRevoked = o.bool("isRevoked"),
             angelsStatus = o.str("angelsStatus", default = "NONE"),
-            categoriesSummary = o.str("categoriesSummary"),
-            destinationsSummary = o.str("destinationsSummary"),
+            categoriesSummary = o.str("categoriesSummary", "membershipCategorySummary"),
+            destinationsSummary = o.str("destinationsSummary", "membershipDestinationSummary"),
             categories = o.strList("categories"),
             membershipStatusSummary = o.str("membershipStatusSummary", default = "NONE"),
             membershipCount = o.intVal("membershipCount"),
             activeMembershipCount = o.intVal("activeMembershipCount"),
             pendingMembershipCount = o.intVal("pendingMembershipCount"),
-            ticketCount = o.intVal("ticketCount"),
-            openTicketCount = o.intVal("openTicketCount"),
+            expiredMembershipCount = o.intVal("expiredMembershipCount"),
+            revokedMembershipCount = o.intVal("revokedMembershipCount"),
+            rejectedMembershipCount = o.intVal("rejectedMembershipCount"),
+            ticketCount = o.intVal("ticketCount", "ticketsCount"),
+            openTicketCount = o.intVal("openTicketCount", "openTicketsCount"),
             memberships = memberships
         )
     }
@@ -104,14 +119,18 @@ object AdminCrmJsonMappers {
             pageSize = obj.intVal("pageSize", default = 20),
             totalPages = obj.intVal("totalPages", default = 1),
             summary = CrmSummaryCounters(
-                totalUsers = sumObj.intVal("totalUsers", default = members.size),
-                activeAccounts = sumObj.intVal("activeAccounts"),
-                inactiveAccounts = sumObj.intVal("inactiveAccounts"),
-                suspendedAccounts = sumObj.intVal("suspendedAccounts"),
+                totalUsers = sumObj.intVal("totalUsers", "totalMembers", default = members.size),
+                activeAccounts = sumObj.intVal("activeAccounts", "activeMembers"),
+                inactiveAccounts = sumObj.intVal("inactiveAccounts", "inactiveMembers"),
+                suspendedAccounts = sumObj.intVal("suspendedAccounts", "suspendedMembers"),
+                ordinaryUsers = sumObj.intVal("ordinaryUsers"),
+                adminsCount = sumObj.intVal("adminsCount"),
                 activeMemberships = sumObj.intVal("activeMemberships"),
                 pendingMemberships = sumObj.intVal("pendingMemberships"),
                 expiringSoonMemberships = sumObj.intVal("expiringSoonMemberships"),
-                expiredMemberships = sumObj.intVal("expiredMemberships")
+                expiredMemberships = sumObj.intVal("expiredMemberships"),
+                revokedMemberships = sumObj.intVal("revokedMemberships"),
+                duplicatePhoneGroupsCount = sumObj.intVal("duplicatePhoneGroupsCount")
             ),
             facets = CrmFacets(
                 organizations = mapFacetList(facetsObj.optJSONArray("organizations")),
@@ -133,6 +152,52 @@ object AdminCrmJsonMappers {
             canEditProfile = obj.bool("canEditProfile")
         )
     }
+
+    fun mapDuplicatePhoneScanResult(obj: JSONObject): DuplicatePhoneScanResult {
+        val groups = buildList {
+            obj.optJSONArray("groups")?.mapObjects { g ->
+                val accts = buildList {
+                    g.optJSONArray("accounts")?.mapObjects { a ->
+                        add(
+                            DuplicatePhoneAccountItem(
+                                accountKind = a.str("accountKind", default = "USER"),
+                                userId = a.str("userId"),
+                                fullName = a.str("fullName"),
+                                phone = a.str("phone"),
+                                normalizedPhone = a.str("normalizedPhone"),
+                                role = a.str("role", default = "USER"),
+                                roleLabel = a.str("roleLabel", default = "کاربر عادی"),
+                                createdAt = a.str("createdAt"),
+                                membershipCount = a.intVal("membershipCount"),
+                                activeMembershipCount = a.intVal("activeMembershipCount"),
+                                isRevoked = a.bool("isRevoked")
+                            )
+                        )
+                    }
+                }
+                add(
+                    DuplicatePhoneGroup(
+                        normalizedPhone = g.str("normalizedPhone"),
+                        duplicateCount = g.intVal("duplicateCount", default = accts.size),
+                        accounts = accts
+                    )
+                )
+            }
+        }
+        return DuplicatePhoneScanResult(
+            totalDuplicatePhones = obj.intVal("totalDuplicatePhones", default = groups.size),
+            totalAffectedAccounts = obj.intVal("totalAffectedAccounts", default = groups.sumOf { it.duplicateCount }),
+            groups = groups
+        )
+    }
+
+    fun mapUserMergeResult(obj: JSONObject): UserMergeResult = UserMergeResult(
+        primaryUserId = obj.str("primaryUserId"),
+        secondaryUserId = obj.str("secondaryUserId"),
+        migratedSectionCount = obj.intVal("migratedSectionCount"),
+        resolvedPhone = obj.str("resolvedPhone"),
+        mergedAt = obj.str("mergedAt")
+    )
 
     fun mapNotificationAudiencePreview(obj: JSONObject): NotificationAudiencePreview {
         val sample = buildList {

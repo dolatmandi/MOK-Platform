@@ -308,7 +308,11 @@ fun LazyListScope.adminSecurityAndUsersSection(
 
     if (backendAdmins.isEmpty()) {
         item {
-            BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
+            BetmoLuxuryGlassCard(
+                shape = RoundedCornerShape(14.dp),
+                sectionId = "ADMIN",
+                cardId = "admin_security_card"
+            ) {
                 Text(
                     text = "فهرست حساب‌های مدیریتی قابل مدیریت برای سطح فعلی شما خالی است.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -331,6 +335,8 @@ fun LazyListScope.adminSecurityAndUsersSection(
 
             BetmoLuxuryGlassCard(
                 shape = RoundedCornerShape(16.dp),
+                sectionId = "ADMIN",
+                cardId = "admin_security_card",
                 borderStroke = BorderStroke(
                     width = if (isTargetOwner) 1.5.dp else 1.dp,
                     color = when {

@@ -1199,6 +1199,45 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           visibility = "private_owner";
           scopeId = actorId;
         }
+        const scopeRaw = String(body.scope || "").trim().toUpperCase();
+        const isUserSelfServiceUpload =
+          Boolean(ticketId) ||
+          Boolean(resolvedRoomId) ||
+          folderClean === "chat" ||
+          folderClean.startsWith("chat/") ||
+          folderClean === "chat-wallpapers" ||
+          folderClean === "chat-backgrounds" ||
+          folderClean === "avatars" ||
+          folderClean === "profile-photos" ||
+          folderClean === "profile_photos" ||
+          folderClean === "support_voice" ||
+          folderClean === "support-voice" ||
+          scopeRaw === "PROFILE_PHOTO";
+
+        if (!isUserSelfServiceUpload) {
+          const adminAuth = authService.requireActiveAdmin(token);
+          if (!adminAuth.ok) {
+            return { ok: false, status: adminAuth.status, code: adminAuth.code, message: adminAuth.message };
+          }
+          const isNotableMemberFolder =
+            folderClean === "notable-members" ||
+            folderClean === "notable_members" ||
+            folderClean === "org-atlas-angels" ||
+            folderClean === "atlas" ||
+            folderClean === "angels";
+          if (isNotableMemberFolder && adminAuth.admin?.role !== "Owner") {
+            const perms = Array.isArray(adminAuth.admin?.permissions) ? adminAuth.admin.permissions : [];
+            const hasAccess = perms.includes("ALL") || perms.includes("PAGES") || perms.includes("ARTISTS");
+            if (!hasAccess) {
+              return {
+                ok: false,
+                status: 403,
+                code: "INSUFFICIENT_PERMISSION",
+                message: "دسترسی به بارگذاری تصویر کارت‌های اتلس و انجلز برای حساب شما فعال نیست.",
+              };
+            }
+          }
+        }
         return { ok: true, actorId, uploaderPublicUsername, visibility, scopeId, roomId: resolvedRoomId, ticketId };
       };
 
@@ -2387,12 +2426,70 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         return;
       }
 
+      if (req.method === "GET" && url.pathname === "/api/admin/unified/export.xlsx") {
+        const query = Object.fromEntries(url.searchParams.entries());
+        const dataset = query.dataset || "APPLICATIONS";
+        const result = await authService.exportUnifiedXlsx({
+          token: extractBearer(req),
+          dataset,
+          query,
+        });
+        if (!result.ok) {
+          return sendJson(res, result.status, { error: result.code, message: result.message });
+        }
+        if (url.searchParams.get("format") === "json") {
+          return sendJson(res, 200, {
+            dataset: result.data.dataset,
+            sheetName: result.data.sheetName,
+            filename: result.data.filename,
+            count: result.data.count,
+            base64: result.data.buffer.toString("base64"),
+          });
+        }
+        res.writeHead(200, {
+          "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "Content-Disposition": `attachment; filename="${result.data.filename}"`,
+          "Content-Length": String(result.data.buffer.length),
+          "Cache-Control": "no-store",
+        });
+        res.end(result.data.buffer);
+        return;
+      }
+
       // --- ADMIN CRM MEMBERS & MEMBERSHIPS ROUTES ---
       if (req.method === "GET" && url.pathname === "/api/admin/crm/members") {
         const query = Object.fromEntries(url.searchParams.entries());
         const result = await authService.listCrmMembers({
           token: extractBearer(req),
           query,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/admin/crm/duplicate-phones") {
+        const result = await authService.getCrmDuplicatePhones({
+          token: extractBearer(req),
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/admin/crm/users/merge") {
+        const body = await readJsonBody(req);
+        const result = await authService.mergeCrmDuplicateUsers({
+          token: extractBearer(req),
+          primaryUserId: body.primaryUserId,
+          secondaryUserId: body.secondaryUserId,
+          resolvedPhone: body.resolvedPhone || "",
+          confirmMerge: Boolean(body.confirmMerge),
+          reason: body.reason || "",
         });
         return sendJson(
           res,

@@ -12,6 +12,9 @@ import com.example.data.model.CrmMemberRecord
 import com.example.data.model.CrmMembersPage
 import com.example.data.model.CrmMembershipEntry
 import com.example.data.model.CrmSummaryCounters
+import com.example.data.model.DuplicatePhoneAccountItem
+import com.example.data.model.DuplicatePhoneGroup
+import com.example.data.model.DuplicatePhoneScanResult
 import com.example.data.model.GenreClub
 import com.example.data.model.InstrumentHouse
 import com.example.data.model.ManagedHallBanner
@@ -52,6 +55,7 @@ object AdminCrmProjectionHelper {
         clubs: List<GenreClub>,
         venues: List<Venue>,
         managedHalls: List<ManagedHallBanner>,
+        admins: List<BackendAdminAccount> = emptyList(),
         nowMs: Long = ServerClock.nowMs()
     ): CrmMembersPage {
         val unified = buildUnifiedMembers(
@@ -62,18 +66,26 @@ object AdminCrmProjectionHelper {
             requests = requests,
             tickets = tickets,
             organizations = organizations,
+            admins = admins,
+            includeAdmins = query.includeAdmins || query.accountCategory.equals("ADMINS", true),
             nowMs = nowMs
         )
+
+        val dupGroups = buildDuplicateGroups(unified, admins)
 
         val summary = CrmSummaryCounters(
             totalUsers = unified.size,
             activeAccounts = unified.count { it.accountActivityStatus == "ACTIVE" },
             inactiveAccounts = unified.count { it.accountActivityStatus == "INACTIVE" },
             suspendedAccounts = unified.count { it.accountActivityStatus == "SUSPENDED" },
+            ordinaryUsers = unified.count { it.isOrdinaryUser },
+            adminsCount = unified.count { it.isAdminAccount },
             activeMemberships = unified.count { it.membershipStatusSummary == "ACTIVE" },
             pendingMemberships = unified.count { it.pendingMembershipCount > 0 || it.membershipStatusSummary == "PENDING" },
             expiringSoonMemberships = unified.sumOf { u -> u.memberships.count { it.isExpiringSoon } },
-            expiredMemberships = unified.sumOf { u -> u.memberships.count { it.status == "EXPIRED" } }
+            expiredMemberships = unified.sumOf { u -> u.memberships.count { it.status == "EXPIRED" } },
+            revokedMemberships = unified.sumOf { u -> u.memberships.count { it.status == "REVOKED" } },
+            duplicatePhoneGroupsCount = dupGroups.totalDuplicatePhones
         )
 
         val qLower = query.q.trim().lowercase()
@@ -83,8 +95,19 @@ object AdminCrmProjectionHelper {
             val matchQ = qLower.isBlank() ||
                 m.fullName.lowercase().contains(qLower) ||
                 m.phone.lowercase().contains(qLower) ||
+                m.publicUsername.lowercase().contains(qLower) ||
+                m.adminUsername.lowercase().contains(qLower) ||
                 m.destinationsSummary.lowercase().contains(qLower) ||
                 m.userId.lowercase().contains(qLower)
+            val matchCategory = when (query.accountCategory.trim().uppercase()) {
+                "", "ALL" -> true
+                "ACTIVE_MEMBERS" -> m.activeMembershipCount > 0
+                "ORDINARY_USERS" -> m.isOrdinaryUser
+                "ADMINS" -> m.isAdminAccount
+                "PENDING_EXPIRED_REVOKED" -> m.pendingMembershipCount > 0 || m.expiredMembershipCount > 0 || m.revokedMembershipCount > 0
+                "DUPLICATE_PHONE" -> m.hasDuplicatePhone
+                else -> true
+            }
             val matchSectionType = query.sectionType == "ALL" || query.sectionType.isBlank() ||
                 m.memberships.any { it.sectionType.equals(query.sectionType, true) }
             val matchSectionId = query.sectionId.isBlank() ||
@@ -97,7 +120,7 @@ object AdminCrmProjectionHelper {
             val matchRole = query.role == "ALL" || query.role.isBlank() || m.role.equals(query.role, true)
             val matchInactive = inactiveMin == null || m.inactiveDays >= inactiveMin
 
-            matchQ && matchSectionType && matchSectionId && matchMembershipStatus &&
+            matchQ && matchCategory && matchSectionType && matchSectionId && matchMembershipStatus &&
                 matchAccountStatus && matchRole && matchInactive
         }
 
@@ -270,6 +293,8 @@ object AdminCrmProjectionHelper {
         requests: List<UserRequest>,
         tickets: List<SupportTicket>,
         organizations: List<OrganizationItem>,
+        admins: List<BackendAdminAccount> = emptyList(),
+        includeAdmins: Boolean = true,
         nowMs: Long = ServerClock.nowMs()
     ): List<CrmMemberRecord> {
         val orgTitles = organizations.associate { it.id to it.name }
@@ -417,8 +442,14 @@ object AdminCrmProjectionHelper {
             if (uid.isNotBlank()) userMap[uid] = u
         }
 
-        return userMap.values.map { u ->
+        val adminByPhone = admins.filter { it.phone.isNotBlank() }.associateBy { normalizePhone(it.phone) }
+        val matchedAdminUsernames = mutableSetOf<String>()
+
+        val rows = userMap.values.map { u ->
             val uid = u.userId.ifBlank { u.id }
+            val normP = normalizePhone(u.phone)
+            val linkedAdmin = if (normP.isNotBlank()) adminByPhone[normP] else null
+            if (linkedAdmin != null) matchedAdminUsernames.add(linkedAdmin.username.lowercase())
             val mList = byUserId[uid].orEmpty()
             val membershipStatusSummary = when {
                 mList.any { it.status == "ACTIVE" } -> "ACTIVE"
@@ -430,12 +461,22 @@ object AdminCrmProjectionHelper {
                 else -> "NONE"
             }
             val uTickets = tickets.filter { it.userId == uid || (u.phone.isNotBlank() && it.phone == u.phone) }
+            val activeCnt = mList.count { it.status == "ACTIVE" }
+            val effRole = linkedAdmin?.role ?: u.role
+            val isAdm = linkedAdmin != null || effRole in setOf("Owner", "Admin", "Org Manager", "Content Manager")
             CrmMemberRecord(
                 userId = uid,
+                publicUsername = u.publicUsername.orEmpty(),
+                adminUsername = linkedAdmin?.username.orEmpty(),
+                linkedAdminId = linkedAdmin?.id.orEmpty(),
                 fullName = u.name.ifBlank { u.phone.ifBlank { uid } },
                 phone = u.phone,
-                role = u.role,
-                roleLabel = u.parsedRole.persianLabel,
+                role = effRole,
+                roleLabel = linkedAdmin?.roleLabelFa ?: u.parsedRole.persianLabel,
+                isAdminAccount = isAdm,
+                isOrdinaryUser = !isAdm && activeCnt == 0,
+                isPrimaryOwner = linkedAdmin?.isPrimaryOwner == true || u.phone == "09182297475",
+                adminPermissions = linkedAdmin?.permissions.orEmpty(),
                 organizationId = u.organizationId,
                 registrationDate = u.createdAt?.let { JalaliCalendar.formatTimestamp(it) }.orEmpty(),
                 lastActiveAt = u.updatedAt?.let { JalaliCalendar.formatTimestamp(it) }.orEmpty(),
@@ -447,12 +488,131 @@ object AdminCrmProjectionHelper {
                 destinationsSummary = mList.map { it.sectionTitle }.distinct().joinToString("، "),
                 membershipStatusSummary = membershipStatusSummary,
                 membershipCount = mList.size,
-                activeMembershipCount = mList.count { it.status == "ACTIVE" },
+                activeMembershipCount = activeCnt,
                 pendingMembershipCount = mList.count { it.status == "PENDING" },
+                expiredMembershipCount = mList.count { it.status == "EXPIRED" },
+                revokedMembershipCount = mList.count { it.status == "REVOKED" },
+                rejectedMembershipCount = mList.count { it.status == "REJECTED" },
                 ticketCount = uTickets.size,
                 openTicketCount = uTickets.count { !it.status.equals("CLOSED", true) },
                 memberships = mList
             )
+        }.toMutableList()
+
+        if (includeAdmins) {
+            admins.forEach { a ->
+                if (a.username.isNotBlank() && a.username.lowercase() !in matchedAdminUsernames) {
+                    rows.add(
+                        CrmMemberRecord(
+                            userId = "admin:${a.username}",
+                            publicUsername = a.username,
+                            adminUsername = a.username,
+                            linkedAdminId = a.id,
+                            fullName = a.fullName.ifBlank { a.username },
+                            phone = a.phone,
+                            role = a.role,
+                            roleLabel = a.roleLabelFa,
+                            isAdminAccount = true,
+                            isOrdinaryUser = false,
+                            isPrimaryOwner = a.isPrimaryOwner,
+                            adminPermissions = a.permissions,
+                            organizationId = a.managedOrganizationId,
+                            registrationDate = a.createdAt.let { raw -> if (raw.isBlank()) "" else JalaliCalendar.formatIsoDateTimeJalali(raw, raw) },
+                            lastActiveAt = a.createdAt.let { raw -> if (raw.isBlank()) "" else JalaliCalendar.formatIsoDateTimeJalali(raw, raw) },
+                            accountActivityStatus = if (a.isRevoked) "SUSPENDED" else "ACTIVE",
+                            isRevoked = a.isRevoked,
+                            categoriesSummary = "مدیر سیستم",
+                            destinationsSummary = "مرکز مدیریت MOK",
+                            membershipStatusSummary = "NONE"
+                        )
+                    )
+                }
+            }
         }
+
+        val phoneCounts = rows
+            .map { normalizePhone(it.phone) }
+            .filter { it.length >= 7 }
+            .groupingBy { it }
+            .eachCount()
+
+        return rows.map { r ->
+            val np = normalizePhone(r.phone)
+            r.copy(hasDuplicatePhone = np.length >= 7 && (phoneCounts[np] ?: 0) > 1)
+        }
+    }
+
+    private fun normalizePhone(raw: String): String {
+        val digits = raw.filter { it.isDigit() }
+        return when {
+            digits.startsWith("98") && digits.length >= 12 -> "0${digits.substring(2)}"
+            digits.length == 10 && digits.startsWith("9") -> "0$digits"
+            else -> digits
+        }
+    }
+
+    fun findDuplicatePhoneGroupsFromLocalState(
+        users: List<AppUser>,
+        admins: List<BackendAdminAccount>,
+        sectionMemberships: List<SectionMembershipItem> = emptyList(),
+        orgMemberships: List<OrganizationMembershipItem> = emptyList(),
+        spaceMemberships: List<SpaceSubscriptionMember> = emptyList(),
+        requests: List<UserRequest> = emptyList(),
+        tickets: List<SupportTicket> = emptyList(),
+        organizations: List<OrganizationItem> = emptyList()
+    ): DuplicatePhoneScanResult {
+        val unified = buildUnifiedMembers(
+            users = users,
+            sectionMemberships = sectionMemberships,
+            orgMemberships = orgMemberships,
+            spaceMemberships = spaceMemberships,
+            requests = requests,
+            tickets = tickets,
+            organizations = organizations,
+            admins = admins,
+            includeAdmins = true
+        )
+        return buildDuplicateGroups(unified, admins)
+    }
+
+    private fun buildDuplicateGroups(
+        unified: List<CrmMemberRecord>,
+        @Suppress("UNUSED_PARAMETER") admins: List<BackendAdminAccount>
+    ): DuplicatePhoneScanResult {
+        val byPhone = unified
+            .mapNotNull { m ->
+                val norm = normalizePhone(m.phone)
+                if (norm.length < 7) null else norm to m
+            }
+            .groupBy({ it.first }, { it.second })
+            .filterValues { it.size > 1 }
+
+        val groups = byPhone.entries.map { (phone, list) ->
+            DuplicatePhoneGroup(
+                normalizedPhone = phone,
+                duplicateCount = list.size,
+                accounts = list.map { m ->
+                    DuplicatePhoneAccountItem(
+                        accountKind = if (m.isAdminAccount) "ADMIN" else "USER",
+                        userId = m.userId,
+                        fullName = m.fullName,
+                        phone = m.phone,
+                        normalizedPhone = phone,
+                        role = m.role,
+                        roleLabel = m.roleLabel,
+                        createdAt = m.registrationDate,
+                        membershipCount = m.membershipCount,
+                        activeMembershipCount = m.activeMembershipCount,
+                        isRevoked = m.isRevoked
+                    )
+                }
+            )
+        }.sortedByDescending { it.duplicateCount }
+
+        return DuplicatePhoneScanResult(
+            totalDuplicatePhones = groups.size,
+            totalAffectedAccounts = groups.sumOf { it.duplicateCount },
+            groups = groups
+        )
     }
 }

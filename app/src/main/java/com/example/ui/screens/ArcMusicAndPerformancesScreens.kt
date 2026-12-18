@@ -60,6 +60,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -517,7 +518,7 @@ fun ArcSubsectionDetailScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(CreamBg)
+                .background(com.example.ui.theme.mokScreenBackgroundFallback())
                 .testTag("contest_empty_screen")
         )
         return
@@ -526,7 +527,7 @@ fun ArcSubsectionDetailScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBg),
+            .background(com.example.ui.theme.mokScreenBackgroundFallback()),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -682,15 +683,18 @@ fun PerformancesScreen(
         showingSpecializedClubs = false
     }
 
+    val perfCmsConfig = com.example.ui.cms.LocalMokCmsConfig.current
+    val perfCmsEditor = com.example.ui.cms.LocalMokCmsAdminEditor.current
     val filteredVenues = when (activeTypeCode) {
         "CLUB" -> venues.filter { venue ->
             venue.venueType == "CLUB" &&
-                (clubConfigs.firstOrNull { it.clubId == venue.id }?.active ?: true)
+                (clubConfigs.firstOrNull { it.clubId == venue.id }?.active ?: true) &&
+                (!perfCmsConfig.isHidden("venue_card_${venue.id}") || perfCmsEditor.canEditCms)
         }
         else -> emptyList()
     }
     val matchingHouses = if (activeTypeCode == "HOUSE") {
-        houses.filter { it.active }
+        houses.filter { it.active && (!perfCmsConfig.isHidden("house_card_${it.id}") || perfCmsEditor.canEditCms) }
     } else {
         emptyList()
     }
@@ -708,7 +712,7 @@ fun PerformancesScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBg)
+            .background(com.example.ui.theme.mokScreenBackgroundFallback())
     ) {
         TabRow(
             selectedTabIndex = selectedTypeIndex,
@@ -730,6 +734,9 @@ fun PerformancesScreen(
                 )
             }
         }
+
+        val cmsConfig = com.example.ui.cms.LocalMokCmsConfig.current
+        val cmsEditor = com.example.ui.cms.LocalMokCmsAdminEditor.current
 
         BoxWithConstraints(
             modifier = Modifier
@@ -809,14 +816,19 @@ fun PerformancesScreen(
                         }
                     }
 
-                    val activeHalls = venues.filter { it.venueType == "HALL" && it.active }
+                    val activeHalls = venues.filter { v ->
+                        v.venueType == "HALL" && v.active && (!cmsConfig.isHidden("venue_card_${v.id}") || cmsEditor.canEditCms)
+                    }
                     if (activeHalls.isNotEmpty()) {
                         itemsIndexed(activeHalls, key = { _, v -> "hall_${v.id}" }) { idx, hall ->
+                            val hallVisId = "venue_card_${hall.id}"
+                            val isHallHidden = cmsConfig.isHidden(hallVisId)
                             StaggeredLuxuryReveal(index = idx) {
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     BetmoLuxuryGlassCard(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .alpha(if (isHallHidden) 0.45f else 1f)
                                             .testTag("venue_card_${hall.id}"),
                                         shape = RoundedCornerShape(18.dp),
                                         borderStroke = BorderStroke(1.dp, stageAccent.copy(alpha = 0.42f)),
@@ -884,9 +896,11 @@ fun PerformancesScreen(
                                     if (canManageVenues && onSaveVenue != null) {
                                         GlobalAdminCardActionsRow(
                                             onEdit = { editingVenueDialog = true to hall },
-                                            onDelete = onDeleteVenue?.let { { deletingVenueTarget = hall } },
+                                            onDelete = null,
                                             editTag = "performances_admin_edit_venue_${hall.id}",
-                                            deleteTag = "performances_admin_delete_venue_${hall.id}"
+                                            visibilityComponentId = hallVisId,
+                                            visibilityTitleFa = hall.name,
+                                            visibilityTag = "performances_admin_eye_venue_${hall.id}"
                                         )
                                     }
                                 }
@@ -913,7 +927,10 @@ fun PerformancesScreen(
                                 .fillMaxWidth()
                                 .testTag("club_membership_form_btn")
                         ) {
-                            Text("ثبت فرم عضویت باشگاه تخصصی", fontWeight = FontWeight.Bold)
+                            Text(
+                                text = com.example.ui.cms.mokCmsText("perf.club.join_btn", "ثبت فرم عضویت باشگاه تخصصی"),
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                     if (filteredVenues.isEmpty()) {
@@ -928,11 +945,13 @@ fun PerformancesScreen(
                         }
                     } else {
                         itemsIndexed(filteredVenues, key = { _, v -> "club_${v.id}" }) { idx, venue ->
+                            val isClubVenueHidden = perfCmsConfig.isHidden("venue_card_${venue.id}")
                             StaggeredLuxuryReveal(index = idx) {
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     BetmoLuxuryGlassCard(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .alpha(if (isClubVenueHidden) 0.45f else 1f)
                                             .testTag("venue_card_${venue.id}"),
                                         shape = RoundedCornerShape(18.dp),
                                         borderStroke = BorderStroke(1.dp, stageAccent.copy(alpha = 0.42f)),
@@ -1019,9 +1038,11 @@ fun PerformancesScreen(
                                     if (canManageVenues && onSaveVenue != null) {
                                         GlobalAdminCardActionsRow(
                                             onEdit = { editingVenueDialog = true to venue },
-                                            onDelete = onDeleteVenue?.let { { deletingVenueTarget = venue } },
+                                            onDelete = null,
                                             editTag = "performances_admin_edit_venue_${venue.id}",
-                                            deleteTag = "performances_admin_delete_venue_${venue.id}"
+                                            visibilityComponentId = "venue_card_${venue.id}",
+                                            visibilityTitleFa = venue.name,
+                                            visibilityTag = "performances_admin_eye_venue_${venue.id}"
                                         )
                                     }
                                 }
@@ -1643,7 +1664,7 @@ fun VenueDetailScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBg),
+            .background(com.example.ui.theme.mokScreenBackgroundFallback()),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {

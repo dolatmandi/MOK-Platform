@@ -110,8 +110,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -170,6 +172,7 @@ import com.example.data.model.Venue
 import com.example.data.model.Workshop
 import com.example.data.repository.BetmoRepository
 import com.example.data.repository.PreferencesRepository
+import com.example.ui.cms.mokCmsText
 import com.example.ui.components.BetmoTopBar
 import com.example.ui.components.CrispChatDialog
 import com.example.ui.components.GuestAuthPromptDialog
@@ -270,9 +273,20 @@ import com.example.ui.theme.GoldLight
 import com.example.ui.theme.LocalMokCardThemeConfig
 import com.example.ui.theme.LocalMokSectionId
 import com.example.ui.theme.LocalReduceMotion
+import com.example.ui.cms.LocalMokCmsAdminEditor
+import com.example.ui.cms.LocalMokCmsConfig
+import com.example.ui.cms.MokCmsAdminEditorController
+import com.example.ui.cms.MokCmsConfig
+import com.example.ui.cms.MokCmsEditableTarget
+import com.example.ui.cms.MokUniversalTextEditorDialog
 import com.example.ui.theme.LuxuryBlack
+import com.example.ui.theme.MokAppColorRegistry
+import com.example.ui.theme.MokCardThemeConfig
 import com.example.ui.theme.MokThemeSections
+import com.example.ui.theme.MokThemedScreenContainer
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.mokScreenBackgroundFallback
+import com.example.ui.theme.rememberMokResolvedColors
 import com.example.ui.viewmodel.BetmoViewModel
 import com.example.util.UrlUtils
 import kotlinx.coroutines.launch
@@ -410,6 +424,14 @@ fun BetmoRootApp(
     val scope = rememberCoroutineScope()
     val preferencesRepo = remember(context) { PreferencesRepository(context.applicationContext) }
     val reduceMotion by preferencesRepo.reduceMotion.collectAsStateWithLifecycle(initialValue = false)
+    val savedThemeJson by preferencesRepo.savedCardThemeConfigJson.collectAsStateWithLifecycle(initialValue = "")
+    val rootCardThemeConfig = remember(savedThemeJson) {
+        MokCardThemeConfig.fromRawJson(savedThemeJson) ?: MokCardThemeConfig()
+    }
+    val savedCmsJson by preferencesRepo.savedCmsConfigJson.collectAsStateWithLifecycle(initialValue = "")
+    val rootCmsConfig = remember(savedCmsJson) {
+        MokCmsConfig.fromRawJson(savedCmsJson) ?: MokCmsConfig()
+    }
 
     var showAuthScreen by rememberSaveable { mutableStateOf(false) }
     var authInitialRegisterMode by rememberSaveable { mutableStateOf(false) }
@@ -420,7 +442,11 @@ fun BetmoRootApp(
     var pendingRecoveryBundle by remember { mutableStateOf<RecoveryVerificationBundle?>(null) }
     var cachedRegFormConfig by remember { mutableStateOf(SeedData.defaultRegistrationFormConfig) }
 
-    CompositionLocalProvider(LocalReduceMotion provides reduceMotion) {
+    CompositionLocalProvider(
+        LocalReduceMotion provides reduceMotion,
+        LocalMokCardThemeConfig provides rootCardThemeConfig,
+        LocalMokCmsConfig provides rootCmsConfig
+    ) {
         Box(modifier = Modifier.fillMaxSize()) {
             BetmoMainPortal(
                 initialExternalSession = portalSession,
@@ -476,37 +502,43 @@ fun BetmoRootApp(
                     modifier = Modifier.fillMaxSize(),
                     color = WarmWhite
                 ) {
-                    AuthScreen(
-                        organizations = SeedData.defaultOrganizations,
-                        initialRegisterMode = authInitialRegisterMode,
-                        registrationFormConfig = cachedRegFormConfig,
-                        onAuthenticated = { session ->
-                            portalSession = session
-                            pendingExplicitSession = session
-                            explicitSessionNonce++
-                            showAuthScreen = false
-                        },
-                        onRecoveredBundle = { bundle ->
-                            val sanitized = bundle.session.copy(nationalId = "")
-                            portalSession = sanitized
-                            pendingRecoveryBundle = bundle
-                            pendingExplicitSession = sanitized
-                            explicitSessionNonce++
-                            showAuthScreen = false
-                        },
-                        onContinueAsVisitor = {
-                            if (!portalSession.authenticated) {
-                                portalSession = defaultVisitorSession()
+                    MokThemedScreenContainer(
+                        componentId = "screen_auth",
+                        sectionId = MokThemeSections.ACCESS,
+                        defaultBackgroundColor = WarmWhite
+                    ) {
+                        AuthScreen(
+                            organizations = SeedData.defaultOrganizations,
+                            initialRegisterMode = authInitialRegisterMode,
+                            registrationFormConfig = cachedRegFormConfig,
+                            onAuthenticated = { session ->
+                                portalSession = session
+                                pendingExplicitSession = session
+                                explicitSessionNonce++
+                                showAuthScreen = false
+                            },
+                            onRecoveredBundle = { bundle ->
+                                val sanitized = bundle.session.copy(nationalId = "")
+                                portalSession = sanitized
+                                pendingRecoveryBundle = bundle
+                                pendingExplicitSession = sanitized
+                                explicitSessionNonce++
+                                showAuthScreen = false
+                            },
+                            onContinueAsVisitor = {
+                                if (!portalSession.authenticated) {
+                                    portalSession = defaultVisitorSession()
+                                }
+                                pendingRouteAfterAuth = null
+                                showAuthScreen = false
+                            },
+                            focusAdminSection = pendingRouteAfterAuth == BetmoRoutes.ADMIN,
+                            onOpenStudentOnboarding = {
+                                showAuthScreen = false
+                                pendingRouteAfterAuth = BetmoRoutes.STUDENT_ONBOARDING
                             }
-                            pendingRouteAfterAuth = null
-                            showAuthScreen = false
-                        },
-                        focusAdminSection = pendingRouteAfterAuth == BetmoRoutes.ADMIN,
-                        onOpenStudentOnboarding = {
-                            showAuthScreen = false
-                            pendingRouteAfterAuth = BetmoRoutes.STUDENT_ONBOARDING
-                        }
-                    )
+                        )
+                    }
                 }
             }
         }
@@ -673,6 +705,9 @@ private fun BetmoMainPortal(
     val eventRegistrations by viewModel.eventRegistrations.collectAsStateWithLifecycle()
     val smartMembershipProfile by viewModel.smartMembershipProfile.collectAsStateWithLifecycle()
     val cardThemeConfig by viewModel.cardThemeConfig.collectAsStateWithLifecycle()
+    val cmsConfig by viewModel.cmsConfig.collectAsStateWithLifecycle()
+    var inlineCmsEditMode by rememberSaveable { mutableStateOf(false) }
+    var activeCmsEditTarget by remember { mutableStateOf<MokCmsEditableTarget?>(null) }
     val chatModerationState by viewModel.chatModerationState.collectAsStateWithLifecycle()
     val onlinePresenceUsers by viewModel.onlinePresenceUsers.collectAsStateWithLifecycle()
     val teamForumAuthorizedUserIds by viewModel.teamForumAuthorizedUserIds.collectAsStateWithLifecycle()
@@ -723,14 +758,26 @@ private fun BetmoMainPortal(
 
     // Immediate non-skippable password rotation lock for Bootstrap Admin (`admin/admin`)
     if (portalSession.isAdminSession && portalSession.mustChangePassword) {
-        ForceChangePasswordScreen(
-            username = portalSession.username,
-            isLoading = adminSession.isLoading,
-            errorMessage = adminSession.errorMessage,
-            onSubmitNewPassword = { newPass, confirmPass ->
-                viewModel.changeAdminPassword(newPass, confirmPass)
+        CompositionLocalProvider(
+            LocalMokCardThemeConfig provides cardThemeConfig,
+            LocalMokCmsConfig provides cmsConfig,
+            LocalMokSectionId provides MokThemeSections.ADMIN
+        ) {
+            MokThemedScreenContainer(
+                componentId = "screen_force_change_password",
+                sectionId = MokThemeSections.ADMIN,
+                defaultBackgroundColor = LuxuryBlack
+            ) {
+                ForceChangePasswordScreen(
+                    username = portalSession.username,
+                    isLoading = adminSession.isLoading,
+                    errorMessage = adminSession.errorMessage,
+                    onSubmitNewPassword = { newPass, confirmPass ->
+                        viewModel.changeAdminPassword(newPass, confirmPass)
+                    }
+                )
             }
-        )
+        }
         return
     }
 
@@ -1118,18 +1165,76 @@ private fun BetmoMainPortal(
             }
         ),
         LocalMokCardThemeConfig provides cardThemeConfig,
+        LocalMokCmsConfig provides cmsConfig,
+        LocalMokCmsAdminEditor provides MokCmsAdminEditorController(
+            canEditCms = viewModel.canManageCms(),
+            inlineEditMode = inlineCmsEditMode && viewModel.canManageCms(),
+            onToggleInlineEditMode = {
+                if (viewModel.canManageCms()) {
+                    inlineCmsEditMode = !inlineCmsEditMode
+                }
+            },
+            onOpenTextEditor = { target ->
+                if (viewModel.canManageCms()) {
+                    activeCmsEditTarget = target
+                }
+            },
+            onToggleVisibility = { componentId, titleFa ->
+                viewModel.toggleCmsComponentVisibility(componentId, titleFa)
+            }
+        ),
         LocalMokSectionId provides activeSectionId
     ) {
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
+            val drawerSheetColors = rememberMokResolvedColors(
+                componentId = "chrome_drawer_sheet",
+                sectionId = MokThemeSections.ACCESS,
+                defaultContainerColor = WarmWhite,
+                defaultBackgroundColor = WarmWhite,
+                defaultTitleColor = DarkBrown,
+                defaultTextColor = DarkBrown,
+                defaultIconColor = DarkBrown.copy(alpha = 0.72f),
+                defaultSelectedColor = GoldLight.copy(alpha = 0.30f),
+                defaultUnselectedColor = DarkBrown.copy(alpha = 0.72f)
+            )
+            val drawerContainerBg = if (drawerSheetColors.hasSurfaceOverride || drawerSheetColors.hasBackgroundOverride) {
+                drawerSheetColors.containerColor
+            } else {
+                WarmWhite
+            }
+            val drawerGrad = drawerSheetColors.surfaceGradientBrush()
+            val drawerItemColors = NavigationDrawerItemDefaults.colors(
+                selectedContainerColor = if (drawerSheetColors.hasSelectedOverride) drawerSheetColors.selectedColor else GoldLight.copy(alpha = 0.30f),
+                selectedIconColor = if (drawerSheetColors.hasTitleOverride || drawerSheetColors.hasTextOverride || drawerSheetColors.hasSurfaceOverride) drawerSheetColors.titleColor else DarkBrown,
+                selectedTextColor = if (drawerSheetColors.hasTitleOverride || drawerSheetColors.hasTextOverride || drawerSheetColors.hasSurfaceOverride) drawerSheetColors.titleColor else DarkBrown,
+                unselectedIconColor = if (drawerSheetColors.hasUnselectedOverride) drawerSheetColors.unselectedColor else if (drawerSheetColors.hasIconOverride || drawerSheetColors.hasSurfaceOverride) drawerSheetColors.iconTintColor else DarkBrown.copy(alpha = 0.72f),
+                unselectedTextColor = if (drawerSheetColors.hasUnselectedOverride) drawerSheetColors.unselectedColor else if (drawerSheetColors.hasTextOverride || drawerSheetColors.hasSurfaceOverride) drawerSheetColors.primaryTextColor else DarkBrown
+            )
+            val drawerHeaderColors = rememberMokResolvedColors(
+                componentId = "chrome_drawer_header",
+                sectionId = MokThemeSections.ACCESS,
+                defaultContainerColor = LuxuryBlack,
+                defaultTitleColor = WarmWhite,
+                defaultSubtitleColor = GoldLight,
+                defaultBorderColor = GoldAccent,
+                defaultIconColor = GoldLight
+            )
+            val drawerHeaderBg = if (drawerHeaderColors.hasSurfaceOverride || drawerHeaderColors.hasBackgroundOverride) drawerHeaderColors.containerColor else LuxuryBlack
+            val drawerHeaderTitle = if (drawerHeaderColors.hasTitleOverride || drawerHeaderColors.hasSurfaceOverride) drawerHeaderColors.titleColor else WarmWhite
+            val drawerHeaderSubtitle = if (drawerHeaderColors.hasSubtitleOverride || drawerHeaderColors.hasSurfaceOverride) drawerHeaderColors.subtitleColor else GoldLight
+            val drawerHeaderBorder = if (drawerHeaderColors.hasBorderOverride) SolidColor(drawerHeaderColors.borderColor) else MetallicGoldBrush
+            val drawerHeaderGrad = drawerHeaderColors.surfaceGradientBrush()
+
             ModalDrawerSheet(
-                drawerContainerColor = WarmWhite,
+                drawerContainerColor = drawerContainerBg,
                 modifier = Modifier.width(304.dp)
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxHeight()
+                        .then(if (drawerGrad != null) Modifier.background(drawerGrad) else Modifier)
                         .verticalScroll(rememberScrollState())
                         .padding(vertical = 12.dp)
                 ) {
@@ -1139,19 +1244,21 @@ private fun BetmoMainPortal(
                             .fillMaxWidth()
                             .padding(horizontal = 14.dp, vertical = 6.dp),
                         shape = RoundedCornerShape(18.dp),
-                        color = LuxuryBlack,
-                        border = BorderStroke(1.2.dp, MetallicGoldBrush),
+                        color = drawerHeaderBg,
+                        border = BorderStroke(1.2.dp, drawerHeaderBorder),
                         shadowElevation = 4.dp
                     ) {
                         Row(
-                            modifier = Modifier.padding(14.dp),
+                            modifier = Modifier
+                                .then(if (drawerHeaderGrad != null) Modifier.background(drawerHeaderGrad) else Modifier)
+                                .padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.2.dp, GoldAccent),
-                                color = LuxuryBlack
+                                border = BorderStroke(1.2.dp, if (drawerHeaderColors.hasBorderOverride) drawerHeaderColors.borderColor else GoldAccent),
+                                color = drawerHeaderBg
                             ) {
                                 Image(
                                     painter = painterResource(id = R.drawable.mok_logo),
@@ -1164,9 +1271,9 @@ private fun BetmoMainPortal(
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = stringResource(R.string.btmo_persian_title),
+                                    text = mokCmsText("chrome.drawer.header_title", stringResource(R.string.btmo_persian_title)),
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = WarmWhite,
+                                    color = drawerHeaderTitle,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -1174,7 +1281,7 @@ private fun BetmoMainPortal(
                                 Text(
                                     text = "$currentUserName • ${currentRole.persianLabel}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = GoldLight,
+                                    color = drawerHeaderSubtitle,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -1192,11 +1299,7 @@ private fun BetmoMainPortal(
                             navController.navigate(BetmoRoutes.PROFILE) { launchSingleTop = true }
                         },
                         icon = { Icon(Icons.Default.Person, contentDescription = null) },
-                        colors = NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
-                            selectedIconColor = DarkBrown,
-                            selectedTextColor = DarkBrown
-                        ),
+                        colors = drawerItemColors,
                         modifier = Modifier
                             .padding(horizontal = 12.dp, vertical = 2.dp)
                             .testTag("drawer_item_profile")
@@ -1210,11 +1313,7 @@ private fun BetmoMainPortal(
                             navController.navigate(BetmoRoutes.PAYKARHA) { launchSingleTop = true }
                         },
                         icon = { Icon(Icons.Default.VerifiedUser, contentDescription = null) },
-                        colors = NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
-                            selectedIconColor = DarkBrown,
-                            selectedTextColor = DarkBrown
-                        ),
+                        colors = drawerItemColors,
                         modifier = Modifier
                             .padding(horizontal = 12.dp, vertical = 2.dp)
                             .testTag("drawer_item_paykarha")
@@ -1228,11 +1327,7 @@ private fun BetmoMainPortal(
                             navController.navigate(BetmoRoutes.ABOUT_BTMO) { launchSingleTop = true }
                         },
                         icon = { Icon(Icons.Default.School, contentDescription = null) },
-                        colors = NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
-                            selectedIconColor = DarkBrown,
-                            selectedTextColor = DarkBrown
-                        ),
+                        colors = drawerItemColors,
                         modifier = Modifier
                             .padding(horizontal = 12.dp, vertical = 2.dp)
                             .testTag("drawer_item_music_education")
@@ -1246,11 +1341,7 @@ private fun BetmoMainPortal(
                             navController.navigate(BetmoRoutes.CLINIC_MUSIC) { launchSingleTop = true }
                         },
                         icon = { Icon(Icons.Default.Healing, contentDescription = null) },
-                        colors = NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
-                            selectedIconColor = DarkBrown,
-                            selectedTextColor = DarkBrown
-                        ),
+                        colors = drawerItemColors,
                         modifier = Modifier
                             .padding(horizontal = 12.dp, vertical = 2.dp)
                             .testTag("drawer_item_clinic_music")
@@ -1264,21 +1355,27 @@ private fun BetmoMainPortal(
                             navController.navigate(BetmoRoutes.LANDING) { launchSingleTop = true }
                         },
                         icon = { Icon(Icons.Default.Apartment, contentDescription = null) },
-                        colors = NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
-                            selectedIconColor = DarkBrown,
-                            selectedTextColor = DarkBrown
-                        ),
+                        colors = drawerItemColors,
                         modifier = Modifier
                             .padding(horizontal = 12.dp, vertical = 2.dp)
                             .testTag("drawer_item_landing")
                     )
 
+                    val canManageCmsMenus = viewModel.canManageCms()
                     mainMenuItems.forEach { menu ->
+                        val menuVisId = "drawer_item_${menu.slug.replace('-', '_')}"
+                        val isMenuHidden = cmsConfig.isHidden(menuVisId) || cmsConfig.isHidden("drawer_item_${menu.slug}")
+                        if (isMenuHidden && !canManageCmsMenus) return@forEach
                         val targetRoute = routeForMenuSlug(menu.slug) ?: BetmoRoutes.customCategory(menu.id)
                         val selected = currentRoute == targetRoute
+                        val menuLabel = mokCmsText("chrome.drawer.item_${menu.slug.replace('-', '_')}", menu.title)
                         NavigationDrawerItem(
-                            label = { Text(menu.title, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal) },
+                            label = {
+                                Text(
+                                    text = if (isMenuHidden) "$menuLabel (مخفی)" else menuLabel,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                )
+                            },
                             selected = selected,
                             onClick = {
                                 scope.launch { drawerState.close() }
@@ -1294,6 +1391,7 @@ private fun BetmoMainPortal(
                             ),
                             modifier = Modifier
                                 .padding(horizontal = 12.dp, vertical = 2.dp)
+                                .alpha(if (isMenuHidden) 0.45f else 1f)
                                 .testTag("drawer_item_${menu.slug}")
                         )
                     }
@@ -1311,11 +1409,7 @@ private fun BetmoMainPortal(
                             navController.navigate(BetmoRoutes.ORG_TRACKS) { launchSingleTop = true }
                         },
                         icon = { Icon(Icons.Default.Groups, contentDescription = null) },
-                        colors = NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
-                            selectedIconColor = DarkBrown,
-                            selectedTextColor = DarkBrown
-                        ),
+                        colors = drawerItemColors,
                         modifier = Modifier
                             .padding(horizontal = 12.dp, vertical = 2.dp)
                             .testTag("drawer_item_org_tracks")
@@ -1329,33 +1423,30 @@ private fun BetmoMainPortal(
                             navController.navigate(BetmoRoutes.POSITIONS) { launchSingleTop = true }
                         },
                         icon = { Icon(Icons.Default.Explore, contentDescription = null) },
-                        colors = NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
-                            selectedIconColor = DarkBrown,
-                            selectedTextColor = DarkBrown
-                        ),
+                        colors = drawerItemColors,
                         modifier = Modifier
                             .padding(horizontal = 12.dp, vertical = 2.dp)
                             .testTag("drawer_item_positions")
                     )
 
-                    NavigationDrawerItem(
-                        label = { Text("آشنایی با BTMO") },
-                        selected = currentRoute == BetmoRoutes.ABOUT_BTMO,
-                        onClick = {
-                            scope.launch { drawerState.close() }
-                            navController.navigate(BetmoRoutes.ABOUT_BTMO) { launchSingleTop = true }
-                        },
-                        icon = { Icon(Icons.Default.Hub, contentDescription = null) },
-                        colors = NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
-                            selectedIconColor = DarkBrown,
-                            selectedTextColor = DarkBrown
-                        ),
-                        modifier = Modifier
-                            .padding(horizontal = 12.dp, vertical = 2.dp)
-                            .testTag("drawer_item_about_btmo")
-                    )
+                    val btmoAboutHidden = cmsConfig.isHidden("drawer_item_btmo_about")
+                    if (!btmoAboutHidden || canManageCmsMenus) {
+                        val btmoAboutLabel = mokCmsText("chrome.drawer.item_btmo_about", "آشنایی با BTMO")
+                        NavigationDrawerItem(
+                            label = { Text(if (btmoAboutHidden) "$btmoAboutLabel (مخفی)" else btmoAboutLabel) },
+                            selected = currentRoute == BetmoRoutes.ABOUT_BTMO,
+                            onClick = {
+                                scope.launch { drawerState.close() }
+                                navController.navigate(BetmoRoutes.ABOUT_BTMO) { launchSingleTop = true }
+                            },
+                            icon = { Icon(Icons.Default.Hub, contentDescription = null) },
+                            colors = drawerItemColors,
+                            modifier = Modifier
+                                .padding(horizontal = 12.dp, vertical = 2.dp)
+                                .alpha(if (btmoAboutHidden) 0.45f else 1f)
+                                .testTag("drawer_item_about_btmo")
+                        )
+                    }
 
                     NavigationDrawerItem(
                         label = { Text("سرای نوازندگان (خانه‌های ساز)") },
@@ -1365,11 +1456,7 @@ private fun BetmoMainPortal(
                             navigateWithSpecializedCheck(BetmoRoutes.SARAYE_NAVAZANDEGAN)
                         },
                         icon = { Icon(Icons.Default.MusicNote, contentDescription = null) },
-                        colors = NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
-                            selectedIconColor = DarkBrown,
-                            selectedTextColor = DarkBrown
-                        ),
+                        colors = drawerItemColors,
                         modifier = Modifier
                             .padding(horizontal = 12.dp, vertical = 2.dp)
                             .testTag("drawer_item_houses")
@@ -1383,11 +1470,7 @@ private fun BetmoMainPortal(
                             navController.navigate(BetmoRoutes.CLUBS) { launchSingleTop = true }
                         },
                         icon = { Icon(Icons.Default.Groups, contentDescription = null) },
-                        colors = NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
-                            selectedIconColor = DarkBrown,
-                            selectedTextColor = DarkBrown
-                        ),
+                        colors = drawerItemColors,
                         modifier = Modifier
                             .padding(horizontal = 12.dp, vertical = 2.dp)
                             .testTag("drawer_item_clubs")
@@ -1401,11 +1484,7 @@ private fun BetmoMainPortal(
                             navigateToAccess()
                         },
                         icon = { Icon(Icons.Default.GridView, contentDescription = null) },
-                        colors = NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
-                            selectedIconColor = DarkBrown,
-                            selectedTextColor = DarkBrown
-                        ),
+                        colors = drawerItemColors,
                         modifier = Modifier
                             .padding(horizontal = 12.dp, vertical = 2.dp)
                             .testTag("drawer_item_quick_access")
@@ -1419,11 +1498,7 @@ private fun BetmoMainPortal(
                             navigateWithSpecializedCheck(BetmoRoutes.chatHub())
                         },
                         icon = { Icon(Icons.Default.Forum, contentDescription = null) },
-                        colors = NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
-                            selectedIconColor = DarkBrown,
-                            selectedTextColor = DarkBrown
-                        ),
+                        colors = drawerItemColors,
                         modifier = Modifier
                             .padding(horizontal = 12.dp, vertical = 2.dp)
                             .testTag("drawer_item_chat_hub")
@@ -1437,11 +1512,7 @@ private fun BetmoMainPortal(
                             navController.navigate(BetmoRoutes.AMBASSADOR_PORTAL) { launchSingleTop = true }
                         },
                         icon = { Icon(Icons.Default.VerifiedUser, contentDescription = null) },
-                        colors = NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
-                            selectedIconColor = DarkBrown,
-                            selectedTextColor = DarkBrown
-                        ),
+                        colors = drawerItemColors,
                         modifier = Modifier
                             .padding(horizontal = 12.dp, vertical = 2.dp)
                             .testTag("drawer_item_ambassador")
@@ -1455,33 +1526,30 @@ private fun BetmoMainPortal(
                             navController.navigate(BetmoRoutes.BAND) { launchSingleTop = true }
                         },
                         icon = { Icon(Icons.Default.Layers, contentDescription = null) },
-                        colors = NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
-                            selectedIconColor = DarkBrown,
-                            selectedTextColor = DarkBrown
-                        ),
+                        colors = drawerItemColors,
                         modifier = Modifier
                             .padding(horizontal = 12.dp, vertical = 2.dp)
                             .testTag("drawer_item_band")
                     )
 
-                    NavigationDrawerItem(
-                        label = { Text("اخبار و اطلاعیه‌های MOK") },
-                        selected = currentRoute == BetmoRoutes.NEWS,
-                        onClick = {
-                            scope.launch { drawerState.close() }
-                            navController.navigate(BetmoRoutes.NEWS) { launchSingleTop = true }
-                        },
-                        icon = { Icon(Icons.Default.Newspaper, contentDescription = null) },
-                        colors = NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
-                            selectedIconColor = DarkBrown,
-                            selectedTextColor = DarkBrown
-                        ),
-                        modifier = Modifier
-                            .padding(horizontal = 12.dp, vertical = 2.dp)
-                            .testTag("drawer_item_news")
-                    )
+                    val newsDrawerHidden = cmsConfig.isHidden("drawer_item_news")
+                    if (!newsDrawerHidden || canManageCmsMenus) {
+                        val newsDrawerLabel = mokCmsText("chrome.drawer.item_news", "اخبار و اطلاعیه‌های MOK")
+                        NavigationDrawerItem(
+                            label = { Text(if (newsDrawerHidden) "$newsDrawerLabel (مخفی)" else newsDrawerLabel) },
+                            selected = currentRoute == BetmoRoutes.NEWS,
+                            onClick = {
+                                scope.launch { drawerState.close() }
+                                navController.navigate(BetmoRoutes.NEWS) { launchSingleTop = true }
+                            },
+                            icon = { Icon(Icons.Default.Newspaper, contentDescription = null) },
+                            colors = drawerItemColors,
+                            modifier = Modifier
+                                .padding(horizontal = 12.dp, vertical = 2.dp)
+                                .alpha(if (newsDrawerHidden) 0.45f else 1f)
+                                .testTag("drawer_item_news")
+                        )
+                    }
 
                     NavigationDrawerItem(
                         label = { Text("پورتال پیشنهادات MOK") },
@@ -1491,11 +1559,7 @@ private fun BetmoMainPortal(
                             navController.navigate(BetmoRoutes.SUGGESTIONS) { launchSingleTop = true }
                         },
                         icon = { Icon(Icons.Default.Lightbulb, contentDescription = null) },
-                        colors = NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
-                            selectedIconColor = DarkBrown,
-                            selectedTextColor = DarkBrown
-                        ),
+                        colors = drawerItemColors,
                         modifier = Modifier
                             .padding(horizontal = 12.dp, vertical = 2.dp)
                             .testTag("drawer_item_suggestions")
@@ -1509,11 +1573,7 @@ private fun BetmoMainPortal(
                             navController.navigate(BetmoRoutes.TALENT_PLAN) { launchSingleTop = true }
                         },
                         icon = { Icon(Icons.Default.Stars, contentDescription = null) },
-                        colors = NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
-                            selectedIconColor = DarkBrown,
-                            selectedTextColor = DarkBrown
-                        ),
+                        colors = drawerItemColors,
                         modifier = Modifier
                             .padding(horizontal = 12.dp, vertical = 2.dp)
                             .testTag("drawer_item_talent_plan")
@@ -1535,11 +1595,7 @@ private fun BetmoMainPortal(
                             navController.navigate(BetmoRoutes.NOTIFICATIONS) { launchSingleTop = true }
                         },
                         icon = { Icon(Icons.Default.Notifications, contentDescription = null) },
-                        colors = NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
-                            selectedIconColor = DarkBrown,
-                            selectedTextColor = DarkBrown
-                        ),
+                        colors = drawerItemColors,
                         modifier = Modifier
                             .padding(horizontal = 12.dp, vertical = 2.dp)
                             .testTag("drawer_item_notifications")
@@ -1553,11 +1609,7 @@ private fun BetmoMainPortal(
                             navController.navigate(BetmoRoutes.SUPPORT_TICKETS) { launchSingleTop = true }
                         },
                         icon = { Icon(Icons.Default.SupportAgent, contentDescription = null) },
-                        colors = NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
-                            selectedIconColor = DarkBrown,
-                            selectedTextColor = DarkBrown
-                        ),
+                        colors = drawerItemColors,
                         modifier = Modifier
                             .padding(horizontal = 12.dp, vertical = 2.dp)
                             .testTag("drawer_item_tickets")
@@ -1576,11 +1628,7 @@ private fun BetmoMainPortal(
                             navController.navigate(BetmoRoutes.SEARCH) { launchSingleTop = true }
                         },
                         icon = { Icon(Icons.Default.Search, contentDescription = null) },
-                        colors = NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
-                            selectedIconColor = DarkBrown,
-                            selectedTextColor = DarkBrown
-                        ),
+                        colors = drawerItemColors,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                     )
 
@@ -1592,11 +1640,7 @@ private fun BetmoMainPortal(
                             navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
                         },
                         icon = { Icon(Icons.Default.ContactPhone, contentDescription = null) },
-                        colors = NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
-                            selectedIconColor = DarkBrown,
-                            selectedTextColor = DarkBrown
-                        ),
+                        colors = drawerItemColors,
                         modifier = Modifier
                             .padding(horizontal = 12.dp, vertical = 2.dp)
                             .testTag("drawer_item_contact")
@@ -1610,11 +1654,7 @@ private fun BetmoMainPortal(
                             navController.navigate(BetmoRoutes.STUDENT_ONBOARDING) { launchSingleTop = true }
                         },
                         icon = { Icon(Icons.Default.School, contentDescription = null) },
-                        colors = NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
-                            selectedIconColor = DarkBrown,
-                            selectedTextColor = DarkBrown
-                        ),
+                        colors = drawerItemColors,
                         modifier = Modifier
                             .padding(horizontal = 12.dp, vertical = 2.dp)
                             .testTag("drawer_item_student_onboarding")
@@ -1628,11 +1668,7 @@ private fun BetmoMainPortal(
                             navController.navigate(BetmoRoutes.CHAIRS) { launchSingleTop = true }
                         },
                         icon = { Icon(Icons.Default.Forum, contentDescription = null) },
-                        colors = NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor = GoldLight.copy(alpha = 0.30f),
-                            selectedIconColor = DarkBrown,
-                            selectedTextColor = DarkBrown
-                        ),
+                        colors = drawerItemColors,
                         modifier = Modifier
                             .padding(horizontal = 12.dp, vertical = 2.dp)
                             .testTag("drawer_item_chairs")
@@ -1711,7 +1747,11 @@ private fun BetmoMainPortal(
                     NavigationDrawerItem(
                         label = {
                             Text(
-                                text = if (portalSession.authenticated) "خروج از حساب" else "ورود / ثبت‌نام یا ورود مدیریت"
+                                text = if (portalSession.authenticated) {
+                                    mokCmsText("chrome.drawer.item_logout", "خروج از حساب")
+                                } else {
+                                    mokCmsText("chrome.drawer.item_login", "ورود / ثبت‌نام یا ورود مدیریت")
+                                }
                             )
                         },
                         selected = false,
@@ -1737,15 +1777,20 @@ private fun BetmoMainPortal(
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val isWide = maxWidth >= 720.dp
 
-            val bottomTabs = remember {
+            val homeLabel = mokCmsText("chrome.nav.home", "دسترسی‌ها")
+            val orgsLabel = mokCmsText("chrome.nav.orgs", "تشکل‌ها")
+            val perfLabel = mokCmsText("chrome.nav.performances", "اجراها")
+            val progLabel = mokCmsText("chrome.nav.programs", "برنامه‌ها")
+            val profLabel = mokCmsText("chrome.nav.profile", "پروفایل کاربری")
+            val bottomTabs = remember(homeLabel, orgsLabel, perfLabel, progLabel, profLabel) {
                 listOf(
-                    Triple(BetmoRoutes.ACCESS, "دسترسی‌ها", Icons.Default.GridView),
-                    Triple(BetmoRoutes.COMMUNITY, "تشکل‌ها", Icons.Default.Groups),
-                    Triple(BetmoRoutes.PERFORMANCES, "اجراها", Icons.Default.Stadium),
-                    Triple(BetmoRoutes.PROGRAMS, "برنامه‌ها", Icons.Default.Event),
+                    Triple(BetmoRoutes.ACCESS, homeLabel, Icons.Default.GridView),
+                    Triple(BetmoRoutes.COMMUNITY, orgsLabel, Icons.Default.Groups),
+                    Triple(BetmoRoutes.PERFORMANCES, perfLabel, Icons.Default.Stadium),
+                    Triple(BetmoRoutes.PROGRAMS, progLabel, Icons.Default.Event),
                     Triple(BetmoRoutes.BARG_RIZAN, "برگ\u200Cریزان", Icons.Default.EmojiEvents),
                     Triple(BetmoRoutes.NEWS, "اخبار", Icons.Default.Newspaper),
-                    Triple(BetmoRoutes.PROFILE, "پروفایل کاربری", Icons.Default.Person)
+                    Triple(BetmoRoutes.PROFILE, profLabel, Icons.Default.Person)
                 )
             }
 
@@ -1788,16 +1833,63 @@ private fun BetmoMainPortal(
                 },
                 bottomBar = {
                     if (!isAccessHome && !isWide) {
+                        val bottomBarColors = rememberMokResolvedColors(
+                            componentId = "chrome_bottom_bar",
+                            sectionId = MokThemeSections.ACCESS,
+                            defaultContainerColor = WarmWhite,
+                            defaultBackgroundColor = WarmWhite,
+                            defaultBorderColor = GoldHairline,
+                            defaultTextColor = DarkBrown,
+                            defaultIconColor = DarkBrown,
+                            defaultSelectedColor = DeepGold,
+                            defaultUnselectedColor = DarkBrown.copy(alpha = 0.72f)
+                        )
+                        val barBg = if (bottomBarColors.hasSurfaceOverride || bottomBarColors.hasBackgroundOverride) {
+                            bottomBarColors.containerColor
+                        } else {
+                            WarmWhite
+                        }
+                        val barGrad = bottomBarColors.surfaceGradientBrush()
+                        val barDivider = if (bottomBarColors.hasBorderOverride) bottomBarColors.borderColor else GoldHairline
+                        val selectedPillBg = if (bottomBarColors.hasSelectedOverride) {
+                            bottomBarColors.selectedColor.copy(alpha = 0.20f)
+                        } else {
+                            GoldLight.copy(alpha = 0.42f)
+                        }
+                        val selectedIconTint = when {
+                            bottomBarColors.hasSelectedOverride -> bottomBarColors.selectedColor
+                            bottomBarColors.hasIconOverride -> bottomBarColors.iconTintColor
+                            bottomBarColors.hasSurfaceOverride -> bottomBarColors.primaryTextColor
+                            else -> DarkBrown
+                        }
+                        val selectedLabelColor = when {
+                            bottomBarColors.hasSelectedOverride -> bottomBarColors.selectedColor
+                            bottomBarColors.hasSurfaceOverride -> bottomBarColors.primaryTextColor
+                            else -> DeepGold
+                        }
+                        val unselectedIconTint = when {
+                            bottomBarColors.hasUnselectedOverride -> bottomBarColors.unselectedColor
+                            bottomBarColors.hasSurfaceOverride -> bottomBarColors.primaryTextColor.copy(alpha = 0.65f)
+                            else -> DarkBrown.copy(alpha = 0.65f)
+                        }
+                        val unselectedLabelColor = when {
+                            bottomBarColors.hasUnselectedOverride -> bottomBarColors.unselectedColor
+                            bottomBarColors.hasTextOverride || bottomBarColors.hasSurfaceOverride -> bottomBarColors.primaryTextColor.copy(alpha = 0.78f)
+                            else -> DarkBrown.copy(alpha = 0.78f)
+                        }
+
                         Surface(
-                            color = WarmWhite,
+                            color = barBg,
                             shadowElevation = 4.dp
                         ) {
-                            Column {
+                            Column(
+                                modifier = if (barGrad != null) Modifier.background(barGrad) else Modifier
+                            ) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(1.dp)
-                                        .background(GoldHairline)
+                                        .background(barDivider)
                                 )
                                 Row(
                                     modifier = Modifier
@@ -1830,7 +1922,7 @@ private fun BetmoMainPortal(
                                                 modifier = Modifier
                                                     .clip(RoundedCornerShape(12.dp))
                                                     .background(
-                                                        if (selected) GoldLight.copy(alpha = 0.42f) else Color.Transparent
+                                                        if (selected) selectedPillBg else Color.Transparent
                                                     )
                                                     .padding(horizontal = 8.dp, vertical = 3.dp),
                                                 contentAlignment = Alignment.Center
@@ -1838,7 +1930,7 @@ private fun BetmoMainPortal(
                                                 Icon(
                                                     imageVector = icon,
                                                     contentDescription = label,
-                                                    tint = if (selected) DarkBrown else DarkBrown.copy(alpha = 0.65f),
+                                                    tint = if (selected) selectedIconTint else unselectedIconTint,
                                                     modifier = Modifier.size(19.dp)
                                                 )
                                             }
@@ -1848,7 +1940,7 @@ private fun BetmoMainPortal(
                                                 maxLines = 2,
                                                 textAlign = TextAlign.Center,
                                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (selected) DeepGold else DarkBrown.copy(alpha = 0.78f),
+                                                color = if (selected) selectedLabelColor else unselectedLabelColor,
                                                 style = MaterialTheme.typography.labelSmall.copy(
                                                     fontSize = 9.sp,
                                                     lineHeight = 11.sp
@@ -1869,9 +1961,27 @@ private fun BetmoMainPortal(
                         .padding(innerPadding)
                 ) {
                     if (!isAccessHome && isWide) {
+                        val railColors = rememberMokResolvedColors(
+                            componentId = "chrome_nav_rail",
+                            sectionId = MokThemeSections.ACCESS,
+                            defaultContainerColor = WarmWhite,
+                            defaultTextColor = DarkBrown,
+                            defaultIconColor = DarkBrown,
+                            defaultSelectedColor = DeepGold,
+                            defaultUnselectedColor = DarkBrown.copy(alpha = 0.72f)
+                        )
+                        val railBg = if (railColors.hasSurfaceOverride || railColors.hasBackgroundOverride) railColors.containerColor else WarmWhite
+                        val railFg = if (railColors.hasTextOverride || railColors.hasSurfaceOverride) railColors.primaryTextColor else DarkBrown
+                        val railItemColors = NavigationRailItemDefaults.colors(
+                            selectedIconColor = if (railColors.hasSelectedOverride) railColors.selectedColor else railFg,
+                            selectedTextColor = if (railColors.hasSelectedOverride) railColors.selectedColor else DeepGold,
+                            unselectedIconColor = if (railColors.hasUnselectedOverride) railColors.unselectedColor else railFg.copy(alpha = 0.72f),
+                            unselectedTextColor = if (railColors.hasUnselectedOverride) railColors.unselectedColor else railFg.copy(alpha = 0.78f),
+                            indicatorColor = if (railColors.hasSelectedOverride) railColors.selectedColor.copy(alpha = 0.22f) else GoldLight.copy(alpha = 0.40f)
+                        )
                         NavigationRail(
-                            containerColor = WarmWhite,
-                            contentColor = DarkBrown
+                            containerColor = railBg,
+                            contentColor = railFg
                         ) {
                             Column(
                                 modifier = Modifier
@@ -1885,11 +1995,7 @@ private fun BetmoMainPortal(
                                     onClick = navigateToAccess,
                                     icon = { Icon(Icons.Default.GridView, contentDescription = "دسترسی‌ها") },
                                     label = { Text("دسترسی‌ها", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                    colors = NavigationRailItemDefaults.colors(
-                                        selectedIconColor = DarkBrown,
-                                        selectedTextColor = DeepGold,
-                                        indicatorColor = GoldLight.copy(alpha = 0.40f)
-                                    ),
+                                    colors = railItemColors,
                                     modifier = Modifier.testTag("rail_item_access")
                                 )
                                 mainMenuItems.forEach { menu ->
@@ -1900,11 +2006,7 @@ private fun BetmoMainPortal(
                                         onClick = { openMainSlug(menu.slug) },
                                         icon = { Icon(iconForMenuSlug(menu.slug), contentDescription = menu.title) },
                                         label = { Text(menu.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                        colors = NavigationRailItemDefaults.colors(
-                                            selectedIconColor = DarkBrown,
-                                            selectedTextColor = DeepGold,
-                                            indicatorColor = GoldLight.copy(alpha = 0.40f)
-                                        )
+                                        colors = railItemColors
                                     )
                                 }
                                 NavigationRailItem(
@@ -1912,66 +2014,42 @@ private fun BetmoMainPortal(
                                     onClick = { navController.navigate(BetmoRoutes.NEWS) { launchSingleTop = true } },
                                     icon = { Icon(Icons.Default.Newspaper, contentDescription = "اخبار") },
                                     label = { Text("اخبار", maxLines = 1) },
-                                    colors = NavigationRailItemDefaults.colors(
-                                        selectedIconColor = DarkBrown,
-                                        selectedTextColor = DeepGold,
-                                        indicatorColor = GoldLight.copy(alpha = 0.40f)
-                                    )
+                                    colors = railItemColors
                                 )
                                 NavigationRailItem(
                                     selected = currentRoute == BetmoRoutes.BAND,
                                     onClick = { navController.navigate(BetmoRoutes.BAND) { launchSingleTop = true } },
                                     icon = { Icon(Icons.Default.Layers, contentDescription = "گروه‌نوازی") },
                                     label = { Text("گروه‌نوازی", maxLines = 1) },
-                                    colors = NavigationRailItemDefaults.colors(
-                                        selectedIconColor = DarkBrown,
-                                        selectedTextColor = DeepGold,
-                                        indicatorColor = GoldLight.copy(alpha = 0.40f)
-                                    )
+                                    colors = railItemColors
                                 )
                                 NavigationRailItem(
                                     selected = currentRoute == BetmoRoutes.POSITIONS,
                                     onClick = { navController.navigate(BetmoRoutes.POSITIONS) { launchSingleTop = true } },
                                     icon = { Icon(Icons.Default.Explore, contentDescription = "۴ دسته‌بندی") },
                                     label = { Text("دسته‌بندی‌ها", maxLines = 1) },
-                                    colors = NavigationRailItemDefaults.colors(
-                                        selectedIconColor = DarkBrown,
-                                        selectedTextColor = DeepGold,
-                                        indicatorColor = GoldLight.copy(alpha = 0.40f)
-                                    )
+                                    colors = railItemColors
                                 )
                                 NavigationRailItem(
                                     selected = currentRoute == BetmoRoutes.CLUBS,
                                     onClick = { navController.navigate(BetmoRoutes.CLUBS) { launchSingleTop = true } },
                                     icon = { Icon(Icons.Default.VideoLibrary, contentDescription = "باشگاه‌ها") },
                                     label = { Text("باشگاه‌ها", maxLines = 1) },
-                                    colors = NavigationRailItemDefaults.colors(
-                                        selectedIconColor = DarkBrown,
-                                        selectedTextColor = DeepGold,
-                                        indicatorColor = GoldLight.copy(alpha = 0.40f)
-                                    )
+                                    colors = railItemColors
                                 )
                                 NavigationRailItem(
                                     selected = currentRoute == BetmoRoutes.CONTACT,
                                     onClick = { navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true } },
                                     icon = { Icon(Icons.Default.ContactPhone, contentDescription = "ارتباط با ما") },
                                     label = { Text("ارتباط با ما", maxLines = 1) },
-                                    colors = NavigationRailItemDefaults.colors(
-                                        selectedIconColor = DarkBrown,
-                                        selectedTextColor = DeepGold,
-                                        indicatorColor = GoldLight.copy(alpha = 0.40f)
-                                    )
+                                    colors = railItemColors
                                 )
                                 NavigationRailItem(
                                     selected = currentRoute == BetmoRoutes.PROFILE,
                                     onClick = { navController.navigate(BetmoRoutes.PROFILE) { launchSingleTop = true } },
                                     icon = { Icon(Icons.Default.Person, contentDescription = "پروفایل کاربری") },
                                     label = { Text("پروفایل کاربری", maxLines = 1) },
-                                    colors = NavigationRailItemDefaults.colors(
-                                        selectedIconColor = DarkBrown,
-                                        selectedTextColor = DeepGold,
-                                        indicatorColor = GoldLight.copy(alpha = 0.40f)
-                                    )
+                                    colors = railItemColors
                                 )
                             }
                         }
@@ -2000,6 +2078,11 @@ private fun BetmoMainPortal(
                             }
                         }
 
+                        MokThemedScreenContainer(
+                            componentId = MokAppColorRegistry.screenComponentIdForRoute(currentRoute),
+                            sectionId = activeSectionId,
+                            defaultBackgroundColor = CreamBg
+                        ) {
                         NavHost(
                             navController = navController,
                             startDestination = BetmoRoutes.ACCESS,
@@ -2242,12 +2325,11 @@ private fun BetmoMainPortal(
                                         navController.navigate(BetmoRoutes.SECTOR_MUSICIANS) { launchSingleTop = true }
                                     },
                                     notableMembers = notableMembers,
-                                    onUploadMemberPhoto = viewModel::uploadPublicMemberPhoto,
-                                    onRegisterOrgMemberInGazette = { f, l, inst, desc, orgName, trackType, photo, onDone ->
-                                        requireAuthOr(BetmoRoutes.SECTOR_STUDENT) {
-                                            viewModel.registerOrgMemberInGazette(f, l, inst, desc, orgName, trackType, photo, onDone)
-                                        }
+                                    onUploadMemberPhoto = { fileName, bytes, mime, onUploaded, _ ->
+                                        viewModel.uploadNotableMemberPhoto(fileName, bytes, mime, onUploaded)
                                     },
+                                    onSaveNotableMember = viewModel::saveNotableMember,
+                                    onDeleteNotableMember = viewModel::deleteNotableMember,
                                     onOpenSmartMembership = {
                                         navController.navigate(
                                             BetmoRoutes.smartMembership(SmartMembershipCategory.STUDENT.key)
@@ -2317,12 +2399,11 @@ private fun BetmoMainPortal(
                                         navController.navigate(BetmoRoutes.SECTOR_MUSICIANS) { launchSingleTop = true }
                                     },
                                     notableMembers = notableMembers,
-                                    onUploadMemberPhoto = viewModel::uploadPublicMemberPhoto,
-                                    onRegisterOrgMemberInGazette = { f, l, inst, desc, orgName, trackType, photo, onDone ->
-                                        requireAuthOr(BetmoRoutes.SECTOR_UNIVERSITY) {
-                                            viewModel.registerOrgMemberInGazette(f, l, inst, desc, orgName, trackType, photo, onDone)
-                                        }
+                                    onUploadMemberPhoto = { fileName, bytes, mime, onUploaded, _ ->
+                                        viewModel.uploadNotableMemberPhoto(fileName, bytes, mime, onUploaded)
                                     },
+                                    onSaveNotableMember = viewModel::saveNotableMember,
+                                    onDeleteNotableMember = viewModel::deleteNotableMember,
                                     onOpenSmartMembership = {
                                         navController.navigate(
                                             BetmoRoutes.smartMembership(SmartMembershipCategory.UNIVERSITY.key)
@@ -2377,12 +2458,11 @@ private fun BetmoMainPortal(
                                         navController.navigate(BetmoRoutes.ORG_TRACKS) { launchSingleTop = true }
                                     },
                                     notableMembers = notableMembers,
-                                    onUploadMemberPhoto = viewModel::uploadPublicMemberPhoto,
-                                    onRegisterOrgMemberInGazette = { f, l, inst, desc, orgName, trackType, photo, onDone ->
-                                        requireAuthOr(BetmoRoutes.AZAD_KANOON) {
-                                            viewModel.registerOrgMemberInGazette(f, l, inst, desc, orgName, trackType, photo, onDone)
-                                        }
-                                    }
+                                    onUploadMemberPhoto = { fileName, bytes, mime, onUploaded, _ ->
+                                        viewModel.uploadNotableMemberPhoto(fileName, bytes, mime, onUploaded)
+                                    },
+                                    onSaveNotableMember = viewModel::saveNotableMember,
+                                    onDeleteNotableMember = viewModel::deleteNotableMember
                                 )
                             }
 
@@ -2434,12 +2514,11 @@ private fun BetmoMainPortal(
                                         navController.navigate(BetmoRoutes.SECTOR_MUSICIANS) { launchSingleTop = true }
                                     },
                                     notableMembers = notableMembers,
-                                    onUploadMemberPhoto = viewModel::uploadPublicMemberPhoto,
-                                    onRegisterOrgMemberInGazette = { f, l, inst, desc, orgName, trackType, photo, onDone ->
-                                        requireAuthOr(BetmoRoutes.SECTOR_CIVIC) {
-                                            viewModel.registerOrgMemberInGazette(f, l, inst, desc, orgName, trackType, photo, onDone)
-                                        }
+                                    onUploadMemberPhoto = { fileName, bytes, mime, onUploaded, _ ->
+                                        viewModel.uploadNotableMemberPhoto(fileName, bytes, mime, onUploaded)
                                     },
+                                    onSaveNotableMember = viewModel::saveNotableMember,
+                                    onDeleteNotableMember = viewModel::deleteNotableMember,
                                     onOpenSmartMembership = {
                                         navController.navigate(
                                             BetmoRoutes.smartMembership(SmartMembershipCategory.FREE_CITIZEN.key)
@@ -2526,12 +2605,11 @@ private fun BetmoMainPortal(
                                         navController.navigate(BetmoRoutes.orgDetail(orgId)) { launchSingleTop = true }
                                     },
                                     notableMembers = notableMembers,
-                                    onUploadMemberPhoto = viewModel::uploadPublicMemberPhoto,
-                                    onRegisterOrgMemberInGazette = { f, l, inst, desc, orgName, trackType, photo, onDone ->
-                                        requireAuthOr(BetmoRoutes.SECTOR_MUSICIANS) {
-                                            viewModel.registerOrgMemberInGazette(f, l, inst, desc, orgName, trackType, photo, onDone)
-                                        }
+                                    onUploadMemberPhoto = { fileName, bytes, mime, onUploaded, _ ->
+                                        viewModel.uploadNotableMemberPhoto(fileName, bytes, mime, onUploaded)
                                     },
+                                    onSaveNotableMember = viewModel::saveNotableMember,
+                                    onDeleteNotableMember = viewModel::deleteNotableMember,
                                     isAuthenticated = portalSession.authenticated,
                                     onOpenAuth = { registerMode ->
                                         onOpenAuth(registerMode, BetmoRoutes.SECTOR_MUSICIANS)
@@ -2626,12 +2704,11 @@ private fun BetmoMainPortal(
                                         navController.navigate(BetmoRoutes.orgDetail(orgId)) { launchSingleTop = true }
                                     },
                                     notableMembers = notableMembers,
-                                    onUploadMemberPhoto = viewModel::uploadPublicMemberPhoto,
-                                    onRegisterOrgMemberInGazette = { f, l, inst, desc, orgName, trackType, photo, onDone ->
-                                        requireAuthOr(BetmoRoutes.SECTOR_MUSICIANS) {
-                                            viewModel.registerOrgMemberInGazette(f, l, inst, desc, orgName, trackType, photo, onDone)
-                                        }
+                                    onUploadMemberPhoto = { fileName, bytes, mime, onUploaded, _ ->
+                                        viewModel.uploadNotableMemberPhoto(fileName, bytes, mime, onUploaded)
                                     },
+                                    onSaveNotableMember = viewModel::saveNotableMember,
+                                    onDeleteNotableMember = viewModel::deleteNotableMember,
                                     isAuthenticated = portalSession.authenticated,
                                     onOpenAuth = { registerMode ->
                                         onOpenAuth(registerMode, BetmoRoutes.SECTOR_MUSICIANS)
@@ -2710,12 +2787,11 @@ private fun BetmoMainPortal(
                                         navController.navigate(BetmoRoutes.product(productId)) { launchSingleTop = true }
                                     },
                                     notableMembers = notableMembers,
-                                    onUploadMemberPhoto = viewModel::uploadPublicMemberPhoto,
-                                    onRegisterOrgMemberInGazette = { f, l, inst, desc, orgName, trackType, photo, onDone ->
-                                        requireAuthOr(BetmoRoutes.orgDetail(orgId)) {
-                                            viewModel.registerOrgMemberInGazette(f, l, inst, desc, orgName, trackType, photo, onDone)
-                                        }
+                                    onUploadMemberPhoto = { fileName, bytes, mime, onUploaded, _ ->
+                                        viewModel.uploadNotableMemberPhoto(fileName, bytes, mime, onUploaded)
                                     },
+                                    onSaveNotableMember = viewModel::saveNotableMember,
+                                    onDeleteNotableMember = viewModel::deleteNotableMember,
                                     sectionMembership = sectionMemberships.firstOrNull {
                                         it.userId == portalSession.userId &&
                                             it.sectionType == SectionType.ORGANIZATION &&
@@ -3191,12 +3267,11 @@ private fun BetmoMainPortal(
                                         navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
                                     },
                                     notableMembers = notableMembers,
-                                    onUploadMemberPhoto = viewModel::uploadPublicMemberPhoto,
-                                    onRegisterOrgMemberInGazette = { f, l, inst, desc, orgName, trackType, photo, onDone ->
-                                        requireAuthOr(BetmoRoutes.ATLAS_PORTAL) {
-                                            viewModel.registerOrgMemberInGazette(f, l, inst, desc, orgName, trackType, photo, onDone)
-                                        }
-                                    }
+                                    onUploadMemberPhoto = { fileName, bytes, mime, onUploaded, _ ->
+                                        viewModel.uploadNotableMemberPhoto(fileName, bytes, mime, onUploaded)
+                                    },
+                                    onSaveNotableMember = viewModel::saveNotableMember,
+                                    onDeleteNotableMember = viewModel::deleteNotableMember
                                 )
                             }
 
@@ -3385,7 +3460,7 @@ private fun BetmoMainPortal(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .background(CreamBg)
+                                        .background(mokScreenBackgroundFallback())
                                         .verticalScroll(rememberScrollState())
                                         .padding(16.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -5173,6 +5248,7 @@ private fun BetmoMainPortal(
                                 }
                             }
                         }
+                        }
 
                         if (!isAccessHome && currentRoute != BetmoRoutes.ADMIN && currentRoute != BetmoRoutes.CHAT_HUB) {
                             QuickAccessFloatingButton(
@@ -5344,6 +5420,18 @@ private fun BetmoMainPortal(
             title = title,
             url = url,
             onDismiss = { inAppBrowserTarget = null }
+        )
+    }
+
+    activeCmsEditTarget?.let { target ->
+        MokUniversalTextEditorDialog(
+            target = target,
+            currentConfig = cmsConfig,
+            onSave = { updated ->
+                viewModel.saveCmsConfig(updated)
+                activeCmsEditTarget = null
+            },
+            onDismiss = { activeCmsEditTarget = null }
         )
     }
 

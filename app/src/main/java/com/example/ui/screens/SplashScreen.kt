@@ -88,9 +88,13 @@ import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.MokDeepNavy
 import com.example.ui.theme.MokMidnight
 import com.example.ui.theme.MokNavySlate
+import androidx.compose.ui.graphics.SolidColor
+import com.example.ui.theme.LocalMokScreenComponentId
+import com.example.ui.theme.MokThemeSections
 import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.rememberMokResolvedColors
 
 private data class SplashQuickTileSpec(
     val routeKey: String,
@@ -150,16 +154,56 @@ fun SplashScreen(
         )
     }
 
+    val splashScreenColors = rememberMokResolvedColors(
+        componentId = "screen_splash",
+        sectionId = MokThemeSections.ACCESS,
+        defaultContainerColor = MokDeepNavy,
+        defaultBackgroundColor = MokMidnight,
+        defaultTitleColor = GoldLight,
+        defaultTextColor = WarmWhite,
+        defaultBorderColor = GoldAccent
+    )
+    val splashClubsColors = rememberMokResolvedColors(
+        componentId = "splash_clubs_card",
+        sectionId = MokThemeSections.ACCESS,
+        defaultContainerColor = MokDeepNavy,
+        defaultTitleColor = GoldLight,
+        defaultTextColor = WarmWhite,
+        defaultIconColor = MokMidnight,
+        defaultBorderColor = GoldAccent
+    )
+    val splashTileColors = rememberMokResolvedColors(
+        componentId = "splash_quick_tiles",
+        sectionId = MokThemeSections.ACCESS,
+        defaultContainerColor = MokDeepNavy,
+        defaultTextColor = WarmWhite,
+        defaultSubtitleColor = GoldLight,
+        defaultBorderColor = GoldAccent
+    )
+    val effectiveScrimBrush = when {
+        splashScreenColors.hasCustomGradient -> splashScreenColors.surfaceGradientBrush() ?: Brush.verticalGradient(
+            listOf(MokMidnight.copy(alpha = 0.62f), MokDeepNavy.copy(alpha = 0.54f), MokMidnight.copy(alpha = 0.90f))
+        )
+        splashScreenColors.hasBackgroundOverride || splashScreenColors.hasSurfaceOverride -> Brush.verticalGradient(
+            listOf(
+                splashScreenColors.backgroundColor.copy(alpha = 0.72f),
+                splashScreenColors.containerColor.copy(alpha = 0.66f),
+                splashScreenColors.backgroundColor.copy(alpha = 0.90f)
+            )
+        )
+        else -> Brush.verticalGradient(
+            0.0f to MokMidnight.copy(alpha = 0.62f),
+            0.48f to MokDeepNavy.copy(alpha = 0.54f),
+            1.0f to MokMidnight.copy(alpha = 0.90f)
+        )
+    }
+
     LoopingVideoBackground(
         videoResId = R.raw.bg_piano_mok,
         fallbackImageRes = R.drawable.bg_piano_mok_poster,
         contentDescription = "نمای پیانو و فضای موسیقی MOK",
         testTagName = "splash_piano_video_bg",
-        scrimBrush = Brush.verticalGradient(
-            0.0f to MokMidnight.copy(alpha = 0.62f),
-            0.48f to MokDeepNavy.copy(alpha = 0.54f),
-            1.0f to MokMidnight.copy(alpha = 0.90f)
-        )
+        scrimBrush = effectiveScrimBrush
     ) {
         FloatingMusicalAtmosphere(darkTheme = true)
 
@@ -237,7 +281,10 @@ fun SplashScreen(
                         }
 
                         Text(
-                            text = "تشکل‌ها، گروه‌نوازی، اجراها، آموزش و فعالیت‌های موسیقی استان کرمانشاه",
+                            text = com.example.ui.cms.mokCmsText(
+                                "home.hero.subtitle",
+                                "تشکل‌ها، گروه‌نوازی، اجراها، آموزش و فعالیت‌های موسیقی استان کرمانشاه"
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = WarmWhite.copy(alpha = 0.94f),
                             fontWeight = FontWeight.SemiBold,
@@ -245,11 +292,26 @@ fun SplashScreen(
                         )
 
                         // Featured independent Clubs Card matching reference screenshot
+                        val clubsBg = if (splashClubsColors.hasSurfaceOverride || splashClubsColors.hasBackgroundOverride) {
+                            splashClubsColors.containerColor
+                        } else {
+                            MokDeepNavy.copy(alpha = 0.90f)
+                        }
+                        val clubsBorder = if (splashClubsColors.hasBorderOverride) {
+                            SolidColor(splashClubsColors.borderColor)
+                        } else {
+                            MetallicGoldBrush
+                        }
+                        val clubsGrad = splashClubsColors.surfaceGradientBrush()
+                        com.example.ui.cms.MokCmsVisibilityBox(
+                            componentId = "home_hero_card",
+                            titleFa = "کارت باشگاه‌ها در صفحه اصلی"
+                        ) {
                         Surface(
                             onClick = { onNavigateQuickTarget("CLUBS") },
                             shape = RoundedCornerShape(16.dp),
-                            color = MokDeepNavy.copy(alpha = 0.90f),
-                            border = BorderStroke(1.3.dp, MetallicGoldBrush),
+                            color = clubsBg,
+                            border = BorderStroke(1.3.dp, clubsBorder),
                             shadowElevation = 7.dp,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -259,6 +321,7 @@ fun SplashScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .then(if (clubsGrad != null) Modifier.background(clubsGrad) else Modifier)
                                     .padding(horizontal = 12.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -267,13 +330,13 @@ fun SplashScreen(
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(GoldAccent),
+                                        .background(if (splashClubsColors.hasButtonOverride) splashClubsColors.buttonColor else GoldAccent),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.VideoLibrary,
                                         contentDescription = "باشگاه‌های MOK",
-                                        tint = MokMidnight,
+                                        tint = if (splashClubsColors.hasIconOverride) splashClubsColors.iconTintColor else MokMidnight,
                                         modifier = Modifier.size(26.dp)
                                     )
                                 }
@@ -282,23 +345,24 @@ fun SplashScreen(
                                     verticalArrangement = Arrangement.spacedBy(3.dp)
                                 ) {
                                     Text(
-                                        text = "باشگاه‌ها",
+                                        text = com.example.ui.cms.mokCmsText("home.hero.title", "باشگاه‌ها"),
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = GoldLight,
+                                        color = if (splashClubsColors.hasTitleOverride || splashClubsColors.hasSurfaceOverride) splashClubsColors.titleColor else GoldLight,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "به تولیدات موسیقی کرمانشاه گوش بسپارید.",
+                                        text = com.example.ui.cms.mokCmsText("home.hero.desc", "به تولیدات موسیقی کرمانشاه گوش بسپارید."),
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = WarmWhite.copy(alpha = 0.90f)
+                                        color = if (splashClubsColors.hasTextOverride || splashClubsColors.hasSurfaceOverride) splashClubsColors.primaryTextColor else WarmWhite.copy(alpha = 0.90f)
                                     )
                                 }
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                     contentDescription = "ورود به باشگاه‌ها",
-                                    tint = WarmWhite.copy(alpha = 0.92f)
+                                    tint = if (splashClubsColors.hasIconOverride || splashClubsColors.hasSurfaceOverride) splashClubsColors.iconTintColor else WarmWhite.copy(alpha = 0.92f)
                                 )
                             }
+                        }
                         }
 
                         // Musical divider with centered yellow MusicNote icon
@@ -329,7 +393,7 @@ fun SplashScreen(
                         }
 
                         Text(
-                            text = "دسترسی سریع بخش‌های MOK",
+                            text = com.example.ui.cms.mokCmsText("home.section.quick_access_title", "دسترسی سریع بخش‌های MOK"),
                             style = MaterialTheme.typography.titleSmall,
                             color = WarmWhite,
                             fontWeight = FontWeight.Bold,
@@ -345,14 +409,14 @@ fun SplashScreen(
                                 .testTag("splash_quick_grid"),
                             verticalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
-                            SplashQuickRow(tiles = quickRow1, onTileClick = onNavigateQuickTarget)
-                            SplashQuickRow(tiles = quickRow2, onTileClick = onNavigateQuickTarget)
+                            SplashQuickRow(tiles = quickRow1, tileColors = splashTileColors, onTileClick = onNavigateQuickTarget)
+                            SplashQuickRow(tiles = quickRow2, tileColors = splashTileColors, onTileClick = onNavigateQuickTarget)
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("splash_extra_tiles_grid")
                             ) {
-                                SplashQuickRow(tiles = extraPerformanceTiles, onTileClick = onNavigateQuickTarget)
+                                SplashQuickRow(tiles = extraPerformanceTiles, tileColors = splashTileColors, onTileClick = onNavigateQuickTarget)
                             }
                         }
                     }
@@ -408,8 +472,31 @@ fun SplashScreen(
 @Composable
 private fun SplashQuickRow(
     tiles: List<SplashQuickTileSpec>,
+    tileColors: com.example.ui.theme.ResolvedMokCardColors,
     onTileClick: (String) -> Unit
 ) {
+    val tileSurfaceColor = if (tileColors.hasSurfaceOverride || tileColors.hasBackgroundOverride) {
+        tileColors.containerColor
+    } else {
+        MokDeepNavy.copy(alpha = 0.88f)
+    }
+    val tileBorderColor = if (tileColors.hasBorderOverride) {
+        tileColors.borderColor
+    } else {
+        GoldAccent.copy(alpha = 0.58f)
+    }
+    val tileTextColor = if (tileColors.hasTextOverride || tileColors.hasSurfaceOverride) {
+        tileColors.primaryTextColor
+    } else {
+        WarmWhite
+    }
+    val tileSubtitleColor = if (tileColors.hasSubtitleOverride || tileColors.hasSurfaceOverride) {
+        tileColors.subtitleColor
+    } else {
+        GoldLight.copy(alpha = 0.92f)
+    }
+    val tileGrad = tileColors.surfaceGradientBrush()
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
@@ -418,8 +505,8 @@ private fun SplashQuickRow(
             Surface(
                 onClick = { onTileClick(tile.routeKey) },
                 shape = RoundedCornerShape(14.dp),
-                color = MokDeepNavy.copy(alpha = 0.88f),
-                border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.58f)),
+                color = tileSurfaceColor,
+                border = BorderStroke(1.dp, tileBorderColor),
                 shadowElevation = 4.dp,
                 modifier = Modifier
                     .weight(1f)
@@ -429,6 +516,7 @@ private fun SplashQuickRow(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
+                        .then(if (tileGrad != null) Modifier.background(tileGrad) else Modifier)
                         .padding(
                             horizontal = 4.dp,
                             vertical = if (tile.showSubtitle && tile.subtitle.isNotBlank()) 6.dp else 8.dp
@@ -440,7 +528,7 @@ private fun SplashQuickRow(
                         modifier = Modifier
                             .size(if (tile.showSubtitle && tile.subtitle.isNotBlank()) 34.dp else 38.dp)
                             .clip(RoundedCornerShape(11.dp))
-                            .background(tile.badgeColor),
+                            .background(if (tileColors.hasButtonOverride) tileColors.buttonColor else tile.badgeColor),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -450,7 +538,7 @@ private fun SplashQuickRow(
                             } else {
                                 tile.label
                             },
-                            tint = tile.iconTint,
+                            tint = if (tileColors.hasIconOverride) tileColors.iconTintColor else tile.iconTint,
                             modifier = Modifier.size(if (tile.showSubtitle && tile.subtitle.isNotBlank()) 18.dp else 20.dp)
                         )
                     }
@@ -458,7 +546,7 @@ private fun SplashQuickRow(
                     Text(
                         text = tile.label,
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                        color = WarmWhite,
+                        color = tileTextColor,
                         fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center,
                         maxLines = if (tile.showSubtitle && tile.subtitle.isNotBlank()) 1 else 2,
@@ -472,7 +560,7 @@ private fun SplashQuickRow(
                                 fontSize = 8.5.sp,
                                 lineHeight = 10.sp
                             ),
-                            color = GoldLight.copy(alpha = 0.92f),
+                            color = tileSubtitleColor,
                             fontWeight = FontWeight.Medium,
                             textAlign = TextAlign.Center,
                             maxLines = 1,

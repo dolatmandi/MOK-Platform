@@ -123,7 +123,9 @@ fun UniversitySectorScreen(
         mimeType: String,
         onUploaded: (String) -> Unit
     ) -> Unit = { _, _, _, _, _ -> },
-    onSaveIntroVideo: (newVideoUrl: String, newCoverUrl: String) -> Unit = { _, _ -> }
+    onSaveIntroVideo: (newVideoUrl: String, newCoverUrl: String) -> Unit = { _, _ -> },
+    onSaveNotableMember: ((NotableMember) -> Unit)? = null,
+    onDeleteNotableMember: ((String) -> Unit)? = null
 ) {
     val universityOrgs = organizations.filter { it.active && it.resolvedSectorKey() == "UNIVERSITY" }
     val uniOrgIds = universityOrgs.map { it.id }.toSet() + setOf("org_azad_kanoon_honari", "org_azad_university", "org_applied_science")
@@ -133,7 +135,7 @@ fun UniversitySectorScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBg),
+            .background(com.example.ui.theme.mokScreenBackgroundFallback()),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
@@ -217,8 +219,11 @@ fun UniversitySectorScreen(
                     organizationName = "تشکلهای دانشجویی موسیقی کرمانشاه",
                     notableMembers = notableMembers,
                     currentUserName = session.displayName,
+                    canManageCards = session.canManageNotableMemberCards,
                     onUploadPhoto = onUploadMemberPhoto,
-                    onRegisterMember = onRegisterOrgMemberInGazette
+                    onRegisterMember = onRegisterOrgMemberInGazette,
+                    onSaveMember = onSaveNotableMember,
+                    onDeleteMember = onDeleteNotableMember
                 )
             }
 
@@ -267,7 +272,9 @@ fun AzadKanoonScreen(
         trackType: String,
         photoUrl: String,
         onSuccess: () -> Unit
-    ) -> Unit = { _, _, _, _, _, _, _, onDone -> onDone() }
+    ) -> Unit = { _, _, _, _, _, _, _, onDone -> onDone() },
+    onSaveNotableMember: ((NotableMember) -> Unit)? = null,
+    onDeleteNotableMember: ((String) -> Unit)? = null
 ) {
     val targetOrgId = organization?.id ?: "org_azad_kanoon_honari"
     val currentMemberships = memberships.filter { it.organizationId == targetOrgId }
@@ -276,7 +283,7 @@ fun AzadKanoonScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBg),
+            .background(com.example.ui.theme.mokScreenBackgroundFallback()),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
@@ -381,8 +388,11 @@ fun AzadKanoonScreen(
                     organizationName = organization?.name ?: "کانون هنری دانشگاه آزاد",
                     notableMembers = notableMembers,
                     currentUserName = session.displayName,
+                    canManageCards = session.canManageNotableMemberCards,
                     onUploadPhoto = onUploadMemberPhoto,
-                    onRegisterMember = onRegisterOrgMemberInGazette
+                    onRegisterMember = onRegisterOrgMemberInGazette,
+                    onSaveMember = onSaveNotableMember,
+                    onDeleteMember = onDeleteNotableMember
                 )
             }
 

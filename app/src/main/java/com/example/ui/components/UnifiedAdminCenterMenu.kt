@@ -115,7 +115,9 @@ fun buildAdminCenterMenuTree(
     archiveCount: Int,
     canManageUsers: Boolean,
     canManageStructures: Boolean,
-    canManageContent: Boolean
+    canManageContent: Boolean,
+    hallBannersCount: Int = 0,
+    bargRizanVideosCount: Int = 0
 ): List<AdminMenuCategorySpec> {
     val houses = structures.filter { it.sectionType == SectionType.HOUSE }
     val clubs = structures.filter { it.sectionType == SectionType.CLUB }
@@ -239,6 +241,79 @@ fun buildAdminCenterMenuTree(
         )
 
         if (canManageStructures) {
+            // ۱.۵ مدیریت یکپارچه ظرفیت‌ها
+            add(
+                AdminMenuCategorySpec(
+                    category = AdminCenterCategoryKey.CAPACITY_MGMT,
+                    icon = Icons.Default.Tune,
+                    accentColor = DeepGold,
+                    totalBadgeCount = structures.size,
+                    pendingBadgeCount = structures.sumOf { it.pendingRequestsCount },
+                    items = listOf(
+                        AdminMenuLeafItem(
+                            routeId = "CAPACITY_ALL",
+                            title = "نمای یکپارچه ظرفیت تمام ساختارها",
+                            icon = Icons.Default.Tune,
+                            badgeCount = structures.size,
+                            pendingBadgeCount = structures.sumOf { it.pendingRequestsCount },
+                            destination = AdminCenterNavDestination(
+                                routeId = "CAPACITY_ALL",
+                                category = AdminCenterCategoryKey.CAPACITY_MGMT,
+                                title = "مدیریت یکپارچه ظرفیت‌ها"
+                            )
+                        ),
+                        AdminMenuLeafItem(
+                            routeId = "CAPACITY_HOUSES",
+                            title = "ظرفیت خانه‌های ساز و آواز",
+                            icon = Icons.Default.LibraryMusic,
+                            badgeCount = houses.size,
+                            destination = AdminCenterNavDestination(
+                                routeId = "CAPACITY_HOUSES",
+                                category = AdminCenterCategoryKey.CAPACITY_MGMT,
+                                title = "ظرفیت خانه‌ها",
+                                sectionType = SectionType.HOUSE
+                            )
+                        ),
+                        AdminMenuLeafItem(
+                            routeId = "CAPACITY_CLUBS",
+                            title = "ظرفیت و نمایش کلوب‌ها و باشگاه‌ها",
+                            icon = Icons.Default.Workspaces,
+                            badgeCount = clubs.size,
+                            destination = AdminCenterNavDestination(
+                                routeId = "CAPACITY_CLUBS",
+                                category = AdminCenterCategoryKey.CAPACITY_MGMT,
+                                title = "ظرفیت و نمایش کلوب‌ها و باشگاه‌ها",
+                                sectionType = SectionType.CLUB
+                            )
+                        ),
+                        AdminMenuLeafItem(
+                            routeId = "CAPACITY_HALLS",
+                            title = "ظرفیت تالارها و سالن‌ها",
+                            icon = Icons.Default.Stadium,
+                            badgeCount = halls.size,
+                            destination = AdminCenterNavDestination(
+                                routeId = "CAPACITY_HALLS",
+                                category = AdminCenterCategoryKey.CAPACITY_MGMT,
+                                title = "ظرفیت تالارها",
+                                sectionType = SectionType.HALL
+                            )
+                        ),
+                        AdminMenuLeafItem(
+                            routeId = "CAPACITY_ORGS",
+                            title = "ظرفیت تشکل‌های MOK",
+                            icon = Icons.Default.AccountTree,
+                            badgeCount = orgs.size,
+                            destination = AdminCenterNavDestination(
+                                routeId = "CAPACITY_ORGS",
+                                category = AdminCenterCategoryKey.CAPACITY_MGMT,
+                                title = "ظرفیت تشکل‌ها",
+                                sectionType = SectionType.ORGANIZATION
+                            )
+                        )
+                    )
+                )
+            )
+
             // 2. مدیریت خانه‌ها
             add(
                 AdminMenuCategorySpec(
@@ -453,8 +528,8 @@ fun buildAdminCenterMenuTree(
                             routeId = "ORG_SECTOR_STUDENT",
                             title = "تشکل‌های دانش‌آموزی",
                             icon = Icons.Default.School,
-                            badgeCount = orgs.filter { it.sectorKey == "STUDENT" }.sumOf { it.activeMembersCount },
-                            pendingBadgeCount = orgs.filter { it.sectorKey == "STUDENT" }.sumOf { it.pendingRequestsCount },
+                            badgeCount = orgs.filter { it.sectorKey == "STUDENT" || it.sectorKey == "STUDENT_SCHOOL" }.sumOf { it.activeMembersCount },
+                            pendingBadgeCount = orgs.filter { it.sectorKey == "STUDENT" || it.sectorKey == "STUDENT_SCHOOL" }.sumOf { it.pendingRequestsCount },
                             destination = AdminCenterNavDestination(
                                 routeId = "ORG_SECTOR_STUDENT",
                                 category = AdminCenterCategoryKey.ORGANIZATIONS,
@@ -524,13 +599,13 @@ fun buildAdminCenterMenuTree(
         }
 
         if (canManageContent) {
-            // 6. مدیریت فعالیت‌ها و محتوا
+            // 6. ابزارهای مدیریت (درخواست‌های اجرا، پیشنهاد قطعات، نظرات، آرشیو، زیرساخت تالارها)
             add(
                 AdminMenuCategorySpec(
                     category = AdminCenterCategoryKey.ACTIVITIES_CONTENT,
                     icon = Icons.AutoMirrored.Filled.ListAlt,
                     accentColor = FestivalAmber,
-                    totalBadgeCount = execRequestsCount + pieceProposalsCount + commentsCount + archiveCount,
+                    totalBadgeCount = execRequestsCount + pieceProposalsCount + commentsCount + archiveCount + bargRizanVideosCount + hallBannersCount,
                     pendingBadgeCount = execRequestsCount,
                     items = listOf(
                         AdminMenuLeafItem(
@@ -573,12 +648,24 @@ fun buildAdminCenterMenuTree(
                             routeId = "ACT_ARCHIVE",
                             title = "آرشیو",
                             icon = Icons.Default.Archive,
-                            badgeCount = archiveCount,
+                            badgeCount = archiveCount + bargRizanVideosCount,
                             destination = AdminCenterNavDestination(
                                 routeId = "ACT_ARCHIVE",
                                 category = AdminCenterCategoryKey.ACTIVITIES_CONTENT,
                                 title = "آرشیو فعالیت‌ها و اجراها",
                                 activityTabKey = "ARCHIVE"
+                            )
+                        ),
+                        AdminMenuLeafItem(
+                            routeId = "ACT_HALLS_INFRA",
+                            title = "زیرساخت تالارها",
+                            icon = Icons.Default.Stadium,
+                            badgeCount = hallBannersCount,
+                            destination = AdminCenterNavDestination(
+                                routeId = "ACT_HALLS_INFRA",
+                                category = AdminCenterCategoryKey.ACTIVITIES_CONTENT,
+                                title = "زیرساخت تالارها و بنرها",
+                                activityTabKey = "HALLS_INFRA"
                             )
                         )
                     )

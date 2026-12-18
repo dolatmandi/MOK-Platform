@@ -74,6 +74,8 @@ import com.example.ui.theme.LocalReduceMotion
 import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.mokAdaptedColorScheme
+import com.example.ui.theme.rememberMokResolvedColors
 import com.example.ui.theme.resolveMokCardColors
 import com.example.ui.theme.wcagContrastRatio
 import kotlinx.coroutines.delay
@@ -257,15 +259,25 @@ fun BetmoLuxuryGlassCard(
             defaultContainerColor = containerColor
         )
     }
-    val effectiveContainerColor = if (resolved.isCustomized) resolved.containerColor else containerColor
-    val effectiveBorderStroke = if (resolved.isCustomized) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val hasDirectCardFill = resolved.hasSurfaceOverride || resolved.hasBackgroundOverride || resolved.hasCustomGradient
+    val effectiveContainerColor = when {
+        pressed && onClick != null && (resolved.hasPressedOverride || resolved.isCustomized) -> resolved.pressedColor
+        hasDirectCardFill -> resolved.containerColor
+        else -> containerColor
+    }
+    val gradientBrush = if (resolved.isCustomized && !(pressed && resolved.hasPressedOverride)) {
+        resolved.surfaceGradientBrush()
+    } else {
+        null
+    }
+    val effectiveBorderStroke = if (resolved.hasBorderOverride || resolved.hasSurfaceOverride || resolved.hasCustomGradient) {
         BorderStroke(1.3.dp, resolved.borderColor)
     } else {
         borderStroke
     }
 
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (!reduceMotion && pressed && onClick != null) 0.975f else 1f,
         animationSpec = spring(dampingRatio = 0.7f, stiffness = 450f),
@@ -298,27 +310,22 @@ fun BetmoLuxuryGlassCard(
                 } else Modifier
             ),
         shape = shape,
-        color = effectiveContainerColor,
+        color = if (gradientBrush != null) Color.Transparent else effectiveContainerColor,
         contentColor = if (resolved.isCustomized) resolved.primaryTextColor else MaterialTheme.colorScheme.onSurface,
         border = effectiveBorderStroke,
         shadowElevation = shadowElevation
     ) {
+        val boxBgModifier = if (gradientBrush != null) Modifier.background(gradientBrush) else Modifier
+        val contentBoxModifier = if (enableShimmer) boxBgModifier.goldShimmerSweep() else boxBgModifier
         if (resolved.isCustomized) {
-            val adaptedScheme = MaterialTheme.colorScheme.copy(
-                surface = resolved.containerColor,
-                surfaceVariant = resolved.containerSecondaryColor,
-                onSurface = resolved.primaryTextColor,
-                onSurfaceVariant = resolved.secondaryTextColor,
-                onBackground = resolved.primaryTextColor,
-                outline = resolved.borderColor
-            )
+            val adaptedScheme = mokAdaptedColorScheme(MaterialTheme.colorScheme, resolved)
             MaterialTheme(colorScheme = adaptedScheme) {
                 CompositionLocalProvider(
                     LocalContentColor provides resolved.primaryTextColor,
                     LocalMokResolvedCardColors provides resolved
                 ) {
                     Box(
-                        modifier = if (enableShimmer) Modifier.goldShimmerSweep() else Modifier,
+                        modifier = contentBoxModifier,
                         content = content
                     )
                 }
@@ -326,7 +333,7 @@ fun BetmoLuxuryGlassCard(
         } else {
             CompositionLocalProvider(LocalMokResolvedCardColors provides resolved) {
                 Box(
-                    modifier = if (enableShimmer) Modifier.goldShimmerSweep() else Modifier,
+                    modifier = contentBoxModifier,
                     content = content
                 )
             }
@@ -355,17 +362,19 @@ fun BetmoSectionHeroCard(
             defaultAccentColor = accentColor
         )
     }
-    val heroContainer = if (resolved.isCustomized) resolved.containerColor else LuxuryBlack
-    val heroBorder = if (resolved.isCustomized) {
+    val hasHeroSurfaceFill = resolved.hasSurfaceOverride || resolved.hasBackgroundOverride || resolved.hasCustomGradient
+    val heroContainer = if (hasHeroSurfaceFill) resolved.containerColor else LuxuryBlack
+    val heroBorder = if (resolved.hasBorderOverride || hasHeroSurfaceFill) {
         BorderStroke(1.4.dp, resolved.borderColor)
     } else {
         BorderStroke(1.4.dp, MetallicGoldBrush)
     }
+    val heroGradient = if (hasHeroSurfaceFill) resolved.surfaceGradientBrush() else null
 
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = shape,
-        color = heroContainer,
+        color = if (heroGradient != null) Color.Transparent else heroContainer,
         contentColor = if (resolved.isCustomized) resolved.primaryTextColor else WarmWhite,
         border = heroBorder,
         shadowElevation = 8.dp
@@ -378,23 +387,23 @@ fun BetmoSectionHeroCard(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .matchParentSize()
-                        .alpha(if (resolved.isCustomized && !resolved.isDarkSurface) 0.16f else 0.38f)
+                        .alpha(if (hasHeroSurfaceFill && !resolved.isDarkSurface) 0.16f else 0.38f)
                 )
             }
             Box(
                 modifier = Modifier
                     .matchParentSize()
                     .background(
-                        if (resolved.isCustomized) {
-                            Brush.verticalGradient(
+                        when {
+                            heroGradient != null -> heroGradient
+                            hasHeroSurfaceFill -> Brush.verticalGradient(
                                 colors = listOf(
                                     resolved.containerColor.copy(alpha = 0.94f),
                                     resolved.containerSecondaryColor.copy(alpha = 0.96f),
                                     resolved.containerColor.copy(alpha = 0.98f)
                                 )
                             )
-                        } else {
-                            Brush.verticalGradient(
+                            else -> Brush.verticalGradient(
                                 colors = listOf(
                                     accentColor.copy(alpha = 0.80f),
                                     LuxuryBlack.copy(alpha = 0.88f),
@@ -414,14 +423,7 @@ fun BetmoSectionHeroCard(
                 accentColor = if (resolved.isCustomized) resolved.accentColor else GoldLight
             )
             if (resolved.isCustomized) {
-                val adaptedScheme = MaterialTheme.colorScheme.copy(
-                    surface = resolved.containerColor,
-                    surfaceVariant = resolved.containerSecondaryColor,
-                    onSurface = resolved.primaryTextColor,
-                    onSurfaceVariant = resolved.secondaryTextColor,
-                    onBackground = resolved.primaryTextColor,
-                    outline = resolved.borderColor
-                )
+                val adaptedScheme = mokAdaptedColorScheme(MaterialTheme.colorScheme, resolved)
                 MaterialTheme(colorScheme = adaptedScheme) {
                     CompositionLocalProvider(
                         LocalContentColor provides resolved.primaryTextColor,
@@ -487,11 +489,51 @@ fun LuxuryGoldButton(
     enabled: Boolean = true,
     height: Dp = 52.dp,
     darkStyle: Boolean = false,
+    componentId: String = "control_primary_button",
+    sectionId: String? = null,
     content: @Composable RowScope.() -> Unit
 ) {
     val reduceMotion = LocalReduceMotion.current
+    val parentResolved = LocalMokResolvedCardColors.current
+    val defaultContainer = if (darkStyle) DarkBrown else GoldAccent
+    val defaultContent = if (darkStyle) WarmWhite else LuxuryBlack
+    val defaultBorder = if (darkStyle) GoldAccent else GoldLight
+    val btnResolved = rememberMokResolvedColors(
+        componentId = componentId,
+        sectionId = sectionId,
+        defaultContainerColor = defaultContainer,
+        defaultAccentColor = defaultContainer,
+        defaultButtonColor = defaultContainer,
+        defaultButtonContentColor = defaultContent,
+        defaultBorderColor = defaultBorder
+    )
+    val useOwnButton = btnResolved.hasButtonOverride || btnResolved.hasSurfaceOverride || btnResolved.hasCustomGradient || btnResolved.hasPressedOverride
+    val useParentButton = !useOwnButton && (parentResolved?.hasButtonOverride == true || parentResolved?.hasTextOverride == true)
+
+    val resolvedContainer = when {
+        useOwnButton -> if (btnResolved.hasButtonOverride) btnResolved.buttonColor else btnResolved.containerColor
+        useParentButton -> parentResolved!!.buttonColor
+        else -> defaultContainer
+    }
+    val resolvedContent = when {
+        useOwnButton -> btnResolved.buttonContentColor
+        useParentButton -> parentResolved!!.buttonContentColor
+        else -> defaultContent
+    }
+    val resolvedBorder = when {
+        btnResolved.hasBorderOverride || useOwnButton -> btnResolved.borderColor
+        parentResolved?.hasBorderOverride == true -> parentResolved.borderColor
+        else -> defaultBorder
+    }
+
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    val effectiveContainer = if (pressed && enabled && (btnResolved.hasPressedOverride || parentResolved?.hasPressedOverride == true)) {
+        if (btnResolved.hasPressedOverride) btnResolved.pressedColor else parentResolved!!.pressedColor
+    } else {
+        resolvedContainer
+    }
+
     val scale by animateFloatAsState(
         targetValue = if (!reduceMotion && pressed && enabled) 0.97f else 1f,
         animationSpec = spring(dampingRatio = 0.7f, stiffness = 500f),
@@ -502,10 +544,10 @@ fun LuxuryGoldButton(
         enabled = enabled,
         interactionSource = interactionSource,
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.2.dp, if (darkStyle) GoldAccent else GoldLight),
+        border = BorderStroke(1.2.dp, resolvedBorder),
         colors = ButtonDefaults.buttonColors(
-            containerColor = if (darkStyle) DarkBrown else GoldAccent,
-            contentColor = if (darkStyle) WarmWhite else LuxuryBlack,
+            containerColor = effectiveContainer,
+            contentColor = resolvedContent,
             disabledContainerColor = CreamBg,
             disabledContentColor = DarkBrown.copy(alpha = 0.4f)
         ),
@@ -567,21 +609,41 @@ fun BetmoAccentBadge(
     text: String,
     accentColor: Color,
     modifier: Modifier = Modifier,
-    lightText: Boolean = true
+    lightText: Boolean = true,
+    componentId: String = "control_badge_pill"
 ) {
-    val autoLight = remember(accentColor) {
-        wcagContrastRatio(WarmWhite, accentColor) >= wcagContrastRatio(LuxuryBlack, accentColor)
+    val badgeResolved = rememberMokResolvedColors(
+        componentId = componentId,
+        defaultContainerColor = accentColor,
+        defaultAccentColor = accentColor,
+        defaultBorderColor = GoldLight.copy(alpha = 0.45f)
+    )
+    val effectiveAccent = if (badgeResolved.hasSurfaceOverride || badgeResolved.hasBackgroundOverride || badgeResolved.hasCustomGradient) {
+        badgeResolved.containerColor
+    } else {
+        accentColor
     }
-    val textColor = if (wcagContrastRatio(if (lightText) WarmWhite else LuxuryBlack, accentColor) >= 4.2) {
-        if (lightText) WarmWhite else LuxuryBlack
+    val autoLight = remember(effectiveAccent) {
+        wcagContrastRatio(WarmWhite, effectiveAccent) >= wcagContrastRatio(LuxuryBlack, effectiveAccent)
+    }
+    val candidateText = if (badgeResolved.hasTextOverride || badgeResolved.hasTitleOverride) {
+        badgeResolved.primaryTextColor
+    } else if (lightText) {
+        WarmWhite
+    } else {
+        LuxuryBlack
+    }
+    val textColor = if (wcagContrastRatio(candidateText, effectiveAccent) >= 4.2) {
+        candidateText
     } else {
         if (autoLight) WarmWhite else LuxuryBlack
     }
+    val effectiveBorder = if (badgeResolved.hasBorderOverride) badgeResolved.borderColor else GoldLight.copy(alpha = 0.45f)
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(10.dp),
-        color = accentColor,
-        border = BorderStroke(1.dp, GoldLight.copy(alpha = 0.45f))
+        color = effectiveAccent,
+        border = BorderStroke(1.dp, effectiveBorder)
     ) {
         Text(
             text = text,

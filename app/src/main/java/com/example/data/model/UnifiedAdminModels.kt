@@ -4,19 +4,33 @@ import androidx.compose.runtime.Immutable
 
 /**
  * Navigation routes & hierarchy for the Unified MOK Administration Center
- * («مرکز مدیریت ساختارها و اعضای MOK» + «ابزارهای مدیریت»).
+ * («مرکز مدیریت ساختارها و اعضای MOK», «مدیریت ظرفیت‌ها», «ابزارهای مدیریت», «تمامی کاربران MOK»).
  */
 enum class AdminCenterCategoryKey(
     val key: String,
     val titleFa: String
 ) {
     USERS_MEMBERSHIPS("USERS_MEMBERSHIPS", "مدیریت کاربران و عضویت‌ها"),
+    CAPACITY_MGMT("CAPACITY_MGMT", "مدیریت یکپارچه ظرفیت‌ها"),
     HOUSES("HOUSES", "مدیریت خانه‌ها"),
     CLUBS("CLUBS", "مدیریت باشگاه‌ها و کلوب‌ها"),
     HALLS("HALLS", "مدیریت تالارها"),
     ORGANIZATIONS("ORGANIZATIONS", "مدیریت تشکل‌ها"),
-    ACTIVITIES_CONTENT("ACTIVITIES_CONTENT", "مدیریت فعالیت‌ها و محتوا"),
+    ACTIVITIES_CONTENT("ACTIVITIES_CONTENT", "ابزارهای مدیریت"),
     REPORTS_STATS("REPORTS_STATS", "گزارش‌ها و آمار")
+}
+
+enum class XlsxExportDataset(
+    val wireKey: String,
+    val titleFa: String,
+    val defaultFilenamePrefix: String
+) {
+    APPLICATIONS("APPLICATIONS", "درخواست‌های عضویت", "mok_applications"),
+    ACTIVE_MEMBERS("ACTIVE_MEMBERS", "اعضای فعال", "mok_active_members"),
+    STRUCTURES("STRUCTURES", "ساختارها", "mok_structures"),
+    USERS("USERS", "تمامی کاربران", "mok_users"),
+    ADMINS("ADMINS", "مدیران سیستم", "mok_admins"),
+    CAPACITIES("CAPACITIES", "ظرفیت ساختارها", "mok_capacities")
 }
 
 @Immutable
@@ -31,7 +45,7 @@ data class AdminCenterNavDestination(
     val sectionId: String = "",
     val subCategoryKey: String = "",
     val orgSectorKey: String = "",
-    val activityTabKey: String = "EXEC_REQUESTS",
+    val activityTabKey: String = "EXEC_REQUESTS", // EXEC_REQUESTS, PIECE_PROPOSALS, ARCHIVE_COMMENTS, ARCHIVE, HALLS_INFRA
     val reportTabKey: String = "USERS_MEMBERS"
 ) {
     val breadcrumbs: List<String>
@@ -56,7 +70,12 @@ data class UnifiedStructureItem(
     val infrastructure: String = "",
     val equipment: String = "",
     val facilities: List<String> = emptyList(),
-    val capacity: Int = 0,
+    val capacity: Int = 0, // 0 = نامحدود
+    val remainingCapacity: Int = -1, // -1 when isUnlimited
+    val utilizationPercent: Double = 0.0,
+    val isUnlimited: Boolean = capacity <= 0,
+    val capacityStatus: String = if (capacity <= 0) "UNLIMITED" else "AVAILABLE", // UNLIMITED, AVAILABLE, NEAR_FULL, FULL, OVER_CAPACITY
+    val version: Int = 1,
     val active: Boolean = true,
     val membershipEnabled: Boolean = true,
     val statusLabel: String = "فعال",
@@ -69,7 +88,17 @@ data class UnifiedStructureItem(
     val rejectedCount: Int = 0,
     val revokedCount: Int = 0,
     val totalMembershipsCount: Int = 0
-)
+) {
+    val capacityStatusLabelFa: String
+        get() = when (capacityStatus.uppercase()) {
+            "UNLIMITED" -> "نامحدود"
+            "AVAILABLE" -> "دارای ظرفیت"
+            "NEAR_FULL" -> "نزدیک به تکمیل"
+            "FULL" -> "تکمیل"
+            "OVER_CAPACITY" -> "بیش از ظرفیت"
+            else -> if (isUnlimited) "نامحدود" else "دارای ظرفیت"
+        }
+}
 
 @Immutable
 data class HierarchicalFilterNode(
@@ -243,7 +272,8 @@ data class StructureSettingsUpdate(
     val facilities: List<String> = emptyList(),
     val capacity: Int = 0,
     val active: Boolean = true,
-    val membershipEnabled: Boolean = true
+    val membershipEnabled: Boolean = true,
+    val expectedVersion: Int? = null
 )
 
 @Immutable
@@ -273,8 +303,27 @@ data class ManagerPerformanceStat(
 )
 
 @Immutable
+data class AnalyticsRegistrationTrendPoint(
+    val date: String,
+    val count: Int
+)
+
+@Immutable
+data class AnalyticsMembershipTrendPoint(
+    val date: String,
+    val total: Int,
+    val active: Int,
+    val pending: Int,
+    val expired: Int
+)
+
+@Immutable
 data class AdminAnalyticsReport(
     val totalUsers: Int = 0,
+    val totalUnifiedAccounts: Int = 0,
+    val totalAdmins: Int = 0,
+    val activeAdminsCount: Int = 0,
+    val ordinaryUsersCount: Int = 0,
     val activeUserAccounts: Int = 0,
     val suspendedUserAccounts: Int = 0,
     val totalMemberships: Int = 0,
@@ -290,9 +339,14 @@ data class AdminAnalyticsReport(
     val clubsCount: Int = 0,
     val hallsCount: Int = 0,
     val organizationsCount: Int = 0,
+    val totalCapacityAllStructures: Int = 0,
+    val totalOccupiedSlots: Int = 0,
+    val overallUtilizationPercent: Double = 0.0,
     val approvalRatePercent: Int = 0,
     val categoryStats: List<StructureCategoryStat> = emptyList(),
     val managerPerformance: List<ManagerPerformanceStat> = emptyList(),
+    val registrationTrend: List<AnalyticsRegistrationTrendPoint> = emptyList(),
+    val membershipTrend: List<AnalyticsMembershipTrendPoint> = emptyList(),
     val expiringSoonMembers: List<UnifiedMembershipRow> = emptyList(),
     val topStructuresByOccupancy: List<UnifiedStructureItem> = emptyList()
 )

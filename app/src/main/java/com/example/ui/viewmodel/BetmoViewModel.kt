@@ -148,6 +148,7 @@ import com.example.data.model.AdminAnalyticsReport
 import com.example.data.model.CrmFilterQuery
 import com.example.data.model.CrmMemberDetail
 import com.example.data.model.CrmMembersPage
+import com.example.data.model.DuplicatePhoneScanResult
 import com.example.data.model.HierarchicalFilterNode
 import com.example.data.model.MEMBERSHIP_VALIDITY_DAYS
 import com.example.data.model.MEMBERSHIP_VALIDITY_MS
@@ -159,6 +160,8 @@ import com.example.data.model.UnifiedMembershipsPage
 import com.example.data.model.UnifiedMembershipsQuery
 import com.example.data.model.UnifiedStructureDetail
 import com.example.data.model.UnifiedStructureItem
+import com.example.data.model.UserMergeResult
+import com.example.data.model.XlsxExportDataset
 import com.example.data.model.distinctByNormalizedId
 import com.example.data.repository.AdminCrmProjectionHelper
 import com.example.data.repository.BetmoRepository
@@ -167,6 +170,7 @@ import com.example.data.repository.PreferencesRepository
 import com.example.data.repository.UnifiedAdminProjectionHelper
 import com.example.util.ChatUploadValidator
 import com.example.util.JalaliCalendar
+import com.example.util.MembershipXlsxExporter
 import com.example.util.ServerClock
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -734,6 +738,14 @@ class BetmoViewModel(
                 initialValue = com.example.ui.theme.MokCardThemeConfig()
             )
 
+    val cmsConfig: StateFlow<com.example.ui.cms.MokCmsConfig> =
+        repository.community.observeCmsConfig()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.Eagerly,
+                initialValue = com.example.ui.cms.MokCmsConfig()
+            )
+
     val bargRizanVideos: StateFlow<List<BargRizanArchiveVideo>> = isEditorFlow.flatMapLatest { editor ->
         repository.community.observeBargRizanArchiveVideos(editor)
     }.safeState(SeedData.defaultBargRizanVideos, "ویدئوهای برگ‌ریزان")
@@ -904,6 +916,7 @@ class BetmoViewModel(
     val selectedCrmMemberDetail: StateFlow<CrmMemberDetail?> = _selectedCrmMemberDetail.asStateFlow()
     private val _crmDetailLoading = MutableStateFlow(false)
     val crmDetailLoading: StateFlow<Boolean> = _crmDetailLoading.asStateFlow()
+    private val _remoteDuplicatePhoneScan = MutableStateFlow<DuplicatePhoneScanResult?>(null)
 
     private fun mergeSpaceIntoSectionMemberships(
         sectionList: List<SectionMembershipItem>,
@@ -1031,7 +1044,8 @@ class BetmoViewModel(
         unifiedStructures,
         mergedUnifiedMembershipsFlow,
         _sectionMembershipAuditLogs,
-        _portalSession
+        _portalSession,
+        _backendAdmins
     ) { values ->
         val remote = values[0] as AdminAnalyticsReport?
         if (remote != null && AdminAuthClient.isConfigured()) {
@@ -1043,7 +1057,8 @@ class BetmoViewModel(
                 structures = values[2] as List<UnifiedStructureItem>,
                 memberships = values[3] as List<SectionMembershipItem>,
                 auditLogs = values[4] as List<SectionMembershipAuditLog>,
-                session = values[5] as PortalAuthSession
+                session = values[5] as PortalAuthSession,
+                admins = values[6] as List<BackendAdminAccount>
             )
         }
     }.safeState(AdminAnalyticsReport(), "گزارش آمار و عملکرد MOK")
@@ -1061,7 +1076,8 @@ class BetmoViewModel(
         houses,
         clubs,
         venues,
-        managedHallBanners
+        managedHallBanners,
+        _backendAdmins
     ) { values ->
         val remote = values[0] as CrmMembersPage?
         if (remote != null && AdminAuthClient.isConfigured()) {
@@ -1080,10 +1096,40 @@ class BetmoViewModel(
                 houses = values[9] as List<InstrumentHouse>,
                 clubs = values[10] as List<GenreClub>,
                 venues = values[11] as List<Venue>,
-                managedHalls = values[12] as List<ManagedHallBanner>
+                managedHalls = values[12] as List<ManagedHallBanner>,
+                admins = values[13] as List<BackendAdminAccount>
             )
         }
     }.safeState(CrmMembersPage(), "مدیریت یکپارچه کاربران و اعضا (CRM)")
+
+    val duplicatePhoneScanResult: StateFlow<DuplicatePhoneScanResult> = combine(
+        _remoteDuplicatePhoneScan,
+        managedUsers,
+        _backendAdmins,
+        _sectionMemberships,
+        orgMemberships,
+        spaceMemberships,
+        requests,
+        supportTickets,
+        organizations
+    ) { values ->
+        val remote = values[0] as DuplicatePhoneScanResult?
+        if (remote != null && AdminAuthClient.isConfigured()) {
+            remote
+        } else {
+            @Suppress("UNCHECKED_CAST")
+            AdminCrmProjectionHelper.findDuplicatePhoneGroupsFromLocalState(
+                users = values[1] as List<AppUser>,
+                admins = values[2] as List<BackendAdminAccount>,
+                sectionMemberships = values[3] as List<SectionMembershipItem>,
+                orgMemberships = values[4] as List<OrganizationMembershipItem>,
+                spaceMemberships = values[5] as List<SpaceSubscriptionMember>,
+                requests = values[6] as List<UserRequest>,
+                tickets = values[7] as List<SupportTicket>,
+                organizations = values[8] as List<OrganizationItem>
+            )
+        }
+    }.safeState(DuplicatePhoneScanResult(), "شناسایی شماره‌های تکراری MOK")
 
     // --- SECTION 4: LIVE AUDIO CONFERENCE ROOMS ---
     private var customAudioTransportFactory: ((Context) -> LiveAudioTransport)? = null
@@ -1149,6 +1195,10 @@ class BetmoViewModel(
                     val savedThemeRaw = prefs.savedCardThemeConfigJson.firstOrNull().orEmpty()
                     com.example.ui.theme.MokCardThemeConfig.fromRawJson(savedThemeRaw)?.let { savedTheme ->
                         repository.community.applyLocalCardThemeConfig(savedTheme)
+                    }
+                    val savedCmsRaw = prefs.savedCmsConfigJson.firstOrNull().orEmpty()
+                    com.example.ui.cms.MokCmsConfig.fromRawJson(savedCmsRaw)?.let { savedCms ->
+                        repository.community.applyLocalCmsConfig(savedCms)
                     }
                     if (!initialSession.authenticated && !_portalSession.value.authenticated) {
                         val savedRaw = prefs.savedSessionJson.firstOrNull().orEmpty()
@@ -1373,6 +1423,10 @@ class BetmoViewModel(
                 val latestTheme = cardThemeConfig.value
                 if (latestTheme.hasAnyCustomization || latestTheme.updatedAtEpochMs > 0L) {
                     preferencesRepository?.saveCardThemeConfig(latestTheme)
+                }
+                val latestCms = cmsConfig.value
+                if (latestCms.hasAnyCustomization || latestCms.updatedAtEpochMs > 0L) {
+                    preferencesRepository?.saveCmsConfig(latestCms)
                 }
             }
 
@@ -3831,6 +3885,67 @@ class BetmoViewModel(
         repository.community.updateClubExecutiveRequestStatus(_portalSession.value, requestId, status, adminNote)
     }
 
+    fun updateClubExecutionRequestWorkflow(
+        requestId: String,
+        status: String,
+        adminNote: String,
+        trainingSupportNote: String,
+        hallAssignment: String,
+        scheduledDateTimeText: String,
+        equipmentNeeds: String
+    ) = runMutation("گردش کار ۹ مرحله‌ای درخواست اجرا به‌روزرسانی شد.") {
+        repository.community.updateClubExecutiveRequestWorkflow(
+            session = _portalSession.value,
+            requestId = requestId,
+            status = status,
+            adminNote = adminNote,
+            trainingSupportNote = trainingSupportNote,
+            hallAssignment = hallAssignment,
+            scheduledDateTimeText = scheduledDateTimeText,
+            equipmentNeeds = equipmentNeeds
+        )
+    }
+
+    fun publishClubExecutionVideoToArchive(
+        requestId: String,
+        clubId: String,
+        clubTitle: String,
+        videoTitle: String,
+        videoUrl: String,
+        performersSummary: String,
+        description: String
+    ) = runMutation("فیلم اجرا در آرشیو کلوب منتشر شد.") {
+        val session = _portalSession.value
+        val mediaId = "club_arch_${System.currentTimeMillis()}"
+        val isAparat = videoUrl.contains("aparat.com", ignoreCase = true)
+        val item = MediaItem(
+            id = mediaId,
+            title = videoTitle.trim(),
+            description = buildString {
+                if (performersSummary.isNotBlank()) append("اجراکنندگان: ${performersSummary.trim()}\n")
+                if (clubTitle.isNotBlank()) append("کلوب: ${clubTitle.trim()}\n")
+                append(description.trim())
+            },
+            mediaType = if (isAparat) "APARAT" else "VIDEO_URL",
+            sourceUrl = videoUrl.trim(),
+            categoryId = clubId.trim(),
+            sourceSection = "CLUB_ARCHIVE",
+            genreTag = clubTitle.trim(),
+            approved = true,
+            featured = true,
+            active = true
+        )
+        val saveRes = repository.saveMedia(session, item)
+        if (saveRes.isFailure) return@runMutation saveRes
+        repository.community.markClubExecutionVideoPublished(
+            session = session,
+            requestId = requestId,
+            mediaId = mediaId,
+            videoUrl = videoUrl,
+            performersSummary = performersSummary
+        )
+    }
+
     fun saveManagedHallBanner(banner: ManagedHallBanner) =
         runMutation("اطلاعات زیرساخت تالار ذخیره شد.") {
             repository.community.saveManagedHallBanner(_portalSession.value, banner)
@@ -4406,6 +4521,80 @@ class BetmoViewModel(
         )
     }
 
+    fun canManageCms(): Boolean {
+        val session = _portalSession.value
+        return session.isAdminSession && !session.isRevoked && !session.mustChangePassword && (
+            session.role == UserRole.OWNER ||
+                session.role == UserRole.ADMIN ||
+                session.hasPermission("PAGES")
+            )
+    }
+
+    fun saveCmsConfig(
+        config: com.example.ui.cms.MokCmsConfig,
+        successToast: String = "تغییرات متن و وضعیت نمایش با موفقیت ذخیره و اعمال شد."
+    ) {
+        val session = _portalSession.value
+        if (!canManageCms()) {
+            _toastMessage.tryEmit("فقط مالک، مدیر ارشد یا ادمین دارای دسترسی صفحات مجاز به ویرایش CMS است.")
+            return
+        }
+        val actorLabel = session.displayName.ifBlank { session.username.ifBlank { session.phone } }
+        val stamped = config.copy(
+            visibilityOverrides = config.visibilityOverrides.filterKeys { !config.isProtectedComponent(it) },
+            updatedAtEpochMs = maxOf(config.updatedAtEpochMs, System.currentTimeMillis()),
+            updatedBy = actorLabel
+        )
+        repository.community.applyLocalCmsConfig(stamped)
+        viewModelScope.launch {
+            preferencesRepository?.saveCmsConfig(stamped)
+            repository.community.saveCmsConfig(session, stamped).fold(
+                onSuccess = {
+                    if (successToast.isNotBlank()) _toastMessage.tryEmit(successToast)
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "خطا در ذخیره تنظیمات CMS")
+                }
+            )
+        }
+    }
+
+    fun resetCmsConfig() {
+        val session = _portalSession.value
+        if (!canManageCms()) {
+            _toastMessage.tryEmit("فقط مدیران مجاز می‌توانند تنظیمات CMS را بازنشانی کنند.")
+            return
+        }
+        val actorLabel = session.displayName.ifBlank { session.username.ifBlank { session.phone } }
+        saveCmsConfig(
+            config = cmsConfig.value.restoreAll(updatedBy = actorLabel),
+            successToast = "تمام متن‌ها و وضعیت نمایش اجزا به حالت پیش‌فرض MOK بازگردانده شدند."
+        )
+    }
+
+    fun toggleCmsComponentVisibility(componentId: String, titleFa: String = "") {
+        val session = _portalSession.value
+        if (!canManageCms()) {
+            _toastMessage.tryEmit("دسترسی تغییر وضعیت نمایش فقط برای مدیران مجاز MOK فعال است.")
+            return
+        }
+        val current = cmsConfig.value
+        if (current.isProtectedComponent(componentId)) {
+            _toastMessage.tryEmit("این بخش جزو اجزای سیستمی محافظت‌شده است و قابل مخفی‌سازی نیست.")
+            return
+        }
+        val actorLabel = session.displayName.ifBlank { session.username.ifBlank { session.phone } }
+        val willHide = !current.isHidden(componentId)
+        val updated = current.withVisibility(componentId, hidden = willHide, updatedBy = actorLabel)
+        val label = titleFa.ifBlank { componentId }
+        val msg = if (willHide) {
+            "«$label» برای کاربران عادی مخفی شد (حذف نشد)."
+        } else {
+            "نمایش «$label» برای همه کاربران فعال شد."
+        }
+        saveCmsConfig(updated, successToast = msg)
+    }
+
     fun saveBargRizanArchiveVideo(video: BargRizanArchiveVideo) =
         runMutation("ویدئوی برگ‌ریزان ذخیره و منتشر شد.") {
             repository.community.saveBargRizanArchiveVideo(_portalSession.value, video)
@@ -4522,15 +4711,20 @@ class BetmoViewModel(
         onUploaded: (String) -> Unit,
         onFallbackLocal: () -> Unit = {}
     ) {
+        val session = _portalSession.value
+        if (!session.canManageNotableMemberCards) {
+            _toastMessage.tryEmit("فقط مدیران مجاز MOK می‌توانند تصویر کارت اعضا را بارگذاری کنند.")
+            return
+        }
         viewModelScope.launch {
-            repository.community.uploadPublicMemberPhoto(_portalSession.value, fileName, bytes, mimeType).fold(
+            repository.community.uploadNotableMemberPhoto(session, fileName, bytes, mimeType).fold(
                 onSuccess = { url ->
                     onUploaded(url)
-                    _toastMessage.tryEmit("تصویر شما با موفقیت بارگذاری شد.")
+                    _toastMessage.tryEmit("تصویر کارت عضو با موفقیت بارگذاری شد.")
                 },
-                onFailure = {
+                onFailure = { err ->
                     onFallbackLocal()
-                    _toastMessage.tryEmit("تصویر انتخاب‌شده به‌صورت پیش‌نمایش محلی روی کارت عضویت ثبت شد.")
+                    _toastMessage.tryEmit(err.localizedMessage ?: "بارگذاری تصویر امکان‌پذیر نشد.")
                 }
             )
         }
@@ -4546,7 +4740,7 @@ class BetmoViewModel(
         photoUrl: String,
         onSuccessMember: () -> Unit = {}
     ) = runMutation(
-        successMessage = "عضویت شما در روزنامه افتخار «$organizationName» با موفقیت ثبت شد.",
+        successMessage = "کارت عضو در روزنامه افتخار «$organizationName» با موفقیت ذخیره شد.",
         onSuccess = onSuccessMember
     ) {
         repository.community.registerOrgMemberInGazette(
@@ -5752,6 +5946,7 @@ class BetmoViewModel(
                 AdminAuthClient.updateUnifiedStructureSettings(session.token, update, overrideBaseUrl).fold(
                     onSuccess = {
                         refreshUnifiedAdminCenter(overrideBaseUrl)
+                        viewModelScope.launch { runCatching { repository.refreshCommunityPortalData(session) } }
                         loadStructureDetail(update.sectionType, update.sectionId, overrideBaseUrl)
                         _toastMessage.tryEmit("تنظیمات ساختار «${update.title}» ذخیره شد.")
                         onComplete(true)
@@ -5783,7 +5978,10 @@ class BetmoViewModel(
                             ?: HouseSubscriptionConfig(houseId = update.sectionId)
                         repository.community.saveHouseSubscriptionConfig(
                             session,
-                            cfg.copy(membershipEnabled = update.membershipEnabled)
+                            cfg.copy(
+                                membershipEnabled = update.membershipEnabled,
+                                capacityCount = update.capacity.coerceAtLeast(0)
+                            )
                         )
                     }
                     SectionType.CLUB -> {
@@ -5904,6 +6102,104 @@ class BetmoViewModel(
         }
     }
 
+    fun exportUnifiedXlsxBytes(
+        dataset: XlsxExportDataset,
+        filterKey: String = _unifiedMembershipsQuery.value.filterKey,
+        statusBucket: String = _unifiedMembershipsQuery.value.statusBucket,
+        searchQuery: String = _unifiedMembershipsQuery.value.searchQuery,
+        sectionTypeFilter: String = _crmFilterQuery.value.sectionType,
+        accountCategory: String = _crmFilterQuery.value.accountCategory,
+        overrideBaseUrl: String? = null,
+        onResult: (Result<Pair<String, ByteArray>>) -> Unit
+    ) {
+        val session = _portalSession.value
+        if (!session.isAdminSession || session.isRevoked) {
+            onResult(Result.failure(SecurityException("دسترسی مجاز به خروجی اکسل وجود ندارد.")))
+            return
+        }
+        viewModelScope.launch {
+            if (session.token.isNotBlank() && AdminAuthClient.isConfigured(overrideBaseUrl)) {
+                val remote = AdminAuthClient.exportUnifiedXlsx(
+                    token = session.token,
+                    dataset = dataset,
+                    filterKey = filterKey,
+                    statusBucket = statusBucket,
+                    searchQuery = searchQuery,
+                    sectionTypeFilter = sectionTypeFilter,
+                    accountCategory = accountCategory,
+                    overrideBaseUrl = overrideBaseUrl
+                )
+                if (remote.isSuccess) {
+                    onResult(remote)
+                    return@launch
+                }
+            }
+            val mergedMems = mergeSpaceIntoSectionMemberships(_sectionMemberships.value, spaceMemberships.value)
+            val memPage = UnifiedAdminProjectionHelper.queryUnifiedMemberships(
+                query = UnifiedMembershipsQuery(
+                    filterKey = filterKey,
+                    statusBucket = statusBucket,
+                    searchQuery = searchQuery,
+                    page = 1,
+                    pageSize = 5000
+                ),
+                memberships = mergedMems,
+                users = managedUsers.value,
+                structures = unifiedStructures.value,
+                session = session
+            )
+            val normalizedSearch = searchQuery.trim()
+            val filteredStructures = unifiedStructures.value.filter { st ->
+                val matchesType = sectionTypeFilter.isBlank() || sectionTypeFilter == "ALL" ||
+                    st.sectionType.wireValue.equals(sectionTypeFilter, ignoreCase = true)
+                val matchesFilter = filterKey.isBlank() || filterKey == "ALL" ||
+                    (filterKey.startsWith("TYPE:") && st.sectionType.wireValue.equals(filterKey.removePrefix("TYPE:"), ignoreCase = true)) ||
+                    ("${st.sectionType.wireValue}:${st.id}".equals(filterKey, ignoreCase = true))
+                val matchesSearch = normalizedSearch.isBlank() ||
+                    st.title.contains(normalizedSearch, ignoreCase = true) ||
+                    st.subCategoryLabel.contains(normalizedSearch, ignoreCase = true) ||
+                    st.city.contains(normalizedSearch, ignoreCase = true)
+                matchesType && matchesFilter && matchesSearch
+            }
+            val crmPage = AdminCrmProjectionHelper.buildMembersPageFromLocalState(
+                query = _crmFilterQuery.value.copy(
+                    q = normalizedSearch.ifBlank { _crmFilterQuery.value.q },
+                    sectionType = sectionTypeFilter.ifBlank { _crmFilterQuery.value.sectionType },
+                    accountCategory = accountCategory,
+                    includeAdmins = true,
+                    page = 1,
+                    pageSize = 5000
+                ),
+                users = managedUsers.value,
+                sectionMemberships = _sectionMemberships.value,
+                orgMemberships = orgMemberships.value,
+                spaceMemberships = spaceMemberships.value,
+                requests = requests.value,
+                tickets = supportTickets.value,
+                organizations = organizations.value,
+                houses = houses.value,
+                clubs = clubs.value,
+                venues = venues.value,
+                managedHalls = managedHallBanners.value,
+                admins = _backendAdmins.value
+            )
+            val filteredAdmins = _backendAdmins.value.filter { a ->
+                normalizedSearch.isBlank() ||
+                    a.username.contains(normalizedSearch, ignoreCase = true) ||
+                    a.fullName.contains(normalizedSearch, ignoreCase = true) ||
+                    a.phone.contains(normalizedSearch, ignoreCase = true)
+            }
+            val bytes = MembershipXlsxExporter.buildDatasetWorkbookBytes(
+                dataset = dataset,
+                memberships = memPage.rows,
+                structures = filteredStructures,
+                users = crmPage.members,
+                admins = filteredAdmins
+            )
+            onResult(Result.success("${dataset.defaultFilenamePrefix}.xlsx" to bytes))
+        }
+    }
+
     fun updateCrmQuery(transform: (CrmFilterQuery) -> CrmFilterQuery) {
         _crmFilterQuery.value = transform(_crmFilterQuery.value)
         refreshCrmMembers()
@@ -5918,7 +6214,71 @@ class BetmoViewModel(
             AdminAuthClient.listCrmMembers(session.token, _crmFilterQuery.value, overrideBaseUrl).onSuccess {
                 _remoteCrmMembersPage.value = it
             }
+            AdminAuthClient.getCrmDuplicatePhones(session.token, overrideBaseUrl).onSuccess {
+                _remoteDuplicatePhoneScan.value = it
+            }
             _crmLoading.value = false
+        }
+    }
+
+    fun refreshDuplicatePhoneGroups(overrideBaseUrl: String? = null) {
+        val session = _portalSession.value
+        if (!session.isAdminSession || session.token.isBlank() || !AdminAuthClient.isConfigured(overrideBaseUrl)) return
+        viewModelScope.launch {
+            AdminAuthClient.getCrmDuplicatePhones(session.token, overrideBaseUrl).onSuccess {
+                _remoteDuplicatePhoneScan.value = it
+            }
+        }
+    }
+
+    fun mergeDuplicateUsers(
+        primaryUserId: String,
+        secondaryUserId: String,
+        resolvedPhone: String = "",
+        reason: String,
+        overrideBaseUrl: String? = null,
+        onComplete: (Result<UserMergeResult>) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        val canManageUsers = session.role == UserRole.OWNER || session.role == UserRole.ADMIN || session.hasPermission("USERS")
+        if (!session.isAdminSession || session.isRevoked || !canManageUsers) {
+            val err = SecurityException("مجوز ادغام دستی کاربران را ندارید.")
+            _toastMessage.tryEmit(err.localizedMessage ?: "دسترسی مجاز نیست.")
+            onComplete(Result.failure(err))
+            return
+        }
+        viewModelScope.launch {
+            val res = if (AdminAuthClient.isConfigured(overrideBaseUrl) && session.token.isNotBlank()) {
+                AdminAuthClient.mergeCrmDuplicateUsers(
+                    token = session.token,
+                    primaryUserId = primaryUserId,
+                    secondaryUserId = secondaryUserId,
+                    resolvedPhone = resolvedPhone,
+                    reason = reason,
+                    overrideBaseUrl = overrideBaseUrl
+                )
+            } else {
+                repository.community.mergeLocalUsers(
+                    session = session,
+                    primaryUserId = primaryUserId,
+                    secondaryUserId = secondaryUserId,
+                    resolvedPhone = resolvedPhone,
+                    reason = reason
+                )
+            }
+            res.fold(
+                onSuccess = { mergeRes ->
+                    refreshCrmMembers(overrideBaseUrl)
+                    refreshSectionMemberships(overrideBaseUrl = overrideBaseUrl)
+                    refreshUnifiedAdminCenter(overrideBaseUrl)
+                    _toastMessage.tryEmit("ادغام دستی حساب‌ها با موفقیت انجام و در ممیزی ثبت شد.")
+                    onComplete(Result.success(mergeRes))
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "ادغام دستی حساب‌ها ناموفق بود.")
+                    onComplete(Result.failure(err))
+                }
+            )
         }
     }
 
@@ -5934,7 +6294,7 @@ class BetmoViewModel(
             } else {
                 val localRec = crmMembersPage.value.members.firstOrNull { it.userId == userId }
                     ?: AdminCrmProjectionHelper.buildMembersPageFromLocalState(
-                        query = CrmFilterQuery(q = userId, pageSize = 50),
+                        query = CrmFilterQuery(q = userId, includeAdmins = true, pageSize = 50),
                         users = managedUsers.value,
                         sectionMemberships = _sectionMemberships.value,
                         orgMemberships = orgMemberships.value,
@@ -5945,7 +6305,8 @@ class BetmoViewModel(
                         houses = houses.value,
                         clubs = clubs.value,
                         venues = venues.value,
-                        managedHalls = managedHallBanners.value
+                        managedHalls = managedHallBanners.value,
+                        admins = _backendAdmins.value
                     ).members.firstOrNull { it.userId == userId }
                 if (localRec != null) {
                     _selectedCrmMemberDetail.value = CrmMemberDetail(
@@ -6034,7 +6395,7 @@ class BetmoViewModel(
                         }
                         updateOrgMembershipStatus(recordId, st)
                     }
-                    "SPACE" -> {
+                    "SPACE", "SPACE_SUBSCRIPTION", "SPACE_MEMBERSHIP" -> {
                         if (action.uppercase() == "RENEW") {
                             renewSpaceMembership(recordId, extendDays, adminNote)
                         } else {

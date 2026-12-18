@@ -49,6 +49,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -153,6 +154,8 @@ fun SarayeNavazandeganScreen(
     var audienceMode by remember { mutableStateOf("PRODUCE") } // "WATCH" or "PRODUCE"
     var editingHouseDialog by remember { mutableStateOf<Pair<Boolean, InstrumentHouse?>>(false to null) }
     val canManageHouses = portalSession.isAdminSession && portalSession.hasPermission("ARTISTS")
+    val sarayeCms = com.example.ui.cms.LocalMokCmsConfig.current
+    val sarayeEditor = com.example.ui.cms.LocalMokCmsAdminEditor.current
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -194,13 +197,20 @@ fun SarayeNavazandeganScreen(
 
         item { HouseVsClubDistinctionCard() }
 
-        itemsIndexed(houses.filter { it.active }.sortedBy { it.sortOrder }, key = { _, h -> h.id }) { idx, house ->
+        val visibleHouses = houses.filter {
+            it.active && (!sarayeCms.isHidden("house_card_${it.id}") || sarayeEditor.canEditCms)
+        }.sortedBy { it.sortOrder }
+
+        itemsIndexed(visibleHouses, key = { _, h -> h.id }) { idx, house ->
+            val houseVisId = "house_card_${house.id}"
+            val isHouseHidden = sarayeCms.isHidden(houseVisId)
             val isPrimary = selectedHouseId == house.id
             val instrumentDrawable = instrumentDrawableForKey(house.id)
             StaggeredLuxuryReveal(index = idx) {
                 BetmoLuxuryGlassCard(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .alpha(if (isHouseHidden) 0.45f else 1f)
                         .testTag("house_card_${house.id}"),
                     shape = RoundedCornerShape(20.dp),
                     borderStroke = BorderStroke(
@@ -419,7 +429,10 @@ fun SarayeNavazandeganScreen(
                                 GlobalAdminCardActionsRow(
                                     onEdit = { editingHouseDialog = true to house },
                                     onDelete = null,
-                                    editTag = "saraye_admin_edit_house_${house.id}"
+                                    editTag = "saraye_admin_edit_house_${house.id}",
+                                    visibilityComponentId = houseVisId,
+                                    visibilityTitleFa = house.name,
+                                    visibilityTag = "saraye_admin_eye_house_${house.id}"
                                 )
                             }
                         }
@@ -480,6 +493,7 @@ fun ClubsScreen(
 ) {
     var editingClubDialog by remember { mutableStateOf<Pair<Boolean, GenreClub?>>(false to null) }
     val canManageClubs = portalSession.isAdminSession && portalSession.hasPermission("ARTISTS")
+    val clubsCms = com.example.ui.cms.LocalMokCmsConfig.current
     val clubSectionBars = remember {
         listOf(
             Triple("clubs_bar_public", "عمومی", Icons.Default.Groups),
@@ -633,9 +647,12 @@ fun ClubsScreen(
                 )
             }
             itemsIndexed(clubs.sortedBy { it.sortOrder }, key = { _, c -> "club_admin_row_${c.id}" }) { _, club ->
+                val clubVisId = "club_card_${club.id}"
+                val isClubHidden = clubsCms.isHidden(clubVisId) || !club.active
                 BetmoLuxuryGlassCard(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .alpha(if (isClubHidden) 0.45f else 1f)
                         .testTag("clubs_admin_card_${club.id}"),
                     shape = RoundedCornerShape(16.dp)
                 ) {
@@ -656,7 +673,10 @@ fun ClubsScreen(
                         GlobalAdminCardActionsRow(
                             onEdit = { editingClubDialog = true to club },
                             onDelete = null,
-                            editTag = "clubs_admin_edit_${club.id}"
+                            editTag = "clubs_admin_edit_${club.id}",
+                            visibilityComponentId = clubVisId,
+                            visibilityTitleFa = club.name,
+                            visibilityTag = "clubs_admin_eye_${club.id}"
                         )
                     }
                 }

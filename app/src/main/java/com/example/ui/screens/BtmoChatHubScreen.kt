@@ -232,7 +232,7 @@ fun BtmoChatHubScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(CreamBg)
+                .background(com.example.ui.theme.mokScreenBackgroundFallback())
                 .padding(24.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -268,7 +268,7 @@ fun BtmoChatHubScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(CreamBg)
+                .background(com.example.ui.theme.mokScreenBackgroundFallback())
                 .padding(24.dp)
                 .testTag("management_hall_access_denied_card"),
             contentAlignment = Alignment.Center
@@ -830,7 +830,7 @@ fun BtmoChatHubScreen(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .background(CreamBg)
+                            .background(com.example.ui.theme.mokScreenBackgroundFallback())
                             .verticalScroll(rememberScrollState())
                             .padding(20.dp),
                         contentAlignment = Alignment.Center

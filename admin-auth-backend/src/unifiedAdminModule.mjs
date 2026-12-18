@@ -9,9 +9,13 @@ import {
   parseValidityEpochMs,
 } from "./sectionMembershipModule.mjs";
 import {
+  buildUnifiedCrmMembers,
+  filterAndSortCrmMembers,
+  hasAdminPermission,
   normalizeIranPhone,
   sectionTypeLabelFa,
 } from "./adminCrmModule.mjs";
+import { buildXlsxWorkbookBuffer } from "./xlsxBuilder.mjs";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -95,11 +99,49 @@ export function parseCapacityCount(rawCapacity) {
   if (typeof rawCapacity === "number" && Number.isFinite(rawCapacity)) {
     return Math.max(0, Math.round(rawCapacity));
   }
-  const normalized = String(rawCapacity || "")
+  const str = String(rawCapacity ?? "").trim();
+  if (!str) return null;
+  if (str.includes("نامحدود")) return 0;
+  const normalized = str
     .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
     .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660));
   const m = normalized.match(/\d+/);
-  return m ? Math.max(0, Number(m[0])) : 0;
+  return m ? Math.max(0, Number(m[0])) : null;
+}
+
+export function resolveExplicitCapacity(candidates, defaultCap = 40) {
+  for (const val of candidates) {
+    if (val === 0) return 0;
+    if (val !== undefined && val !== null && String(val).trim() !== "") {
+      const parsed = parseCapacityCount(val);
+      if (parsed !== null) return parsed;
+    }
+  }
+  return defaultCap;
+}
+
+export function computeCapacityMetrics(capacityCount, activeCount) {
+  const cap = Math.max(0, Number(capacityCount) || 0);
+  const active = Math.max(0, Number(activeCount) || 0);
+  const isUnlimited = cap <= 0;
+  const remainingCapacity = isUnlimited ? -1 : Math.max(0, cap - active);
+  const utilizationPercent = isUnlimited
+    ? 0
+    : Math.min(999, Math.round((active * 1000) / cap) / 10);
+  let capacityStatus = "UNLIMITED";
+  if (!isUnlimited) {
+    if (active > cap) capacityStatus = "OVER_CAPACITY";
+    else if (active === cap) capacityStatus = "FULL";
+    else if (utilizationPercent >= 85) capacityStatus = "NEAR_FULL";
+    else capacityStatus = "AVAILABLE";
+  }
+  return {
+    capacityCount: cap,
+    isUnlimited,
+    remainingCapacity,
+    utilizationPercent,
+    capacityStatus,
+  };
 }
 
 export function formatElapsedTimeFa(createdIsoOrMs, nowMs = Date.now()) {
@@ -306,7 +348,12 @@ export function buildDynamicStructureCatalog(state, auth = null, nowMs = Date.no
       subtitle: savedSettings.subtitle || entry.subtitle || prev?.subtitle || "",
       description: savedSettings.description ?? entry.description ?? prev?.description ?? "",
       address: savedSettings.address ?? entry.address ?? prev?.address ?? "",
-      capacityCount: savedSettings.capacityCount ?? entry.capacityCount ?? prev?.capacityCount ?? 0,
+      capacityCount: savedSettings.capacityCount !== undefined
+        ? Math.max(0, Number(savedSettings.capacityCount) || 0)
+        : entry.capacityCount !== undefined
+          ? Math.max(0, Number(entry.capacityCount) || 0)
+          : (prev?.capacityCount ?? 0),
+      version: Number(savedSettings.version || prev?.version || 1),
       active: typeof savedSettings.active === "boolean"
         ? savedSettings.active
         : typeof entry.active === "boolean"
@@ -335,7 +382,7 @@ export function buildDynamicStructureCatalog(state, auth = null, nowMs = Date.no
       title: h.name,
       subtitle: `ساز تخصصی: ${h.instrument}`,
       description: h.description,
-      capacityCount: h.capacityCount,
+      capacityCount: resolveExplicitCapacity([subCfg?.capacityCount, h.capacityCount], 40),
       active: subCfg ? Boolean(subCfg.membershipEnabled ?? h.active) : h.active,
       sortOrder: h.sortOrder,
     });
@@ -351,7 +398,7 @@ export function buildDynamicStructureCatalog(state, auth = null, nowMs = Date.no
       title: h.name || h.id,
       subtitle: h.instrument ? `ساز تخصصی: ${h.instrument}` : "خانه ساز",
       description: h.description || "",
-      capacityCount: parseCapacityCount(h.capacity || h.capacityCount) || 40,
+      capacityCount: resolveExplicitCapacity([subCfg?.capacityCount, h.capacityCount, h.capacity], 40),
       active: subCfg ? Boolean(subCfg.membershipEnabled ?? h.active ?? true) : Boolean(h.active ?? true),
       sortOrder: Number(h.sortOrder || 50),
     });
@@ -369,7 +416,7 @@ export function buildDynamicStructureCatalog(state, auth = null, nowMs = Date.no
       title: c.name,
       subtitle: c.clubTier === "PUBLIC" ? "عضویت و فعالیت عمومی" : `ژانر ${c.genre}`,
       description: c.description,
-      capacityCount: (subCfg?.capacityCount > 0 ? subCfg.capacityCount : c.capacityCount) || 35,
+      capacityCount: resolveExplicitCapacity([subCfg?.capacityCount, c.capacityCount], 35),
       active: subCfg ? Boolean(subCfg.active ?? c.active) : c.active,
       sortOrder: c.sortOrder,
     });
@@ -389,7 +436,7 @@ export function buildDynamicStructureCatalog(state, auth = null, nowMs = Date.no
       title: c.title || c.name || canonId,
       subtitle: c.genre || (isPublic ? "باشگاه عمومی" : "کلوب تخصصی"),
       description: c.description || "",
-      capacityCount: (subCfg?.capacityCount > 0 ? subCfg.capacityCount : parseCapacityCount(c.capacityCount || c.capacity)) || 40,
+      capacityCount: resolveExplicitCapacity([subCfg?.capacityCount, c.capacityCount, c.capacity], 40),
       active: subCfg ? Boolean(subCfg.active ?? c.active ?? true) : Boolean(c.active ?? true),
       sortOrder: Number(c.sortOrder || 30),
     });
@@ -413,7 +460,7 @@ export function buildDynamicStructureCatalog(state, auth = null, nowMs = Date.no
         description: v.description || "",
         address: v.address || "",
         activitiesSummary: v.upcomingPrograms || "",
-        capacityCount: (subCfg?.capacityCount > 0 ? subCfg.capacityCount : parseCapacityCount(v.capacity)) || 40,
+        capacityCount: resolveExplicitCapacity([subCfg?.capacityCount, v.capacity], 40),
         active: subCfg ? Boolean(subCfg.active ?? v.active ?? true) : Boolean(v.active ?? true),
         sortOrder: vt === "SOCIETY" ? 40 : 10,
       });
@@ -427,7 +474,7 @@ export function buildDynamicStructureCatalog(state, auth = null, nowMs = Date.no
         subtitle: v.activityType || "تالار رسمی اجرا",
         description: v.description || "",
         address: v.address || "",
-        capacityCount: parseCapacityCount(v.capacity) || 250,
+        capacityCount: resolveExplicitCapacity([v.capacityCount, v.capacity], 250),
         infrastructure: v.styles || "",
         facilities: v.upcomingPrograms || "",
         equipment: v.equipment || "",
@@ -452,7 +499,7 @@ export function buildDynamicStructureCatalog(state, auth = null, nowMs = Date.no
       subtitle: hall.subtitle || hall.eventDateTimeText || "تالار برنامه‌های موسیقی",
       description: hall.description || "",
       address: hall.address || "",
-      capacityCount: parseCapacityCount(hall.capacityCount || hall.capacity) || 300,
+      capacityCount: resolveExplicitCapacity([hall.capacityCount, hall.capacity], 300),
       infrastructure: hall.infrastructure || "",
       facilities: hall.facilities || "",
       equipment: hall.equipment || "",
@@ -492,7 +539,7 @@ export function buildDynamicStructureCatalog(state, auth = null, nowMs = Date.no
       description: org.description || "",
       activitiesSummary: org.activities || "",
       address: org.contactInfo || "",
-      capacityCount: parseCapacityCount(org.capacityCount || org.capacity) || 120,
+      capacityCount: resolveExplicitCapacity([org.capacityCount, org.capacity], 120),
       active: Boolean(org.active ?? true),
       sortOrder: Number(org.sortOrder || 20),
     });
@@ -526,10 +573,11 @@ export function buildDynamicStructureCatalog(state, auth = null, nowMs = Date.no
       .map((a) => a.displayTitle || a.fullName || a.username);
 
     const combinedManagers = Array.from(new Set([...(s.assignedManagers || []), ...scopedManagers].filter(Boolean)));
-    const remainingCapacity = s.capacityCount > 0 ? Math.max(0, s.capacityCount - activeMembers.length) : -1;
+    const capMetrics = computeCapacityMetrics(s.capacityCount, activeMembers.length);
 
     structures.push({
       ...s,
+      ...capMetrics,
       categoryLabel: sectionTypeLabelFa(s.sectionType),
       assignedManagers: combinedManagers,
       activeCount: activeMembers.length,
@@ -539,7 +587,6 @@ export function buildDynamicStructureCatalog(state, auth = null, nowMs = Date.no
       revokedCount: revoked.length,
       rejectedCount: rejected.length,
       totalRecordsCount: matching.length,
-      remainingCapacity,
     });
   }
 
@@ -985,19 +1032,29 @@ export function buildMembershipDetailDossier(state, auth, { source = "SECTION", 
   };
 }
 
+function formatDateBucketIso(isoOrMs) {
+  const ms = typeof isoOrMs === "number" ? isoOrMs : Date.parse(String(isoOrMs || ""));
+  if (!ms || Number.isNaN(ms)) return "";
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
 export function buildAdminAnalyticsReport(state, auth, nowMs = Date.now()) {
   const catalog = buildDynamicStructureCatalog(state, auth, nowMs);
   const allRows = collectUnifiedMembershipRecords(state, auth, nowMs);
   const users = Object.values(state.users || {}).filter((u) => u && !u.isDeleted);
+  const admins = Object.values(state.admins || {}).filter((a) => a && !a.isDeleted);
+  const crmAccounts = buildUnifiedCrmMembers(state, nowMs, auth, { includeStandaloneAdmins: true });
   const uniqueMemberUserIds = new Set(allRows.filter((r) => r.status === "ACTIVE").map((r) => r.userId));
 
   const categoryBreakdown = ["ORGANIZATION", "HOUSE", "CLUB", "HALL"].map((st) => {
     const structs = catalog.structures.filter((s) => s.sectionType === st);
     const mems = allRows.filter((m) => m.sectionType === st);
+    const finiteCap = structs.filter((s) => !s.isUnlimited).reduce((acc, s) => acc + (s.capacityCount || 0), 0);
     return {
       sectionType: st,
       label: sectionTypeLabelFa(st),
       structuresCount: structs.length,
+      totalCapacity: finiteCap,
       activeCount: mems.filter((m) => m.status === "ACTIVE").length,
       pendingCount: mems.filter((m) => m.status === "PENDING" || m.status === "UNDER_REVIEW").length,
       expiringSoonCount: mems.filter((m) => m.isExpiringSoon).length,
@@ -1009,7 +1066,7 @@ export function buildAdminAnalyticsReport(state, auth, nowMs = Date.now()) {
 
   // Manager performance aggregation from sectionMembershipAuditLogs + auditLogs
   const managerStatsMap = new Map();
-  const bumpManager = (actorUsername, actorRole, field) => {
+  const bumpManager = (actorUsername, actorRole, field, createdAt) => {
     const key = String(actorUsername || "system").trim() || "system";
     const cur = managerStatsMap.get(key) || {
       actorUsername: key,
@@ -1019,23 +1076,64 @@ export function buildAdminAnalyticsReport(state, auth, nowMs = Date.now()) {
       renewals: 0,
       revocations: 0,
       totalActions: 0,
+      lastActionAt: "",
     };
-    cur[field] += 1;
+    if (field) cur[field] += 1;
     cur.totalActions += 1;
+    if (createdAt && (!cur.lastActionAt || createdAt > cur.lastActionAt)) {
+      cur.lastActionAt = createdAt;
+    }
     managerStatsMap.set(key, cur);
   };
   for (const log of state.sectionMembershipAuditLogs || []) {
     const act = String(log.action || "").toUpperCase();
-    if (act === "APPROVE") bumpManager(log.actorUsername, log.actorRole, "approvals");
-    else if (act === "REJECT") bumpManager(log.actorUsername, log.actorRole, "rejections");
-    else if (act === "RENEW") bumpManager(log.actorUsername, log.actorRole, "renewals");
-    else if (act === "REVOKE" || act === "CANCEL") bumpManager(log.actorUsername, log.actorRole, "revocations");
+    if (act === "APPROVE") bumpManager(log.actorUsername, log.actorRole, "approvals", log.createdAt);
+    else if (act === "REJECT") bumpManager(log.actorUsername, log.actorRole, "rejections", log.createdAt);
+    else if (act === "RENEW") bumpManager(log.actorUsername, log.actorRole, "renewals", log.createdAt);
+    else if (act === "REVOKE" || act === "CANCEL") bumpManager(log.actorUsername, log.actorRole, "revocations", log.createdAt);
   }
+
+  // Real DB-extracted registration & membership date trends (last 14 active dates)
+  const regBucketMap = new Map();
+  for (const u of users) {
+    const d = formatDateBucketIso(u.createdAt);
+    if (d) regBucketMap.set(d, (regBucketMap.get(d) || 0) + 1);
+  }
+  const registrationTrend = Array.from(regBucketMap.entries())
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .slice(-14)
+    .map(([date, count]) => ({ date, count }));
+
+  const memBucketMap = new Map();
+  for (const r of allRows) {
+    const d = formatDateBucketIso(r.createdAt || r.requestedAtMs);
+    if (!d) continue;
+    const cur = memBucketMap.get(d) || { date: d, total: 0, active: 0, pending: 0, expired: 0 };
+    cur.total += 1;
+    if (r.status === "ACTIVE") cur.active += 1;
+    else if (r.status === "PENDING" || r.status === "UNDER_REVIEW") cur.pending += 1;
+    else if (r.status === "EXPIRED") cur.expired += 1;
+    memBucketMap.set(d, cur);
+  }
+  const membershipTrend = Array.from(memBucketMap.values())
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(-14);
+
+  const finiteStructures = catalog.structures.filter((s) => !s.isUnlimited);
+  const totalCapacityAllStructures = finiteStructures.reduce((acc, s) => acc + (s.capacityCount || 0), 0);
+  const totalOccupiedSlots = finiteStructures.reduce((acc, s) => acc + (s.activeCount || 0), 0);
+  const overallUtilizationPercent = totalCapacityAllStructures > 0
+    ? Math.round((totalOccupiedSlots * 1000) / totalCapacityAllStructures) / 10
+    : 0;
 
   return {
     generatedAt: new Date(nowMs).toISOString(),
     userStats: {
       totalUsers: users.length,
+      totalUnifiedAccounts: crmAccounts.length,
+      totalAdmins: admins.length,
+      activeAdminsCount: admins.filter((a) => !a.isRevoked).length,
+      ordinaryUsersCount: crmAccounts.filter((m) => m.isOrdinaryUser).length,
       verifiedPhoneUsers: users.filter((u) => Boolean(u.phoneVerified)).length,
       activeStructureMembersUsers: uniqueMemberUserIds.size,
       totalMembershipRecords: allRows.length,
@@ -1045,8 +1143,13 @@ export function buildAdminAnalyticsReport(state, auth, nowMs = Date.now()) {
       expiredCount: allRows.filter((r) => r.status === "EXPIRED").length,
       rejectedCount: allRows.filter((r) => r.status === "REJECTED").length,
       revokedCount: allRows.filter((r) => r.status === "REVOKED").length,
+      totalCapacityAllStructures,
+      totalOccupiedSlots,
+      overallUtilizationPercent,
     },
     categoryBreakdown,
+    registrationTrend,
+    membershipTrend,
     structures: catalog.structures,
     managerPerformance: Array.from(managerStatsMap.values()).sort((a, b) => b.totalActions - a.totalActions),
   };
@@ -1113,4 +1216,318 @@ export function buildMembershipsCsv(rows = []) {
     );
   });
   return `\uFEFF${lines.join("\r\n")}`;
+}
+
+function formatReadableDateForExport(isoStr) {
+  const s = String(isoStr || "").trim();
+  if (!s) return "—";
+  const ms = Date.parse(s);
+  if (Number.isNaN(ms)) return s;
+  try {
+    const fmt = new Intl.DateTimeFormat("fa-IR-u-ca-persian-nu-latn", {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+      timeZone: "Asia/Tehran",
+    }).format(new Date(ms));
+    return fmt;
+  } catch {
+    return new Date(ms).toISOString().replace("T", " ").slice(0, 16);
+  }
+}
+
+function membershipStatusFa(st) {
+  switch (String(st || "").toUpperCase()) {
+    case "ACTIVE": return "فعال";
+    case "PENDING": return "در انتظار بررسی";
+    case "UNDER_REVIEW": return "در حال بررسی";
+    case "EXPIRED": return "منقضی‌شده";
+    case "REVOKED": return "لغوشده";
+    case "REJECTED": return "ردشده";
+    case "SUSPENDED": return "معلق";
+    default: return st || "نامشخص";
+  }
+}
+
+function capacityStatusFa(st) {
+  switch (String(st || "").toUpperCase()) {
+    case "UNLIMITED": return "نامحدود";
+    case "AVAILABLE": return "دارای ظرفیت";
+    case "NEAR_FULL": return "نزدیک به تکمیل";
+    case "FULL": return "تکمیل";
+    case "OVER_CAPACITY": return "بیش از ظرفیت";
+    default: return st || "نامشخص";
+  }
+}
+
+function txtCell(v) {
+  return { value: String(v ?? ""), type: "text" };
+}
+
+function numCell(v) {
+  return { value: Number(v) || 0, type: "number" };
+}
+
+export const XLSX_EXPORT_DATASETS = [
+  "APPLICATIONS",
+  "ACTIVE_MEMBERS",
+  "STRUCTURES",
+  "USERS",
+  "ADMINS",
+  "CAPACITIES",
+];
+
+/**
+ * Generates a real OOXML (.xlsx) workbook Buffer for any of the 6 MOK datasets.
+ * Honors active filters & caller RBAC permissions, preserves leading-zero phone numbers as Text,
+ * preserves IDs, formats readable dates, and guarantees zero duplicate rows.
+ */
+export function buildUnifiedXlsxDataset({ state, auth, dataset = "APPLICATIONS", query = {}, nowMs = Date.now() }) {
+  const ds = String(dataset || "APPLICATIONS").trim().toUpperCase();
+  if (!XLSX_EXPORT_DATASETS.includes(ds)) {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_EXPORT_DATASET",
+      message: "نوع خروجی اکسل انتخاب‌شده معتبر نیست.",
+    };
+  }
+  const isOwnerOrAdmin = auth?.admin?.role === "Owner" || auth?.admin?.role === "Admin";
+  if (ds === "ADMINS" && !isOwnerOrAdmin && !hasAdminPermission(auth, ["USERS", "ADMINS"])) {
+    return {
+      ok: false,
+      status: 403,
+      code: "FORBIDDEN_EXPORT_ADMINS",
+      message: "شما مجوز دریافت خروجی اکسل مدیران سیستم را ندارید.",
+    };
+  }
+  if (ds === "USERS" && auth?.admin?.role !== "Owner" && auth?.admin?.role !== "Org Manager" && !hasAdminPermission(auth, ["USERS", "REQUESTS", "PAGES"])) {
+    return {
+      ok: false,
+      status: 403,
+      code: "FORBIDDEN_EXPORT_USERS",
+      message: "شما مجوز دریافت خروجی اکسل بانک کاربران را ندارید.",
+    };
+  }
+
+  const dateTag = new Date(nowMs).toISOString().slice(0, 10);
+  let sheetName = "گزارش MOK";
+  let headers = [];
+  let rows = [];
+  let filename = `mok-${ds.toLowerCase()}-${dateTag}.xlsx`;
+
+  if (ds === "APPLICATIONS" || ds === "ACTIVE_MEMBERS") {
+    const effectiveQuery = {
+      ...query,
+      status: ds === "ACTIVE_MEMBERS" ? "ACTIVE" : (query.status || "ALL"),
+      page: 1,
+      pageSize: 50000,
+    };
+    const res = queryUnifiedMemberships(state, auth, effectiveQuery, nowMs);
+    sheetName = ds === "ACTIVE_MEMBERS" ? "اعضای فعال MOK" : "درخواست‌های عضویت MOK";
+    headers = [
+      "ردیف",
+      "شناسه عضویت",
+      "شناسه کاربر",
+      "نام و نام خانوادگی",
+      "شماره تماس",
+      "دسته ساختار",
+      "عنوان ساختار",
+      "زیرگروه",
+      "وضعیت عضویت",
+      "تاریخ ثبت",
+      "تاریخ شروع اعتبار",
+      "تاریخ پایان اعتبار",
+      "روزهای باقی‌مانده",
+      "تعداد تمدید",
+      "تأییدکننده / بررسی‌کننده",
+      "یادداشت / دلیل",
+    ];
+    const seenIds = new Set();
+    res.allMatchingItems.forEach((r) => {
+      if (!r.id || seenIds.has(r.id)) return;
+      seenIds.add(r.id);
+      const idx = rows.length + 1;
+      rows.push([
+        numCell(idx),
+        txtCell(r.id),
+        txtCell(r.userId),
+        txtCell(r.userName),
+        txtCell(r.userPhone),
+        txtCell(r.categoryLabel || sectionTypeLabelFa(r.sectionType)),
+        txtCell(r.sectionTitle),
+        txtCell(r.subGroupLabel || r.subUnit || "—"),
+        txtCell(membershipStatusFa(r.status)),
+        txtCell(formatReadableDateForExport(r.createdAt)),
+        txtCell(formatReadableDateForExport(r.startAt)),
+        txtCell(formatReadableDateForExport(r.endAt)),
+        r.daysRemaining >= 0 ? numCell(r.daysRemaining) : txtCell("نامحدود/قدیمی"),
+        numCell(r.renewalCount || 0),
+        txtCell(r.approvedBy || r.reviewedBy || "—"),
+        txtCell(r.rejectionReason || r.cancellationReason || r.adminNote || "—"),
+      ]);
+    });
+  } else if (ds === "STRUCTURES" || ds === "CAPACITIES") {
+    const catalog = buildDynamicStructureCatalog(state, auth, nowMs);
+    const filterType = normalizeSectionType(query.sectionType || "");
+    const searchQ = String(query.q || "").trim().toLowerCase();
+    const filteredStructs = catalog.structures.filter((s) => {
+      if (filterType && s.sectionType !== filterType) return false;
+      if (searchQ && !`${s.title} ${s.id} ${s.subGroupLabel}`.toLowerCase().includes(searchQ)) return false;
+      return true;
+    });
+    sheetName = ds === "CAPACITIES" ? "ظرفیت یکپارچه ساختارها" : "ساختارهای MOK";
+    headers = ds === "CAPACITIES"
+      ? [
+          "ردیف",
+          "شناسه ساختار",
+          "نوع ساختار",
+          "نام ساختار",
+          "ظرفیت کل",
+          "اعضای فعال",
+          "ظرفیت باقی‌مانده",
+          "درخواست‌های در انتظار",
+          "درصد تکمیل",
+          "وضعیت ظرفیت",
+          "نمایش / عضویت فعال",
+        ]
+      : [
+          "ردیف",
+          "شناسه ساختار",
+          "نوع ساختار",
+          "نام ساختار",
+          "زیرگروه / بخش",
+          "ظرفیت کل",
+          "اعضای فعال",
+          "درخواست‌های در انتظار",
+          "در حال انقضا / منقضی",
+          "وضعیت نمایش",
+          "مدیران منتسب",
+        ];
+    const seenKeys = new Set();
+    filteredStructs.forEach((s) => {
+      const k = `${s.sectionType}:${s.id}`;
+      if (seenKeys.has(k)) return;
+      seenKeys.add(k);
+      const idx = rows.length + 1;
+      if (ds === "CAPACITIES") {
+        rows.push([
+          numCell(idx),
+          txtCell(s.id),
+          txtCell(sectionTypeLabelFa(s.sectionType)),
+          txtCell(s.title),
+          s.isUnlimited ? txtCell("نامحدود") : numCell(s.capacityCount),
+          numCell(s.activeCount),
+          s.isUnlimited ? txtCell("نامحدود") : numCell(s.remainingCapacity),
+          numCell(s.pendingCount),
+          txtCell(s.isUnlimited ? "نامحدود" : `${s.utilizationPercent}%`),
+          txtCell(capacityStatusFa(s.capacityStatus)),
+          txtCell(s.active ? "فعال" : "غیرفعال"),
+        ]);
+      } else {
+        rows.push([
+          numCell(idx),
+          txtCell(s.id),
+          txtCell(sectionTypeLabelFa(s.sectionType)),
+          txtCell(s.title),
+          txtCell(s.subGroupLabel || "—"),
+          s.isUnlimited ? txtCell("نامحدود") : numCell(s.capacityCount),
+          numCell(s.activeCount),
+          numCell(s.pendingCount),
+          txtCell(`${s.expiringSoonCount || 0} / ${s.expiredCount || 0}`),
+          txtCell(s.active ? "فعال و قابل نمایش" : "مخفی / غیرفعال"),
+          txtCell((s.assignedManagers || []).join("، ") || "مدیریت مرکزی"),
+        ]);
+      }
+    });
+  } else if (ds === "USERS") {
+    const allMembers = buildUnifiedCrmMembers(state, nowMs, auth, { includeStandaloneAdmins: true });
+    const res = filterAndSortCrmMembers(allMembers, { ...query, page: 1, pageSize: 50000 }, nowMs);
+    sheetName = "تمامی کاربران MOK";
+    headers = [
+      "ردیف",
+      "شناسه کاربر",
+      "نام کاربری",
+      "نام و نام خانوادگی",
+      "شماره تماس",
+      "نقش کاربری",
+      "نوع حساب",
+      "وضعیت حساب",
+      "تاریخ ثبت‌نام",
+      "تعداد کل عضویت‌ها",
+      "عضویت‌های فعال",
+      "در انتظار / منقضی / لغوشده",
+      "ساختارهای مرتبط",
+    ];
+    const seenUids = new Set();
+    res.allMatchingMembers.forEach((m) => {
+      if (!m.userId || seenUids.has(m.userId)) return;
+      seenUids.add(m.userId);
+      const idx = rows.length + 1;
+      rows.push([
+        numCell(idx),
+        txtCell(m.userId),
+        txtCell(m.publicUsername || m.adminUsername || "—"),
+        txtCell(m.fullName),
+        txtCell(m.phone || "—"),
+        txtCell(m.roleLabel || m.role),
+        txtCell(m.isAdminAccount ? "مدیر سیستم" : m.isOrdinaryUser ? "کاربر عادی" : "عضو ساختار"),
+        txtCell(m.isRevoked ? "مسدود / تعلیق" : m.accountActivityStatus === "ACTIVE" ? "فعال" : "کم‌فعالیت"),
+        txtCell(formatReadableDateForExport(m.createdAt)),
+        numCell(m.membershipCount || 0),
+        numCell(m.activeMembershipCount || 0),
+        txtCell(`${m.pendingMembershipCount || 0} / ${m.expiredMembershipCount || 0} / ${m.revokedMembershipCount || 0}`),
+        txtCell(m.membershipDestinationSummary || "—"),
+      ]);
+    });
+  } else if (ds === "ADMINS") {
+    const allMembers = buildUnifiedCrmMembers(state, nowMs, auth, { includeStandaloneAdmins: true });
+    const res = filterAndSortCrmMembers(allMembers, { ...query, accountCategory: "ADMINS", page: 1, pageSize: 5000 }, nowMs);
+    sheetName = "مدیران MOK";
+    headers = [
+      "ردیف",
+      "شناسه",
+      "نام کاربری مدیریتی",
+      "نام و نام خانوادگی",
+      "شماره تماس",
+      "نقش RBAC",
+      "دسترسی‌ها",
+      "وضعیت حساب",
+      "تاریخ ثبت",
+    ];
+    const seenAdminKeys = new Set();
+    res.allMatchingMembers.forEach((a) => {
+      const k = a.adminUsername || a.userId;
+      if (!k || seenAdminKeys.has(k)) return;
+      seenAdminKeys.add(k);
+      const idx = rows.length + 1;
+      rows.push([
+        numCell(idx),
+        txtCell(a.linkedAdminId || a.userId),
+        txtCell(a.adminUsername || a.publicUsername || "—"),
+        txtCell(a.fullName),
+        txtCell(a.phone || "—"),
+        txtCell(a.roleLabel || a.role),
+        txtCell((a.adminPermissions || []).join("، ") || "استاندارد"),
+        txtCell(a.isRevoked ? "غیرفعال / لغوشده" : "فعال"),
+        txtCell(formatReadableDateForExport(a.createdAt)),
+      ]);
+    });
+  }
+
+  const buffer = buildXlsxWorkbookBuffer({ sheetName, headers, rows });
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      dataset: ds,
+      sheetName,
+      filename,
+      count: rows.length,
+      buffer,
+    },
+  };
 }

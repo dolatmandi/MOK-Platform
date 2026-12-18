@@ -548,7 +548,7 @@ fun OrganizationCategoryHubScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBg),
+            .background(com.example.ui.theme.mokScreenBackgroundFallback()),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
@@ -562,14 +562,14 @@ fun OrganizationCategoryHubScreen(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "تشکل مناسب خود را انتخاب کنید",
+                        text = com.example.ui.cms.mokCmsText("orgs.hub.title", "تشکل مناسب خود را انتخاب کنید"),
                         style = MaterialTheme.typography.headlineSmall,
                         color = DarkBrown,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.testTag("org_tracks_title")
                     )
                     Text(
-                        text = "می‌توانید هم‌زمان در چند تشکل یا مسیر مختلف عضو شوید.",
+                        text = com.example.ui.cms.mokCmsText("orgs.hub.subtitle", "می‌توانید هم‌زمان در چند تشکل یا مسیر مختلف عضو شوید."),
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )

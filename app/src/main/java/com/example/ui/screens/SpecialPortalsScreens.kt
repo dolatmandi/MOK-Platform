@@ -220,7 +220,9 @@ fun AtlasPortalScreen(
         trackType: String,
         photoUrl: String,
         onDone: () -> Unit
-    ) -> Unit = { _, _, _, _, _, _, _, onDone -> onDone() }
+    ) -> Unit = { _, _, _, _, _, _, _, onDone -> onDone() },
+    onSaveNotableMember: ((NotableMember) -> Unit)? = null,
+    onDeleteNotableMember: ((String) -> Unit)? = null
 ) {
     var familiar by remember { mutableStateOf<Boolean?>(null) }
     var showApplyDialog by remember { mutableStateOf(false) }
@@ -228,7 +230,7 @@ fun AtlasPortalScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBg)
+            .background(com.example.ui.theme.mokScreenBackgroundFallback())
             .testTag("atlas_portal_screen"),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -351,8 +353,11 @@ fun AtlasPortalScreen(
                     organizationName = "اطلس موسیقی MOK",
                     notableMembers = notableMembers,
                     currentUserName = portalSession.displayName,
+                    canManageCards = portalSession.canManageNotableMemberCards,
                     onUploadPhoto = onUploadMemberPhoto,
-                    onRegisterMember = onRegisterOrgMemberInGazette
+                    onRegisterMember = onRegisterOrgMemberInGazette,
+                    onSaveMember = onSaveNotableMember,
+                    onDeleteMember = onDeleteNotableMember
                 )
 
                 val additionalHonorMembers = remember(notableMembers) {
@@ -457,7 +462,7 @@ fun ColorfulAssociationsPortalScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBg)
+            .background(com.example.ui.theme.mokScreenBackgroundFallback())
             .testTag("colorful_portal_screen"),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -642,7 +647,7 @@ fun GoldenAngelsPortalScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBg)
+            .background(com.example.ui.theme.mokScreenBackgroundFallback())
             .testTag("golden_angels_portal_screen"),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)

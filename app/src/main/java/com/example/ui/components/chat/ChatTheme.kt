@@ -6,6 +6,9 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import com.example.data.model.ChatThemeMode
+import com.example.ui.theme.LocalMokCardThemeConfig
+import com.example.ui.theme.MokThemeSections
+import com.example.ui.theme.resolveMokCardColors
 
 @Immutable
 data class ChatPalette(
@@ -149,8 +152,72 @@ fun rememberChatPalette(themeMode: ChatThemeMode): ChatPalette {
         ChatThemeMode.DARK -> true
         ChatThemeMode.AUTO -> systemDark
     }
-    return remember(useDark) {
-        if (useDark) DarkChatPalette else LightChatPalette
+    val themeConfig = LocalMokCardThemeConfig.current
+    return remember(useDark, themeConfig) {
+        val base = if (useDark) DarkChatPalette else LightChatPalette
+        val header = resolveMokCardColors(
+            config = themeConfig,
+            sectionId = MokThemeSections.ORGANIZATIONS,
+            cardId = "chat_header",
+            defaultContainerColor = base.headerBackground,
+            defaultTextColor = base.headerContent,
+            defaultTitleColor = base.headerContent,
+            defaultSubtitleColor = base.headerSubtext,
+            defaultBorderColor = base.headerBorder,
+            defaultIconColor = base.accent
+        )
+        val incoming = resolveMokCardColors(
+            config = themeConfig,
+            sectionId = MokThemeSections.ORGANIZATIONS,
+            cardId = "chat_incoming_bubble",
+            defaultContainerColor = base.incomingBubble,
+            defaultTextColor = base.incomingText,
+            defaultSubtitleColor = base.incomingSubtext,
+            defaultBorderColor = base.incomingBubbleBorder
+        )
+        val outgoing = resolveMokCardColors(
+            config = themeConfig,
+            sectionId = MokThemeSections.ORGANIZATIONS,
+            cardId = "chat_outgoing_bubble",
+            defaultContainerColor = base.outgoingBubble,
+            defaultTextColor = base.outgoingText,
+            defaultSubtitleColor = base.outgoingSubtext,
+            defaultBorderColor = base.outgoingBubbleBorder
+        )
+        val composer = resolveMokCardColors(
+            config = themeConfig,
+            sectionId = MokThemeSections.ORGANIZATIONS,
+            cardId = "chat_composer",
+            defaultContainerColor = base.composerBackground,
+            defaultBackgroundColor = base.composerFieldBg,
+            defaultTextColor = base.composerText,
+            defaultSubtitleColor = base.composerHint,
+            defaultBorderColor = base.composerBorder,
+            defaultIconColor = base.accent,
+            defaultButtonColor = base.accent,
+            defaultButtonContentColor = base.onAccent
+        )
+        base.copy(
+            headerBackground = if (header.hasSurfaceOverride || header.hasBackgroundOverride) header.containerColor else base.headerBackground,
+            headerContent = if (header.hasTitleOverride || header.hasTextOverride || header.hasSurfaceOverride) header.titleColor else base.headerContent,
+            headerSubtext = if (header.hasSubtitleOverride || header.hasSurfaceOverride) header.subtitleColor else base.headerSubtext,
+            headerBorder = if (header.hasBorderOverride) header.borderColor else base.headerBorder,
+            incomingBubble = if (incoming.hasSurfaceOverride || incoming.hasBackgroundOverride) incoming.containerColor else base.incomingBubble,
+            incomingBubbleBorder = if (incoming.hasBorderOverride) incoming.borderColor else base.incomingBubbleBorder,
+            incomingText = if (incoming.hasTextOverride || incoming.hasSurfaceOverride) incoming.primaryTextColor else base.incomingText,
+            incomingSubtext = if (incoming.hasSubtitleOverride || incoming.hasSurfaceOverride) incoming.subtitleColor else base.incomingSubtext,
+            outgoingBubble = if (outgoing.hasSurfaceOverride || outgoing.hasBackgroundOverride) outgoing.containerColor else base.outgoingBubble,
+            outgoingBubbleBorder = if (outgoing.hasBorderOverride) outgoing.borderColor else base.outgoingBubbleBorder,
+            outgoingText = if (outgoing.hasTextOverride || outgoing.hasSurfaceOverride) outgoing.primaryTextColor else base.outgoingText,
+            outgoingSubtext = if (outgoing.hasSubtitleOverride || outgoing.hasSurfaceOverride) outgoing.subtitleColor else base.outgoingSubtext,
+            composerBackground = if (composer.hasSurfaceOverride) composer.containerColor else base.composerBackground,
+            composerFieldBg = if (composer.hasBackgroundOverride) composer.backgroundColor else base.composerFieldBg,
+            composerBorder = if (composer.hasBorderOverride) composer.borderColor else base.composerBorder,
+            composerText = if (composer.hasTextOverride || composer.hasSurfaceOverride) composer.primaryTextColor else base.composerText,
+            composerHint = if (composer.hasSubtitleOverride || composer.hasSurfaceOverride) composer.subtitleColor else base.composerHint,
+            accent = if (composer.hasButtonOverride) composer.buttonColor else if (header.hasIconOverride) header.iconTintColor else base.accent,
+            onAccent = if (composer.hasButtonOverride) composer.buttonContentColor else base.onAccent
+        )
     }
 }
 

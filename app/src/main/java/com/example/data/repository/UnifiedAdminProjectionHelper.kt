@@ -1,6 +1,8 @@
 package com.example.data.repository
 
 import com.example.data.model.AdminAnalyticsReport
+import com.example.data.model.AnalyticsMembershipTrendPoint
+import com.example.data.model.AnalyticsRegistrationTrendPoint
 import com.example.data.model.AppUser
 import com.example.data.model.BackendAdminAccount
 import com.example.data.model.ClubExecutiveRequest
@@ -97,7 +99,7 @@ object UnifiedAdminProjectionHelper {
     fun resolveOrganizationSector(org: OrganizationItem?): Pair<String, String> {
         val combined = "${org?.id.orEmpty()} ${org?.name.orEmpty()} ${org?.shortTitle.orEmpty()} ${org?.categoryType.orEmpty()} ${org?.sectorKey.orEmpty()}".lowercase()
         return when {
-            combined.contains("دانش‌آموز") || combined.contains("دانش آموز") || combined.contains("student") ->
+            combined.contains("دانش‌آموز") || combined.contains("دانش آموز") || combined.contains("student_school") || combined.contains("student") && !combined.contains("university") ->
                 "STUDENT" to "تشکل‌های دانش‌آموزی"
             combined.contains("دانشج") || combined.contains("university") ->
                 "UNIVERSITY" to "تشکل‌های دانشجویی"
@@ -105,6 +107,43 @@ object UnifiedAdminProjectionHelper {
                 "MUSICIANS" to "تشکل نوازندگان و موزیسین‌ها"
             else -> "CIVIC" to "تشکل‌های شهروندان آزاد"
         }
+    }
+
+    data class CapacityComputed(
+        val capacity: Int,
+        val remainingCapacity: Int,
+        val utilizationPercent: Double,
+        val isUnlimited: Boolean,
+        val capacityStatus: String
+    )
+
+    fun computeCapacityMetrics(capacityCount: Int, activeCount: Int): CapacityComputed {
+        val cap = capacityCount.coerceAtLeast(0)
+        val act = activeCount.coerceAtLeast(0)
+        if (cap == 0) {
+            return CapacityComputed(
+                capacity = 0,
+                remainingCapacity = -1,
+                utilizationPercent = 0.0,
+                isUnlimited = true,
+                capacityStatus = "UNLIMITED"
+            )
+        }
+        val rem = (cap - act).coerceAtLeast(0)
+        val util = kotlin.math.min(999.0, kotlin.math.round((act * 1000.0) / cap) / 10.0)
+        val status = when {
+            act > cap -> "OVER_CAPACITY"
+            act == cap -> "FULL"
+            util >= 80.0 -> "NEAR_FULL"
+            else -> "AVAILABLE"
+        }
+        return CapacityComputed(
+            capacity = cap,
+            remainingCapacity = rem,
+            utilizationPercent = util,
+            isUnlimited = false,
+            capacityStatus = status
+        )
     }
 
     fun maskPhoneNumber(phone: String): String {
@@ -165,6 +204,7 @@ object UnifiedAdminProjectionHelper {
             val cfg = houseConfigs.firstOrNull { canonicalStructureId(SectionType.HOUSE, it.houseId) == cid }
             val list = countsFor(SectionType.HOUSE, cid)
             val activeList = list.filter { it.status == SectionMembershipStatus.ACTIVE }
+            val capM = computeCapacityMetrics(cfg?.capacityCount ?: 40, activeList.size)
             result["HOUSE:$cid"] = UnifiedStructureItem(
                 id = cid,
                 sectionType = SectionType.HOUSE,
@@ -175,7 +215,11 @@ object UnifiedAdminProjectionHelper {
                 infrastructure = h.internalSpaceNote,
                 equipment = h.coordinatorInfo,
                 facilities = h.coordinatorInfo.split("،", ",").map { it.trim() }.filter { it.isNotBlank() },
-                capacity = 0,
+                capacity = capM.capacity,
+                remainingCapacity = capM.remainingCapacity,
+                utilizationPercent = capM.utilizationPercent,
+                isUnlimited = capM.isUnlimited,
+                capacityStatus = capM.capacityStatus,
                 active = h.active,
                 membershipEnabled = cfg?.membershipEnabled ?: true,
                 statusLabel = if (h.active) "فعال" else "غیرفعال",
@@ -210,6 +254,8 @@ object UnifiedAdminProjectionHelper {
             val (subKey, subLabel) = resolveClubSubCategory(cid, c.name)
             val list = countsFor(SectionType.CLUB, cid)
             val activeList = list.filter { it.status == SectionMembershipStatus.ACTIVE }
+            val resolvedCap = cfg?.capacityCount ?: existing?.capacity ?: (if (cid == "club_public") 120 else 40)
+            val capM = computeCapacityMetrics(resolvedCap, activeList.size)
             result["CLUB:$cid"] = UnifiedStructureItem(
                 id = cid,
                 sectionType = SectionType.CLUB,
@@ -219,7 +265,11 @@ object UnifiedAdminProjectionHelper {
                 description = c.description.ifBlank { existing?.description.orEmpty() },
                 infrastructure = c.internalSpaceNote.ifBlank { existing?.infrastructure.orEmpty() },
                 equipment = c.coordinatorInfo.ifBlank { existing?.equipment.orEmpty() },
-                capacity = cfg?.capacityCount ?: existing?.capacity ?: 0,
+                capacity = capM.capacity,
+                remainingCapacity = capM.remainingCapacity,
+                utilizationPercent = capM.utilizationPercent,
+                isUnlimited = capM.isUnlimited,
+                capacityStatus = capM.capacityStatus,
                 active = cfg?.active ?: c.active,
                 membershipEnabled = cfg?.active ?: c.active,
                 statusLabel = if (cfg?.active ?: c.active) "فعال" else "غیرفعال",
@@ -245,11 +295,17 @@ object UnifiedAdminProjectionHelper {
             val list = countsFor(SectionType.CLUB, cid)
             val activeList = list.filter { it.status == SectionMembershipStatus.ACTIVE }
             val vCap = v.capacity.filter { it.isDigit() }.toIntOrNull() ?: 0
+            val resolvedCap = cfg?.capacityCount ?: if (vCap > 0) vCap else (existing?.capacity ?: 0)
+            val capM = computeCapacityMetrics(resolvedCap, activeList.size)
             val vFacilities = v.styles.split("،", ",").map { it.trim() }.filter { it.isNotBlank() }
             if (existing != null) {
                 result["CLUB:$cid"] = existing.copy(
                     address = v.address.ifBlank { existing.address },
-                    capacity = cfg?.capacityCount?.takeIf { it > 0 } ?: vCap.takeIf { it > 0 } ?: existing.capacity,
+                    capacity = capM.capacity,
+                    remainingCapacity = capM.remainingCapacity,
+                    utilizationPercent = capM.utilizationPercent,
+                    isUnlimited = capM.isUnlimited,
+                    capacityStatus = capM.capacityStatus,
                     facilities = vFacilities.ifEmpty { existing.facilities }
                 )
             } else {
@@ -263,7 +319,11 @@ object UnifiedAdminProjectionHelper {
                     description = v.description.ifBlank { v.upcomingPrograms },
                     infrastructure = v.upcomingPrograms,
                     facilities = vFacilities,
-                    capacity = cfg?.capacityCount?.takeIf { it > 0 } ?: vCap,
+                    capacity = capM.capacity,
+                    remainingCapacity = capM.remainingCapacity,
+                    utilizationPercent = capM.utilizationPercent,
+                    isUnlimited = capM.isUnlimited,
+                    capacityStatus = capM.capacityStatus,
                     active = v.active,
                     membershipEnabled = cfg?.active ?: v.active,
                     statusLabel = if (v.active) "فعال" else "غیرفعال",
@@ -285,6 +345,7 @@ object UnifiedAdminProjectionHelper {
             val list = countsFor(SectionType.HALL, cid)
             val activeList = list.filter { it.status == SectionMembershipStatus.ACTIVE }
             val vCap = v.capacity.filter { it.isDigit() }.toIntOrNull() ?: 0
+            val capM = computeCapacityMetrics(vCap, activeList.size)
             val vFacilities = v.styles.split("،", ",").map { it.trim() }.filter { it.isNotBlank() }
             result["HALL:$cid"] = UnifiedStructureItem(
                 id = cid,
@@ -297,7 +358,11 @@ object UnifiedAdminProjectionHelper {
                 infrastructure = v.upcomingPrograms,
                 equipment = v.styles,
                 facilities = vFacilities,
-                capacity = vCap,
+                capacity = capM.capacity,
+                remainingCapacity = capM.remainingCapacity,
+                utilizationPercent = capM.utilizationPercent,
+                isUnlimited = capM.isUnlimited,
+                capacityStatus = capM.capacityStatus,
                 active = v.active,
                 membershipEnabled = v.active,
                 statusLabel = if (v.active) "فعال" else "غیرفعال",
@@ -316,6 +381,7 @@ object UnifiedAdminProjectionHelper {
             if (cid.isBlank() || result.containsKey("HALL:$cid")) return@forEach
             val list = countsFor(SectionType.HALL, cid)
             val activeList = list.filter { it.status == SectionMembershipStatus.ACTIVE }
+            val capM = computeCapacityMetrics(0, activeList.size)
             result["HALL:$cid"] = UnifiedStructureItem(
                 id = cid,
                 sectionType = SectionType.HALL,
@@ -325,7 +391,11 @@ object UnifiedAdminProjectionHelper {
                 address = hb.address,
                 description = hb.description,
                 infrastructure = hb.description,
-                capacity = 0,
+                capacity = capM.capacity,
+                remainingCapacity = capM.remainingCapacity,
+                utilizationPercent = capM.utilizationPercent,
+                isUnlimited = capM.isUnlimited,
+                capacityStatus = capM.capacityStatus,
                 active = hb.active,
                 membershipEnabled = hb.active,
                 statusLabel = if (hb.active) "آماده بهره‌برداری" else "پیش‌نویس",
@@ -347,6 +417,7 @@ object UnifiedAdminProjectionHelper {
             val (secKey, secLabel) = resolveOrganizationSector(org)
             val list = countsFor(SectionType.ORGANIZATION, cid)
             val activeList = list.filter { it.status == SectionMembershipStatus.ACTIVE }
+            val capM = computeCapacityMetrics(120, activeList.size)
             result["ORGANIZATION:$cid"] = UnifiedStructureItem(
                 id = cid,
                 sectionType = SectionType.ORGANIZATION,
@@ -356,6 +427,11 @@ object UnifiedAdminProjectionHelper {
                 sectorKey = secKey,
                 description = org.description,
                 infrastructure = org.services.ifBlank { org.activities },
+                capacity = capM.capacity,
+                remainingCapacity = capM.remainingCapacity,
+                utilizationPercent = capM.utilizationPercent,
+                isUnlimited = capM.isUnlimited,
+                capacityStatus = capM.capacityStatus,
                 active = org.active,
                 membershipEnabled = org.active,
                 statusLabel = if (org.active) "فعال" else "غیرفعال",
@@ -759,6 +835,7 @@ object UnifiedAdminProjectionHelper {
         memberships: List<SectionMembershipItem>,
         auditLogs: List<SectionMembershipAuditLog>,
         session: PortalAuthSession,
+        admins: List<BackendAdminAccount> = emptyList(),
         nowMs: Long = ServerClock.nowMs()
     ): AdminAnalyticsReport {
         val rows = toUnifiedRows(memberships, users, structures, session, nowMs)
@@ -774,7 +851,7 @@ object UnifiedAdminProjectionHelper {
                 categoryKey = sec.wireValue,
                 categoryLabel = sec.pluralLabel,
                 structuresCount = secStructs.size,
-                totalCapacity = secStructs.sumOf { it.capacity },
+                totalCapacity = secStructs.filter { !it.isUnlimited }.sumOf { it.capacity },
                 activeMembers = secRows.count { it.status == SectionMembershipStatus.ACTIVE },
                 pendingRequests = secRows.count { it.status.isPendingBucket },
                 expiringSoon = secRows.count { it.status == SectionMembershipStatus.ACTIVE && it.isExpiringSoon },
@@ -802,8 +879,53 @@ object UnifiedAdminProjectionHelper {
             }
             .sortedByDescending { it.totalActions }
 
+        val activeUserIds = activeList.map { it.userId }.toSet()
+        val ordinaryUsersCount = users.count { u ->
+            val uid = u.userId.ifBlank { u.id }
+            val roleUp = u.role.uppercase()
+            val isAdm = roleUp in setOf("OWNER", "ADMIN", "ORG MANAGER", "CONTENT MANAGER")
+            !isAdm && uid !in activeUserIds
+        }
+
+        val finiteStructs = structures.filter { !it.isUnlimited && it.capacity > 0 }
+        val totalCapAll = finiteStructs.sumOf { it.capacity }
+        val totalOccupied = finiteStructs.sumOf { it.activeMembersCount }
+        val overallUtil = if (totalCapAll > 0) kotlin.math.round((totalOccupied * 1000.0) / totalCapAll) / 10.0 else 0.0
+
+        val regDateFormat = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).apply {
+            timeZone = java.util.TimeZone.getTimeZone("UTC")
+        }
+        val regTrend = users
+            .mapNotNull { u -> u.createdAt?.toDate()?.let { d -> regDateFormat.format(d) } }
+            .groupingBy { it }
+            .eachCount()
+            .entries
+            .sortedBy { it.key }
+            .takeLast(14)
+            .map { AnalyticsRegistrationTrendPoint(date = it.key, count = it.value) }
+
+        val memTrend = rows
+            .mapNotNull { r -> r.createdAt.take(10).takeIf { it.length == 10 }?.let { it to r } }
+            .groupBy({ it.first }, { it.second })
+            .entries
+            .sortedBy { it.key }
+            .takeLast(14)
+            .map { (date, list) ->
+                AnalyticsMembershipTrendPoint(
+                    date = date,
+                    total = list.size,
+                    active = list.count { it.status == SectionMembershipStatus.ACTIVE },
+                    pending = list.count { it.status.isPendingBucket },
+                    expired = list.count { it.status == SectionMembershipStatus.EXPIRED }
+                )
+            }
+
         return AdminAnalyticsReport(
             totalUsers = users.size,
+            totalUnifiedAccounts = users.size + admins.count { a -> users.none { it.phone.isNotBlank() && it.phone == a.phone } },
+            totalAdmins = admins.size,
+            activeAdminsCount = admins.count { !it.isRevoked },
+            ordinaryUsersCount = ordinaryUsersCount,
             activeUserAccounts = users.count { !it.isRevoked },
             suspendedUserAccounts = users.count { it.isRevoked },
             totalMemberships = rows.size,
@@ -819,9 +941,14 @@ object UnifiedAdminProjectionHelper {
             clubsCount = structures.count { it.sectionType == SectionType.CLUB },
             hallsCount = structures.count { it.sectionType == SectionType.HALL },
             organizationsCount = structures.count { it.sectionType == SectionType.ORGANIZATION },
+            totalCapacityAllStructures = totalCapAll,
+            totalOccupiedSlots = totalOccupied,
+            overallUtilizationPercent = overallUtil,
             approvalRatePercent = approvalRate,
             categoryStats = categoryStats,
             managerPerformance = managerStats,
+            registrationTrend = regTrend,
+            membershipTrend = memTrend,
             expiringSoonMembers = activeList.filter { it.isExpiringSoon }.sortedBy { it.daysRemaining },
             topStructuresByOccupancy = structures.sortedByDescending { it.activeMembersCount + it.pendingRequestsCount }.take(8)
         )

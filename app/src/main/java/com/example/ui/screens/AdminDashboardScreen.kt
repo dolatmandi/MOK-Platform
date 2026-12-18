@@ -56,6 +56,8 @@ import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -78,6 +80,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -181,7 +184,7 @@ fun AdminDashboardScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(CreamBg)
+                .background(com.example.ui.theme.mokScreenBackgroundFallback())
                 .padding(24.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -254,6 +257,7 @@ fun AdminDashboardScreen(
     val ounBaManNeeds by viewModel.ounBaManNeeds.collectAsStateWithLifecycle()
     val eventRegistrations by viewModel.eventRegistrations.collectAsStateWithLifecycle()
     val cardThemeConfig by viewModel.cardThemeConfig.collectAsStateWithLifecycle()
+    val cmsConfig by viewModel.cmsConfig.collectAsStateWithLifecycle()
     val chatRooms by viewModel.chatRooms.collectAsStateWithLifecycle()
     val chatMessages by viewModel.chatMessages.collectAsStateWithLifecycle()
     val chatModerationState by viewModel.chatModerationState.collectAsStateWithLifecycle()
@@ -287,6 +291,7 @@ fun AdminDashboardScreen(
     val notificationAudiencePreview by viewModel.notificationAudiencePreview.collectAsStateWithLifecycle()
     val notificationDeliveryLogs by viewModel.notificationDeliveryLogs.collectAsStateWithLifecycle()
     val cardColorThemeState = rememberCardColorThemeEditorState(cardThemeConfig)
+    val cmsStudioState = rememberAdminCmsStudioState()
     val spaceSubsState = rememberAdminSpaceSubscriptionsState()
     val chatOversightState = rememberAdminChatOversightUiState()
 
@@ -406,13 +411,39 @@ fun AdminDashboardScreen(
                 )
             )
         }
+        if (isOwnerOrAdmin || hasPerm("PAGES")) {
+            add(
+                AdminGridTileSpec(
+                    key = "CMS_TEXT_VISIBILITY",
+                    title = cmsConfig.resolveText("admin.tile.cms_text_visibility", "ویرایش متن‌ها و نمایش اجزا"),
+                    icon = Icons.Default.Edit,
+                    accentColor = ClassicalNavy,
+                    badgeCount = cmsConfig.customizedTextCount + cmsConfig.hiddenComponentCount
+                )
+            )
+        }
         if (isOwnerOrAdmin) {
-            add(AdminGridTileSpec("CARD_COLOR_THEME", "رنگ کادرها و پالت‌ها", Icons.Default.Palette, DeepGold))
+            add(
+                AdminGridTileSpec(
+                    key = "CARD_COLOR_THEME",
+                    title = cmsConfig.resolveText("admin.tile.card_color_theme", "رنگ کادرها و پالت‌ها"),
+                    icon = Icons.Default.Palette,
+                    accentColor = DeepGold
+                )
+            )
             add(AdminGridTileSpec("CONTACT", "تنظیمات تماس", Icons.Default.ContactPhone, DeepGold))
         }
         if (isOwnerOrAdmin || hasPerm("USERS")) {
             val pendingIdChangeCount = identityChangeRequests.count { it.status.equals("PENDING", true) }
-            add(AdminGridTileSpec("SECURITY_USERS", "امنیت و مدیران", Icons.Default.Security, LuxuryBlack, pendingIdChangeCount))
+            add(
+                AdminGridTileSpec(
+                    key = "SECURITY_USERS",
+                    title = cmsConfig.resolveText("admin.tile.security_users", "امنیت و مدیران"),
+                    icon = Icons.Default.Security,
+                    accentColor = LuxuryBlack,
+                    badgeCount = pendingIdChangeCount
+                )
+            )
         }
     }
     var selectedSectionKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -569,7 +600,7 @@ fun AdminDashboardScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBg)
+            .background(com.example.ui.theme.mokScreenBackgroundFallback())
     ) {
         Surface(
             color = LuxuryBlack,
@@ -584,7 +615,7 @@ fun AdminDashboardScreen(
                 ) {
                     Column {
                         Text(
-                            text = "پنل مدیریت MOK",
+                            text = cmsConfig.resolveText("admin.header.title", "پنل مدیریت MOK"),
                             style = MaterialTheme.typography.titleLarge,
                             color = GoldLight,
                             fontWeight = FontWeight.Bold
@@ -603,7 +634,11 @@ fun AdminDashboardScreen(
                                 .heightIn(min = 48.dp)
                                 .testTag("admin_tools_center_btn")
                         ) {
-                            Text("ابزارهای مدیریت", color = GoldLight, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = cmsConfig.resolveText("admin.tools.btn_center", "ابزارهای مدیریت"),
+                                color = GoldLight,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                         IconButton(onClick = {
                             UrlUtils.shareContent(context, "پشتیبان داده‌های MOK", viewModel.exportBackupJson())
@@ -641,7 +676,7 @@ fun AdminDashboardScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "منوی اصلی پنل مدیریت",
+                            text = cmsConfig.resolveText("admin.menu.section_title", "منوی اصلی پنل مدیریت"),
                             style = MaterialTheme.typography.titleMedium,
                             color = DarkBrown,
                             fontWeight = FontWeight.Bold
@@ -716,7 +751,7 @@ fun AdminDashboardScreen(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = "بازگشت به منوی مدیریت",
+                            text = cmsConfig.resolveText("admin.back_to_grid.label", "بازگشت به منوی مدیریت"),
                             color = DarkBrown,
                             fontWeight = FontWeight.Bold
                         )
@@ -754,6 +789,15 @@ fun AdminDashboardScreen(
                             }
                         },
                         onRefreshStats = { viewModel.refreshAdminStats() }
+                    )
+                    "CMS_TEXT_VISIBILITY" -> adminCmsTextAndVisibilitySection(
+                        state = cmsStudioState,
+                        config = cmsConfig,
+                        onSaveConfig = { updated -> viewModel.saveCmsConfig(updated) },
+                        onToggleVisibility = { componentId, titleFa ->
+                            viewModel.toggleCmsComponentVisibility(componentId, titleFa)
+                        },
+                        onResetAll = { viewModel.resetCmsConfig() }
                     )
                     "CARD_COLOR_THEME" -> adminCardColorThemeSection(
                         state = cardColorThemeState,
@@ -1069,7 +1113,20 @@ fun AdminDashboardScreen(
                         items = pages.distinctByNormalizedId { it.id },
                         key = { idx, page -> "admin_page_${page.id.trim().ifBlank { idx.toString() }}" }
                     ) { _, page ->
-                        AdminItemRow(page.title, "بخش: ${page.categoryId} | وضعیت: ${page.status}", { editingPage = page; showPageDialog = true }) { viewModel.deletePage(page.id) }
+                        val pageVisId = "cms_page_${page.id}"
+                        val isHidden = cmsConfig.isHidden(pageVisId) || !page.status.equals("PUBLISHED", ignoreCase = true)
+                        AdminItemRow(
+                            title = page.title,
+                            subtitle = "بخش: ${page.categoryId} | وضعیت: ${if (isHidden) "مخفی از کاربران" else page.status}",
+                            onEdit = { editingPage = page; showPageDialog = true },
+                            onDelete = {
+                                viewModel.toggleCmsComponentVisibility(pageVisId, page.title)
+                                viewModel.savePage(page.copy(status = if (isHidden) "PUBLISHED" else "DRAFT"))
+                            },
+                            useVisibilityEye = true,
+                            isHidden = isHidden,
+                            actionTag = "admin_page_eye_${page.id}"
+                        )
                     }
                 }
                 "MENUS" -> {
@@ -1078,7 +1135,20 @@ fun AdminDashboardScreen(
                         items = categories.distinctByNormalizedId { it.id },
                         key = { idx, cat -> "admin_cat_${cat.id.trim().ifBlank { idx.toString() }}" }
                     ) { _, cat ->
-                        AdminItemRow("${cat.title} (${if (cat.active) "فعال" else "مخفی"})", "نوع: ${cat.sectionType} | ترتیب: ${cat.sortOrder}", { editingCategory = cat; showCategoryDialog = true }) { viewModel.deleteCategory(cat.id) }
+                        val catVisId = "menu_cat_${cat.id}"
+                        val isHidden = cmsConfig.isHidden(catVisId) || !cat.active
+                        AdminItemRow(
+                            title = "${cat.title} (${if (!isHidden) "فعال" else "مخفی از کاربران"})",
+                            subtitle = "نوع: ${cat.sectionType} | ترتیب: ${cat.sortOrder}",
+                            onEdit = { editingCategory = cat; showCategoryDialog = true },
+                            onDelete = {
+                                viewModel.toggleCmsComponentVisibility(catVisId, cat.title)
+                                viewModel.saveCategory(cat.copy(active = isHidden))
+                            },
+                            useVisibilityEye = true,
+                            isHidden = isHidden,
+                            actionTag = "admin_menu_eye_${cat.id}"
+                        )
                     }
                 }
                 "MEDIA" -> {
@@ -1907,6 +1977,12 @@ fun AdminDashboardScreen(
         onUploadMedia = viewModel::uploadMediaWithResult,
         onDeleteMedia = viewModel::deleteUploadedMediaFile
     ) { viewModel.saveProduct(it) }
+    AdminCmsStudioDialogs(
+        state = cmsStudioState,
+        config = cmsConfig,
+        onSaveConfig = { updated -> viewModel.saveCmsConfig(updated) },
+        onResetAll = { viewModel.resetCmsConfig() }
+    )
     if (showEventDialog) {
         val existingLinkedTimer = editingEvent?.let { target ->
             eventTimers.firstOrNull { it.eventId == target.id }
@@ -2076,7 +2152,29 @@ fun AdminDashboardScreen(
         onUpdateExecRequestStatus = { reqId, st, note ->
             viewModel.updateClubExecutiveRequestStatus(reqId, st, note)
         },
-        onSaveHallBanner = { viewModel.saveManagedHallBanner(it) }
+        onSaveHallBanner = { viewModel.saveManagedHallBanner(it) },
+        onUpdateExecRequestWorkflow = { reqId, st, note, trainingNote, hallAssignment, scheduledDate, equipmentNeeds ->
+            viewModel.updateClubExecutionRequestWorkflow(
+                requestId = reqId,
+                status = st,
+                adminNote = note,
+                trainingSupportNote = trainingNote,
+                hallAssignment = hallAssignment,
+                scheduledDateTimeText = scheduledDate,
+                equipmentNeeds = equipmentNeeds
+            )
+        },
+        onPublishExecRequestVideo = { reqId, clubId, clubTitle, videoTitle, videoUrl, performersSummary, desc ->
+            viewModel.publishClubExecutionVideoToArchive(
+                requestId = reqId,
+                clubId = clubId,
+                clubTitle = clubTitle,
+                videoTitle = videoTitle,
+                videoUrl = videoUrl,
+                performersSummary = performersSummary,
+                description = desc
+            )
+        }
     )
 
     AdminChatOversightDialogs(
@@ -2122,10 +2220,29 @@ private fun AdminMenuGridTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val tileColors = com.example.ui.theme.rememberMokResolvedColors(
+        componentId = "admin_menu_tile",
+        sectionId = com.example.ui.theme.MokThemeSections.ADMIN,
+        defaultContainerColor = WarmWhite,
+        defaultAccentColor = tile.accentColor,
+        defaultTitleColor = DarkBrown,
+        defaultIconColor = tile.accentColor
+    )
+    val tileGrad = tileColors.surfaceGradientBrush()
+        ?: if (tileColors.hasSurfaceOverride || tileColors.hasBackgroundOverride) {
+            Brush.verticalGradient(listOf(tileColors.containerColor, tileColors.containerSecondaryColor))
+        } else {
+            Brush.verticalGradient(listOf(WarmWhite, tile.accentColor.copy(alpha = 0.06f)))
+        }
+    val tileIconTint = if (tileColors.hasIconOverride) tileColors.iconTintColor else tile.accentColor
+    val tileTitleColor = if (tileColors.hasTitleOverride || tileColors.hasSurfaceOverride) tileColors.titleColor else DarkBrown
+
     BetmoLuxuryGlassCard(
         modifier = modifier
             .heightIn(min = 106.dp)
             .testTag("admin_grid_tile_${tile.key}"),
+        cardId = "admin_menu_tile",
+        sectionId = com.example.ui.theme.MokThemeSections.ADMIN,
         shape = RoundedCornerShape(16.dp),
         borderStroke = BorderStroke(1.dp, tile.accentColor.copy(alpha = 0.28f)),
         shadowElevation = 4.dp,
@@ -2134,11 +2251,7 @@ private fun AdminMenuGridTile(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(WarmWhite, tile.accentColor.copy(alpha = 0.06f))
-                    )
-                )
+                .background(tileGrad)
                 .padding(horizontal = 10.dp, vertical = 12.dp)
         ) {
             if (tile.badgeCount > 0) {
@@ -2167,20 +2280,20 @@ private fun AdminMenuGridTile(
                     modifier = Modifier
                         .size(42.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(tile.accentColor.copy(alpha = 0.14f)),
+                        .background(tileIconTint.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = tile.icon,
                         contentDescription = tile.title,
-                        tint = tile.accentColor,
+                        tint = tileIconTint,
                         modifier = Modifier.size(22.dp)
                     )
                 }
                 Text(
                     text = tile.title,
                     style = MaterialTheme.typography.labelLarge,
-                    color = DarkBrown,
+                    color = tileTitleColor,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
@@ -2192,15 +2305,43 @@ private fun AdminMenuGridTile(
 }
 
 @Composable
-private fun AdminItemRow(title: String, subtitle: String, onEdit: () -> Unit, onDelete: () -> Unit) {
-    BetmoLuxuryGlassCard(shape = RoundedCornerShape(14.dp)) {
+private fun AdminItemRow(
+    title: String,
+    subtitle: String,
+    onEdit: () -> Unit,
+    useVisibilityEye: Boolean = false,
+    isHidden: Boolean = false,
+    actionTag: String = "",
+    onDelete: () -> Unit
+) {
+    BetmoLuxuryGlassCard(
+        shape = RoundedCornerShape(14.dp),
+        modifier = if (isHidden) Modifier.alpha(0.55f) else Modifier
+    ) {
         Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, contentDescription = "ویرایش", tint = DarkBrown) }
-            IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, contentDescription = "حذف", tint = MaterialTheme.colorScheme.error) }
+            IconButton(
+                onClick = onDelete,
+                modifier = if (actionTag.isNotBlank()) Modifier.testTag(actionTag) else Modifier
+            ) {
+                if (useVisibilityEye) {
+                    Icon(
+                        imageVector = if (isHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                        contentDescription = if (isHidden) "نمایان کردن" else "مخفی کردن",
+                        tint = if (isHidden) MaterialTheme.colorScheme.error else DarkBrown
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = "حذف",
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
         }
     }
 }

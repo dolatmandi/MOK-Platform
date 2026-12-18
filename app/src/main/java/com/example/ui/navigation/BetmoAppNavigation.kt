@@ -151,6 +151,8 @@ import com.example.data.model.Campaign
 import com.example.data.model.CategoryNode
 import com.example.data.model.CountdownScope
 import com.example.data.model.ExternalLink
+import com.example.data.model.GenreClub
+import com.example.data.model.HallMediaConfig
 import com.example.data.model.InstrumentHouse
 import com.example.data.model.MediaItem
 import com.example.data.model.MokAccessPolicy
@@ -165,6 +167,8 @@ import com.example.data.model.RegistrationFormConfig
 import com.example.data.model.SectionType
 import com.example.data.model.SeedData
 import com.example.data.model.OrgIntroVideoCategory
+import com.example.data.model.SocialSpaceIdUtils
+import com.example.data.model.SocialSpaceTab
 import com.example.data.model.Store
 import com.example.data.model.TeamForumAccessStatus
 import com.example.data.model.UserPosition
@@ -174,20 +178,27 @@ import com.example.data.model.Workshop
 import com.example.data.repository.BetmoRepository
 import com.example.data.repository.PreferencesRepository
 import com.example.ui.cms.mokCmsText
+import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.BetmoTopBar
 import com.example.ui.components.CrispChatDialog
 import com.example.ui.components.GuestAuthPromptDialog
+import com.example.ui.components.HallInteractiveRoomSection
 import com.example.ui.components.InAppBrowserDialog
+import com.example.ui.components.LiveAudioRoomsSection
 import com.example.ui.components.LocalMokGlobalBannerData
 import com.example.ui.components.LocalOpenNewsAction
 import com.example.ui.components.MetallicGoldBrush
 import com.example.ui.components.MokGlobalBannerData
 import com.example.ui.components.MusicalRhythmDivider
+import com.example.ui.components.OrganizationAtlasAngelsSection
 import com.example.ui.components.PersistentSupportFab
 import com.example.ui.components.PublicMemberProfileDialog
 import com.example.ui.components.PublicSpecializedRedirectDialog
 import com.example.ui.components.QuickAccessFloatingButton
+import com.example.ui.components.SectionMembershipUserCard
 import com.example.ui.components.SupportHelpDialog
+import com.example.ui.components.clubDrawableForGenre
+import com.example.ui.components.instrumentDrawableForKey
 import com.example.ui.screens.AboutBtmoScreen
 import com.example.ui.screens.AboutUsScreen
 import com.example.ui.screens.AdminDashboardScreen
@@ -210,7 +221,6 @@ import com.example.ui.screens.CampaignsScreen
 import com.example.ui.screens.CivicSectorScreen
 import com.example.ui.screens.ClubsScreen
 import com.example.ui.screens.ColorfulAssociationsPortalScreen
-import com.example.ui.screens.CommunityGroupDetailScreen
 import com.example.ui.screens.CommunityOnboardingScreen
 import com.example.ui.screens.CommunityScreen
 import com.example.ui.screens.ContactUsScreen
@@ -223,7 +233,6 @@ import com.example.ui.screens.FreeThinkingDebateEventScreen
 import com.example.ui.screens.GlobalSearchScreen
 import com.example.ui.screens.GoldenAngelsPortalScreen
 import com.example.ui.screens.GoldenElevatorModal
-import com.example.ui.screens.HouseDetailScreen
 import com.example.ui.screens.IndependentSectorScreen
 import com.example.ui.screens.InstrumentCategoryScreen
 import com.example.ui.screens.KermanshahLandingScreen
@@ -237,7 +246,6 @@ import com.example.ui.screens.NotificationsScreen
 import com.example.ui.screens.AppUpdateDetailsDialog
 import com.example.ui.screens.OrgMusicEventsScreen
 import com.example.ui.screens.OrganizationCategoryHubScreen
-import com.example.ui.screens.OrganizationDetailScreen
 import com.example.ui.screens.OunBaManEventScreen
 import com.example.ui.screens.PanjerehEventScreen
 import com.example.ui.screens.PaykarhaHubScreen
@@ -262,7 +270,6 @@ import com.example.notifications.NotificationLaunchPayload
 import com.example.ui.screens.SupportTicketsScreen
 import com.example.ui.screens.TalentPlanScreen
 import com.example.ui.screens.UniversitySectorScreen
-import com.example.ui.screens.VenueDetailScreen
 import com.example.ui.screens.VideoPlayerScreen
 import com.example.ui.screens.WorkshopDetailScreen
 import com.example.ui.theme.CreamBg
@@ -362,6 +369,7 @@ private object BetmoRoutes {
     const val EVENT_DETAIL = "event/{eventId}"
     const val EVENT_HUB = "event_hub/{eventKey}"
     const val WORKSHOP_DETAIL = "workshop/{workshopId}"
+    const val SOCIAL_SPACE = "social_space/{sectionType}/{sectionId}?tab={tab}"
 
     fun bandDetail(pathId: String) = "band_detail/${Uri.encode(pathId)}"
     fun orgDetail(orgId: String) = "org/${Uri.encode(orgId)}"
@@ -402,6 +410,11 @@ private object BetmoRoutes {
         return "smart_membership?category=${Uri.encode(cleanCat)}&showResults=$showResults"
     }
     fun workshop(workshopId: String) = "workshop/${Uri.encode(workshopId)}"
+    fun socialSpace(sectionType: String, sectionId: String, tab: String = "PUBLIC_CHAT"): String {
+        val cleanType = sectionType.trim().uppercase().ifBlank { "CLUB" }
+        val cleanTab = tab.trim().uppercase().ifBlank { "PUBLIC_CHAT" }
+        return "social_space/${Uri.encode(cleanType)}/${Uri.encode(sectionId.trim())}?tab=${Uri.encode(cleanTab)}"
+    }
 }
 
 private fun defaultVisitorSession(): PortalAuthSession = PortalAuthSession(
@@ -1121,7 +1134,8 @@ private fun BetmoMainPortal(
         products,
         events,
         workshops,
-        houses
+        houses,
+        clubs
     ) {
         resolveScreenTitle(
             route = currentRoute,
@@ -1137,7 +1151,8 @@ private fun BetmoMainPortal(
             products = products,
             events = events,
             workshops = workshops,
-            houses = houses
+            houses = houses,
+            clubs = clubs
         )
     }
 
@@ -2745,87 +2760,120 @@ private fun BetmoMainPortal(
                                 val orgId = Uri.decode(entry.arguments?.getString("orgId").orEmpty())
                                 val org = organizations.firstOrNull { it.id == orgId }
                                     ?: SeedData.defaultOrganizations.firstOrNull { it.id == orgId }
-                                OrganizationDetailScreen(
-                                    organization = org,
-                                    session = portalSession,
-                                    onSubmitMembershipRequest = { name, phone, type, target, desc, targetOrgId ->
-                                        requireAuthOr(BetmoRoutes.orgDetail(orgId)) {
-                                            viewModel.submitRequest(
-                                                userName = name,
-                                                phone = phone,
-                                                requestType = type,
-                                                targetTitle = target,
-                                                description = desc,
-                                                organizationId = targetOrgId
-                                            )
-                                        }
-                                    },
-                                    onBackToOnboarding = {
-                                        navController.navigate(BetmoRoutes.COMMUNITY_ONBOARDING) {
-                                            launchSingleTop = true
-                                        }
-                                    },
-                                    memberships = orgMemberships,
-                                    events = events,
-                                    mediaItems = mediaItems.filter { (it.approved && it.active) || isEditor },
-                                    onRequestDirectMembership = { trackKey, subUnit ->
-                                        requireAuthOr(BetmoRoutes.orgDetail(orgId)) {
-                                            viewModel.requestOrgMembership(orgId, trackKey, subUnit)
-                                        }
-                                    },
-                                    onRequireAuth = {
+                                val secMembership = sectionMemberships.firstOrNull {
+                                    it.userId == portalSession.userId &&
+                                        it.sectionType == SectionType.ORGANIZATION &&
+                                        it.sectionId == orgId
+                                }
+                                val legacyOrgActive = orgMemberships.any {
+                                    it.userId == portalSession.userId &&
+                                        it.organizationId == orgId &&
+                                        it.status.equals("APPROVED", true)
+                                }
+                                ConnectedSocialSpaceHost(
+                                    viewModel = viewModel,
+                                    sectionType = "ORGANIZATION",
+                                    sectionId = orgId,
+                                    fallbackTitle = org?.name.orEmpty().ifBlank { "تشکل موسیقی" },
+                                    fallbackSubtitle = org?.categoryType.orEmpty(),
+                                    fallbackDescription = org?.description.orEmpty(),
+                                    fallbackImageUrl = org?.imageUrl.orEmpty(),
+                                    fallbackBackdropRes = R.drawable.img_hero_music_world,
+                                    bannerPlacement = "ALL",
+                                    currentRouteForAuth = BetmoRoutes.orgDetail(orgId),
+                                    requireAuthOr = requireAuthOr,
+                                    onOpenAuth = {
                                         pendingAuthRoute = BetmoRoutes.orgDetail(orgId)
                                         showGuestAuthDialog = true
                                     },
-                                    onOpenPrograms = {
-                                        navigateToMainTab(BetmoRoutes.PROGRAMS)
+                                    onBack = { navController.popBackStack() },
+                                    onOpenInAppUrl = openInAppUrl,
+                                    onOpenBannerRoute = navigateToElevatorFloorKey,
+                                    onOpenChatHub = { rId ->
+                                        navController.navigate(BetmoRoutes.chatHub(rId)) { launchSingleTop = true }
                                     },
-                                    onOpenMedia = { id ->
-                                        navController.navigate(BetmoRoutes.video(id)) { launchSingleTop = true }
+                                    onOpenEvent = { eid ->
+                                        navController.navigate(BetmoRoutes.event(eid)) { launchSingleTop = true }
                                     },
-                                    onBackToOrgTracks = {
-                                        navController.navigate(BetmoRoutes.ORG_TRACKS) { launchSingleTop = true }
+                                    onOpenWorkshop = { wid ->
+                                        navController.navigate(BetmoRoutes.workshop(wid)) { launchSingleTop = true }
                                     },
-                                    products = products,
-                                    onOpenProduct = { productId ->
-                                        navController.navigate(BetmoRoutes.product(productId)) { launchSingleTop = true }
+                                    onOpenSupport = {
+                                        navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
                                     },
-                                    notableMembers = notableMembers,
-                                    onUploadMemberPhoto = { fileName, bytes, mime, onUploaded, _ ->
-                                        viewModel.uploadNotableMemberPhoto(fileName, bytes, mime, onUploaded)
+                                    extraExclusiveContent = {
+                                        LiveAudioRoomsSection(
+                                            sectionType = SectionType.ORGANIZATION,
+                                            sectionId = orgId,
+                                            sectionTitle = org?.name.orEmpty(),
+                                            portalSession = portalSession,
+                                            rooms = audioRooms,
+                                            currentSectionStatus = secMembership?.effectiveStatus(),
+                                            legacySectionActive = legacyOrgActive,
+                                            onRequireAuth = {
+                                                pendingAuthRoute = BetmoRoutes.orgDetail(orgId)
+                                                showGuestAuthDialog = true
+                                            },
+                                            onJoinRoom = { roomId ->
+                                                requireAuthOr(BetmoRoutes.orgDetail(orgId)) {
+                                                    viewModel.joinAudioRoom(roomId)
+                                                }
+                                            },
+                                            onCreateRoom = { title, desc, access ->
+                                                requireAuthOr(BetmoRoutes.orgDetail(orgId)) {
+                                                    viewModel.createAudioRoom(
+                                                        title = title,
+                                                        description = desc,
+                                                        sectionType = SectionType.ORGANIZATION,
+                                                        sectionId = orgId,
+                                                        sectionTitle = org?.name.orEmpty(),
+                                                        accessLevel = access
+                                                    )
+                                                }
+                                            }
+                                        )
                                     },
-                                    onSaveNotableMember = viewModel::saveNotableMember,
-                                    onDeleteNotableMember = viewModel::deleteNotableMember,
-                                    sectionMembership = sectionMemberships.firstOrNull {
-                                        it.userId == portalSession.userId &&
-                                            it.sectionType == SectionType.ORGANIZATION &&
-                                            it.sectionId == orgId
-                                    },
-                                    audioRooms = audioRooms,
-                                    onRequestSectionMembership = { note ->
-                                        requireAuthOr(BetmoRoutes.orgDetail(orgId)) {
-                                            viewModel.requestSectionMembership(
+                                    extraAboutContent = {
+                                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            if (org != null) {
+                                                SpaceLegacyInfoCard("خدمات تشکل", org.services)
+                                                SpaceLegacyInfoCard("راه‌های ارتباطی", org.contactInfo)
+                                                OrganizationAtlasAngelsSection(
+                                                    organizationName = org.name,
+                                                    notableMembers = notableMembers,
+                                                    currentUserName = portalSession.displayName,
+                                                    canManageCards = portalSession.canManageNotableMemberCards,
+                                                    onUploadPhoto = { fileName, bytes, mime, onUploaded, _ ->
+                                                        viewModel.uploadNotableMemberPhoto(fileName, bytes, mime, onUploaded)
+                                                    },
+                                                    onSaveMember = viewModel::saveNotableMember,
+                                                    onDeleteMember = viewModel::deleteNotableMember
+                                                )
+                                            }
+                                            SectionMembershipUserCard(
                                                 sectionType = SectionType.ORGANIZATION,
                                                 sectionId = orgId,
                                                 sectionTitle = org?.name.orEmpty(),
-                                                requestNote = note
+                                                portalSession = portalSession,
+                                                membership = secMembership,
+                                                onRequireAuth = {
+                                                    pendingAuthRoute = BetmoRoutes.orgDetail(orgId)
+                                                    showGuestAuthDialog = true
+                                                },
+                                                onRequestMembership = { note ->
+                                                    requireAuthOr(BetmoRoutes.orgDetail(orgId)) {
+                                                        viewModel.requestSectionMembership(
+                                                            sectionType = SectionType.ORGANIZATION,
+                                                            sectionId = orgId,
+                                                            sectionTitle = org?.name.orEmpty(),
+                                                            requestNote = note
+                                                        )
+                                                    }
+                                                }
                                             )
-                                        }
-                                    },
-                                    onJoinAudioRoom = { roomId ->
-                                        requireAuthOr(BetmoRoutes.orgDetail(orgId)) {
-                                            viewModel.joinAudioRoom(roomId)
-                                        }
-                                    },
-                                    onCreateAudioRoom = { title, desc, access ->
-                                        requireAuthOr(BetmoRoutes.orgDetail(orgId)) {
-                                            viewModel.createAudioRoom(
-                                                title = title,
-                                                description = desc,
-                                                sectionType = SectionType.ORGANIZATION,
-                                                sectionId = orgId,
-                                                sectionTitle = org?.name.orEmpty(),
-                                                accessLevel = access
+                                            BetmoContactFooter(
+                                                contactSettings = contactSettings,
+                                                onOpenContactPage = { navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true } }
                                             )
                                         }
                                     }
@@ -2925,10 +2973,7 @@ private fun BetmoMainPortal(
                                         }
                                     },
                                     onOpenInternalSpace = { house ->
-                                        val roomId = chatRooms.firstOrNull {
-                                            it.scopeKey == house.id || it.roomType == "HOUSE"
-                                        }?.id.orEmpty()
-                                        navigateWithSpecializedCheck(BetmoRoutes.chatHub(roomId))
+                                        navController.navigate(BetmoRoutes.house(house.id)) { launchSingleTop = true }
                                     },
                                     onOpenPublicBargRizan = {
                                         navController.navigate(BetmoRoutes.BARG_RIZAN) { launchSingleTop = true }
@@ -2955,17 +3000,7 @@ private fun BetmoMainPortal(
                                         }
                                     },
                                     onOpenInternalSpace = { club ->
-                                        when (val access = viewModel.checkClubChatAccess("CLUB")) {
-                                            AccessCheckResult.Allowed -> {
-                                                val roomId = chatRooms.firstOrNull {
-                                                    it.scopeKey == club.id || it.roomType == "CLUB"
-                                                }?.id.orEmpty()
-                                                navController.navigate(BetmoRoutes.chatHub(roomId)) { launchSingleTop = true }
-                                            }
-                                            is AccessCheckResult.Denied -> {
-                                                clubChatBlockedNotice = access.message
-                                            }
-                                        }
+                                        navController.navigate(BetmoRoutes.socialSpace("CLUB", club.id)) { launchSingleTop = true }
                                     },
                                     onOpenPublicBargRizan = {
                                         navController.navigate(BetmoRoutes.BARG_RIZAN) { launchSingleTop = true }
@@ -3655,23 +3690,60 @@ private fun BetmoMainPortal(
                                 val group = categories.firstOrNull { it.id == groupId }
                                     ?: SeedData.communityGroups.firstOrNull { it.id == groupId }
                                     ?: SeedData.communityGroups.first()
-                                CommunityGroupDetailScreen(
-                                    group = group,
-                                    pages = pages,
-                                    mediaItems = mediaItems,
-                                    links = externalLinks,
-                                    contactSettings = contactSettings,
-                                    currentUserName = currentUserName,
-                                    isEditor = isEditor,
-                                    onOpenMedia = { id -> navController.navigate(BetmoRoutes.video(id)) },
-                                    onOpenLink = openExternalLink,
-                                    onSubmitRequest = { name, phone, type, target, desc ->
-                                        requireAuthOr(BetmoRoutes.communityGroup(groupId)) {
-                                            viewModel.submitRequest(name, phone, type, target, desc)
-                                        }
+                                val groupPages = remember(pages, group.id, isEditor) {
+                                    pages.filter { it.categoryId == group.id && (it.status.equals("PUBLISHED", true) || isEditor) }
+                                }
+                                val groupLinks = remember(externalLinks, group.id) {
+                                    externalLinks.filter { it.categoryId == group.id && it.active }
+                                }
+                                val groupMedia = remember(mediaItems, group.id, isEditor) {
+                                    mediaItems.filter { it.categoryId == group.id && ((it.approved && it.active) || isEditor) }
+                                }
+                                ConnectedSocialSpaceHost(
+                                    viewModel = viewModel,
+                                    sectionType = "COMMUNITY",
+                                    sectionId = group.id,
+                                    fallbackTitle = group.title.ifBlank { "گروه اجتماعی" },
+                                    fallbackDescription = group.description,
+                                    fallbackImageUrl = group.imageUrl,
+                                    fallbackBackdropRes = R.drawable.img_hero_music_world,
+                                    bannerPlacement = "ALL",
+                                    currentRouteForAuth = BetmoRoutes.communityGroup(group.id),
+                                    requireAuthOr = requireAuthOr,
+                                    onOpenAuth = {
+                                        pendingAuthRoute = BetmoRoutes.communityGroup(group.id)
+                                        showGuestAuthDialog = true
                                     },
-                                    onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
-                                    onOpenAdmin = openAdminPanelOrAuth
+                                    onBack = { navController.popBackStack() },
+                                    onOpenInAppUrl = openInAppUrl,
+                                    onOpenBannerRoute = navigateToElevatorFloorKey,
+                                    onOpenChatHub = { rId ->
+                                        navController.navigate(BetmoRoutes.chatHub(rId)) { launchSingleTop = true }
+                                    },
+                                    onOpenEvent = { eid ->
+                                        navController.navigate(BetmoRoutes.event(eid)) { launchSingleTop = true }
+                                    },
+                                    onOpenWorkshop = { wid ->
+                                        navController.navigate(BetmoRoutes.workshop(wid)) { launchSingleTop = true }
+                                    },
+                                    onOpenSupport = {
+                                        navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                    },
+                                    extraAboutContent = {
+                                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            SpaceLegacyPagesAndLinksSection(
+                                                pages = groupPages,
+                                                links = groupLinks,
+                                                mediaItems = groupMedia,
+                                                onOpenLink = openExternalLink,
+                                                onOpenMedia = { id -> navController.navigate(BetmoRoutes.video(id)) { launchSingleTop = true } }
+                                            )
+                                            BetmoContactFooter(
+                                                contactSettings = contactSettings,
+                                                onOpenContactPage = { navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true } }
+                                            )
+                                        }
+                                    }
                                 )
                             }
 
@@ -4048,15 +4120,25 @@ private fun BetmoMainPortal(
                             ) { entry ->
                                 val venueId = Uri.decode(entry.arguments?.getString("venueId").orEmpty())
                                 val venue = venues.firstOrNull { it.id == venueId }
-                                val clubConfig = clubSubscriptionConfigs.firstOrNull { it.clubId == venueId }
+                                val isClub = venue?.venueType.equals("CLUB", true) || venue?.venueType.equals("SOCIETY", true)
+                                val sectionTypeStr = if (isClub) "CLUB" else "HALL"
+                                val sectionTypeEnum = if (isClub) SectionType.CLUB else SectionType.HALL
+                                val spaceAliases = remember(sectionTypeStr, venueId) {
+                                    SocialSpaceIdUtils.aliases(sectionTypeStr, venueId)
+                                }
                                 val clubMembership = spaceMemberships.firstOrNull {
                                     it.targetType.equals("CLUB", true) &&
-                                        it.targetId == venueId &&
+                                        it.targetId in spaceAliases &&
                                         (it.userId == portalSession.userId ||
                                             (portalSession.phone.isNotBlank() && it.phone == portalSession.phone))
                                 }
+                                val secMembership = sectionMemberships.firstOrNull {
+                                    it.userId == portalSession.userId &&
+                                        it.sectionType == sectionTypeEnum &&
+                                        it.sectionId in spaceAliases
+                                }
                                 val userClubRequests = clubExecutiveRequests.filter {
-                                    it.clubId == venueId &&
+                                    it.clubId in spaceAliases &&
                                         (portalSession.isAdminSession || it.userId == portalSession.userId)
                                 }
                                 val hallRoomId = SeedData.hallRoomIdForVenue(venueId)
@@ -4065,133 +4147,167 @@ private fun BetmoMainPortal(
                                         viewModel.ensureHallRoom(venue)
                                     }
                                 }
-                                val hallConfig = hallMediaConfigs[venueId]
+                                val hallConfig = hallMediaConfigs[venueId] ?: HallMediaConfig(venueId = venueId)
                                 val hallRoomMessages = remember(chatMessages, hallRoomId) {
                                     chatMessages.filter { it.roomId == hallRoomId }
                                 }
-                                VenueDetailScreen(
-                                    venue = venue,
-                                    contactSettings = contactSettings,
+                                ConnectedSocialSpaceHost(
+                                    viewModel = viewModel,
+                                    sectionType = sectionTypeStr,
+                                    sectionId = venueId,
+                                    fallbackTitle = venue?.name.orEmpty().ifBlank { if (isClub) "باشگاه و کلوب" else "تالار و فضای اجرا" },
+                                    fallbackSubtitle = venue?.activityType.orEmpty().ifBlank { venue?.styles.orEmpty() },
+                                    fallbackDescription = venue?.description.orEmpty(),
+                                    fallbackImageUrl = venue?.imageUrl.orEmpty(),
+                                    fallbackBackdropRes = if (isClub) clubDrawableForGenre(venue?.genreKey.orEmpty().ifBlank { venueId }) else R.drawable.img_hero_music_world,
+                                    bannerPlacement = if (isClub) "CLUBS" else "PERFORMANCES",
+                                    currentRouteForAuth = BetmoRoutes.venue(venueId),
+                                    requireAuthOr = requireAuthOr,
+                                    onOpenAuth = {
+                                        pendingAuthRoute = BetmoRoutes.venue(venueId)
+                                        showGuestAuthDialog = true
+                                    },
+                                    onBack = { navController.popBackStack() },
                                     onOpenInAppUrl = openInAppUrl,
-                                    onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
-                                    products = products,
-                                    events = events,
-                                    onOpenProduct = { pid ->
-                                        navController.navigate(BetmoRoutes.product(pid)) { launchSingleTop = true }
+                                    onOpenBannerRoute = navigateToElevatorFloorKey,
+                                    onOpenChatHub = { rId ->
+                                        if (venue != null && !isClub) viewModel.ensureHallRoom(venue)
+                                        navController.navigate(BetmoRoutes.chatHub(rId)) { launchSingleTop = true }
                                     },
                                     onOpenEvent = { eid ->
                                         navController.navigate(BetmoRoutes.event(eid)) { launchSingleTop = true }
                                     },
-                                    onOpenOrgTracks = {
-                                        navController.navigate(BetmoRoutes.ORG_TRACKS) { launchSingleTop = true }
+                                    onOpenWorkshop = { wid ->
+                                        navController.navigate(BetmoRoutes.workshop(wid)) { launchSingleTop = true }
                                     },
-                                    portalSession = portalSession,
-                                    clubConfig = clubConfig,
-                                    clubMembership = clubMembership,
-                                    clubExecutiveRequests = userClubRequests,
-                                    onRequireAuth = {
-                                        pendingAuthRoute = BetmoRoutes.venue(venueId)
-                                        showGuestAuthDialog = true
+                                    onOpenSupport = {
+                                        navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
                                     },
-                                    onOpenClubChat = { v ->
-                                        val normalizedScope = v.id.removePrefix("venue_")
-                                        val roomId = chatRooms.firstOrNull {
-                                            it.scopeKey == normalizedScope || it.scopeKey == v.id || it.id == "room_$normalizedScope"
-                                        }?.id.orEmpty()
-                                        navController.navigate(BetmoRoutes.chatHub(roomId)) { launchSingleTop = true }
-                                    },
-                                    onSubmitClubSubscription = { note ->
-                                        requireAuthOr(BetmoRoutes.venue(venueId)) {
-                                            viewModel.submitSpaceSubscriptionRequest(
-                                                targetType = "CLUB",
-                                                targetId = venueId,
-                                                targetTitle = venue?.name.orEmpty(),
-                                                notes = note
-                                            )
-                                        }
-                                    },
-                                    onSubmitClubExecutiveRequest = { kind, title, city, equip, filming, desc ->
-                                        requireAuthOr(BetmoRoutes.venue(venueId)) {
-                                            viewModel.submitClubExecutiveRequest(
-                                                clubId = venueId,
-                                                clubTitle = venue?.name.orEmpty(),
-                                                requestKind = kind,
-                                                title = title,
-                                                preferredVenueCity = city,
-                                                equipmentNeeds = equip,
-                                                needsFilming = filming,
-                                                description = desc
-                                            )
-                                        }
-                                    },
-                                    hallMediaConfig = hallConfig,
-                                    hallMessages = hallRoomMessages,
-                                    onOpenHallChatRoom = { targetRoomId ->
-                                        if (venue != null) viewModel.ensureHallRoom(venue)
-                                        navController.navigate(BetmoRoutes.chatHub(targetRoomId)) { launchSingleTop = true }
-                                    },
-                                    onPostHallMessage = { rId, mType, text, attachUrl, fName, sizeBytes, durationSec ->
-                                        if (venue != null) viewModel.ensureHallRoom(venue)
-                                        viewModel.postChatMessage(
-                                            roomId = rId,
-                                            messageType = mType,
-                                            text = text,
-                                            attachmentUrl = attachUrl,
-                                            attachmentName = fName,
-                                            attachmentSizeBytes = sizeBytes,
-                                            durationSec = durationSec
-                                        )
-                                    },
-                                    onToggleHallMessageReaction = { _, mId, emoji ->
-                                        viewModel.toggleChatMessageReaction(mId, emoji)
-                                    },
-                                    onRecordHallAudienceReaction = { reaction ->
-                                        if (venue != null) {
-                                            viewModel.recordHallAudienceReaction(venue.id, reaction)
-                                        }
-                                    },
-                                    onSaveHallMediaConfig = { cfg ->
-                                        viewModel.saveHallMediaConfig(cfg)
-                                    },
-                                    onUploadHallMediaBytes = { folder, fName, bytes, mime, fallback, cb ->
-                                        viewModel.uploadPortalMediaBytes(folder, fName, bytes, mime, fallback, cb)
-                                    },
-                                    sectionMembership = run {
-                                        val expectedType = when {
-                                            venue?.venueType.equals("CLUB", true) || venue?.venueType.equals("SOCIETY", true) -> SectionType.CLUB
-                                            else -> SectionType.HALL
-                                        }
-                                        sectionMemberships.firstOrNull {
-                                            it.userId == portalSession.userId &&
-                                                it.sectionType == expectedType &&
-                                                it.sectionId == venueId
-                                        }
-                                    },
-                                    audioRooms = audioRooms,
-                                    onRequestSectionMembership = { secType, note ->
-                                        requireAuthOr(BetmoRoutes.venue(venueId)) {
-                                            viewModel.requestSectionMembership(
-                                                sectionType = secType,
+                                    extraExclusiveContent = {
+                                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            if (!isClub && venue != null) {
+                                                HallInteractiveRoomSection(
+                                                    venue = venue,
+                                                    portalSession = portalSession,
+                                                    hallConfig = hallConfig,
+                                                    hallMessages = hallRoomMessages,
+                                                    onRequireAuth = {
+                                                        pendingAuthRoute = BetmoRoutes.venue(venueId)
+                                                        showGuestAuthDialog = true
+                                                    },
+                                                    onOpenFullHallChat = { targetRoomId ->
+                                                        viewModel.ensureHallRoom(venue)
+                                                        navController.navigate(BetmoRoutes.chatHub(targetRoomId)) { launchSingleTop = true }
+                                                    },
+                                                    onPostHallMessage = { rId, mType, text, attachUrl, fName, sizeBytes, durationSec ->
+                                                        viewModel.ensureHallRoom(venue)
+                                                        viewModel.postChatMessage(
+                                                            roomId = rId,
+                                                            messageType = mType,
+                                                            text = text,
+                                                            attachmentUrl = attachUrl,
+                                                            attachmentName = fName,
+                                                            attachmentSizeBytes = sizeBytes,
+                                                            durationSec = durationSec
+                                                        )
+                                                    },
+                                                    onToggleMessageReaction = { _, mId, emoji ->
+                                                        viewModel.toggleChatMessageReaction(mId, emoji)
+                                                    },
+                                                    onRecordAudienceReaction = { reaction ->
+                                                        viewModel.recordHallAudienceReaction(venue.id, reaction)
+                                                    },
+                                                    onSaveHallConfig = { cfg -> viewModel.saveHallMediaConfig(cfg) },
+                                                    onUploadMediaBytes = { folder, fName, bytes, mime, fallback, cb ->
+                                                        viewModel.uploadPortalMediaBytes(folder, fName, bytes, mime, fallback, cb)
+                                                    }
+                                                )
+                                            }
+                                            LiveAudioRoomsSection(
+                                                sectionType = sectionTypeEnum,
                                                 sectionId = venueId,
                                                 sectionTitle = venue?.name.orEmpty(),
-                                                requestNote = note
+                                                portalSession = portalSession,
+                                                rooms = audioRooms,
+                                                currentSectionStatus = secMembership?.effectiveStatus(),
+                                                legacySectionActive = clubMembership?.status.equals("ACTIVE", true),
+                                                onRequireAuth = {
+                                                    pendingAuthRoute = BetmoRoutes.venue(venueId)
+                                                    showGuestAuthDialog = true
+                                                },
+                                                onJoinRoom = { roomId ->
+                                                    requireAuthOr(BetmoRoutes.venue(venueId)) {
+                                                        viewModel.joinAudioRoom(roomId)
+                                                    }
+                                                },
+                                                onCreateRoom = { title, desc, access ->
+                                                    requireAuthOr(BetmoRoutes.venue(venueId)) {
+                                                        viewModel.createAudioRoom(
+                                                            title = title,
+                                                            description = desc,
+                                                            sectionType = sectionTypeEnum,
+                                                            sectionId = venueId,
+                                                            sectionTitle = venue?.name.orEmpty(),
+                                                            accessLevel = access
+                                                        )
+                                                    }
+                                                }
                                             )
+                                            if (isClub) {
+                                                ClubExecutiveRequestsExtraSection(
+                                                    clubId = venueId,
+                                                    clubTitle = venue?.name.orEmpty(),
+                                                    genreKey = venue?.genreKey.orEmpty(),
+                                                    requests = userClubRequests,
+                                                    onSubmitExecutiveRequest = { kind, title, city, equip, filming, desc ->
+                                                        requireAuthOr(BetmoRoutes.venue(venueId)) {
+                                                            viewModel.submitClubExecutiveRequest(
+                                                                clubId = venueId,
+                                                                clubTitle = venue?.name.orEmpty(),
+                                                                requestKind = kind,
+                                                                title = title,
+                                                                preferredVenueCity = city,
+                                                                equipmentNeeds = equip,
+                                                                needsFilming = filming,
+                                                                description = desc
+                                                            )
+                                                        }
+                                                    }
+                                                )
+                                            }
                                         }
                                     },
-                                    onJoinAudioRoom = { roomId ->
-                                        requireAuthOr(BetmoRoutes.venue(venueId)) {
-                                            viewModel.joinAudioRoom(roomId)
-                                        }
-                                    },
-                                    onCreateAudioRoom = { secType, title, desc, access ->
-                                        requireAuthOr(BetmoRoutes.venue(venueId)) {
-                                            viewModel.createAudioRoom(
-                                                title = title,
-                                                description = desc,
-                                                sectionType = secType,
+                                    extraAboutContent = {
+                                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            if (venue != null) {
+                                                SpaceLegacyInfoCard("سبک‌ها و گرایش‌ها", venue.styles)
+                                                SpaceLegacyInfoCard("برنامه‌های پیش‌رو", venue.upcomingPrograms)
+                                                SpaceLegacyInfoCard("تلفن تماس", venue.phone)
+                                            }
+                                            SectionMembershipUserCard(
+                                                sectionType = sectionTypeEnum,
                                                 sectionId = venueId,
                                                 sectionTitle = venue?.name.orEmpty(),
-                                                accessLevel = access
+                                                portalSession = portalSession,
+                                                membership = secMembership,
+                                                onRequireAuth = {
+                                                    pendingAuthRoute = BetmoRoutes.venue(venueId)
+                                                    showGuestAuthDialog = true
+                                                },
+                                                onRequestMembership = { note ->
+                                                    requireAuthOr(BetmoRoutes.venue(venueId)) {
+                                                        viewModel.requestSectionMembership(
+                                                            sectionType = sectionTypeEnum,
+                                                            sectionId = venueId,
+                                                            sectionTitle = venue?.name.orEmpty(),
+                                                            requestNote = note
+                                                        )
+                                                    }
+                                                }
+                                            )
+                                            BetmoContactFooter(
+                                                contactSettings = contactSettings,
+                                                onOpenContactPage = { navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true } }
                                             )
                                         }
                                     }
@@ -4765,70 +4881,311 @@ private fun BetmoMainPortal(
                             ) { entry ->
                                 val houseId = Uri.decode(entry.arguments?.getString("houseId").orEmpty())
                                 val house = houses.firstOrNull { it.id == houseId }
-                                val houseSubConfig = houseSubscriptionConfigs.firstOrNull { it.houseId == houseId }
                                 val houseMembership = spaceMemberships.firstOrNull {
                                     it.targetType.equals("HOUSE", true) &&
                                         it.targetId == houseId &&
                                         (it.userId == portalSession.userId ||
                                             (portalSession.phone.isNotBlank() && it.phone == portalSession.phone))
                                 }
-                                HouseDetailScreen(
-                                    house = house,
-                                    contactSettings = contactSettings,
-                                    portalSession = portalSession,
-                                    subscriptionConfig = houseSubConfig,
-                                    currentMembership = houseMembership,
-                                    onRequireAuth = {
+                                val secMembership = sectionMemberships.firstOrNull {
+                                    it.userId == portalSession.userId &&
+                                        it.sectionType == SectionType.HOUSE &&
+                                        it.sectionId == houseId
+                                }
+                                ConnectedSocialSpaceHost(
+                                    viewModel = viewModel,
+                                    sectionType = "HOUSE",
+                                    sectionId = houseId,
+                                    fallbackTitle = house?.name.orEmpty().ifBlank { "خانه ساز" },
+                                    fallbackSubtitle = house?.instrumentName.orEmpty(),
+                                    fallbackDescription = house?.description.orEmpty(),
+                                    fallbackImageUrl = house?.imageUrl.orEmpty(),
+                                    fallbackBackdropRes = instrumentDrawableForKey(house?.instrumentName.orEmpty().ifBlank { houseId }),
+                                    bannerPlacement = "ALL",
+                                    currentRouteForAuth = BetmoRoutes.house(houseId),
+                                    requireAuthOr = requireAuthOr,
+                                    onOpenAuth = {
                                         pendingAuthRoute = BetmoRoutes.house(houseId)
                                         showGuestAuthDialog = true
                                     },
-                                    onSubmitSubscriptionRequest = { note ->
-                                        requireAuthOr(BetmoRoutes.house(houseId)) {
-                                            viewModel.submitSpaceSubscriptionRequest(
-                                                targetType = "HOUSE",
-                                                targetId = houseId,
-                                                targetTitle = house?.name.orEmpty(),
-                                                notes = note
-                                            )
-                                        }
+                                    onBack = { navController.popBackStack() },
+                                    onOpenInAppUrl = openInAppUrl,
+                                    onOpenBannerRoute = navigateToElevatorFloorKey,
+                                    onOpenChatHub = { rId ->
+                                        navController.navigate(BetmoRoutes.chatHub(rId)) { launchSingleTop = true }
                                     },
-                                    onOpenInternalChat = { h ->
-                                        val roomId = chatRooms.firstOrNull {
-                                            it.scopeKey == h.id || it.id == "room_${h.id}"
-                                        }?.id ?: chatRooms.firstOrNull { it.roomType == "HOUSE" }?.id.orEmpty()
-                                        navController.navigate(BetmoRoutes.chatHub(roomId)) { launchSingleTop = true }
+                                    onOpenEvent = { eid ->
+                                        navController.navigate(BetmoRoutes.event(eid)) { launchSingleTop = true }
                                     },
-                                    onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true } },
-                                    sectionMembership = sectionMemberships.firstOrNull {
-                                        it.userId == portalSession.userId &&
-                                            it.sectionType == SectionType.HOUSE &&
-                                            it.sectionId == houseId
+                                    onOpenWorkshop = { wid ->
+                                        navController.navigate(BetmoRoutes.workshop(wid)) { launchSingleTop = true }
                                     },
-                                    audioRooms = audioRooms,
-                                    onRequestSectionMembership = { note ->
-                                        requireAuthOr(BetmoRoutes.house(houseId)) {
-                                            viewModel.requestSectionMembership(
+                                    onOpenSupport = {
+                                        navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                    },
+                                    extraExclusiveContent = {
+                                        LiveAudioRoomsSection(
+                                            sectionType = SectionType.HOUSE,
+                                            sectionId = houseId,
+                                            sectionTitle = house?.name.orEmpty(),
+                                            portalSession = portalSession,
+                                            rooms = audioRooms,
+                                            currentSectionStatus = secMembership?.effectiveStatus(),
+                                            legacySectionActive = houseMembership?.status.equals("ACTIVE", true),
+                                            onRequireAuth = {
+                                                pendingAuthRoute = BetmoRoutes.house(houseId)
+                                                showGuestAuthDialog = true
+                                            },
+                                            onJoinRoom = { roomId ->
+                                                requireAuthOr(BetmoRoutes.house(houseId)) {
+                                                    viewModel.joinAudioRoom(roomId)
+                                                }
+                                            },
+                                            onCreateRoom = { title, desc, access ->
+                                                requireAuthOr(BetmoRoutes.house(houseId)) {
+                                                    viewModel.createAudioRoom(
+                                                        title = title,
+                                                        description = desc,
+                                                        sectionType = SectionType.HOUSE,
+                                                        sectionId = houseId,
+                                                        sectionTitle = house?.name.orEmpty(),
+                                                        accessLevel = access
+                                                    )
+                                                }
+                                            }
+                                        )
+                                    },
+                                    extraAboutContent = {
+                                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            if (house != null) {
+                                                SpaceLegacyInfoCard("درباره فضای داخلی خانه", house.internalSpaceNote)
+                                                SpaceLegacyInfoCard("هماهنگی و مسئول خانه", house.coordinatorInfo)
+                                            }
+                                            SectionMembershipUserCard(
                                                 sectionType = SectionType.HOUSE,
                                                 sectionId = houseId,
                                                 sectionTitle = house?.name.orEmpty(),
-                                                requestNote = note
+                                                portalSession = portalSession,
+                                                membership = secMembership,
+                                                onRequireAuth = {
+                                                    pendingAuthRoute = BetmoRoutes.house(houseId)
+                                                    showGuestAuthDialog = true
+                                                },
+                                                onRequestMembership = { note ->
+                                                    requireAuthOr(BetmoRoutes.house(houseId)) {
+                                                        viewModel.requestSectionMembership(
+                                                            sectionType = SectionType.HOUSE,
+                                                            sectionId = houseId,
+                                                            sectionTitle = house?.name.orEmpty(),
+                                                            requestNote = note
+                                                        )
+                                                    }
+                                                }
+                                            )
+                                            BetmoContactFooter(
+                                                contactSettings = contactSettings,
+                                                onOpenContactPage = { navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true } }
                                             )
                                         }
+                                    }
+                                )
+                            }
+
+                            composable(
+                                route = BetmoRoutes.SOCIAL_SPACE,
+                                arguments = listOf(
+                                    navArgument("sectionType") { type = NavType.StringType },
+                                    navArgument("sectionId") { type = NavType.StringType },
+                                    navArgument("tab") {
+                                        type = NavType.StringType
+                                        defaultValue = "PUBLIC_CHAT"
+                                    }
+                                )
+                            ) { entry ->
+                                val rawType = Uri.decode(entry.arguments?.getString("sectionType").orEmpty())
+                                val rawId = Uri.decode(entry.arguments?.getString("sectionId").orEmpty())
+                                val rawTab = Uri.decode(entry.arguments?.getString("tab").orEmpty())
+                                val normType = SocialSpaceIdUtils.normalizeSectionType(rawType)
+                                val aliases = remember(normType, rawId) { SocialSpaceIdUtils.aliases(normType, rawId) }
+                                val matchedClub = clubs.firstOrNull { it.id in aliases }
+                                val matchedVenue = venues.firstOrNull { it.id in aliases }
+                                val matchedHouse = houses.firstOrNull { it.id in aliases }
+                                val matchedOrg = organizations.firstOrNull { it.id in aliases }
+                                    ?: SeedData.defaultOrganizations.firstOrNull { it.id in aliases }
+                                val matchedCat = categories.firstOrNull { it.id in aliases }
+                                val title = when (normType) {
+                                    "CLUB" -> matchedClub?.name ?: matchedVenue?.name ?: "باشگاه و کلوب"
+                                    "HOUSE" -> matchedHouse?.name ?: "خانه ساز"
+                                    "ORGANIZATION" -> matchedOrg?.name ?: "تشکل موسیقی"
+                                    "HALL" -> matchedVenue?.name ?: "تالار و فضای اجرا"
+                                    "COMMUNITY" -> matchedCat?.title ?: "گروه اجتماعی"
+                                    else -> "مجموعه اجتماعی"
+                                }
+                                val subtitle = when (normType) {
+                                    "CLUB" -> matchedClub?.genreName ?: matchedVenue?.styles.orEmpty()
+                                    "HOUSE" -> matchedHouse?.instrumentName.orEmpty()
+                                    "ORGANIZATION" -> matchedOrg?.categoryType.orEmpty()
+                                    "HALL" -> matchedVenue?.activityType.orEmpty()
+                                    else -> ""
+                                }
+                                val description = when (normType) {
+                                    "CLUB" -> matchedClub?.description ?: matchedVenue?.description.orEmpty()
+                                    "HOUSE" -> matchedHouse?.description.orEmpty()
+                                    "ORGANIZATION" -> matchedOrg?.description.orEmpty()
+                                    "HALL" -> matchedVenue?.description.orEmpty()
+                                    "COMMUNITY" -> matchedCat?.description.orEmpty()
+                                    else -> ""
+                                }
+                                val imageUrl = when (normType) {
+                                    "CLUB" -> matchedClub?.imageUrl?.ifBlank { matchedVenue?.imageUrl.orEmpty() } ?: matchedVenue?.imageUrl.orEmpty()
+                                    "HOUSE" -> matchedHouse?.imageUrl.orEmpty()
+                                    "ORGANIZATION" -> matchedOrg?.imageUrl.orEmpty()
+                                    "HALL" -> matchedVenue?.imageUrl.orEmpty()
+                                    "COMMUNITY" -> matchedCat?.imageUrl.orEmpty()
+                                    else -> ""
+                                }
+                                val backdrop = when (normType) {
+                                    "CLUB" -> clubDrawableForGenre(matchedVenue?.genreKey.orEmpty().ifBlank { rawId })
+                                    "HOUSE" -> instrumentDrawableForKey(matchedHouse?.instrumentName.orEmpty().ifBlank { rawId })
+                                    else -> R.drawable.img_hero_music_world
+                                }
+                                val selfRoute = BetmoRoutes.socialSpace(normType, rawId, rawTab)
+                                val secTypeEnum = when (normType) {
+                                    "HOUSE" -> SectionType.HOUSE
+                                    "CLUB" -> SectionType.CLUB
+                                    "HALL" -> SectionType.HALL
+                                    "ORGANIZATION" -> SectionType.ORGANIZATION
+                                    else -> null
+                                }
+                                val secMembership = secTypeEnum?.let { st ->
+                                    sectionMemberships.firstOrNull {
+                                        it.userId == portalSession.userId && it.sectionType == st && it.sectionId in aliases
+                                    }
+                                }
+                                val clubReqs = if (normType == "CLUB") {
+                                    clubExecutiveRequests.filter {
+                                        it.clubId in aliases && (portalSession.isAdminSession || it.userId == portalSession.userId)
+                                    }
+                                } else emptyList()
+                                ConnectedSocialSpaceHost(
+                                    viewModel = viewModel,
+                                    sectionType = normType,
+                                    sectionId = rawId,
+                                    fallbackTitle = title,
+                                    fallbackSubtitle = subtitle,
+                                    fallbackDescription = description,
+                                    fallbackImageUrl = imageUrl,
+                                    fallbackBackdropRes = backdrop,
+                                    bannerPlacement = if (normType == "CLUB") "CLUBS" else "ALL",
+                                    initialTab = SocialSpaceTab.fromRaw(rawTab),
+                                    currentRouteForAuth = selfRoute,
+                                    requireAuthOr = requireAuthOr,
+                                    onOpenAuth = {
+                                        pendingAuthRoute = selfRoute
+                                        showGuestAuthDialog = true
                                     },
-                                    onJoinAudioRoom = { roomId ->
-                                        requireAuthOr(BetmoRoutes.house(houseId)) {
-                                            viewModel.joinAudioRoom(roomId)
+                                    onBack = { navController.popBackStack() },
+                                    onOpenInAppUrl = openInAppUrl,
+                                    onOpenBannerRoute = navigateToElevatorFloorKey,
+                                    onOpenChatHub = { rId ->
+                                        navController.navigate(BetmoRoutes.chatHub(rId)) { launchSingleTop = true }
+                                    },
+                                    onOpenEvent = { eid ->
+                                        navController.navigate(BetmoRoutes.event(eid)) { launchSingleTop = true }
+                                    },
+                                    onOpenWorkshop = { wid ->
+                                        navController.navigate(BetmoRoutes.workshop(wid)) { launchSingleTop = true }
+                                    },
+                                    onOpenSupport = {
+                                        navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                    },
+                                    extraExclusiveContent = if (secTypeEnum != null) {
+                                        {
+                                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                                LiveAudioRoomsSection(
+                                                    sectionType = secTypeEnum,
+                                                    sectionId = rawId,
+                                                    sectionTitle = title,
+                                                    portalSession = portalSession,
+                                                    rooms = audioRooms,
+                                                    currentSectionStatus = secMembership?.effectiveStatus(),
+                                                    onRequireAuth = {
+                                                        pendingAuthRoute = selfRoute
+                                                        showGuestAuthDialog = true
+                                                    },
+                                                    onJoinRoom = { roomId ->
+                                                        requireAuthOr(selfRoute) { viewModel.joinAudioRoom(roomId) }
+                                                    },
+                                                    onCreateRoom = { rTitle, desc, access ->
+                                                        requireAuthOr(selfRoute) {
+                                                            viewModel.createAudioRoom(
+                                                                title = rTitle,
+                                                                description = desc,
+                                                                sectionType = secTypeEnum,
+                                                                sectionId = rawId,
+                                                                sectionTitle = title,
+                                                                accessLevel = access
+                                                            )
+                                                        }
+                                                    }
+                                                )
+                                                if (normType == "CLUB") {
+                                                    ClubExecutiveRequestsExtraSection(
+                                                        clubId = matchedVenue?.id ?: rawId,
+                                                        clubTitle = title,
+                                                        genreKey = matchedVenue?.genreKey.orEmpty(),
+                                                        requests = clubReqs,
+                                                        onSubmitExecutiveRequest = { kind, rTitle, city, equip, filming, desc ->
+                                                            requireAuthOr(selfRoute) {
+                                                                viewModel.submitClubExecutiveRequest(
+                                                                    clubId = matchedVenue?.id ?: rawId,
+                                                                    clubTitle = title,
+                                                                    requestKind = kind,
+                                                                    title = rTitle,
+                                                                    preferredVenueCity = city,
+                                                                    equipmentNeeds = equip,
+                                                                    needsFilming = filming,
+                                                                    description = desc
+                                                                )
+                                                            }
+                                                        }
+                                                    )
+                                                }
+                                            }
                                         }
-                                    },
-                                    onCreateAudioRoom = { title, desc, access ->
-                                        requireAuthOr(BetmoRoutes.house(houseId)) {
-                                            viewModel.createAudioRoom(
-                                                title = title,
-                                                description = desc,
-                                                sectionType = SectionType.HOUSE,
-                                                sectionId = houseId,
-                                                sectionTitle = house?.name.orEmpty(),
-                                                accessLevel = access
+                                    } else null,
+                                    extraAboutContent = {
+                                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            if (matchedClub != null) {
+                                                SpaceLegacyInfoCard("درباره فضای داخلی کلوب", matchedClub.internalSpaceNote)
+                                                SpaceLegacyInfoCard("هماهنگی و مسئول کلوب", matchedClub.coordinatorInfo)
+                                            }
+                                            if (secTypeEnum != null) {
+                                                SectionMembershipUserCard(
+                                                    sectionType = secTypeEnum,
+                                                    sectionId = rawId,
+                                                    sectionTitle = title,
+                                                    portalSession = portalSession,
+                                                    membership = secMembership,
+                                                    onRequireAuth = {
+                                                        pendingAuthRoute = selfRoute
+                                                        showGuestAuthDialog = true
+                                                    },
+                                                    onRequestMembership = { note ->
+                                                        requireAuthOr(selfRoute) {
+                                                            viewModel.requestSectionMembership(
+                                                                sectionType = secTypeEnum,
+                                                                sectionId = rawId,
+                                                                sectionTitle = title,
+                                                                requestNote = note
+                                                            )
+                                                        }
+                                                    }
+                                                )
+                                            }
+                                            BetmoContactFooter(
+                                                contactSettings = contactSettings,
+                                                onOpenContactPage = { navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true } }
                                             )
                                         }
                                     }
@@ -5543,6 +5900,11 @@ private fun resolveActualRoute(route: String, args: Bundle?): String = when (rou
     BetmoRoutes.EVENT_DETAIL -> BetmoRoutes.event(Uri.decode(args?.getString("eventId").orEmpty()))
     BetmoRoutes.EVENT_HUB -> BetmoRoutes.eventHub(Uri.decode(args?.getString("eventKey").orEmpty()))
     BetmoRoutes.WORKSHOP_DETAIL -> BetmoRoutes.workshop(Uri.decode(args?.getString("workshopId").orEmpty()))
+    BetmoRoutes.SOCIAL_SPACE -> BetmoRoutes.socialSpace(
+        sectionType = Uri.decode(args?.getString("sectionType").orEmpty()),
+        sectionId = Uri.decode(args?.getString("sectionId").orEmpty()),
+        tab = Uri.decode(args?.getString("tab").orEmpty())
+    )
     BetmoRoutes.BAND_DETAIL -> BetmoRoutes.bandDetail(Uri.decode(args?.getString("pathId").orEmpty()))
     BetmoRoutes.PERFORMANCES_PATTERN -> BetmoRoutes.performances(
         tab = args?.getString("tab").orEmpty().ifBlank { "HALL" },
@@ -5567,7 +5929,8 @@ private fun resolveScreenTitle(
     products: List<ProductItem>,
     events: List<MusicEvent>,
     workshops: List<Workshop>,
-    houses: List<InstrumentHouse>
+    houses: List<InstrumentHouse>,
+    clubs: List<GenreClub> = emptyList()
 ): String {
     return when (route) {
         BetmoRoutes.LANDING -> "ورودی جامعه موسیقی"
@@ -5697,6 +6060,19 @@ private fun resolveScreenTitle(
             val id = Uri.decode(args?.getString("workshopId").orEmpty())
             workshops.firstOrNull { it.id == id }?.title ?: "جزئیات کارگاه آموزشی"
         }
+        BetmoRoutes.SOCIAL_SPACE -> {
+            val type = SocialSpaceIdUtils.normalizeSectionType(Uri.decode(args?.getString("sectionType").orEmpty()))
+            val id = Uri.decode(args?.getString("sectionId").orEmpty())
+            val aliases = SocialSpaceIdUtils.aliases(type, id)
+            when (type) {
+                "CLUB" -> clubs.firstOrNull { it.id in aliases }?.name ?: venues.firstOrNull { it.id in aliases }?.name ?: "باشگاه و کلوب"
+                "HOUSE" -> houses.firstOrNull { it.id in aliases }?.name ?: "خانه ساز"
+                "ORGANIZATION" -> organizations.firstOrNull { it.id in aliases }?.name ?: "تشکل موسیقی"
+                "HALL" -> venues.firstOrNull { it.id in aliases }?.name ?: "تالار و فضای اجرا"
+                "COMMUNITY" -> categories.firstOrNull { it.id in aliases }?.title ?: "گروه اجتماعی"
+                else -> "مجموعه اجتماعی"
+            }
+        }
         else -> "MOK"
     }
 }
@@ -5706,7 +6082,7 @@ private fun routeToElevatorKey(route: String): String = when (route) {
     BetmoRoutes.LANDING -> "LANDING"
     BetmoRoutes.PERFORMANCES, BetmoRoutes.PERFORMANCES_PATTERN, BetmoRoutes.VENUE_DETAIL -> "PERFORMANCES"
     BetmoRoutes.SARAYE_NAVAZANDEGAN, BetmoRoutes.HOUSE_DETAIL -> "SARAYE_NAVAZANDEGAN"
-    BetmoRoutes.CLUBS -> "CLUBS"
+    BetmoRoutes.CLUBS, BetmoRoutes.SOCIAL_SPACE -> "CLUBS"
     BetmoRoutes.COMMUNITY,
     BetmoRoutes.COMMUNITY_GROUP,
     BetmoRoutes.ORG_DETAIL,

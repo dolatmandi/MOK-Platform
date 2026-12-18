@@ -708,7 +708,7 @@ fun ClubSubscriptionDetailScreen(
 }
 
 @Composable
-private fun ClubExecutiveRequestDialog(
+internal fun ClubExecutiveRequestDialog(
     clubTitle: String,
     requestKind: String,
     onDismiss: () -> Unit,

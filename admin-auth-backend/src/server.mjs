@@ -954,6 +954,8 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           roomId: url.searchParams.get("roomId") || "",
           limit: Number(url.searchParams.get("limit") || 30),
           beforeId: url.searchParams.get("beforeId") || "",
+          query: url.searchParams.get("q") || url.searchParams.get("query") || "",
+          messageType: url.searchParams.get("messageType") || "",
         });
         return sendJson(
           res,
@@ -1061,6 +1063,23 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           token: extractBearer(req),
           messageId,
           reactionKey: body.reactionKey,
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
+      if (req.method === "POST" && url.pathname.startsWith("/api/portal/chat/messages/") && url.pathname.endsWith("/pin")) {
+        const messageId = decodeURIComponent(
+          url.pathname.replace("/api/portal/chat/messages/", "").replace(/\/pin$/, "")
+        );
+        const body = await readJsonBody(req).catch(() => ({}));
+        const result = await authService.togglePinChatMessage({
+          token: extractBearer(req),
+          messageId,
+          roomId: body.roomId || "",
         });
         return sendJson(
           res,
@@ -1214,7 +1233,24 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           folderClean === "support-voice" ||
           scopeRaw === "PROFILE_PHOTO";
 
-        if (!isUserSelfServiceUpload) {
+        let isAuthorizedSocialSpaceUpload = false;
+        if (folderClean.startsWith("social-space/")) {
+          const folderParts = folderClean.split("/").filter(Boolean);
+          if (folderParts.length < 3 || typeof authService.canManageSocialSpaceMedia !== "function") {
+            return { ok: false, status: 400, code: "INVALID_SPACE_FOLDER", message: "مسیر بارگذاری مجموعه معتبر نیست." };
+          }
+          const spaceMediaCheck = await authService.canManageSocialSpaceMedia({
+            token,
+            sectionType: folderParts[1],
+            sectionId: folderParts[2],
+          });
+          if (!spaceMediaCheck.ok) {
+            return { ok: false, status: spaceMediaCheck.status, code: spaceMediaCheck.code, message: spaceMediaCheck.message };
+          }
+          isAuthorizedSocialSpaceUpload = true;
+        }
+
+        if (!isUserSelfServiceUpload && !isAuthorizedSocialSpaceUpload) {
           const adminAuth = authService.requireActiveAdmin(token);
           if (!adminAuth.ok) {
             return { ok: false, status: adminAuth.status, code: adminAuth.code, message: adminAuth.message };
@@ -1319,8 +1355,14 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           chunkBuf = await readRawBody(req, 10 * 1024 * 1024);
         }
         const chunkStatus = mediaStore.getUploadSessionStatus({ uploadId, ownerUserId: actorId });
-        if (chunkStatus.ok && (chunkStatus.data?.scopeId === "room_mok_team_forum" || chunkStatus.data?.scopeId === "room_mok_management")) {
+        const chunkScopeId = String(chunkStatus.data?.scopeId || "").trim();
+        if (chunkStatus.ok && (chunkScopeId === "room_mok_team_forum" || chunkScopeId === "room_mok_management")) {
           const roomCheck = await authService.canAccessChatRoom({ token, roomId: "room_mok_team_forum" });
+          if (!roomCheck.ok) {
+            return sendJson(res, roomCheck.status, { error: roomCheck.code, message: roomCheck.message });
+          }
+        } else if (chunkStatus.ok && chunkScopeId.startsWith("room_space_mgmt_")) {
+          const roomCheck = await authService.canAccessChatRoom({ token, roomId: chunkScopeId });
           if (!roomCheck.ok) {
             return sendJson(res, roomCheck.status, { error: roomCheck.code, message: roomCheck.message });
           }
@@ -1364,6 +1406,12 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           requestedRoomId === "room_mok_management"
         ) {
           const roomCheck = await authService.canAccessChatRoom({ token, roomId: "room_mok_team_forum" });
+          if (!roomCheck.ok) {
+            return sendJson(res, roomCheck.status, { error: roomCheck.code, message: roomCheck.message });
+          }
+        } else if (sessionScopeId.startsWith("room_space_mgmt_") || requestedRoomId.startsWith("room_space_mgmt_")) {
+          const targetMgmtRoom = sessionScopeId.startsWith("room_space_mgmt_") ? sessionScopeId : requestedRoomId;
+          const roomCheck = await authService.canAccessChatRoom({ token, roomId: targetMgmtRoom });
           if (!roomCheck.ok) {
             return sendJson(res, roomCheck.status, { error: roomCheck.code, message: roomCheck.message });
           }
@@ -1531,6 +1579,14 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           }
           if (!canManageForum && !isOwner) {
             return sendJson(res, 403, { error: "FORBIDDEN", message: "تنها فرستنده فایل یا مدیران مجاز تالار می‌توانند این فایل را حذف کنند." });
+          }
+        } else if (targetRoomId.startsWith("room_space_mgmt_")) {
+          const roomCheck = await authService.canAccessChatRoom({ token: extractBearer(req), roomId: targetRoomId });
+          if (!roomCheck.ok) {
+            return sendJson(res, 403, { error: "MANAGER_CHAT_ONLY", message: "شما مجوز حذف فایل‌های گفتگوی مدیران این مجموعه را ندارید." });
+          }
+          if (!isOwner && actorRole !== "OWNER" && !roomCheck.data?.permissions?.canManageAnnouncements) {
+            return sendJson(res, 403, { error: "FORBIDDEN", message: "تنها فرستنده فایل یا مدیر مجموعه می‌تواند این فایل را حذف کند." });
           }
         } else if (!isManagement && !isOwner) {
           return sendJson(res, 403, { error: "FORBIDDEN", message: "تنها مالک فایل یا مدیران مجاز می‌توانند فایل‌های رسانه‌ای را حذف کنند." });
@@ -2770,6 +2826,171 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
             result.status,
             result.ok ? result.data : { error: result.code, message: result.message }
           );
+        }
+      }
+
+      if (url.pathname.startsWith("/api/social-spaces/")) {
+        const rawSegments = url.pathname.slice("/api/social-spaces/".length).split("/").filter(Boolean);
+        let segments;
+        try {
+          segments = rawSegments.map((s) => decodeURIComponent(s));
+        } catch {
+          return sendJson(res, 400, { error: "INVALID_PATH", message: "نشانی درخواست معتبر نیست." });
+        }
+        if (segments.length >= 2) {
+          const [sectionType, sectionId, resource = "", subId = "", subAction = ""] = segments;
+          const token = extractBearer(req);
+          const reply = (result) =>
+            sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+
+          if (req.method === "GET" && (!resource || resource === "overview")) {
+            return reply(await authService.getSocialSpaceOverview({ token, sectionType, sectionId }));
+          }
+          if ((req.method === "PATCH" || req.method === "PUT") && resource === "info" && !subId) {
+            const body = await readJsonBody(req);
+            return reply(await authService.updateSocialSpaceInfo({ token, sectionType, sectionId, patch: body }));
+          }
+          if (req.method === "POST" && resource === "join" && !subId) {
+            const body = await readJsonBody(req).catch(() => ({}));
+            return reply(await authService.joinOrRequestSocialSpace({
+              token,
+              sectionType,
+              sectionId,
+              note: body.note || body.requestNote || "",
+              sectionTitle: body.sectionTitle || "",
+            }));
+          }
+          if (req.method === "POST" && resource === "leave" && !subId) {
+            const body = await readJsonBody(req).catch(() => ({}));
+            return reply(await authService.leaveSocialSpace({ token, sectionType, sectionId, reason: body.reason || "" }));
+          }
+          if (req.method === "GET" && resource === "members" && !subId) {
+            return reply(await authService.listSocialSpaceMembers({
+              token,
+              sectionType,
+              sectionId,
+              query: url.searchParams.get("q") || url.searchParams.get("query") || "",
+              filter: url.searchParams.get("filter") || "ALL",
+            }));
+          }
+          if ((req.method === "PATCH" || req.method === "PUT" || req.method === "POST") && resource === "members" && subId && subAction === "role") {
+            const body = await readJsonBody(req);
+            return reply(await authService.updateSocialSpaceMemberRole({
+              token,
+              sectionType,
+              sectionId,
+              targetUserId: subId,
+              role: body.role,
+              customTitle: body.customTitle || "",
+            }));
+          }
+          if ((req.method === "DELETE" && resource === "members" && subId && !subAction) ||
+              (req.method === "POST" && resource === "members" && subId && subAction === "remove")) {
+            const body = req.method === "POST" ? await readJsonBody(req).catch(() => ({})) : {};
+            return reply(await authService.removeSocialSpaceMember({
+              token,
+              sectionType,
+              sectionId,
+              targetUserId: subId,
+              reason: body.reason || url.searchParams.get("reason") || "",
+            }));
+          }
+          if (req.method === "POST" && resource === "members" && subId && subAction === "block") {
+            const body = await readJsonBody(req).catch(() => ({}));
+            return reply(await authService.setSocialSpaceMemberBlock({
+              token,
+              sectionType,
+              sectionId,
+              targetUserId: subId,
+              blocked: body.blocked !== false,
+              reason: body.reason || "",
+            }));
+          }
+          if (req.method === "POST" && resource === "memberships" && subId && subAction === "review") {
+            const body = await readJsonBody(req);
+            return reply(await authService.reviewSocialSpaceMembershipRequest({
+              token,
+              sectionType,
+              sectionId,
+              membershipId: subId,
+              action: body.action,
+              note: body.note || body.adminNote || body.reason || "",
+              allowResubmit: typeof body.allowResubmit === "boolean" ? body.allowResubmit : undefined,
+            }));
+          }
+          if (req.method === "GET" && resource === "announcements" && !subId) {
+            return reply(await authService.listSocialSpaceAnnouncements({ token, sectionType, sectionId }));
+          }
+          if (req.method === "POST" && resource === "announcements" && !subId) {
+            const body = await readJsonBody(req);
+            return reply(await authService.createSocialSpaceAnnouncement({
+              token,
+              sectionType,
+              sectionId,
+              title: body.title,
+              body: body.body,
+              attachmentUrl: body.attachmentUrl || "",
+              attachmentName: body.attachmentName || "",
+              attachmentMime: body.attachmentMime || "",
+              isPinned: Boolean(body.isPinned),
+              alsoPostToChat: body.alsoPostToChat !== false,
+            }));
+          }
+          if ((req.method === "PATCH" || req.method === "PUT") && resource === "announcements" && subId && !subAction) {
+            const body = await readJsonBody(req);
+            return reply(await authService.updateSocialSpaceAnnouncement({
+              token,
+              sectionType,
+              sectionId,
+              announcementId: subId,
+              patch: body,
+            }));
+          }
+          if (req.method === "DELETE" && resource === "announcements" && subId && !subAction) {
+            return reply(await authService.deleteSocialSpaceAnnouncement({
+              token,
+              sectionType,
+              sectionId,
+              announcementId: subId,
+            }));
+          }
+          if (req.method === "GET" && resource === "content" && !subId) {
+            return reply(await authService.listSocialSpaceContent({ token, sectionType, sectionId }));
+          }
+          if (req.method === "POST" && resource === "content" && !subId) {
+            const body = await readJsonBody(req);
+            return reply(await authService.createSocialSpaceContent({
+              token,
+              sectionType,
+              sectionId,
+              title: body.title,
+              body: body.body || "",
+              contentType: body.contentType || "POST",
+              mediaUrl: body.mediaUrl || "",
+              fileName: body.fileName || "",
+              fileMime: body.fileMime || "",
+              membersOnly: body.membersOnly !== false,
+            }));
+          }
+          if (req.method === "DELETE" && resource === "content" && subId && !subAction) {
+            return reply(await authService.deleteSocialSpaceContent({
+              token,
+              sectionType,
+              sectionId,
+              contentId: subId,
+            }));
+          }
+          if (req.method === "GET" && resource === "media" && !subId) {
+            return reply(await authService.listSocialSpaceMediaAndFiles({
+              token,
+              sectionType,
+              sectionId,
+              kind: url.searchParams.get("kind") || "ALL",
+            }));
+          }
+          if (req.method === "GET" && resource === "events" && !subId) {
+            return reply(await authService.listSocialSpaceEvents({ token, sectionType, sectionId }));
+          }
         }
       }
 

@@ -77,6 +77,13 @@ import {
   normalizeTeamForumAccessConfig,
   resolveCanonicalAccount,
 } from "./teamForumAccessModule.mjs";
+import {
+  COMMUNITY_ROLES,
+  COMMUNITY_ROLE_RANK,
+  canActOnTargetRole,
+  isManagerChatRoomId,
+} from "./socialSpaceModule.mjs";
+import * as socialSpaces from "./socialSpaceHandlers.mjs";
 
 const BCRYPT_ROUNDS = 10;
 const MAX_FAILED_ATTEMPTS = 5;
@@ -730,6 +737,9 @@ export class BetmoAuthService {
           : { retentionDays: 30, softDeleteEnabled: true },
         primaryOwnerSubject: typeof parsed.primaryOwnerSubject === "string" ? parsed.primaryOwnerSubject : "",
         internalTokenSecret: typeof parsed.internalTokenSecret === "string" ? parsed.internalTokenSecret : "",
+        socialSpaces: parsed.socialSpaces && typeof parsed.socialSpaces === "object" && !Array.isArray(parsed.socialSpaces)
+          ? parsed.socialSpaces
+          : {},
       };
     }
     return {
@@ -764,6 +774,7 @@ export class BetmoAuthService {
       mediaFiles: {},
       mediaBackups: [],
       mediaRetentionPolicy: { retentionDays: 30, softDeleteEnabled: true },
+      socialSpaces: {},
     };
   }
 
@@ -1150,6 +1161,10 @@ export class BetmoAuthService {
           scopeId: `admin:${a.username}`,
         });
       }
+    }
+
+    if (!this.state.socialSpaces || typeof this.state.socialSpaces !== "object" || Array.isArray(this.state.socialSpaces)) {
+      this.state.socialSpaces = {};
     }
 
     if (changed && this.storePath) {
@@ -5473,14 +5488,6 @@ export class BetmoAuthService {
     if (!auth.ok) return auth;
     const actorId = auth.audience === "user" ? auth.user.userId : `admin:${auth.admin.username}`;
     const isMgmtActor = auth.audience === "admin" || (["Owner", "Admin"].includes(auth.user?.role) && Boolean(auth.user?.phoneVerified));
-    if (auth.audience === "user" && !auth.user.chatRulesAccepted && !isMgmtActor) {
-      return {
-        ok: false,
-        status: 403,
-        code: "RULES_NOT_ACCEPTED",
-        message: "ابتدا باید قوانین تالار گفتگو و شبکه اجتماعی BTMO را بپذیرید.",
-      };
-    }
     const cleanRoomId = this._canonicalRoomId(roomId);
     const room = (this.state.chatRooms || []).find((r) => r.id === cleanRoomId);
     if ((cleanRoomId === "room_mok_team_forum" || room?.roomType === "TEAM_FORUM" || room?.roomType === "MANAGEMENT") && !this._canAccessTeamForum(auth)) {
@@ -5521,16 +5528,65 @@ export class BetmoAuthService {
         return { ok: false, status: 403, code: "ROOM_ACCESS_DENIED", message: "شما عضو این گفتگوی خصوصی نیستید." };
       }
     }
+    const spaceRoomCtx = socialSpaces.getSocialSpaceRoleForRoom(this, auth, cleanRoomId);
+    if (spaceRoomCtx?.malformed) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "دسترسی به این اتاق گفتگو مجاز نیست." };
+    }
+    if (spaceRoomCtx?.isManagerRoom && !spaceRoomCtx.permissions.canPostManagerChat) {
+      return {
+        ok: false,
+        status: 403,
+        code: "MANAGER_CHAT_ONLY",
+        message: "گفتگوی مدیران منحصراً ویژه مدیر اصلی، مدیر مجموعه و مدیران گفتگوی این مجموعه است.",
+      };
+    }
+    if (spaceRoomCtx && spaceRoomCtx.blockInfo && spaceRoomCtx.role !== COMMUNITY_ROLES.MAIN_ADMIN) {
+      return {
+        ok: false,
+        status: 403,
+        code: "USER_BLOCKED",
+        message: spaceRoomCtx.blockInfo.reason || "دسترسی شما در این مجموعه مسدود شده است.",
+      };
+    }
+    const requestedMsgType = String(messageType || mediaType || "TEXT").trim().toUpperCase();
+    const isAuthorizedSpaceStaffPost = Boolean(
+      (spaceRoomCtx?.isManagerRoom && spaceRoomCtx.permissions.canPostManagerChat) ||
+      (requestedMsgType === "ANNOUNCEMENT" && spaceRoomCtx?.permissions?.canManageAnnouncements)
+    );
+    if (auth.audience === "user" && !auth.user.chatRulesAccepted && !isMgmtActor && !isAuthorizedSpaceStaffPost) {
+      return {
+        ok: false,
+        status: 403,
+        code: "RULES_NOT_ACCEPTED",
+        message: "ابتدا باید قوانین تالار گفتگو و شبکه اجتماعی BTMO را بپذیرید.",
+      };
+    }
+    if (requestedMsgType === "ANNOUNCEMENT") {
+      const canPostAnnouncement = spaceRoomCtx
+        ? spaceRoomCtx.permissions.canManageAnnouncements
+        : this._hasChatModerationPermission(auth);
+      if (!canPostAnnouncement) {
+        return {
+          ok: false,
+          status: 403,
+          code: "ANNOUNCEMENT_FORBIDDEN",
+          message: "فقط مدیر اصلی یا مدیر مجموعه مجاز به ارسال پیام اطلاعیه رسمی است.",
+        };
+      }
+    }
     const sectionReq = this._resolveRoomSectionRequirement(cleanRoomId, room);
     if (sectionReq && auth.audience !== "admin") {
-      if (!this._hasActiveHouseOrClubAccess(auth, sectionReq)) {
+      const hasSpaceStaff = Boolean(spaceRoomCtx && spaceRoomCtx.permissions.canPostPublicChat);
+      if (!hasSpaceStaff && !this._hasActiveHouseOrClubAccess(auth, sectionReq)) {
         return {
           ok: false,
           status: 403,
           code: "MEMBERSHIP_REQUIRED",
           message: sectionReq.sectionType === "HOUSE"
             ? "ورود به گفتگوی خانه ساز نیازمند تأیید درخواست عضویت است."
-            : "ورود به گفتگوی کلوب نیازمند تأیید درخواست عضویت است.",
+            : sectionReq.sectionType === "ORGANIZATION" || sectionReq.sectionType === "COMMUNITY"
+              ? "ورود به گفتگوی این مجموعه نیازمند تأیید درخواست عضویت است."
+              : "ورود به گفتگوی کلوب نیازمند تأیید درخواست عضویت است.",
         };
       }
     }
@@ -8681,6 +8737,12 @@ export class BetmoAuthService {
     if (cleanRoomId.startsWith("room_house_")) {
       return { sectionType: "HOUSE", scopeKey: cleanRoomId.replace(/^room_/, ""), roomId: cleanRoomId };
     }
+    if (cleanRoomId.startsWith("room_org_")) {
+      return { sectionType: "ORGANIZATION", scopeKey: `org_${cleanRoomId.slice("room_org_".length)}`, roomId: cleanRoomId };
+    }
+    if (cleanRoomId.startsWith("room_community_")) {
+      return { sectionType: "ORGANIZATION", scopeKey: cleanRoomId.slice("room_community_".length), roomId: cleanRoomId };
+    }
     return null;
   }
 
@@ -8799,7 +8861,19 @@ export class BetmoAuthService {
       const exp = Number(sm?.endAtMs || sm?.expiresAtEpochMs || parseValidityEpochMs(sm?.endAt || "")) || 0;
       return exp <= 0 || nowMs < exp;
     });
-    return hasLegacyActive || hasSectionActive;
+    const hasOrgActive = sectionReq.sectionType === "ORGANIZATION"
+      ? (this.state.orgMemberships || []).some((om) => {
+          if (!om || om.userId !== user.userId) return false;
+          const oTarget = String(om.organizationId || "").trim();
+          const canonReq = canonicalStructureId("ORGANIZATION", sectionReq.scopeKey);
+          if (!candidates.has(oTarget) && canonicalStructureId("ORGANIZATION", oTarget) !== canonReq) return false;
+          const st = String(om.status || "").toUpperCase();
+          if (st !== "APPROVED" && st !== "ACTIVE") return false;
+          const exp = Number(om.endAtMs || parseValidityEpochMs(om.endAt || "")) || 0;
+          return exp <= 0 || nowMs < exp;
+        })
+      : false;
+    return hasLegacyActive || hasSectionActive || hasOrgActive;
   }
 
   canAccessChatRoom({ token, roomId }) {
@@ -8831,24 +8905,50 @@ export class BetmoAuthService {
       }
       return { ok: true, status: 200, data: { roomId: cleanRoomId, isPrivate: true, actorId } };
     }
+    const spaceRoomCtx = socialSpaces.getSocialSpaceRoleForRoom(this, auth, cleanRoomId);
+    if (spaceRoomCtx?.malformed) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "دسترسی به این اتاق گفتگو مجاز نیست." };
+    }
+    if (spaceRoomCtx?.isManagerRoom) {
+      if (!spaceRoomCtx.permissions.canAccessManagerChat) {
+        return {
+          ok: false,
+          status: 403,
+          code: "MANAGER_CHAT_ONLY",
+          message: "گفتگوی مدیران منحصراً ویژه مدیر اصلی، مدیر مجموعه و مدیران گفتگوی این مجموعه است.",
+        };
+      }
+      return { ok: true, status: 200, data: { roomId: cleanRoomId, isPrivate: true, actorId, permissions: spaceRoomCtx.permissions } };
+    }
+    if (spaceRoomCtx && spaceRoomCtx.blockInfo && spaceRoomCtx.role !== COMMUNITY_ROLES.MAIN_ADMIN) {
+      return {
+        ok: false,
+        status: 403,
+        code: "USER_BLOCKED",
+        message: spaceRoomCtx.blockInfo.reason || "دسترسی شما در این مجموعه مسدود شده است.",
+      };
+    }
     const sectionReq = this._resolveRoomSectionRequirement(cleanRoomId, room);
     if (sectionReq && auth.audience !== "admin") {
-      if (!this._hasActiveHouseOrClubAccess(auth, sectionReq)) {
+      const hasSpaceStaff = Boolean(spaceRoomCtx && spaceRoomCtx.permissions.canReadPublicChat);
+      if (!hasSpaceStaff && !this._hasActiveHouseOrClubAccess(auth, sectionReq)) {
         return {
           ok: false,
           status: 403,
           code: "MEMBERSHIP_REQUIRED",
           message: sectionReq.sectionType === "HOUSE"
             ? "ورود به گفتگوی خانه ساز نیازمند تأیید درخواست عضویت است."
-            : "ورود به گفتگوی کلوب نیازمند تأیید درخواست عضویت است.",
+            : sectionReq.sectionType === "ORGANIZATION"
+              ? "ورود به گفتگوی این مجموعه نیازمند تأیید درخواست عضویت است."
+              : "ورود به گفتگوی کلوب نیازمند تأیید درخواست عضویت است.",
         };
       }
       return { ok: true, status: 200, data: { roomId: cleanRoomId, isPrivate: true, actorId } };
     }
-    return { ok: true, status: 200, data: { roomId: cleanRoomId, isPrivate: false, actorId } };
+    return { ok: true, status: 200, data: { roomId: cleanRoomId, isPrivate: Boolean(sectionReq), actorId } };
   }
 
-  listChatMessages({ token, roomId, limit = 30, beforeId = "" }) {
+  listChatMessages({ token, roomId, limit = 30, beforeId = "", query = "", messageType = "" }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
     const cleanRoomId = this._canonicalRoomId(roomId);
@@ -8872,23 +8972,55 @@ export class BetmoAuthService {
         return { ok: false, status: 403, code: "ROOM_ACCESS_DENIED", message: "شما عضو این گفتگوی خصوصی نیستید." };
       }
     }
+    const spaceRoomCtx = socialSpaces.getSocialSpaceRoleForRoom(this, auth, cleanRoomId);
+    if (spaceRoomCtx?.malformed) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "دسترسی به این اتاق گفتگو مجاز نیست." };
+    }
+    if (spaceRoomCtx?.isManagerRoom && !spaceRoomCtx.permissions.canAccessManagerChat) {
+      return {
+        ok: false,
+        status: 403,
+        code: "MANAGER_CHAT_ONLY",
+        message: "گفتگوی مدیران منحصراً ویژه مدیر اصلی، مدیر مجموعه و مدیران گفتگوی این مجموعه است.",
+      };
+    }
+    if (spaceRoomCtx && spaceRoomCtx.blockInfo && spaceRoomCtx.role !== COMMUNITY_ROLES.MAIN_ADMIN) {
+      return {
+        ok: false,
+        status: 403,
+        code: "USER_BLOCKED",
+        message: spaceRoomCtx.blockInfo.reason || "دسترسی شما در این مجموعه مسدود شده است.",
+      };
+    }
     const sectionReq = this._resolveRoomSectionRequirement(cleanRoomId, room);
     if (sectionReq && auth.audience !== "admin") {
-      if (!this._hasActiveHouseOrClubAccess(auth, sectionReq)) {
+      const hasSpaceStaff = Boolean(spaceRoomCtx && spaceRoomCtx.permissions.canReadPublicChat);
+      if (!hasSpaceStaff && !this._hasActiveHouseOrClubAccess(auth, sectionReq)) {
         return {
           ok: false,
           status: 403,
           code: "MEMBERSHIP_REQUIRED",
           message: sectionReq.sectionType === "HOUSE"
             ? "ورود به گفتگوی خانه ساز نیازمند تأیید درخواست عضویت است."
-            : "ورود به گفتگوی کلوب نیازمند تأیید درخواست عضویت است.",
+            : sectionReq.sectionType === "ORGANIZATION"
+              ? "ورود به گفتگوی این مجموعه نیازمند تأیید درخواست عضویت است."
+              : "ورود به گفتگوی کلوب نیازمند تأیید درخواست عضویت است.",
         };
       }
     }
     const mod = this.state.portalConfig?.mok_chat_moderation || {};
     const deletedSet = new Set(Array.isArray(mod.deletedMessageIds) ? mod.deletedMessageIds : []);
-    const allRoomMsgs = (this.state.chatMessages || [])
-      .filter((m) => this._canonicalRoomId(m.roomId) === cleanRoomId && !deletedSet.has(m.id));
+    const cleanQuery = String(query || "").trim().toLowerCase().slice(0, 120);
+    const cleanType = String(messageType || "").trim().toUpperCase();
+    const allRoomMsgs = (this.state.chatMessages || []).filter((m) => {
+      if (this._canonicalRoomId(m.roomId) !== cleanRoomId || deletedSet.has(m.id)) return false;
+      if (cleanType && String(m.messageType || m.mediaType || "TEXT").toUpperCase() !== cleanType) return false;
+      if (cleanQuery) {
+        const hay = `${m.text || ""} ${m.senderName || ""} ${m.attachmentName || ""}`.toLowerCase();
+        if (!hay.includes(cleanQuery)) return false;
+      }
+      return true;
+    });
     const safeLimit = Math.max(1, Math.min(100, Number(limit) || 30));
     let endIdx = allRoomMsgs.length;
     const cleanBeforeId = String(beforeId || "").trim();
@@ -8900,6 +9032,9 @@ export class BetmoAuthService {
     const page = allRoomMsgs
       .slice(startIdx, endIdx)
       .map((m) => this._formatChatMessageForViewer(m, { viewerActorId: actorId, isMgmtViewer: isMgmtActor }));
+    const pinnedMessageIds = spaceRoomCtx && !spaceRoomCtx.malformed
+      ? (this.state.socialSpaces?.[spaceRoomCtx.spaceKey]?.pinnedByRoom?.[cleanRoomId] || [])
+      : (mod.pinnedByRoom?.[cleanRoomId] ? [mod.pinnedByRoom[cleanRoomId]] : []);
     return {
       ok: true,
       status: 200,
@@ -8908,6 +9043,7 @@ export class BetmoAuthService {
         messages: page,
         hasMore: startIdx > 0,
         nextBeforeId: page.length > 0 ? page[0].id : "",
+        pinnedMessageIds,
       },
     };
   }
@@ -9375,6 +9511,16 @@ export class BetmoAuthService {
     const cleanTrack = String(trackKey || "PUBLIC").trim().toUpperCase().slice(0, 40);
     const cleanSubUnit = String(subUnit || "").trim().slice(0, 120);
 
+    const spaceBlock = socialSpaces.isUserBlockedFromSection(this, uid, cleanType, cleanId);
+    if (spaceBlock) {
+      return {
+        ok: false,
+        status: 403,
+        code: "USER_BLOCKED",
+        message: spaceBlock.reason || "دسترسی شما به این مجموعه مسدود شده است.",
+      };
+    }
+
     const normSectionAlias = (val) => canonicalStructureId(cleanType, String(val || "").trim());
     const cleanAlias = normSectionAlias(cleanId);
     const existing = this.state.sectionMemberships.find(
@@ -9385,7 +9531,7 @@ export class BetmoAuthService {
     );
     if (existing) {
       const curStatus = formatSectionMembershipRecord(existing, null, nowMs).status;
-      if (curStatus === "SUSPENDED" || curStatus === "REVOKED") {
+      if (curStatus === "SUSPENDED" || (curStatus === "REVOKED" && !existing.allowResubmit)) {
         return {
           ok: false,
           status: 403,
@@ -10432,10 +10578,37 @@ export class BetmoAuthService {
     const rawSenderId = String(targetMsg.senderId || "").trim();
     const isOwnerOfMsg = rawSenderId === actorId || `admin:${rawSenderId}` === actorId || rawSenderId === `admin:${actorId}`;
     const isAdminModerator = this._hasChatModerationPermission(auth);
-    if (!isOwnerOfMsg && !isAdminModerator) {
+    const cleanRoomId = this._canonicalRoomId(targetMsg.roomId);
+    const spaceRoomCtx = socialSpaces.getSocialSpaceRoleForRoom(this, auth, cleanRoomId);
+    let isSpaceModerator = false;
+    if (!isOwnerOfMsg && spaceRoomCtx && !spaceRoomCtx.malformed && spaceRoomCtx.permissions.canModerateMessages) {
+      if (spaceRoomCtx.isManagerRoom && spaceRoomCtx.role !== COMMUNITY_ROLES.MAIN_ADMIN && spaceRoomCtx.role !== COMMUNITY_ROLES.COMMUNITY_MANAGER) {
+        isSpaceModerator = false;
+      } else if (String(targetMsg.messageType || "").toUpperCase() === "ANNOUNCEMENT" && !spaceRoomCtx.permissions.canManageAnnouncements) {
+        isSpaceModerator = false;
+      } else {
+        const cleanAdminLookup = rawSenderId.replace(/^admin:/i, "").toLowerCase();
+        const senderAdm = this.state.admins?.[cleanAdminLookup];
+        const senderUser = !senderAdm ? this._findUser(rawSenderId) : null;
+        const senderFakeAuth = senderAdm
+          ? { ok: true, audience: "admin", admin: senderAdm }
+          : senderUser
+            ? { ok: true, audience: "user", user: senderUser }
+            : null;
+        const senderCtx = senderFakeAuth ? socialSpaces.getSocialSpaceRoleForRoom(this, senderFakeAuth, cleanRoomId) : null;
+        const senderRole = senderCtx?.role || COMMUNITY_ROLES.MEMBER;
+        isSpaceModerator =
+          spaceRoomCtx.role === COMMUNITY_ROLES.MAIN_ADMIN ||
+          canActOnTargetRole(spaceRoomCtx.role, senderRole) ||
+          (COMMUNITY_ROLE_RANK[spaceRoomCtx.role] >= COMMUNITY_ROLE_RANK[senderRole] && senderRole === COMMUNITY_ROLES.MEMBER);
+      }
+    }
+    if (spaceRoomCtx?.isManagerRoom && (spaceRoomCtx.malformed || !spaceRoomCtx.permissions.canAccessManagerChat)) {
+      return { ok: false, status: 403, code: "MANAGER_CHAT_ONLY", message: "شما مجوز حذف پیام در گفتگوی مدیران این مجموعه را ندارید." };
+    }
+    if (!isOwnerOfMsg && !isAdminModerator && !isSpaceModerator) {
       return { ok: false, status: 403, code: "FORBIDDEN", message: "شما مجوز حذف این پیام را ندارید." };
     }
-    const cleanRoomId = this._canonicalRoomId(targetMsg.roomId);
     if (isTeamForumRoom(cleanRoomId) && !this._canAccessTeamForum(auth) && !this._canManageTeamForum(auth)) {
       return { ok: false, status: 403, code: "TEAM_FORUM_ONLY", message: "شما مجوز حذف پیام در تالار هم‌اندیشی و مدیریت MOK را ندارید." };
     }
@@ -10464,6 +10637,18 @@ export class BetmoAuthService {
     const delSet = new Set(Array.isArray(mod.deletedMessageIds) ? mod.deletedMessageIds : []);
     delSet.add(cleanMsgId);
     mod.deletedMessageIds = Array.from(delSet);
+    let nextPinnedHead = "";
+    if (spaceRoomCtx && !spaceRoomCtx.malformed && this.state.socialSpaces?.[spaceRoomCtx.spaceKey]?.pinnedByRoom?.[cleanRoomId]) {
+      const prevPins = this.state.socialSpaces[spaceRoomCtx.spaceKey].pinnedByRoom[cleanRoomId];
+      if (Array.isArray(prevPins) && prevPins.includes(cleanMsgId)) {
+        const nextPins = prevPins.filter((id) => id !== cleanMsgId);
+        this.state.socialSpaces[spaceRoomCtx.spaceKey].pinnedByRoom[cleanRoomId] = nextPins;
+        nextPinnedHead = nextPins[0] || "";
+      }
+    }
+    if (mod.pinnedByRoom && typeof mod.pinnedByRoom === "object" && mod.pinnedByRoom[cleanRoomId] === cleanMsgId) {
+      mod.pinnedByRoom[cleanRoomId] = nextPinnedHead;
+    }
     this.state.portalConfig.mok_chat_moderation = mod;
 
     // Explicit retention handling: keep media intact if still referenced by other messages (e.g. forwards),
@@ -11367,6 +11552,10 @@ export class BetmoAuthService {
         if (roomId === "room_mok_team_forum" || room?.roomType === "TEAM_FORUM" || room?.roomType === "MANAGEMENT") {
           return this._canAccessTeamForum({ ok: true, audience: "admin", admin: adm });
         }
+        if (isManagerChatRoomId(roomId)) {
+          const ctx = socialSpaces.getSocialSpaceRoleForRoom(this, { ok: true, audience: "admin", admin: adm }, roomId);
+          return Boolean(ctx && !ctx.malformed && ctx.permissions.canAccessManagerChat);
+        }
         return true;
       }
       if (vis === "private_owner") {
@@ -11392,12 +11581,20 @@ export class BetmoAuthService {
       if (roomId === "room_mok_team_forum" || roomType === "TEAM_FORUM" || roomType === "MANAGEMENT") {
         return this._canAccessTeamForum(fakeAuth);
       }
+      if (isManagerChatRoomId(roomId)) {
+        const ctx = socialSpaces.getSocialSpaceRoleForRoom(this, fakeAuth, roomId);
+        return Boolean(ctx && !ctx.malformed && ctx.permissions.canAccessManagerChat);
+      }
+      const spaceCtx = socialSpaces.getSocialSpaceRoleForRoom(this, fakeAuth, roomId);
+      if (spaceCtx && !spaceCtx.malformed && spaceCtx.blockInfo && spaceCtx.role !== COMMUNITY_ROLES.MAIN_ADMIN) {
+        return false;
+      }
       if (room && (roomType === "GROUP" || roomType === "DIRECT")) {
         return isMgmtUser || room.createdBy === user.userId || (Array.isArray(room.memberIds) && room.memberIds.includes(user.userId));
       }
       const sectionReq = this._resolveRoomSectionRequirement(roomId, room);
       if (sectionReq) {
-        return this._hasActiveHouseOrClubAccess(fakeAuth, sectionReq);
+        return Boolean(spaceCtx?.permissions?.canReadPublicChat) || this._hasActiveHouseOrClubAccess(fakeAuth, sectionReq);
       }
       return true;
     }
@@ -12003,6 +12200,36 @@ export class BetmoAuthService {
       this._persist();
     }
     return { ok: true, status: 200, data: { restored: true, media: res.data } };
+  }
+
+  // --- PHASE 4: DEDICATED SOCIAL SPACES ---
+  getSocialSpaceOverview(args) { return socialSpaces.getSocialSpaceOverview(this, args); }
+  updateSocialSpaceInfo(args) { return socialSpaces.updateSocialSpaceInfo(this, args); }
+  joinOrRequestSocialSpace(args) { return socialSpaces.joinOrRequestSocialSpace(this, args); }
+  leaveSocialSpace(args) { return socialSpaces.leaveSocialSpace(this, args); }
+  listSocialSpaceMembers(args) { return socialSpaces.listSocialSpaceMembers(this, args); }
+  updateSocialSpaceMemberRole(args) { return socialSpaces.updateSocialSpaceMemberRole(this, args); }
+  removeSocialSpaceMember(args) { return socialSpaces.removeSocialSpaceMember(this, args); }
+  setSocialSpaceMemberBlock(args) { return socialSpaces.setSocialSpaceMemberBlock(this, args); }
+  reviewSocialSpaceMembershipRequest(args) { return socialSpaces.reviewSocialSpaceMembershipRequest(this, args); }
+  listSocialSpaceAnnouncements(args) { return socialSpaces.listSocialSpaceAnnouncements(this, args); }
+  createSocialSpaceAnnouncement(args) { return socialSpaces.createSocialSpaceAnnouncement(this, args); }
+  updateSocialSpaceAnnouncement(args) { return socialSpaces.updateSocialSpaceAnnouncement(this, args); }
+  deleteSocialSpaceAnnouncement(args) { return socialSpaces.deleteSocialSpaceAnnouncement(this, args); }
+  togglePinChatMessage(args) { return socialSpaces.togglePinChatMessage(this, args); }
+  listSocialSpaceContent(args) { return socialSpaces.listSocialSpaceContent(this, args); }
+  createSocialSpaceContent(args) { return socialSpaces.createSocialSpaceContent(this, args); }
+  deleteSocialSpaceContent(args) { return socialSpaces.deleteSocialSpaceContent(this, args); }
+  listSocialSpaceMediaAndFiles(args) { return socialSpaces.listSocialSpaceMediaAndFiles(this, args); }
+  listSocialSpaceEvents(args) { return socialSpaces.listSocialSpaceEvents(this, args); }
+  canManageSocialSpaceMedia({ token, sectionType, sectionId }) {
+    const ov = socialSpaces.getSocialSpaceOverview(this, { token, sectionType, sectionId });
+    if (!ov.ok) return ov;
+    const p = ov.data?.permissions;
+    if (p?.canManageInfo || p?.canManageAnnouncements || p?.canManageContent) {
+      return { ok: true, status: 200, data: { spaceKey: ov.data.spaceKey } };
+    }
+    return { ok: false, status: 403, code: "FORBIDDEN", message: "شما مجوز بارگذاری فایل برای این مجموعه را ندارید." };
   }
 }
 

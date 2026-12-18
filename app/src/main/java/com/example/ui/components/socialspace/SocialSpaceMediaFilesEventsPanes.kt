@@ -1,0 +1,404 @@
+package com.example.ui.components.socialspace
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AudioFile
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.PermMedia
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.example.data.model.ClubPublicProgram
+import com.example.data.model.MusicEvent
+import com.example.data.model.SocialSpaceMediaEntry
+import com.example.data.model.Workshop
+
+@Composable
+fun SocialSpaceMediaPane(
+    mediaItems: List<SocialSpaceMediaEntry>,
+    canUpload: Boolean,
+    palette: SocialSpacePalette,
+    onUploadClick: () -> Unit,
+    onOpenImage: (List<String>, Int) -> Unit,
+    onPlayVideo: (title: String, url: String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val imageUrls = mediaItems.filter { it.kind == "IMAGE" }.map { it.url }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("social_space_media_pane"),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (canUpload) {
+            Button(
+                onClick = onUploadClick,
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = palette.activeBlue, contentColor = palette.onActiveBlue)
+            ) {
+                Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("افزودن تصویر یا ویدئو", fontWeight = FontWeight.Bold)
+            }
+        }
+
+        if (mediaItems.isEmpty()) {
+            SocialSpaceEmptyCard(
+                icon = Icons.Default.PermMedia,
+                title = "تصویر یا ویدئویی موجود نیست",
+                subtitle = "تصاویر و ویدئوهای اشتراک‌گذاری‌شده در گفتگوها، اطلاعیه‌ها و محتوای مجموعه اینجا جمع‌آوری می‌شوند.",
+                palette = palette
+            )
+        } else {
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val cols = when {
+                    maxWidth >= 720.dp -> 4
+                    maxWidth >= 460.dp -> 3
+                    else -> 2
+                }
+                val rows = mediaItems.chunked(cols)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rows.forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowItems.forEach { item ->
+                                val isVideo = item.kind == "VIDEO"
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .aspectRatio(1f)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(palette.subtleSurface)
+                                        .clickable {
+                                            if (isVideo) {
+                                                onPlayVideo(item.title, item.url)
+                                            } else {
+                                                val idx = imageUrls.indexOf(item.url).coerceAtLeast(0)
+                                                onOpenImage(imageUrls.ifEmpty { listOf(item.url) }, idx)
+                                            }
+                                        }
+                                ) {
+                                    AsyncImage(
+                                        model = item.thumbnailUrl.ifBlank { item.url },
+                                        contentDescription = item.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                    if (isVideo) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.Center)
+                                                .size(42.dp)
+                                                .clip(CircleShape)
+                                                .background(Color.Black.copy(alpha = 0.62f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(Icons.Default.PlayArrow, contentDescription = "پخش ویدئو", tint = Color.White, modifier = Modifier.size(26.dp))
+                                        }
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomStart)
+                                            .fillMaxWidth()
+                                            .background(Color.Black.copy(alpha = 0.45f))
+                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = item.title,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                            repeat(cols - rowItems.size) {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SocialSpaceFilesPane(
+    fileItems: List<SocialSpaceMediaEntry>,
+    canUpload: Boolean,
+    palette: SocialSpacePalette,
+    onUploadClick: () -> Unit,
+    onOpenFile: (url: String, title: String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("social_space_files_pane"),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        if (canUpload) {
+            Button(
+                onClick = onUploadClick,
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = palette.activeBlue, contentColor = palette.onActiveBlue)
+            ) {
+                Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("افزودن فایل یا سند", fontWeight = FontWeight.Bold)
+            }
+        }
+
+        if (fileItems.isEmpty()) {
+            SocialSpaceEmptyCard(
+                icon = Icons.Default.Description,
+                title = "فایل یا سندی ثبت نشده است",
+                subtitle = "فایل‌های PDF، صوتی، نت‌ها و اسناد اشتراک‌گذاری‌شده در این بخش نگهداری می‌شوند.",
+                palette = palette
+            )
+        } else {
+            fileItems.forEach { file ->
+                val isPdf = file.mimeType.contains("pdf", true) || file.url.endsWith(".pdf", true)
+                val isAudio = file.kind == "AUDIO" || file.mimeType.startsWith("audio/", true)
+                val sourceLabel = when (file.source.uppercase()) {
+                    "CHAT" -> "گفتگو"
+                    "ANNOUNCEMENT" -> "اطلاعیه"
+                    "EXCLUSIVE" -> "اختصاصی"
+                    else -> "مجموعه"
+                }
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 60.dp)
+                        .clickable { onOpenFile(file.url, file.fileName.ifBlank { file.title }) },
+                    shape = RoundedCornerShape(16.dp),
+                    color = palette.cardBackground,
+                    border = BorderStroke(1.dp, palette.cardBorder)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(palette.activeBlueContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = when {
+                                    isPdf -> Icons.Default.PictureAsPdf
+                                    isAudio -> Icons.Default.AudioFile
+                                    else -> Icons.Default.Description
+                                },
+                                contentDescription = null,
+                                tint = palette.activeBlue,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = file.fileName.ifBlank { file.title },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.textPrimary,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val meta = listOfNotNull(
+                                sourceLabel,
+                                formatFileSizeFa(file.sizeBytes).takeIf { it.isNotBlank() },
+                                file.uploaderName.takeIf { it.isNotBlank() }
+                            ).joinToString(" • ")
+                            Text(meta, style = MaterialTheme.typography.labelSmall, color = palette.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Icon(Icons.Default.Download, contentDescription = "دریافت فایل", tint = palette.activeBlue, modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SocialSpaceEventsPane(
+    events: List<MusicEvent>,
+    workshops: List<Workshop>,
+    programs: List<ClubPublicProgram>,
+    palette: SocialSpacePalette,
+    onOpenEvent: (MusicEvent) -> Unit,
+    onOpenWorkshop: (Workshop) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("social_space_events_pane"),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (events.isEmpty() && workshops.isEmpty() && programs.isEmpty()) {
+            SocialSpaceEmptyCard(
+                icon = Icons.Default.Event,
+                title = "رویداد یا برنامه‌ای ثبت نشده است",
+                subtitle = "برنامه‌ها، کارگاه‌ها و رویدادهای مرتبط با این مجموعه در اینجا نمایش داده می‌شوند.",
+                palette = palette
+            )
+            return
+        }
+
+        if (programs.isNotEmpty()) {
+            Text("برنامه‌های عمومی مجموعه", style = MaterialTheme.typography.titleSmall, color = palette.textPrimary, fontWeight = FontWeight.Bold)
+            programs.forEach { prog ->
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = palette.cardBackground,
+                    border = BorderStroke(1.dp, palette.cardBorder)
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(prog.title, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary, fontWeight = FontWeight.Bold)
+                        if (prog.dateTimeText.isNotBlank()) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = palette.activeBlue, modifier = Modifier.size(16.dp))
+                                Text(prog.dateTimeText, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                            }
+                        }
+                        if (prog.location.isNotBlank()) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Default.LocationOn, contentDescription = null, tint = palette.textMuted, modifier = Modifier.size(16.dp))
+                                Text(prog.location, style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
+                            }
+                        }
+                        if (prog.description.isNotBlank()) {
+                            Text(prog.description, style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (events.isNotEmpty()) {
+            Text("رویدادها", style = MaterialTheme.typography.titleSmall, color = palette.textPrimary, fontWeight = FontWeight.Bold)
+            events.forEach { ev ->
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenEvent(ev) },
+                    shape = RoundedCornerShape(16.dp),
+                    color = palette.cardBackground,
+                    border = BorderStroke(1.dp, palette.cardBorder)
+                ) {
+                    Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(palette.activeBlueContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (ev.imageUrl.isNotBlank()) {
+                                AsyncImage(model = ev.imageUrl, contentDescription = ev.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            } else {
+                                Icon(Icons.Default.Event, contentDescription = null, tint = palette.activeBlue)
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(ev.title, style = MaterialTheme.typography.titleSmall, color = palette.textPrimary, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            val dt = listOf(ev.resolvedDateText(), ev.resolvedTimeText()).filter { it.isNotBlank() }.joinToString(" • ")
+                            if (dt.isNotBlank()) {
+                                Text(formatPersianDigits(dt), style = MaterialTheme.typography.labelSmall, color = palette.activeBlue)
+                            }
+                            if (ev.location.isNotBlank()) {
+                                Text(ev.location, style = MaterialTheme.typography.bodySmall, color = palette.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (workshops.isNotEmpty()) {
+            Text("کارگاه‌ها", style = MaterialTheme.typography.titleSmall, color = palette.textPrimary, fontWeight = FontWeight.Bold)
+            workshops.forEach { ws ->
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenWorkshop(ws) },
+                    shape = RoundedCornerShape(16.dp),
+                    color = palette.cardBackground,
+                    border = BorderStroke(1.dp, palette.cardBorder)
+                ) {
+                    Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(palette.subtleSurface),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.School, contentDescription = null, tint = palette.activeBlue)
+                        }
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(ws.title, style = MaterialTheme.typography.titleSmall, color = palette.textPrimary, fontWeight = FontWeight.Bold)
+                            if (ws.instructor.isNotBlank()) {
+                                Text("مدرس: ${ws.instructor}", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                            }
+                            if (ws.dateText.isNotBlank()) {
+                                Text(formatPersianDigits(ws.dateText), style = MaterialTheme.typography.labelSmall, color = palette.activeBlue)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

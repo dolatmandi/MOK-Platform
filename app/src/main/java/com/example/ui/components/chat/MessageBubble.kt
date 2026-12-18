@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
@@ -137,17 +138,30 @@ fun MessageBubbleItem(
         }
     }
 
+    val isAnnouncement = message.messageType.equals("ANNOUNCEMENT", ignoreCase = true)
+    val announcementAccent = if (palette.isDark) Color(0xFF64B5F6) else Color(0xFF1565C0)
+    val announcementBg = if (palette.isDark) Color(0xFF122C47) else Color(0xFFE8F3FF)
     val bubbleBg by animateColorAsState(
         targetValue = when {
             isHighlighted -> palette.accent.copy(alpha = 0.24f)
+            isAnnouncement -> announcementBg
             isMine -> palette.outgoingBubble
             else -> palette.incomingBubble
         },
         label = "bubbleBgAnim"
     )
-    val bubbleBorder = if (isSelected) palette.accent else if (isMine) palette.outgoingBubbleBorder else palette.incomingBubbleBorder
-    val primaryTextColor = if (isMine) palette.outgoingText else palette.incomingText
-    val secondaryTextColor = if (isMine) palette.outgoingSubtext else palette.incomingSubtext
+    val bubbleBorder = when {
+        isSelected -> palette.accent
+        isAnnouncement -> announcementAccent.copy(alpha = 0.72f)
+        isMine -> palette.outgoingBubbleBorder
+        else -> palette.incomingBubbleBorder
+    }
+    val primaryTextColor = if (isAnnouncement) {
+        if (palette.isDark) Color(0xFFF3F8FF) else Color(0xFF0C2340)
+    } else if (isMine) palette.outgoingText else palette.incomingText
+    val secondaryTextColor = if (isAnnouncement) {
+        if (palette.isDark) Color(0xFFB3D4F5) else Color(0xFF325982)
+    } else if (isMine) palette.outgoingSubtext else palette.incomingSubtext
 
     val entranceKey = message.id.ifBlank { message.clientMessageId }
     val entranceProgress = remember(entranceKey) {
@@ -239,13 +253,13 @@ fun MessageBubbleItem(
             }
 
             Surface(
-                shape = bubbleShape,
+                shape = if (isAnnouncement) RoundedCornerShape(18.dp) else bubbleShape,
                 color = bubbleBg,
-                border = BorderStroke(if (isSelected) 1.5.dp else 0.8.dp, bubbleBorder),
-                shadowElevation = 1.dp,
+                border = BorderStroke(if (isSelected || isAnnouncement) 1.5.dp else 0.8.dp, bubbleBorder),
+                shadowElevation = if (isAnnouncement) 2.dp else 1.dp,
                 modifier = Modifier
-                    .widthIn(min = 120.dp, max = 310.dp)
-                    .clip(bubbleShape)
+                    .widthIn(min = 120.dp, max = if (isAnnouncement) 360.dp else 310.dp)
+                    .clip(if (isAnnouncement) RoundedCornerShape(18.dp) else bubbleShape)
                     .combinedClickable(
                         onClick = {
                             if (isSelectionMode) onToggleSelect(message)
@@ -259,6 +273,31 @@ fun MessageBubbleItem(
                     modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
+                    if (isAnnouncement) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = announcementAccent.copy(alpha = if (palette.isDark) 0.24f else 0.14f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Campaign,
+                                    contentDescription = "اطلاعیه رسمی",
+                                    tint = announcementAccent,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "اطلاعیه رسمی",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = announcementAccent,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
                     // Sender Header (for incoming messages)
                     if (!isMine) {
                         Row(

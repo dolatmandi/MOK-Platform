@@ -125,6 +125,8 @@ class BtmoCommunityRepository(
     private val localProducts = MutableStateFlow(SeedData.defaultProducts)
     private val localChatRooms = MutableStateFlow(SeedData.defaultChatRooms)
     private val localChatMessages = MutableStateFlow<List<ChatMessage>>(emptyList())
+    @Volatile
+    var serverAuthorizedSocialSpaceRooms: Set<String> = emptySet()
     private val localChatReports = MutableStateFlow<List<ChatReport>>(emptyList())
     private val localBlockedUsers = MutableStateFlow<List<BlockedUser>>(emptyList())
     private val localRuleAcceptedUserIds = MutableStateFlow<Set<String>>(emptySet())
@@ -372,6 +374,7 @@ class BtmoCommunityRepository(
                 }
                 .filter { msg ->
                     if (msg.roomId == SeedData.TEAM_FORUM_ROOM_ID && !canAccessTeamForum) return@filter false
+                    if (msg.roomId.startsWith("room_space_mgmt_") && (!session.authenticated || session.isRevoked)) return@filter false
                     val room = roomsById[msg.roomId]
                     if (room != null) {
                         val type = room.roomType.trim().uppercase()
@@ -1451,7 +1454,10 @@ class BtmoCommunityRepository(
             ?: if (cleanRoomId.startsWith("room_hall_")) {
                 ChatRoom(id = cleanRoomId, title = "گفتگوی زنده تالار", roomType = "HALL", scopeKey = cleanRoomId.removePrefix("room_hall_"), active = true)
             } else null
-        if (room != null) {
+        val isServerVerifiedSpaceStaff = AdminAuthClient.isConfigured() &&
+            session.token.isNotBlank() &&
+            "${session.userId}|$cleanRoomId" in serverAuthorizedSocialSpaceRooms
+        if (room != null && !cleanRoomId.startsWith("room_space_mgmt_") && !isServerVerifiedSpaceStaff) {
             val sendAccess = MokAccessPolicy.canSendInRoom(
                 session = session,
                 room = room,
@@ -1466,7 +1472,9 @@ class BtmoCommunityRepository(
         }
         val isTeamForumAllowed = cleanRoomId == SeedData.TEAM_FORUM_ROOM_ID &&
             MokAccessPolicy.canAccessTeamForum(session, localTeamForumAuthorizedUserIds.value) is AccessCheckResult.Allowed
-        check(session.chatRulesAccepted || hasAcceptedChatRulesLocal(session.userId) || session.canAccessManagementChat || isTeamForumAllowed || room?.roomType == "HALL") {
+        val isSpaceStaffPost = cleanRoomId.startsWith("room_space_mgmt_") ||
+            messageType.equals("ANNOUNCEMENT", ignoreCase = true)
+        check(session.chatRulesAccepted || hasAcceptedChatRulesLocal(session.userId) || session.canAccessManagementChat || isTeamForumAllowed || room?.roomType == "HALL" || isSpaceStaffPost) {
             "ابتدا باید قوانین ۷گانه گفتگو را بپذیرید."
         }
         val effectiveAttachmentUrl = attachmentUrl.trim().ifBlank { attachments.firstOrNull()?.url.orEmpty() }
@@ -1577,7 +1585,10 @@ class BtmoCommunityRepository(
             }
         }
         upsertChatMessageDedup(finalMsg)
-        if (finalMsg.roomId == SeedData.TEAM_FORUM_ROOM_ID || finalMsg.roomId == SeedData.MANAGEMENT_CHAT_ROOM_ID) {
+        if (finalMsg.roomId == SeedData.TEAM_FORUM_ROOM_ID ||
+            finalMsg.roomId == SeedData.MANAGEMENT_CHAT_ROOM_ID ||
+            finalMsg.roomId.startsWith("room_space_mgmt_")
+        ) {
             return@runCatching
         }
         runCatching {
@@ -5483,9 +5494,18 @@ class BtmoCommunityRepository(
 
     private fun purgeCachedTeamForumMessages() {
         localChatMessages.value = localChatMessages.value.filterNot {
-            it.roomId == SeedData.TEAM_FORUM_ROOM_ID || it.roomId == SeedData.MANAGEMENT_CHAT_ROOM_ID
+            it.roomId == SeedData.TEAM_FORUM_ROOM_ID ||
+                it.roomId == SeedData.MANAGEMENT_CHAT_ROOM_ID ||
+                it.roomId.startsWith("room_space_mgmt_")
         }
         localChatRoomHasMore.value = localChatRoomHasMore.value - SeedData.TEAM_FORUM_ROOM_ID
+    }
+
+    fun clearCachedRoomMessages(roomId: String) {
+        val clean = roomId.trim()
+        if (clean.isBlank()) return
+        localChatMessages.value = localChatMessages.value.filterNot { it.roomId == clean }
+        localChatRoomHasMore.value = localChatRoomHasMore.value - clean
     }
 
     fun handleTeamForumAccessRevoked(rawStatus: String = "REVOKED") {

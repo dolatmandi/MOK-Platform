@@ -3086,7 +3086,7 @@ object AdminAuthClient {
         )
     }
 
-    private fun requestJson(
+    internal fun requestJson(
         method: String,
         endpoint: String,
         payload: JSONObject?,

@@ -13,7 +13,10 @@ import com.example.audio.LiveAudioRoomManager
 import com.example.audio.LiveAudioTransport
 import com.example.auth.AdminAuthClient
 import com.example.auth.BackendHttpException
+import com.example.auth.SocialSpaceApiClient
 import com.example.data.model.AccessCheckResult
+import com.example.data.model.SocialSpaceIdUtils
+import com.example.data.model.SocialSpaceUiState
 import com.example.data.model.AudioModerationAction
 import com.example.data.model.AudioRoomAccessLevel
 import com.example.data.model.AudioRoomConnectionState
@@ -842,6 +845,9 @@ class BetmoViewModel(
 
     private val _pinnedChatMessageByRoom = MutableStateFlow<Map<String, String>>(emptyMap())
     val pinnedChatMessageByRoom: StateFlow<Map<String, String>> = _pinnedChatMessageByRoom.asStateFlow()
+
+    private val _socialSpaceState = MutableStateFlow(SocialSpaceUiState())
+    val socialSpaceState: StateFlow<SocialSpaceUiState> = _socialSpaceState.asStateFlow()
 
     private val _stagedCustomChatBackgroundUrl = MutableStateFlow<String?>(null)
     val stagedCustomChatBackgroundUrl: StateFlow<String?> = _stagedCustomChatBackgroundUrl.asStateFlow()
@@ -3267,10 +3273,45 @@ class BetmoViewModel(
         )
     }
 
-    fun togglePinChatMessage(roomId: String, messageId: String) {
+    fun togglePinChatMessage(roomId: String, messageId: String, overrideBaseUrl: String? = null) {
         val cleanRoom = roomId.trim()
         val cleanMsg = messageId.trim()
         if (cleanRoom.isBlank() || cleanMsg.isBlank()) return
+        val session = _portalSession.value
+        val accountKey = accountKeyForChatPrefs(session)
+        if (AdminAuthClient.isConfigured(overrideBaseUrl) && session.token.isNotBlank()) {
+            viewModelScope.launch {
+                SocialSpaceApiClient.togglePinChatMessage(
+                    token = session.token,
+                    messageId = cleanMsg,
+                    roomId = cleanRoom,
+                    overrideBaseUrl = overrideBaseUrl
+                ).fold(
+                    onSuccess = { (pinnedNow, pinnedIds) ->
+                        val next = _pinnedChatMessageByRoom.value.toMutableMap()
+                        val head = pinnedIds.firstOrNull().orEmpty()
+                        if (head.isNotBlank()) next[cleanRoom] = head else next.remove(cleanRoom)
+                        _pinnedChatMessageByRoom.value = next
+                        preferencesRepository?.savePinnedChatMessages(accountKey, next)
+                        _socialSpaceState.value.overview?.let { ov ->
+                            val updatedOv = when (cleanRoom) {
+                                ov.publicRoomId -> ov.copy(pinnedPublicMessageIds = pinnedIds)
+                                ov.managerRoomId -> ov.copy(pinnedManagerMessageIds = pinnedIds)
+                                else -> ov
+                            }
+                            _socialSpaceState.value = _socialSpaceState.value.copy(overview = updatedOv)
+                        }
+                        _toastMessage.tryEmit(
+                            if (pinnedNow) "پیام در این گفتگو سنجاق شد." else "سنجاق پیام برداشته شد."
+                        )
+                    },
+                    onFailure = { err ->
+                        _toastMessage.tryEmit(err.localizedMessage ?: "شما مجوز سنجاق کردن پیام در این گفتگو را ندارید.")
+                    }
+                )
+            }
+            return
+        }
         val current = _pinnedChatMessageByRoom.value.toMutableMap()
         val pinnedNow: Boolean
         if (current[cleanRoom] == cleanMsg) {
@@ -3281,7 +3322,6 @@ class BetmoViewModel(
             pinnedNow = true
         }
         _pinnedChatMessageByRoom.value = current
-        val accountKey = accountKeyForChatPrefs(_portalSession.value)
         viewModelScope.launch {
             preferencesRepository?.savePinnedChatMessages(accountKey, current)
         }
@@ -6786,6 +6826,303 @@ class BetmoViewModel(
                 }
             )
         }
+    }
+
+    // --- PHASE 4: DEDICATED SOCIAL SPACES ---
+
+    fun loadSocialSpace(
+        sectionType: String,
+        sectionId: String,
+        forceRefresh: Boolean = false,
+        overrideBaseUrl: String? = null
+    ) {
+        val type = SocialSpaceIdUtils.normalizeSectionType(sectionType)
+        val key = SocialSpaceIdUtils.spaceKey(type, sectionId)
+        val prev = _socialSpaceState.value
+        val sameSpace = prev.activeSpaceKey == key
+        if (!forceRefresh && sameSpace && prev.isLoading) return
+        val session = _portalSession.value
+        val fallback = SocialSpaceLocalFallback.build(
+            sectionType = type,
+            sectionId = sectionId,
+            session = session,
+            houses = houses.value,
+            venues = venues.value,
+            clubs = clubs.value,
+            organizations = organizations.value,
+            categories = categories.value,
+            sectionMemberships = _sectionMemberships.value,
+            spaceMemberships = spaceMemberships.value,
+            orgMemberships = orgMemberships.value,
+            chatMessages = chatMessages.value,
+            pinnedByRoom = _pinnedChatMessageByRoom.value,
+            previousState = prev
+        )
+        _socialSpaceState.value = if (sameSpace && prev.overview != null) {
+            prev.copy(isLoading = true, errorMessage = "")
+        } else {
+            fallback.copy(isLoading = true)
+        }
+        if (!AdminAuthClient.isConfigured(overrideBaseUrl)) {
+            _socialSpaceState.value = fallback
+            return
+        }
+        val token = session.token.takeIf { it.isNotBlank() }
+        viewModelScope.launch {
+            val overviewRes = SocialSpaceApiClient.getOverview(token, type, sectionId, overrideBaseUrl)
+            overviewRes.fold(
+                onSuccess = { ov ->
+                    val authorized = repository.community.serverAuthorizedSocialSpaceRooms.toMutableSet()
+                    if (session.userId.isNotBlank()) {
+                        if (ov.permissions.canPostPublicChat && ov.publicRoomId.isNotBlank()) {
+                            authorized.add("${session.userId}|${ov.publicRoomId}")
+                        }
+                        if (ov.permissions.canPostManagerChat && ov.managerRoomId.isNotBlank()) {
+                            authorized.add("${session.userId}|${ov.managerRoomId}")
+                        } else {
+                            repository.community.clearCachedRoomMessages(SocialSpaceIdUtils.managerRoomIdForSpace(type, sectionId))
+                        }
+                    }
+                    repository.community.serverAuthorizedSocialSpaceRooms = authorized
+                    val nextPins = _pinnedChatMessageByRoom.value.toMutableMap()
+                    ov.pinnedPublicMessageIds.firstOrNull()?.let { nextPins[ov.publicRoomId] = it } ?: nextPins.remove(ov.publicRoomId)
+                    if (ov.managerRoomId.isNotBlank()) {
+                        ov.pinnedManagerMessageIds.firstOrNull()?.let { nextPins[ov.managerRoomId] = it } ?: nextPins.remove(ov.managerRoomId)
+                    }
+                    _pinnedChatMessageByRoom.value = nextPins
+
+                    val membersRes = SocialSpaceApiClient.listMembers(token, type, sectionId, overrideBaseUrl = overrideBaseUrl).getOrNull()
+                    val annRes = SocialSpaceApiClient.listAnnouncements(token, type, sectionId, overrideBaseUrl).getOrNull()
+                    val contentRes = SocialSpaceApiClient.listContent(token, type, sectionId, overrideBaseUrl).getOrNull()
+                    val mediaRes = SocialSpaceApiClient.listMediaAndFiles(token, type, sectionId, overrideBaseUrl = overrideBaseUrl).getOrNull()
+                    val cur = _socialSpaceState.value
+                    _socialSpaceState.value = SocialSpaceUiState(
+                        activeSpaceKey = ov.spaceKey.ifBlank { key },
+                        isLoading = false,
+                        isMutating = false,
+                        isOfflineFallback = false,
+                        errorMessage = "",
+                        overview = ov,
+                        members = membersRes?.members ?: if (cur.activeSpaceKey == key) cur.members else emptyList(),
+                        pendingRequests = membersRes?.pendingRequests ?: emptyList(),
+                        blockedMembers = membersRes?.blockedMembers ?: emptyList(),
+                        announcements = annRes ?: if (cur.activeSpaceKey == key) cur.announcements else emptyList(),
+                        exclusiveItems = contentRes?.first ?: if (cur.activeSpaceKey == key) cur.exclusiveItems else emptyList(),
+                        lockedExclusiveCount = contentRes?.second ?: 0,
+                        mediaItems = mediaRes?.media ?: fallback.mediaItems,
+                        fileItems = mediaRes?.files ?: fallback.fileItems
+                    )
+                },
+                onFailure = { err ->
+                    _socialSpaceState.value = fallback.copy(
+                        isLoading = false,
+                        isOfflineFallback = true,
+                        errorMessage = err.localizedMessage.orEmpty()
+                    )
+                }
+            )
+        }
+    }
+
+    private fun runSocialSpaceMutation(
+        sectionType: String,
+        sectionId: String,
+        successMessage: String,
+        refreshMemberships: Boolean = false,
+        overrideBaseUrl: String? = null,
+        onDone: ((Boolean) -> Unit)? = null,
+        block: suspend (token: String) -> Result<*>
+    ) {
+        val session = _portalSession.value
+        if (!session.authenticated || session.token.isBlank()) {
+            _toastMessage.tryEmit("برای انجام این عملیات ابتدا وارد حساب کاربری خود شوید.")
+            onDone?.invoke(false)
+            return
+        }
+        _socialSpaceState.value = _socialSpaceState.value.copy(isMutating = true)
+        viewModelScope.launch {
+            block(session.token).fold(
+                onSuccess = {
+                    _toastMessage.tryEmit(successMessage)
+                    if (refreshMemberships) refreshSectionMemberships(overrideBaseUrl = overrideBaseUrl)
+                    loadSocialSpace(sectionType, sectionId, forceRefresh = true, overrideBaseUrl = overrideBaseUrl)
+                    onDone?.invoke(true)
+                },
+                onFailure = { err ->
+                    _socialSpaceState.value = _socialSpaceState.value.copy(isMutating = false)
+                    _toastMessage.tryEmit(err.localizedMessage ?: "اجرای عملیات ناموفق بود.")
+                    onDone?.invoke(false)
+                }
+            )
+        }
+    }
+
+    fun updateSocialSpaceInfo(
+        sectionType: String,
+        sectionId: String,
+        patch: org.json.JSONObject,
+        overrideBaseUrl: String? = null,
+        onDone: ((Boolean) -> Unit)? = null
+    ) = runSocialSpaceMutation(sectionType, sectionId, "اطلاعات مجموعه با موفقیت به‌روزرسانی شد.", overrideBaseUrl = overrideBaseUrl, onDone = onDone) { token ->
+        SocialSpaceApiClient.updateInfo(token, sectionType, sectionId, patch, overrideBaseUrl)
+    }
+
+    fun joinOrRequestSocialSpace(
+        sectionType: String,
+        sectionId: String,
+        sectionTitle: String = "",
+        note: String = "",
+        overrideBaseUrl: String? = null,
+        onDone: ((Boolean) -> Unit)? = null
+    ) = runSocialSpaceMutation(sectionType, sectionId, "درخواست عضویت شما ثبت شد.", refreshMemberships = true, overrideBaseUrl = overrideBaseUrl, onDone = onDone) { token ->
+        SocialSpaceApiClient.joinOrRequest(token, sectionType, sectionId, sectionTitle, note, overrideBaseUrl)
+    }
+
+    fun leaveSocialSpace(
+        sectionType: String,
+        sectionId: String,
+        reason: String = "",
+        overrideBaseUrl: String? = null,
+        onDone: ((Boolean) -> Unit)? = null
+    ) = runSocialSpaceMutation(sectionType, sectionId, "از مجموعه خارج شدید.", refreshMemberships = true, overrideBaseUrl = overrideBaseUrl, onDone = onDone) { token ->
+        SocialSpaceApiClient.leave(token, sectionType, sectionId, reason, overrideBaseUrl).onSuccess {
+            repository.community.clearCachedRoomMessages(SocialSpaceIdUtils.managerRoomIdForSpace(sectionType, sectionId))
+        }
+    }
+
+    fun updateSocialSpaceMemberRole(
+        sectionType: String,
+        sectionId: String,
+        targetUserId: String,
+        roleWireValue: String,
+        customTitle: String = "",
+        overrideBaseUrl: String? = null,
+        onDone: ((Boolean) -> Unit)? = null
+    ) = runSocialSpaceMutation(sectionType, sectionId, "سطح دسترسی عضو به‌روزرسانی شد.", overrideBaseUrl = overrideBaseUrl, onDone = onDone) { token ->
+        SocialSpaceApiClient.updateMemberRole(token, sectionType, sectionId, targetUserId, roleWireValue, customTitle, overrideBaseUrl)
+    }
+
+    fun removeSocialSpaceMember(
+        sectionType: String,
+        sectionId: String,
+        targetUserId: String,
+        reason: String = "",
+        overrideBaseUrl: String? = null,
+        onDone: ((Boolean) -> Unit)? = null
+    ) = runSocialSpaceMutation(sectionType, sectionId, "عضو از مجموعه حذف شد.", refreshMemberships = true, overrideBaseUrl = overrideBaseUrl, onDone = onDone) { token ->
+        SocialSpaceApiClient.removeMember(token, sectionType, sectionId, targetUserId, reason, overrideBaseUrl)
+    }
+
+    fun setSocialSpaceMemberBlock(
+        sectionType: String,
+        sectionId: String,
+        targetUserId: String,
+        blocked: Boolean,
+        reason: String = "",
+        overrideBaseUrl: String? = null,
+        onDone: ((Boolean) -> Unit)? = null
+    ) = runSocialSpaceMutation(
+        sectionType,
+        sectionId,
+        if (blocked) "کاربر در این مجموعه مسدود شد." else "مسدودیت کاربر برطرف شد.",
+        overrideBaseUrl = overrideBaseUrl,
+        onDone = onDone
+    ) { token ->
+        SocialSpaceApiClient.setMemberBlock(token, sectionType, sectionId, targetUserId, blocked, reason, overrideBaseUrl)
+    }
+
+    fun reviewSocialSpaceMembershipRequest(
+        sectionType: String,
+        sectionId: String,
+        membershipId: String,
+        action: String,
+        note: String = "",
+        overrideBaseUrl: String? = null,
+        onDone: ((Boolean) -> Unit)? = null
+    ) = runSocialSpaceMutation(
+        sectionType,
+        sectionId,
+        if (action.equals("APPROVE", true)) "درخواست عضویت تأیید شد." else "وضعیت درخواست عضویت به‌روزرسانی شد.",
+        refreshMemberships = true,
+        overrideBaseUrl = overrideBaseUrl,
+        onDone = onDone
+    ) { token ->
+        SocialSpaceApiClient.reviewMembershipRequest(token, sectionType, sectionId, membershipId, action, note, overrideBaseUrl)
+    }
+
+    fun createSocialSpaceAnnouncement(
+        sectionType: String,
+        sectionId: String,
+        title: String,
+        body: String,
+        attachmentUrl: String = "",
+        attachmentName: String = "",
+        attachmentMime: String = "",
+        isPinned: Boolean = false,
+        alsoPostToChat: Boolean = true,
+        overrideBaseUrl: String? = null,
+        onDone: ((Boolean) -> Unit)? = null
+    ) = runSocialSpaceMutation(sectionType, sectionId, "اطلاعیه با موفقیت منتشر شد.", overrideBaseUrl = overrideBaseUrl, onDone = onDone) { token ->
+        SocialSpaceApiClient.createAnnouncement(
+            token, sectionType, sectionId, title, body, attachmentUrl, attachmentName, attachmentMime, isPinned, alsoPostToChat, overrideBaseUrl
+        ).onSuccess {
+            if (alsoPostToChat) {
+                refreshChatRoomMessages(SocialSpaceIdUtils.publicRoomIdForSpace(sectionType, sectionId))
+            }
+        }
+    }
+
+    fun toggleSocialSpaceAnnouncementPin(
+        sectionType: String,
+        sectionId: String,
+        announcementId: String,
+        pinned: Boolean,
+        overrideBaseUrl: String? = null
+    ) = runSocialSpaceMutation(
+        sectionType,
+        sectionId,
+        if (pinned) "اطلاعیه سنجاق شد." else "سنجاق اطلاعیه برداشته شد.",
+        overrideBaseUrl = overrideBaseUrl
+    ) { token ->
+        SocialSpaceApiClient.updateAnnouncement(
+            token, sectionType, sectionId, announcementId, org.json.JSONObject().put("isPinned", pinned), overrideBaseUrl
+        )
+    }
+
+    fun deleteSocialSpaceAnnouncement(
+        sectionType: String,
+        sectionId: String,
+        announcementId: String,
+        overrideBaseUrl: String? = null
+    ) = runSocialSpaceMutation(sectionType, sectionId, "اطلاعیه حذف شد.", overrideBaseUrl = overrideBaseUrl) { token ->
+        SocialSpaceApiClient.deleteAnnouncement(token, sectionType, sectionId, announcementId, overrideBaseUrl)
+    }
+
+    fun createSocialSpaceContent(
+        sectionType: String,
+        sectionId: String,
+        title: String,
+        body: String = "",
+        contentType: String = "POST",
+        mediaUrl: String = "",
+        fileName: String = "",
+        fileMime: String = "",
+        membersOnly: Boolean = true,
+        overrideBaseUrl: String? = null,
+        onDone: ((Boolean) -> Unit)? = null
+    ) = runSocialSpaceMutation(sectionType, sectionId, "محتوای اختصاصی ثبت شد.", overrideBaseUrl = overrideBaseUrl, onDone = onDone) { token ->
+        SocialSpaceApiClient.createContent(
+            token, sectionType, sectionId, title, body, contentType, mediaUrl, fileName, fileMime, membersOnly, overrideBaseUrl
+        )
+    }
+
+    fun deleteSocialSpaceContent(
+        sectionType: String,
+        sectionId: String,
+        contentId: String,
+        overrideBaseUrl: String? = null
+    ) = runSocialSpaceMutation(sectionType, sectionId, "محتوا حذف شد.", overrideBaseUrl = overrideBaseUrl) { token ->
+        SocialSpaceApiClient.deleteContent(token, sectionType, sectionId, contentId, overrideBaseUrl)
     }
 
     override fun onCleared() {

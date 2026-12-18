@@ -449,7 +449,7 @@ export class ChatSocketCoordinator {
     if (type === "TYPING") {
       const roomId = this._canonicalRoomId(msg.roomId || "");
       if (!roomId || !ctx.rooms.has(roomId)) return;
-      if (roomId === "room_mok_team_forum" && typeof this.authService?.canAccessChatRoom === "function") {
+      if ((roomId === "room_mok_team_forum" || roomId.startsWith("room_space_mgmt_")) && typeof this.authService?.canAccessChatRoom === "function") {
         const access = await this.authService.canAccessChatRoom({ token: ctx.token, roomId });
         if (!access.ok) {
           this._send(ctx, {

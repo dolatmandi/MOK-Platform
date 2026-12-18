@@ -647,148 +647,150 @@ fun ProfileScreen(
                     }
                 }
 
-                item {
-                    BetmoLuxuryGlassCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("profile_memberships_card"),
-                        shape = RoundedCornerShape(20.dp),
-                        cardId = "profile_memberships_card"
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                if (!portalSession.isAdminSession) {
+                    item {
+                        BetmoLuxuryGlassCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("profile_memberships_card"),
+                            shape = RoundedCornerShape(20.dp),
+                            cardId = "profile_memberships_card"
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(Icons.Default.Groups, contentDescription = null, tint = DeepGold)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(Icons.Default.Groups, contentDescription = null, tint = DeepGold)
+                                    Text(
+                                        text = "عضویت‌ها و گروه‌های فعال",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = DarkBrown,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                if (selectedHouseName != null) {
+                                    ProfileInfoRow("سرای نوازندگان انتخابی", selectedHouseName)
+                                }
+                                if (joinedClubNames.isNotEmpty()) {
+                                    ProfileInfoRow("کلوب‌های عضو", joinedClubNames.joinToString("، "))
+                                }
+                                if (hasExplicitAccountOrg) {
+                                    ProfileInfoRow("تشکل فعال حساب", activeOrgName)
+                                }
+                                spaceMemberships.forEach { space ->
+                                    val statusFa = when (space.effectiveStatus()) {
+                                        "ACTIVE" -> "عضویت فعال"
+                                        "PENDING_APPROVAL" -> "در انتظار تأیید"
+                                        "REJECTED" -> "ردشده"
+                                        "REVOKED", "CANCELLED" -> "لغوشده"
+                                        else -> space.statusTitleFa()
+                                    }
+                                    val typeFa = if (space.targetType.equals("HOUSE", ignoreCase = true)) "سرا" else "کلوب"
+                                    ProfileInfoRow(
+                                        label = "${space.targetTitle} ($typeFa)",
+                                        value = statusFa
+                                    )
+                                }
+                                orgMemberships.forEach { membership ->
+                                    val orgTitle = organizations.firstOrNull { it.id == membership.organizationId }?.name
+                                        ?: membership.organizationId
+                                    val statusFa = OrganizationMembershipStatus.labelFa(membership.status)
+                                    val codeSuffix = if (membership.status.equals("APPROVED", ignoreCase = true) && membership.oneTimeCode.isNotBlank()) {
+                                        " • کد تأیید: ${membership.oneTimeCode}"
+                                    } else ""
+                                    ProfileInfoRow(
+                                        label = orgTitle,
+                                        value = if (membership.subUnit.isNotBlank()) "${membership.subUnit} ($statusFa)$codeSuffix" else "$statusFa$codeSuffix"
+                                    )
+                                }
+                                approvedMembershipRequests.forEach { req ->
+                                    ProfileInfoRow(
+                                        label = req.targetTitle,
+                                        value = UserRequestStatus.labelFa(req.status)
+                                    )
+                                }
+                                if (!hasAnyMembership) {
+                                    Text(
+                                        text = "هنوز عضویتی در سراها، کلوب‌ها یا تشکل‌ها ثبت نشده است.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = DarkBrown.copy(alpha = 0.72f),
+                                        modifier = Modifier.testTag("profile_memberships_empty")
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    item {
+                        BetmoLuxuryGlassCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("profile_requests_history_card"),
+                            shape = RoundedCornerShape(20.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 Text(
-                                    text = "عضویت‌ها و گروه‌های فعال",
+                                    text = "پیگیری درخواست‌ها و سوابق (${requests.size})",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = DarkBrown,
                                     fontWeight = FontWeight.Bold
                                 )
-                            }
-                            if (selectedHouseName != null) {
-                                ProfileInfoRow("سرای نوازندگان انتخابی", selectedHouseName)
-                            }
-                            if (joinedClubNames.isNotEmpty()) {
-                                ProfileInfoRow("کلوب‌های عضو", joinedClubNames.joinToString("، "))
-                            }
-                            if (hasExplicitAccountOrg) {
-                                ProfileInfoRow("تشکل فعال حساب", activeOrgName)
-                            }
-                            spaceMemberships.forEach { space ->
-                                val statusFa = when (space.effectiveStatus()) {
-                                    "ACTIVE" -> "عضویت فعال"
-                                    "PENDING_APPROVAL" -> "در انتظار تأیید"
-                                    "REJECTED" -> "ردشده"
-                                    "REVOKED", "CANCELLED" -> "لغوشده"
-                                    else -> space.statusTitleFa()
-                                }
-                                val typeFa = if (space.targetType.equals("HOUSE", ignoreCase = true)) "سرا" else "کلوب"
-                                ProfileInfoRow(
-                                    label = "${space.targetTitle} ($typeFa)",
-                                    value = statusFa
-                                )
-                            }
-                            orgMemberships.forEach { membership ->
-                                val orgTitle = organizations.firstOrNull { it.id == membership.organizationId }?.name
-                                    ?: membership.organizationId
-                                val statusFa = OrganizationMembershipStatus.labelFa(membership.status)
-                                val codeSuffix = if (membership.status.equals("APPROVED", ignoreCase = true) && membership.oneTimeCode.isNotBlank()) {
-                                    " • کد تأیید: ${membership.oneTimeCode}"
-                                } else ""
-                                ProfileInfoRow(
-                                    label = orgTitle,
-                                    value = if (membership.subUnit.isNotBlank()) "${membership.subUnit} ($statusFa)$codeSuffix" else "$statusFa$codeSuffix"
-                                )
-                            }
-                            approvedMembershipRequests.forEach { req ->
-                                ProfileInfoRow(
-                                    label = req.targetTitle,
-                                    value = UserRequestStatus.labelFa(req.status)
-                                )
-                            }
-                            if (!hasAnyMembership) {
-                                Text(
-                                    text = "هنوز عضویتی در سراها، کلوب‌ها یا تشکل‌ها ثبت نشده است.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = DarkBrown.copy(alpha = 0.72f),
-                                    modifier = Modifier.testTag("profile_memberships_empty")
-                                )
-                            }
-                        }
-                    }
-                }
-
-                item {
-                    BetmoLuxuryGlassCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("profile_requests_history_card"),
-                        shape = RoundedCornerShape(20.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "پیگیری درخواست‌ها و سوابق (${requests.size})",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Bold
-                            )
-                            if (requests.isEmpty()) {
-                                Text(
-                                    text = "هنوز درخواستی از این حساب ثبت نشده است.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = DarkBrown.copy(alpha = 0.72f)
-                                )
-                            } else {
-                                requests.take(8).forEach { req ->
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = CreamBg,
-                                        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.45f)),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    text = req.targetTitle.ifBlank { req.requestType },
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                    color = DarkBrown,
-                                                    fontWeight = FontWeight.Bold,
-                                                    modifier = Modifier.weight(1f)
-                                                )
-                                                Text(
-                                                    text = UserRequestStatus.labelFa(req.status),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = DeepGold,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            }
-                                            if (req.status.equals("APPROVED", ignoreCase = true) && req.oneTimeCode.isNotBlank()) {
-                                                Text(
-                                                    text = "کد ۶ رقمی یک‌بارمصرف: ${req.oneTimeCode}",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = TraditionalJade,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            }
-                                            if (req.reviewNotes.isNotBlank()) {
-                                                Text(
-                                                    text = "پاسخ مدیریت: ${req.reviewNotes}",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = TraditionalJade
-                                                )
+                                if (requests.isEmpty()) {
+                                    Text(
+                                        text = "هنوز درخواستی از این حساب ثبت نشده است.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = DarkBrown.copy(alpha = 0.72f)
+                                    )
+                                } else {
+                                    requests.take(8).forEach { req ->
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = CreamBg,
+                                            border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.45f)),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text(
+                                                        text = req.targetTitle.ifBlank { req.requestType },
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        color = DarkBrown,
+                                                        fontWeight = FontWeight.Bold,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    Text(
+                                                        text = UserRequestStatus.labelFa(req.status),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = DeepGold,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
+                                                if (req.status.equals("APPROVED", ignoreCase = true) && req.oneTimeCode.isNotBlank()) {
+                                                    Text(
+                                                        text = "کد ۶ رقمی یک‌بارمصرف: ${req.oneTimeCode}",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = TraditionalJade,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
+                                                if (req.reviewNotes.isNotBlank()) {
+                                                    Text(
+                                                        text = "پاسخ مدیریت: ${req.reviewNotes}",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = TraditionalJade
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -796,9 +798,7 @@ fun ProfileScreen(
                             }
                         }
                     }
-                }
-
-                if (portalSession.isAdminSession) {
+                } else {
                     item {
                         BetmoLuxuryGlassCard(shape = RoundedCornerShape(18.dp)) {
                             Column(

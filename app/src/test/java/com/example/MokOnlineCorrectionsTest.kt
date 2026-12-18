@@ -362,6 +362,148 @@ class MokOnlineCorrectionsTest {
     }
 
     @Test
+    fun profileScreen_hidesMembershipsAndRequestsCardsForManagementRolesAndKeepsForRegularUsers() {
+        val roleState = mutableStateOf(UserRole.OWNER)
+        val audienceState = mutableStateOf(AuthAudience.ADMIN)
+        var adminPanelClicks = 0
+
+        val sampleOrgs = listOf(
+            OrganizationItem(id = "org_civic", name = "تشکل شهروندی", description = "", active = true)
+        )
+        val sampleHouses = listOf(
+            InstrumentHouse(id = "house_tar", name = "خانه تار و سه‌تار", instrumentName = "تار")
+        )
+        val sampleClubs = listOf(
+            GenreClub(id = "club_sonati", name = "کلوب سنتی", genreName = "سنتی")
+        )
+        val sampleRequests = listOf(
+            com.example.data.model.UserRequest(
+                id = "req_1",
+                targetTitle = "کلوب سنتی",
+                status = com.example.data.model.UserRequestStatus.REVIEWING
+            )
+        )
+        val sampleOrgMemberships = listOf(
+            OrganizationMembershipItem(
+                id = "om_1",
+                userId = "u_mgr_1",
+                organizationId = "org_civic",
+                status = "APPROVED"
+            )
+        )
+        val sampleSpaceMemberships = listOf(
+            SpaceSubscriptionMember(
+                id = "sm_1",
+                userId = "u_mgr_1",
+                targetType = "CLUB",
+                targetId = "club_sonati",
+                targetTitle = "کلوب سنتی",
+                status = "ACTIVE"
+            )
+        )
+
+        composeRule.setContent {
+            BetmoTheme(reduceMotion = true) {
+                val role = roleState.value
+                val audience = audienceState.value
+                ProfileScreen(
+                    portalSession = PortalAuthSession(
+                        authenticated = true,
+                        audience = audience,
+                        userId = "u_mgr_1",
+                        firstName = "سارا",
+                        lastName = "اکبری",
+                        displayName = "سارا اکبری",
+                        phone = "09181112233",
+                        phoneVerified = true,
+                        role = role,
+                        roleLabel = role.persianLabel,
+                        position = UserPosition.ANGELS,
+                        angelsStatus = AngelsStatus.APPROVED,
+                        organizationId = "org_civic",
+                        nationalId = "1234567891",
+                        profileMeta = mapOf("nationalId" to "1234567891")
+                    ),
+                    organizations = sampleOrgs,
+                    contactSettings = ContactSettings(),
+                    reduceMotion = true,
+                    unreadNotificationsCount = 1,
+                    onToggleReduceMotion = {},
+                    onUpdateProfile = { _, _, _, _, _ -> },
+                    onOpenAuth = {},
+                    onSignOut = {},
+                    onOpenNotifications = {},
+                    onOpenTickets = {},
+                    onOpenAdmin = { adminPanelClicks++ },
+                    onOpenContact = {},
+                    requests = sampleRequests,
+                    joinedClubIds = setOf("club_sonati"),
+                    clubs = sampleClubs,
+                    houses = sampleHouses,
+                    selectedHouseId = "house_tar",
+                    orgMemberships = sampleOrgMemberships,
+                    spaceMemberships = sampleSpaceMemberships
+                )
+            }
+        }
+
+        // All management roles hide both non-interactive cards while keeping profile & admin panel intact
+        for (mgrRole in listOf(UserRole.OWNER, UserRole.ADMIN, UserRole.EDITOR, UserRole.ORG_MANAGER)) {
+            composeRule.runOnIdle {
+                audienceState.value = AuthAudience.ADMIN
+                roleState.value = mgrRole
+            }
+            composeRule.waitForIdle()
+            assertTrue(
+                "Expected memberships card absent for $mgrRole",
+                runCatching {
+                    composeRule.onNodeWithTag("profile_screen_list")
+                        .performScrollToNode(hasTestTag("profile_memberships_card"))
+                }.isFailure
+            )
+            assertTrue(
+                "Expected requests history card absent for $mgrRole",
+                runCatching {
+                    composeRule.onNodeWithTag("profile_screen_list")
+                        .performScrollToNode(hasTestTag("profile_requests_history_card"))
+                }.isFailure
+            )
+            composeRule.onAllNodesWithText("عضویت‌ها و گروه‌های فعال", substring = true).assertCountEquals(0)
+            composeRule.onAllNodesWithText("پیگیری درخواست‌ها و سوابق", substring = true).assertCountEquals(0)
+            composeRule.onNodeWithTag("profile_screen_list").performScrollToNode(hasTestTag("profile_avatar_box"))
+            composeRule.onNodeWithTag("profile_avatar_box").assertIsDisplayed()
+            composeRule.onNodeWithTag("profile_screen_list").performScrollToNode(hasTestTag("profile_status_summary_card"))
+            composeRule.onNodeWithTag("profile_status_summary_card").assertIsDisplayed()
+            composeRule.onNodeWithTag("profile_screen_list").performScrollToNode(hasTestTag("profile_open_admin_btn"))
+            composeRule.onNodeWithTag("profile_open_admin_btn").assertIsDisplayed()
+            composeRule.onNodeWithTag("profile_screen_list").performScrollToNode(hasTestTag("profile_signout_btn"))
+            composeRule.onNodeWithTag("profile_signout_btn").assertIsDisplayed()
+            composeRule.onNodeWithTag("profile_screen_list").performScrollToNode(hasTestTag("profile_about_us_card"))
+            composeRule.onNodeWithTag("profile_about_us_card").assertIsDisplayed()
+        }
+
+        // Admin panel button remains active
+        composeRule.onNodeWithTag("profile_screen_list").performScrollToNode(hasTestTag("profile_open_admin_btn"))
+        composeRule.onNodeWithTag("profile_open_admin_btn").performClick()
+        assertEquals(1, adminPanelClicks)
+
+        // Regular non-management roles keep both cards unchanged
+        for (userRole in listOf(UserRole.USER, UserRole.STUDENT, UserRole.AMBASSADOR)) {
+            composeRule.runOnIdle {
+                audienceState.value = AuthAudience.USER
+                roleState.value = userRole
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("profile_screen_list").performScrollToNode(hasTestTag("profile_memberships_card"))
+            composeRule.onNodeWithTag("profile_memberships_card").assertIsDisplayed()
+            composeRule.onNodeWithText("عضویت‌ها و گروه‌های فعال").assertIsDisplayed()
+            composeRule.onNodeWithTag("profile_screen_list").performScrollToNode(hasTestTag("profile_requests_history_card"))
+            composeRule.onNodeWithTag("profile_requests_history_card").assertIsDisplayed()
+            composeRule.onNodeWithText("پیگیری درخواست‌ها و سوابق (1)").assertIsDisplayed()
+        }
+    }
+
+    @Test
     fun persistentAdminSession_serializesSecurelyWithoutPasswordsAndFailClosesUnverifiedAdmin() {
         val adminSession = PortalAuthSession(
             authenticated = true,

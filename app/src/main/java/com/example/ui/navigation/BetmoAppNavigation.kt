@@ -739,6 +739,9 @@ private fun BetmoMainPortal(
     val chatRoomHasMore by viewModel.chatRoomHasMore.collectAsStateWithLifecycle()
     val hallMediaConfigs by viewModel.hallMediaConfigs.collectAsStateWithLifecycle()
     val profilePhotoUploadState by viewModel.profilePhotoUploadState.collectAsStateWithLifecycle()
+    val myUnifiedMemberships by viewModel.myUnifiedMemberships.collectAsStateWithLifecycle()
+    val unifiedMembershipLoading by viewModel.unifiedMembershipLoading.collectAsStateWithLifecycle()
+    val unifiedMembershipSubmitting by viewModel.unifiedMembershipSubmitting.collectAsStateWithLifecycle()
     val publicMemberProfileState by viewModel.publicMemberProfileState.collectAsStateWithLifecycle()
     val chatConnectionStatus by viewModel.chatConnectionStatus.collectAsStateWithLifecycle()
     val chatOnlineCountByRoom by viewModel.chatOnlineCountByRoom.collectAsStateWithLifecycle()
@@ -3506,6 +3509,18 @@ private fun BetmoMainPortal(
                                     },
                                     onOpenAboutUs = {
                                         navController.navigate(BetmoRoutes.ABOUT_US) { launchSingleTop = true }
+                                    },
+                                    unifiedMembershipOverview = myUnifiedMemberships,
+                                    isUnifiedMembershipLoading = unifiedMembershipLoading,
+                                    onRefreshUnifiedMemberships = {
+                                        viewModel.refreshMyUnifiedMemberships()
+                                    },
+                                    onSubmitUnifiedMembershipRequest = { key, note ->
+                                        viewModel.submitUnifiedMembershipRequest(
+                                            entitlementKey = key,
+                                            source = "PROFILE",
+                                            note = note
+                                        )
                                     }
                                 )
                             }
@@ -3562,7 +3577,22 @@ private fun BetmoMainPortal(
                                                 )
                                             }
                                         },
-                                        clinicProblems = clinicProblems
+                                        clinicProblems = clinicProblems,
+                                        unifiedMembershipOverview = myUnifiedMemberships,
+                                        isAuthenticated = portalSession.authenticated,
+                                        isSubmittingClinicMembership = unifiedMembershipSubmitting,
+                                        onRequireAuthForClinicRequest = {
+                                            onOpenAuth(false, BetmoRoutes.CLINIC_MUSIC)
+                                        },
+                                        onSubmitClinicMembershipRequest = { key, note ->
+                                            requireAuthOr(BetmoRoutes.CLINIC_MUSIC) {
+                                                viewModel.submitUnifiedMembershipRequest(
+                                                    entitlementKey = key,
+                                                    source = "MUSIC_CLINIC",
+                                                    note = note
+                                                )
+                                            }
+                                        }
                                     )
                                 }
                             }

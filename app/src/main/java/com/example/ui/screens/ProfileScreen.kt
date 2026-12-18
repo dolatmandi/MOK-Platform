@@ -103,6 +103,7 @@ import com.example.data.model.PortalAuthSession
 import com.example.data.model.ProfilePhotoUploadState
 import com.example.data.model.SmartMembershipSubmission
 import com.example.data.model.SpaceSubscriptionMember
+import com.example.data.model.UnifiedMembershipUserOverview
 import com.example.data.model.UserPosition
 import com.example.data.model.UserRequest
 import com.example.data.model.UserRequestStatus
@@ -111,6 +112,7 @@ import com.example.ui.components.BetmoAccentBadge
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.BetmoSectionHeroCard
 import com.example.ui.components.LuxuryGoldButton
+import com.example.ui.components.ProfileUnifiedMembershipCard
 import com.example.ui.theme.ClassicalNavy
 import com.example.ui.theme.CreamBg
 import com.example.ui.theme.DarkBrown
@@ -203,7 +205,11 @@ fun ProfileScreen(
     onShowFeedbackMessage: ((String) -> Unit)? = null,
     onRetryProfilePhotoUpload: (() -> Unit)? = null,
     onDismissProfilePhotoError: (() -> Unit)? = null,
-    onOpenAboutUs: () -> Unit = {}
+    onOpenAboutUs: () -> Unit = {},
+    unifiedMembershipOverview: UnifiedMembershipUserOverview = UnifiedMembershipUserOverview(),
+    isUnifiedMembershipLoading: Boolean = false,
+    onRefreshUnifiedMemberships: () -> Unit = {},
+    onSubmitUnifiedMembershipRequest: (entitlementKey: String, note: String) -> Unit = { _, _ -> }
 ) {
     val activeOrgName = remember(portalSession.organizationId, organizations) {
         organizations.firstOrNull { it.id == portalSession.organizationId }?.name
@@ -583,6 +589,18 @@ fun ProfileScreen(
                                 ProfileInfoRow("گروه رنگی", portalSession.angelsColorGroup.titleFa)
                             }
                         }
+                    }
+                }
+
+                if (portalSession.authenticated && !portalSession.isAdminSession) {
+                    item(key = "profile_unified_membership_section") {
+                        ProfileUnifiedMembershipCard(
+                            overview = unifiedMembershipOverview,
+                            isLoading = isUnifiedMembershipLoading,
+                            onRefresh = onRefreshUnifiedMemberships,
+                            onOpenTickets = onOpenTickets,
+                            onRequestEntitlement = onSubmitUnifiedMembershipRequest
+                        )
                     }
                 }
 

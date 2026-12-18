@@ -47,6 +47,16 @@ import {
   toggleBargRizanVideoLike,
 } from "./bargRizanVideoModule.mjs";
 import {
+  applyAdminMembershipAction,
+  createUnifiedMembershipRequest,
+  evaluateUserAccess,
+  listUnifiedMembershipsForAdmin,
+  listUnifiedMembershipsForUser,
+  MEMBERSHIP_ACCESS_CATALOG,
+  runMembershipLifecycleSweep,
+  SUBSCRIPTION_EXPIRY_WARNING_TEXT,
+} from "./unifiedMembershipModule.mjs";
+import {
   AUDIO_MODERATION_ACTIONS,
   AUDIO_ROOM_ACCESS_LEVELS,
   buildActorInfo,
@@ -73,6 +83,7 @@ import {
   findDuplicatePhoneGroups,
   formatTicketForAdmin,
   formatTicketForUser,
+  hasAdminPermission,
   mergeDuplicateUserAccounts,
   normalizeMembershipStatus,
   queryAdminTickets,
@@ -788,6 +799,8 @@ export class BetmoAuthService {
         bargRizanEngagement: parsed.bargRizanEngagement && typeof parsed.bargRizanEngagement === "object" && !Array.isArray(parsed.bargRizanEngagement)
           ? parsed.bargRizanEngagement
           : { viewCounts: {}, viewEventsByUserVideo: {}, likesByVideo: {}, commentsByVideo: {} },
+        unifiedMembershipRequests: Array.isArray(parsed.unifiedMembershipRequests) ? parsed.unifiedMembershipRequests : [],
+        unifiedMembershipAuditLogs: Array.isArray(parsed.unifiedMembershipAuditLogs) ? parsed.unifiedMembershipAuditLogs : [],
       };
     }
     return {
@@ -824,6 +837,8 @@ export class BetmoAuthService {
       mediaRetentionPolicy: { retentionDays: 30, softDeleteEnabled: true },
       socialSpaces: {},
       bargRizanEngagement: { viewCounts: {}, viewEventsByUserVideo: {}, likesByVideo: {}, commentsByVideo: {} },
+      unifiedMembershipRequests: [],
+      unifiedMembershipAuditLogs: [],
     };
   }
 
@@ -8937,10 +8952,20 @@ export class BetmoAuthService {
       }
     }
 
+    const sweep = runMembershipLifecycleSweep(this.state, {
+      nowMs,
+      pushNotification: (notif) => {
+        try { this._dispatchMobilePushNotification(notif); } catch { /* ignore push error */ }
+      },
+    });
+    if (sweep.changed) {
+      changed = true;
+    }
+
     if (changed && persist) {
       this._persist();
     }
-    return { changed, newlyExpired };
+    return { changed, newlyExpired, unifiedExpired: sweep.newlyExpired, warningsSent: sweep.warningsSent };
   }
 
   _hasActiveHouseOrClubAccess(auth, sectionReq) {
@@ -12400,6 +12425,120 @@ export class BetmoAuthService {
       return { ok: true, status: 200, data: { spaceKey: ov.data.spaceKey } };
     }
     return { ok: false, status: 403, code: "FORBIDDEN", message: "شما مجوز بارگذاری فایل برای این مجموعه را ندارید." };
+  }
+  // --- UNIFIED MEMBERSHIP, 30-DAY SUBSCRIPTION, EXPERT APPROVAL & DAILY RENEWAL REMINDERS ---
+  getUnifiedMembershipCatalog({ token = "" } = {}) {
+    this._expireTimedOutMemberships();
+    const nowMs = this.nowFn();
+    const auth = token ? this.verifyToken(token) : { ok: false };
+    const userId = auth.ok && auth.audience === "user" ? auth.user?.userId || "" : "";
+    const catalog = MEMBERSHIP_ACCESS_CATALOG.map((item) => ({
+      ...item,
+      access: evaluateUserAccess(this.state, userId, item.key, nowMs),
+    }));
+    return { ok: true, status: 200, data: { catalog, warningText: SUBSCRIPTION_EXPIRY_WARNING_TEXT, serverTimeMs: nowMs } };
+  }
+  getMyUnifiedMemberships({ token }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (auth.audience !== "user" || !auth.user?.userId) {
+      return { ok: true, status: 200, data: listUnifiedMembershipsForUser(this.state, "", this.nowFn()) };
+    }
+    this._expireTimedOutMemberships();
+    const data = listUnifiedMembershipsForUser(this.state, auth.user.userId, this.nowFn());
+    return { ok: true, status: 200, data };
+  }
+  submitUnifiedMembershipRequest({ token, entitlementKey, source = "APP", note = "", targetRef = "" }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (auth.audience !== "user" || !auth.user?.userId) {
+      return { ok: false, status: 403, code: "USER_ONLY", message: "ثبت درخواست عضویت باید با حساب کاربر انجام شود." };
+    }
+    this._expireTimedOutMemberships();
+    const res = createUnifiedMembershipRequest(this.state, {
+      user: auth.user,
+      entitlementKey,
+      source,
+      note,
+      targetRef,
+      nowMs: this.nowFn(),
+    });
+    if (res.ok) {
+      this._recordAuditLog({
+        actorUsername: auth.user.phone || auth.user.userId,
+        actorRole: "USER",
+        action: "UNIFIED_MEMBERSHIP_REQUEST",
+        targetType: "unified_membership",
+        targetId: res.data.id,
+        summary: `ثبت درخواست ${res.data.entitlementTitleFa} (${res.data.source})`,
+      });
+      this._persist();
+    }
+    return res;
+  }
+  checkUnifiedMembershipAccess({ token = "", key = "" }) {
+    this._expireTimedOutMemberships();
+    const auth = token ? this.verifyToken(token) : { ok: false };
+    if (auth.ok && auth.audience === "admin") {
+      return { ok: true, status: 200, data: { allowed: true, code: "ADMIN_OVERRIDE", status: "ACTIVE", entitlementKey: String(key || "").toUpperCase() } };
+    }
+    const userId = auth.ok && auth.audience === "user" ? auth.user?.userId || "" : "";
+    return { ok: true, status: 200, data: evaluateUserAccess(this.state, userId, key, this.nowFn()) };
+  }
+  listAdminUnifiedMemberships({ token, category = "ALL", status = "ALL", q = "" }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (auth.audience !== "admin") {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "این بخش فقط برای مدیران و کارشناسان در دسترس است." };
+    }
+    if (auth.admin.role !== "Owner" && auth.admin.role !== "Admin" && auth.admin.role !== "Org Manager"
+      && !hasAdminPermission(auth, ["USERS", "REQUESTS"])) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "شما مجوز مشاهده و مدیریت عضویت‌ها را ندارید." };
+    }
+    this._expireTimedOutMemberships();
+    const data = listUnifiedMembershipsForAdmin(this.state, { category, status, q, nowMs: this.nowFn() });
+    return { ok: true, status: 200, data };
+  }
+  performAdminUnifiedMembershipAction({ token, recordId, action, note = "", durationDays = 30 }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (auth.audience !== "admin") {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "تأیید و تغییر وضعیت عضویت فقط توسط کارشناس یا مدیر مجاز است." };
+    }
+    if (auth.admin.role !== "Owner" && auth.admin.role !== "Admin"
+      && !hasAdminPermission(auth, ["USERS", "REQUESTS"])) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "شما مجوز تغییر وضعیت عضویت‌ها را ندارید." };
+    }
+    this._expireTimedOutMemberships();
+    const res = applyAdminMembershipAction(this.state, {
+      recordId,
+      action,
+      admin: auth.admin,
+      note,
+      durationDays,
+      nowMs: this.nowFn(),
+    });
+    if (res.ok) {
+      this._recordAuditLog({
+        actorUsername: auth.admin.username,
+        actorRole: auth.admin.role,
+        action: `UNIFIED_MEMBERSHIP_${String(action || "").toUpperCase()}`,
+        targetType: "unified_membership",
+        targetId: recordId,
+        summary: `عملیات ${action} روی «${res.data.record.entitlementTitleFa}» برای ${res.data.record.userPhone || res.data.record.userId}`,
+      });
+      this._persist();
+    }
+    return res;
+  }
+  triggerUnifiedMembershipLifecycleSweep({ token }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    if (auth.audience !== "admin") {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "دسترسی فقط برای مدیران مجاز است." };
+    }
+    const result = this._expireTimedOutMemberships({ persist: true });
+    return { ok: true, status: 200, data: result };
   }
 }
 

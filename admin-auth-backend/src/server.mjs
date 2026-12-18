@@ -3149,6 +3149,58 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         }
       }
 
+      // --- UNIFIED MEMBERSHIP, 30-DAY SUBSCRIPTION, EXPERT APPROVAL & DAILY RENEWAL REMINDERS ---
+      if (req.method === "GET" && url.pathname === "/api/portal/membership/catalog") {
+        const result = authService.getUnifiedMembershipCatalog({ token: extractBearer(req) });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message });
+      }
+      if (req.method === "GET" && url.pathname === "/api/portal/membership/me") {
+        const result = authService.getMyUnifiedMemberships({ token: extractBearer(req) });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message });
+      }
+      if (req.method === "POST" && url.pathname === "/api/portal/membership/requests") {
+        const body = await readJsonBody(req);
+        const result = authService.submitUnifiedMembershipRequest({
+          token: extractBearer(req),
+          entitlementKey: body.entitlementKey || body.key || "",
+          source: body.source || "APP",
+          note: body.note || "",
+          targetRef: body.targetRef || "",
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message });
+      }
+      if (req.method === "GET" && url.pathname === "/api/portal/membership/access") {
+        const result = authService.checkUnifiedMembershipAccess({
+          token: extractBearer(req),
+          key: url.searchParams.get("key") || "",
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message });
+      }
+      if (req.method === "GET" && url.pathname === "/api/admin/unified-memberships") {
+        const result = authService.listAdminUnifiedMemberships({
+          token: extractBearer(req),
+          category: url.searchParams.get("category") || "ALL",
+          status: url.searchParams.get("status") || "ALL",
+          q: url.searchParams.get("q") || "",
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message });
+      }
+      if (req.method === "POST" && url.pathname === "/api/admin/unified-memberships/action") {
+        const body = await readJsonBody(req);
+        const result = authService.performAdminUnifiedMembershipAction({
+          token: extractBearer(req),
+          recordId: body.recordId || body.id || "",
+          action: body.action || "",
+          note: body.note || "",
+          durationDays: body.durationDays || 30,
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message });
+      }
+      if (req.method === "POST" && url.pathname === "/api/admin/unified-memberships/sweep") {
+        const result = authService.triggerUnifiedMembershipLifecycleSweep({ token: extractBearer(req) });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message });
+      }
+
       return sendJson(res, 404, { error: "NOT_FOUND" });
     } catch (err) {
       return sendJson(res, 400, { error: "BAD_REQUEST", message: err.message });

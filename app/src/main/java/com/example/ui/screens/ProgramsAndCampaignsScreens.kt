@@ -1620,7 +1620,12 @@ fun MusicClinicContent(
         issueDescription: String,
         instrumentType: String,
         onComplete: (Result<Unit>) -> Unit
-    ) -> Unit)? = null
+    ) -> Unit)? = null,
+    unifiedMembershipOverview: com.example.data.model.UnifiedMembershipUserOverview = com.example.data.model.UnifiedMembershipUserOverview(),
+    isAuthenticated: Boolean = false,
+    isSubmittingClinicMembership: Boolean = false,
+    onRequireAuthForClinicRequest: () -> Unit = {},
+    onSubmitClinicMembershipRequest: (entitlementKey: String, note: String) -> Unit = { _, _ -> }
 ) {
     val categories = SeedData.defaultMusicClinicCategories
     val activeProblems = remember(clinicProblems) {
@@ -1762,6 +1767,14 @@ fun MusicClinicContent(
                     )
                 }
             }
+
+            com.example.ui.components.MusicClinicMembershipRequestsCard(
+                overview = unifiedMembershipOverview,
+                isAuthenticated = isAuthenticated,
+                isBusy = isSubmittingClinicMembership,
+                onRequireAuth = onRequireAuthForClinicRequest,
+                onSubmitClinicRequest = onSubmitClinicMembershipRequest
+            )
 
             // 3 & 4. Separate Consultation Topics List (9 Exact Options) + Unified Consultation Request Form
             BetmoLuxuryGlassCard(

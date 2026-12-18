@@ -126,7 +126,9 @@ fun LazyListScope.adminMemberCrmSection(
         resolvedPhone: String,
         reason: String
     ) -> Unit = { _, _, _, _ -> },
-    onExportXlsx: (XlsxExportDataset) -> Unit = {}
+    onExportXlsx: (XlsxExportDataset) -> Unit = {},
+    byUserCountdown: Map<String, com.example.data.model.UnifiedUserSubscriptionCountdown> = emptyMap(),
+    serverTimeMs: Long = 0L
 ) {
     item(key = "crm_header_kpis") {
         var showDuplicateDialog by remember { mutableStateOf(false) }
@@ -324,7 +326,9 @@ fun LazyListScope.adminMemberCrmSection(
             onToggleSelectAllVisible = onSelectAllVisible,
             onToggleSelectUser = onToggleSelectUser,
             onRowClick = onOpenMemberDetail,
-            onPageChange = { newPage -> onQueryChange { it.copy(page = newPage) } }
+            onPageChange = { newPage -> onQueryChange { it.copy(page = newPage) } },
+            byUserCountdown = byUserCountdown,
+            serverTimeMs = serverTimeMs
         )
     }
 }
@@ -725,7 +729,9 @@ private fun CrmSpreadsheetTableCard(
     onToggleSelectAllVisible: (Boolean) -> Unit,
     onToggleSelectUser: (String) -> Unit,
     onRowClick: (CrmMemberRecord) -> Unit,
-    onPageChange: (Int) -> Unit
+    onPageChange: (Int) -> Unit,
+    byUserCountdown: Map<String, com.example.data.model.UnifiedUserSubscriptionCountdown> = emptyMap(),
+    serverTimeMs: Long = 0L
 ) {
     val allVisibleSelected = page.members.isNotEmpty() && page.members.all { it.userId in selectedUserIds }
 
@@ -763,7 +769,7 @@ private fun CrmSpreadsheetTableCard(
                         )
                     }
                     CrmSortHeaderCell("کاربر و نقش", "fullName", 195.dp, query, onToggleSort)
-                    CrmSortHeaderCell("شماره تماس", "phone", 125.dp, query, onToggleSort)
+                    CrmSortHeaderCell("شماره تماس / اعتبار ۳۰ روزه", "phone", 220.dp, query, onToggleSort)
                     CrmHeaderCell("ساختارها و عضویت‌ها", 210.dp)
                     CrmSortHeaderCell("تاریخ ثبت‌نام / عضویت", "createdAt", 150.dp, query, onToggleSort)
                     CrmSortHeaderCell("وضعیت عضویت", "membershipStatus", 120.dp, query, onToggleSort)
@@ -862,14 +868,31 @@ private fun CrmSpreadsheetTableCard(
                                 }
                             }
 
-                            // 2. Mobile number
-                            Text(
-                                text = JalaliCalendar.toPersianDigits(member.phone.ifBlank { "—" }),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = DarkBrown,
-                                modifier = Modifier.width(125.dp),
-                                maxLines = 1
-                            )
+                            // 2. Mobile number + 30-day subscription countdown directly beside it
+                            Row(
+                                modifier = Modifier.width(220.dp).padding(end = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = JalaliCalendar.toPersianDigits(member.phone.ifBlank { "—" }),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = DarkBrown,
+                                    maxLines = 1
+                                )
+                                val countdown = byUserCountdown[member.userId]
+                                if (countdown != null) {
+                                    com.example.ui.components.SubscriptionCountdownBadge(
+                                        status = countdown.status,
+                                        requiresSubscription = true,
+                                        startAtMs = countdown.startAtMs,
+                                        endAtMs = countdown.endAtMs,
+                                        nowMs = if (serverTimeMs > 0L) serverTimeMs else System.currentTimeMillis(),
+                                        compact = true,
+                                        modifier = Modifier.testTag("crm_phone_countdown_${member.userId}")
+                                    )
+                                }
+                            }
 
                             // 3. Membership category & destination
                             Column(modifier = Modifier.width(210.dp).padding(end = 6.dp)) {

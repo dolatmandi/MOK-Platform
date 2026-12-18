@@ -15,7 +15,11 @@ import com.example.auth.AdminAuthClient
 import com.example.auth.BackendHttpException
 import com.example.auth.BargRizanVideoApiClient
 import com.example.auth.SocialSpaceApiClient
+import com.example.auth.UnifiedMembershipApiClient
 import com.example.data.model.AccessCheckResult
+import com.example.data.model.UnifiedMembershipAdminOverview
+import com.example.data.model.UnifiedMembershipRecord
+import com.example.data.model.UnifiedMembershipUserOverview
 import com.example.data.model.SocialSpaceIdUtils
 import com.example.data.model.SocialSpaceUiState
 import com.example.data.model.AudioModerationAction
@@ -1200,8 +1204,10 @@ class BetmoViewModel(
             refreshAdminStats()
             refreshSectionMemberships()
             refreshSectionMembershipAuditLogs()
+            refreshAdminUnifiedMemberships()
         } else if (initialSession.authenticated) {
             refreshSectionMemberships()
+            refreshMyUnifiedMemberships()
         }
         if (AdminAuthClient.isConfigured() && initialSession.token.isNotBlank()) {
             refreshAudioRooms()
@@ -1515,6 +1521,11 @@ class BetmoViewModel(
             runCatching { repository.community.refreshOrgMemberships(session) }
             runCatching { repository.community.refreshPortalExpansionData(session) }
             refreshSectionMemberships()
+            if (session.isAdminSession && !session.mustChangePassword) {
+                refreshAdminUnifiedMemberships()
+            } else {
+                refreshMyUnifiedMemberships()
+            }
             refreshAudioRooms()
             if (session.isAdminSession && !session.mustChangePassword) {
                 refreshSectionMembershipAuditLogs()
@@ -1623,12 +1634,15 @@ class BetmoViewModel(
             repository.community.seedUserSnapshotForOfflineManagement(sanitized)
             refreshProfilePhotos()
             refreshSectionMemberships()
+            if (sanitized.isAdminSession) refreshAdminUnifiedMemberships() else refreshMyUnifiedMemberships()
             refreshAudioRooms()
         } else {
             liveAudioRoomManager?.stopSession()
             _activeAudioRoom.value = null
             _sectionMemberships.value = emptyList()
             _sectionMembershipCounts.value = SectionMembershipCounts()
+            _myUnifiedMemberships.value = UnifiedMembershipUserOverview()
+            _adminUnifiedMemberships.value = UnifiedMembershipAdminOverview()
             _sectionMembershipAuditLogs.value = emptyList()
             _identityChangeRequests.value = emptyList()
             _recoveryAuditLogs.value = emptyList()
@@ -7718,6 +7732,171 @@ class BetmoViewModel(
                     _toastMessage.tryEmit(err.message ?: "به‌روزرسانی وضعیت شرکت‌کننده انجام نشد.")
                 }
             _socialEventsBusy.value = false
+        }
+    }
+
+    // --- Unified Membership, 30-day Subscription & Expert Approval ---
+    private val _myUnifiedMemberships = MutableStateFlow(UnifiedMembershipUserOverview())
+    val myUnifiedMemberships: StateFlow<UnifiedMembershipUserOverview> = _myUnifiedMemberships.asStateFlow()
+
+    private val _adminUnifiedMemberships = MutableStateFlow(UnifiedMembershipAdminOverview())
+    val adminUnifiedMemberships: StateFlow<UnifiedMembershipAdminOverview> = _adminUnifiedMemberships.asStateFlow()
+
+    private val _unifiedMembershipLoading = MutableStateFlow(false)
+    val unifiedMembershipLoading: StateFlow<Boolean> = _unifiedMembershipLoading.asStateFlow()
+
+    private val _unifiedMembershipSubmitting = MutableStateFlow(false)
+    val unifiedMembershipSubmitting: StateFlow<Boolean> = _unifiedMembershipSubmitting.asStateFlow()
+
+    fun refreshMyUnifiedMemberships(overrideBaseUrl: String? = null) {
+        val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl) ?: return
+        val session = _portalSession.value
+        val token = session.token
+        if (token.isBlank() || session.isAdminSession) return
+        viewModelScope.launch {
+            _unifiedMembershipLoading.value = true
+            try {
+                UnifiedMembershipApiClient.fetchMyMemberships(baseUrl, token)
+                    .onSuccess { overview -> _myUnifiedMemberships.value = overview }
+            } finally {
+                _unifiedMembershipLoading.value = false
+            }
+        }
+    }
+
+    fun submitUnifiedMembershipRequest(
+        entitlementKey: String,
+        source: String = "APP",
+        note: String = "",
+        targetRef: String = "",
+        overrideBaseUrl: String? = null,
+        onResult: (Result<UnifiedMembershipRecord>) -> Unit = {}
+    ) {
+        val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl)
+        val token = _portalSession.value.token
+        if (baseUrl == null || token.isBlank()) {
+            val err = IllegalStateException("برای ثبت درخواست ابتدا وارد حساب کاربری خود شوید.")
+            _toastMessage.tryEmit(err.message ?: "خطا")
+            onResult(Result.failure(err))
+            return
+        }
+        viewModelScope.launch {
+            _unifiedMembershipSubmitting.value = true
+            try {
+                val res = UnifiedMembershipApiClient.submitRequest(
+                    baseUrl = baseUrl,
+                    token = token,
+                    entitlementKey = entitlementKey,
+                    source = source,
+                    note = note,
+                    targetRef = targetRef
+                )
+                res.onSuccess { record ->
+                    val msg = if (record.status == "ACTIVE") {
+                        "عضویت «${record.entitlementTitleFa}» با موفقیت فعال شد."
+                    } else {
+                        "درخواست «${record.entitlementTitleFa}» ثبت شد و در انتظار بررسی کارشناس است."
+                    }
+                    _toastMessage.tryEmit(msg)
+                    refreshMyUnifiedMemberships(overrideBaseUrl)
+                }.onFailure { err ->
+                    _toastMessage.tryEmit(err.message ?: "ثبت درخواست انجام نشد.")
+                }
+                onResult(res)
+            } finally {
+                _unifiedMembershipSubmitting.value = false
+            }
+        }
+    }
+
+    fun refreshAdminUnifiedMemberships(
+        category: String = "ALL",
+        status: String = "ALL",
+        query: String = "",
+        overrideBaseUrl: String? = null
+    ) {
+        val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl) ?: return
+        val session = _portalSession.value
+        if (!session.isAdminSession || session.token.isBlank()) return
+        viewModelScope.launch {
+            _unifiedMembershipLoading.value = true
+            try {
+                UnifiedMembershipApiClient.fetchAdminMemberships(
+                    baseUrl = baseUrl,
+                    token = session.token,
+                    category = category,
+                    status = status,
+                    query = query
+                ).onSuccess { overview ->
+                    _adminUnifiedMemberships.value = overview
+                }.onFailure { err ->
+                    _toastMessage.tryEmit(err.message ?: "دریافت فهرست عضویت‌ها انجام نشد.")
+                }
+            } finally {
+                _unifiedMembershipLoading.value = false
+            }
+        }
+    }
+
+    fun performAdminUnifiedMembershipAction(
+        recordId: String,
+        action: String,
+        note: String = "",
+        durationDays: Int = 30,
+        category: String = "ALL",
+        query: String = "",
+        overrideBaseUrl: String? = null,
+        onResult: (Result<UnifiedMembershipRecord>) -> Unit = {}
+    ) {
+        val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl)
+        val session = _portalSession.value
+        if (baseUrl == null || !session.isAdminSession || session.token.isBlank()) return
+        viewModelScope.launch {
+            _unifiedMembershipLoading.value = true
+            try {
+                val res = UnifiedMembershipApiClient.performAdminAction(
+                    baseUrl = baseUrl,
+                    token = session.token,
+                    recordId = recordId,
+                    action = action,
+                    note = note,
+                    durationDays = durationDays
+                )
+                res.onSuccess { record ->
+                    _toastMessage.tryEmit("وضعیت «${record.entitlementTitleFa}» برای ${record.userPhone.ifBlank { record.userName }} به‌روزرسانی شد.")
+                    refreshAdminUnifiedMemberships(category = category, query = query, overrideBaseUrl = overrideBaseUrl)
+                }.onFailure { err ->
+                    _toastMessage.tryEmit(err.message ?: "انجام عملیات روی عضویت ناموفق بود.")
+                }
+                onResult(res)
+            } finally {
+                _unifiedMembershipLoading.value = false
+            }
+        }
+    }
+
+    fun triggerUnifiedMembershipSweep(
+        category: String = "ALL",
+        query: String = "",
+        overrideBaseUrl: String? = null
+    ) {
+        val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl) ?: return
+        val session = _portalSession.value
+        if (!session.isAdminSession || session.token.isBlank()) return
+        viewModelScope.launch {
+            _unifiedMembershipLoading.value = true
+            try {
+                UnifiedMembershipApiClient.triggerLifecycleSweep(baseUrl, session.token)
+                    .onSuccess {
+                        _toastMessage.tryEmit("بررسی انقضای اشتراک‌ها و ارسال اعلان‌های ۵ روز پایانی انجام شد.")
+                        refreshAdminUnifiedMemberships(category = category, query = query, overrideBaseUrl = overrideBaseUrl)
+                    }
+                    .onFailure { err ->
+                        _toastMessage.tryEmit(err.message ?: "بررسی چرخه عمر اشتراک‌ها انجام نشد.")
+                    }
+            } finally {
+                _unifiedMembershipLoading.value = false
+            }
         }
     }
 

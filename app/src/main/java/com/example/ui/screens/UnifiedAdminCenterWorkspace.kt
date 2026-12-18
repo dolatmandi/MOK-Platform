@@ -48,6 +48,7 @@ import com.example.data.model.SectionType
 import com.example.data.model.UserRole
 import com.example.data.model.UnifiedStructureItem
 import com.example.data.model.XlsxExportDataset
+import com.example.ui.components.AdminPhoneSubscriptionPanel
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.UnifiedAdminBreadcrumbBar
 import com.example.ui.components.UnifiedAdminMenuPanel
@@ -93,6 +94,8 @@ fun UnifiedAdminCenterWorkspace(
     val managedHallBanners by viewModel.managedHallBanners.collectAsStateWithLifecycle()
 
     val crmMembersPage by viewModel.crmMembersPage.collectAsStateWithLifecycle()
+    val adminUnifiedMemberships by viewModel.adminUnifiedMemberships.collectAsStateWithLifecycle()
+    val unifiedMembershipLoading by viewModel.unifiedMembershipLoading.collectAsStateWithLifecycle()
     val crmFilterQuery by viewModel.crmFilterQuery.collectAsStateWithLifecycle()
     val crmLoading by viewModel.crmLoading.collectAsStateWithLifecycle()
     val selectedCrmDetail by viewModel.selectedCrmMemberDetail.collectAsStateWithLifecycle()
@@ -126,6 +129,8 @@ fun UnifiedAdminCenterWorkspace(
     var pendingXlsxToSave by remember { mutableStateOf<Pair<String, ByteArray>?>(null) }
     var editingCapacityStructure by remember { mutableStateOf<UnifiedStructureItem?>(null) }
     var centerFeedback by remember { mutableStateOf("") }
+    var unifiedFilterCategory by remember { mutableStateOf("ALL") }
+    var unifiedSearchQuery by remember { mutableStateOf("") }
 
     val xlsxCreateLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
@@ -146,6 +151,7 @@ fun UnifiedAdminCenterWorkspace(
         viewModel.refreshUnifiedAdminCenter()
         viewModel.refreshCrmMembers()
         viewModel.refreshDuplicatePhoneGroups()
+        viewModel.refreshAdminUnifiedMemberships(category = unifiedFilterCategory, query = unifiedSearchQuery)
     }
 
     LaunchedEffect(currentDestination.sectionType, currentDestination.sectionId) {
@@ -367,6 +373,10 @@ fun UnifiedAdminCenterWorkspace(
                                 onRefresh = {
                                     viewModel.refreshCrmMembers()
                                     viewModel.refreshDuplicatePhoneGroups()
+                                    viewModel.refreshAdminUnifiedMemberships(
+                                        category = unifiedFilterCategory,
+                                        query = unifiedSearchQuery
+                                    )
                                 },
                                 onToggleSelectUser = { uid ->
                                     selectedCrmUserIds = if (uid in selectedCrmUserIds) selectedCrmUserIds - uid else selectedCrmUserIds + uid
@@ -403,8 +413,48 @@ fun UnifiedAdminCenterWorkspace(
                                         )
                                     }
                                 },
-                                onExportXlsx = { ds -> exportUnifiedXlsx(ds, false) }
+                                onExportXlsx = { ds -> exportUnifiedXlsx(ds, false) },
+                                byUserCountdown = adminUnifiedMemberships.byUserCountdown,
+                                serverTimeMs = adminUnifiedMemberships.serverTimeMs
                             )
+                            item(key = "admin_unified_membership_panel") {
+                                AdminPhoneSubscriptionPanel(
+                                    overview = adminUnifiedMemberships,
+                                    isLoading = unifiedMembershipLoading,
+                                    canManage = isOwnerOrAdmin || canManageUsers || portalSession.hasPermission("REQUESTS"),
+                                    activeCategory = unifiedFilterCategory,
+                                    searchQuery = unifiedSearchQuery,
+                                    onCategoryChange = { cat ->
+                                        unifiedFilterCategory = cat
+                                        viewModel.refreshAdminUnifiedMemberships(category = cat, query = unifiedSearchQuery)
+                                    },
+                                    onSearchChange = { q ->
+                                        unifiedSearchQuery = q
+                                        viewModel.refreshAdminUnifiedMemberships(category = unifiedFilterCategory, query = q)
+                                    },
+                                    onRefresh = {
+                                        viewModel.refreshAdminUnifiedMemberships(
+                                            category = unifiedFilterCategory,
+                                            query = unifiedSearchQuery
+                                        )
+                                    },
+                                    onRunExpirySweep = {
+                                        viewModel.triggerUnifiedMembershipSweep(
+                                            category = unifiedFilterCategory,
+                                            query = unifiedSearchQuery
+                                        )
+                                    },
+                                    onPerformAction = { recordId, action, note ->
+                                        viewModel.performAdminUnifiedMembershipAction(
+                                            recordId = recordId,
+                                            action = action,
+                                            note = note,
+                                            category = unifiedFilterCategory,
+                                            query = unifiedSearchQuery
+                                        )
+                                    }
+                                )
+                            }
                         }
                         currentDestination.category == AdminCenterCategoryKey.CAPACITY_MGMT -> {
                             unifiedCapacityManagementSection(

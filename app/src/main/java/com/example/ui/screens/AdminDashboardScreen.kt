@@ -328,7 +328,7 @@ fun AdminDashboardScreen(
             add(
                 AdminGridTileSpec(
                     key = "MEMBERS_CRM",
-                    title = "مدیریت کاربران و CRM اعضا",
+                    title = "مدیریت شماره‌ها و عضویت‌ها",
                     icon = Icons.Default.People,
                     accentColor = ClassicalNavy
                 )

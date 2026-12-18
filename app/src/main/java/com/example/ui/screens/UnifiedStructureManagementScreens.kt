@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ListAlt
 import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apartment
 import androidx.compose.material.icons.filled.Assessment
@@ -108,6 +109,9 @@ import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.MokDeepNavy
 import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.SuccessGreen
+import com.example.ui.components.MokAdminAccordionSection
+import com.example.ui.components.MokAdminKpiTile
+import com.example.ui.theme.MokAdminPalette
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
 import com.example.util.JalaliCalendar
@@ -121,53 +125,63 @@ fun LazyListScope.unifiedAdminCenterOverviewSection(
 ) {
     item {
         Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MokDeepNavy,
-            border = BorderStroke(1.3.dp, MetallicGoldBrush),
+            shape = RoundedCornerShape(12.dp),
+            color = MokAdminPalette.Navy900,
+            border = BorderStroke(1.dp, MokAdminPalette.Navy700),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("unified_center_overview_hero")
         ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = "مرکز مدیریت ساختارها و اعضای MOK",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = GoldLight,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MokAdminPalette.TextOnNavy,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "نقطه ورود یکپارچه به کاربران، درخواست‌های عضویت (اعتبار ۳۰ روزه)، خانه‌های تخصصی، باشگاه‌ها، تالارهای واقعی، تشکل‌ها، فعالیت‌ها و گزارش‌های آماری.",
+                    text = "مدیریت متمرکز کاربران، عضویت‌ها، ساختارها، ظرفیت‌ها، فعالیت‌ها و گزارش‌های آماری.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = WarmWhite.copy(alpha = 0.88f)
+                    color = MokAdminPalette.TextOnNavyMuted
                 )
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     val displayedUsersCount = analytics.totalUnifiedAccounts.coerceAtLeast(analytics.totalUsers)
                     val totalStructsCount = analytics.totalStructures.takeIf { it > 0 } ?: structures.size
-                    OverviewStatTile("کل کاربران", displayedUsersCount, ClassicalNavy, Modifier.weight(1f))
-                    OverviewStatTile("مدیران RBAC", analytics.totalAdmins, DeepGold, Modifier.weight(1f))
-                    OverviewStatTile("کاربران عادی", analytics.ordinaryUsersCount, TraditionalJade, Modifier.weight(1f))
-                    OverviewStatTile("اعضای فعال", analytics.activeMemberships, SuccessGreen, Modifier.weight(1f))
-                    OverviewStatTile("در انتظار بررسی", analytics.pendingMemberships, FestivalAmber, Modifier.weight(1f))
-                    OverviewStatTile("منقضی / لغوشده", analytics.expiredMemberships + analytics.revokedMemberships, StageBurgundy, Modifier.weight(1f))
-                    OverviewStatTile("ساختارها", totalStructsCount, DeepGold, Modifier.weight(1f))
-                    OverviewStatTile("مصرف ظرفیت٪", analytics.overallUtilizationPercent.toInt(), TraditionalJade, Modifier.weight(1f))
+                    OverviewStatTile("کل کاربران", displayedUsersCount, MokAdminPalette.Navy100, Modifier.weight(1f))
+                    OverviewStatTile("مدیران RBAC", analytics.totalAdmins, MokAdminPalette.Navy100, Modifier.weight(1f))
+                    OverviewStatTile("کاربران عادی", analytics.ordinaryUsersCount, MokAdminPalette.Navy100, Modifier.weight(1f))
+                    OverviewStatTile("اعضای فعال", analytics.activeMemberships, MokAdminPalette.SuccessBorder, Modifier.weight(1f))
+                    OverviewStatTile("در انتظار بررسی", analytics.pendingMemberships, MokAdminPalette.WarningBorder, Modifier.weight(1f))
+                    OverviewStatTile("منقضی / لغوشده", analytics.expiredMemberships + analytics.revokedMemberships, MokAdminPalette.DangerBorder, Modifier.weight(1f))
+                    OverviewStatTile("ساختارها", totalStructsCount, MokAdminPalette.Navy100, Modifier.weight(1f))
+                    OverviewStatTile("مصرف ظرفیت٪", analytics.overallUtilizationPercent.toInt(), MokAdminPalette.SuccessBorder, Modifier.weight(1f))
                 }
             }
         }
     }
 
     item {
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        var quickMenuExpanded by remember { mutableStateOf(false) }
+        MokAdminAccordionSection(
+            title = "دسترسی سریع به بخش‌ها و ساختارهای MOK",
+            subtitle = "کاربران، ظرفیت‌ها، عضویت‌ها، خانه‌ها، باشگاه‌ها، تالارها و تشکل‌ها",
+            expanded = quickMenuExpanded,
+            onToggle = { quickMenuExpanded = !quickMenuExpanded },
+            icon = Icons.Default.AccountTree,
+            countBadge = 9,
+            headerTag = "center_quick_routes_accordion"
         ) {
-            QuickCenterRouteCard(
-                title = "تمامی کاربران MOK",
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                QuickCenterRouteCard(
+                    title = "تمامی کاربران MOK",
                 subtitle = "${JalaliCalendar.toPersianDigits(analytics.totalUnifiedAccounts.coerceAtLeast(analytics.totalUsers).toString())} کاربر • ${JalaliCalendar.toPersianDigits(analytics.totalAdmins.toString())} مدیر",
                 accent = ClassicalNavy,
                 modifier = Modifier.weight(1f).testTag("center_quick_all_users"),
@@ -305,8 +319,9 @@ fun LazyListScope.unifiedAdminCenterOverviewSection(
                             reportTabKey = "USERS_MEMBERS"
                         )
                     )
-                }
-            )
+                    }
+                )
+            }
         }
     }
 
@@ -346,25 +361,25 @@ fun LazyListScope.unifiedAdminCenterOverviewSection(
 @Composable
 private fun OverviewStatTile(label: String, count: Int, color: Color, modifier: Modifier = Modifier) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = WarmWhite.copy(alpha = 0.1f),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.65f)),
-        modifier = modifier.width(120.dp)
+        shape = RoundedCornerShape(8.dp),
+        color = MokAdminPalette.Navy800,
+        border = BorderStroke(0.8.dp, color.copy(alpha = 0.4f)),
+        modifier = modifier.width(110.dp)
     ) {
         Column(
-            modifier = Modifier.padding(10.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
                 text = JalaliCalendar.toPersianDigits(count.toString()),
                 style = MaterialTheme.typography.titleMedium,
-                color = GoldLight,
+                color = MokAdminPalette.TextOnNavy,
                 fontWeight = FontWeight.Bold
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = WarmWhite,
+                color = MokAdminPalette.TextOnNavyMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -380,18 +395,19 @@ private fun QuickCenterRouteCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    BetmoLuxuryGlassCard(
-        shape = RoundedCornerShape(16.dp),
-        borderStroke = BorderStroke(1.1.dp, accent.copy(alpha = 0.45f)),
+    Surface(
+        shape = RoundedCornerShape(9.dp),
+        color = MokAdminPalette.Surface,
+        border = BorderStroke(0.9.dp, MokAdminPalette.Border),
         onClick = onClick,
-        modifier = modifier.width(170.dp).heightIn(min = 96.dp)
+        modifier = modifier.width(160.dp).heightIn(min = 78.dp)
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier.fillMaxWidth().padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(title, style = MaterialTheme.typography.labelLarge, color = DarkBrown, fontWeight = FontWeight.Bold)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = accent)
+            Text(title, style = MaterialTheme.typography.labelLarge, color = MokAdminPalette.Navy900, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MokAdminPalette.TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }

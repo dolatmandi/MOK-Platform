@@ -234,17 +234,6 @@ fun CommunityScreen(
             }
         }
 
-        item(key = "organizations_private_team_forum") {
-            ManagementForumEntryCard(
-                canAccessTeamForum = canAccessTeamForum,
-                accessStatus = teamForumAccessStatus,
-                onOpenTeamForum = onOpenTeamForum,
-                cardTestTag = "organizations_team_forum_card",
-                buttonTestTag = "open_team_forum_btn",
-                statusTestTag = "organizations_team_forum_status"
-            )
-        }
-
         itemsIndexed(sectorBars, key = { _, row -> row.first }) { idx, (tag, title, iconAndAction) ->
             val (iconVec, action) = iconAndAction
             val barAccent = when (idx) {
@@ -297,6 +286,17 @@ fun CommunityScreen(
                     }
                 }
             }
+        }
+
+        item(key = "organizations_private_team_forum") {
+            ManagementForumEntryCard(
+                canAccessTeamForum = canAccessTeamForum,
+                accessStatus = teamForumAccessStatus,
+                onOpenTeamForum = onOpenTeamForum,
+                cardTestTag = "organizations_team_forum_card",
+                buttonTestTag = "open_team_forum_btn",
+                statusTestTag = "organizations_team_forum_status"
+            )
         }
 
         if (canManageOrgs && onSaveOrganization != null) {

@@ -57,7 +57,7 @@ import com.example.ui.components.sectionMembershipManagementSection
 import com.example.ui.theme.CreamBg
 import com.example.ui.theme.DarkBrown
 import com.example.ui.theme.GoldAccent
-import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.MokAdminPalette
 import com.example.ui.viewmodel.BetmoViewModel
 import com.example.util.MembershipXlsxExporter
 import kotlinx.coroutines.launch
@@ -290,25 +290,10 @@ fun UnifiedAdminCenterWorkspace(
     }
 
     val drawerState = rememberDrawerState(DrawerValue.Closed)
-    val unifiedCenterColors = com.example.ui.theme.rememberMokResolvedColors(
-        componentId = "screen_unified_admin_center",
-        sectionId = com.example.ui.theme.MokThemeSections.ADMIN,
-        defaultContainerColor = CreamBg,
-        defaultBackgroundColor = CreamBg,
-        defaultTitleColor = com.example.ui.theme.DarkBrown,
-        defaultTextColor = com.example.ui.theme.DarkBrown
-    )
-    val centerGrad = unifiedCenterColors.surfaceGradientBrush()
-    val centerBg = if (unifiedCenterColors.hasBackgroundOverride || unifiedCenterColors.hasSurfaceOverride) {
-        unifiedCenterColors.backgroundColor
-    } else {
-        com.example.ui.theme.mokScreenBackgroundFallback()
-    }
-
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .then(if (centerGrad != null) Modifier.background(centerGrad) else Modifier.background(centerBg))
+            .background(MokAdminPalette.Canvas)
             .testTag("unified_admin_center_workspace")
     ) {
         val isCompact = maxWidth < 840.dp
@@ -332,13 +317,14 @@ fun UnifiedAdminCenterWorkspace(
 
                 if (centerFeedback.isNotBlank()) {
                     Surface(
-                        color = WarmWhite,
-                        border = BorderStroke(1.dp, GoldAccent),
+                        color = MokAdminPalette.Navy50,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(0.8.dp, MokAdminPalette.Navy700.copy(alpha = 0.4f)),
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
                     ) {
                         Text(
                             text = centerFeedback,
-                            color = DarkBrown,
+                            color = MokAdminPalette.Navy900,
                             modifier = Modifier.padding(10.dp)
                         )
                     }
@@ -685,7 +671,7 @@ fun UnifiedAdminCenterWorkspace(
                 drawerState = drawerState,
                 drawerContent = {
                     ModalDrawerSheet(
-                        drawerContainerColor = WarmWhite,
+                        drawerContainerColor = MokAdminPalette.Surface,
                         modifier = Modifier.width(305.dp)
                     ) {
                         UnifiedAdminMenuPanel(
@@ -712,7 +698,7 @@ fun UnifiedAdminCenterWorkspace(
                         .width(300.dp)
                         .fillMaxHeight()
                 )
-                VerticalDivider(color = GoldAccent.copy(alpha = 0.35f))
+                VerticalDivider(color = MokAdminPalette.Border)
                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                     mainContent()
                 }

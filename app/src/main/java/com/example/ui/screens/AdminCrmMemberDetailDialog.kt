@@ -74,6 +74,7 @@ import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.MokAdminPalette
 import com.example.util.JalaliCalendar
 import com.example.util.UrlUtils
 
@@ -129,9 +130,9 @@ fun CrmMemberDetailDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = WarmWhite,
-            border = BorderStroke(1.2.dp, GoldAccent),
+            shape = RoundedCornerShape(14.dp),
+            color = MokAdminPalette.Surface,
+            border = BorderStroke(1.dp, MokAdminPalette.BorderStrong),
             modifier = Modifier
                 .fillMaxWidth(0.96f)
                 .widthIn(max = 860.dp)
@@ -139,9 +140,9 @@ fun CrmMemberDetailDialog(
                 .testTag("crm_member_detail_dialog")
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                // Navy & Gold Header
+                // Corporate Navy Header
                 Surface(
-                    color = MokDeepNavy,
+                    color = MokAdminPalette.Navy900,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -155,7 +156,7 @@ fun CrmMemberDetailDialog(
                             Text(
                                 text = resolvedMember.fullName.ifBlank { "پرونده کاربر MOK" },
                                 style = MaterialTheme.typography.titleMedium,
-                                color = GoldLight,
+                                color = MokAdminPalette.TextOnNavy,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -169,14 +170,14 @@ fun CrmMemberDetailDialog(
                                     append(" • شناسه: ${resolvedMember.userId}")
                                 },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = WarmWhite.copy(alpha = 0.85f)
+                                color = MokAdminPalette.TextOnNavyMuted
                             )
                         }
                         IconButton(
                             onClick = onDismiss,
                             modifier = Modifier.testTag("crm_detail_close_btn")
                         ) {
-                            Icon(Icons.Default.Close, contentDescription = "بستن پرونده عضو", tint = GoldLight)
+                            Icon(Icons.Default.Close, contentDescription = "بستن پرونده عضو", tint = MokAdminPalette.TextOnNavy)
                         }
                     }
                 }
@@ -202,9 +203,9 @@ fun CrmMemberDetailDialog(
                     // Contact & Status Overview
                     val (accLabel, accColor) = crmAccountStatusLabel(resolvedMember.accountActivityStatus)
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = CreamBg,
-                        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.4f)),
+                        shape = RoundedCornerShape(10.dp),
+                        color = MokAdminPalette.SurfaceAlt,
+                        border = BorderStroke(0.8.dp, MokAdminPalette.Border),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

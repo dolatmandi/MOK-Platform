@@ -1,33 +1,36 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -38,31 +41,29 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.data.model.UnifiedMembershipAdminOverview
 import com.example.data.model.UnifiedMembershipCountdown
 import com.example.data.model.UnifiedMembershipRecord
-import com.example.ui.theme.DarkBrown
-import com.example.ui.theme.DeepGold
-import com.example.ui.theme.ErrorRed
-import com.example.ui.theme.FestivalAmber
-import com.example.ui.theme.GoldAccent
-import com.example.ui.theme.GoldHairline
-import com.example.ui.theme.ParchmentCream
-import com.example.ui.theme.SuccessGreen
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TraditionalJade
-import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.MokAdminPalette
 import com.example.util.JalaliCalendar
 
 private val AdminCategoryFilters = listOf(
@@ -91,179 +92,376 @@ fun AdminPhoneSubscriptionPanel(
     onPerformAction: (recordId: String, action: String, note: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var panelExpanded by remember { mutableStateOf(false) }
+    var filtersExpanded by remember { mutableStateOf(false) }
     var showAuditLogs by remember { mutableStateOf(false) }
+    var activeRecord by remember { mutableStateOf<UnifiedMembershipRecord?>(null) }
 
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("admin_phone_subscription_panel"),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = WarmWhite),
-        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.55f))
+    val effectiveNow = if (overview.serverTimeMs > 0L) overview.serverTimeMs else System.currentTimeMillis()
+
+    MokAdminAccordionSection(
+        title = "مدیریت عضویت‌ها، اشتراک‌های ۳۰ روزه و تأیید کارشناسی",
+        subtitle = "بررسی اشتراک‌ها، کلینیک موسیقی و تمدیدهای دوره‌ای",
+        expanded = panelExpanded,
+        onToggle = { panelExpanded = !panelExpanded },
+        icon = Icons.Default.Verified,
+        countBadge = overview.counts.total,
+        alertBadgeCount = overview.counts.pending,
+        headerTag = "admin_phone_subscription_panel_header",
+        modifier = modifier.testTag("admin_phone_subscription_panel"),
+        trailingAction = {
+            IconButton(
+                onClick = onRefresh,
+                modifier = Modifier.testTag("admin_membership_refresh_button")
+            ) {
+                if (isLoading) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MokAdminPalette.Navy700)
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = "به‌روزرسانی فهرست عضویت‌ها",
+                        tint = MokAdminPalette.Navy700,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        },
+        contentPaddingDp = 10
     ) {
-        Column(
+        // KPI Strip + Sweep action
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            MokAdminKpiTile("کل", overview.counts.total, MokAdminPalette.Navy800)
+            MokAdminKpiTile("در انتظار", overview.counts.pending, MokAdminPalette.Warning)
+            MokAdminKpiTile("کلینیک", overview.counts.clinicPending, MokAdminPalette.Warning)
+            MokAdminKpiTile("دائمی فعال", overview.counts.activePermanent, MokAdminPalette.Success)
+            MokAdminKpiTile("اشتراک فعال", overview.counts.activeSubscription, MokAdminPalette.Info)
+            MokAdminKpiTile("۵ روز پایانی", overview.counts.expiringSoon, MokAdminPalette.Warning)
+            MokAdminKpiTile("منقضی", overview.counts.expired, MokAdminPalette.Danger)
+            OutlinedButton(
+                onClick = onRunExpirySweep,
+                border = BorderStroke(0.8.dp, MokAdminPalette.Warning),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.heightIn(min = 48.dp).testTag("admin_membership_sweep_button")
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "مدیریت عضویت‌ها، اشتراک‌های ۳۰ روزه و تأیید کارشناسی",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "تمام درخواست‌ها (تشکل، کلوب، گروه‌نوازی، BTMO، کلینیک موسیقی و رویدادها) در همین بخش بررسی می‌شوند.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = onRunExpirySweep,
-                        modifier = Modifier.testTag("admin_membership_sweep_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.NotificationsActive,
-                            contentDescription = "بررسی انقضا و ارسال اعلان‌های ۵ روز پایانی",
-                            tint = FestivalAmber
-                        )
-                    }
-                    IconButton(
-                        onClick = onRefresh,
-                        modifier = Modifier.testTag("admin_membership_refresh_button")
-                    ) {
-                        if (isLoading) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = DeepGold)
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "به‌روزرسانی فهرست عضویت‌ها",
-                                tint = DarkBrown
-                            )
-                        }
-                    }
-                }
+                Icon(Icons.Default.NotificationsActive, contentDescription = "بررسی انقضا", tint = MokAdminPalette.Warning, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("اعلان انقضا", fontSize = 11.sp, color = MokAdminPalette.Warning, fontWeight = FontWeight.Bold)
             }
+        }
 
-            // KPI chips
+        // Compact Search
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = onSearchChange,
+            placeholder = { Text("جست‌وجو با شماره، نام کاربر یا نوع عضویت...", fontSize = 12.sp) },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MokAdminPalette.Navy700, modifier = Modifier.size(18.dp)) },
+            singleLine = true,
+            shape = RoundedCornerShape(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("admin_membership_search_input")
+        )
+
+        // Collapsible category filters
+        MokAdminAccordionSection(
+            title = "فیلتر دسته‌بندی اشتراک‌ها",
+            expanded = filtersExpanded,
+            onToggle = { filtersExpanded = !filtersExpanded },
+            countBadge = if (activeCategory != "ALL") 1 else null,
+            contentPaddingDp = 8
+        ) {
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                AdminKpiPill("کل", overview.counts.total, DarkBrown)
-                AdminKpiPill("در انتظار", overview.counts.pending, DeepGold)
-                AdminKpiPill("کلینیک", overview.counts.clinicPending, FestivalAmber)
-                AdminKpiPill("دائمی فعال", overview.counts.activePermanent, SuccessGreen)
-                AdminKpiPill("اشتراک فعال", overview.counts.activeSubscription, TraditionalJade)
-                AdminKpiPill("۵ روز پایانی", overview.counts.expiringSoon, FestivalAmber)
-                AdminKpiPill("منقضی", overview.counts.expired, ErrorRed)
-            }
-
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = onSearchChange,
-                placeholder = { Text("جستجو با شماره موبایل، نام کاربر یا نوع عضویت") },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("admin_membership_search_input")
-            )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 AdminCategoryFilters.forEach { (key, label) ->
                     FilterChip(
                         selected = activeCategory == key,
                         onClick = { onCategoryChange(key) },
-                        label = { Text(label) },
+                        label = { Text(label, fontSize = 11.sp) },
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("admin_membership_filter_$key")
                     )
                 }
             }
+        }
 
-            if (overview.records.isEmpty()) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = ParchmentCream.copy(alpha = 0.5f),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "درخواست یا اشتراکی در این دسته‌بندی یافت نشد.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
-                        modifier = Modifier.padding(14.dp)
-                    )
-                }
-            } else {
-                overview.records.take(60).forEach { rec ->
-                    AdminMembershipRequestCard(
-                        record = rec,
-                        serverTimeMs = if (overview.serverTimeMs > 0L) overview.serverTimeMs else System.currentTimeMillis(),
-                        canManage = canManage,
-                        onPerformAction = onPerformAction
-                    )
-                }
-            }
-
-            HorizontalDivider(color = GoldHairline.copy(alpha = 0.7f))
-            TextButton(
-                onClick = { showAuditLogs = !showAuditLogs },
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag("admin_membership_toggle_audit")
+        // Compact Excel-like Subscriptions Table
+        if (overview.records.isEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = MokAdminPalette.SurfaceAlt,
+                border = BorderStroke(0.7.dp, MokAdminPalette.Border),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(Icons.Default.History, contentDescription = null, tint = DarkBrown, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
                 Text(
-                    text = if (showAuditLogs) "مخفی‌کردن تاریخچه تغییرات (${JalaliCalendar.toPersianDigits(overview.auditLogs.size.toString())})"
-                    else "مشاهده تاریخچه تغییرات و لاگ تأییدها (${JalaliCalendar.toPersianDigits(overview.auditLogs.size.toString())})",
-                    color = DarkBrown
+                    text = "درخواست یا اشتراکی در این دسته‌بندی یافت نشد.",
+                    fontSize = 12.sp,
+                    color = MokAdminPalette.TextMuted,
+                    modifier = Modifier.padding(14.dp)
                 )
             }
-
-            if (showAuditLogs) {
-                overview.auditLogs.take(25).forEach { log ->
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = ParchmentCream.copy(alpha = 0.35f),
-                        modifier = Modifier.fillMaxWidth()
+        } else {
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = MokAdminPalette.Surface,
+                border = BorderStroke(0.8.dp, MokAdminPalette.BorderStrong),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                    Row(
+                        modifier = Modifier.background(MokAdminPalette.Navy900).heightIn(min = 38.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(
-                            modifier = Modifier.padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        SubHeaderCell("نام کاربر", 120.dp)
+                        SubVerticalLine(MokAdminPalette.Navy700)
+                        SubHeaderCell("شماره تماس", 102.dp)
+                        SubVerticalLine(MokAdminPalette.Navy700)
+                        SubHeaderCell("نوع عضویت", 136.dp)
+                        SubVerticalLine(MokAdminPalette.Navy700)
+                        SubHeaderCell("شروع", 82.dp)
+                        SubVerticalLine(MokAdminPalette.Navy700)
+                        SubHeaderCell("پایان", 82.dp)
+                        SubVerticalLine(MokAdminPalette.Navy700)
+                        SubHeaderCell("باقی‌مانده", 84.dp)
+                        SubVerticalLine(MokAdminPalette.Navy700)
+                        SubHeaderCell("وضعیت", 86.dp)
+                    }
+                    overview.records.take(60).forEachIndexed { idx, rec ->
+                        val bg = if (idx % 2 == 0) MokAdminPalette.Surface else MokAdminPalette.SurfaceAlt
+                        val snap = UnifiedMembershipCountdown.compute(
+                            status = rec.status,
+                            requiresSubscription = rec.requiresSubscription,
+                            startAtMs = rec.startAtMs,
+                            endAtMs = rec.endAtMs,
+                            nowMs = effectiveNow
+                        )
+                        Row(
+                            modifier = Modifier
+                                .background(bg)
+                                .heightIn(min = 48.dp)
+                                .clickable { activeRecord = rec }
+                                .testTag("admin_membership_card_${rec.id}"),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
+                            SubTextCell(rec.userName.ifBlank { "بدون نام" }, 120.dp, MokAdminPalette.TextPrimary, bold = true)
+                            SubVerticalLine()
+                            Box(modifier = Modifier.width(102.dp).padding(horizontal = 6.dp)) {
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                    Text(JalaliCalendar.toPersianDigits(rec.userPhone.ifBlank { "—" }), fontSize = 11.sp, color = MokAdminPalette.TextSecondary, maxLines = 1)
+                                }
+                            }
+                            SubVerticalLine()
+                            SubTextCell(rec.entitlementTitleFa.ifBlank { rec.tier.labelFa }, 136.dp, MokAdminPalette.Navy700)
+                            SubVerticalLine()
+                            SubTextCell(if (rec.startAtMs > 0L) JalaliCalendar.formatEpochJalaliDate(rec.startAtMs) else "—", 82.dp, MokAdminPalette.TextSecondary)
+                            SubVerticalLine()
+                            SubTextCell(if (rec.endAtMs > 0L) JalaliCalendar.formatEpochJalaliDate(rec.endAtMs) else "—", 82.dp, MokAdminPalette.TextSecondary)
+                            SubVerticalLine()
+                            Box(modifier = Modifier.width(84.dp).padding(horizontal = 4.dp)) {
+                                val badgeRaw = when {
+                                    snap.isExpired -> "EXPIRED"
+                                    snap.isExpiringSoon -> "EXPIRING_SOON"
+                                    else -> rec.status
+                                }
+                                val remText = when {
+                                    !rec.requiresSubscription -> "دائمی"
+                                    snap.isExpired -> "منقضی"
+                                    snap.fullDays > 0 -> "${JalaliCalendar.toPersianDigits(snap.fullDays.toString())} روز"
+                                    else -> "—"
+                                }
+                                MokAdminStatusBadge(remText, badgeRaw)
+                            }
+                            SubVerticalLine()
+                            Box(modifier = Modifier.width(86.dp).padding(horizontal = 4.dp)) {
+                                MokAdminStatusBadge(UnifiedMembershipCountdown.statusLabelFa(rec.status), rec.status)
+                            }
+                        }
+                        HorizontalDivider(color = MokAdminPalette.GridLine, thickness = 0.7.dp)
+                    }
+                }
+            }
+        }
+
+        // Collapsible Audit History
+        MokAdminAccordionSection(
+            title = "تاریخچه تغییرات و لاگ تأییدها",
+            expanded = showAuditLogs,
+            onToggle = { showAuditLogs = !showAuditLogs },
+            icon = Icons.Default.History,
+            countBadge = overview.auditLogs.size,
+            headerTag = "admin_membership_toggle_audit",
+            contentPaddingDp = 8
+        ) {
+            overview.auditLogs.take(25).forEach { log ->
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = MokAdminPalette.SurfaceAlt,
+                    border = BorderStroke(0.6.dp, MokAdminPalette.Border),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "${UnifiedMembershipCountdown.actionLabelFa(log.action)} • ${log.actorUsername.ifBlank { "system" }}",
+                            fontSize = 11.sp,
+                            color = MokAdminPalette.Navy900,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "${UnifiedMembershipCountdown.statusLabelFa(log.previousStatus)} ← ${UnifiedMembershipCountdown.statusLabelFa(log.newStatus)} ${if (log.note.isNotBlank()) "— ${log.note}" else ""}",
+                            fontSize = 10.sp,
+                            color = MokAdminPalette.TextSecondary
+                        )
+                        if (log.createdAt.isNotBlank()) {
                             Text(
-                                text = "${UnifiedMembershipCountdown.actionLabelFa(log.action)} • ${log.actorUsername.ifBlank { "system" }}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Bold
+                                text = JalaliCalendar.formatIsoDateTimeJalali(log.createdAt, log.createdAt),
+                                fontSize = 10.sp,
+                                color = MokAdminPalette.TextMuted
                             )
-                            Text(
-                                text = "${UnifiedMembershipCountdown.statusLabelFa(log.previousStatus)} ← ${UnifiedMembershipCountdown.statusLabelFa(log.newStatus)} ${if (log.note.isNotBlank()) "— ${log.note}" else ""}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    activeRecord?.let { rec ->
+        SubscriptionActionDialog(
+            record = rec,
+            serverTimeMs = effectiveNow,
+            canManage = canManage,
+            onDismiss = { activeRecord = null },
+            onPerformAction = { action, note ->
+                onPerformAction(rec.id, action, note)
+                activeRecord = null
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SubscriptionActionDialog(
+    record: UnifiedMembershipRecord,
+    serverTimeMs: Long,
+    canManage: Boolean,
+    onDismiss: () -> Unit,
+    onPerformAction: (action: String, note: String) -> Unit
+) {
+    var note by remember(record.id) { mutableStateOf("") }
+    val snap = UnifiedMembershipCountdown.compute(
+        status = record.status,
+        requiresSubscription = record.requiresSubscription,
+        startAtMs = record.startAtMs,
+        endAtMs = record.endAtMs,
+        nowMs = serverTimeMs
+    )
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MokAdminPalette.Surface,
+                border = BorderStroke(1.dp, MokAdminPalette.BorderStrong),
+                modifier = Modifier.fillMaxWidth(0.94f).widthIn(max = 560.dp)
+            ) {
+                Column(Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MokAdminPalette.Navy900)
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(record.userName.ifBlank { "کاربر" }, color = MokAdminPalette.TextOnNavy, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                            Text(record.entitlementTitleFa, color = MokAdminPalette.TextOnNavyMuted, fontSize = 11.sp)
+                        }
+                        MokAdminStatusBadge(UnifiedMembershipCountdown.statusLabelFa(record.status), record.status)
+                        IconButton(onClick = onDismiss) {
+                            Icon(Icons.Default.Close, contentDescription = "بستن", tint = MokAdminPalette.TextOnNavy)
+                        }
+                    }
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()).padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MokAdminInfoRow("شماره تماس", JalaliCalendar.toPersianDigits(record.userPhone.ifBlank { "—" }))
+                        MokAdminInfoRow("نوع عضویت", "${record.tier.labelFa}${if (record.isClinicRequest) " • کلینیک موسیقی" else ""}")
+                        MokAdminInfoRow("اعتبار / باقی‌مانده", snap.labelFa)
+                        if (record.startAtMs > 0L) MokAdminInfoRow("تاریخ شروع", JalaliCalendar.formatEpochJalaliDate(record.startAtMs))
+                        if (record.endAtMs > 0L) MokAdminInfoRow("تاریخ پایان", JalaliCalendar.formatEpochJalaliDate(record.endAtMs))
+                        if (record.requestNote.isNotBlank()) MokAdminInfoRow("یادداشت کاربر", record.requestNote)
+                        if (canManage) {
+                            OutlinedTextField(
+                                value = note,
+                                onValueChange = { note = it },
+                                label = { Text("توضیح کارشناس (اختیاری)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
                             )
-                            if (log.createdAt.isNotBlank()) {
-                                Text(
-                                    text = JalaliCalendar.formatIsoDateTimeJalali(log.createdAt, log.createdAt),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TextSecondary
-                                )
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (record.status == "PENDING" || record.status == "REJECTED") {
+                                    Button(
+                                        onClick = { onPerformAction("APPROVE", note) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = MokAdminPalette.Success, contentColor = MokAdminPalette.TextOnNavy),
+                                        modifier = Modifier.heightIn(min = 48.dp).testTag("admin_action_approve_${record.id}")
+                                    ) {
+                                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("تأیید")
+                                    }
+                                }
+                                if (!record.requiresSubscription && record.status != "ACTIVE") {
+                                    OutlinedButton(
+                                        onClick = { onPerformAction("ACTIVATE_PERMANENT", note) },
+                                        modifier = Modifier.heightIn(min = 48.dp).testTag("admin_action_perm_${record.id}")
+                                    ) {
+                                        Text("فعال‌سازی دائمی", color = MokAdminPalette.Navy800)
+                                    }
+                                }
+                                if (record.requiresSubscription) {
+                                    Button(
+                                        onClick = {
+                                            val action = if (record.status == "ACTIVE" || record.status == "EXPIRED") "RENEW_30D" else "ACTIVATE_30D"
+                                            onPerformAction(action, note)
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = MokAdminPalette.Navy800, contentColor = MokAdminPalette.TextOnNavy),
+                                        modifier = Modifier.heightIn(min = 48.dp).testTag("admin_action_30d_${record.id}")
+                                    ) {
+                                        Text(if (record.status == "ACTIVE" || record.status == "EXPIRED") "تمدید ۳۰ روزه" else "فعال‌سازی ۳۰ روزه")
+                                    }
+                                }
+                                if (record.status == "PENDING") {
+                                    OutlinedButton(
+                                        onClick = { onPerformAction("REJECT", note) },
+                                        border = BorderStroke(1.dp, MokAdminPalette.Danger),
+                                        modifier = Modifier.heightIn(min = 48.dp).testTag("admin_action_reject_${record.id}")
+                                    ) {
+                                        Text("رد", color = MokAdminPalette.Danger)
+                                    }
+                                }
+                                if (record.status == "ACTIVE") {
+                                    OutlinedButton(
+                                        onClick = { onPerformAction("DEACTIVATE", note) },
+                                        border = BorderStroke(1.dp, MokAdminPalette.Danger.copy(alpha = 0.7f)),
+                                        modifier = Modifier.heightIn(min = 48.dp).testTag("admin_action_deactivate_${record.id}")
+                                    ) {
+                                        Text("غیرفعال‌سازی", color = MokAdminPalette.Danger)
+                                    }
+                                }
                             }
                         }
                     }
@@ -274,186 +472,32 @@ fun AdminPhoneSubscriptionPanel(
 }
 
 @Composable
-private fun AdminKpiPill(
-    label: String,
-    count: Int,
-    accent: androidx.compose.ui.graphics.Color
-) {
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = accent.copy(alpha = 0.1f),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.3f))
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = DarkBrown)
-            Text(
-                text = JalaliCalendar.toPersianDigits(count.toString()),
-                style = MaterialTheme.typography.labelMedium,
-                color = accent,
-                fontWeight = FontWeight.Bold
-            )
-        }
-    }
+private fun SubVerticalLine(color: Color = MokAdminPalette.GridLine) {
+    Box(modifier = Modifier.width(0.7.dp).height(32.dp).background(color))
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AdminMembershipRequestCard(
-    record: UnifiedMembershipRecord,
-    serverTimeMs: Long,
-    canManage: Boolean,
-    onPerformAction: (recordId: String, action: String, note: String) -> Unit
-) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = ParchmentCream.copy(alpha = 0.35f),
-        border = BorderStroke(1.dp, GoldHairline),
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("admin_membership_card_${record.id}")
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = record.userName.ifBlank { "کاربر بدون نام" },
-                        style = MaterialTheme.typography.titleSmall,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Bold
-                    )
-                    // Phone number paired directly with the 30-day countdown pill
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(Icons.Default.Phone, contentDescription = null, tint = DeepGold, modifier = Modifier.size(14.dp))
-                        Text(
-                            text = JalaliCalendar.toPersianDigits(record.userPhone.ifBlank { "—" }),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        SubscriptionCountdownBadge(
-                            status = record.status,
-                            requiresSubscription = record.requiresSubscription,
-                            startAtMs = record.startAtMs,
-                            endAtMs = record.endAtMs,
-                            nowMs = serverTimeMs,
-                            compact = true
-                        )
-                    }
-                }
-            }
+private fun SubHeaderCell(title: String, width: Dp) {
+    Text(
+        text = title,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.Bold,
+        color = MokAdminPalette.TextOnNavy,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.width(width).padding(horizontal = 6.dp)
+    )
+}
 
-            Text(
-                text = "${record.entitlementTitleFa} • ${record.tier.labelFa}${if (record.isClinicRequest) " • کلینیک موسیقی" else ""}",
-                style = MaterialTheme.typography.bodySmall,
-                color = DarkBrown,
-                fontWeight = FontWeight.Medium
-            )
-
-            if (record.startAtMs > 0L || record.endAtMs > 0L) {
-                Text(
-                    text = buildString {
-                        if (record.startAtMs > 0L) append("شروع: ${JalaliCalendar.formatEpochJalaliDate(record.startAtMs)}")
-                        if (record.startAtMs > 0L && record.endAtMs > 0L) append("  |  ")
-                        if (record.endAtMs > 0L) append("پایان: ${JalaliCalendar.formatEpochJalaliDate(record.endAtMs)}")
-                        if (record.renewalCount > 0) append("  |  تمدید: ${JalaliCalendar.toPersianDigits(record.renewalCount.toString())} بار")
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary
-                )
-            }
-
-            if (record.requestNote.isNotBlank()) {
-                Text(
-                    text = "یادداشت کاربر: ${record.requestNote}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary
-                )
-            }
-
-            if (canManage) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (record.status == "PENDING" || record.status == "REJECTED") {
-                        Button(
-                            onClick = { onPerformAction(record.id, "APPROVE", "") },
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("admin_action_approve_${record.id}"),
-                            colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen, contentColor = WarmWhite)
-                        ) {
-                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("تأیید")
-                        }
-                    }
-                    if (!record.requiresSubscription && record.status != "ACTIVE") {
-                        OutlinedButton(
-                            onClick = { onPerformAction(record.id, "ACTIVATE_PERMANENT", "") },
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("admin_action_perm_${record.id}")
-                        ) {
-                            Icon(Icons.Default.Verified, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("فعال‌سازی دائمی")
-                        }
-                    }
-                    if (record.requiresSubscription) {
-                        Button(
-                            onClick = {
-                                val action = if (record.status == "ACTIVE" || record.status == "EXPIRED") "RENEW_30D" else "ACTIVATE_30D"
-                                onPerformAction(record.id, action, "")
-                            },
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("admin_action_30d_${record.id}"),
-                            colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade, contentColor = WarmWhite)
-                        ) {
-                            Text(if (record.status == "ACTIVE" || record.status == "EXPIRED") "تمدید ۳۰ روزه" else "فعال‌سازی ۳۰ روزه")
-                        }
-                    }
-                    if (record.status == "PENDING") {
-                        OutlinedButton(
-                            onClick = { onPerformAction(record.id, "REJECT", "") },
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("admin_action_reject_${record.id}"),
-                            border = BorderStroke(1.dp, ErrorRed)
-                        ) {
-                            Icon(Icons.Default.Close, contentDescription = null, tint = ErrorRed, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("رد", color = ErrorRed)
-                        }
-                    }
-                    if (record.status == "ACTIVE") {
-                        OutlinedButton(
-                            onClick = { onPerformAction(record.id, "DEACTIVATE", "") },
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("admin_action_deactivate_${record.id}"),
-                            border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.6f))
-                        ) {
-                            Text("غیرفعال‌سازی", color = ErrorRed)
-                        }
-                    }
-                }
-            }
-        }
-    }
+@Composable
+private fun SubTextCell(text: String, width: Dp, color: Color, bold: Boolean = false) {
+    Text(
+        text = text.ifBlank { "—" },
+        fontSize = 11.sp,
+        fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
+        color = color,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.width(width).padding(horizontal = 6.dp)
+    )
 }

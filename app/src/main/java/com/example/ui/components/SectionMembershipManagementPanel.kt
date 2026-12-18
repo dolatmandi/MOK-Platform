@@ -75,6 +75,7 @@ import com.example.ui.theme.GoldLight
 import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.MokAdminPalette
 import com.example.util.JalaliCalendar
 
 private val ApproveGreen = Color(0xFF1B8E3E)
@@ -176,9 +177,9 @@ fun LazyListScope.sectionMembershipManagementSection(
 
     item {
         Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = LuxuryBlack,
-            border = BorderStroke(1.3.dp, MetallicGoldBrush),
+            shape = RoundedCornerShape(12.dp),
+            color = MokAdminPalette.Navy900,
+            border = BorderStroke(1.dp, MokAdminPalette.Navy700),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("section_membership_header_card")
@@ -186,8 +187,8 @@ fun LazyListScope.sectionMembershipManagementSection(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -199,11 +200,11 @@ fun LazyListScope.sectionMembershipManagementSection(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = GoldLight)
+                        Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = MokAdminPalette.TextOnNavy)
                         Text(
                             text = "مدیریت تأیید عضویت و اعتبار ۳۰ روزه MOK",
                             style = MaterialTheme.typography.titleMedium,
-                            color = GoldLight,
+                            color = MokAdminPalette.TextOnNavy,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -211,13 +212,13 @@ fun LazyListScope.sectionMembershipManagementSection(
                         onClick = onRefresh,
                         modifier = Modifier.testTag("section_membership_refresh_btn")
                     ) {
-                        Icon(Icons.Default.Refresh, contentDescription = "بروزرسانی فهرست عضویت", tint = GoldLight)
+                        Icon(Icons.Default.Refresh, contentDescription = "بروزرسانی فهرست عضویت", tint = MokAdminPalette.TextOnNavy)
                     }
                 }
                 Text(
                     text = "تأیید هر عضویت به‌صورت مستقل و برای بازه ۳۰ روزه ثبت می‌شود. پس از اتمام مهلت ۳۰ روزه، دسترسی به‌صورت خودکار منقضی شده و نیازمند تمدید یا بررسی مدیر است.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = WarmWhite.copy(alpha = 0.88f)
+                    color = MokAdminPalette.TextOnNavyMuted
                 )
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),

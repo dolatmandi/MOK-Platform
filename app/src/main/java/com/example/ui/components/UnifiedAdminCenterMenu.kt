@@ -81,7 +81,7 @@ import com.example.ui.theme.LuxuryBlack
 import com.example.ui.theme.MokDeepNavy
 import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TraditionalJade
-import com.example.ui.theme.WarmWhite
+import com.example.ui.theme.MokAdminPalette
 import com.example.util.JalaliCalendar
 
 data class AdminMenuLeafItem(
@@ -741,25 +741,25 @@ fun UnifiedAdminMenuPanel(
     onSelectDestination: (AdminCenterNavDestination) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // Default all categories to collapsed so only clean section titles are shown initially
     val expandedCategories = remember {
         mutableStateMapOf<String, Boolean>().apply {
-            AdminCenterCategoryKey.entries.forEach { put(it.key, it == activeDestination.category) }
+            AdminCenterCategoryKey.entries.forEach { put(it.key, false) }
         }
     }
-    val expandedGroups = remember { mutableStateMapOf<String, Boolean>("CLUBS_SPECIALIZED" to true) }
+    val expandedGroups = remember { mutableStateMapOf<String, Boolean>() }
 
     Column(
         modifier = modifier
-            .background(WarmWhite)
+            .background(MokAdminPalette.Surface)
             .verticalScroll(rememberScrollState())
             .padding(10.dp)
             .testTag("unified_admin_tools_menu"),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Surface(
-            color = MokDeepNavy,
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, MetallicGoldBrush),
+            color = MokAdminPalette.Navy900,
+            shape = RoundedCornerShape(10.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -767,18 +767,18 @@ fun UnifiedAdminMenuPanel(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(Icons.Default.MenuOpen, contentDescription = null, tint = GoldLight)
+                Icon(Icons.Default.MenuOpen, contentDescription = null, tint = MokAdminPalette.TextOnNavy)
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = "ابزارهای مدیریت",
                         style = MaterialTheme.typography.titleSmall,
-                        color = GoldLight,
+                        color = MokAdminPalette.TextOnNavy,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "مرکز مدیریت ساختارها و اعضای MOK",
                         style = MaterialTheme.typography.labelSmall,
-                        color = WarmWhite.copy(alpha = 0.8f),
+                        color = MokAdminPalette.TextOnNavyMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -787,14 +787,14 @@ fun UnifiedAdminMenuPanel(
         }
 
         categories.forEach { cat ->
-            val isExpanded = expandedCategories[cat.category.key] ?: (cat.category == activeDestination.category)
+            val isExpanded = expandedCategories[cat.category.key] ?: false
             val isActiveCategory = cat.category == activeDestination.category
             Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = if (isActiveCategory) cat.accentColor.copy(alpha = 0.12f) else Color.Transparent,
+                shape = RoundedCornerShape(9.dp),
+                color = if (isExpanded) MokAdminPalette.Navy50 else MokAdminPalette.Surface,
                 border = BorderStroke(
-                    width = if (isActiveCategory) 1.dp else 0.6.dp,
-                    color = if (isActiveCategory) cat.accentColor.copy(alpha = 0.45f) else GoldAccent.copy(alpha = 0.25f)
+                    width = if (isActiveCategory || isExpanded) 1.dp else 0.7.dp,
+                    color = if (isActiveCategory) MokAdminPalette.Navy700 else MokAdminPalette.Border
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -812,22 +812,22 @@ fun UnifiedAdminMenuPanel(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(30.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(cat.accentColor.copy(alpha = 0.14f)),
+                                .size(28.dp)
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(if (isActiveCategory || isExpanded) MokAdminPalette.Navy800 else MokAdminPalette.Navy50),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = cat.icon,
                                 contentDescription = cat.category.titleFa,
-                                tint = cat.accentColor,
-                                modifier = Modifier.size(18.dp)
+                                tint = if (isActiveCategory || isExpanded) MokAdminPalette.TextOnNavy else MokAdminPalette.Navy700,
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                         Text(
                             text = cat.category.titleFa,
                             style = MaterialTheme.typography.labelLarge,
-                            color = DarkBrown,
+                            color = MokAdminPalette.Navy900,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.weight(1f),
                             maxLines = 2,
@@ -836,19 +836,19 @@ fun UnifiedAdminMenuPanel(
                         if (cat.pendingBadgeCount > 0) {
                             CountBadgePill(
                                 count = cat.pendingBadgeCount,
-                                color = StageBurgundy,
+                                color = MokAdminPalette.Danger,
                                 prefix = "در انتظار "
                             )
                         } else if (cat.totalBadgeCount > 0) {
                             CountBadgePill(
                                 count = cat.totalBadgeCount,
-                                color = cat.accentColor
+                                color = MokAdminPalette.Navy700
                             )
                         }
                         Icon(
                             imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                             contentDescription = if (isExpanded) "بستن دسته" else "باز کردن دسته",
-                            tint = DarkBrown
+                            tint = MokAdminPalette.Navy700
                         )
                     }
 
@@ -856,14 +856,15 @@ fun UnifiedAdminMenuPanel(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 8.dp, end = 6.dp, bottom = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                                .background(MokAdminPalette.Surface)
+                                .padding(start = 8.dp, end = 6.dp, bottom = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            HorizontalDivider(color = GoldAccent.copy(alpha = 0.2f))
+                            HorizontalDivider(color = MokAdminPalette.Border, thickness = 0.7.dp)
                             cat.items.forEach { item ->
                                 MenuLeafRow(
                                     item = item,
-                                    accentColor = cat.accentColor,
+                                    accentColor = MokAdminPalette.Navy700,
                                     activeRouteId = activeDestination.routeId,
                                     expandedGroups = expandedGroups,
                                     onSelectDestination = onSelectDestination
@@ -888,15 +889,15 @@ private fun MenuLeafRow(
     val selected = activeRouteId == item.routeId
     val startIndent = ((item.indentLevel - 1).coerceAtLeast(0) * 14).dp
     val hasChildren = item.children.isNotEmpty()
-    val groupExpanded = expandedGroups[item.routeId] ?: true
+    val groupExpanded = expandedGroups[item.routeId] ?: false
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(start = startIndent)
-                .clip(RoundedCornerShape(10.dp))
-                .background(if (selected) LuxuryBlack else Color.Transparent)
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (selected) MokAdminPalette.Navy800 else Color.Transparent)
                 .heightIn(min = 48.dp)
                 .clickable {
                     onSelectDestination(item.destination)
@@ -912,13 +913,13 @@ private fun MenuLeafRow(
             Icon(
                 imageVector = item.icon,
                 contentDescription = item.title,
-                tint = if (selected) GoldLight else accentColor,
+                tint = if (selected) MokAdminPalette.TextOnNavy else accentColor,
                 modifier = Modifier.size(16.dp)
             )
             Text(
                 text = item.title,
                 style = MaterialTheme.typography.bodySmall,
-                color = if (selected) WarmWhite else DarkBrown,
+                color = if (selected) MokAdminPalette.TextOnNavy else MokAdminPalette.TextPrimary,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -927,19 +928,19 @@ private fun MenuLeafRow(
             if (item.pendingBadgeCount > 0) {
                 CountBadgePill(
                     count = item.pendingBadgeCount,
-                    color = StageBurgundy
+                    color = if (selected) MokAdminPalette.TextOnNavy else MokAdminPalette.Danger
                 )
             } else if (item.badgeCount > 0) {
                 CountBadgePill(
                     count = item.badgeCount,
-                    color = if (selected) GoldLight else accentColor
+                    color = if (selected) MokAdminPalette.TextOnNavyMuted else accentColor
                 )
             }
             if (hasChildren) {
                 Icon(
                     imageVector = if (groupExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                     contentDescription = null,
-                    tint = if (selected) GoldLight else DarkBrown,
+                    tint = if (selected) MokAdminPalette.TextOnNavy else MokAdminPalette.Navy700,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -966,8 +967,8 @@ private fun CountBadgePill(
 ) {
     Surface(
         shape = RoundedCornerShape(999.dp),
-        color = color.copy(alpha = 0.16f),
-        border = BorderStroke(0.8.dp, color.copy(alpha = 0.45f))
+        color = color.copy(alpha = 0.12f),
+        border = BorderStroke(0.7.dp, color.copy(alpha = 0.35f))
     ) {
         Text(
             text = prefix + JalaliCalendar.toPersianDigits(count.toString()),
@@ -989,8 +990,8 @@ fun UnifiedAdminBreadcrumbBar(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        color = WarmWhite,
-        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.35f)),
+        color = MokAdminPalette.Surface,
+        border = BorderStroke(0.8.dp, MokAdminPalette.Border),
         modifier = modifier
             .fillMaxWidth()
             .testTag("unified_admin_breadcrumb_bar")
@@ -1012,8 +1013,8 @@ fun UnifiedAdminBreadcrumbBar(
                 ) {
                     if (isCompactLayout) {
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MokDeepNavy,
+                            shape = RoundedCornerShape(8.dp),
+                            color = MokAdminPalette.Navy800,
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .clickable(onClick = onOpenToolsMenu)
@@ -1027,13 +1028,13 @@ fun UnifiedAdminBreadcrumbBar(
                                 Icon(
                                     imageVector = Icons.Default.MenuOpen,
                                     contentDescription = "ابزارهای مدیریت",
-                                    tint = GoldLight,
+                                    tint = MokAdminPalette.TextOnNavy,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
                                     text = "ابزارهای مدیریت",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = GoldLight,
+                                    color = MokAdminPalette.TextOnNavy,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -1048,11 +1049,11 @@ fun UnifiedAdminBreadcrumbBar(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                             contentDescription = "بازگشت",
-                            tint = DeepGold,
+                            tint = MokAdminPalette.Navy700,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(4.dp))
-                        Text("بازگشت", color = DarkBrown, fontWeight = FontWeight.Bold)
+                        Text("بازگشت", color = MokAdminPalette.Navy900, fontWeight = FontWeight.Bold)
                     }
                 }
                 TextButton(
@@ -1064,7 +1065,7 @@ fun UnifiedAdminBreadcrumbBar(
                     Text(
                         text = "نمای مرکز",
                         style = MaterialTheme.typography.labelMedium,
-                        color = ClassicalNavy,
+                        color = MokAdminPalette.Navy700,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -1083,7 +1084,7 @@ fun UnifiedAdminBreadcrumbBar(
                         Text(
                             text = ">",
                             style = MaterialTheme.typography.labelSmall,
-                            color = DeepGold,
+                            color = MokAdminPalette.TextMuted,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -1092,7 +1093,7 @@ fun UnifiedAdminBreadcrumbBar(
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (isLast) DarkBrown else DeepGold,
+                        color = if (isLast) MokAdminPalette.Navy900 else MokAdminPalette.TextSecondary,
                         fontWeight = if (isLast) FontWeight.Bold else FontWeight.Medium,
                         modifier = if (idx == 0) {
                             crumbTagMod.clickable(onClick = onNavigateRootCenter)

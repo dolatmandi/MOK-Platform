@@ -39,8 +39,10 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Newspaper
@@ -50,11 +52,13 @@ import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.Stars
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -113,6 +117,8 @@ import com.example.data.model.NewsCategory
 import com.example.data.model.NewsPost
 import com.example.data.model.NotableMember
 import com.example.data.model.OrganizationItem
+import com.example.data.model.OrganizationMembershipItem
+import com.example.data.model.OrganizationMembershipStatus
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.PositionConfig
 import com.example.data.model.ProductItem
@@ -135,9 +141,15 @@ import com.example.data.model.Workshop
 import com.example.ui.components.ADMIN_NOTIFICATION_DELETE_CONFIRM_MESSAGE
 import com.example.ui.components.AdminItemDeleteConfirmDialog
 import com.example.ui.components.AdminNotificationDetailDialog
+import com.example.ui.components.AdminOrgMembershipDetailDialog
+import com.example.ui.components.AdminRequestDetailDialog
 import com.example.ui.components.AdminTicketQuickDetailDialog
 import com.example.ui.components.BetmoLuxuryGlassCard
+import com.example.ui.components.CompactAdminRequestRow
+import com.example.ui.components.CompactRequestsListHeader
 import com.example.ui.components.MetallicGoldBrush
+import com.example.ui.components.MokAdminAccordionSection
+import com.example.ui.components.MokAdminKpiTile
 import com.example.ui.components.MokDropdownOption
 import com.example.ui.components.MokStandardDropdown
 import com.example.ui.components.sectionMembershipManagementSection
@@ -150,6 +162,8 @@ import com.example.ui.theme.FestivalAmber
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.LuxuryBlack
+import com.example.ui.theme.MokAdminPalette
+import com.example.ui.theme.MokAdminTheme
 import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
@@ -181,20 +195,26 @@ fun AdminDashboardScreen(
     onOpenChatRoom: ((String) -> Unit)? = null
 ) {
     if (!portalSession.isAdminSession) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(com.example.ui.theme.mokScreenBackgroundFallback())
-                .padding(24.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            BetmoLuxuryGlassCard(shape = RoundedCornerShape(20.dp)) {
-                Text(
-                    text = "شما مجوز دسترسی به این بخش را ندارید.\nدسترسی به پنل مدیریت فقط برای مالک و مدیران مجاز است.",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = DarkBrown,
-                    modifier = Modifier.padding(20.dp)
-                )
+        MokAdminTheme {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MokAdminPalette.Canvas)
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MokAdminPalette.Surface,
+                    border = BorderStroke(1.dp, MokAdminPalette.BorderStrong)
+                ) {
+                    Text(
+                        text = "شما مجوز دسترسی به این بخش را ندارید.\nدسترسی به پنل مدیریت فقط برای مالک و مدیران مجاز است.",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MokAdminPalette.Navy900,
+                        modifier = Modifier.padding(20.dp)
+                    )
+                }
             }
         }
         return
@@ -596,55 +616,72 @@ fun AdminDashboardScreen(
     var showNotableMemberDialog by remember { mutableStateOf(false) }
     var selectedRequestStatusFilter by remember { mutableStateOf("ALL") }
     var reviewingRequest by remember { mutableStateOf<UserRequest?>(null) }
+    var reviewingOrgMembership by remember { mutableStateOf<OrganizationMembershipItem?>(null) }
+    var expandedMenuCategories by rememberSaveable { mutableStateOf(listOf<String>()) }
 
+    MokAdminTheme {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(com.example.ui.theme.mokScreenBackgroundFallback())
+            .background(MokAdminPalette.Canvas)
     ) {
         Surface(
-            color = LuxuryBlack,
-            border = BorderStroke(1.dp, MetallicGoldBrush),
+            color = MokAdminPalette.Navy900,
+            border = BorderStroke(0.8.dp, MokAdminPalette.Navy700),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = cmsConfig.resolveText("admin.header.title", "پنل مدیریت MOK"),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MokAdminPalette.TextOnNavy,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${portalSession.username} • ${portalSession.role.persianLabel}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MokAdminPalette.TextOnNavyMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    OutlinedButton(
+                        onClick = { selectedSectionKey = "UNIFIED_ADMIN_CENTER" },
+                        border = BorderStroke(1.dp, MokAdminPalette.Navy100.copy(alpha = 0.6f)),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("admin_tools_center_btn")
+                    ) {
                         Text(
-                            text = cmsConfig.resolveText("admin.header.title", "پنل مدیریت MOK"),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = GoldLight,
+                            text = cmsConfig.resolveText("admin.tools.btn_center", "ابزارهای مدیریت"),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MokAdminPalette.TextOnNavy,
                             fontWeight = FontWeight.Bold
                         )
-                        Text(
-                            text = "${portalSession.username} • ${portalSession.role.persianLabel}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = WarmWhite.copy(alpha = 0.88f)
-                        )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedButton(
-                            onClick = { selectedSectionKey = "UNIFIED_ADMIN_CENTER" },
-                            border = BorderStroke(1.dp, GoldLight),
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("admin_tools_center_btn")
-                        ) {
-                            Text(
-                                text = cmsConfig.resolveText("admin.tools.btn_center", "ابزارهای مدیریت"),
-                                color = GoldLight,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        IconButton(onClick = {
-                            UrlUtils.shareContent(context, "پشتیبان داده‌های MOK", viewModel.exportBackupJson())
-                        }) {
-                            Icon(Icons.Default.Backup, contentDescription = "خروجی پشتیبان JSON", tint = WarmWhite)
-                        }
+                    IconButton(onClick = {
+                        UrlUtils.shareContent(context, "پشتیبان داده‌های MOK", viewModel.exportBackupJson())
+                    }) {
+                        Icon(
+                            Icons.Default.Backup,
+                            contentDescription = "خروجی پشتیبان JSON",
+                            tint = MokAdminPalette.TextOnNavy
+                        )
                     }
                 }
             }
@@ -656,52 +693,192 @@ fun AdminDashboardScreen(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("هیچ دسترسی مدیریتی فعالی برای حساب شما تعریف نشده است.", color = DarkBrown)
+                Text(
+                    "هیچ دسترسی مدیریتی فعالی برای حساب شما تعریف نشده است.",
+                    color = MokAdminPalette.TextSecondary
+                )
             }
-            return
+            return@MokAdminTheme
         }
 
         if (activeTile == null) {
+            val menuCategories = remember(visibleTiles) {
+                val defs = listOf(
+                    Triple(
+                        "USERS_CORE",
+                        "مدیریت ساختارها، کاربران و عضویت‌ها",
+                        setOf("UNIFIED_ADMIN_CENTER", "MEMBERS_CRM", "SECTION_MEMBERSHIPS", "ADMIN_OVERVIEW")
+                    ),
+                    Triple(
+                        "REQUESTS_SUPPORT",
+                        "درخواست‌ها، پشتیبانی و گفتگو",
+                        setOf("REQUESTS", "SUPPORT_NOTIFS", "CHAT_OVERSIGHT", "SUGGESTIONS", "MODERATION")
+                    ),
+                    Triple(
+                        "STRUCTURES_EVENTS",
+                        "ساختارها، رویدادها و برنامه‌ها",
+                        setOf(
+                            "SPACE_SUBSCRIPTIONS", "BTMO_STRUCTURE", "HOUSES_USERS", "EVENTS",
+                            "TIMERS", "CHAIRS", "ARTISTS", "HONOR_ROLL", "VENUES", "CAMPAIGNS"
+                        )
+                    ),
+                    Triple(
+                        "CONTENT_MEDIA",
+                        "محتوا، صفحات و رسانه",
+                        setOf("EXPANSION_CMS", "PAGES", "MENUS", "MEDIA", "NEWS", "PRODUCTS")
+                    ),
+                    Triple(
+                        "SETTINGS_SECURITY",
+                        "تنظیمات، ظاهر و امنیت",
+                        setOf("CMS_TEXT_VISIBILITY", "CARD_COLOR_THEME", "CONTACT", "SECURITY_USERS")
+                    )
+                )
+                val usedKeys = mutableSetOf<String>()
+                val grouped = defs.mapNotNull { (catKey, catTitle, keys) ->
+                    val tilesInCat = visibleTiles.filter { it.key in keys }
+                    if (tilesInCat.isEmpty()) null else {
+                        usedKeys.addAll(tilesInCat.map { it.key })
+                        Triple(catKey, catTitle, tilesInCat)
+                    }
+                }.toMutableList()
+                val leftover = visibleTiles.filter { it.key !in usedKeys }
+                if (leftover.isNotEmpty()) {
+                    grouped.add(Triple("OTHER", "سایر ابزارهای مدیریت", leftover))
+                }
+                grouped
+            }
+            val newReqTotal = scopedRequests.count { it.status.equals("NEW", ignoreCase = true) }
+            val openTicketsTotal = supportTickets.count { it.status != "CLOSED" && it.status != "RESOLVED" }
+            val pendingMembershipsTotal = sectionMembershipCounts.pending
+
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("admin_menu_grid"),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                contentPadding = PaddingValues(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 item {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        MokAdminKpiTile(
+                            label = "کاربران و اعضا",
+                            count = managedUsers.size.coerceAtLeast(unifiedMembershipRows.size),
+                            accent = MokAdminPalette.Navy800,
+                            tag = "admin_home_kpi_users",
+                            onClick = {
+                                if (visibleTiles.any { it.key == "MEMBERS_CRM" }) {
+                                    selectedSectionKey = "MEMBERS_CRM"
+                                } else {
+                                    selectedSectionKey = "UNIFIED_ADMIN_CENTER"
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        MokAdminKpiTile(
+                            label = "درخواست جدید",
+                            count = newReqTotal,
+                            accent = if (newReqTotal > 0) MokAdminPalette.Danger else MokAdminPalette.Navy700,
+                            tag = "admin_home_kpi_requests",
+                            onClick = {
+                                if (visibleTiles.any { it.key == "REQUESTS" }) {
+                                    selectedSectionKey = "REQUESTS"
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        MokAdminKpiTile(
+                            label = "تیکت باز",
+                            count = openTicketsTotal,
+                            accent = if (openTicketsTotal > 0) MokAdminPalette.Warning else MokAdminPalette.Navy700,
+                            tag = "admin_home_kpi_tickets",
+                            onClick = {
+                                if (visibleTiles.any { it.key == "SUPPORT_NOTIFS" }) {
+                                    selectedSectionKey = "SUPPORT_NOTIFS"
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        MokAdminKpiTile(
+                            label = "تأیید ۴ بخش",
+                            count = pendingMembershipsTotal,
+                            accent = if (pendingMembershipsTotal > 0) MokAdminPalette.Info else MokAdminPalette.Navy700,
+                            tag = "admin_home_kpi_memberships",
+                            onClick = {
+                                if (visibleTiles.any { it.key == "SECTION_MEMBERSHIPS" }) {
+                                    selectedSectionKey = "SECTION_MEMBERSHIPS"
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                item {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp, bottom = 2.dp, start = 2.dp, end = 2.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = cmsConfig.resolveText("admin.menu.section_title", "منوی اصلی پنل مدیریت"),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = DarkBrown,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MokAdminPalette.Navy900,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "${visibleTiles.size} بخش مجاز",
+                            text = "${JalaliCalendar.toPersianDigits(visibleTiles.size.toString())} بخش مجاز",
                             style = MaterialTheme.typography.labelSmall,
-                            color = DeepGold,
+                            color = MokAdminPalette.TextMuted,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
-                items(visibleTiles.chunked(2)) { pair ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                items(menuCategories, key = { it.first }) { (catKey, catTitle, tilesInCat) ->
+                    val isCatExpanded = catKey in expandedMenuCategories
+                    val catIcon = when (catKey) {
+                        "USERS_CORE" -> Icons.Default.AccountTree
+                        "REQUESTS_SUPPORT" -> Icons.Default.Inbox
+                        "STRUCTURES_EVENTS" -> Icons.Default.Apartment
+                        "CONTENT_MEDIA" -> Icons.Default.Article
+                        "SETTINGS_SECURITY" -> Icons.Default.Settings
+                        else -> Icons.Default.Tune
+                    }
+                    val alertSum = tilesInCat.sumOf { it.badgeCount }
+                    MokAdminAccordionSection(
+                        title = catTitle,
+                        expanded = isCatExpanded,
+                        onToggle = {
+                            expandedMenuCategories = if (isCatExpanded) {
+                                expandedMenuCategories - catKey
+                            } else {
+                                expandedMenuCategories + catKey
+                            }
+                        },
+                        icon = catIcon,
+                        countBadge = tilesInCat.size,
+                        alertBadgeCount = alertSum,
+                        headerTag = "admin_menu_cat_$catKey",
+                        contentPaddingDp = 10
                     ) {
-                        pair.forEach { tile ->
-                            AdminMenuGridTile(
-                                tile = tile,
-                                onClick = { selectedSectionKey = tile.key },
-                                modifier = Modifier.weight(1f)
-                            )
+                        tilesInCat.chunked(2).forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                pair.forEach { tile ->
+                                    AdminMenuGridTile(
+                                        tile = tile,
+                                        onClick = { selectedSectionKey = tile.key },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            }
                         }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
             }
@@ -726,14 +903,14 @@ fun AdminDashboardScreen(
             BackHandler { selectedSectionKey = null }
 
             Surface(
-                color = WarmWhite,
-                border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.35f)),
+                color = MokAdminPalette.Surface,
+                border = BorderStroke(0.8.dp, MokAdminPalette.Border),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -746,28 +923,29 @@ fun AdminDashboardScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                             contentDescription = "بازگشت به منوی مدیریت",
-                            tint = DeepGold,
+                            tint = MokAdminPalette.Navy800,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = cmsConfig.resolveText("admin.back_to_grid.label", "بازگشت به منوی مدیریت"),
-                            color = DarkBrown,
+                            color = MokAdminPalette.Navy900,
                             fontWeight = FontWeight.Bold
                         )
                     }
                     Surface(
-                        shape = RoundedCornerShape(50),
-                        color = activeTile.accentColor.copy(alpha = 0.12f)
+                        shape = RoundedCornerShape(6.dp),
+                        color = MokAdminPalette.Navy50,
+                        border = BorderStroke(0.6.dp, MokAdminPalette.Navy100)
                     ) {
                         Text(
                             text = activeTile.title,
                             style = MaterialTheme.typography.labelSmall,
-                            color = activeTile.accentColor,
+                            color = MokAdminPalette.Navy800,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                     }
                 }
@@ -777,8 +955,8 @@ fun AdminDashboardScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("admin_section_list"),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                contentPadding = PaddingValues(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 when (activeTile.key) {
                     "ADMIN_OVERVIEW" -> adminOverviewSection(
@@ -1389,202 +1567,232 @@ fun AdminDashboardScreen(
                     }
                 )
                 "REQUESTS" -> {
-                    item {
-                        Text(
-                            text = "درخواست‌های عضویت در تشکل‌ها (${scopedOrgMemberships.count { it.status == "PENDING" }} در انتظار تأیید)",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    if (scopedOrgMemberships.isEmpty()) {
-                        item { Text("درخواست عضویتی در تشکل‌ها ثبت نشده است.", style = MaterialTheme.typography.bodySmall) }
-                    } else {
-                        items(scopedOrgMemberships, key = { "orgmem_${it.id}" }) { mem ->
-                            val orgName = organizations.firstOrNull { it.id == mem.organizationId }?.name ?: mem.organizationId
-                            BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
-                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("$orgName • ${mem.trackKey}", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
-                                    Text(
-                                        text = "شناسه کاربر: ${mem.userId}${if (mem.subUnit.isNotBlank()) " • زیرمجموعه: ${mem.subUnit}" else ""} • وضعیت: ${mem.status}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = DeepGold
-                                    )
-                                    val orgMemOptions = listOf(
-                                        MokDropdownOption("PENDING", "در انتظار بررسی", testTag = "admin_org_mem_${mem.id}_PENDING"),
-                                        MokDropdownOption("APPROVED", "تأیید شده", testTag = "admin_org_mem_${mem.id}_APPROVED"),
-                                        MokDropdownOption("REJECTED", "رد شده", testTag = "admin_org_mem_${mem.id}_REJECTED")
-                                    )
-                                    MokStandardDropdown(
-                                        label = "وضعیت عضویت در تشکل",
-                                        options = orgMemOptions,
-                                        selectedValue = mem.status.uppercase(),
-                                        onSelect = { st -> viewModel.updateOrgMembershipStatus(mem.id, st) },
-                                        testTag = "admin_org_mem_${mem.id}_dropdown"
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    val smartMembershipRequests = scopedRequests
-                        .distinctByNormalizedId { it.id }
-                        .filter {
-                            it.requestType.equals("SMART_MEMBERSHIP", ignoreCase = true) ||
-                                it.participantRole.startsWith("SMART_MEMBERSHIP_", ignoreCase = true)
-                        }
-                    item {
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = GoldAccent.copy(alpha = 0.4f))
-                        Text(
-                            text = "پروفایل‌های هوشمند عضویت تشکل‌ها (${smartMembershipRequests.size} پرونده ثبت‌شده)",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = DarkBrown,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.testTag("admin_smart_membership_section_header")
-                        )
-                    }
-                    if (smartMembershipRequests.isEmpty()) {
-                        item {
-                            Text(
-                                text = "هنوز پروفایل هوشمند عضویتی ثبت نشده است.",
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                    } else {
-                        items(smartMembershipRequests, key = { "smart_mem_${it.id}" }) { req ->
-                            BetmoLuxuryGlassCard(
-                                shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("admin_smart_mem_card_${req.id}")
-                            ) {
-                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(
-                                        text = "${req.userName} (${req.phone})",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = DarkBrown,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = "${req.targetTitle} • وضعیت: ${UserRequestStatus.labelFa(req.status)} • ${JalaliCalendar.formatTimestamp(req.createdAt)}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = DeepGold
-                                    )
-                                    if (req.instrument.isNotBlank()) {
-                                        Text(
-                                            text = "ساز و سبک موسیقی: ${req.instrument}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = DarkBrown,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-                                    Text(
-                                        text = req.description,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = DarkBrown
-                                    )
-                                    val smartStatusOptions = UserRequestStatus.adminActionStatuses.map { st ->
-                                        MokDropdownOption(
-                                            value = st,
-                                            label = UserRequestStatus.labelFa(st),
-                                            testTag = "admin_smart_mem_${req.id}_status_$st"
-                                        )
-                                    }
-                                    MokStandardDropdown(
-                                        label = "تغییر وضعیت پرونده",
-                                        options = smartStatusOptions,
-                                        selectedValue = req.status.uppercase(),
-                                        onSelect = { st -> viewModel.updateRequestStatus(req.id, st) },
-                                        testTag = "admin_smart_mem_${req.id}_status_dropdown"
-                                    )
-                                }
-                            }
-                        }
-                    }
                     val distinctRequests = scopedRequests.distinctByNormalizedId { it.id }
-                    item {
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = GoldAccent.copy(alpha = 0.4f))
-                        Text("پیام‌ها و درخواست‌های عمومی / طرح‌ها", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(6.dp))
-                        val requestFilterOptions = UserRequestStatus.filterStatuses.map { (code, labelFa) ->
-                            val cnt = if (code == "ALL") distinctRequests.size
-                            else distinctRequests.count { it.status.equals(code, ignoreCase = true) }
-                            MokDropdownOption(
-                                value = code,
-                                label = labelFa,
-                                count = cnt,
-                                badgeColor = DeepGold,
-                                testTag = "admin_req_filter_$code"
-                            )
-                        }
-                        MokStandardDropdown(
-                            label = "فیلتر وضعیت درخواست‌ها",
-                            options = requestFilterOptions,
-                            selectedValue = selectedRequestStatusFilter,
-                            onSelect = { selectedRequestStatusFilter = it },
-                            testTag = "admin_req_filter_dropdown"
-                        )
+                    val smartMembershipRequests = distinctRequests.filter {
+                        it.requestType.equals("SMART_MEMBERSHIP", ignoreCase = true) ||
+                            it.participantRole.startsWith("SMART_MEMBERSHIP_", ignoreCase = true)
                     }
-                    val filteredRequests = distinctRequests
-                        .filter { req ->
-                            selectedRequestStatusFilter == "ALL" ||
-                                req.status.equals(selectedRequestStatusFilter, ignoreCase = true)
-                        }
-                    if (filteredRequests.isEmpty()) {
-                        item {
-                            Text(
-                                text = if (scopedRequests.isEmpty()) "هنوز پیام یا درخواستی ثبت نشده است."
-                                else "درخواستی با وضعیت انتخاب‌شده یافت نشد.",
-                                style = MaterialTheme.typography.bodyMedium
+                    val filteredRequests = distinctRequests.filter { req ->
+                        selectedRequestStatusFilter == "ALL" ||
+                            req.status.equals(selectedRequestStatusFilter, ignoreCase = true)
+                    }
+                    val newCount = distinctRequests.count { it.status.equals(UserRequestStatus.NEW, true) }
+                    val reviewingCount = distinctRequests.count {
+                        it.status.equals(UserRequestStatus.REVIEWING, true) ||
+                            it.status.equals(UserRequestStatus.REVIEWED, true)
+                    }
+                    val approvedCount = distinctRequests.count { it.status.equals(UserRequestStatus.APPROVED, true) }
+                    val rejectedCount = distinctRequests.count { it.status.equals(UserRequestStatus.REJECTED, true) }
+                    val suspendedCount = distinctRequests.count { it.status.equals(UserRequestStatus.SUSPENDED, true) }
+                    val pendingOrgMemCount = scopedOrgMemberships.count { it.status.equals(OrganizationMembershipStatus.PENDING, true) }
+
+                    item(key = "req_kpi_strip") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            MokAdminKpiTile(
+                                label = "همه",
+                                count = distinctRequests.size,
+                                accent = MokAdminPalette.Navy900,
+                                selected = selectedRequestStatusFilter == "ALL",
+                                tag = "admin_req_kpi_ALL",
+                                onClick = { selectedRequestStatusFilter = "ALL" },
+                                modifier = Modifier.weight(1f)
+                            )
+                            MokAdminKpiTile(
+                                label = "جدید",
+                                count = newCount,
+                                accent = MokAdminPalette.Warning,
+                                selected = selectedRequestStatusFilter == UserRequestStatus.NEW,
+                                tag = "admin_req_kpi_NEW",
+                                onClick = { selectedRequestStatusFilter = UserRequestStatus.NEW },
+                                modifier = Modifier.weight(1f)
+                            )
+                            MokAdminKpiTile(
+                                label = "در حال بررسی",
+                                count = reviewingCount,
+                                accent = MokAdminPalette.Warning,
+                                selected = selectedRequestStatusFilter == UserRequestStatus.REVIEWING,
+                                tag = "admin_req_kpi_REVIEWING",
+                                onClick = { selectedRequestStatusFilter = UserRequestStatus.REVIEWING },
+                                modifier = Modifier.weight(1f)
+                            )
+                            MokAdminKpiTile(
+                                label = "تأییدشده",
+                                count = approvedCount,
+                                accent = MokAdminPalette.Success,
+                                selected = selectedRequestStatusFilter == UserRequestStatus.APPROVED,
+                                tag = "admin_req_kpi_APPROVED",
+                                onClick = { selectedRequestStatusFilter = UserRequestStatus.APPROVED },
+                                modifier = Modifier.weight(1f)
+                            )
+                            MokAdminKpiTile(
+                                label = "ردشده",
+                                count = rejectedCount,
+                                accent = MokAdminPalette.Danger,
+                                selected = selectedRequestStatusFilter == UserRequestStatus.REJECTED,
+                                tag = "admin_req_kpi_REJECTED",
+                                onClick = { selectedRequestStatusFilter = UserRequestStatus.REJECTED },
+                                modifier = Modifier.weight(1f)
+                            )
+                            MokAdminKpiTile(
+                                label = "معلق",
+                                count = suspendedCount,
+                                accent = MokAdminPalette.Info,
+                                selected = selectedRequestStatusFilter == UserRequestStatus.SUSPENDED,
+                                tag = "admin_req_kpi_SUSPENDED",
+                                onClick = { selectedRequestStatusFilter = UserRequestStatus.SUSPENDED },
+                                modifier = Modifier.weight(1f)
                             )
                         }
-                    } else {
-                        itemsIndexed(
-                            items = filteredRequests,
-                            key = { idx, req -> "admin_req_${req.id.trim().ifBlank { idx.toString() }}" }
-                        ) { _, req ->
-                            BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
-                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("${req.userName} (${req.phone})", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
-                                    Text(
-                                        "${req.requestType} • ${req.targetTitle} • وضعیت: ${UserRequestStatus.labelFa(req.status)} • ${JalaliCalendar.formatTimestamp(req.createdAt)}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = DeepGold
-                                    )
-                                    if (req.participantRole.isNotBlank() || req.instrument.isNotBlank()) {
-                                        Text("نقش: ${req.participantRole} • ساز: ${req.instrument}", style = MaterialTheme.typography.labelSmall, color = DarkBrown)
-                                    }
-                                    Text(req.description, style = MaterialTheme.typography.bodyMedium)
-                                    if (req.reviewNotes.isNotBlank() || req.assignedTo.isNotBlank()) {
-                                        Text(
-                                            buildString {
-                                                if (req.assignedTo.isNotBlank()) append("مسئول بررسی: ${req.assignedTo}  ")
-                                                if (req.reviewNotes.isNotBlank()) append("یادداشت بررسی: ${req.reviewNotes}")
-                                            },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = DeepGold
-                                        )
-                                    }
-                                    val reqStatusOptions = UserRequestStatus.adminActionStatuses.map { st ->
-                                        MokDropdownOption(
-                                            value = st,
-                                            label = UserRequestStatus.labelFa(st),
-                                            testTag = "admin_req_${req.id}_status_$st"
-                                        )
-                                    }
-                                    MokStandardDropdown(
-                                        label = "تغییر وضعیت درخواست",
-                                        options = reqStatusOptions,
-                                        selectedValue = req.status.uppercase(),
-                                        onSelect = { st -> viewModel.updateRequestStatus(req.id, st) },
-                                        testTag = "admin_req_${req.id}_status_dropdown"
-                                    )
-                                    OutlinedButton(
+                    }
+
+                    item(key = "req_filter_accordion") {
+                        var filterExpanded by remember { mutableStateOf(false) }
+                        MokAdminAccordionSection(
+                            title = "فیلتر و مرتب‌سازی وضعیت درخواست‌ها",
+                            subtitle = "وضعیت فعال: ${if (selectedRequestStatusFilter == "ALL") "همه درخواست‌ها" else UserRequestStatus.labelFa(selectedRequestStatusFilter)}",
+                            expanded = filterExpanded,
+                            onToggle = { filterExpanded = !filterExpanded },
+                            icon = Icons.Default.FilterList,
+                            headerTag = "admin_req_filter_accordion_header",
+                            contentPaddingDp = 10
+                        ) {
+                            val requestFilterOptions = UserRequestStatus.filterStatuses.map { (code, labelFa) ->
+                                val cnt = if (code == "ALL") distinctRequests.size
+                                else distinctRequests.count { it.status.equals(code, ignoreCase = true) }
+                                MokDropdownOption(
+                                    value = code,
+                                    label = labelFa,
+                                    count = cnt,
+                                    badgeColor = MokAdminPalette.Navy700,
+                                    testTag = "admin_req_filter_$code"
+                                )
+                            }
+                            MokStandardDropdown(
+                                label = "فیلتر وضعیت درخواست‌ها",
+                                options = requestFilterOptions,
+                                selectedValue = selectedRequestStatusFilter,
+                                onSelect = { selectedRequestStatusFilter = it },
+                                testTag = "admin_req_filter_dropdown"
+                            )
+                        }
+                    }
+
+                    item(key = "req_general_accordion") {
+                        var showGeneralRequests by remember { mutableStateOf(true) }
+                        MokAdminAccordionSection(
+                            title = "پیام‌ها و درخواست‌های عمومی / طرح‌ها",
+                            subtitle = "برای مشاهده جزئیات کامل و تصمیم‌گیری، روی هر ردیف بزنید",
+                            expanded = showGeneralRequests,
+                            onToggle = { showGeneralRequests = !showGeneralRequests },
+                            icon = Icons.Default.Inbox,
+                            countBadge = filteredRequests.size,
+                            alertBadgeCount = newCount,
+                            headerTag = "admin_req_general_accordion_header",
+                            contentPaddingDp = 0
+                        ) {
+                            if (filteredRequests.isEmpty()) {
+                                Text(
+                                    text = if (scopedRequests.isEmpty()) "هنوز پیام یا درخواستی ثبت نشده است."
+                                    else "درخواستی با وضعیت انتخاب‌شده یافت نشد.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MokAdminPalette.TextMuted,
+                                    modifier = Modifier.padding(14.dp)
+                                )
+                            } else {
+                                CompactRequestsListHeader()
+                                filteredRequests.forEachIndexed { idx, req ->
+                                    CompactAdminRequestRow(
+                                        applicantName = req.userName,
+                                        phoneNumber = req.phone,
+                                        statusLabel = UserRequestStatus.labelFa(req.status),
+                                        rawStatus = req.status,
+                                        zebraAlt = idx % 2 == 1,
                                         onClick = { reviewingRequest = req },
-                                        border = BorderStroke(1.dp, GoldAccent),
-                                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("admin_req_review_btn_${req.id}")
-                                    ) {
-                                        Text("ثبت یادداشت / ارجاع بررسی", color = DarkBrown, fontWeight = FontWeight.SemiBold)
+                                        modifier = Modifier.testTag("admin_req_row_${req.id.trim().ifBlank { idx.toString() }}")
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    item(key = "req_smart_accordion") {
+                        var showSmartRequests by remember { mutableStateOf(false) }
+                        val newSmartCount = smartMembershipRequests.count { it.status.equals(UserRequestStatus.NEW, true) }
+                        MokAdminAccordionSection(
+                            title = "پروفایل‌های هوشمند عضویت تشکل‌ها",
+                            subtitle = "فهرست فشرده پرونده‌های عضویت هوشمند",
+                            expanded = showSmartRequests,
+                            onToggle = { showSmartRequests = !showSmartRequests },
+                            icon = Icons.Default.Groups,
+                            countBadge = smartMembershipRequests.size,
+                            alertBadgeCount = newSmartCount,
+                            headerTag = "admin_smart_membership_section_header",
+                            contentPaddingDp = 0
+                        ) {
+                            if (smartMembershipRequests.isEmpty()) {
+                                Text(
+                                    text = "هنوز پروفایل هوشمند عضویتی ثبت نشده است.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MokAdminPalette.TextMuted,
+                                    modifier = Modifier.padding(14.dp)
+                                )
+                            } else {
+                                CompactRequestsListHeader()
+                                smartMembershipRequests.forEachIndexed { idx, req ->
+                                    CompactAdminRequestRow(
+                                        applicantName = req.userName,
+                                        phoneNumber = req.phone,
+                                        statusLabel = UserRequestStatus.labelFa(req.status),
+                                        rawStatus = req.status,
+                                        zebraAlt = idx % 2 == 1,
+                                        onClick = { reviewingRequest = req },
+                                        modifier = Modifier.testTag("admin_smart_mem_card_${req.id}")
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    item(key = "req_org_memberships_accordion") {
+                        var showOrgMemberships by remember { mutableStateOf(false) }
+                        MokAdminAccordionSection(
+                            title = "درخواست‌های عضویت در تشکل‌ها",
+                            subtitle = "بررسی درخواست‌های عضویت مستقیم در تشکل‌های MOK",
+                            expanded = showOrgMemberships,
+                            onToggle = { showOrgMemberships = !showOrgMemberships },
+                            icon = Icons.Default.AccountTree,
+                            countBadge = scopedOrgMemberships.size,
+                            alertBadgeCount = pendingOrgMemCount,
+                            headerTag = "admin_org_memberships_accordion_header",
+                            contentPaddingDp = 0
+                        ) {
+                            if (scopedOrgMemberships.isEmpty()) {
+                                Text(
+                                    text = "درخواست عضویتی در تشکل‌ها ثبت نشده است.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MokAdminPalette.TextMuted,
+                                    modifier = Modifier.padding(14.dp)
+                                )
+                            } else {
+                                CompactRequestsListHeader()
+                                scopedOrgMemberships.forEachIndexed { idx, mem ->
+                                    val matchedUser = managedUsers.firstOrNull {
+                                        it.id == mem.userId || (mem.userPhone.isNotBlank() && it.phone == mem.userPhone)
                                     }
+                                    val applicantName = mem.userName.ifBlank { matchedUser?.name.orEmpty() }.ifBlank { mem.userId }
+                                    val phone = mem.userPhone.ifBlank { matchedUser?.phone.orEmpty() }
+                                    CompactAdminRequestRow(
+                                        applicantName = applicantName,
+                                        phoneNumber = phone,
+                                        statusLabel = OrganizationMembershipStatus.labelFa(mem.status),
+                                        rawStatus = mem.status,
+                                        zebraAlt = idx % 2 == 1,
+                                        onClick = { reviewingOrgMembership = mem },
+                                        modifier = Modifier.testTag("admin_org_mem_row_${mem.id}")
+                                    )
                                 }
                             }
                         }
@@ -2076,63 +2284,44 @@ fun AdminDashboardScreen(
         )
     }
     reviewingRequest?.let { targetReq ->
-        var noteText by remember(targetReq.id) { mutableStateOf(targetReq.reviewNotes) }
-        var assigneeText by remember(targetReq.id) { mutableStateOf(targetReq.assignedTo) }
-        var pickedStatus by remember(targetReq.id) { mutableStateOf(targetReq.status) }
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { reviewingRequest = null },
-            title = { Text("بررسی درخواست ${targetReq.userName}", color = DarkBrown) },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text("${targetReq.requestType} • ${targetReq.targetTitle}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
-                    MokStandardDropdown(
-                        label = "وضعیت درخواست",
-                        options = UserRequestStatus.adminActionStatuses.map { st ->
-                            MokDropdownOption(
-                                value = st,
-                                label = UserRequestStatus.labelFa(st),
-                                testTag = "admin_req_review_status_$st"
-                            )
-                        },
-                        selectedValue = pickedStatus.uppercase(),
-                        onSelect = { pickedStatus = it },
-                        testTag = "admin_req_review_status_dropdown"
+        val matchedUser = managedUsers.firstOrNull {
+            (targetReq.userId.isNotBlank() && it.id == targetReq.userId) ||
+                (targetReq.phone.isNotBlank() && it.phone == targetReq.phone)
+        }
+        val previousRequests = scopedRequests
+            .distinctByNormalizedId { it.id }
+            .filter { other ->
+                other.id != targetReq.id && (
+                    (targetReq.userId.isNotBlank() && other.userId == targetReq.userId) ||
+                        (targetReq.phone.isNotBlank() && other.phone == targetReq.phone)
                     )
-                    OutlinedTextField(
-                        value = assigneeText,
-                        onValueChange = { assigneeText = it },
-                        label = { Text("مسئول پیگیری (اختیاری)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().testTag("admin_req_assignee_input")
-                    )
-                    OutlinedTextField(
-                        value = noteText,
-                        onValueChange = { noteText = it },
-                        label = { Text("یادداشت بررسی / پاسخ داخلی") },
-                        minLines = 3,
-                        modifier = Modifier.fillMaxWidth().testTag("admin_req_notes_input")
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        viewModel.updateRequestStatus(
-                            requestId = targetReq.id,
-                            status = pickedStatus,
-                            reviewNotes = noteText,
-                            assignedTo = assigneeText
-                        )
-                        reviewingRequest = null
-                    },
-                    modifier = Modifier.testTag("admin_req_review_save_btn")
-                ) { Text("ثبت تغییرات") }
-            },
-            dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { reviewingRequest = null }) { Text("بستن") }
+            }
+        AdminRequestDetailDialog(
+            request = targetReq,
+            matchedUser = matchedUser,
+            previousRequests = previousRequests,
+            onDismiss = { reviewingRequest = null },
+            onSaveDecision = { status, reviewNotes, assignedTo ->
+                viewModel.updateRequestStatus(
+                    requestId = targetReq.id,
+                    status = status,
+                    reviewNotes = reviewNotes,
+                    assignedTo = assignedTo
+                )
+            }
+        )
+    }
+    reviewingOrgMembership?.let { targetMem ->
+        val matchedUser = managedUsers.firstOrNull {
+            it.id == targetMem.userId || (targetMem.userPhone.isNotBlank() && it.phone == targetMem.userPhone)
+        }
+        AdminOrgMembershipDetailDialog(
+            membership = targetMem,
+            organizations = organizations,
+            matchedUser = matchedUser,
+            onDismiss = { reviewingOrgMembership = null },
+            onSelectStatus = { st ->
+                viewModel.updateOrgMembershipStatus(targetMem.id, st)
             }
         )
     }
@@ -2190,6 +2379,7 @@ fun AdminDashboardScreen(
             viewModel.manageChatRoomMembers(rId, addId, removeId)
         }
     )
+    }
 }
 
 @Composable
@@ -2197,10 +2387,13 @@ private fun AdminAddButton(label: String, onClick: () -> Unit) {
     Button(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().height(48.dp),
-        shape = RoundedCornerShape(14.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = WarmWhite)
+        shape = RoundedCornerShape(8.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MokAdminPalette.Navy800,
+            contentColor = MokAdminPalette.TextOnNavy
+        )
     ) {
-        Icon(Icons.Default.Add, contentDescription = null, tint = GoldLight)
+        Icon(Icons.Default.Add, contentDescription = null, tint = MokAdminPalette.TextOnNavy)
         Spacer(Modifier.width(6.dp))
         Text(label, fontWeight = FontWeight.Bold)
     }
@@ -2220,80 +2413,60 @@ private fun AdminMenuGridTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val tileColors = com.example.ui.theme.rememberMokResolvedColors(
-        componentId = "admin_menu_tile",
-        sectionId = com.example.ui.theme.MokThemeSections.ADMIN,
-        defaultContainerColor = WarmWhite,
-        defaultAccentColor = tile.accentColor,
-        defaultTitleColor = DarkBrown,
-        defaultIconColor = tile.accentColor
-    )
-    val tileGrad = tileColors.surfaceGradientBrush()
-        ?: if (tileColors.hasSurfaceOverride || tileColors.hasBackgroundOverride) {
-            Brush.verticalGradient(listOf(tileColors.containerColor, tileColors.containerSecondaryColor))
-        } else {
-            Brush.verticalGradient(listOf(WarmWhite, tile.accentColor.copy(alpha = 0.06f)))
-        }
-    val tileIconTint = if (tileColors.hasIconOverride) tileColors.iconTintColor else tile.accentColor
-    val tileTitleColor = if (tileColors.hasTitleOverride || tileColors.hasSurfaceOverride) tileColors.titleColor else DarkBrown
-
-    BetmoLuxuryGlassCard(
+    Surface(
         modifier = modifier
-            .heightIn(min = 106.dp)
+            .heightIn(min = 82.dp)
             .testTag("admin_grid_tile_${tile.key}"),
-        cardId = "admin_menu_tile",
-        sectionId = com.example.ui.theme.MokThemeSections.ADMIN,
-        shape = RoundedCornerShape(16.dp),
-        borderStroke = BorderStroke(1.dp, tile.accentColor.copy(alpha = 0.28f)),
-        shadowElevation = 4.dp,
+        shape = RoundedCornerShape(8.dp),
+        color = MokAdminPalette.SurfaceAlt,
+        border = BorderStroke(0.8.dp, MokAdminPalette.Border),
         onClick = onClick
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(tileGrad)
-                .padding(horizontal = 10.dp, vertical = 12.dp)
+                .padding(horizontal = 8.dp, vertical = 10.dp)
         ) {
             if (tile.badgeCount > 0) {
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = StageBurgundy,
+                    color = MokAdminPalette.Danger,
                     modifier = Modifier.align(Alignment.TopEnd)
                 ) {
                     Text(
-                        text = tile.badgeCount.coerceAtMost(99).toString(),
+                        text = JalaliCalendar.toPersianDigits(tile.badgeCount.coerceAtMost(99).toString()),
                         style = MaterialTheme.typography.labelSmall,
-                        color = WarmWhite,
+                        color = MokAdminPalette.TextOnNavy,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                     )
                 }
             }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 4.dp),
+                    .padding(top = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(tileIconTint.copy(alpha = 0.14f)),
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MokAdminPalette.Navy50),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = tile.icon,
                         contentDescription = tile.title,
-                        tint = tileIconTint,
-                        modifier = Modifier.size(22.dp)
+                        tint = MokAdminPalette.Navy800,
+                        modifier = Modifier.size(19.dp)
                     )
                 }
                 Text(
                     text = tile.title,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = tileTitleColor,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MokAdminPalette.Navy900,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
@@ -2314,16 +2487,32 @@ private fun AdminItemRow(
     actionTag: String = "",
     onDelete: () -> Unit
 ) {
-    BetmoLuxuryGlassCard(
-        shape = RoundedCornerShape(14.dp),
-        modifier = if (isHidden) Modifier.alpha(0.55f) else Modifier
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = MokAdminPalette.Surface,
+        border = BorderStroke(0.8.dp, MokAdminPalette.Border),
+        modifier = (if (isHidden) Modifier.alpha(0.55f) else Modifier).fillMaxWidth()
     ) {
-        Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MokAdminPalette.Navy900,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MokAdminPalette.TextSecondary
+                )
             }
-            IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, contentDescription = "ویرایش", tint = DarkBrown) }
+            IconButton(onClick = onEdit) {
+                Icon(Icons.Default.Edit, contentDescription = "ویرایش", tint = MokAdminPalette.Navy800)
+            }
             IconButton(
                 onClick = onDelete,
                 modifier = if (actionTag.isNotBlank()) Modifier.testTag(actionTag) else Modifier
@@ -2332,13 +2521,13 @@ private fun AdminItemRow(
                     Icon(
                         imageVector = if (isHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                         contentDescription = if (isHidden) "نمایان کردن" else "مخفی کردن",
-                        tint = if (isHidden) MaterialTheme.colorScheme.error else DarkBrown
+                        tint = if (isHidden) MokAdminPalette.Danger else MokAdminPalette.Navy700
                     )
                 } else {
                     Icon(
                         imageVector = Icons.Default.Delete,
                         contentDescription = "حذف",
-                        tint = MaterialTheme.colorScheme.error
+                        tint = MokAdminPalette.Danger
                     )
                 }
             }
@@ -2357,9 +2546,19 @@ private fun ContactSettingsEditorCard(current: ContactSettings, onSave: (Contact
     var socialLinks by remember(current) { mutableStateOf(current.socialLinks) }
     var aboutText by remember(current) { mutableStateOf(current.aboutText) }
 
-    BetmoLuxuryGlassCard(shape = RoundedCornerShape(18.dp)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("تنظیمات مرکزی تماس MOK", style = MaterialTheme.typography.titleLarge, color = DarkBrown, fontWeight = FontWeight.Bold)
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MokAdminPalette.Surface,
+        border = BorderStroke(0.8.dp, MokAdminPalette.Border),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                "تنظیمات مرکزی تماس MOK",
+                style = MaterialTheme.typography.titleMedium,
+                color = MokAdminPalette.Navy900,
+                fontWeight = FontWeight.Bold
+            )
             OutlinedTextField(value = academyName, onValueChange = { academyName = it }, label = { Text("نام پلتفرم") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = teacherName, onValueChange = { teacherName = it }, label = { Text("مسئول هماهنگی") }, modifier = Modifier.fillMaxWidth().testTag("admin_teacher_name_input"))
             OutlinedTextField(value = primaryPhone, onValueChange = { primaryPhone = it }, label = { Text("شماره تماس پشتیبانی") }, modifier = Modifier.fillMaxWidth().testTag("admin_phone_input"))
@@ -2368,7 +2567,7 @@ private fun ContactSettingsEditorCard(current: ContactSettings, onSave: (Contact
             OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("نشانی") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = socialLinks, onValueChange = { socialLinks = it }, label = { Text("یادداشت کانال‌های رسمی") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = aboutText, onValueChange = { aboutText = it }, label = { Text("معرفی MOK") }, minLines = 3, modifier = Modifier.fillMaxWidth())
-            OutlinedButton(
+            Button(
                 onClick = {
                     onSave(
                         ContactSettings(
@@ -2384,9 +2583,12 @@ private fun ContactSettingsEditorCard(current: ContactSettings, onSave: (Contact
                         )
                     )
                 },
-                border = BorderStroke(1.2.dp, GoldAccent),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = DarkBrown),
-                modifier = Modifier.fillMaxWidth().height(50.dp).testTag("admin_save_contact_button")
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MokAdminPalette.Navy800,
+                    contentColor = MokAdminPalette.TextOnNavy
+                ),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("admin_save_contact_button")
             ) { Text("ذخیره تنظیمات تماس", fontWeight = FontWeight.Bold) }
         }
     }

@@ -105,7 +105,7 @@ object UnifiedAdminProjectionHelper {
                 "UNIVERSITY" to "تشکل‌های دانشجویی"
             combined.contains("نوازند") || combined.contains("موزیسین") || combined.contains("musician") ->
                 "MUSICIANS" to "تشکل نوازندگان و موزیسین‌ها"
-            else -> "CIVIC" to "تشکل‌های شهروندان آزاد"
+            else -> "CIVIC" to "تشکل‌های شهروندی"
         }
     }
 
@@ -254,8 +254,7 @@ object UnifiedAdminProjectionHelper {
             val (subKey, subLabel) = resolveClubSubCategory(cid, c.name)
             val list = countsFor(SectionType.CLUB, cid)
             val activeList = list.filter { it.status == SectionMembershipStatus.ACTIVE }
-            val resolvedCap = cfg?.capacityCount ?: existing?.capacity ?: (if (cid == "club_public") 120 else 40)
-            val capM = computeCapacityMetrics(resolvedCap, activeList.size)
+            val capM = computeCapacityMetrics(0, activeList.size)
             result["CLUB:$cid"] = UnifiedStructureItem(
                 id = cid,
                 sectionType = SectionType.CLUB,
@@ -294,9 +293,7 @@ object UnifiedAdminProjectionHelper {
             val (subKey, subLabel) = resolveClubSubCategory(cid, v.name)
             val list = countsFor(SectionType.CLUB, cid)
             val activeList = list.filter { it.status == SectionMembershipStatus.ACTIVE }
-            val vCap = v.capacity.filter { it.isDigit() }.toIntOrNull() ?: 0
-            val resolvedCap = cfg?.capacityCount ?: if (vCap > 0) vCap else (existing?.capacity ?: 0)
-            val capM = computeCapacityMetrics(resolvedCap, activeList.size)
+            val capM = computeCapacityMetrics(0, activeList.size)
             val vFacilities = v.styles.split("،", ",").map { it.trim() }.filter { it.isNotBlank() }
             if (existing != null) {
                 result["CLUB:$cid"] = existing.copy(
@@ -505,7 +502,7 @@ object UnifiedAdminProjectionHelper {
         val orgSectors = listOf(
             "STUDENT" to "تشکل‌های دانش‌آموزی",
             "UNIVERSITY" to "تشکل‌های دانشجویی",
-            "CIVIC" to "تشکل‌های شهروندان آزاد",
+            "CIVIC" to "تشکل‌های شهروندی",
             "MUSICIANS" to "تشکل نوازندگان و موزیسین‌ها"
         ).mapNotNull { (secKey, secLabel) ->
             val units = orgItems.filter { it.subCategoryKey == secKey }.map(::makeUnitNode)

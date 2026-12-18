@@ -20,10 +20,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Forum
-import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.PlayCircleOutline
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -48,7 +46,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.R
 import com.example.data.model.AudioRoomAccessLevel
 import com.example.data.model.AudioRoomItem
 import com.example.data.model.ClubExecutiveRequest
@@ -70,7 +67,6 @@ import com.example.ui.components.LuxuryGoldButton
 import com.example.ui.components.SectionMembershipUserCard
 import com.example.ui.components.clubDrawableForGenre
 import com.example.ui.components.venueAccentForType
-import com.example.ui.theme.CreamBg
 import com.example.ui.theme.DarkBrown
 import com.example.ui.theme.DeepGold
 import com.example.ui.theme.FestivalAmber
@@ -78,7 +74,6 @@ import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
-import com.example.util.JalaliCalendar
 
 @Composable
 fun ClubSubscriptionDetailScreen(
@@ -122,15 +117,6 @@ fun ClubSubscriptionDetailScreen(
     val canAccessChat = isActiveMember || portalSession.isAdminSession
 
     val stageAccent = venueAccentForType(venue.venueType)
-    val capacityCount = clubConfig?.capacityCount ?: 0
-    val capacityDisplay = if (capacityCount > 0) {
-        "${JalaliCalendar.toPersianDigits(capacityCount.toString())} نفر"
-    } else {
-        "— نفر"
-    }
-
-    val clubWelcomeSummary = clubWelcomeForGenre(venue)
-    val clubMissionBullets = clubMissionBulletsForGenre(venue)
     val clubRequests = userRequests.filter {
         it.clubId == venue.id || it.clubTitle == venue.name
     }
@@ -161,208 +147,52 @@ fun ClubSubscriptionDetailScreen(
                     color = GoldLight,
                     fontWeight = FontWeight.Bold
                 )
-                Text(
-                    text = "به ${venue.name} خوش آمدید",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = WarmWhite
-                )
-            }
-        }
-
-        item {
-            BetmoLuxuryGlassCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 760.dp)
-                    .testTag("club_capacity_card"),
-                cardId = "club_subscription_detail_card",
-                sectionId = com.example.ui.theme.MokThemeSections.CLUBS,
-                shape = RoundedCornerShape(18.dp),
-                borderStroke = BorderStroke(1.dp, stageAccent.copy(alpha = 0.5f))
-            ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Default.Groups, contentDescription = null, tint = stageAccent)
-                            Text(
-                                text = "ظرفیت اعضای ${venue.name}",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Text(
-                            text = "ظرفیت قابل پذیرش در هر نشست • تعیین توسط مدیریت",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = DarkBrown.copy(alpha = 0.78f)
-                        )
-                    }
-                    Surface(
-                        color = stageAccent.copy(alpha = 0.14f),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, stageAccent.copy(alpha = 0.45f))
-                    ) {
-                        Text(
-                            text = capacityDisplay,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = stageAccent,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        item {
-            BetmoLuxuryGlassCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 760.dp)
-                    .testTag("club_mission_card"),
-                shape = RoundedCornerShape(18.dp),
-                borderStroke = BorderStroke(1.dp, DeepGold.copy(alpha = 0.45f))
-            ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "به ${venue.name} خوش آمدید",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = clubWelcomeSummary,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = DarkBrown.copy(alpha = 0.88f)
-                    )
-                    HorizontalDivider(color = DeepGold.copy(alpha = 0.25f))
-                    Text(
-                        text = "رسالت، امکانات و خدمات ${venue.name}",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = DeepGold,
-                        fontWeight = FontWeight.Bold
-                    )
-                    clubMissionBullets.forEachIndexed { idx, item ->
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            Text(
-                                text = "${JalaliCalendar.toPersianDigits((idx + 1).toString())}.",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = stageAccent,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = item,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = DarkBrown
-                            )
-                        }
-                    }
-
-                    Surface(
-                        color = FestivalAmber.copy(alpha = 0.12f),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, FestivalAmber.copy(alpha = 0.4f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "نکته شفافیت اجرایی: ثبت درخواست اجرای زنده، هماهنگی تالار، تجهیزات صوتی و فیلم‌برداری منوط به بررسی تیم اجرایی، ظرفیت برنامه‌ها و توافقات لازم است و اجرای رایگان به‌صورت قطعی تضمین نمی‌شود.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = DarkBrown,
-                            modifier = Modifier.padding(10.dp)
-                        )
-                    }
-                }
             }
         }
 
         if (!isActiveMember) {
-            item {
-                BetmoLuxuryGlassCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 760.dp)
-                        .testTag("club_limited_preview_card"),
-                    shape = RoundedCornerShape(18.dp),
-                    borderStroke = BorderStroke(1.dp, Color(0xFF9C2B2E).copy(alpha = 0.35f))
-                ) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "حالت پیش‌نمایش محدود",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = DarkBrown,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Icon(Icons.Default.Lock, contentDescription = null, tint = Color(0xFF9C2B2E))
-                        }
-                        Text(
-                            text = "تا پیش از تأیید درخواست عضویت، تنها به پیش‌نمایش محدود این بخش دسترسی دارید:",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = DarkBrown.copy(alpha = 0.85f)
-                        )
-                        listOf(
-                            "خلاصه‌ای از فضای ${venue.name}",
-                            "بخشی محدود از گفت‌وگوها (ارسال پیام و فایل پس از تأیید عضویت)",
-                            "نمونه و خلاصه‌ای از ویدئوهای اجراها",
-                            "آشنایی با امکانات و فعالیت‌های کلوب"
-                        ).forEach { line ->
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Default.PlayCircleOutline, contentDescription = null, tint = DeepGold)
-                                Text(line, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
-                            }
-                        }
-
-                        if (sampleEvents.isNotEmpty()) {
-                            HorizontalDivider(color = DeepGold.copy(alpha = 0.2f))
-                            Text(
-                                text = "نمونه‌ای از رویدادها و اجراهای مرتبط:",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = DeepGold,
-                                fontWeight = FontWeight.Bold
-                            )
-                            sampleEvents.forEach { ev ->
-                                OutlinedButton(
-                                    onClick = { onOpenEvent(ev.id) },
-                                    border = BorderStroke(1.dp, DeepGold.copy(alpha = 0.5f)),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text("${ev.title} • ${ev.dateText}", color = DarkBrown)
+            if (sampleEvents.isNotEmpty() || canAccessChat) {
+                item {
+                    BetmoLuxuryGlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 760.dp)
+                            .testTag("club_limited_preview_card"),
+                        shape = RoundedCornerShape(18.dp),
+                        borderStroke = BorderStroke(1.dp, DeepGold.copy(alpha = 0.35f))
+                    ) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (sampleEvents.isNotEmpty()) {
+                                Text(
+                                    text = "رویدادها و اجراهای مرتبط",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = DeepGold,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                sampleEvents.forEach { ev ->
+                                    OutlinedButton(
+                                        onClick = { onOpenEvent(ev.id) },
+                                        border = BorderStroke(1.dp, DeepGold.copy(alpha = 0.5f)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text("${ev.title} • ${ev.dateText}", color = DarkBrown)
+                                    }
                                 }
                             }
-                        }
 
-                        if (canAccessChat) {
-                            Button(
-                                onClick = { onOpenClubChat(venue) },
-                                colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .testTag("club_admin_enter_chat_btn")
-                            ) {
-                                Icon(Icons.Default.Forum, contentDescription = null)
-                                Spacer(Modifier.width(8.dp))
-                                Text("ورود مدیریتی به اتاق گفت‌وگوی کلوب", fontWeight = FontWeight.Bold)
+                            if (canAccessChat) {
+                                Button(
+                                    onClick = { onOpenClubChat(venue) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("club_admin_enter_chat_btn")
+                                ) {
+                                    Icon(Icons.Default.Forum, contentDescription = null)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("ورود مدیریتی به اتاق گفت‌وگوی کلوب", fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
                     }
@@ -561,12 +391,6 @@ fun ClubSubscriptionDetailScreen(
 
                     HorizontalDivider(color = DeepGold.copy(alpha = 0.25f))
 
-                    Text(
-                        text = "قوانین و روند عضویت: عضویت در ${venue.name} پس از ثبت درخواست عضویت و بررسی و تأیید مدیریت فعال می‌شود.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = DarkBrown.copy(alpha = 0.85f)
-                    )
-
                     if (isActiveMember) {
                         Surface(
                             color = TraditionalJade.copy(alpha = 0.12f),
@@ -741,7 +565,7 @@ internal fun ClubExecutiveRequestDialog(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "توجه: هماهنگی تالار، تجهیزات و فیلم‌برداری پس از بررسی تیم اجرایی و در نظر گرفتن ظرفیت و توافقات لازم انجام می‌شود و به‌معنای اجرای رایگان قطعی نیست.",
+                            text = "توجه: هماهنگی تالار، تجهیزات و فیلم‌برداری پس از بررسی تیم اجرایی و توافقات لازم انجام می‌شود و به‌معنای اجرای رایگان قطعی نیست.",
                             style = MaterialTheme.typography.bodySmall,
                             color = DarkBrown,
                             modifier = Modifier.padding(8.dp)
@@ -826,44 +650,5 @@ internal fun ClubExecutiveRequestDialog(
                 Text("انصراف", color = DarkBrown)
             }
         }
-    )
-}
-
-private fun clubWelcomeForGenre(venue: Venue): String {
-    val g = venue.genreKey.lowercase()
-    return when {
-        g == "traditional" || venue.id.contains("traditional") ->
-            "کلوب سنتی بستری تخصصی برای ارتباط، هم‌نوازی، مبادله ردیف و دستگاه‌ها و هماهنگی اجراهای موسیقی ایرانی و مقامی در کرمانشاه است."
-        g == "pop" || venue.id.contains("pop") ->
-            "کلوب پاپ فضایی پویا برای ارتباط خوانندگان، تنظیم‌کنندگان و نوازندگان پاپ، تولید آثار تازه و برنامه‌ریزی اجراهای صحنه‌ای است."
-        g == "rock" || venue.id.contains("rock") ->
-            "کلوب راک محفل تخصصی بندها، گیتاریست‌ها، درامرها و علاقه‌مندان راک و تلفیقی برای تمرین گروهی، تبادل تجربه صدابرداری و هماهنگی اجراست."
-        g == "classic" || venue.id.contains("classic") ->
-            "کلوب کلاسیک محیطی منظم برای نوازندگان سازهای کلاسیک، رسیتال‌های مجلسی، تبادل پارتیتور و آماده‌سازی اجراهای تخصصی است."
-        else ->
-            "فضای تخصصی گفت‌وگو، تعامل، هم‌نوازی و پیگیری اجراهای هنری در ${venue.name}."
-    }
-}
-
-private fun clubMissionBulletsForGenre(venue: Venue): List<String> {
-    val genreFocus = when (venue.genreKey.lowercase()) {
-        "traditional" -> "موسیقی سنتی و مقامی"
-        "pop" -> "موسیقی پاپ"
-        "rock" -> "موسیقی راک و آلترناتیو"
-        "classic" -> "موسیقی کلاسیک و مجلسی"
-        else -> venue.styles.ifBlank { venue.name }
-    }
-    return listOf(
-        "ایجاد فضای گفت‌وگوی تخصصی و تعامل مستقیم میان فعالان $genreFocus",
-        "هماهنگی تشکیل گروه‌های هم‌نوازی، دوئت‌ها و آنسامبل‌های مرتبط با سبک کلوب",
-        "ثبت درخواست برگزاری اجرای زنده و بررسی اجرایی با هماهنگی تیم پشتیبانی کلوب",
-        "هماهنگی اولیه مکان و تالار اجرا در چارچوب برنامه‌های تأییدشده و ظرفیت موجود",
-        "بررسی نیازهای صوتی، نورپردازی و تجهیزات فنی متناسب با استاندارد $genreFocus",
-        "ثبت درخواست بررسی امکان فیلم‌برداری و ضبط اجرا پس از تایید تیم اجرایی",
-        "ثبت و همفکری روی ایده‌های تازه موسیقایی، پروژه‌های صحنه‌ای و تک‌نوازی",
-        "دسترسی اعضا به آرشیو ویدئوهای منتخب و گزیده اجراهای پیشین کلوب",
-        "اطلاع‌رسانی منظم درباره نشست‌ها، کارگاه‌ها و فراخوان‌های تخصصی کلوب",
-        "انتقال تجربه تنظیم، صدابرداری، انتخاب رپرتوار و آماده‌سازی اجرا",
-        "رصد و پیگیری وضعیت درخواست‌ها با پاسخ شفاف مدیر کلوب و تیم اجرایی"
     )
 }

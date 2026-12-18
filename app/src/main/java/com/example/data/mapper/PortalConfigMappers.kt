@@ -541,16 +541,26 @@ internal object PortalConfigMappers {
 
     fun mapBargRizanArchiveVideos(obj: JSONObject?): List<BargRizanArchiveVideo> = buildList {
         obj?.optJSONArray("items")?.mapObjects { o ->
+            val id = o.str("id")
+            val ts = o.lng("publishedAtMs", "published_at_ms").takeIf { it > 0L }
+                ?: o.lng("createdAtMs", "created_at_ms").takeIf { it > 0L }
+                ?: com.example.data.model.BargRizanVideoSorter.parseIsoEpochMs(o.str("createdAt", "created_at")).takeIf { it > 0L }
+                ?: com.example.data.model.BargRizanVideoSorter.extractEpochFromId(id)
             add(
                 BargRizanArchiveVideo(
-                    id = o.str("id"),
+                    id = id,
                     title = o.str("title"),
                     description = o.str("description"),
                     videoUrl = o.str("videoUrl", "video_url"),
                     coverUrl = o.str("coverUrl", "cover_url"),
                     published = o.bool("published", default = true),
                     sortOrder = o.lng("sortOrder", "sort_order"),
-                    createdAtText = o.str("createdAtText", "created_at_text")
+                    createdAtText = o.str("createdAtText", "created_at_text"),
+                    publishedAtMs = ts,
+                    viewCount = o.lng("viewCount", "view_count").coerceAtLeast(0L),
+                    likesCount = o.lng("likesCount", "likes_count").toInt().coerceAtLeast(0),
+                    commentsCount = o.lng("commentsCount", "comments_count").toInt().coerceAtLeast(0),
+                    likedByMe = o.bool("likedByMe", "liked_by_me", default = false)
                 )
             )
         }
@@ -568,6 +578,8 @@ internal object PortalConfigMappers {
                     put("published", v.published)
                     put("sortOrder", v.sortOrder)
                     put("createdAtText", v.createdAtText)
+                    if (v.publishedAtMs > 0L) put("publishedAtMs", v.publishedAtMs)
+                    if (v.viewCount > 0L) put("viewCount", v.viewCount)
                 })
             }
         })

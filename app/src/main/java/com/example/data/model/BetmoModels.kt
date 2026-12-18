@@ -737,6 +737,10 @@ data class MediaItem(
     val instrumentTag: String = "",
     val genreTag: String = "",
     val viewCount: Long = 0L,
+    val likesCount: Int = 0,
+    val commentsCount: Int = 0,
+    val likedByMe: Boolean = false,
+    val publishedAtMs: Long = 0L,
     val approved: Boolean = true,
     val featured: Boolean = false,
     val active: Boolean = true,
@@ -2435,7 +2439,7 @@ enum class OrgIntroVideoCategory(
 ) {
     STUDENT_SCHOOL("student_school", "تشکل دانش‌آموزی"),
     UNIVERSITY("university", "تشکل‌های دانشجویی"),
-    CIVIC("civic", "تشکل شهروندان آزاد"),
+    CIVIC("civic", "تشکل شهروندی"),
     MUSICIANS("musicians", "تشکل نوازندگان و موزیسین‌های خارج از مجموعه")
 }
 
@@ -2515,7 +2519,12 @@ data class BargRizanArchiveVideo(
     val coverUrl: String = "",
     val published: Boolean = true,
     val sortOrder: Long = 0L,
-    val createdAtText: String = ""
+    val createdAtText: String = "",
+    val publishedAtMs: Long = 0L,
+    val viewCount: Long = 0L,
+    val likesCount: Int = 0,
+    val commentsCount: Int = 0,
+    val likedByMe: Boolean = false
 )
 
 

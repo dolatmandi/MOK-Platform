@@ -1029,7 +1029,7 @@ fun OrganizationEditDialog(initial: OrganizationItem?, onDismiss: () -> Unit, on
     val sectors = listOf(
         "STUDENT_SCHOOL" to "تشکل دانش‌آموزی",
         "UNIVERSITY" to "تشکل‌های دانشجویی",
-        "CIVIC" to "تشکل شهروندان آزاد",
+        "CIVIC" to "تشکل شهروندی",
         "MUSICIANS" to "نوازندگان و موزیسین‌های خارج از مجموعه"
     )
 

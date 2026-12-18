@@ -1762,10 +1762,95 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         );
       }
 
+      // --- BARG-RIZAN VIDEOS SORTING, VIEWS, LIKES & COMMENTS ---
+      if (req.method === "GET" && url.pathname === "/api/portal/barg-rizan/videos") {
+        const result = await authService.listBargRizanVideos({
+          token: extractBearer(req),
+          sort: url.searchParams.get("sort") || "newest",
+          page: Number(url.searchParams.get("page") || 1),
+          pageSize: Number(url.searchParams.get("pageSize") || 20),
+          videoType: url.searchParams.get("videoType") || "",
+          includeUnpublished: url.searchParams.get("includeUnpublished") === "true",
+        });
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message },
+          nowMs()
+        );
+      }
+
+      if (url.pathname.startsWith("/api/portal/barg-rizan/videos/")) {
+        const segments = url.pathname
+          .slice("/api/portal/barg-rizan/videos/".length)
+          .split("/")
+          .filter(Boolean)
+          .map((s) => decodeURIComponent(s));
+        const videoId = segments[0] || "";
+        const sub = segments[1] || "";
+        const commentId = segments[2] || "";
+        const token = extractBearer(req);
+        const respond = (result) => sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message },
+          nowMs()
+        );
+
+        if (req.method === "POST" && sub === "view" && segments.length === 2) {
+          const body = await readJsonBody(req);
+          return respond(await authService.recordBargRizanVideoView({
+            token,
+            videoId,
+            videoType: body.videoType || url.searchParams.get("videoType") || "",
+            watchedMs: body.watchedMs,
+            durationMs: body.durationMs,
+            percentWatched: body.percentWatched,
+          }));
+        }
+
+        if (req.method === "POST" && sub === "like" && segments.length === 2) {
+          const body = await readJsonBody(req);
+          return respond(await authService.toggleBargRizanVideoLike({
+            token,
+            videoId,
+            videoType: body.videoType || url.searchParams.get("videoType") || "",
+            action: body.action || "toggle",
+          }));
+        }
+
+        if (req.method === "GET" && sub === "comments" && segments.length === 2) {
+          return respond(await authService.listBargRizanVideoComments({
+            token,
+            videoId,
+            videoType: url.searchParams.get("videoType") || "",
+          }));
+        }
+
+        if (req.method === "POST" && sub === "comments" && segments.length === 2) {
+          const body = await readJsonBody(req);
+          return respond(await authService.addBargRizanVideoComment({
+            token,
+            videoId,
+            videoType: body.videoType || url.searchParams.get("videoType") || "",
+            body: body.body || "",
+          }));
+        }
+
+        if (req.method === "DELETE" && sub === "comments" && commentId && segments.length === 3) {
+          return respond(await authService.deleteBargRizanVideoComment({
+            token,
+            videoId,
+            videoType: url.searchParams.get("videoType") || "",
+            commentId,
+          }));
+        }
+      }
+
       // --- PORTAL CONFIG, SYNC, TICKETS, NOTIFICATIONS, STATS ---
       if (req.method === "GET" && url.pathname === "/api/portal/sync") {
         const result = typeof authService.getPortalSync === "function"
-          ? await authService.getPortalSync()
+          ? await authService.getPortalSync({ token: extractBearer(req) })
           : { ok: false, status: 501, code: "NOT_IMPLEMENTED", message: "همگام‌سازی فعال نیست." };
         return sendJson(
           res,
@@ -1776,7 +1861,7 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
       }
 
       if (req.method === "GET" && url.pathname === "/api/portal/config") {
-        const result = await authService.getPortalConfig();
+        const result = await authService.getPortalConfig({ token: extractBearer(req) });
         return sendJson(
           res,
           result.status,

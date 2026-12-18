@@ -18,8 +18,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -126,29 +124,6 @@ fun StudentSchoolSectorScreen(
     val targetOrgId = studentOrg?.id ?: "org_student_school"
     val myStudentMemberships = memberships.filter { it.organizationId == targetOrgId }
 
-    val studentTracks = listOf(
-        Triple(
-            "PUBLIC",
-            "الف) اعضای عمومی",
-            "ویژه والدین هنرجویان، دوستان، آشنایان و علاقه‌مندان؛ بدون نیاز به ثبت‌نام می‌توانید اجراهای دانش‌آموزی، تالارها، فروشگاه‌ها و برنامه‌ها را ببینید یا به‌صورت عمومی عضو شوید."
-        ) to UserPosition.PUBLIC,
-        Triple(
-            "SPECIALIZED",
-            "ب) اعضای خصوصی و تخصصی",
-            "ویژه دانش‌آموزان مدارس، هنرجویان موسیقی و افراد واجد شرایط برای شرکت در فعالیت‌های تخصصی و گروه‌های تمرینی."
-        ) to UserPosition.SPECIALIZED,
-        Triple(
-            "ATLAS",
-            "ج) اعضای اطلس موسیقی",
-            "مسیر ویژه علاقه‌مندان به پیگیری جدی‌تر و حرفه‌ای‌تر موسیقی، شناخت استعدادها و همراهی با اساتید. اگر علاقه‌مند هستید در فعالیت‌های تخصصی‌تر موسیقی شرکت کنید، می‌توانید با بخش اطلس موسیقی آشنا شوید."
-        ) to UserPosition.ATLAS,
-        Triple(
-            "ANGELS",
-            "د) اعضای انجلز (Angels)",
-            "بخش ویژه مشارکت در فعالیت‌ها، برنامه‌ها، مهارت‌آموزی و حمایت از پروژه‌های موسیقی. اگر تمایل دارید در حمایت و اجرای برنامه‌های موسیقی مشارکت داشته باشید، بخش انجلز را مشاهده کنید."
-        ) to UserPosition.ANGELS
-    )
-
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -211,66 +186,6 @@ fun StudentSchoolSectorScreen(
                     onUploadMediaFile = onUploadIntroMedia,
                     onSaveVideoSlot = onSaveIntroVideo
                 )
-            }
-
-            items(studentTracks) { (triple, posEnum) ->
-                val (key, title, desc) = triple
-                val trackMembership = myStudentMemberships.firstOrNull { it.trackKey.equals(key, ignoreCase = true) }
-                BetmoLuxuryGlassCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("student_track_$key"),
-                    shape = RoundedCornerShape(18.dp),
-                    borderStroke = BorderStroke(
-                        if (trackMembership != null) 1.6.dp else 1.dp,
-                        if (trackMembership != null) GoldAccent else TraditionalJade.copy(alpha = 0.35f)
-                    )
-                ) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(title, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
-                        Text(desc, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
-                        if (trackMembership != null) {
-                            Text(
-                                text = "وضعیت شما در این مسیر: ${membershipStatusFa(trackMembership.status)}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = TraditionalJade,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            Button(
-                                onClick = {
-                                    if (!session.authenticated) onRequireAuth()
-                                    else onRequestMembership(targetOrgId, key, "دانش‌آموزی")
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .testTag("student_join_$key")
-                            ) {
-                                Text(if (trackMembership != null) "ثبت‌شده" else "ثبت عضویت", fontWeight = FontWeight.Bold)
-                            }
-                            OutlinedButton(
-                                onClick = { onOpenPosition(posEnum) },
-                                border = BorderStroke(1.dp, DeepGold),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .testTag("student_guide_$key")
-                            ) {
-                                Text(
-                                    text = when (posEnum) {
-                                        UserPosition.ATLAS -> "آشنایی با اطلس"
-                                        UserPosition.ANGELS -> "مشاهده بخش انجلز"
-                                        else -> "جزئیات مسیر"
-                                    },
-                                    color = DarkBrown
-                                )
-                            }
-                        }
-                    }
-                }
             }
 
             val otherStudentOrgs = organizations.filter {

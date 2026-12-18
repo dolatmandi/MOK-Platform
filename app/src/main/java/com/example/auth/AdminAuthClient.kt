@@ -1963,7 +1963,8 @@ object AdminAuthClient {
         val ounBaManNeeds: List<com.example.data.model.OunBaManNeedItem>? = null,
         val eventRegistrations: List<com.example.data.model.EventRegistrationApplication>? = null,
         val cardThemeConfig: com.example.ui.theme.MokCardThemeConfig? = null,
-        val cmsConfig: com.example.ui.cms.MokCmsConfig? = null
+        val cmsConfig: com.example.ui.cms.MokCmsConfig? = null,
+        val smartTrebleClefConfig: com.example.data.model.SmartTrebleClefConfig? = null
     )
 
     suspend fun fetchServerTime(overrideBaseUrl: String? = null): Result<Long> =
@@ -2054,6 +2055,20 @@ object AdminAuthClient {
                 )
                 val embedded = com.example.ui.cms.MokCmsConfig.fromJson(
                     obj.optJSONObject("mok_btmo_showcase")?.optJSONObject("cmsConfig")
+                )
+                when {
+                    dedicated == null -> embedded
+                    embedded == null -> dedicated
+                    dedicated.updatedAtEpochMs >= embedded.updatedAtEpochMs -> dedicated
+                    else -> embedded
+                }
+            },
+            smartTrebleClefConfig = run {
+                val dedicated = com.example.data.model.SmartTrebleClefConfig.fromJson(
+                    obj.optJSONObject("mok_smart_treble_clef_config")
+                )
+                val embedded = com.example.data.model.SmartTrebleClefConfig.fromJson(
+                    obj.optJSONObject("mok_btmo_showcase")?.optJSONObject("smartTrebleClefConfig")
                 )
                 when {
                     dedicated == null -> embedded

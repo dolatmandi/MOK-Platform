@@ -26,8 +26,8 @@ enum class SmartMembershipCategory(
     ),
     FREE_CITIZEN(
         key = "FREE_CITIZEN",
-        titleFa = "تشکل شهروندان آزاد",
-        shortTitleFa = "شهروندان آزاد",
+        titleFa = "تشکل شهروندی",
+        shortTitleFa = "شهروندی",
         subtitleFa = "ویژه عموم شهروندان، علاقه‌مندان موسیقی و فعالان فرهنگی شهر کرمانشاه",
         organizationId = "org_civic"
     ),

@@ -28,7 +28,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -37,7 +36,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +65,10 @@ import com.example.data.model.BargRizanArchiveVideo
 import com.example.data.model.BargRizanComment
 import com.example.data.model.BargRizanEmoji
 import com.example.data.model.BargRizanMonthlyEntry
+import com.example.data.model.BargRizanVideoCommentItem
+import com.example.data.model.BargRizanVideoSort
+import com.example.data.model.BargRizanVideoSorter
+import com.example.data.model.BargRizanVideoSourceType
 import com.example.data.model.Campaign
 import com.example.data.model.CategoryNode
 import com.example.data.model.CmsPage
@@ -74,6 +80,10 @@ import com.example.data.model.ProductItem
 import com.example.data.model.Store
 import com.example.data.model.Venue
 import com.example.data.model.Workshop
+import com.example.ui.components.BargRizanSortFilterButton
+import com.example.ui.components.BargRizanVideoCommentsSection
+import com.example.ui.components.BargRizanVideoEngagementBar
+import com.example.ui.components.BargRizanVideoStatsRow
 import com.example.ui.components.BetmoAccentBadge
 import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.BetmoEmptyStateCard
@@ -104,6 +114,7 @@ import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
 import com.example.util.JalaliCalendar
 import com.example.util.UrlUtils
+import kotlinx.coroutines.delay
 
 @Composable
 fun BargRizanScreen(
@@ -141,20 +152,36 @@ fun BargRizanScreen(
     onSaveMedia: ((MediaItem) -> Unit)? = null,
     onDeleteMedia: ((String) -> Unit)? = null,
     onUploadMedia: MediaUploadHandler? = null,
-    onDeleteUploadedMedia: ((String) -> Unit)? = null
+    onDeleteUploadedMedia: ((String) -> Unit)? = null,
+    selectedSort: BargRizanVideoSort = BargRizanVideoSort.NEWEST,
+    hasMoreVideos: Boolean = false,
+    onSelectSort: (BargRizanVideoSort) -> Unit = {},
+    onLoadMoreVideos: () -> Unit = {},
+    onRecordVideoView: (videoId: String, videoType: String, watchedMs: Long, durationMs: Long, percentWatched: Double) -> Unit = { _, _, _, _, _ -> },
+    onToggleVideoLike: (videoId: String, videoType: String) -> Unit = { _, _ -> },
+    onLoadVideoComments: (videoId: String, videoType: String, onResult: (Result<List<BargRizanVideoCommentItem>>) -> Unit) -> Unit = { _, _, cb -> cb(Result.success(emptyList())) },
+    onAddVideoComment: (videoId: String, videoType: String, body: String, onResult: (Result<BargRizanVideoCommentItem>) -> Unit) -> Unit = { _, _, _, _ -> },
+    onDeleteVideoComment: (videoId: String, videoType: String, commentId: String, onResult: (Result<Int>) -> Unit) -> Unit = { _, _, _, _ -> }
 ) {
-    var activeDirectVideo by remember { mutableStateOf<BargRizanArchiveVideo?>(null) }
+    var activeDirectVideoId by remember { mutableStateOf<String?>(null) }
     var editingMediaDialog by remember { mutableStateOf<Pair<Boolean, MediaItem?>>(false to null) }
     var deletingMediaTarget by remember { mutableStateOf<MediaItem?>(null) }
     val canManageMedia = portalSession.isAdminSession && portalSession.hasPermission("MEDIA")
 
-    val visibleArchiveVideos = remember(archiveVideos, isEditor) {
-        archiveVideos
-            .filter { it.published || isEditor }
-            .sortedBy { it.sortOrder }
+    val visibleArchiveVideos = remember(archiveVideos, isEditor, selectedSort) {
+        BargRizanVideoSorter.sortArchiveVideos(
+            archiveVideos.filter { it.published || isEditor },
+            selectedSort
+        )
     }
-    val approvedMedia = remember(mediaItems, isEditor) {
-        mediaItems.filter { it.approved || isEditor }
+    val approvedMedia = remember(mediaItems, isEditor, selectedSort) {
+        BargRizanVideoSorter.sortMediaItems(
+            mediaItems.filter { it.approved || isEditor },
+            selectedSort
+        )
+    }
+    val activeDirectVideo = remember(activeDirectVideoId, archiveVideos) {
+        activeDirectVideoId?.let { id -> archiveVideos.firstOrNull { it.id == id } }
     }
 
     LoopingVideoBackground(
@@ -181,53 +208,40 @@ fun BargRizanScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                item {
-                    BetmoSectionHeroCard(
-                        accentColor = StageBurgundy,
-                        backgroundImageRes = R.drawable.bg_autumn_forest_mok_poster
-                    ) {
-                        BetmoAccentBadge(text = "آرشیو ویدئویی MOK", accentColor = StageBurgundy)
-                        Text(
-                            text = "برگ\u200Cریزان",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = GoldLight,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.testTag("barg_rizan_hero_title")
-                        )
-                        Text(
-                            text = "اجراهای ما در پلتفرم MOK",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = WarmWhite,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.testTag("barg_rizan_hero_subtitle")
-                        )
-                        Text(
-                            text = "ویدئوهای برگزیده و آرشیو اجراهای رسمی هنرمندان، گروه‌ها و برنامه‌های جامعه موسیقی کرمانشاه.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = WarmWhite.copy(alpha = 0.88f)
-                        )
-                    }
-                }
-
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MokMidnight.copy(alpha = 0.84f),
-                        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.6f))
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                item(key = "barg_hero_card") {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        BetmoSectionHeroCard(
+                            accentColor = StageBurgundy,
+                            backgroundImageRes = R.drawable.bg_autumn_forest_mok_poster
                         ) {
-                            Icon(Icons.Default.VideoLibrary, contentDescription = null, tint = GoldLight)
+                            BetmoAccentBadge(text = "آرشیو ویدئویی MOK", accentColor = StageBurgundy)
                             Text(
-                                text = "ویدئوهای منتخب آرشیو برگ\u200Cریزان",
-                                style = MaterialTheme.typography.titleMedium,
+                                text = "برگ\u200Cریزان",
+                                style = MaterialTheme.typography.headlineSmall,
                                 color = GoldLight,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.testTag("barg_rizan_hero_title")
+                            )
+                            Text(
+                                text = "اجراهای ما در پلتفرم MOK",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = WarmWhite,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.testTag("barg_rizan_hero_subtitle")
+                            )
+                            Text(
+                                text = "ویدئوهای برگزیده و آرشیو اجراهای رسمی هنرمندان، گروه‌ها و برنامه‌های جامعه موسیقی کرمانشاه.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = WarmWhite.copy(alpha = 0.88f)
                             )
                         }
+                        BargRizanSortFilterButton(
+                            selectedSort = selectedSort,
+                            onSelectSort = onSelectSort,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(8.dp)
+                        )
                     }
                 }
 
@@ -255,7 +269,10 @@ fun BargRizanScreen(
 
                 if (visibleArchiveVideos.isNotEmpty()) {
                     val archiveRows = visibleArchiveVideos.chunked(columns)
-                    items(archiveRows.size) { rowIdx ->
+                    items(
+                        count = archiveRows.size,
+                        key = { idx -> "arch_row_${archiveRows[idx].joinToString("_") { it.id }}" }
+                    ) { rowIdx ->
                         val rowItems = archiveRows[rowIdx]
                         StaggeredLuxuryReveal(index = rowIdx) {
                             Row(
@@ -268,7 +285,7 @@ fun BargRizanScreen(
                                         onClick = {
                                             val url = video.videoUrl.trim()
                                             if (isDirectUploadedOrStreamVideoUrl(url)) {
-                                                activeDirectVideo = video
+                                                activeDirectVideoId = video.id
                                             } else if (UrlUtils.isSafeWebUrl(url)) {
                                                 onOpenInAppUrl(video.title.ifBlank { "برگ\u200Cریزان" }, url)
                                             }
@@ -286,7 +303,10 @@ fun BargRizanScreen(
 
                 if (approvedMedia.isNotEmpty()) {
                     val rows = approvedMedia.chunked(columns)
-                    items(rows.size) { rowIdx ->
+                    items(
+                        count = rows.size,
+                        key = { idx -> "media_row_${rows[idx].joinToString("_") { it.id }}" }
+                    ) { rowIdx ->
                         val rowItems = rows[rowIdx]
                         StaggeredLuxuryReveal(index = rowIdx) {
                             Row(
@@ -318,6 +338,22 @@ fun BargRizanScreen(
                     }
                 }
 
+                if (hasMoreVideos) {
+                    item(key = "barg_load_more_btn") {
+                        OutlinedButton(
+                            onClick = onLoadMoreVideos,
+                            border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.7f)),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("barg_rizan_load_more_btn")
+                        ) {
+                            Text("بارگذاری ویدیوهای بیشتر", color = GoldLight, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
                 item {
                     BetmoContactFooter(contactSettings = contactSettings, onOpenContactPage = onOpenContact)
                 }
@@ -326,14 +362,32 @@ fun BargRizanScreen(
     }
 
     activeDirectVideo?.let { playing ->
-        Dialog(onDismissRequest = { activeDirectVideo = null }) {
+        val archiveType = BargRizanVideoSourceType.ARCHIVE.apiKey
+        var viewReported by remember(playing.id) { mutableStateOf(false) }
+        var videoComments by remember(playing.id) { mutableStateOf<List<BargRizanVideoCommentItem>>(emptyList()) }
+        var commentsLoading by remember(playing.id) { mutableStateOf(true) }
+
+        LaunchedEffect(playing.id, isAuthenticated) {
+            commentsLoading = true
+            onLoadVideoComments(playing.id, archiveType) { res ->
+                commentsLoading = false
+                res.onSuccess { videoComments = it }
+            }
+        }
+
+        Dialog(onDismissRequest = { activeDirectVideoId = null }) {
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = LuxuryBlack,
                 border = BorderStroke(1.2.dp, MetallicGoldBrush),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     Text(
                         text = playing.title.ifBlank { "پخش ویدئوی برگ\u200Cریزان" },
                         style = MaterialTheme.typography.titleSmall,
@@ -342,9 +396,30 @@ fun BargRizanScreen(
                     )
                     InlineNativeVideoPlayer(
                         videoUrl = playing.videoUrl.trim(),
+                        onWatchProgress = { watchedMs, durationMs, percentWatched ->
+                            if (!viewReported && isAuthenticated && (
+                                    watchedMs >= BargRizanVideoSorter.MIN_WATCH_MS ||
+                                        (durationMs > 0L && percentWatched >= BargRizanVideoSorter.MIN_WATCH_PERCENT)
+                                    )
+                            ) {
+                                viewReported = true
+                                onRecordVideoView(playing.id, archiveType, watchedMs, durationMs, percentWatched)
+                            }
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(16f / 9f)
+                    )
+                    BargRizanVideoEngagementBar(
+                        viewCount = playing.viewCount,
+                        likesCount = playing.likesCount,
+                        commentsCount = playing.commentsCount,
+                        likedByMe = playing.likedByMe,
+                        darkSurface = true,
+                        onToggleLike = {
+                            if (isAuthenticated) onToggleVideoLike(playing.id, archiveType)
+                            else onOpenAuth(false)
+                        }
                     )
                     if (playing.description.isNotBlank()) {
                         Text(
@@ -353,10 +428,32 @@ fun BargRizanScreen(
                             color = WarmWhite.copy(alpha = 0.88f)
                         )
                     }
+                    BargRizanVideoCommentsSection(
+                        comments = videoComments,
+                        isLoading = commentsLoading,
+                        isAuthenticated = isAuthenticated,
+                        darkSurface = true,
+                        onRequireAuth = { onOpenAuth(false) },
+                        onSubmitComment = { body, onDone ->
+                            onAddVideoComment(playing.id, archiveType, body) { res ->
+                                res.onSuccess { added ->
+                                    videoComments = listOf(added) + videoComments
+                                    onDone(true)
+                                }.onFailure { onDone(false) }
+                            }
+                        },
+                        onDeleteComment = { commentId ->
+                            onDeleteVideoComment(playing.id, archiveType, commentId) { res ->
+                                res.onSuccess {
+                                    videoComments = videoComments.filterNot { it.id == commentId }
+                                }
+                            }
+                        }
+                    )
                     OutlinedButton(
-                        onClick = { activeDirectVideo = null },
+                        onClick = { activeDirectVideoId = null },
                         border = BorderStroke(1.dp, GoldLight),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
                     ) {
                         Text("بستن پخش‌کننده", color = GoldLight)
                     }
@@ -475,6 +572,13 @@ private fun ArchiveVideoCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                BargRizanVideoStatsRow(
+                    viewCount = video.viewCount,
+                    likesCount = video.likesCount,
+                    commentsCount = video.commentsCount,
+                    likedByMe = video.likedByMe,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
             }
         }
     }
@@ -573,6 +677,13 @@ private fun VideoCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                BargRizanVideoStatsRow(
+                    viewCount = media.viewCount,
+                    likesCount = media.likesCount,
+                    commentsCount = media.commentsCount,
+                    likedByMe = media.likedByMe,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
             }
         }
     }
@@ -582,7 +693,14 @@ private fun VideoCard(
 fun VideoPlayerScreen(
     media: MediaItem?,
     contactSettings: ContactSettings,
-    onOpenContact: () -> Unit
+    onOpenContact: () -> Unit,
+    isAuthenticated: Boolean = false,
+    onRequireAuth: () -> Unit = {},
+    onRecordView: (videoId: String, videoType: String, watchedMs: Long, durationMs: Long, percentWatched: Double) -> Unit = { _, _, _, _, _ -> },
+    onToggleLike: (videoId: String, videoType: String) -> Unit = { _, _ -> },
+    onLoadComments: (videoId: String, videoType: String, onResult: (Result<List<BargRizanVideoCommentItem>>) -> Unit) -> Unit = { _, _, cb -> cb(Result.success(emptyList())) },
+    onAddComment: (videoId: String, videoType: String, body: String, onResult: (Result<BargRizanVideoCommentItem>) -> Unit) -> Unit = { _, _, _, _ -> },
+    onDeleteComment: (videoId: String, videoType: String, commentId: String, onResult: (Result<Int>) -> Unit) -> Unit = { _, _, _, _ -> }
 ) {
     val context = LocalContext.current
     if (media == null) {
@@ -592,6 +710,7 @@ fun VideoPlayerScreen(
         return
     }
 
+    val mediaTypeKey = BargRizanVideoSourceType.MEDIA.apiKey
     val isAudio = media.mediaType.equals("AUDIO", ignoreCase = true)
     val isImage = media.mediaType.equals("IMAGE", ignoreCase = true) || media.mediaType.equals("BANNER", ignoreCase = true)
     val rawSource = media.sourceUrl.trim()
@@ -600,6 +719,27 @@ fun VideoPlayerScreen(
     val embedUrl = media.embedUrl.ifBlank { UrlUtils.toAparatEmbedUrl(rawSource) }
     val watchUrl = rawSource.ifBlank { embedUrl }
     var embedFailed by remember { mutableStateOf(false) }
+    var viewReported by remember(media.id) { mutableStateOf(false) }
+    var videoComments by remember(media.id) { mutableStateOf<List<BargRizanVideoCommentItem>>(emptyList()) }
+    var commentsLoading by remember(media.id) { mutableStateOf(true) }
+
+    LaunchedEffect(media.id, isAuthenticated) {
+        commentsLoading = true
+        onLoadComments(media.id, mediaTypeKey) { res ->
+            commentsLoading = false
+            res.onSuccess { videoComments = it }
+        }
+    }
+
+    // For non-direct web embeds (e.g. Aparat), count a real view only after sustained active viewing.
+    LaunchedEffect(media.id, isDirectVideo, isImage, embedFailed, isAuthenticated) {
+        if (!isAuthenticated || isDirectVideo || isImage || embedFailed || viewReported) return@LaunchedEffect
+        delay(BargRizanVideoSorter.MIN_WATCH_MS + 1_000L)
+        if (!viewReported) {
+            viewReported = true
+            onRecordView(media.id, mediaTypeKey, BargRizanVideoSorter.MIN_WATCH_MS + 1_000L, 0L, 0.0)
+        }
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -655,6 +795,16 @@ fun VideoPlayerScreen(
                         } else if (isDirectVideo) {
                             InlineNativeVideoPlayer(
                                 videoUrl = watchUrl,
+                                onWatchProgress = { watchedMs, durationMs, percentWatched ->
+                                    if (!viewReported && isAuthenticated && (
+                                            watchedMs >= BargRizanVideoSorter.MIN_WATCH_MS ||
+                                                (durationMs > 0L && percentWatched >= BargRizanVideoSorter.MIN_WATCH_PERCENT)
+                                            )
+                                    ) {
+                                        viewReported = true
+                                        onRecordView(media.id, mediaTypeKey, watchedMs, durationMs, percentWatched)
+                                    }
+                                },
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .testTag("barg_native_video_player")
@@ -696,6 +846,16 @@ fun VideoPlayerScreen(
                     if (media.duration.isNotBlank()) {
                         Text("مدت زمان: ${JalaliCalendar.toPersianDigits(media.duration)}", style = MaterialTheme.typography.labelMedium, color = DeepGold)
                     }
+                    BargRizanVideoEngagementBar(
+                        viewCount = media.viewCount,
+                        likesCount = media.likesCount,
+                        commentsCount = media.commentsCount,
+                        likedByMe = media.likedByMe,
+                        onToggleLike = {
+                            if (isAuthenticated) onToggleLike(media.id, mediaTypeKey)
+                            else onRequireAuth()
+                        }
+                    )
                     if (media.description.isNotBlank()) {
                         Text(media.description, style = MaterialTheme.typography.bodyMedium, color = DarkBrown)
                     }
@@ -714,6 +874,33 @@ fun VideoPlayerScreen(
                         }
                     }
                 }
+            }
+        }
+
+        item {
+            BetmoLuxuryGlassCard(shape = RoundedCornerShape(18.dp)) {
+                BargRizanVideoCommentsSection(
+                    comments = videoComments,
+                    isLoading = commentsLoading,
+                    isAuthenticated = isAuthenticated,
+                    onRequireAuth = onRequireAuth,
+                    onSubmitComment = { body, onDone ->
+                        onAddComment(media.id, mediaTypeKey, body) { res ->
+                            res.onSuccess { added ->
+                                videoComments = listOf(added) + videoComments
+                                onDone(true)
+                            }.onFailure { onDone(false) }
+                        }
+                    },
+                    onDeleteComment = { commentId ->
+                        onDeleteComment(media.id, mediaTypeKey, commentId) { res ->
+                            res.onSuccess {
+                                videoComments = videoComments.filterNot { it.id == commentId }
+                            }
+                        }
+                    },
+                    modifier = Modifier.padding(16.dp)
+                )
             }
         }
 

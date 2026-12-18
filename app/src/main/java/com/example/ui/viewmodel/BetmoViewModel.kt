@@ -13,6 +13,7 @@ import com.example.audio.LiveAudioRoomManager
 import com.example.audio.LiveAudioTransport
 import com.example.auth.AdminAuthClient
 import com.example.auth.BackendHttpException
+import com.example.auth.BargRizanVideoApiClient
 import com.example.auth.SocialSpaceApiClient
 import com.example.data.model.AccessCheckResult
 import com.example.data.model.SocialSpaceIdUtils
@@ -37,8 +38,12 @@ import com.example.data.model.BandSelectionPath
 import com.example.data.model.BargRizanArchiveVideo
 import com.example.data.model.BargRizanComment
 import com.example.data.model.BargRizanMonthlyEntry
+import com.example.data.model.BargRizanVideoCommentItem
+import com.example.data.model.BargRizanVideoSort
+import com.example.data.model.BargRizanVideoSourceType
 import com.example.data.model.BlockedUser
 import com.example.data.model.BtmoShowcaseConfig
+import com.example.data.model.SmartTrebleClefConfig
 import com.example.data.model.BreadcrumbEntry
 import com.example.data.model.Campaign
 import com.example.data.model.CategoryNode
@@ -749,6 +754,14 @@ class BetmoViewModel(
                 initialValue = com.example.ui.cms.MokCmsConfig()
             )
 
+    val smartTrebleClefConfig: StateFlow<SmartTrebleClefConfig> =
+        repository.community.observeSmartTrebleClefConfig()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.Eagerly,
+                initialValue = SmartTrebleClefConfig()
+            )
+
     val bargRizanVideos: StateFlow<List<BargRizanArchiveVideo>> = isEditorFlow.flatMapLatest { editor ->
         repository.community.observeBargRizanArchiveVideos(editor)
     }.safeState(SeedData.defaultBargRizanVideos, "ویدئوهای برگ‌ریزان")
@@ -1212,6 +1225,10 @@ class BetmoViewModel(
                     com.example.ui.cms.MokCmsConfig.fromRawJson(savedCmsRaw)?.let { savedCms ->
                         repository.community.applyLocalCmsConfig(savedCms)
                     }
+                    val savedClefRaw = prefs.savedSmartTrebleClefConfigJson.firstOrNull().orEmpty()
+                    SmartTrebleClefConfig.fromRawJson(savedClefRaw)?.let { savedClef ->
+                        repository.community.applyLocalSmartTrebleClefConfig(savedClef)
+                    }
                     if (!initialSession.authenticated && !_portalSession.value.authenticated) {
                         val savedRaw = prefs.savedSessionJson.firstOrNull().orEmpty()
                         val decoded = PreferencesRepository.decodePortalSession(savedRaw)
@@ -1439,6 +1456,10 @@ class BetmoViewModel(
                 val latestCms = cmsConfig.value
                 if (latestCms.hasAnyCustomization || latestCms.updatedAtEpochMs > 0L) {
                     preferencesRepository?.saveCmsConfig(latestCms)
+                }
+                val latestClef = smartTrebleClefConfig.value
+                if (latestClef.updatedAtEpochMs > 0L) {
+                    preferencesRepository?.saveSmartTrebleClefConfig(latestClef)
                 }
             }
 
@@ -4714,6 +4735,58 @@ class BetmoViewModel(
         }
     }
 
+    fun canManageSmartTrebleClef(session: PortalAuthSession = _portalSession.value): Boolean {
+        return session.isAdminSession && !session.isRevoked && !session.mustChangePassword && (
+            session.role == UserRole.OWNER ||
+                session.role == UserRole.ADMIN ||
+                session.hasPermission("PAGES")
+            )
+    }
+
+    fun saveSmartTrebleClefConfig(
+        enabled: Boolean,
+        targetKey: String,
+        announcementText: String = "",
+        onResult: (Result<SmartTrebleClefConfig>) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        if (!canManageSmartTrebleClef(session)) {
+            val err = SecurityException("فقط مالک، مدیر ارشد یا ادمین دارای دسترسی صفحات مجاز به کنترل کلید سل هوشمند است.")
+            _toastMessage.tryEmit(err.message ?: "دسترسی غیرمجاز")
+            onResult(Result.failure(err))
+            return
+        }
+        val actorLabel = session.displayName.ifBlank { session.username.ifBlank { session.phone } }
+        val nowMs = ServerClock.nowMs().takeIf { it > 0L } ?: System.currentTimeMillis()
+        val stamped = SmartTrebleClefConfig(
+            enabled = enabled,
+            targetKey = targetKey,
+            announcementText = announcementText,
+            updatedAtEpochMs = maxOf(smartTrebleClefConfig.value.updatedAtEpochMs + 1L, nowMs),
+            updatedBy = actorLabel
+        ).sanitized()
+        viewModelScope.launch {
+            repository.community.saveSmartTrebleClefConfig(session, stamped).fold(
+                onSuccess = { saved ->
+                    preferencesRepository?.saveSmartTrebleClefConfig(saved)
+                    val destTitle = saved.resolvedDestination()?.titleFa
+                    val msg = if (saved.enabled) {
+                        if (destTitle != null) "کلید سل هوشمند فعال شد (مقصد: $destTitle)."
+                        else "کلید سل هوشمند فعال شد."
+                    } else {
+                        "کلید سل هوشمند غیرفعال شد و برای کاربران عادی مخفی است."
+                    }
+                    _toastMessage.tryEmit(msg)
+                    onResult(Result.success(saved))
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "خطا در ذخیره وضعیت کلید سل هوشمند")
+                    onResult(Result.failure(err))
+                }
+            )
+        }
+    }
+
     fun resetCmsConfig() {
         val session = _portalSession.value
         if (!canManageCms()) {
@@ -4764,6 +4837,270 @@ class BetmoViewModel(
         runMutation("ترتیب نمایش ویدئوهای برگ‌ریزان ذخیره شد.") {
             repository.community.reorderBargRizanArchiveVideos(_portalSession.value, orderedIds)
         }
+
+    // --- BARG-RIZAN SMART SORT, REAL VIEW COUNTING, LIKES & COMMENTS ---
+    private val _bargRizanVideoSort = MutableStateFlow(BargRizanVideoSort.NEWEST)
+    val bargRizanVideoSort: StateFlow<BargRizanVideoSort> = _bargRizanVideoSort.asStateFlow()
+
+    private val _isRefreshingBargRizanVideos = MutableStateFlow(false)
+    val isRefreshingBargRizanVideos: StateFlow<Boolean> = _isRefreshingBargRizanVideos.asStateFlow()
+
+    private val _bargRizanHasMoreVideos = MutableStateFlow(false)
+    val bargRizanHasMoreVideos: StateFlow<Boolean> = _bargRizanHasMoreVideos.asStateFlow()
+
+    private var bargRizanLoadedPage: Int = 1
+
+    fun setBargRizanVideoSort(sort: BargRizanVideoSort) {
+        _bargRizanVideoSort.value = sort
+        bargRizanLoadedPage = 1
+        refreshBargRizanVideos(sort = sort, page = 1)
+    }
+
+    fun refreshBargRizanVideos(
+        sort: BargRizanVideoSort = _bargRizanVideoSort.value,
+        page: Int = 1,
+        pageSize: Int = 30
+    ) {
+        if (!AdminAuthClient.isConfigured()) return
+        val session = _portalSession.value
+        val includeUnpublished = session.isAdminSession && session.hasPermission("MEDIA")
+        viewModelScope.launch {
+            _isRefreshingBargRizanVideos.value = true
+            try {
+                BargRizanVideoApiClient.fetchVideos(
+                    sort = sort,
+                    page = page,
+                    pageSize = pageSize,
+                    includeUnpublished = includeUnpublished,
+                    token = session.token
+                ).onSuccess { result ->
+                    bargRizanLoadedPage = result.page
+                    _bargRizanHasMoreVideos.value = result.hasMore
+                    result.items.forEach { item ->
+                        if (item.videoType.equals(BargRizanVideoSourceType.ARCHIVE.apiKey, ignoreCase = true)) {
+                            repository.community.applyBargRizanArchiveVideoStats(
+                                videoId = item.id,
+                                viewCount = item.viewCount,
+                                likesCount = item.likesCount,
+                                commentsCount = item.commentsCount,
+                                likedByMe = item.likedByMe,
+                                publishedAtMs = item.publishedAtMs
+                            )
+                        } else {
+                            repository.applyMediaVideoStats(
+                                mediaId = item.id,
+                                viewCount = item.viewCount,
+                                likesCount = item.likesCount,
+                                commentsCount = item.commentsCount,
+                                likedByMe = item.likedByMe,
+                                publishedAtMs = item.publishedAtMs
+                            )
+                        }
+                    }
+                }
+            } finally {
+                _isRefreshingBargRizanVideos.value = false
+            }
+        }
+    }
+
+    fun loadMoreBargRizanVideos() {
+        if (!_bargRizanHasMoreVideos.value || _isRefreshingBargRizanVideos.value) return
+        refreshBargRizanVideos(sort = _bargRizanVideoSort.value, page = bargRizanLoadedPage + 1)
+    }
+
+    fun recordBargRizanVideoView(
+        videoId: String,
+        videoType: String,
+        watchedMs: Long,
+        durationMs: Long,
+        percentWatched: Double
+    ) {
+        val session = _portalSession.value
+        if (!session.authenticated || session.token.isBlank() || !AdminAuthClient.isConfigured()) return
+        if (videoId.isBlank()) return
+        viewModelScope.launch {
+            BargRizanVideoApiClient.recordView(
+                token = session.token,
+                videoId = videoId,
+                videoType = videoType,
+                watchedMs = watchedMs,
+                durationMs = durationMs,
+                percentWatched = percentWatched
+            ).onSuccess { res ->
+                if (videoType.equals(BargRizanVideoSourceType.ARCHIVE.apiKey, ignoreCase = true)) {
+                    repository.community.applyBargRizanArchiveVideoStats(
+                        videoId = videoId,
+                        viewCount = res.viewCount
+                    )
+                } else {
+                    repository.applyMediaVideoStats(
+                        mediaId = videoId,
+                        viewCount = res.viewCount
+                    )
+                }
+            }
+        }
+    }
+
+    fun toggleBargRizanVideoLike(
+        videoId: String,
+        videoType: String,
+        onRequireAuth: () -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        if (!session.authenticated || session.token.isBlank()) {
+            onRequireAuth()
+            return
+        }
+        if (!AdminAuthClient.isConfigured()) return
+        viewModelScope.launch {
+            BargRizanVideoApiClient.toggleLike(
+                token = session.token,
+                videoId = videoId,
+                videoType = videoType
+            ).onSuccess { res ->
+                if (videoType.equals(BargRizanVideoSourceType.ARCHIVE.apiKey, ignoreCase = true)) {
+                    repository.community.applyBargRizanArchiveVideoStats(
+                        videoId = videoId,
+                        likesCount = res.likesCount,
+                        likedByMe = res.likedByMe
+                    )
+                } else {
+                    repository.applyMediaVideoStats(
+                        mediaId = videoId,
+                        likesCount = res.likesCount,
+                        likedByMe = res.likedByMe
+                    )
+                }
+            }.onFailure { err ->
+                _toastMessage.tryEmit(err.localizedMessage ?: "خطا در ثبت لایک ویدیو")
+            }
+        }
+    }
+
+    fun fetchBargRizanVideoComments(
+        videoId: String,
+        videoType: String,
+        onResult: (Result<List<BargRizanVideoCommentItem>>) -> Unit
+    ) {
+        if (!AdminAuthClient.isConfigured()) {
+            onResult(Result.success(emptyList()))
+            return
+        }
+        viewModelScope.launch {
+            BargRizanVideoApiClient.listComments(
+                videoId = videoId,
+                videoType = videoType,
+                token = _portalSession.value.token
+            ).fold(
+                onSuccess = { res ->
+                    if (videoType.equals(BargRizanVideoSourceType.ARCHIVE.apiKey, ignoreCase = true)) {
+                        repository.community.applyBargRizanArchiveVideoStats(
+                            videoId = videoId,
+                            commentsCount = res.commentsCount
+                        )
+                    } else {
+                        repository.applyMediaVideoStats(
+                            mediaId = videoId,
+                            commentsCount = res.commentsCount
+                        )
+                    }
+                    onResult(Result.success(res.comments))
+                },
+                onFailure = { err -> onResult(Result.failure(err)) }
+            )
+        }
+    }
+
+    fun addBargRizanVideoComment(
+        videoId: String,
+        videoType: String,
+        body: String,
+        onResult: (Result<BargRizanVideoCommentItem>) -> Unit
+    ) {
+        val session = _portalSession.value
+        if (!session.authenticated || session.token.isBlank()) {
+            val err = IllegalStateException("برای ثبت نظر لطفاً ابتدا وارد حساب کاربری خود شوید.")
+            _toastMessage.tryEmit(err.message ?: "ورود الزامی است")
+            onResult(Result.failure(err))
+            return
+        }
+        val clean = body.trim()
+        if (clean.isEmpty()) {
+            onResult(Result.failure(IllegalArgumentException("متن نظر نمی‌تواند خالی باشد.")))
+            return
+        }
+        viewModelScope.launch {
+            BargRizanVideoApiClient.addComment(
+                token = session.token,
+                videoId = videoId,
+                videoType = videoType,
+                body = clean
+            ).fold(
+                onSuccess = { (comment, count) ->
+                    if (videoType.equals(BargRizanVideoSourceType.ARCHIVE.apiKey, ignoreCase = true)) {
+                        repository.community.applyBargRizanArchiveVideoStats(
+                            videoId = videoId,
+                            commentsCount = count
+                        )
+                    } else {
+                        repository.applyMediaVideoStats(
+                            mediaId = videoId,
+                            commentsCount = count
+                        )
+                    }
+                    _toastMessage.tryEmit("نظر شما ثبت شد.")
+                    onResult(Result.success(comment))
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "خطا در ثبت نظر")
+                    onResult(Result.failure(err))
+                }
+            )
+        }
+    }
+
+    fun deleteBargRizanVideoComment(
+        videoId: String,
+        videoType: String,
+        commentId: String,
+        onResult: (Result<Int>) -> Unit
+    ) {
+        val session = _portalSession.value
+        if (!session.authenticated || session.token.isBlank()) {
+            onResult(Result.failure(IllegalStateException("ورود به حساب کاربری الزامی است.")))
+            return
+        }
+        viewModelScope.launch {
+            BargRizanVideoApiClient.deleteComment(
+                token = session.token,
+                videoId = videoId,
+                videoType = videoType,
+                commentId = commentId
+            ).fold(
+                onSuccess = { count ->
+                    if (videoType.equals(BargRizanVideoSourceType.ARCHIVE.apiKey, ignoreCase = true)) {
+                        repository.community.applyBargRizanArchiveVideoStats(
+                            videoId = videoId,
+                            commentsCount = count
+                        )
+                    } else {
+                        repository.applyMediaVideoStats(
+                            mediaId = videoId,
+                            commentsCount = count
+                        )
+                    }
+                    _toastMessage.tryEmit("نظر حذف شد.")
+                    onResult(Result.success(count))
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "خطا در حذف نظر")
+                    onResult(Result.failure(err))
+                }
+            )
+        }
+    }
 
     fun uploadSpaceMediaFile(
         folder: String,
@@ -6159,7 +6496,7 @@ class BetmoViewModel(
                             ?: ClubSubscriptionConfig(clubId = update.sectionId)
                         repository.community.saveClubSubscriptionConfig(
                             session,
-                            cfg.copy(capacityCount = update.capacity.coerceAtLeast(0), active = update.active)
+                            cfg.copy(capacityCount = 0, active = update.active)
                         )
                     }
                     SectionType.HALL -> {

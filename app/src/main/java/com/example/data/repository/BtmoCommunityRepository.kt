@@ -12,6 +12,7 @@ import com.example.data.model.BargRizanComment
 import com.example.data.model.BargRizanMonthlyEntry
 import com.example.data.model.BlockedUser
 import com.example.data.model.BtmoShowcaseConfig
+import com.example.data.model.SmartTrebleClefConfig
 import com.example.data.model.ChairMetaConfig
 import com.example.data.model.ChairRegistration
 import com.example.data.model.ChairSpeaker
@@ -169,6 +170,7 @@ class BtmoCommunityRepository(
     private val localEventRegistrations = MutableStateFlow<List<EventRegistrationApplication>>(emptyList())
     private val localCardThemeConfig = MutableStateFlow(com.example.ui.theme.MokCardThemeConfig())
     private val localCmsConfig = MutableStateFlow(com.example.ui.cms.MokCmsConfig())
+    private val localSmartTrebleClefConfig = MutableStateFlow(SmartTrebleClefConfig())
     private val localChatModeration = MutableStateFlow(com.example.data.model.ChatModerationState())
     private val localOnlinePresence = MutableStateFlow<List<com.example.data.model.OnlinePresenceUser>>(emptyList())
     private val localHallMediaConfigs = MutableStateFlow<Map<String, com.example.data.model.HallMediaConfig>>(emptyMap())
@@ -689,6 +691,14 @@ class BtmoCommunityRepository(
         }
     }
 
+    fun observeSmartTrebleClefConfig(): Flow<SmartTrebleClefConfig> = localSmartTrebleClefConfig
+
+    fun applyLocalSmartTrebleClefConfig(config: SmartTrebleClefConfig) {
+        if (config.updatedAtEpochMs >= localSmartTrebleClefConfig.value.updatedAtEpochMs) {
+            localSmartTrebleClefConfig.value = config.sanitized()
+        }
+    }
+
     fun observeBargRizanArchiveVideos(isEditor: Boolean): Flow<List<BargRizanArchiveVideo>> =
         localBargRizanVideos.map { list ->
             list.filter { isEditor || it.published }
@@ -842,6 +852,12 @@ class BtmoCommunityRepository(
             val currentLocal = localCmsConfig.value
             if (remoteCms.updatedAtEpochMs >= currentLocal.updatedAtEpochMs) {
                 localCmsConfig.value = remoteCms
+            }
+        }
+        bundle.smartTrebleClefConfig?.let { remoteClef ->
+            val currentLocal = localSmartTrebleClefConfig.value
+            if (remoteClef.updatedAtEpochMs >= currentLocal.updatedAtEpochMs) {
+                localSmartTrebleClefConfig.value = remoteClef.sanitized()
             }
         }
     }
@@ -3956,7 +3972,7 @@ class BtmoCommunityRepository(
         require(config.clubId.isNotBlank()) { "شناسه کلوب الزامی است." }
         val clean = config.copy(
             clubId = config.clubId.trim(),
-            capacityCount = config.capacityCount.coerceAtLeast(0)
+            capacityCount = 0
         )
         localClubSubscriptionConfigs.upsertLocal(clean.clubId, { it.clubId }, clean)
         persistPortalConfigList(
@@ -3964,7 +3980,7 @@ class BtmoCommunityRepository(
             "mok_club_subscriptions",
             PortalJsonMappers.encodeClubSubscriptionConfigs(localClubSubscriptionConfigs.value)
         )
-        recordLocalAudit(session, "SAVE_CLUB_SUB_CONFIG", "btmo_system_state", clean.clubId, "به‌روزرسانی ظرفیت کلوب ${clean.clubId}")
+        recordLocalAudit(session, "SAVE_CLUB_SUB_CONFIG", "btmo_system_state", clean.clubId, "به‌روزرسانی تنظیمات کلوب ${clean.clubId}")
     }
 
     suspend fun updateSpaceMembershipStatus(
@@ -4387,6 +4403,10 @@ class BtmoCommunityRepository(
             if (cmsCfg.hasAnyCustomization || cmsCfg.updatedAtEpochMs > 0L) {
                 put("cmsConfig", cmsCfg.toJson())
             }
+            val clefCfg = localSmartTrebleClefConfig.value
+            if (clefCfg.updatedAtEpochMs > 0L || clefCfg.enabled || clefCfg.targetKey.isNotBlank()) {
+                put("smartTrebleClefConfig", clefCfg.toJson())
+            }
         }
         persistPortalConfigList(
             session,
@@ -4420,6 +4440,10 @@ class BtmoCommunityRepository(
             val cmsCfg = localCmsConfig.value
             if (cmsCfg.hasAnyCustomization || cmsCfg.updatedAtEpochMs > 0L) {
                 put("cmsConfig", cmsCfg.toJson())
+            }
+            val clefCfg = localSmartTrebleClefConfig.value
+            if (clefCfg.updatedAtEpochMs > 0L || clefCfg.enabled || clefCfg.targetKey.isNotBlank()) {
+                put("smartTrebleClefConfig", clefCfg.toJson())
             }
         }
         val mirrorRes = runCatching {
@@ -4467,6 +4491,10 @@ class BtmoCommunityRepository(
                 put("cardThemeConfig", themeCfg.toJson())
             }
             put("cmsConfig", encodedCms)
+            val clefCfg = localSmartTrebleClefConfig.value
+            if (clefCfg.updatedAtEpochMs > 0L || clefCfg.enabled || clefCfg.targetKey.isNotBlank()) {
+                put("smartTrebleClefConfig", clefCfg.toJson())
+            }
         }
         val mirrorRes = runCatching {
             persistPortalConfigList(session, "mok_btmo_showcase", showcaseWithCms)
@@ -4482,6 +4510,64 @@ class BtmoCommunityRepository(
             "mok_cms_config",
             "به‌روزرسانی متن‌ها و وضعیت نمایش اجزای رابط کاربری MOK"
         )
+    }
+
+    suspend fun saveSmartTrebleClefConfig(
+        session: PortalAuthSession,
+        config: SmartTrebleClefConfig
+    ): Result<SmartTrebleClefConfig> = runCatching {
+        requireAdminSession(session)
+        val allowed = session.role == UserRole.OWNER ||
+            session.role == UserRole.ADMIN ||
+            session.hasPermission("PAGES")
+        check(allowed) {
+            "فقط مالک، مدیر ارشد یا ادمین دارای دسترسی صفحات مجاز به کنترل کلید سل هوشمند است."
+        }
+        val previous = localSmartTrebleClefConfig.value
+        val nowMs = ServerClock.nowMs().takeIf { it > 0L } ?: System.currentTimeMillis()
+        val actorLabel = session.displayName.ifBlank { session.username.ifBlank { session.phone } }
+        val clean = config.sanitized().copy(
+            updatedAtEpochMs = maxOf(config.updatedAtEpochMs, nowMs),
+            updatedBy = actorLabel.take(120)
+        )
+        if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            val encodedClef = clean.toJson()
+            val primaryRes = runCatching {
+                persistPortalConfigList(session, "mok_smart_treble_clef_config", encodedClef)
+            }
+            val showcaseWithClef = PortalJsonMappers.encodeBtmoShowcaseConfig(localBtmoShowcaseConfig.value).apply {
+                val themeCfg = localCardThemeConfig.value
+                if (themeCfg.hasAnyCustomization || themeCfg.updatedAtEpochMs > 0L) {
+                    put("cardThemeConfig", themeCfg.toJson())
+                }
+                val cmsCfg = localCmsConfig.value
+                if (cmsCfg.hasAnyCustomization || cmsCfg.updatedAtEpochMs > 0L) {
+                    put("cmsConfig", cmsCfg.toJson())
+                }
+                put("smartTrebleClefConfig", encodedClef)
+            }
+            val mirrorRes = runCatching {
+                persistPortalConfigList(session, "mok_btmo_showcase", showcaseWithClef)
+            }
+            if (primaryRes.isFailure && mirrorRes.isFailure) {
+                localSmartTrebleClefConfig.value = previous
+                throw (primaryRes.exceptionOrNull() ?: mirrorRes.exceptionOrNull()
+                    ?: IllegalStateException("خطا در ذخیره وضعیت کلید سل هوشمند روی سرور"))
+            }
+        }
+        localSmartTrebleClefConfig.value = clean
+        recordLocalAudit(
+            session,
+            "UPDATE_SMART_TREBLE_CLEF_CONFIG",
+            "btmo_system_state",
+            "mok_smart_treble_clef_config",
+            if (clean.enabled) {
+                "فعال‌سازی کلید سل هوشمند (مقصد: ${clean.resolvedDestination()?.titleFa ?: "تعیین‌نشده"})"
+            } else {
+                "غیرفعال‌سازی کلید سل هوشمند"
+            }
+        )
+        clean
     }
 
     suspend fun saveBargRizanArchiveVideo(
@@ -4500,6 +4586,12 @@ class BtmoCommunityRepository(
         } else {
             ((localBargRizanVideos.value.maxOfOrNull { it.sortOrder } ?: 0L) + 1L)
         }
+        val existing = localBargRizanVideos.value.firstOrNull { it.id == id }
+        val resolvedPublishedAtMs = when {
+            video.publishedAtMs > 0L -> video.publishedAtMs
+            existing != null && existing.publishedAtMs > 0L -> existing.publishedAtMs
+            else -> nowMs
+        }
         val clean = video.copy(
             id = id,
             title = cleanTitle.take(200),
@@ -4507,7 +4599,12 @@ class BtmoCommunityRepository(
             videoUrl = cleanUrl.take(1000),
             coverUrl = video.coverUrl.trim().take(1000),
             sortOrder = nextSortOrder,
-            createdAtText = video.createdAtText.ifBlank { JalaliCalendar.formatEpochJalaliDate(nowMs) }
+            createdAtText = video.createdAtText.ifBlank { existing?.createdAtText.orEmpty().ifBlank { JalaliCalendar.formatEpochJalaliDate(nowMs) } },
+            publishedAtMs = resolvedPublishedAtMs,
+            viewCount = maxOf(video.viewCount, existing?.viewCount ?: 0L),
+            likesCount = maxOf(video.likesCount, existing?.likesCount ?: 0),
+            commentsCount = maxOf(video.commentsCount, existing?.commentsCount ?: 0),
+            likedByMe = existing?.likedByMe ?: video.likedByMe
         )
         localBargRizanVideos.upsertLocal(id, { it.id }, clean)
         persistPortalConfigList(
@@ -4545,6 +4642,27 @@ class BtmoCommunityRepository(
             PortalJsonMappers.encodeBargRizanArchiveVideos(localBargRizanVideos.value)
         )
         recordLocalAudit(session, "REORDER_BARG_RIZAN_VIDEOS", "btmo_system_state", "mok_barg_rizan_videos", "به‌روزرسانی ترتیب ویدئوهای برگ‌ریزان")
+    }
+
+    fun applyBargRizanArchiveVideoStats(
+        videoId: String,
+        viewCount: Long? = null,
+        likesCount: Int? = null,
+        commentsCount: Int? = null,
+        likedByMe: Boolean? = null,
+        publishedAtMs: Long? = null
+    ) {
+        localBargRizanVideos.value = localBargRizanVideos.value.map { video ->
+            if (video.id == videoId) {
+                video.copy(
+                    viewCount = viewCount?.coerceAtLeast(0L) ?: video.viewCount,
+                    likesCount = likesCount?.coerceAtLeast(0) ?: video.likesCount,
+                    commentsCount = commentsCount?.coerceAtLeast(0) ?: video.commentsCount,
+                    likedByMe = likedByMe ?: video.likedByMe,
+                    publishedAtMs = publishedAtMs?.takeIf { it > 0L } ?: video.publishedAtMs
+                )
+            } else video
+        }
     }
 
     suspend fun uploadSpaceMediaFile(

@@ -53,12 +53,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -788,12 +790,41 @@ fun UniversalMediaUploadField(
 @Composable
 fun InlineNativeVideoPlayer(
     videoUrl: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onWatchProgress: ((watchedMs: Long, durationMs: Long, percentWatched: Double) -> Unit)? = null
 ) {
     var isBuffering by remember(videoUrl) { mutableStateOf(true) }
     var playbackError by remember(videoUrl) { mutableStateOf<String?>(null) }
     var reloadKey by remember(videoUrl) { mutableIntStateOf(0) }
     var videoViewRef by remember { mutableStateOf<VideoView?>(null) }
+
+    LaunchedEffect(videoUrl, reloadKey, onWatchProgress != null) {
+        val callback = onWatchProgress ?: return@LaunchedEffect
+        var accumulatedWatchedMs = 0L
+        var lastPosMs = -1L
+        while (true) {
+            delay(1_000L)
+            val vv = videoViewRef ?: continue
+            val isPlayingNow = runCatching { vv.isPlaying }.getOrDefault(false)
+            if (!isPlayingNow) {
+                lastPosMs = -1L
+                continue
+            }
+            val posMs = runCatching { vv.currentPosition.toLong() }.getOrDefault(0L)
+            val durMs = runCatching { vv.duration.toLong() }.getOrDefault(0L).coerceAtLeast(0L)
+            val delta = if (lastPosMs in 0L until posMs) {
+                (posMs - lastPosMs).coerceAtMost(2_500L)
+            } else {
+                1_000L
+            }
+            accumulatedWatchedMs += delta
+            lastPosMs = posMs
+            val percent = if (durMs > 0L) {
+                ((maxOf(accumulatedWatchedMs, posMs).toDouble() / durMs.toDouble()) * 100.0).coerceIn(0.0, 100.0)
+            } else 0.0
+            callback(accumulatedWatchedMs, durMs, percent)
+        }
+    }
 
     DisposableEffect(videoUrl, reloadKey) {
         onDispose {

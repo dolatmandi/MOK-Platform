@@ -452,7 +452,7 @@ fun LazyListScope.unifiedStructureDirectorySection(
                             "" to "همه تشکل‌ها",
                             "STUDENT" to "دانش‌آموزی",
                             "UNIVERSITY" to "دانشجویی",
-                            "CIVIC" to "شهروندان آزاد",
+                            "CIVIC" to "شهروندی",
                             "MUSICIANS" to "نوازندگان"
                         ).forEach { (secKey, label) ->
                             FilterChip(
@@ -872,9 +872,17 @@ private fun StructureSettingsEditorCard(
 
     BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("تنظیمات، ظرفیت، زیرساخت و تجهیزات «${structure.title}»", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+            val isClubStructure = structure.sectionType == SectionType.CLUB
+            Text(
+                text = if (isClubStructure) "تنظیمات و اطلاعات «${structure.title}»" else "تنظیمات، ظرفیت، زیرساخت و تجهیزات «${structure.title}»",
+                style = MaterialTheme.typography.titleSmall,
+                color = DarkBrown,
+                fontWeight = FontWeight.Bold
+            )
             OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("نام ساختار") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = capacityText, onValueChange = { capacityText = it.filter { ch -> ch.isDigit() } }, label = { Text("ظرفیت (نفر)") }, modifier = Modifier.fillMaxWidth().testTag("structure_settings_capacity_input"))
+            if (!isClubStructure) {
+                OutlinedTextField(value = capacityText, onValueChange = { capacityText = it.filter { ch -> ch.isDigit() } }, label = { Text("ظرفیت (نفر)") }, modifier = Modifier.fillMaxWidth().testTag("structure_settings_capacity_input"))
+            }
             OutlinedTextField(value = city, onValueChange = { city = it }, label = { Text("شهر / منطقه") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("نشانی / موقعیت") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = infrastructure, onValueChange = { infrastructure = it }, label = { Text("زیرساخت و ضوابط") }, minLines = 2, modifier = Modifier.fillMaxWidth())
@@ -904,7 +912,7 @@ private fun StructureSettingsEditorCard(
                             infrastructure = infrastructure.trim(),
                             equipment = equipment.trim(),
                             facilities = facilitiesText.split("،", ",").map { it.trim() }.filter { it.isNotBlank() },
-                            capacity = capacityText.toIntOrNull() ?: structure.capacity,
+                            capacity = if (isClubStructure) 0 else (capacityText.toIntOrNull() ?: structure.capacity),
                             active = active,
                             membershipEnabled = membershipEnabled
                         )

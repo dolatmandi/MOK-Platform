@@ -942,7 +942,7 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun studentSchoolSectorScreen_rendersAllFourTracks() {
+  fun studentSchoolSectorScreen_hidesFourTrackBanners() {
     composeRule.setContent {
       BetmoTheme {
         StudentSchoolSectorScreen(
@@ -956,19 +956,17 @@ class ExampleRobolectricTest {
           onOpenOrganization = {},
           onOpenPrograms = {},
           onOpenBargRizan = {},
-          onOpenContact = {}
+          onOpenContact = {},
+          onOpenSmartMembership = {}
         )
       }
     }
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("student_sector_list").performScrollToNode(hasTestTag("student_track_PUBLIC"))
-    composeRule.onNodeWithTag("student_track_PUBLIC").assertIsDisplayed()
-    composeRule.onNodeWithTag("student_sector_list").performScrollToNode(hasTestTag("student_track_SPECIALIZED"))
-    composeRule.onNodeWithTag("student_track_SPECIALIZED").assertIsDisplayed()
-    composeRule.onNodeWithTag("student_sector_list").performScrollToNode(hasTestTag("student_track_ATLAS"))
-    composeRule.onNodeWithTag("student_track_ATLAS").assertIsDisplayed()
-    composeRule.onNodeWithTag("student_sector_list").performScrollToNode(hasTestTag("student_track_ANGELS"))
-    composeRule.onNodeWithTag("student_track_ANGELS").assertIsDisplayed()
+    composeRule.onNodeWithTag("student_sector_smart_profile_btn").assertIsDisplayed()
+    assertEquals(0, composeRule.onAllNodesWithTag("student_track_PUBLIC").fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithTag("student_track_SPECIALIZED").fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithTag("student_track_ATLAS").fetchSemanticsNodes().size)
+    assertEquals(0, composeRule.onAllNodesWithTag("student_track_ANGELS").fetchSemanticsNodes().size)
   }
 
   @Test
@@ -1642,7 +1640,8 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithTag("barg_rizan_hero_title").assertIsDisplayed()
     composeRule.onNodeWithText("برگ\u200Cریزان").assertIsDisplayed()
     composeRule.onNodeWithText("اجراهای ما در پلتفرم MOK").assertIsDisplayed()
-    composeRule.onNodeWithText("ویدئوهای منتخب آرشیو برگ\u200Cریزان").performScrollTo().assertIsDisplayed()
+    assertEquals(0, composeRule.onAllNodesWithText("ویدئوهای منتخب آرشیو برگ\u200Cریزان").fetchSemanticsNodes().size)
+    composeRule.onNodeWithTag("barg_rizan_filter_button").assertIsDisplayed()
     assertEquals(0, composeRule.onAllNodesWithTag("barg_submit_challenger_btn").fetchSemanticsNodes().size)
     composeRule.onNodeWithTag("barg_rizan_list").performScrollToNode(hasText("تکنوازی سنتور پاییز"))
     composeRule.onNodeWithText("تکنوازی سنتور پاییز").assertIsDisplayed()
@@ -4913,14 +4912,12 @@ class ExampleRobolectricTest {
     }
     composeRule.waitForIdle()
 
-    // Capacity + Welcome + Limited Preview + Membership Request button for non-member
+    // Clean club structure: no capacity card, no welcome boilerplate/1-11 mission card, no transparency box
     val clubListTag = "club_subscription_detail_venue_club_traditional"
-    composeRule.onNodeWithTag("club_capacity_card").assertIsDisplayed()
-    composeRule.onNodeWithText("۴۵ نفر").assertIsDisplayed()
-    composeRule.onNodeWithTag(clubListTag).performScrollToNode(hasTestTag("club_mission_card"))
-    composeRule.onNodeWithTag("club_mission_card").assertIsDisplayed()
-    composeRule.onNodeWithTag(clubListTag).performScrollToNode(hasTestTag("club_limited_preview_card"))
-    composeRule.onNodeWithTag("club_limited_preview_card").assertIsDisplayed()
+    composeRule.onAllNodesWithTag("club_capacity_card").assertCountEquals(0)
+    composeRule.onAllNodesWithTag("club_mission_card").assertCountEquals(0)
+    composeRule.onAllNodesWithText("۴۵ نفر").assertCountEquals(0)
+    composeRule.onAllNodesWithText("نکته شفافیت اجرایی", substring = true).assertCountEquals(0)
     composeRule.onAllNodesWithTag("club_active_member_card").assertCountEquals(0)
     composeRule.onNodeWithTag(clubListTag).performScrollToNode(hasTestTag("club_subscribe_btn"))
     composeRule.onNodeWithTag("club_subscribe_btn").assertIsDisplayed()

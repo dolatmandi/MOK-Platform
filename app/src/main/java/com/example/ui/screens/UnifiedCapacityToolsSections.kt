@@ -388,8 +388,9 @@ fun CapacityEditDialog(
     var active by remember(structure.id) { mutableStateOf(structure.active) }
     var membershipEnabled by remember(structure.id) { mutableStateOf(structure.membershipEnabled) }
 
-    val parsedCap = if (isUnlimited) 0 else (capacityText.toIntOrNull() ?: 0).coerceAtLeast(0)
-    val belowActiveWarning = !isUnlimited && parsedCap in 1 until structure.activeMembersCount
+    val isClubStructure = structure.sectionType == SectionType.CLUB
+    val parsedCap = if (isClubStructure || isUnlimited) 0 else (capacityText.toIntOrNull() ?: 0).coerceAtLeast(0)
+    val belowActiveWarning = !isClubStructure && !isUnlimited && parsedCap in 1 until structure.activeMembersCount
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -397,7 +398,7 @@ fun CapacityEditDialog(
         modifier = Modifier.testTag("capacity_edit_dialog_${structure.id}"),
         title = {
             Text(
-                text = "ویرایش ظرفیت و وضعیت «${structure.title}»",
+                text = if (isClubStructure) "وضعیت نمایش «${structure.title}»" else "ویرایش ظرفیت و وضعیت «${structure.title}»",
                 color = DarkBrown,
                 fontWeight = FontWeight.Bold
             )
@@ -415,36 +416,45 @@ fun CapacityEditDialog(
                     style = MaterialTheme.typography.labelSmall,
                     color = DeepGold
                 )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .clickable {
-                            val checked = !isUnlimited
-                            isUnlimited = checked
-                            if (checked) capacityText = "0" else if ((capacityText.toIntOrNull() ?: 0) <= 0) capacityText = "25"
-                        },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("ظرفیت نامحدود (۰)", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
-                    Checkbox(
-                        checked = isUnlimited,
-                        onCheckedChange = { checked ->
-                            isUnlimited = checked
-                            if (checked) capacityText = "0" else if ((capacityText.toIntOrNull() ?: 0) <= 0) capacityText = "25"
-                        },
-                        modifier = Modifier.testTag("capacity_unlimited_switch")
+                if (isClubStructure) {
+                    Text(
+                        text = "عضویت در کلوب‌ها آزاد و بدون محدودیت ظرفیت است.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TraditionalJade,
+                        fontWeight = FontWeight.SemiBold
                     )
-                }
-                if (!isUnlimited) {
-                    OutlinedTextField(
-                        value = capacityText,
-                        onValueChange = { capacityText = it.filter { ch -> ch.isDigit() } },
-                        label = { Text("ظرفیت کل (تعداد نفر)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().testTag("capacity_count_input")
-                    )
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable {
+                                val checked = !isUnlimited
+                                isUnlimited = checked
+                                if (checked) capacityText = "0" else if ((capacityText.toIntOrNull() ?: 0) <= 0) capacityText = "25"
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("ظرفیت نامحدود (۰)", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
+                        Checkbox(
+                            checked = isUnlimited,
+                            onCheckedChange = { checked ->
+                                isUnlimited = checked
+                                if (checked) capacityText = "0" else if ((capacityText.toIntOrNull() ?: 0) <= 0) capacityText = "25"
+                            },
+                            modifier = Modifier.testTag("capacity_unlimited_switch")
+                        )
+                    }
+                    if (!isUnlimited) {
+                        OutlinedTextField(
+                            value = capacityText,
+                            onValueChange = { capacityText = it.filter { ch -> ch.isDigit() } },
+                            label = { Text("ظرفیت کل (تعداد نفر)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("capacity_count_input")
+                        )
+                    }
                 }
                 if (belowActiveWarning) {
                     Surface(

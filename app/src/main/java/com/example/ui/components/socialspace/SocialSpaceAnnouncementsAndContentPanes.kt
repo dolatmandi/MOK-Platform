@@ -514,7 +514,8 @@ fun SocialSpaceAboutPane(
             }
         }
 
-        if (overview.address.isNotBlank() || overview.capacityCount > 0) {
+        val showCapacity = !overview.sectionType.equals("CLUB", ignoreCase = true) && overview.capacityCount > 0
+        if (overview.address.isNotBlank() || showCapacity) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
@@ -531,7 +532,7 @@ fun SocialSpaceAboutPane(
                             Text(overview.address, style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
                         }
                     }
-                    if (overview.capacityCount > 0) {
+                    if (showCapacity) {
                         Text(
                             text = "ظرفیت مجموعه: ${formatPersianNumber(overview.capacityCount)} نفر",
                             style = MaterialTheme.typography.bodySmall,

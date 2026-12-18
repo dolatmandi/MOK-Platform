@@ -57,7 +57,7 @@ class MokOrgAndTeamForumTest {
         assertEquals(4, OrgIntroVideoCategory.entries.size)
         assertEquals("تشکل دانش‌آموزی", OrgIntroVideoCategory.STUDENT_SCHOOL.titleFa)
         assertEquals("تشکل‌های دانشجویی", OrgIntroVideoCategory.UNIVERSITY.titleFa)
-        assertEquals("تشکل شهروندان آزاد", OrgIntroVideoCategory.CIVIC.titleFa)
+        assertEquals("تشکل شهروندی", OrgIntroVideoCategory.CIVIC.titleFa)
         assertEquals("تشکل نوازندگان و موزیسین‌های خارج از مجموعه", OrgIntroVideoCategory.MUSICIANS.titleFa)
 
         // Legacy INDEPENDENT organization and org_independent membership migrate cleanly without duplicates
@@ -118,7 +118,7 @@ class MokOrgAndTeamForumTest {
         composeRule.onNodeWithText("تشکل‌های دانشجویی").assertIsDisplayed()
 
         composeRule.onNodeWithTag("org_tracks_hub_list").performScrollToNode(hasTestTag("sector_card_CIVIC"))
-        composeRule.onNodeWithText("تشکل شهروندان آزاد").assertIsDisplayed()
+        composeRule.onNodeWithText("تشکل شهروندی").assertIsDisplayed()
 
         composeRule.onNodeWithTag("org_tracks_hub_list").performScrollToNode(hasTestTag("sector_card_MUSICIANS"))
         composeRule.onNodeWithText("تشکل نوازندگان و موزیسین‌های خارج از مجموعه").assertIsDisplayed()

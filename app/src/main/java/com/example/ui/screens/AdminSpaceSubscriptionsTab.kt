@@ -113,7 +113,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
         ) {
             listOf(
                 "MEMBERSHIPS" to "اعضای خانه‌ها و کلوب‌ها (${memberships.size})",
-                "CLUBS_CFG" to "ظرفیت و نمایش کلوب‌ها (${clubs.size})",
+                "CLUBS_CFG" to "نمایش کلوب‌ها (${clubs.size})",
                 "EXEC_REQUESTS" to "درخواست‌های اجرا (${execRequests.size})",
                 "PIECE_PROPOSALS" to "پیشنهاد قطعات (${pieceProposals.size})",
                 "ARCHIVE_COMMENTS" to "نظرات آرشیو (${archiveComments.size})",
@@ -150,7 +150,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(club.name, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
                             Text(
-                                text = "ظرفیت پذیرش: ${if (cfg.capacityCount > 0) "${cfg.capacityCount} نفر" else "—"}",
+                                text = "عضویت: آزاد و نامحدود",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = DarkBrown.copy(alpha = 0.8f)
                             )
@@ -627,7 +627,6 @@ fun AdminSpaceSubscriptionsDialogs(
     ) -> Unit)? = null
 ) {
     state.editingClubConfig?.let { (club, initial) ->
-        var capacity by remember(club.id) { mutableStateOf(if (initial.capacityCount > 0) initial.capacityCount.toString() else "") }
         var active by remember(club.id) { mutableStateOf(initial.active) }
 
         AlertDialog(
@@ -638,13 +637,6 @@ fun AdminSpaceSubscriptionsDialogs(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedTextField(
-                        value = capacity,
-                        onValueChange = { capacity = it.filter { ch -> ch.isDigit() } },
-                        label = { Text("ظرفیت پذیرش هر نشست (نفر)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = active, onCheckedChange = { active = it })
                         Text("کلوب در بخش اجراها نمایش داده شود", style = MaterialTheme.typography.bodySmall)
@@ -656,7 +648,7 @@ fun AdminSpaceSubscriptionsDialogs(
                     onSaveClubConfig(
                         initial.copy(
                             clubId = club.id,
-                            capacityCount = capacity.toIntOrNull()?.coerceAtLeast(0) ?: 0,
+                            capacityCount = 0,
                             active = active
                         )
                     )

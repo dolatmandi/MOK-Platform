@@ -225,6 +225,21 @@ object PortalJsonMappers {
             instrumentTag = o.str("instrumentTag", "instrument_tag"),
             genreTag = o.str("genreTag", "genre_tag"),
             viewCount = o.longVal("viewCount", "view_count", default = 0L),
+            likesCount = o.intVal("likesCount", "likes_count", default = 0),
+            commentsCount = o.intVal("commentsCount", "comments_count", default = 0),
+            likedByMe = o.bool("likedByMe", "liked_by_me", default = false),
+            publishedAtMs = run {
+                val explicit = o.longVal("publishedAtMs", "published_at_ms", default = 0L)
+                    .takeIf { it > 0L }
+                    ?: o.longVal("createdAtMs", "created_at_ms", default = 0L)
+                if (explicit > 0L) {
+                    explicit
+                } else {
+                    val iso = o.str("createdAt", "created_at", "publishedAt", "published_at")
+                    val parsed = com.example.data.model.BargRizanVideoSorter.parseIsoEpochMs(iso)
+                    if (parsed > 0L) parsed else com.example.data.model.BargRizanVideoSorter.extractEpochFromId(o.str("id").trim())
+                }
+            },
             approved = o.bool("approved", default = true),
             featured = o.bool("featured", default = false),
             active = o.bool("active", default = true),
@@ -1581,6 +1596,8 @@ object PortalJsonMappers {
                     put("published", v.published)
                     put("sortOrder", v.sortOrder)
                     put("createdAtText", v.createdAtText)
+                    if (v.publishedAtMs > 0L) put("publishedAtMs", v.publishedAtMs)
+                    if (v.viewCount > 0L) put("viewCount", v.viewCount)
                 })
             }
         })
@@ -1588,15 +1605,31 @@ object PortalJsonMappers {
 
     fun mapBargRizanArchiveVideos(obj: JSONObject?): List<BargRizanArchiveVideo> =
         mapArray(extractItemsArray(obj, "items", "videos")) { o ->
+            val id = o.str("id").trim()
+            val explicitTs = o.longVal("publishedAtMs", "published_at_ms", default = 0L)
+                .takeIf { it > 0L }
+                ?: o.longVal("createdAtMs", "created_at_ms", default = 0L)
+            val resolvedTs = if (explicitTs > 0L) {
+                explicitTs
+            } else {
+                val iso = o.str("createdAt", "created_at", "publishedAt", "published_at")
+                val parsed = com.example.data.model.BargRizanVideoSorter.parseIsoEpochMs(iso)
+                if (parsed > 0L) parsed else com.example.data.model.BargRizanVideoSorter.extractEpochFromId(id)
+            }
             BargRizanArchiveVideo(
-                id = o.str("id").trim(),
+                id = id,
                 title = o.str("title"),
                 description = o.str("description"),
                 videoUrl = o.str("videoUrl", "video_url"),
                 coverUrl = o.str("coverUrl", "cover_url"),
                 published = o.bool("published", default = true),
                 sortOrder = o.longVal("sortOrder", "sort_order", default = 0L),
-                createdAtText = o.str("createdAtText", "created_at_text", "created_at")
+                createdAtText = o.str("createdAtText", "created_at_text", "created_at"),
+                publishedAtMs = resolvedTs,
+                viewCount = o.longVal("viewCount", "view_count", default = 0L).coerceAtLeast(0L),
+                likesCount = o.intVal("likesCount", "likes_count", default = 0).coerceAtLeast(0),
+                commentsCount = o.intVal("commentsCount", "comments_count", default = 0).coerceAtLeast(0),
+                likedByMe = o.bool("likedByMe", "liked_by_me", default = false)
             )
         }.distinctByNormalizedId { it.id }
 

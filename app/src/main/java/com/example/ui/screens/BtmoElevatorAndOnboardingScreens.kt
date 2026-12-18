@@ -488,7 +488,7 @@ fun CommunityOnboardingScreen(
         listOf(
             Triple("STUDENT_SCHOOL", "تشکل دانش‌آموزی", TraditionalJade),
             Triple("UNIVERSITY", "تشکل‌های دانشجویی", ClassicalNavy),
-            Triple("CIVIC", "تشکل شهروندان آزاد", DeepGold),
+            Triple("CIVIC", "تشکل شهروندی", DeepGold),
             Triple("MUSICIANS", "تشکل نوازندگان و موزیسین‌های خارج از مجموعه", StageBurgundy)
         )
     }

@@ -35,6 +35,18 @@ import {
   queryUnifiedMemberships,
 } from "./unifiedAdminModule.mjs";
 import {
+  addBargRizanVideoComment,
+  deleteBargRizanVideoComment,
+  enrichArchiveVideosConfigWithEngagement,
+  enrichMediaListWithEngagement,
+  listBargRizanVideoComments,
+  listBargRizanVideos,
+  recordBargRizanVideoView,
+  resolveVideoTimestampMs,
+  stampArchiveVideoTimestamps,
+  toggleBargRizanVideoLike,
+} from "./bargRizanVideoModule.mjs";
+import {
   AUDIO_MODERATION_ACTIONS,
   AUDIO_ROOM_ACCESS_LEVELS,
   buildActorInfo,
@@ -131,10 +143,10 @@ export const DEFAULT_CLUB_VENUES = Object.freeze([
     name: "کلوب سنتی",
     activityType: "کلوب تخصصی ردیف و سازهای اصیل",
     address: "کرمانشاه — بخش کلوب‌های MOK",
-    capacity: "۴۰ عضو فعال در هر نشست",
+    capacity: "",
     styles: "ردیف‌دستگاهی، تار، سنتور، دف و آواز اصیل",
-    upcomingPrograms: "نشست هم‌نوازی هفتگی و آماده‌سازی شب‌های موسیقی",
-    description: "کلوب سنتی فضای گردهمایی نوازندگان و گروه‌های موسیقی اصیل است.",
+    upcomingPrograms: "",
+    description: "",
     active: true,
   },
   {
@@ -144,10 +156,10 @@ export const DEFAULT_CLUB_VENUES = Object.freeze([
     name: "کلوب پاپ",
     activityType: "کلوب ترانه، ملودی و تنظیم معاصر",
     address: "کرمانشاه — بخش کلوب‌های MOK",
-    capacity: "۴۵ عضو فعال",
+    capacity: "",
     styles: "پاپ معاصر، کیبورد، گیتار، آواز پاپ",
-    upcomingPrograms: "پروژه تولید تک‌آهنگ‌های گروهی",
-    description: "بستر همکاری ترانه‌سرایان، خوانندگان و تنظیم‌کنندگان پاپ.",
+    upcomingPrograms: "",
+    description: "",
     active: true,
   },
   {
@@ -157,10 +169,10 @@ export const DEFAULT_CLUB_VENUES = Object.freeze([
     name: "کلوب راک",
     activityType: "کلوب گروه‌ها و بندهای آلترناتیو و راک",
     address: "کرمانشاه — پلاتوی بندهای مستقل",
-    capacity: "۳۰ عضو فعال",
+    capacity: "",
     styles: "راک، آلترناتیو، گیتار الکتریک، بیس و درامز",
-    upcomingPrograms: "تمرین و اجرای بندهای مستقل در شب‌های موسیقی",
-    description: "مرکز هم‌اندیشی و تمرین بندهای راک کرمانشاه.",
+    upcomingPrograms: "",
+    description: "",
     active: true,
   },
   {
@@ -170,10 +182,10 @@ export const DEFAULT_CLUB_VENUES = Object.freeze([
     name: "کلوب کلاسیک",
     activityType: "کلوب آنسامبل و موسیقی مجلسی",
     address: "کرمانشاه — پلاتوی آنسامبل کلاسیک",
-    capacity: "۳۵ عضو فعال",
+    capacity: "",
     styles: "کوارتت زهی، پیانو، فلوت و رپرتوار کلاسیک",
-    upcomingPrograms: "رسیتال فصلی و تمرین ارکستر مجلسی",
-    description: "فضای تخصصی مطالعه و اجرای رپرتوار کلاسیک برای هنرجویان و نوازندگان.",
+    upcomingPrograms: "",
+    description: "",
     active: true,
   },
   {
@@ -183,10 +195,10 @@ export const DEFAULT_CLUB_VENUES = Object.freeze([
     name: "کلوب تلفیقی",
     activityType: "کلوب موسیقی تلفیقی، تجربه و ترکیب سازهای ایرانی و مدرن",
     address: "کرمانشاه — بخش کلوب‌های MOK",
-    capacity: "۳۵ عضو فعال",
+    capacity: "",
     styles: "تلفیقی، جز-ایرانی، پرکاشن، گیتار، تار و سازهای الکترونیک",
-    upcomingPrograms: "نشست آزمایشگاهی ساخت قطعات تلفیقی و اجرای زنده",
-    description: "کلوب تلفیقی ویژه هنرمندان علاقه‌مند به ترکیب خلاقانه ردیف و سبک‌های معاصر.",
+    upcomingPrograms: "",
+    description: "",
     active: true,
   },
   {
@@ -196,10 +208,10 @@ export const DEFAULT_CLUB_VENUES = Object.freeze([
     name: "کلوب محلی",
     activityType: "کلوب موسیقی نواحی، مقامی و فولکلور",
     address: "کرمانشاه — بخش کلوب‌های MOK",
-    capacity: "۴۰ عضو فعال",
+    capacity: "",
     styles: "مقامی، تنبور، دیوان، دوتار، سرنا، دهل و نغمه‌های محلی",
-    upcomingPrograms: "گردهمایی ماهانه پژوهش و اجرای موسیقی نواحی غرب کشور",
-    description: "کلوب محلی بستر پاسداشت و هم‌نوازی موسیقی اصیل اقوام و نواحی ایران است.",
+    upcomingPrograms: "",
+    description: "",
     active: true,
   },
 ]);
@@ -614,6 +626,38 @@ export function sanitizeMokCmsConfig(raw, fallbackActor = "") {
   };
 }
 
+const VALID_SMART_TREBLE_CLEF_TARGETS = new Set([
+  "FREE_THINKING_CHAIRS",
+  "OUN_BA_MAN",
+  "NO_WINNER_CONTEST",
+  "MUSIC_NIGHTS",
+  "EVENTS",
+  "PANJEREH",
+  "WORKSHOPS",
+  "BARG_RIZAN",
+  "HALL",
+]);
+
+export function sanitizeSmartTrebleClefConfig(raw, fallbackActor = "") {
+  const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const enabled = Boolean(src.enabled);
+  const rawTarget = String(src.targetKey || "").trim().toUpperCase();
+  const normalizedTarget = rawTarget === "CAMPAIGN_NEEDS" ? "OUN_BA_MAN" : rawTarget;
+  const targetKey = VALID_SMART_TREBLE_CLEF_TARGETS.has(normalizedTarget) ? normalizedTarget : "";
+  const announcementText = String(src.announcementText || "").trim().slice(0, 240);
+  const updatedAtEpochMs = Number.isFinite(Number(src.updatedAtEpochMs)) && Number(src.updatedAtEpochMs) > 0
+    ? Math.trunc(Number(src.updatedAtEpochMs))
+    : Date.now();
+  const updatedBy = String(src.updatedBy || fallbackActor || "").trim().slice(0, 120);
+  return {
+    enabled,
+    targetKey,
+    announcementText,
+    updatedAtEpochMs,
+    ...(updatedBy ? { updatedBy } : {}),
+  };
+}
+
 export function isEphemeralOrUnsafeClientUrl(raw) {
   const s = String(raw || "").trim();
   if (!s) return false;
@@ -741,6 +785,9 @@ export class BetmoAuthService {
         socialSpaces: parsed.socialSpaces && typeof parsed.socialSpaces === "object" && !Array.isArray(parsed.socialSpaces)
           ? parsed.socialSpaces
           : {},
+        bargRizanEngagement: parsed.bargRizanEngagement && typeof parsed.bargRizanEngagement === "object" && !Array.isArray(parsed.bargRizanEngagement)
+          ? parsed.bargRizanEngagement
+          : { viewCounts: {}, viewEventsByUserVideo: {}, likesByVideo: {}, commentsByVideo: {} },
       };
     }
     return {
@@ -776,6 +823,7 @@ export class BetmoAuthService {
       mediaBackups: [],
       mediaRetentionPolicy: { retentionDays: 30, softDeleteEnabled: true },
       socialSpaces: {},
+      bargRizanEngagement: { viewCounts: {}, viewEventsByUserVideo: {}, likesByVideo: {}, commentsByVideo: {} },
     };
   }
 
@@ -6007,13 +6055,32 @@ export class BetmoAuthService {
     }
 
     const id = item?.id || `${collection}_${crypto.randomBytes(4).toString("hex")}`;
+    const nowMs = this.nowFn();
+    const nowIso = new Date(nowMs).toISOString();
+    const mediaMeta = collection === "media"
+      ? (() => {
+          const existingTs = resolveVideoTimestampMs(existing) || resolveVideoTimestampMs(item);
+          const publishedAtMs = existingTs > 0 ? existingTs : nowMs;
+          const preservedViews = Math.max(
+            Number(existing?.viewCount || 0) || 0,
+            Number(item?.viewCount || 0) || 0
+          );
+          return {
+            publishedAtMs,
+            createdAtMs: existing ? (Number(existing.createdAtMs) || publishedAtMs) : publishedAtMs,
+            createdAt: existing?.createdAt || item?.createdAt || new Date(publishedAtMs).toISOString(),
+            viewCount: Math.max(0, Math.floor(preservedViews)),
+          };
+        })()
+      : {};
     const saved = {
       ...item,
+      ...mediaMeta,
       ...(auth.admin.role === "Org Manager" && managedOrg && !item?.organizationId ? { organizationId: managedOrg } : {}),
       id,
       updatedBy: auth.admin.username,
       createdBy: existing?.createdBy || item?.createdBy || auth.admin.username,
-      updatedAt: new Date(this.nowFn()).toISOString(),
+      updatedAt: nowIso,
     };
     const idx = list.findIndex((x) => x.id === id);
     if (idx >= 0) list[idx] = saved;
@@ -6446,13 +6513,38 @@ export class BetmoAuthService {
     return { ok: true, status: 200, data: { serverNowMs, iso: new Date(serverNowMs).toISOString() } };
   }
 
-  getPortalConfig() {
+  _resolveBargRizanActorId(token) {
+    if (!token) return "";
+    const auth = this.verifyToken(token);
+    if (!auth?.ok) return "";
+    if (auth.audience === "admin" && auth.admin) return `admin:${auth.admin.id || auth.admin.username}`;
+    if (auth.audience === "user" && auth.user?.userId) return `user:${auth.user.userId}`;
+    return "";
+  }
+
+  _canManageBargRizanMedia(auth) {
+    if (!auth?.ok || auth.audience !== "admin" || !auth.admin) return false;
+    if (auth.admin.role === "Owner" || auth.admin.role === "Admin") return true;
+    const perms = Array.isArray(auth.admin.permissions) ? auth.admin.permissions : [];
+    return hasEffectivePermission(perms, "MEDIA");
+  }
+
+  getPortalConfig(args = {}) {
+    const viewerActorId = this._resolveBargRizanActorId(args?.token || "");
     const cfg = { ...(this.state.portalConfig || {}) };
     delete cfg.mok_team_forum_access;
+    if (cfg.mok_barg_rizan_videos) {
+      cfg.mok_barg_rizan_videos = enrichArchiveVideosConfigWithEngagement(
+        this.state,
+        cfg.mok_barg_rizan_videos,
+        viewerActorId
+      );
+    }
     return { ok: true, status: 200, data: { ...cfg, serverNowMs: this.nowFn() } };
   }
 
-  getPortalSync() {
+  getPortalSync(args = {}) {
+    const viewerActorId = this._resolveBargRizanActorId(args?.token || "");
     const cms = this.state.cmsItems || {};
     const collections = {};
     const publicCollections = [
@@ -6464,12 +6556,23 @@ export class BetmoAuthService {
     ];
     for (const key of publicCollections) {
       const arr = Array.isArray(cms[key]) ? cms[key] : [];
-      collections[key] = key === "organizations"
-        ? arr.map((org) => this._normalizeOrganizationRecord(org))
-        : arr;
+      if (key === "organizations") {
+        collections[key] = arr.map((org) => this._normalizeOrganizationRecord(org));
+      } else if (key === "media") {
+        collections[key] = enrichMediaListWithEngagement(this.state, arr, viewerActorId);
+      } else {
+        collections[key] = arr;
+      }
     }
     const safePortalConfig = { ...(this.state.portalConfig || {}) };
     delete safePortalConfig.mok_team_forum_access;
+    if (safePortalConfig.mok_barg_rizan_videos) {
+      safePortalConfig.mok_barg_rizan_videos = enrichArchiveVideosConfigWithEngagement(
+        this.state,
+        safePortalConfig.mok_barg_rizan_videos,
+        viewerActorId
+      );
+    }
     return {
       ok: true,
       status: 200,
@@ -6496,12 +6599,13 @@ export class BetmoAuthService {
     const isOwnerOnlyKey = ["mok_events_display_config", "mok_event_categories"].includes(key);
     const isCardThemeKey = key === "mok_card_theme_config";
     const isCmsConfigKey = key === "mok_cms_config";
+    const isTrebleClefKey = key === "mok_smart_treble_clef_config";
     const perm = key === "mok_barg_rizan_videos" ? "MEDIA" : "PAGES";
     const auth = this.requireActiveAdmin(
       token,
       isOwnerOnlyKey
         ? { requiredRoles: ["Owner"] }
-        : (key === "mok_notable_members" || isCardThemeKey || isCmsConfigKey)
+        : (key === "mok_notable_members" || isCardThemeKey || isCmsConfigKey || isTrebleClefKey)
           ? {}
           : { requiredPermission: perm }
     );
@@ -6512,23 +6616,39 @@ export class BetmoAuthService {
         return { ok: false, status: 403, code: "INSUFFICIENT_PERMISSION", message: "دسترسی به تنظیمات کارت‌های اعضا برای حساب شما فعال نیست." };
       }
     }
-    if ((isCardThemeKey || isCmsConfigKey) && auth.admin.role !== "Owner" && auth.admin.role !== "Admin") {
+    if ((isCardThemeKey || isCmsConfigKey || isTrebleClefKey) && auth.admin.role !== "Owner" && auth.admin.role !== "Admin") {
       const perms = Array.isArray(auth.admin.permissions) ? auth.admin.permissions : [];
       if (!hasEffectivePermission(perms, "PAGES")) {
         return {
           ok: false,
           status: 403,
           code: "INSUFFICIENT_PERMISSION",
-          message: isCmsConfigKey
-            ? "فقط مالک، مدیر ارشد یا ادمین دارای دسترسی صفحات مجاز به ویرایش متن‌ها و تنظیمات نمایش است."
-            : "فقط مالک، مدیر ارشد یا ادمین دارای دسترسی صفحات مجاز به تغییر سیستم رنگ است.",
+          message: isTrebleClefKey
+            ? "فقط مالک، مدیر ارشد یا ادمین دارای دسترسی صفحات مجاز به کنترل کلید سل هوشمند است."
+            : isCmsConfigKey
+              ? "فقط مالک، مدیر ارشد یا ادمین دارای دسترسی صفحات مجاز به ویرایش متن‌ها و تنظیمات نمایش است."
+              : "فقط مالک، مدیر ارشد یا ادمین دارای دسترسی صفحات مجاز به تغییر سیستم رنگ است.",
         };
       }
     }
-    if (!["oun_ba_man_config", "registration_form_config", "mok_events_display_config", "mok_event_categories", "mok_notable_members", "mok_suggestions_public", "mok_club_public_programs", "mok_clinic_problems", "mok_house_subscriptions", "mok_club_subscriptions", "mok_space_memberships", "mok_club_executive_requests", "mok_managed_halls", "mok_btmo_showcase", "mok_barg_rizan_videos", "mok_card_theme_config", "mok_cms_config", "mok_chat_moderation", "mok_hall_media_configs", "mok_admin_profiles"].includes(key)) {
+    if (!["oun_ba_man_config", "registration_form_config", "mok_events_display_config", "mok_event_categories", "mok_notable_members", "mok_suggestions_public", "mok_club_public_programs", "mok_clinic_problems", "mok_house_subscriptions", "mok_club_subscriptions", "mok_space_memberships", "mok_club_executive_requests", "mok_managed_halls", "mok_btmo_showcase", "mok_barg_rizan_videos", "mok_card_theme_config", "mok_cms_config", "mok_smart_treble_clef_config", "mok_chat_moderation", "mok_hall_media_configs", "mok_admin_profiles"].includes(key)) {
       return { ok: false, status: 400, code: "INVALID_CONFIG_KEY", message: "کلید تنظیمات معتبر نیست." };
     }
-    if (isCardThemeKey) {
+    if (isTrebleClefKey) {
+      const actor = auth.admin.displayName || auth.admin.username || auth.admin.phone || "";
+      const sanitized = sanitizeSmartTrebleClefConfig(value, actor);
+      this.state.portalConfig[key] = sanitized;
+      this._recordAuditLog({
+        actorUsername: auth.admin.username,
+        actorRole: auth.admin.role,
+        action: "UPDATE_SMART_TREBLE_CLEF_CONFIG",
+        targetType: "portal_config",
+        targetId: "mok_smart_treble_clef_config",
+        summary: sanitized.enabled
+          ? `فعال‌سازی کلید سل هوشمند (مقصد: ${sanitized.targetKey || "تعیین‌نشده"})`
+          : "غیرفعال‌سازی کلید سل هوشمند",
+      });
+    } else if (isCardThemeKey) {
       const actor = auth.admin.displayName || auth.admin.username || auth.admin.phone || "";
       this.state.portalConfig[key] = sanitizeMokCardThemeConfig(value, actor);
       this._recordAuditLog({
@@ -6559,7 +6679,16 @@ export class BetmoAuthService {
       if (copy.cmsConfig && typeof copy.cmsConfig === "object") {
         copy.cmsConfig = sanitizeMokCmsConfig(copy.cmsConfig, actor);
       }
+      if (copy.smartTrebleClefConfig && typeof copy.smartTrebleClefConfig === "object") {
+        copy.smartTrebleClefConfig = sanitizeSmartTrebleClefConfig(copy.smartTrebleClefConfig, actor);
+      }
       this.state.portalConfig[key] = copy;
+    } else if (key === "mok_barg_rizan_videos") {
+      this.state.portalConfig[key] = stampArchiveVideoTimestamps(
+        this.state.portalConfig[key],
+        value,
+        this.nowFn()
+      );
     } else {
       this.state.portalConfig[key] = value || {};
     }
@@ -6573,7 +6702,7 @@ export class BetmoAuthService {
         const prev = this.state.portalConfig.mok_structure_settings[sKey] || {};
         this.state.portalConfig.mok_structure_settings[sKey] = {
           ...prev,
-          ...(item.capacityCount !== undefined ? { capacityCount: Math.max(0, Number(item.capacityCount) || 0) } : {}),
+          capacityCount: 0,
           ...(typeof item.active === "boolean" ? { active: item.active } : {}),
           version: Number(prev.version || 1) + 1,
           updatedBy: auth.admin.username,
@@ -10299,7 +10428,11 @@ export class BetmoAuthService {
     const beforeCatalog = buildDynamicStructureCatalog(this.state, auth, this.nowFn());
     const beforeStruct = beforeCatalog.structures.find((s) => s.sectionType === cleanType && s.id === cleanId);
     const previousCapacity = beforeStruct ? Number(beforeStruct.capacityCount || 0) : Number(prev.capacityCount || 0);
-    const nextCapacity = settings.capacityCount !== undefined ? Math.max(0, Number(settings.capacityCount) || 0) : previousCapacity;
+    const nextCapacity = cleanType === "CLUB"
+      ? 0
+      : settings.capacityCount !== undefined
+        ? Math.max(0, Number(settings.capacityCount) || 0)
+        : previousCapacity;
 
     const next = {
       ...prev,
@@ -10307,7 +10440,11 @@ export class BetmoAuthService {
       ...(typeof settings.subtitle === "string" ? { subtitle: settings.subtitle.trim().slice(0, 200) } : {}),
       ...(typeof settings.description === "string" ? { description: settings.description.trim().slice(0, 2000) } : {}),
       ...(typeof settings.address === "string" ? { address: settings.address.trim().slice(0, 300) } : {}),
-      ...(settings.capacityCount !== undefined ? { capacityCount: Math.max(0, Number(settings.capacityCount) || 0) } : {}),
+      ...(cleanType === "CLUB"
+        ? { capacityCount: 0 }
+        : settings.capacityCount !== undefined
+          ? { capacityCount: Math.max(0, Number(settings.capacityCount) || 0) }
+          : {}),
       ...(typeof settings.active === "boolean" ? { active: settings.active } : {}),
       ...(typeof settings.infrastructure === "string" ? { infrastructure: settings.infrastructure.trim().slice(0, 1000) } : {}),
       ...(typeof settings.facilities === "string" ? { facilities: settings.facilities.trim().slice(0, 1000) } : {}),
@@ -10345,7 +10482,7 @@ export class BetmoAuthService {
       const merged = {
         ...prevClub,
         ...(typeof settings.active === "boolean" ? { active: settings.active } : {}),
-        ...(settings.capacityCount !== undefined ? { capacityCount: Math.max(0, Number(settings.capacityCount) || 0) } : {}),
+        capacityCount: 0,
       };
       if (cIdx >= 0) items[cIdx] = merged;
       else items.push(merged);
@@ -12233,6 +12370,28 @@ export class BetmoAuthService {
   listSocialEventAttendees(args) { return socialEvents.listSocialEventAttendees(this, args); }
   manageSocialEventAttendee(args) { return socialEvents.manageSocialEventAttendee(this, args); }
   dispatchDueEventReminders(args) { return socialEvents.dispatchDueEventReminders(this, args); }
+  // --- BARG-RIZAN VIDEO ENGAGEMENT & SERVER-SIDE SORTING ---
+  listBargRizanVideos(args) {
+    return listBargRizanVideos(this, {
+      ...args,
+      canManageMediaFn: (auth) => this._canManageBargRizanMedia(auth),
+    });
+  }
+  recordBargRizanVideoView(args) { return recordBargRizanVideoView(this, args); }
+  toggleBargRizanVideoLike(args) { return toggleBargRizanVideoLike(this, args); }
+  listBargRizanVideoComments(args) {
+    return listBargRizanVideoComments(this, {
+      ...args,
+      canManageMediaFn: (auth) => this._canManageBargRizanMedia(auth),
+    });
+  }
+  addBargRizanVideoComment(args) { return addBargRizanVideoComment(this, args); }
+  deleteBargRizanVideoComment(args) {
+    return deleteBargRizanVideoComment(this, {
+      ...args,
+      canManageMediaFn: (auth) => this._canManageBargRizanMedia(auth),
+    });
+  }
   canManageSocialSpaceMedia({ token, sectionType, sectionId }) {
     const ov = socialSpaces.getSocialSpaceOverview(this, { token, sectionType, sectionId });
     if (!ov.ok) return ov;

@@ -450,7 +450,7 @@ internal fun CrossSectorLinksCard(
                     AssistChip(onClick = onOpenUniversitySector, label = { Text("تشکل‌های دانشجویی") })
                 }
                 if (currentSectorKey != "CIVIC" && onOpenCivicSector != null) {
-                    AssistChip(onClick = onOpenCivicSector, label = { Text("تشکل شهروندان آزاد") })
+                    AssistChip(onClick = onOpenCivicSector, label = { Text("تشکل شهروندی") })
                 }
                 if (currentSectorKey != "MUSICIANS" && onOpenMusiciansSector != null) {
                     AssistChip(onClick = onOpenMusiciansSector, label = { Text("تشکل نوازندگان و موزیسین‌های خارج از مجموعه") })
@@ -513,7 +513,7 @@ fun OrganizationCategoryHubScreen(
             ),
             SectorTrackOverview(
                 key = "CIVIC",
-                title = "تشکل شهروندان آزاد",
+                title = "تشکل شهروندی",
                 audience = "عموم شهروندان کرمانشاه، مخاطبان کنسرت‌ها و هنردوستان شهری",
                 eligibility = "عضویت آزاد عمومی و امکان مشارکت تخصصی در کلوب‌ها و رویدادها",
                 activities = "هماهنگی اجراها، معرفی تالارها، فروشگاه‌ها، برنامه‌ها، پویش‌ها و برگ\u200Cریزان",

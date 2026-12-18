@@ -186,7 +186,7 @@ fun CommunityScreen(
         listOf(
             Triple("community_sector_student_btn", "تشکل دانش‌آموزی", Pair(Icons.Default.School, onOpenStudentSector)),
             Triple("community_sector_university_btn", "تشکل‌های دانشجویی", Pair(Icons.Default.AccountBalance, onOpenUniversitySector)),
-            Triple("community_sector_civic_btn", "تشکل شهروندان آزاد", Pair(Icons.Default.Groups, onOpenCivicSector)),
+            Triple("community_sector_civic_btn", "تشکل شهروندی", Pair(Icons.Default.Groups, onOpenCivicSector)),
             Triple("community_sector_musicians_btn", "تشکل نوازندگان و موزیسین‌های خارج از مجموعه", Pair(Icons.Default.MusicNote, onOpenMusiciansSector))
         )
     }

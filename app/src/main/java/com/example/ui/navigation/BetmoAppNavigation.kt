@@ -194,8 +194,12 @@ import com.example.ui.components.OrganizationAtlasAngelsSection
 import com.example.ui.components.PersistentSupportFab
 import com.example.ui.components.PublicMemberProfileDialog
 import com.example.ui.components.PublicSpecializedRedirectDialog
+import com.example.data.model.TrebleClefDestination
 import com.example.ui.components.QuickAccessFloatingButton
 import com.example.ui.components.SectionMembershipUserCard
+import com.example.ui.components.SmartTrebleClefButton
+import com.example.ui.components.SmartTrebleClefControlDialog
+import com.example.ui.components.SmartTrebleClefNoticeDialog
 import com.example.ui.components.SupportHelpDialog
 import com.example.ui.components.clubDrawableForGenre
 import com.example.ui.components.instrumentDrawableForKey
@@ -720,6 +724,7 @@ private fun BetmoMainPortal(
     val smartMembershipProfile by viewModel.smartMembershipProfile.collectAsStateWithLifecycle()
     val cardThemeConfig by viewModel.cardThemeConfig.collectAsStateWithLifecycle()
     val cmsConfig by viewModel.cmsConfig.collectAsStateWithLifecycle()
+    val smartTrebleClefConfig by viewModel.smartTrebleClefConfig.collectAsStateWithLifecycle()
     var inlineCmsEditMode by rememberSaveable { mutableStateOf(false) }
     var activeCmsEditTarget by remember { mutableStateOf<MokCmsEditableTarget?>(null) }
     val chatModerationState by viewModel.chatModerationState.collectAsStateWithLifecycle()
@@ -752,6 +757,8 @@ private fun BetmoMainPortal(
     val audioConnectionState by viewModel.audioRoomConnectionState.collectAsStateWithLifecycle()
     val audioSpeakerphoneOn by viewModel.audioSpeakerphoneOn.collectAsStateWithLifecycle()
     val audioServerWarning by viewModel.audioServerWarning.collectAsStateWithLifecycle()
+    val bargRizanVideoSort by viewModel.bargRizanVideoSort.collectAsStateWithLifecycle()
+    val bargRizanHasMoreVideos by viewModel.bargRizanHasMoreVideos.collectAsStateWithLifecycle()
     val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
 
     LaunchedEffect(portalSession) {
@@ -816,6 +823,10 @@ private fun BetmoMainPortal(
     var pendingAuthRoute by remember { mutableStateOf<String?>(null) }
     var clubChatBlockedNotice by remember { mutableStateOf<String?>(null) }
     var showCreateOrgDialog by remember { mutableStateOf(false) }
+    var showTrebleClefControlDialog by remember { mutableStateOf(false) }
+    var showTrebleClefNoticeDialog by remember { mutableStateOf(false) }
+    var trebleClefSaveError by remember { mutableStateOf<String?>(null) }
+    val canManageSmartTrebleClef = viewModel.canManageSmartTrebleClef(portalSession)
 
     LaunchedEffect(viewModel) {
         viewModel.toastMessage.collect { msg ->
@@ -935,6 +946,30 @@ private fun BetmoMainPortal(
     val navigateWithSpecializedCheck: (String) -> Unit = { route ->
         if (!viewModel.checkSpecializedAccessAndPromptIfPublic()) {
             navController.navigate(route) { launchSingleTop = true }
+        }
+    }
+
+    var isSavingTrebleClef by remember { mutableStateOf(false) }
+    val navigateToTrebleClefDestination: (TrebleClefDestination) -> Unit = { dest ->
+        when (dest) {
+            TrebleClefDestination.FREE_THINKING_CHAIRS ->
+                navController.navigate(BetmoRoutes.eventHub(MokEventKey.FREE_THINKING_CHAIRS.key)) { launchSingleTop = true }
+            TrebleClefDestination.OUN_BA_MAN ->
+                navController.navigate(BetmoRoutes.eventHub(MokEventKey.OUN_BA_MAN.key)) { launchSingleTop = true }
+            TrebleClefDestination.NO_WINNER_CONTEST ->
+                navController.navigate(BetmoRoutes.eventHub(MokEventKey.NO_WINNER_CONTEST.key)) { launchSingleTop = true }
+            TrebleClefDestination.MUSIC_NIGHTS ->
+                navController.navigate(BetmoRoutes.eventHub(MokEventKey.MUSIC_NIGHTS.key)) { launchSingleTop = true }
+            TrebleClefDestination.EVENTS ->
+                navController.navigate(BetmoRoutes.programs(0)) { launchSingleTop = true }
+            TrebleClefDestination.PANJEREH ->
+                navController.navigate(BetmoRoutes.eventHub(MokEventKey.PANJEREH.key)) { launchSingleTop = true }
+            TrebleClefDestination.WORKSHOPS ->
+                navController.navigate(BetmoRoutes.programs(1)) { launchSingleTop = true }
+            TrebleClefDestination.BARG_RIZAN ->
+                navController.navigate(BetmoRoutes.BARG_RIZAN) { launchSingleTop = true }
+            TrebleClefDestination.HALL ->
+                navController.navigate(BetmoRoutes.performances("HALL")) { launchSingleTop = true }
         }
     }
 
@@ -4715,6 +4750,9 @@ private fun BetmoMainPortal(
                             }
 
                             composable(BetmoRoutes.BARG_RIZAN) {
+                                LaunchedEffect(portalSession.authenticated, portalSession.userId) {
+                                    viewModel.refreshBargRizanVideos(sort = bargRizanVideoSort, page = 1)
+                                }
                                 BargRizanScreen(
                                     mediaItems = mediaItems,
                                     categories = categories,
@@ -4767,7 +4805,22 @@ private fun BetmoMainPortal(
                                     onSaveMedia = viewModel::saveMedia,
                                     onDeleteMedia = viewModel::deleteMedia,
                                     onUploadMedia = viewModel::uploadMediaWithResult,
-                                    onDeleteUploadedMedia = viewModel::deleteUploadedMediaFile
+                                    onDeleteUploadedMedia = viewModel::deleteUploadedMediaFile,
+                                    selectedSort = bargRizanVideoSort,
+                                    hasMoreVideos = bargRizanHasMoreVideos,
+                                    onSelectSort = viewModel::setBargRizanVideoSort,
+                                    onLoadMoreVideos = viewModel::loadMoreBargRizanVideos,
+                                    onRecordVideoView = viewModel::recordBargRizanVideoView,
+                                    onToggleVideoLike = { vid, vType ->
+                                        viewModel.toggleBargRizanVideoLike(
+                                            videoId = vid,
+                                            videoType = vType,
+                                            onRequireAuth = { onOpenAuth(false, BetmoRoutes.BARG_RIZAN) }
+                                        )
+                                    },
+                                    onLoadVideoComments = viewModel::fetchBargRizanVideoComments,
+                                    onAddVideoComment = viewModel::addBargRizanVideoComment,
+                                    onDeleteVideoComment = viewModel::deleteBargRizanVideoComment
                                 )
                             }
 
@@ -4780,7 +4833,20 @@ private fun BetmoMainPortal(
                                 VideoPlayerScreen(
                                     media = media,
                                     contactSettings = contactSettings,
-                                    onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) }
+                                    onOpenContact = { navController.navigate(BetmoRoutes.CONTACT) },
+                                    isAuthenticated = portalSession.authenticated,
+                                    onRequireAuth = { onOpenAuth(false, BetmoRoutes.video(mediaId)) },
+                                    onRecordView = viewModel::recordBargRizanVideoView,
+                                    onToggleLike = { vid, vType ->
+                                        viewModel.toggleBargRizanVideoLike(
+                                            videoId = vid,
+                                            videoType = vType,
+                                            onRequireAuth = { onOpenAuth(false, BetmoRoutes.video(mediaId)) }
+                                        )
+                                    },
+                                    onLoadComments = viewModel::fetchBargRizanVideoComments,
+                                    onAddComment = viewModel::addBargRizanVideoComment,
+                                    onDeleteComment = viewModel::deleteBargRizanVideoComment
                                 )
                             }
 
@@ -5644,12 +5710,35 @@ private fun BetmoMainPortal(
                         }
 
                         if (!isAccessHome && currentRoute != BetmoRoutes.ADMIN && currentRoute != BetmoRoutes.CHAT_HUB) {
-                            QuickAccessFloatingButton(
-                                onClick = navigateToAccess,
+                            Column(
                                 modifier = Modifier
                                     .align(Alignment.BottomStart)
-                                    .padding(start = 16.dp, bottom = 16.dp)
-                            )
+                                    .padding(start = 16.dp, bottom = 16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                SmartTrebleClefButton(
+                                    config = smartTrebleClefConfig,
+                                    canManage = canManageSmartTrebleClef,
+                                    reduceMotion = reduceMotion,
+                                    onClick = {
+                                        if (canManageSmartTrebleClef) {
+                                            trebleClefSaveError = null
+                                            showTrebleClefControlDialog = true
+                                        } else if (smartTrebleClefConfig.enabled) {
+                                            val target = smartTrebleClefConfig.resolvedDestination()
+                                            if (target != null) {
+                                                navigateToTrebleClefDestination(target)
+                                            } else {
+                                                showTrebleClefNoticeDialog = true
+                                            }
+                                        }
+                                    }
+                                )
+                                QuickAccessFloatingButton(
+                                    onClick = navigateToAccess
+                                )
+                            }
                         }
                     }
                 }
@@ -5669,6 +5758,52 @@ private fun BetmoMainPortal(
             onEnterRouteKey = { key ->
                 navigateToElevatorFloorKey(key)
             }
+        )
+    }
+
+    if (showTrebleClefControlDialog && canManageSmartTrebleClef) {
+        SmartTrebleClefControlDialog(
+            config = smartTrebleClefConfig,
+            isSaving = isSavingTrebleClef,
+            errorMessage = trebleClefSaveError,
+            onDismiss = {
+                if (!isSavingTrebleClef) {
+                    trebleClefSaveError = null
+                    showTrebleClefControlDialog = false
+                }
+            },
+            onSave = { nextEnabled, nextTargetKey, nextNote ->
+                trebleClefSaveError = null
+                isSavingTrebleClef = true
+                viewModel.saveSmartTrebleClefConfig(
+                    enabled = nextEnabled,
+                    targetKey = nextTargetKey,
+                    announcementText = nextNote,
+                    onResult = { result ->
+                        isSavingTrebleClef = false
+                        if (result.isSuccess) {
+                            trebleClefSaveError = null
+                            showTrebleClefControlDialog = false
+                        } else {
+                            trebleClefSaveError = result.exceptionOrNull()?.localizedMessage
+                                ?.takeIf { it.isNotBlank() }
+                                ?: "خطا در ذخیره وضعیت کلید سل هوشمند"
+                        }
+                    }
+                )
+            },
+            onOpenDestination = { dest ->
+                trebleClefSaveError = null
+                showTrebleClefControlDialog = false
+                navigateToTrebleClefDestination(dest)
+            }
+        )
+    }
+
+    if (showTrebleClefNoticeDialog) {
+        SmartTrebleClefNoticeDialog(
+            announcementText = smartTrebleClefConfig.announcementText,
+            onDismiss = { showTrebleClefNoticeDialog = false }
         )
     }
 
@@ -5965,7 +6100,7 @@ private fun resolveScreenTitle(
         BetmoRoutes.SECTOR_STUDENT -> "تشکل دانش‌آموزی"
         BetmoRoutes.SECTOR_UNIVERSITY -> "تشکل‌های دانشجویی"
         BetmoRoutes.AZAD_KANOON -> "کانون هنری دانشگاه آزاد"
-        BetmoRoutes.SECTOR_CIVIC -> "تشکل شهروندان آزاد"
+        BetmoRoutes.SECTOR_CIVIC -> "تشکل شهروندی"
         BetmoRoutes.SECTOR_MUSICIANS -> "تشکل نوازندگان و موزیسین‌های خارج از مجموعه"
         BetmoRoutes.SECTOR_INDEPENDENT -> "تشکل نوازندگان و موزیسین‌های خارج از مجموعه"
         BetmoRoutes.ACCESS -> "صفحه دسترسی‌ها"

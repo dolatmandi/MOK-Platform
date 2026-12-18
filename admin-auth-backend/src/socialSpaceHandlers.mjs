@@ -168,7 +168,7 @@ function resolveBaseMetadata(svc, ident, nowMs) {
     bannerUrl: rawRecord?.bannerImageUrl || rawRecord?.coverImage || rawRecord?.imageUrl || "",
     address: struct?.address || rawRecord?.address || rawRecord?.contactInfo || "",
     activitiesSummary: struct?.activitiesSummary || rawRecord?.activities || rawRecord?.upcomingPrograms || "",
-    capacityCount: Number(struct?.capacityCount || rawRecord?.capacityCount || 0),
+    capacityCount: ident.sectionType === "CLUB" ? 0 : Number(struct?.capacityCount || rawRecord?.capacityCount || 0),
     active: struct ? Boolean(struct.active) : rawRecord ? rawRecord.active !== false : true,
     assignedManagerLabels: Array.isArray(struct?.assignedManagers) ? struct.assignedManagers : [],
   };

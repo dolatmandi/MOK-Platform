@@ -32,13 +32,13 @@ export const DEFAULT_ADMIN_HOUSES = Object.freeze([
 ]);
 
 export const DEFAULT_ADMIN_CLUBS = Object.freeze([
-  { id: "club_public", name: "باشگاه عمومی MOK", genre: "عمومی", subGroup: "PUBLIC", clubTier: "PUBLIC", description: "باشگاه عمومی علاقه‌مندان و مخاطبان موسیقی برای آشنایی، مشارکت در رویدادها و فعالیت‌های جمعی.", capacityCount: 120, sortOrder: 0, active: true },
-  { id: "club_pop", name: "باشگاه و کلوب تخصصی پاپ", genre: "پاپ", subGroup: "pop", clubTier: "SPECIALIZED", description: "فضای تخصصی ترانه‌سرایی، آهنگسازی، تنظیم و اجرای موسیقی پاپ معاصر.", capacityCount: 45, sortOrder: 1, active: true },
-  { id: "club_rock", name: "باشگاه و کلوب تخصصی راک", genre: "راک", subGroup: "rock", clubTier: "SPECIALIZED", description: "کانون گروه‌ها و علاقه‌مندان راک، آلترناتیو و موسیقی الکتریک.", capacityCount: 30, sortOrder: 2, active: true },
-  { id: "club_classic", name: "باشگاه و کلوب تخصصی کلاسیک", genre: "کلاسیک", subGroup: "classic", clubTier: "SPECIALIZED", description: "فضای تخصصی رپرتوار کلاسیک، موسیقی مجلسی و آنسامبل‌های سازی.", capacityCount: 35, sortOrder: 3, active: true },
-  { id: "club_traditional", name: "باشگاه و کلوب تخصصی سنتی", genre: "سنتی", subGroup: "traditional", clubTier: "SPECIALIZED", description: "گردهمایی علاقه‌مندان و گروه‌های موسیقی اصیل ایرانی و ردیف‌دستگاهی.", capacityCount: 40, sortOrder: 4, active: true },
-  { id: "club_folk", name: "باشگاه و کلوب تخصصی محلی", genre: "محلی", subGroup: "folk", clubTier: "SPECIALIZED", description: "حفظ، بازآفرینی و اجرای موسیقی غنی بومی، مقامی و کردی کرمانشاه.", capacityCount: 40, sortOrder: 5, active: true },
-  { id: "club_fusion", name: "باشگاه و کلوب تخصصی تلفیقی", genre: "تلفیقی", subGroup: "fusion", clubTier: "SPECIALIZED", description: "آزمایشگاه تلفیق موسیقی ایرانی، کردی و سبک‌های جهانی.", capacityCount: 35, sortOrder: 6, active: true },
+  { id: "club_public", name: "باشگاه عمومی MOK", genre: "عمومی", subGroup: "PUBLIC", clubTier: "PUBLIC", description: "", capacityCount: 0, sortOrder: 0, active: true },
+  { id: "club_pop", name: "باشگاه و کلوب تخصصی پاپ", genre: "پاپ", subGroup: "pop", clubTier: "SPECIALIZED", description: "", capacityCount: 0, sortOrder: 1, active: true },
+  { id: "club_rock", name: "باشگاه و کلوب تخصصی راک", genre: "راک", subGroup: "rock", clubTier: "SPECIALIZED", description: "", capacityCount: 0, sortOrder: 2, active: true },
+  { id: "club_classic", name: "باشگاه و کلوب تخصصی کلاسیک", genre: "کلاسیک", subGroup: "classic", clubTier: "SPECIALIZED", description: "", capacityCount: 0, sortOrder: 3, active: true },
+  { id: "club_traditional", name: "باشگاه و کلوب تخصصی سنتی", genre: "سنتی", subGroup: "traditional", clubTier: "SPECIALIZED", description: "", capacityCount: 0, sortOrder: 4, active: true },
+  { id: "club_folk", name: "باشگاه و کلوب تخصصی محلی", genre: "محلی", subGroup: "folk", clubTier: "SPECIALIZED", description: "", capacityCount: 0, sortOrder: 5, active: true },
+  { id: "club_fusion", name: "باشگاه و کلوب تخصصی تلفیقی", genre: "تلفیقی", subGroup: "fusion", clubTier: "SPECIALIZED", description: "", capacityCount: 0, sortOrder: 6, active: true },
 ]);
 
 export const DEFAULT_ADMIN_ORGANIZATIONS = Object.freeze([
@@ -348,11 +348,13 @@ export function buildDynamicStructureCatalog(state, auth = null, nowMs = Date.no
       subtitle: savedSettings.subtitle || entry.subtitle || prev?.subtitle || "",
       description: savedSettings.description ?? entry.description ?? prev?.description ?? "",
       address: savedSettings.address ?? entry.address ?? prev?.address ?? "",
-      capacityCount: savedSettings.capacityCount !== undefined
-        ? Math.max(0, Number(savedSettings.capacityCount) || 0)
-        : entry.capacityCount !== undefined
-          ? Math.max(0, Number(entry.capacityCount) || 0)
-          : (prev?.capacityCount ?? 0),
+      capacityCount: entry.sectionType === "CLUB"
+        ? 0
+        : savedSettings.capacityCount !== undefined
+          ? Math.max(0, Number(savedSettings.capacityCount) || 0)
+          : entry.capacityCount !== undefined
+            ? Math.max(0, Number(entry.capacityCount) || 0)
+            : (prev?.capacityCount ?? 0),
       version: Number(savedSettings.version || prev?.version || 1),
       active: typeof savedSettings.active === "boolean"
         ? savedSettings.active
@@ -416,7 +418,7 @@ export function buildDynamicStructureCatalog(state, auth = null, nowMs = Date.no
       title: c.name,
       subtitle: c.clubTier === "PUBLIC" ? "عضویت و فعالیت عمومی" : `ژانر ${c.genre}`,
       description: c.description,
-      capacityCount: resolveExplicitCapacity([subCfg?.capacityCount, c.capacityCount], 35),
+      capacityCount: 0,
       active: subCfg ? Boolean(subCfg.active ?? c.active) : c.active,
       sortOrder: c.sortOrder,
     });
@@ -436,7 +438,7 @@ export function buildDynamicStructureCatalog(state, auth = null, nowMs = Date.no
       title: c.title || c.name || canonId,
       subtitle: c.genre || (isPublic ? "باشگاه عمومی" : "کلوب تخصصی"),
       description: c.description || "",
-      capacityCount: resolveExplicitCapacity([subCfg?.capacityCount, c.capacityCount, c.capacity], 40),
+      capacityCount: 0,
       active: subCfg ? Boolean(subCfg.active ?? c.active ?? true) : Boolean(c.active ?? true),
       sortOrder: Number(c.sortOrder || 30),
     });
@@ -460,7 +462,7 @@ export function buildDynamicStructureCatalog(state, auth = null, nowMs = Date.no
         description: v.description || "",
         address: v.address || "",
         activitiesSummary: v.upcomingPrograms || "",
-        capacityCount: resolveExplicitCapacity([subCfg?.capacityCount, v.capacity], 40),
+        capacityCount: 0,
         active: subCfg ? Boolean(subCfg.active ?? v.active ?? true) : Boolean(v.active ?? true),
         sortOrder: vt === "SOCIETY" ? 40 : 10,
       });

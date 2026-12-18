@@ -63,6 +63,7 @@ class PreferencesRepository(private val context: Context) {
     private val authSessionJsonKey = stringPreferencesKey("auth_session_json")
     private val cardThemeConfigJsonKey = stringPreferencesKey("mok_card_theme_config_json")
     private val cmsConfigJsonKey = stringPreferencesKey("mok_cms_config_json")
+    private val smartTrebleClefConfigJsonKey = stringPreferencesKey("mok_smart_treble_clef_config_json")
     private val readNotificationIdsKey = stringSetPreferencesKey("mok_read_notification_ids")
     private val shownOsNotificationIdsKey = stringSetPreferencesKey("mok_shown_os_notification_ids")
     private val pushDeviceTokenKey = stringPreferencesKey("mok_push_device_token")
@@ -81,6 +82,10 @@ class PreferencesRepository(private val context: Context) {
 
     val savedCmsConfigJson: Flow<String> = context.betmoDataStore.data.map { prefs ->
         prefs[cmsConfigJsonKey] ?: ""
+    }
+
+    val savedSmartTrebleClefConfigJson: Flow<String> = context.betmoDataStore.data.map { prefs ->
+        prefs[smartTrebleClefConfigJsonKey] ?: ""
     }
 
     val readNotificationIds: Flow<Set<String>> = context.betmoDataStore.data.map { prefs ->
@@ -367,6 +372,19 @@ class PreferencesRepository(private val context: Context) {
     suspend fun clearCmsConfig() {
         context.betmoDataStore.edit { prefs ->
             prefs.remove(cmsConfigJsonKey)
+        }
+    }
+
+    suspend fun saveSmartTrebleClefConfig(config: com.example.data.model.SmartTrebleClefConfig) {
+        val raw = config.toJson().toString()
+        context.betmoDataStore.edit { prefs ->
+            prefs[smartTrebleClefConfigJsonKey] = raw
+        }
+    }
+
+    suspend fun clearSmartTrebleClefConfig() {
+        context.betmoDataStore.edit { prefs ->
+            prefs.remove(smartTrebleClefConfigJsonKey)
         }
     }
 

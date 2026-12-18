@@ -1117,7 +1117,23 @@ class BetmoRepository(
         val id = media.id.ifBlank { "media_${System.currentTimeMillis()}" }
         val resolvedEmbed = if (media.embedUrl.isNotBlank()) media.embedUrl.trim()
         else UrlUtils.toAparatEmbedUrl(media.sourceUrl)
-        val clean = media.copy(id = id, embedUrl = resolvedEmbed)
+        val existing = localMedia.value.firstOrNull { it.id == id }
+        val nowMs = ServerClock.nowMs().takeIf { it > 0L } ?: System.currentTimeMillis()
+        val resolvedPublishedAtMs = when {
+            media.publishedAtMs > 0L -> media.publishedAtMs
+            existing != null && existing.publishedAtMs > 0L -> existing.publishedAtMs
+            else -> nowMs
+        }
+        val preservedViews = maxOf(media.viewCount, existing?.viewCount ?: 0L).coerceAtLeast(0L)
+        val clean = media.copy(
+            id = id,
+            embedUrl = resolvedEmbed,
+            viewCount = preservedViews,
+            likesCount = maxOf(media.likesCount, existing?.likesCount ?: 0),
+            commentsCount = maxOf(media.commentsCount, existing?.commentsCount ?: 0),
+            likedByMe = existing?.likedByMe ?: media.likedByMe,
+            publishedAtMs = resolvedPublishedAtMs
+        )
         localMedia.upsertLocal(id, { it.id }, clean)
         return upsertBackendOrFirestore(
             session = session,
@@ -1137,13 +1153,35 @@ class BetmoRepository(
                 "sourceSection" to clean.sourceSection.trim().take(80),
                 "instrumentTag" to clean.instrumentTag.trim().take(80),
                 "genreTag" to clean.genreTag.trim().take(80),
-                "viewCount" to clean.viewCount.coerceAtLeast(0L),
+                "viewCount" to preservedViews,
+                "publishedAtMs" to resolvedPublishedAtMs,
                 "approved" to clean.approved,
                 "featured" to clean.featured,
                 "active" to clean.active,
                 "sortOrder" to clean.sortOrder.coerceIn(0L, 10000L)
             )
         )
+    }
+
+    fun applyMediaVideoStats(
+        mediaId: String,
+        viewCount: Long? = null,
+        likesCount: Int? = null,
+        commentsCount: Int? = null,
+        likedByMe: Boolean? = null,
+        publishedAtMs: Long? = null
+    ) {
+        localMedia.value = localMedia.value.map { item ->
+            if (item.id == mediaId) {
+                item.copy(
+                    viewCount = viewCount?.coerceAtLeast(0L) ?: item.viewCount,
+                    likesCount = likesCount?.coerceAtLeast(0) ?: item.likesCount,
+                    commentsCount = commentsCount?.coerceAtLeast(0) ?: item.commentsCount,
+                    likedByMe = likedByMe ?: item.likedByMe,
+                    publishedAtMs = publishedAtMs?.takeIf { it > 0L } ?: item.publishedAtMs
+                )
+            } else item
+        }
     }
 
     suspend fun reorderMedia(

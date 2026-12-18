@@ -554,14 +554,14 @@ fun buildAdminCenterMenuTree(
                         ),
                         AdminMenuLeafItem(
                             routeId = "ORG_SECTOR_CIVIC",
-                            title = "تشکل‌های شهروندان آزاد",
+                            title = "تشکل‌های شهروندی",
                             icon = Icons.Default.Diversity3,
                             badgeCount = orgs.filter { it.sectorKey == "CIVIC" }.sumOf { it.activeMembersCount },
                             pendingBadgeCount = orgs.filter { it.sectorKey == "CIVIC" }.sumOf { it.pendingRequestsCount },
                             destination = AdminCenterNavDestination(
                                 routeId = "ORG_SECTOR_CIVIC",
                                 category = AdminCenterCategoryKey.ORGANIZATIONS,
-                                title = "تشکل‌های شهروندان آزاد",
+                                title = "تشکل‌های شهروندی",
                                 sectionType = SectionType.ORGANIZATION,
                                 orgSectorKey = "CIVIC"
                             )

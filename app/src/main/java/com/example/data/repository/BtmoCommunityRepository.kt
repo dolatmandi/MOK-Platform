@@ -3438,6 +3438,11 @@ class BtmoCommunityRepository(
         }
     }
 
+    internal fun upsertLocalEventTimer(timer: EventCountdownTimer) {
+        if (timer.id.isBlank()) return
+        localEventTimers.upsertLocal(timer.id, { it.id }, timer)
+    }
+
     private fun timerFieldsMap(clean: EventCountdownTimer): Map<String, Any> = buildMap {
         put("title", clean.title)
         put("eventDateText", clean.eventDateText)

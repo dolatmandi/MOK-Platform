@@ -101,6 +101,13 @@ internal fun ConnectedSocialSpaceHost(
     val allEvents by viewModel.events.collectAsStateWithLifecycle()
     val allWorkshops by viewModel.workshops.collectAsStateWithLifecycle()
     val allClubPrograms by viewModel.clubPublicPrograms.collectAsStateWithLifecycle()
+    val allEventTimers by viewModel.eventTimers.collectAsStateWithLifecycle()
+    val socialEventDetailsById by viewModel.socialEventDetailsById.collectAsStateWithLifecycle()
+    val socialEventsBusy by viewModel.socialEventsBusy.collectAsStateWithLifecycle()
+
+    androidx.compose.runtime.LaunchedEffect(normalizedType, canonicalId) {
+        viewModel.refreshSocialEvents(sectionType = normalizedType, sectionId = canonicalId)
+    }
 
     val publicRoomId = uiState.overview?.publicRoomId?.ifBlank {
         SocialSpaceIdUtils.publicRoomIdForSpace(normalizedType, sectionId)
@@ -326,7 +333,17 @@ internal fun ConnectedSocialSpaceHost(
             onOpenInAppUrl = { url, title -> onOpenInAppUrl(title, url) },
             onOpenBannerRoute = onOpenBannerRoute,
             onOpenSupport = onOpenSupport,
-            onOpenFullChat = onOpenChatHub
+            onOpenFullChat = onOpenChatHub,
+            onCreateSocialEvent = { req ->
+                requireAuthOr(currentRouteForAuth) {
+                    viewModel.createSocialEvent(normalizedType, canonicalId, req)
+                }
+            },
+            onRsvpSocialEvent = { ev, status ->
+                requireAuthOr(currentRouteForAuth) {
+                    viewModel.rsvpToSocialEvent(ev.id, status)
+                }
+            }
         )
     }
 
@@ -351,7 +368,10 @@ internal fun ConnectedSocialSpaceHost(
         callbacks = callbacks,
         initialTab = initialTab,
         extraAboutContent = extraAboutContent,
-        extraExclusiveContent = extraExclusiveContent
+        extraExclusiveContent = extraExclusiveContent,
+        eventTimers = allEventTimers,
+        eventDetailsById = socialEventDetailsById,
+        socialEventsBusy = socialEventsBusy
     )
 }
 

@@ -427,6 +427,11 @@ class BetmoRepository(
             }
     }
 
+    internal fun upsertLocalEvent(event: MusicEvent) {
+        if (event.id.isBlank()) return
+        localEvents.upsertLocal(event.id, { it.id }, event)
+    }
+
     fun observeEventCategories(isEditor: Boolean): Flow<List<EventCategory>> {
         return localEventCategories.map { list ->
             list.distinctByNormalizedId { it.id }

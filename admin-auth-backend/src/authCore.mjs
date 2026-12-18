@@ -84,6 +84,7 @@ import {
   isManagerChatRoomId,
 } from "./socialSpaceModule.mjs";
 import * as socialSpaces from "./socialSpaceHandlers.mjs";
+import * as socialEvents from "./socialEventModule.mjs";
 
 const BCRYPT_ROUNDS = 10;
 const MAX_FAILED_ATTEMPTS = 5;
@@ -12222,6 +12223,16 @@ export class BetmoAuthService {
   deleteSocialSpaceContent(args) { return socialSpaces.deleteSocialSpaceContent(this, args); }
   listSocialSpaceMediaAndFiles(args) { return socialSpaces.listSocialSpaceMediaAndFiles(this, args); }
   listSocialSpaceEvents(args) { return socialSpaces.listSocialSpaceEvents(this, args); }
+  // --- SOCIAL EVENTS & CALENDAR ---
+  listSocialEvents(args) { return socialEvents.listSocialEvents(this, args); }
+  getSocialEventDetail(args) { return socialEvents.getSocialEventDetail(this, args); }
+  createSocialEvent(args) { return socialEvents.createSocialEvent(this, args); }
+  updateSocialEvent(args) { return socialEvents.updateSocialEvent(this, args); }
+  cancelSocialEvent(args) { return socialEvents.cancelSocialEvent(this, args); }
+  rsvpSocialEvent(args) { return socialEvents.rsvpSocialEvent(this, args); }
+  listSocialEventAttendees(args) { return socialEvents.listSocialEventAttendees(this, args); }
+  manageSocialEventAttendee(args) { return socialEvents.manageSocialEventAttendee(this, args); }
+  dispatchDueEventReminders(args) { return socialEvents.dispatchDueEventReminders(this, args); }
   canManageSocialSpaceMedia({ token, sectionType, sectionId }) {
     const ov = socialSpaces.getSocialSpaceOverview(this, { token, sectionType, sectionId });
     if (!ov.ok) return ov;

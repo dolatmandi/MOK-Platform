@@ -109,7 +109,9 @@ data class SocialSpaceCallbacks(
     val onOpenInAppUrl: (url: String, title: String) -> Unit = { _, _ -> },
     val onOpenBannerRoute: (String) -> Unit = {},
     val onOpenSupport: () -> Unit = {},
-    val onOpenFullChat: (roomId: String) -> Unit = {}
+    val onOpenFullChat: (roomId: String) -> Unit = {},
+    val onCreateSocialEvent: (com.example.data.model.SocialEventUpsertRequest) -> Unit = {},
+    val onRsvpSocialEvent: (MusicEvent, com.example.data.model.SocialEventRsvpStatus) -> Unit = { _, _ -> }
 )
 
 @Composable
@@ -135,7 +137,10 @@ fun SocialSpaceScreen(
     initialTab: SocialSpaceTab = SocialSpaceTab.PUBLIC_CHAT,
     extraAboutContent: (@Composable () -> Unit)? = null,
     extraExclusiveContent: (@Composable () -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    eventTimers: List<com.example.data.model.EventCountdownTimer> = emptyList(),
+    eventDetailsById: Map<String, com.example.data.model.SocialEventDetailPayload> = emptyMap(),
+    socialEventsBusy: Boolean = false
 ) {
     val context = LocalContext.current
     val normalizedType = remember(sectionType) { SocialSpaceIdUtils.normalizeSectionType(sectionType) }
@@ -460,14 +465,35 @@ fun SocialSpaceScreen(
                                 )
                             }
                             SocialSpaceTab.EVENTS -> {
+                                var showCreateEventDialog by remember { mutableStateOf(false) }
+                                val canCreateEv = overview.permissions.canManageInfo || overview.permissions.canManageContent
                                 SocialSpaceEventsPane(
                                     events = events,
                                     workshops = workshops,
                                     programs = programs,
                                     palette = palette,
                                     onOpenEvent = callbacks.onOpenEvent,
-                                    onOpenWorkshop = callbacks.onOpenWorkshop
+                                    onOpenWorkshop = callbacks.onOpenWorkshop,
+                                    eventTimers = eventTimers,
+                                    eventDetailsById = eventDetailsById,
+                                    canCreateEvent = canCreateEv,
+                                    onCreateEventClick = if (canCreateEv) ({ showCreateEventDialog = true }) else null,
+                                    onRsvpEvent = { ev, st ->
+                                        if (!portalSession.authenticated) callbacks.onOpenAuth()
+                                        else callbacks.onRsvpSocialEvent(ev, st)
+                                    }
                                 )
+                                if (showCreateEventDialog) {
+                                    com.example.ui.components.socialevents.SocialEventEditorDialog(
+                                        defaultOrganizer = overview.name,
+                                        isBusy = socialEventsBusy,
+                                        onDismiss = { showCreateEventDialog = false },
+                                        onSubmit = { req ->
+                                            showCreateEventDialog = false
+                                            callbacks.onCreateSocialEvent(req)
+                                        }
+                                    )
+                                }
                             }
                             SocialSpaceTab.ABOUT -> {
                                 SocialSpaceAboutPane(

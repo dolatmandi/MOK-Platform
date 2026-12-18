@@ -7125,6 +7125,265 @@ class BetmoViewModel(
         SocialSpaceApiClient.deleteContent(token, sectionType, sectionId, contentId, overrideBaseUrl)
     }
 
+    // --- SOCIAL EVENTS & CALENDAR ---
+    private val _socialEventDetailsById = MutableStateFlow<Map<String, com.example.data.model.SocialEventDetailPayload>>(emptyMap())
+    val socialEventDetailsById: StateFlow<Map<String, com.example.data.model.SocialEventDetailPayload>> =
+        _socialEventDetailsById.asStateFlow()
+
+    private val _socialEventAttendees = MutableStateFlow<List<com.example.data.model.SocialEventAttendee>>(emptyList())
+    val socialEventAttendees: StateFlow<List<com.example.data.model.SocialEventAttendee>> =
+        _socialEventAttendees.asStateFlow()
+
+    private val _socialEventsBusy = MutableStateFlow(false)
+    val socialEventsBusy: StateFlow<Boolean> = _socialEventsBusy.asStateFlow()
+
+    private fun mergeSocialEventPayload(payload: com.example.data.model.SocialEventDetailPayload) {
+        if (payload.event.id.isNotBlank()) {
+            repository.upsertLocalEvent(payload.event)
+            _socialEventDetailsById.value = _socialEventDetailsById.value + (payload.event.id to payload)
+        }
+        payload.linkedTimer?.let { timer ->
+            if (timer.id.isNotBlank()) {
+                repository.community.upsertLocalEventTimer(timer)
+            }
+        }
+    }
+
+    fun refreshSocialEvents(
+        sectionType: String = "",
+        sectionId: String = "",
+        bucket: String = "ALL",
+        year: Int = 0,
+        month: Int = 0,
+        overrideBaseUrl: String? = null
+    ) {
+        viewModelScope.launch {
+            val token = _portalSession.value.token.ifBlank { null }
+            com.example.auth.SocialEventApiClient.listEvents(
+                token = token,
+                sectionType = sectionType,
+                sectionId = sectionId,
+                bucket = bucket,
+                year = year,
+                month = month,
+                overrideBaseUrl = overrideBaseUrl
+            ).onSuccess { list ->
+                val mapUpdate = LinkedHashMap<String, com.example.data.model.SocialEventDetailPayload>()
+                list.forEach { payload ->
+                    if (payload.event.id.isNotBlank()) {
+                        repository.upsertLocalEvent(payload.event)
+                        mapUpdate[payload.event.id] = payload
+                    }
+                    payload.linkedTimer?.let { timer ->
+                        if (timer.id.isNotBlank()) repository.community.upsertLocalEventTimer(timer)
+                    }
+                }
+                if (mapUpdate.isNotEmpty()) {
+                    _socialEventDetailsById.value = _socialEventDetailsById.value + mapUpdate
+                }
+            }
+        }
+    }
+
+    fun loadSocialEventDetail(eventId: String, overrideBaseUrl: String? = null) {
+        if (eventId.isBlank()) return
+        viewModelScope.launch {
+            val token = _portalSession.value.token.ifBlank { null }
+            com.example.auth.SocialEventApiClient.getEventDetail(token, eventId, overrideBaseUrl)
+                .onSuccess { mergeSocialEventPayload(it) }
+        }
+    }
+
+    fun createSocialEvent(
+        sectionType: String,
+        sectionId: String,
+        request: com.example.data.model.SocialEventUpsertRequest,
+        overrideBaseUrl: String? = null,
+        onDone: ((Boolean) -> Unit)? = null
+    ) {
+        val token = _portalSession.value.token
+        if (token.isBlank()) {
+            _toastMessage.tryEmit("برای ایجاد رویداد ابتدا وارد حساب کاربری شوید.")
+            onDone?.invoke(false)
+            return
+        }
+        viewModelScope.launch {
+            _socialEventsBusy.value = true
+            com.example.auth.SocialEventApiClient.createEvent(token, sectionType, sectionId, request, overrideBaseUrl)
+                .onSuccess { res ->
+                    repository.upsertLocalEvent(res.event)
+                    res.linkedTimer?.let { repository.community.upsertLocalEventTimer(it) }
+                    _socialEventDetailsById.value = _socialEventDetailsById.value + (
+                        res.event.id to com.example.data.model.SocialEventDetailPayload(
+                            event = res.event,
+                            linkedTimer = res.linkedTimer,
+                            rsvpSummary = com.example.data.model.SocialEventRsvpSummary(
+                                maxCapacity = res.event.maxCapacity,
+                                remainingCapacity = if (res.event.maxCapacity > 0) res.event.maxCapacity else -1
+                            ),
+                            canManage = true
+                        )
+                    )
+                    _toastMessage.tryEmit("رویداد «${res.event.title}» با شمارنده معکوس اختصاصی ثبت شد.")
+                    onDone?.invoke(true)
+                }
+                .onFailure { err ->
+                    _toastMessage.tryEmit(err.message ?: "ثبت رویداد انجام نشد.")
+                    onDone?.invoke(false)
+                }
+            _socialEventsBusy.value = false
+        }
+    }
+
+    fun updateSocialEvent(
+        eventId: String,
+        request: com.example.data.model.SocialEventUpsertRequest,
+        overrideBaseUrl: String? = null,
+        onDone: ((Boolean) -> Unit)? = null
+    ) {
+        val token = _portalSession.value.token
+        if (token.isBlank()) {
+            _toastMessage.tryEmit("برای ویرایش رویداد ابتدا وارد حساب کاربری شوید.")
+            onDone?.invoke(false)
+            return
+        }
+        viewModelScope.launch {
+            _socialEventsBusy.value = true
+            com.example.auth.SocialEventApiClient.updateEvent(token, eventId, request, overrideBaseUrl)
+                .onSuccess { res ->
+                    repository.upsertLocalEvent(res.event)
+                    res.linkedTimer?.let { repository.community.upsertLocalEventTimer(it) }
+                    loadSocialEventDetail(eventId, overrideBaseUrl)
+                    val notifiedNote = if (res.notifiedCount > 0) " (${res.notifiedCount} نفر مطلع شدند)" else ""
+                    _toastMessage.tryEmit("رویداد به‌روزرسانی شد$notifiedNote.")
+                    onDone?.invoke(true)
+                }
+                .onFailure { err ->
+                    _toastMessage.tryEmit(err.message ?: "ویرایش رویداد انجام نشد.")
+                    onDone?.invoke(false)
+                }
+            _socialEventsBusy.value = false
+        }
+    }
+
+    fun cancelSocialEvent(
+        eventId: String,
+        reason: String,
+        notifyRegistrants: Boolean = true,
+        overrideBaseUrl: String? = null,
+        onDone: ((Boolean) -> Unit)? = null
+    ) {
+        val token = _portalSession.value.token
+        if (token.isBlank()) {
+            _toastMessage.tryEmit("برای لغو رویداد ابتدا وارد حساب کاربری شوید.")
+            onDone?.invoke(false)
+            return
+        }
+        viewModelScope.launch {
+            _socialEventsBusy.value = true
+            com.example.auth.SocialEventApiClient.cancelEvent(token, eventId, reason, notifyRegistrants, overrideBaseUrl)
+                .onSuccess { res ->
+                    repository.upsertLocalEvent(res.event)
+                    res.linkedTimer?.let { repository.community.upsertLocalEventTimer(it) }
+                    loadSocialEventDetail(eventId, overrideBaseUrl)
+                    val notifiedNote = if (res.notifiedCount > 0) " و به ${res.notifiedCount} نفر اعلان ارسال شد" else ""
+                    _toastMessage.tryEmit("رویداد لغو شد$notifiedNote.")
+                    onDone?.invoke(true)
+                }
+                .onFailure { err ->
+                    _toastMessage.tryEmit(err.message ?: "لغو رویداد انجام نشد.")
+                    onDone?.invoke(false)
+                }
+            _socialEventsBusy.value = false
+        }
+    }
+
+    fun rsvpToSocialEvent(
+        eventId: String,
+        rsvpStatus: com.example.data.model.SocialEventRsvpStatus,
+        note: String = "",
+        overrideBaseUrl: String? = null,
+        onDone: ((Boolean) -> Unit)? = null
+    ) {
+        val token = _portalSession.value.token
+        if (token.isBlank()) {
+            _toastMessage.tryEmit("برای ثبت وضعیت حضور ابتدا وارد حساب کاربری شوید.")
+            onDone?.invoke(false)
+            return
+        }
+        viewModelScope.launch {
+            _socialEventsBusy.value = true
+            com.example.auth.SocialEventApiClient.rsvp(token, eventId, rsvpStatus.key, note, overrideBaseUrl)
+                .onSuccess { (savedStatus, summary) ->
+                    val current = _socialEventDetailsById.value
+                    val prev = current[eventId]
+                    if (prev != null) {
+                        _socialEventDetailsById.value = current + (eventId to prev.copy(myRsvpStatus = savedStatus, rsvpSummary = summary))
+                    }
+                    _toastMessage.tryEmit("وضعیت حضور شما ثبت شد: ${rsvpStatus.labelFa}")
+                    onDone?.invoke(true)
+                }
+                .onFailure { err ->
+                    _toastMessage.tryEmit(err.message ?: "ثبت وضعیت حضور انجام نشد.")
+                    onDone?.invoke(false)
+                }
+            _socialEventsBusy.value = false
+        }
+    }
+
+    fun loadSocialEventAttendees(
+        eventId: String,
+        statusFilter: String = "ALL",
+        overrideBaseUrl: String? = null
+    ) {
+        val token = _portalSession.value.token
+        if (token.isBlank()) return
+        viewModelScope.launch {
+            _socialEventsBusy.value = true
+            com.example.auth.SocialEventApiClient.listAttendees(token, eventId, statusFilter, overrideBaseUrl)
+                .onSuccess { (summary, list) ->
+                    _socialEventAttendees.value = list
+                    val current = _socialEventDetailsById.value
+                    val prev = current[eventId]
+                    if (prev != null) {
+                        _socialEventDetailsById.value = current + (eventId to prev.copy(rsvpSummary = summary))
+                    }
+                }
+                .onFailure { err ->
+                    _toastMessage.tryEmit(err.message ?: "دریافت فهرست شرکت‌کنندگان انجام نشد.")
+                }
+            _socialEventsBusy.value = false
+        }
+    }
+
+    fun manageSocialEventAttendee(
+        eventId: String,
+        targetUserId: String,
+        action: String,
+        note: String = "",
+        overrideBaseUrl: String? = null
+    ) {
+        val token = _portalSession.value.token
+        if (token.isBlank()) return
+        viewModelScope.launch {
+            _socialEventsBusy.value = true
+            com.example.auth.SocialEventApiClient.manageAttendee(token, eventId, targetUserId, action, note, overrideBaseUrl)
+                .onSuccess { summary ->
+                    val current = _socialEventDetailsById.value
+                    val prev = current[eventId]
+                    if (prev != null) {
+                        _socialEventDetailsById.value = current + (eventId to prev.copy(rsvpSummary = summary))
+                    }
+                    loadSocialEventAttendees(eventId, "ALL", overrideBaseUrl)
+                    _toastMessage.tryEmit("وضعیت شرکت‌کننده به‌روزرسانی شد.")
+                }
+                .onFailure { err ->
+                    _toastMessage.tryEmit(err.message ?: "به‌روزرسانی وضعیت شرکت‌کننده انجام نشد.")
+                }
+            _socialEventsBusy.value = false
+        }
+    }
+
     override fun onCleared() {
         isAppInForeground = false
         autoSyncJob?.cancel()

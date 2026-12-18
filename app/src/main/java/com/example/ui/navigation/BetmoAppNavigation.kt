@@ -4603,6 +4603,12 @@ private fun BetmoMainPortal(
                             ) { entry ->
                                 val eventId = Uri.decode(entry.arguments?.getString("eventId").orEmpty())
                                 val event = events.firstOrNull { it.id == eventId }
+                                val socialEventDetailsById by viewModel.socialEventDetailsById.collectAsStateWithLifecycle()
+                                val socialEventAttendees by viewModel.socialEventAttendees.collectAsStateWithLifecycle()
+                                val socialEventsBusy by viewModel.socialEventsBusy.collectAsStateWithLifecycle()
+                                androidx.compose.runtime.LaunchedEffect(eventId) {
+                                    viewModel.loadSocialEventDetail(eventId)
+                                }
                                 EventDetailScreen(
                                     event = event,
                                     workshops = workshops,
@@ -4636,7 +4642,27 @@ private fun BetmoMainPortal(
                                         showGuestAuthDialog = true
                                     },
                                     eventCategories = eventCategories,
-                                    eventTimers = eventTimers
+                                    eventTimers = eventTimers,
+                                    socialEventDetail = socialEventDetailsById[eventId],
+                                    socialEventAttendees = socialEventAttendees,
+                                    socialEventsBusy = socialEventsBusy,
+                                    onRsvpSocialEvent = { st ->
+                                        requireAuthOr(BetmoRoutes.event(eventId)) {
+                                            viewModel.rsvpToSocialEvent(eventId, st)
+                                        }
+                                    },
+                                    onUpdateSocialEvent = { req ->
+                                        viewModel.updateSocialEvent(eventId, req)
+                                    },
+                                    onCancelSocialEvent = { reason, notify ->
+                                        viewModel.cancelSocialEvent(eventId, reason, notify)
+                                    },
+                                    onLoadSocialEventAttendees = {
+                                        viewModel.loadSocialEventAttendees(eventId)
+                                    },
+                                    onManageSocialEventAttendee = { uid, action ->
+                                        viewModel.manageSocialEventAttendee(eventId, uid, action)
+                                    }
                                 )
                             }
 

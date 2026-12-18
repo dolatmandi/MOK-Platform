@@ -863,7 +863,15 @@ data class MusicEvent(
     val priorityOrder: Long = 0L,
     val featuredOnHome: Boolean = false,
     val createdBy: String = "",
-    val updatedBy: String = ""
+    val updatedBy: String = "",
+    val sectionType: String = "",
+    val sectionId: String = "",
+    val spaceKey: String = "",
+    val maxCapacity: Int = 0,
+    val registrationDeadlineEpochMs: Long = 0L,
+    val membersOnly: Boolean = false,
+    val cancellationReason: String = "",
+    val linkedTimerId: String = ""
 ) {
     fun effectiveLifecycleStatus(nowMs: Long = com.example.util.ServerClock.nowMs()): EventLifecycleStatus {
         val raw = EventLifecycleStatus.fromRaw(status)
@@ -2026,7 +2034,10 @@ data class EventCountdownTimer(
     val expiredMessage: String = "این رویداد هم‌اکنون در حال برگزاری یا به پایان رسیده است.",
     val cancelledMessage: String = "این رویداد توسط برگزارکننده لغو شده است.",
     val displayPlacement: String = TimerDisplayPlacement.HOME_AND_EVENT.key,
-    val campaignId: String = ""
+    val campaignId: String = "",
+    val sectionType: String = "",
+    val sectionId: String = "",
+    val spaceKey: String = ""
 ) {
     val effectivePlacement: TimerDisplayPlacement
         get() = TimerDisplayPlacement.fromRaw(displayPlacement)

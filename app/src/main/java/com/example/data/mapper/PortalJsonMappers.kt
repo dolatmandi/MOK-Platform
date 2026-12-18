@@ -289,7 +289,15 @@ object PortalJsonMappers {
             priorityOrder = o.longVal("priorityOrder", "priority_order", default = 0L),
             featuredOnHome = o.bool("featuredOnHome", "featured_on_home", default = false),
             createdBy = o.str("createdBy", "created_by"),
-            updatedBy = o.str("updatedBy", "updated_by")
+            updatedBy = o.str("updatedBy", "updated_by"),
+            sectionType = o.str("sectionType", "section_type"),
+            sectionId = o.str("sectionId", "section_id"),
+            spaceKey = o.str("spaceKey", "space_key"),
+            maxCapacity = o.intVal("maxCapacity", "max_capacity", default = 0),
+            registrationDeadlineEpochMs = o.longVal("registrationDeadlineEpochMs", "registration_deadline_epoch_ms", default = 0L),
+            membersOnly = o.bool("membersOnly", "members_only", default = false),
+            cancellationReason = o.str("cancellationReason", "cancellation_reason"),
+            linkedTimerId = o.str("linkedTimerId", "linked_timer_id")
         )
     }.distinctByNormalizedId { it.id }
 
@@ -739,7 +747,10 @@ object PortalJsonMappers {
             displayPlacement = TimerDisplayPlacement.fromRaw(
                 o.strNonBlank("displayPlacement", "display_placement", default = TimerDisplayPlacement.HOME_AND_EVENT.key)
             ).key,
-            campaignId = o.str("campaignId", "campaign_id")
+            campaignId = o.str("campaignId", "campaign_id"),
+            sectionType = o.str("sectionType", "section_type"),
+            sectionId = o.str("sectionId", "section_id"),
+            spaceKey = o.str("spaceKey", "space_key")
         )
     }.distinctByNormalizedId { it.id }
 

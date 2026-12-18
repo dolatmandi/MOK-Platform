@@ -240,11 +240,22 @@ fun EventDetailScreen(
     portalSession: PortalAuthSession = PortalAuthSession(),
     onRequireAuth: () -> Unit = {},
     eventCategories: List<EventCategory> = SeedData.defaultEventCategories,
-    eventTimers: List<EventCountdownTimer> = emptyList()
+    eventTimers: List<EventCountdownTimer> = emptyList(),
+    socialEventDetail: com.example.data.model.SocialEventDetailPayload? = null,
+    socialEventAttendees: List<com.example.data.model.SocialEventAttendee> = emptyList(),
+    socialEventsBusy: Boolean = false,
+    onRsvpSocialEvent: ((com.example.data.model.SocialEventRsvpStatus) -> Unit)? = null,
+    onUpdateSocialEvent: ((com.example.data.model.SocialEventUpsertRequest) -> Unit)? = null,
+    onCancelSocialEvent: ((reason: String, notifyRegistrants: Boolean) -> Unit)? = null,
+    onLoadSocialEventAttendees: (() -> Unit)? = null,
+    onManageSocialEventAttendee: ((targetUserId: String, action: String) -> Unit)? = null
 ) {
     val context = LocalContext.current
     var showRegDialog by remember { mutableStateOf(false) }
     var deniedNotice by remember { mutableStateOf<String?>(null) }
+    var showEditorDialog by remember { mutableStateOf(false) }
+    var showCancelDialog by remember { mutableStateOf(false) }
+    var showAttendeesDialog by remember { mutableStateOf(false) }
 
     if (event == null) {
         Column(
@@ -359,6 +370,132 @@ fun EventDetailScreen(
                     onOpenRegistrationUrl = onOpenInAppUrl,
                     modifier = Modifier.widthIn(max = 760.dp)
                 )
+            }
+        } else if (event.startEpochMs > 0L && lifecycleStatus != EventLifecycleStatus.DRAFT && lifecycleStatus != EventLifecycleStatus.ARCHIVED) {
+            // Reuse existing EventCountdownBanner even when linked timer hasn't synced from backend yet
+            item {
+                val autoTimer = remember(event.id, event.startEpochMs, event.title, event.cancellationReason) {
+                    EventCountdownTimer(
+                        id = "auto_${event.id}",
+                        eventId = event.id,
+                        title = event.title,
+                        displayTitle = event.title,
+                        subText = event.resolvedShortSummary(),
+                        eventDateText = event.resolvedDateText(),
+                        eventTimeText = event.resolvedTimeText(),
+                        targetEpochMs = event.startEpochMs,
+                        location = event.location,
+                        ticketUrl = event.ticketUrl,
+                        registrationUrl = event.registrationLink,
+                        posterUrl = event.imageUrl,
+                        cancelledMessage = event.cancellationReason.ifBlank { "این رویداد توسط برگزارکننده لغو شده است." },
+                        displayPlacement = com.example.data.model.TimerDisplayPlacement.EVENT_ONLY.key,
+                        active = true
+                    )
+                }
+                EventCountdownBanner(
+                    timers = listOf(autoTimer),
+                    events = listOf(event),
+                    isHomePlacement = false,
+                    onOpenTicketUrl = onOpenInAppUrl,
+                    onOpenRegistrationUrl = onOpenInAppUrl,
+                    modifier = Modifier.widthIn(max = 760.dp)
+                )
+            }
+        }
+
+        val showSocialRsvpSection = onRsvpSocialEvent != null ||
+            socialEventDetail != null ||
+            event.maxCapacity > 0 ||
+            event.membersOnly ||
+            event.registrationDeadlineEpochMs > 0L
+        if (showSocialRsvpSection) {
+            item {
+                val summary = socialEventDetail?.rsvpSummary ?: com.example.data.model.SocialEventRsvpSummary(
+                    maxCapacity = event.maxCapacity,
+                    remainingCapacity = if (event.maxCapacity > 0) event.maxCapacity else -1
+                )
+                val isClosed = (socialEventDetail?.isRegistrationClosed == true) ||
+                    lifecycleStatus == EventLifecycleStatus.CANCELLED ||
+                    lifecycleStatus == EventLifecycleStatus.ENDED ||
+                    lifecycleStatus == EventLifecycleStatus.ARCHIVED ||
+                    !event.registrationEnabled ||
+                    (event.registrationDeadlineEpochMs > 0L && nowMs > event.registrationDeadlineEpochMs)
+                BetmoLuxuryGlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 760.dp)
+                        .testTag("event_detail_rsvp_card"),
+                    shape = RoundedCornerShape(18.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "وضعیت حضور و ظرفیت",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = DarkBrown
+                        )
+                        if (event.membersOnly) {
+                            Text(
+                                text = "ثبت‌نام این رویداد مخصوص اعضای فعال مجموعه است.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = StageBurgundy,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                        if (event.registrationDeadlineEpochMs > 0L) {
+                            val tz = event.timezoneId.ifBlank { "Asia/Tehran" }
+                            val dlDate = com.example.util.JalaliCalendar.formatEpochJalaliDate(event.registrationDeadlineEpochMs, tz)
+                            val dlTime = com.example.util.JalaliCalendar.formatEpochJalaliTime(event.registrationDeadlineEpochMs, tz)
+                            Text(
+                                text = "مهلت ثبت‌نام: $dlDate ساعت $dlTime",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = DarkBrown.copy(alpha = 0.78f)
+                            )
+                        }
+                        com.example.ui.components.socialevents.SocialEventRsvpQuickBar(
+                            myRsvpStatus = socialEventDetail?.myRsvpStatus.orEmpty(),
+                            rsvpSummary = summary,
+                            isClosed = isClosed,
+                            onSelectRsvp = { st ->
+                                if (!portalSession.authenticated) onRequireAuth()
+                                else onRsvpSocialEvent?.invoke(st)
+                            },
+                            accentColor = StageBurgundy
+                        )
+                        if (socialEventDetail?.canManage == true || (portalSession.isAdminSession && (onUpdateSocialEvent != null || onCancelSocialEvent != null))) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (onUpdateSocialEvent != null && lifecycleStatus != EventLifecycleStatus.CANCELLED) {
+                                    OutlinedButton(
+                                        onClick = { showEditorDialog = true },
+                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("event_detail_manage_edit_btn")
+                                    ) { Text("ویرایش رویداد", style = MaterialTheme.typography.labelSmall) }
+                                }
+                                if (onLoadSocialEventAttendees != null) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            onLoadSocialEventAttendees.invoke()
+                                            showAttendeesDialog = true
+                                        },
+                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("event_detail_manage_attendees_btn")
+                                    ) { Text("شرکت‌کنندگان", style = MaterialTheme.typography.labelSmall) }
+                                }
+                                if (onCancelSocialEvent != null && lifecycleStatus != EventLifecycleStatus.CANCELLED) {
+                                    OutlinedButton(
+                                        onClick = { showCancelDialog = true },
+                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("event_detail_manage_cancel_btn")
+                                    ) { Text("لغو", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall) }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -637,6 +774,42 @@ fun EventDetailScreen(
             dismissButton = {
                 TextButton(onClick = { showRegDialog = false }) { Text("انصراف", color = DeepGold) }
             }
+        )
+    }
+
+    if (showEditorDialog && onUpdateSocialEvent != null) {
+        com.example.ui.components.socialevents.SocialEventEditorDialog(
+            initialEvent = event,
+            defaultOrganizer = event.organizer,
+            isBusy = socialEventsBusy,
+            onDismiss = { showEditorDialog = false },
+            onSubmit = { req ->
+                showEditorDialog = false
+                onUpdateSocialEvent(req)
+            }
+        )
+    }
+
+    if (showCancelDialog && onCancelSocialEvent != null) {
+        com.example.ui.components.socialevents.SocialEventCancelDialog(
+            eventTitle = event.title,
+            isBusy = socialEventsBusy,
+            onDismiss = { showCancelDialog = false },
+            onConfirm = { reason, notify ->
+                showCancelDialog = false
+                onCancelSocialEvent(reason, notify)
+            }
+        )
+    }
+
+    if (showAttendeesDialog) {
+        com.example.ui.components.socialevents.SocialEventAttendeesDialog(
+            eventTitle = event.title,
+            rsvpSummary = socialEventDetail?.rsvpSummary ?: com.example.data.model.SocialEventRsvpSummary(maxCapacity = event.maxCapacity),
+            attendees = socialEventAttendees,
+            isBusy = socialEventsBusy,
+            onDismiss = { showAttendeesDialog = false },
+            onManageAttendee = { uid, action -> onManageSocialEventAttendee?.invoke(uid, action) }
         )
     }
 

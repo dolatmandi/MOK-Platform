@@ -38,6 +38,7 @@ import {
   sanitizeHexColor,
   socialSpaceCategoryLabelFa,
 } from "./socialSpaceModule.mjs";
+import { computeRsvpSummary, effectiveEventStatus } from "./socialEventModule.mjs";
 
 const ASSIGNABLE_ROLES = new Set([
   COMMUNITY_ROLES.COMMUNITY_MANAGER,
@@ -1392,19 +1393,40 @@ export function listSocialSpaceMediaAndFiles(svc, { token = "", sectionType, sec
   };
 }
 
-export function listSocialSpaceEvents(svc, { sectionType, sectionId }) {
+export function listSocialSpaceEvents(svc, { token = null, sectionType, sectionId }) {
   const ident = normalizeSpaceIdentity(sectionType, sectionId);
   if (!ident) return { ok: false, status: 400, code: "INVALID_SPACE", message: "شناسه مجموعه معتبر نیست." };
-  const base = resolveBaseMetadata(svc, ident, svc.nowFn());
+  const nowMs = svc.nowFn();
+  const base = resolveBaseMetadata(svc, ident, nowMs);
   const aliasSet = new Set(ident.aliases.map((a) => String(a).trim().toLowerCase()));
   const nameLower = String(base.name || "").trim().toLowerCase();
   const cms = svc.state.cmsItems || {};
-  const events = (cms.events || []).filter((ev) => {
-    if (!ev || ev.active === false) return false;
-    const ownerId = String(ev.organizationId || ev.venueId || ev.clubId || ev.houseId || "").trim().toLowerCase();
-    const loc = String(ev.location || "").toLowerCase();
-    return (ownerId && aliasSet.has(ownerId)) || (nameLower.length >= 3 && loc.includes(nameLower));
-  });
+  const auth = token ? svc.verifyToken(token) : { ok: false };
+  const actorId = auth?.ok ? resolveActorIdFromAuth(auth) : "";
+  const timers = Array.isArray(cms.event_countdown_timers) ? cms.event_countdown_timers : [];
+  const regsStore = svc.state.socialEventRegistrations || {};
+  const events = (cms.events || [])
+    .filter((ev) => {
+      if (!ev || ev.active === false) return false;
+      if (ev.spaceKey && String(ev.spaceKey) === ident.spaceKey) return true;
+      const ownerId = String(ev.sectionId || ev.organizationId || ev.venueId || ev.clubId || ev.houseId || "").trim().toLowerCase();
+      const loc = String(ev.location || "").toLowerCase();
+      return (ownerId && aliasSet.has(ownerId)) || (nameLower.length >= 3 && loc.includes(nameLower));
+    })
+    .map((ev) => {
+      const linked = timers.find((t) => t && String(t.eventId || "") === String(ev.id || "")) || null;
+      const myRec = actorId && regsStore[ev.id] && Object.prototype.hasOwnProperty.call(regsStore[ev.id], actorId)
+        ? regsStore[ev.id][actorId]
+        : null;
+      return {
+        ...ev,
+        effectiveStatus: effectiveEventStatus(ev, nowMs),
+        rsvpSummary: computeRsvpSummary(svc, ev),
+        linkedTimerId: linked?.id || "",
+        countdownTargetEpochMs: Number(ev.startEpochMs || linked?.targetEpochMs || 0),
+        myRsvpStatus: myRec && myRec.registrationState !== "REMOVED" ? String(myRec.rsvpStatus || "") : "",
+      };
+    });
   const workshops = (cms.workshops || []).filter((w) => {
     if (!w || w.active === false) return false;
     const ownerId = String(w.organizationId || w.houseId || w.clubId || "").trim().toLowerCase();

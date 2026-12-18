@@ -38,6 +38,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,9 +53,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.data.model.ClubPublicProgram
+import com.example.data.model.EventCountdownTimer
+import com.example.data.model.EventLifecycleStatus
 import com.example.data.model.MusicEvent
+import com.example.data.model.SocialEventDetailPayload
+import com.example.data.model.SocialEventRsvpStatus
+import com.example.data.model.SocialEventRsvpSummary
+import com.example.data.model.SocialEventTimeBucket
 import com.example.data.model.SocialSpaceMediaEntry
 import com.example.data.model.Workshop
+import com.example.ui.components.socialevents.SocialEventCard
+import com.example.ui.components.socialevents.SocialEventsJalaliCalendarCard
+import com.example.ui.components.socialevents.rememberTickingNowMs
 
 @Composable
 fun SocialSpaceMediaPane(
@@ -277,14 +290,82 @@ fun SocialSpaceEventsPane(
     palette: SocialSpacePalette,
     onOpenEvent: (MusicEvent) -> Unit,
     onOpenWorkshop: (Workshop) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    eventTimers: List<EventCountdownTimer> = emptyList(),
+    eventDetailsById: Map<String, SocialEventDetailPayload> = emptyMap(),
+    canCreateEvent: Boolean = false,
+    onCreateEventClick: (() -> Unit)? = null,
+    onRsvpEvent: ((MusicEvent, SocialEventRsvpStatus) -> Unit)? = null,
+    overrideNowMs: Long? = null
 ) {
+    val nowMs = rememberTickingNowMs(overrideNowMs)
+    var selectedBucket by remember { mutableStateOf(SocialEventTimeBucket.UPCOMING) }
+
+    val filteredEvents = remember(events, selectedBucket, nowMs) {
+        when (selectedBucket) {
+            SocialEventTimeBucket.NEARBY -> events.filter { ev ->
+                val st = ev.effectiveLifecycleStatus(nowMs)
+                st != EventLifecycleStatus.ENDED &&
+                    st != EventLifecycleStatus.ARCHIVED &&
+                    st != EventLifecycleStatus.CANCELLED &&
+                    (ev.startEpochMs == 0L || ev.startEpochMs <= nowMs + 14L * 24L * 60L * 60L * 1000L)
+            }.sortedBy { if (it.startEpochMs > 0L) it.startEpochMs else Long.MAX_VALUE }
+            SocialEventTimeBucket.UPCOMING -> events.filter { ev ->
+                val st = ev.effectiveLifecycleStatus(nowMs)
+                st != EventLifecycleStatus.ENDED && st != EventLifecycleStatus.ARCHIVED
+            }.sortedBy { if (it.startEpochMs > 0L) it.startEpochMs else Long.MAX_VALUE }
+            SocialEventTimeBucket.PAST -> events.filter { ev ->
+                val st = ev.effectiveLifecycleStatus(nowMs)
+                st == EventLifecycleStatus.ENDED || st == EventLifecycleStatus.ARCHIVED
+            }.sortedByDescending { it.startEpochMs }
+            SocialEventTimeBucket.CALENDAR -> events
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
             .testTag("social_space_events_pane"),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "رویدادها و تقویم اجتماعی",
+                style = MaterialTheme.typography.titleSmall,
+                color = palette.textPrimary,
+                fontWeight = FontWeight.Bold
+            )
+            if (canCreateEvent && onCreateEventClick != null) {
+                androidx.compose.material3.Button(
+                    onClick = onCreateEventClick,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("social_space_create_event_button")
+                ) {
+                    Text("ایجاد رویداد جدید", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+
+        if (events.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                SocialEventTimeBucket.entries.forEach { bucket ->
+                    androidx.compose.material3.FilterChip(
+                        selected = selectedBucket == bucket,
+                        onClick = { selectedBucket = bucket },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("events_bucket_${bucket.key.lowercase()}"),
+                        label = { Text(bucket.labelFa, style = MaterialTheme.typography.labelSmall) }
+                    )
+                }
+            }
+        }
+
         if (events.isEmpty() && workshops.isEmpty() && programs.isEmpty()) {
             SocialSpaceEmptyCard(
                 icon = Icons.Default.Event,
@@ -327,41 +408,37 @@ fun SocialSpaceEventsPane(
         }
 
         if (events.isNotEmpty()) {
-            Text("رویدادها", style = MaterialTheme.typography.titleSmall, color = palette.textPrimary, fontWeight = FontWeight.Bold)
-            events.forEach { ev ->
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpenEvent(ev) },
-                    shape = RoundedCornerShape(16.dp),
-                    color = palette.cardBackground,
-                    border = BorderStroke(1.dp, palette.cardBorder)
-                ) {
-                    Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(64.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(palette.activeBlueContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (ev.imageUrl.isNotBlank()) {
-                                AsyncImage(model = ev.imageUrl, contentDescription = ev.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                            } else {
-                                Icon(Icons.Default.Event, contentDescription = null, tint = palette.activeBlue)
-                            }
-                        }
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(ev.title, style = MaterialTheme.typography.titleSmall, color = palette.textPrimary, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            val dt = listOf(ev.resolvedDateText(), ev.resolvedTimeText()).filter { it.isNotBlank() }.joinToString(" • ")
-                            if (dt.isNotBlank()) {
-                                Text(formatPersianDigits(dt), style = MaterialTheme.typography.labelSmall, color = palette.activeBlue)
-                            }
-                            if (ev.location.isNotBlank()) {
-                                Text(ev.location, style = MaterialTheme.typography.bodySmall, color = palette.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
+            if (selectedBucket == SocialEventTimeBucket.CALENDAR) {
+                SocialEventsJalaliCalendarCard(
+                    events = events,
+                    accentColor = palette.activeBlue,
+                    onSelectEvent = onOpenEvent,
+                    overrideNowMs = nowMs,
+                    detailsByEventId = eventDetailsById,
+                    timers = eventTimers,
+                    onRsvp = onRsvpEvent
+                )
+            } else if (filteredEvents.isEmpty()) {
+                SocialSpaceEmptyCard(
+                    icon = Icons.Default.Event,
+                    title = "موردی در بخش «${selectedBucket.labelFa}» وجود ندارد",
+                    subtitle = "می‌توانید سایر فیلترها یا نمای تقویم را بررسی کنید.",
+                    palette = palette
+                )
+            } else {
+                filteredEvents.forEach { ev ->
+                    val detail = eventDetailsById[ev.id]
+                    val linkedTimer = detail?.linkedTimer ?: eventTimers.firstOrNull { it.eventId == ev.id }
+                    SocialEventCard(
+                        event = ev,
+                        linkedTimer = linkedTimer,
+                        rsvpSummary = detail?.rsvpSummary ?: SocialEventRsvpSummary(maxCapacity = ev.maxCapacity),
+                        myRsvpStatus = detail?.myRsvpStatus.orEmpty(),
+                        accentColor = palette.activeBlue,
+                        nowMs = nowMs,
+                        onClick = { onOpenEvent(ev) },
+                        onRsvp = onRsvpEvent?.let { cb -> { status -> cb(ev, status) } }
+                    )
                 }
             }
         }

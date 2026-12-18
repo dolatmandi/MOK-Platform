@@ -2991,6 +2991,76 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           if (req.method === "GET" && resource === "events" && !subId) {
             return reply(await authService.listSocialSpaceEvents({ token, sectionType, sectionId }));
           }
+          if (req.method === "POST" && resource === "events" && !subId) {
+            const body = await readJsonBody(req);
+            return reply(await authService.createSocialEvent({ token, sectionType, sectionId, payload: body }));
+          }
+        }
+      }
+
+      // Social Events & Calendar endpoints
+      if (url.pathname.startsWith("/api/social-events")) {
+        const rest = url.pathname.slice("/api/social-events".length).replace(/^\/+|\/+$/g, "");
+        const segments = rest ? rest.split("/").map((s) => decodeURIComponent(s)) : [];
+        const token = extractBearer(req);
+        const reply = (result) =>
+          sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+
+        if (req.method === "GET" && segments.length === 0) {
+          return reply(authService.listSocialEvents({
+            token,
+            sectionType: url.searchParams.get("sectionType") || "",
+            sectionId: url.searchParams.get("sectionId") || "",
+            bucket: url.searchParams.get("bucket") || "ALL",
+            year: url.searchParams.get("year") || 0,
+            month: url.searchParams.get("month") || 0,
+            includeDraft: url.searchParams.get("includeDraft") === "1" || url.searchParams.get("includeDraft") === "true",
+          }));
+        }
+        if (segments.length >= 1) {
+          const [eventId, action = "", subId = ""] = segments;
+          if (req.method === "GET" && !action) {
+            return reply(authService.getSocialEventDetail({ token, eventId }));
+          }
+          if ((req.method === "PATCH" || req.method === "PUT") && !action) {
+            const body = await readJsonBody(req);
+            return reply(await authService.updateSocialEvent({ token, eventId, patch: body }));
+          }
+          if (req.method === "POST" && action === "cancel" && !subId) {
+            const body = await readJsonBody(req).catch(() => ({}));
+            return reply(await authService.cancelSocialEvent({
+              token,
+              eventId,
+              reason: body.reason || "",
+              notifyRegistrants: body.notifyRegistrants !== false,
+            }));
+          }
+          if (req.method === "POST" && action === "rsvp" && !subId) {
+            const body = await readJsonBody(req);
+            return reply(authService.rsvpSocialEvent({
+              token,
+              eventId,
+              status: body.status || body.rsvpStatus || "",
+              note: body.note || "",
+            }));
+          }
+          if (req.method === "GET" && action === "attendees" && !subId) {
+            return reply(authService.listSocialEventAttendees({
+              token,
+              eventId,
+              statusFilter: url.searchParams.get("status") || "ALL",
+            }));
+          }
+          if ((req.method === "PATCH" || req.method === "PUT" || req.method === "POST") && action === "attendees" && subId) {
+            const body = await readJsonBody(req);
+            return reply(await authService.manageSocialEventAttendee({
+              token,
+              eventId,
+              targetUserId: subId,
+              action: body.action || "",
+              note: body.note || "",
+            }));
+          }
         }
       }
 
@@ -3025,6 +3095,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const server = createBetmoHttpServer(defaultService, defaultMode);
     server.listen(PORT, () => {
       console.log(`[BTMO Auth] Listening on port ${PORT}`);
+      const reminderInterval = setInterval(() => {
+        defaultService.dispatchDueEventReminders().catch((err) => {
+          console.error("[BTMO Events] Reminder dispatch error:", err?.message || err);
+        });
+      }, 5 * 60 * 1000);
+      reminderInterval.unref?.();
     });
   })().catch((err) => {
     console.error("[BTMO Auth] Startup error:", err);

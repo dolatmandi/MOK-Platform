@@ -5,40 +5,33 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material3.Badge
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -47,6 +40,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -80,12 +74,12 @@ import com.example.data.model.SeedData
 import com.example.data.model.TeamForumAccessStatus
 import com.example.data.model.TeamForumMemberRecord
 import com.example.data.model.TeamForumUserLookupResult
-import com.example.data.model.UserRole
 import com.example.ui.components.BetmoLuxuryGlassCard
 import com.example.ui.components.LuxuryGoldButton
 import com.example.ui.components.VideoPlayerDialog
 import com.example.ui.components.chat.ChatAttachmentPickerSheet
 import com.example.ui.components.chat.ChatBackgroundLayer
+import com.example.ui.components.chat.ChatConversationsList
 import com.example.ui.components.chat.ChatHeader
 import com.example.ui.components.chat.ChatImageLightboxDialog
 import com.example.ui.components.chat.ChatRoomMembersDialog
@@ -100,7 +94,6 @@ import com.example.ui.components.chat.MessageList
 import com.example.ui.components.chat.ReportChatViolationDialog
 import com.example.ui.components.chat.TeamForumAccessDialog
 import com.example.ui.components.chat.rememberChatPalette
-import com.example.ui.theme.CreamBg
 import com.example.ui.theme.DarkBrown
 import com.example.ui.theme.DeepGold
 import com.example.ui.theme.ForumShieldBlue
@@ -176,7 +169,7 @@ fun BtmoChatHubScreen(
     onRefreshRoomMessages: ((roomId: String) -> Unit)? = null,
     onLoadOlderMessages: ((roomId: String, beforeId: String) -> Unit)? = null,
     onOpenMemberProfile: ((identifier: String, displayName: String, username: String, avatarUrl: String, roleLabel: String) -> Unit)? = null,
-    // Messaging Part-2 Extensions (with safe defaults for unit/UI tests)
+    // Messaging Part-2 & Stage-3 Extensions (with safe defaults for unit/UI tests)
     chatAppearancePreferences: ChatAppearancePreferences = ChatAppearancePreferences(),
     onUpdateChatAppearance: (ChatAppearancePreferences) -> Unit = {},
     onUploadCustomChatBackground: (fileName: String, sizeBytes: Long, mimeType: String, openStream: () -> InputStream?) -> Unit = { _, _, _, _ -> },
@@ -202,7 +195,13 @@ fun BtmoChatHubScreen(
     onDisconnectRealtime: (() -> Unit)? = null,
     onSendTyping: ((roomId: String, isTyping: Boolean) -> Unit)? = null,
     onComposerTextChangedForLinkPreview: ((String) -> Unit)? = null,
-    onDismissLinkPreview: (() -> Unit)? = null
+    onDismissLinkPreview: (() -> Unit)? = null,
+    pinnedRoomIds: Set<String> = emptySet(),
+    onTogglePinRoom: ((String) -> Unit)? = null,
+    pinnedMessageByRoom: Map<String, String> = emptyMap(),
+    onTogglePinMessage: ((roomId: String, messageId: String) -> Unit)? = null,
+    canSupportRoomCall: ((ChatRoom) -> Boolean)? = null,
+    onStartOrJoinRoomCall: ((ChatRoom) -> Unit)? = null
 ) {
     val canonicalInitialRoomId = remember(initialRoomId) {
         if (initialRoomId == SeedData.MANAGEMENT_CHAT_ROOM_ID) SeedData.TEAM_FORUM_ROOM_ID else initialRoomId
@@ -312,6 +311,28 @@ fun BtmoChatHubScreen(
     val scope = rememberCoroutineScope()
     val palette = rememberChatPalette(chatAppearancePreferences.themeMode)
 
+    // Pinning fallback state for standalone previews/tests without ViewModel callbacks
+    var localPinnedRoomIds by remember { mutableStateOf(emptySet<String>()) }
+    var localPinnedMsgByRoom by remember { mutableStateOf(emptyMap<String, String>()) }
+    val effectivePinnedRoomIds = if (onTogglePinRoom != null) pinnedRoomIds else localPinnedRoomIds
+    val effectivePinnedMsgByRoom = if (onTogglePinMessage != null) pinnedMessageByRoom else localPinnedMsgByRoom
+    val handleTogglePinRoom: (String) -> Unit = { roomId ->
+        if (onTogglePinRoom != null) {
+            onTogglePinRoom(roomId)
+        } else {
+            localPinnedRoomIds = if (roomId in localPinnedRoomIds) localPinnedRoomIds - roomId else localPinnedRoomIds + roomId
+        }
+    }
+    val handleTogglePinMessage: (String, String) -> Unit = { roomId, msgId ->
+        if (onTogglePinMessage != null) {
+            onTogglePinMessage(roomId, msgId)
+        } else {
+            val next = localPinnedMsgByRoom.toMutableMap()
+            if (next[roomId] == msgId) next.remove(roomId) else next[roomId] = msgId
+            localPinnedMsgByRoom = next
+        }
+    }
+
     var selectedTab by remember { mutableIntStateOf(0) }
     val allRooms = remember(chatRooms, canAccessTeamForum) {
         val base = chatRooms.ifEmpty { SeedData.defaultChatRooms }.toMutableList()
@@ -334,56 +355,18 @@ fun BtmoChatHubScreen(
         )
     }
     var roomSearchQuery by remember { mutableStateOf("") }
-    var activeRoomId by remember(canonicalInitialRoomId, allRooms, canAccessTeamForum) {
+    var openedRoomId by remember(canonicalInitialRoomId, allRooms, canAccessTeamForum) {
         mutableStateOf(
             when {
                 isFocusedManagementHall && canAccessTeamForum -> SeedData.TEAM_FORUM_ROOM_ID
                 isFocusedManagementHall && !canAccessTeamForum -> ""
                 canonicalInitialRoomId.isNotBlank() && allRooms.any { it.id == canonicalInitialRoomId } -> canonicalInitialRoomId
-                else -> allRooms.firstOrNull()?.id.orEmpty()
+                else -> ""
             }
         )
     }
-    val activeRoom = remember(allRooms, activeRoomId, isFocusedManagementHall, canAccessTeamForum) {
-        allRooms.firstOrNull { it.id == activeRoomId } ?: if (isFocusedManagementHall && canAccessTeamForum) {
-            ChatRoom(
-                id = SeedData.TEAM_FORUM_ROOM_ID,
-                title = "تالار هم‌اندیشی و مدیریت موک",
-                roomType = "TEAM_FORUM",
-                scopeKey = "mok_team_forum"
-            )
-        } else null
-    }
-    val filteredRooms = remember(allRooms, roomSearchQuery, roomCategoryFilter) {
-        val byCat = when (roomCategoryFilter) {
-            "TEAM_FORUM" -> allRooms.filter {
-                it.roomType.equals("TEAM_FORUM", ignoreCase = true) || it.id == SeedData.TEAM_FORUM_ROOM_ID
-            }
-            "HALL" -> allRooms.filter { it.roomType.equals("HALL", ignoreCase = true) }
-            "CLUB" -> allRooms.filter { it.roomType.equals("CLUB", ignoreCase = true) }
-            "HOUSE" -> allRooms.filter { it.roomType.equals("HOUSE", ignoreCase = true) }
-            "GROUP" -> allRooms.filter { it.roomType.uppercase() in setOf("GROUP", "DM", "DIRECT") }
-            else -> allRooms
-        }
-        val q = roomSearchQuery.trim()
-        if (q.isBlank()) byCat
-        else byCat.filter { it.title.contains(q, ignoreCase = true) || it.roomType.contains(q, ignoreCase = true) }
-    }
 
-    val activeRoomOnlineUsers = remember(onlinePresenceUsers, activeRoomId) {
-        onlinePresenceUsers.filter { it.roomId == activeRoomId || it.roomId.isBlank() }
-    }
-    val resolvedOnlineCount = chatOnlineCountByRoom[activeRoomId] ?: activeRoomOnlineUsers.size.coerceAtLeast(1)
-    val roomTypingUsers = typingIndicatorsByRoom[activeRoomId].orEmpty()
-
-    val activeRoomDisabled = remember(activeRoom, chatModerationState) {
-        activeRoom != null && (!activeRoom.active || chatModerationState.isRoomDisabled(activeRoom.id))
-    }
-    val activeUserBan = remember(chatModerationState, activeRoomId, portalSession.userId) {
-        chatModerationState.banFor(activeRoomId, portalSession.userId)?.takeIf { it.banned || it.muted }
-    }
-
-    // Composer & Interaction State
+    val draftByRoom = remember { mutableStateMapOf<String, String>() }
     var messageType by remember { mutableStateOf("TEXT") }
     var messageText by remember { mutableStateOf("") }
     var attachmentUrl by remember { mutableStateOf("") }
@@ -411,44 +394,66 @@ fun BtmoChatHubScreen(
     var playingVideoTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var lightboxState by remember { mutableStateOf<Triple<List<String>, Int, String>?>(null) }
 
-    if (selectedMessageIds.isNotEmpty()) {
-        BackHandler { selectedMessageIds = emptySet() }
-    } else if (editingMessage != null) {
-        BackHandler {
-            editingMessage = null
-            messageText = ""
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isSplitPane = maxWidth >= 720.dp && !isFocusedManagementHall
+        val activeRoomId = remember(isSplitPane, openedRoomId, allRooms) {
+            if (isSplitPane) openedRoomId.ifBlank { allRooms.firstOrNull()?.id.orEmpty() }
+            else openedRoomId
         }
-    }
-
-    // Pickers (zero broad storage permissions — always persist to server before sending)
-    val singlePhotoPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) {
-            var displayName = "photo_${System.currentTimeMillis()}.jpg"
-            var sizeBytes = 0L
-            context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
-                    if (nameIdx >= 0) displayName = cursor.getString(nameIdx).orEmpty().ifBlank { displayName }
-                    if (sizeIdx >= 0) sizeBytes = cursor.getLong(sizeIdx)
-                }
+        val switchRoom: (String) -> Unit = { targetId ->
+            if (activeRoomId.isNotBlank() && editingMessage == null) {
+                draftByRoom[activeRoomId] = messageText
             }
-            val rawMime = context.contentResolver.getType(uri).orEmpty()
-            val mime = com.example.util.ChatUploadValidator.normalizeMimeType(rawMime.ifBlank { "image/jpeg" }, displayName)
-            onUploadFile(activeRoomId, displayName, sizeBytes, mime) {
-                context.contentResolver.openInputStream(uri)
-            }
+            openedRoomId = targetId
+            messageText = if (targetId.isNotBlank()) draftByRoom[targetId].orEmpty() else ""
         }
-    }
 
-    val multiPhotoPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickMultipleVisualMedia(10)
-    ) { uris ->
-        if (uris.isNotEmpty()) {
-            val picked = uris.mapIndexed { idx, uri ->
-                var displayName = "photo_${System.currentTimeMillis()}_$idx.jpg"
+        val activeRoom = remember(allRooms, activeRoomId, isFocusedManagementHall, canAccessTeamForum) {
+            allRooms.firstOrNull { it.id == activeRoomId } ?: if (isFocusedManagementHall && canAccessTeamForum) {
+                ChatRoom(
+                    id = SeedData.TEAM_FORUM_ROOM_ID,
+                    title = "تالار هم‌اندیشی و مدیریت موک",
+                    roomType = "TEAM_FORUM",
+                    scopeKey = "mok_team_forum"
+                )
+            } else null
+        }
+
+        val activeRoomOnlineUsers = remember(onlinePresenceUsers, activeRoomId) {
+            onlinePresenceUsers.filter { it.roomId == activeRoomId || it.roomId.isBlank() }
+        }
+        val resolvedOnlineCount = chatOnlineCountByRoom[activeRoomId] ?: activeRoomOnlineUsers.size.coerceAtLeast(1)
+        val roomTypingUsers = typingIndicatorsByRoom[activeRoomId].orEmpty()
+
+        val activeRoomDisabled = remember(activeRoom, chatModerationState) {
+            activeRoom != null && (!activeRoom.active || chatModerationState.isRoomDisabled(activeRoom.id))
+        }
+        val activeUserBan = remember(chatModerationState, activeRoomId, portalSession.userId) {
+            chatModerationState.banFor(activeRoomId, portalSession.userId)?.takeIf { it.banned || it.muted }
+        }
+
+        if (selectedMessageIds.isNotEmpty()) {
+            BackHandler { selectedMessageIds = emptySet() }
+        } else if (editingMessage != null) {
+            BackHandler {
+                editingMessage = null
+                messageText = ""
+            }
+        } else if (inRoomSearchOpen) {
+            BackHandler {
+                inRoomSearchOpen = false
+                inRoomSearchQuery = ""
+            }
+        } else if (!isSplitPane && !isFocusedManagementHall && openedRoomId.isNotBlank()) {
+            BackHandler { switchRoom("") }
+        }
+
+        // Pickers (zero broad storage permissions — always persist to server before sending)
+        val singlePhotoPicker = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.PickVisualMedia()
+        ) { uri ->
+            if (uri != null && activeRoomId.isNotBlank()) {
+                var displayName = "photo_${System.currentTimeMillis()}.jpg"
                 var sizeBytes = 0L
                 context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
                     if (cursor.moveToFirst()) {
@@ -460,313 +465,241 @@ fun BtmoChatHubScreen(
                 }
                 val rawMime = context.contentResolver.getType(uri).orEmpty()
                 val mime = com.example.util.ChatUploadValidator.normalizeMimeType(rawMime.ifBlank { "image/jpeg" }, displayName)
-                BetmoViewModel.PickedChatUploadItem(
-                    fileName = displayName,
-                    sizeBytes = sizeBytes,
-                    mimeType = mime,
-                    localUriString = uri.toString(),
-                    openStream = { context.contentResolver.openInputStream(uri) }
-                )
-            }
-            onUploadMultipleImages(activeRoomId, picked)
-        }
-    }
-
-    val videoPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) {
-            var displayName = "video_${System.currentTimeMillis()}.mp4"
-            var sizeBytes = 0L
-            context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
-                    if (nameIdx >= 0) displayName = cursor.getString(nameIdx).orEmpty().ifBlank { displayName }
-                    if (sizeIdx >= 0) sizeBytes = cursor.getLong(sizeIdx)
+                onUploadFile(activeRoomId, displayName, sizeBytes, mime) {
+                    context.contentResolver.openInputStream(uri)
                 }
             }
-            val rawMime = context.contentResolver.getType(uri).orEmpty()
-            val mime = com.example.util.ChatUploadValidator.normalizeMimeType(rawMime.ifBlank { "video/mp4" }, displayName)
-            onUploadFile(activeRoomId, displayName, sizeBytes, mime) {
-                context.contentResolver.openInputStream(uri)
-            }
-        }
-    }
-
-    val filePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            var displayName = "attachment.bin"
-            var sizeBytes = 0L
-            context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
-                    if (nameIdx >= 0) displayName = cursor.getString(nameIdx).orEmpty().ifBlank { "attachment.bin" }
-                    if (sizeIdx >= 0) sizeBytes = cursor.getLong(sizeIdx)
-                }
-            }
-            val rawMime = context.contentResolver.getType(uri).orEmpty()
-            val mimeType = com.example.util.ChatUploadValidator.normalizeMimeType(rawMime, displayName)
-            onUploadFile(activeRoomId, displayName, sizeBytes, mimeType) {
-                context.contentResolver.openInputStream(uri)
-            }
-        }
-    }
-
-    LaunchedEffect(chatUploadState) {
-        if (chatUploadState is ChatUploadState.Ready) {
-            attachmentUrl = chatUploadState.url
-            attachmentName = chatUploadState.fileName
-            attachmentSizeBytes = chatUploadState.sizeBytes
-            attachmentMime = chatUploadState.mimeType
-            messageType = when {
-                chatUploadState.mimeType.startsWith("image/") -> "IMAGE"
-                chatUploadState.mimeType.startsWith("audio/") -> "AUDIO_LINK"
-                chatUploadState.mimeType.startsWith("video/") -> "VIDEO_LINK"
-                else -> "WORK_SHARE"
-            }
-        }
-    }
-
-    val blockedIds = remember(blockedUsers) {
-        blockedUsers.map { it.blockedUserId }.filter { it.isNotBlank() }.toSet()
-    }
-    val blockedUsernames = remember(blockedUsers) {
-        blockedUsers.map { it.blockedUsername.trim().lowercase() }.filter { it.isNotBlank() }.toSet()
-    }
-    val roomMessages = remember(chatMessages, activeRoomId, blockedIds, blockedUsernames, inRoomSearchQuery) {
-        val base = chatMessages.filter { msg ->
-            msg.roomId == activeRoomId &&
-                (msg.senderId.isBlank() || msg.senderId !in blockedIds) &&
-                (msg.senderUsername.isBlank() || msg.senderUsername.trim().lowercase() !in blockedUsernames)
-        }
-        val q = inRoomSearchQuery.trim()
-        if (q.isBlank()) base
-        else base.filter {
-            it.text.contains(q, ignoreCase = true) ||
-                it.senderName.contains(q, ignoreCase = true) ||
-                it.attachmentName.contains(q, ignoreCase = true)
-        }
-    }
-
-    LaunchedEffect(activeRoomId, roomMessages.size) {
-        if (activeRoomId.isNotBlank() && roomMessages.isNotEmpty()) {
-            onMarkRoomRead(activeRoomId)
-        }
-    }
-
-    LaunchedEffect(activeRoomId) {
-        selectedMessageIds = emptySet()
-        editingMessage = null
-        replyTarget = null
-        inRoomSearchQuery = ""
-        if (activeRoomId.isNotBlank()) {
-            onConnectRoomRealtime?.invoke(activeRoomId)
-        }
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            onDisconnectRealtime?.invoke()
-        }
-    }
-
-    LaunchedEffect(activeRoomId, onRefreshRoomMessages) {
-        if (activeRoomId.isNotBlank() && onRefreshRoomMessages != null) {
-            while (true) {
-                onRefreshRoomMessages(activeRoomId)
-                delay(15_000L)
-            }
-        }
-    }
-
-    // Typing pulse debounce
-    LaunchedEffect(messageText, activeRoomId) {
-        if (activeRoomId.isBlank() || onSendTyping == null) return@LaunchedEffect
-        if (messageText.isNotBlank() && editingMessage == null) {
-            onSendTyping(activeRoomId, true)
-            delay(3_500L)
-            onSendTyping(activeRoomId, false)
-        } else {
-            onSendTyping(activeRoomId, false)
-        }
-    }
-
-    val listState = rememberLazyListState()
-
-    Column(modifier = Modifier.fillMaxSize().background(palette.headerBackground)) {
-        if (!isFocusedManagementHall) {
-            TabRow(
-                selectedTabIndex = selectedTab,
-                containerColor = LuxuryBlack,
-                contentColor = GoldLight
-            ) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    text = { Text("اتاق‌های گفتگو و پیام خصوصی", fontWeight = FontWeight.Bold) },
-                    modifier = Modifier.testTag("chat_hub_tab_rooms")
-                )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    text = { Text("تولید آثار گروهی", fontWeight = FontWeight.Bold) },
-                    modifier = Modifier.testTag("chat_hub_tab_productions")
-                )
-            }
         }
 
-        if (selectedTab == 0 || isFocusedManagementHall) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                if (!isFocusedManagementHall) {
-                    OutlinedTextField(
-                        value = roomSearchQuery,
-                        onValueChange = { roomSearchQuery = it },
-                        placeholder = { Text("جستجو در اتاق‌ها و گفتگوها...", color = palette.composerHint) },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = "جستجوی اتاق", tint = palette.headerSubtext) },
-                        singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = palette.composerText,
-                            unfocusedTextColor = palette.composerText,
-                            focusedContainerColor = palette.composerFieldBg,
-                            unfocusedContainerColor = palette.composerFieldBg,
-                            focusedBorderColor = palette.accent,
-                            unfocusedBorderColor = palette.composerBorder
-                        ),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                            .testTag("chat_room_search_input")
+        val multiPhotoPicker = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.PickMultipleVisualMedia(10)
+        ) { uris ->
+            if (uris.isNotEmpty() && activeRoomId.isNotBlank()) {
+                val picked = uris.mapIndexed { idx, uri ->
+                    var displayName = "photo_${System.currentTimeMillis()}_$idx.jpg"
+                    var sizeBytes = 0L
+                    context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                            if (nameIdx >= 0) displayName = cursor.getString(nameIdx).orEmpty().ifBlank { displayName }
+                            if (sizeIdx >= 0) sizeBytes = cursor.getLong(sizeIdx)
+                        }
+                    }
+                    val rawMime = context.contentResolver.getType(uri).orEmpty()
+                    val mime = com.example.util.ChatUploadValidator.normalizeMimeType(rawMime.ifBlank { "image/jpeg" }, displayName)
+                    BetmoViewModel.PickedChatUploadItem(
+                        fileName = displayName,
+                        sizeBytes = sizeBytes,
+                        mimeType = mime,
+                        localUriString = uri.toString(),
+                        openStream = { context.contentResolver.openInputStream(uri) }
                     )
+                }
+                onUploadMultipleImages(activeRoomId, picked)
+            }
+        }
 
-                    val categoryOptions = buildList {
-                        add("ALL" to "همه")
-                        if (canAccessTeamForum) {
-                            add("TEAM_FORUM" to "تالار هم‌اندیشی و مدیریت")
-                        }
-                        add("HALL" to "تالارها")
-                        add("CLUB" to "کلوب‌ها (۴)")
-                        add("HOUSE" to "خانه‌ها (۹)")
-                        add("GROUP" to "گروه/خصوصی")
-                    }
-                    LazyRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 2.dp)
-                            .testTag("chat_room_category_row"),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        items(categoryOptions, key = { it.first }) { (key, label) ->
-                            FilterChip(
-                                selected = roomCategoryFilter == key,
-                                onClick = { roomCategoryFilter = key },
-                                label = {
-                                    Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = palette.accent.copy(alpha = 0.2f),
-                                    selectedLabelColor = palette.accent,
-                                    labelColor = palette.headerContent
-                                ),
-                                modifier = Modifier.testTag("chat_cat_chip_$key")
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        LazyRow(
-                            modifier = Modifier.weight(1f),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            items(filteredRooms, key = { it.id }) { room ->
-                                val unreadCount = chatMessages.count {
-                                    it.roomId == room.id &&
-                                        !it.isMine &&
-                                        it.senderId != portalSession.userId &&
-                                        portalSession.userId !in it.readBy
-                                }
-                                val typeLabelFa = when (room.roomType.uppercase()) {
-                                    "TEAM_FORUM" -> "مدیریت"
-                                    "HALL" -> "تالار"
-                                    "CLUB" -> "کلوب"
-                                    "HOUSE" -> "خانه"
-                                    "DM", "DIRECT" -> "خصوصی"
-                                    else -> "گروه"
-                                }
-                                FilterChip(
-                                    selected = room.id == activeRoomId,
-                                    onClick = { activeRoomId = room.id },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = palette.accent.copy(alpha = 0.2f),
-                                        selectedLabelColor = palette.accent,
-                                        labelColor = palette.headerContent
-                                    ),
-                                    label = {
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            if (room.roomType.equals("TEAM_FORUM", ignoreCase = true)) {
-                                                Icon(Icons.Default.Shield, contentDescription = null, tint = StageBurgundy, modifier = Modifier.size(14.dp))
-                                            }
-                                            Text(
-                                                if (room.roomType.equals("TEAM_FORUM", ignoreCase = true)) room.title
-                                                else "${room.title} ($typeLabelFa)",
-                                                maxLines = 1
-                                            )
-                                            if (unreadCount > 0) {
-                                                Badge(containerColor = palette.accent, contentColor = palette.onAccent) {
-                                                    Text(unreadCount.coerceAtMost(99).toString())
-                                                }
-                                            }
-                                        }
-                                    },
-                                    modifier = Modifier.testTag("chat_room_chip_${room.id}")
-                                )
-                            }
-                        }
-                        Spacer(Modifier.width(6.dp))
-                        val isTeamForumActive = activeRoom?.id == SeedData.TEAM_FORUM_ROOM_ID || activeRoom?.roomType.equals("TEAM_FORUM", ignoreCase = true)
-                        if (isTeamForumActive && canManageTeamForum && hasTeamForumMutationHandler) {
-                            IconButton(
-                                onClick = { showTeamForumAccessDialog = true },
-                                modifier = Modifier.size(48.dp).testTag("team_forum_access_manage_btn")
-                            ) {
-                                Icon(Icons.Default.Shield, contentDescription = "مدیریت دسترسی اعضای تالار MOK", tint = ForumShieldBlue)
-                            }
-                        } else if (activeRoom != null && activeRoom.roomType.uppercase() in setOf("GROUP", "DM", "DIRECT")) {
-                            IconButton(
-                                onClick = { showMembersDialog = true },
-                                modifier = Modifier.size(48.dp).testTag("chat_room_members_btn")
-                            ) {
-                                Icon(Icons.Default.People, contentDescription = "اعضای اتاق", tint = palette.accent)
-                            }
-                        }
-                        OutlinedButton(
-                            onClick = { showCreateRoomDialog = true },
-                            border = BorderStroke(1.dp, palette.accent),
-                            modifier = Modifier.height(48.dp).testTag("create_chat_room_btn")
-                        ) {
-                            Icon(Icons.Default.GroupAdd, contentDescription = null, tint = palette.accent)
-                            Spacer(Modifier.width(4.dp))
-                            Text("گروه / خصوصی", color = palette.headerContent)
-                        }
+        val videoPicker = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.PickVisualMedia()
+        ) { uri ->
+            if (uri != null && activeRoomId.isNotBlank()) {
+                var displayName = "video_${System.currentTimeMillis()}.mp4"
+                var sizeBytes = 0L
+                context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                        if (nameIdx >= 0) displayName = cursor.getString(nameIdx).orEmpty().ifBlank { displayName }
+                        if (sizeIdx >= 0) sizeBytes = cursor.getLong(sizeIdx)
                     }
                 }
-
-                val selectedMessages = remember(selectedMessageIds, roomMessages) {
-                    roomMessages.filter { it.id in selectedMessageIds }
+                val rawMime = context.contentResolver.getType(uri).orEmpty()
+                val mime = com.example.util.ChatUploadValidator.normalizeMimeType(rawMime.ifBlank { "video/mp4" }, displayName)
+                onUploadFile(activeRoomId, displayName, sizeBytes, mime) {
+                    context.contentResolver.openInputStream(uri)
                 }
-                val canDeleteAllSelected = selectedMessages.isNotEmpty() && selectedMessages.all { m ->
-                    val mine = m.isMine || (portalSession.userId.isNotBlank() && m.senderId == portalSession.userId)
-                    (mine && m.deliveryStatus != "PENDING") || portalSession.isAdminOrOwner
-                }
+            }
+        }
 
+        val filePicker = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.OpenDocument()
+        ) { uri ->
+            if (uri != null && activeRoomId.isNotBlank()) {
+                var displayName = "attachment.bin"
+                var sizeBytes = 0L
+                context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                        if (nameIdx >= 0) displayName = cursor.getString(nameIdx).orEmpty().ifBlank { "attachment.bin" }
+                        if (sizeIdx >= 0) sizeBytes = cursor.getLong(sizeIdx)
+                    }
+                }
+                val rawMime = context.contentResolver.getType(uri).orEmpty()
+                val mimeType = com.example.util.ChatUploadValidator.normalizeMimeType(rawMime, displayName)
+                onUploadFile(activeRoomId, displayName, sizeBytes, mimeType) {
+                    context.contentResolver.openInputStream(uri)
+                }
+            }
+        }
+
+        LaunchedEffect(chatUploadState) {
+            if (chatUploadState is ChatUploadState.Ready) {
+                attachmentUrl = chatUploadState.url
+                attachmentName = chatUploadState.fileName
+                attachmentSizeBytes = chatUploadState.sizeBytes
+                attachmentMime = chatUploadState.mimeType
+                messageType = when {
+                    chatUploadState.mimeType.startsWith("image/") -> "IMAGE"
+                    chatUploadState.mimeType.startsWith("audio/") -> "AUDIO_LINK"
+                    chatUploadState.mimeType.startsWith("video/") -> "VIDEO_LINK"
+                    else -> "WORK_SHARE"
+                }
+            }
+        }
+
+        val blockedIds = remember(blockedUsers) {
+            blockedUsers.map { it.blockedUserId }.filter { it.isNotBlank() }.toSet()
+        }
+        val blockedUsernames = remember(blockedUsers) {
+            blockedUsers.map { it.blockedUsername.trim().lowercase() }.filter { it.isNotBlank() }.toSet()
+        }
+        val roomUnfilteredMessages = remember(chatMessages, activeRoomId, blockedIds, blockedUsernames) {
+            if (activeRoomId.isBlank()) emptyList()
+            else chatMessages.filter { msg ->
+                msg.roomId == activeRoomId &&
+                    (msg.senderId.isBlank() || msg.senderId !in blockedIds) &&
+                    (msg.senderUsername.isBlank() || msg.senderUsername.trim().lowercase() !in blockedUsernames)
+            }
+        }
+        val roomMessages = remember(roomUnfilteredMessages, inRoomSearchQuery) {
+            val q = inRoomSearchQuery.trim()
+            if (q.isBlank()) roomUnfilteredMessages
+            else roomUnfilteredMessages.filter {
+                it.text.contains(q, ignoreCase = true) ||
+                    it.senderName.contains(q, ignoreCase = true) ||
+                    it.attachmentName.contains(q, ignoreCase = true)
+            }
+        }
+        val pinnedMessageId = effectivePinnedMsgByRoom[activeRoomId].orEmpty()
+        val pinnedMessage = remember(roomUnfilteredMessages, pinnedMessageId) {
+            if (pinnedMessageId.isBlank()) null
+            else roomUnfilteredMessages.firstOrNull { it.id == pinnedMessageId }
+        }
+
+        LaunchedEffect(activeRoomId, roomMessages.size) {
+            if (activeRoomId.isNotBlank() && roomMessages.isNotEmpty()) {
+                onMarkRoomRead(activeRoomId)
+            }
+        }
+
+        LaunchedEffect(activeRoomId) {
+            selectedMessageIds = emptySet()
+            editingMessage = null
+            replyTarget = null
+            inRoomSearchOpen = false
+            inRoomSearchQuery = ""
+            if (activeRoomId.isNotBlank()) {
+                onConnectRoomRealtime?.invoke(activeRoomId)
+            } else {
+                onDisconnectRealtime?.invoke()
+            }
+        }
+
+        DisposableEffect(Unit) {
+            onDispose {
+                onDisconnectRealtime?.invoke()
+            }
+        }
+
+        LaunchedEffect(activeRoomId, onRefreshRoomMessages, chatConnectionStatus) {
+            if (activeRoomId.isNotBlank() && onRefreshRoomMessages != null) {
+                val intervalMs = if (chatConnectionStatus == ChatConnectionStatus.CONNECTED) 45_000L else 15_000L
+                while (true) {
+                    onRefreshRoomMessages(activeRoomId)
+                    delay(intervalMs)
+                }
+            }
+        }
+
+        // Typing pulse debounce
+        LaunchedEffect(messageText, activeRoomId) {
+            if (activeRoomId.isBlank() || onSendTyping == null) return@LaunchedEffect
+            if (messageText.isNotBlank() && editingMessage == null) {
+                onSendTyping(activeRoomId, true)
+                delay(3_500L)
+                onSendTyping(activeRoomId, false)
+            } else {
+                onSendTyping(activeRoomId, false)
+            }
+        }
+
+        val listState = rememberLazyListState()
+
+        val renderConversationPane: @Composable (Modifier) -> Unit = { paneModifier ->
+            // Resolve DM contact info for Header (avatar, online, last-seen, clickable profile)
+            val isDm = activeRoom?.roomType?.uppercase() in setOf("DM", "DIRECT")
+            val dmOtherMemberId = remember(activeRoom, portalSession.userId, isDm) {
+                if (isDm && activeRoom != null) {
+                    activeRoom.memberIds.firstOrNull { it.isNotBlank() && it != portalSession.userId }.orEmpty()
+                } else ""
+            }
+            val dmMatchedUser = remember(managedUsers, dmOtherMemberId, activeRoom?.title, isDm) {
+                if (!isDm || activeRoom == null) null
+                else managedUsers.firstOrNull {
+                    (dmOtherMemberId.isNotBlank() && it.id == dmOtherMemberId) ||
+                        it.name.equals(activeRoom.title, ignoreCase = true)
+                }
+            }
+            val dmPresence = remember(onlinePresenceUsers, dmOtherMemberId, activeRoom?.title, isDm) {
+                if (!isDm || activeRoom == null) null
+                else onlinePresenceUsers.firstOrNull {
+                    (dmOtherMemberId.isNotBlank() && it.userId == dmOtherMemberId) ||
+                        it.displayName.equals(activeRoom.title, ignoreCase = true)
+                }
+            }
+            val dmLatestIncoming = remember(roomUnfilteredMessages, portalSession.userId, isDm) {
+                if (!isDm) null
+                else roomUnfilteredMessages.lastOrNull {
+                    !it.isMine && (portalSession.userId.isBlank() || it.senderId != portalSession.userId)
+                }
+            }
+            val contactAvatarUrl = when {
+                dmPresence?.avatarUrl?.isNotBlank() == true -> dmPresence.avatarUrl
+                dmMatchedUser?.avatarUrl?.isNotBlank() == true -> dmMatchedUser.avatarUrl
+                dmLatestIncoming?.senderAvatarUrl?.isNotBlank() == true -> dmLatestIncoming.senderAvatarUrl
+                else -> ""
+            }
+            val isContactOnline = dmPresence != null
+            val contactLastSeenMs = dmPresence?.lastSeenMs ?: dmLatestIncoming?.createdAtEpochMs ?: 0L
+            val openContactProfile: (() -> Unit)? = if (isDm && activeRoom != null && onOpenMemberProfile != null) {
+                val targetId = dmOtherMemberId
+                    .ifBlank { dmMatchedUser?.id.orEmpty() }
+                    .ifBlank { dmLatestIncoming?.senderId.orEmpty() }
+                    .ifBlank { dmLatestIncoming?.senderUsername.orEmpty() }
+                    .ifBlank { activeRoom.title }
+                val targetName = dmMatchedUser?.name?.ifBlank { activeRoom.title }
+                    ?: dmLatestIncoming?.senderName?.ifBlank { activeRoom.title }
+                    ?: activeRoom.title
+                val targetUsername = dmMatchedUser?.publicUsername
+                    ?: dmPresence?.publicUsername
+                    ?: dmLatestIncoming?.senderUsername.orEmpty()
+                val callback: () -> Unit = {
+                    onOpenMemberProfile(targetId, targetName, targetUsername, contactAvatarUrl, "")
+                }
+                callback
+            } else null
+
+            val selectedMessages = remember(selectedMessageIds, roomMessages) {
+                roomMessages.filter { it.id in selectedMessageIds }
+            }
+            val canDeleteAllSelected = selectedMessages.isNotEmpty() && selectedMessages.all { m ->
+                val mine = m.isMine || (portalSession.userId.isNotBlank() && m.senderId == portalSession.userId)
+                (mine && m.deliveryStatus != "PENDING") || portalSession.isAdminOrOwner
+            }
+
+            Column(modifier = paneModifier.fillMaxSize()) {
                 ChatHeader(
                     activeRoom = activeRoom,
                     palette = palette,
@@ -790,9 +723,7 @@ fun BtmoChatHubScreen(
                         UrlUtils.copyToClipboard(context, "پیام‌های MOK", combined)
                         selectedMessageIds = emptySet()
                     },
-                    onForwardSelected = {
-                        forwardTargets = selectedMessages
-                    },
+                    onForwardSelected = { forwardTargets = selectedMessages },
                     onDeleteSelected = {
                         selectedMessages.forEach { m ->
                             if (onDeleteMessage != null) onDeleteMessage(m.roomId, m.id)
@@ -812,7 +743,39 @@ fun BtmoChatHubScreen(
                     } else null,
                     onRefreshMessages = if (onRefreshRoomMessages != null && activeRoomId.isNotBlank()) {
                         { onRefreshRoomMessages(activeRoomId) }
-                    } else null
+                    } else null,
+                    onNavigateBack = if (!isSplitPane && !isFocusedManagementHall) {
+                        { switchRoom("") }
+                    } else null,
+                    contactAvatarUrl = contactAvatarUrl,
+                    contactLastSeenMs = contactLastSeenMs,
+                    isContactOnline = isContactOnline,
+                    onOpenContactProfile = openContactProfile,
+                    onStartOrJoinCall = if (activeRoom != null && onStartOrJoinRoomCall != null && (canSupportRoomCall?.invoke(activeRoom) != false)) {
+                        { onStartOrJoinRoomCall(activeRoom) }
+                    } else null,
+                    isRoomPinned = activeRoomId in effectivePinnedRoomIds,
+                    onTogglePinRoom = if (activeRoomId.isNotBlank() && !isFocusedManagementHall) {
+                        { handleTogglePinRoom(activeRoomId) }
+                    } else null,
+                    pinnedMessage = pinnedMessage,
+                    onJumpToPinnedMessage = { targetId ->
+                        inRoomSearchOpen = false
+                        inRoomSearchQuery = ""
+                        val idx = roomUnfilteredMessages.indexOfFirst { it.id == targetId }
+                        if (idx >= 0) {
+                            scope.launch {
+                                listState.animateScrollToItem(idx)
+                                highlightedMessageId = targetId
+                                delay(1_600L)
+                                if (highlightedMessageId == targetId) highlightedMessageId = null
+                            }
+                        }
+                    },
+                    onUnpinMessage = if (pinnedMessage != null && activeRoomId.isNotBlank()) {
+                        { handleTogglePinMessage(activeRoomId, pinnedMessage.id) }
+                    } else null,
+                    searchMatchCount = if (inRoomSearchQuery.isNotBlank()) roomMessages.size else null
                 )
 
                 val activeRoomAccess = when {
@@ -930,7 +893,9 @@ fun BtmoChatHubScreen(
                             onRetryFailed = { failedMsg ->
                                 onRetryFailedMessage?.invoke(failedMsg)
                             },
-                            onOpenMemberProfile = onOpenMemberProfile
+                            onOpenMemberProfile = onOpenMemberProfile,
+                            pinnedMessageId = pinnedMessageId,
+                            searchQuery = inRoomSearchQuery
                         )
                     }
 
@@ -1024,6 +989,7 @@ fun BtmoChatHubScreen(
                                     replyTarget?.senderName.orEmpty()
                                 )
                                 messageText = ""
+                                draftByRoom[activeRoomId] = ""
                                 replyTarget = null
                             } else if (messageText.isNotBlank() || attachmentUrl.isNotBlank()) {
                                 val repId = replyTarget?.id.orEmpty()
@@ -1046,6 +1012,7 @@ fun BtmoChatHubScreen(
                                     onPostMessage(activeRoomId, messageType, messageText, attachmentUrl)
                                 }
                                 messageText = ""
+                                draftByRoom[activeRoomId] = ""
                                 attachmentUrl = ""
                                 attachmentName = ""
                                 attachmentSizeBytes = 0L
@@ -1082,172 +1049,295 @@ fun BtmoChatHubScreen(
                     )
                 }
             }
-        } else {
-            GroupProductionRequestTab(
-                organizations = organizations.filter { it.active },
-                groupProductions = groupProductions,
-                onSubmitGroupProduction = onSubmitGroupProduction
+        }
+
+        Column(modifier = Modifier.fillMaxSize().background(palette.headerBackground)) {
+            val showTopHubTabs = !isFocusedManagementHall && (isSplitPane || openedRoomId.isBlank() || selectedTab == 1)
+            if (showTopHubTabs) {
+                TabRow(
+                    selectedTabIndex = selectedTab,
+                    containerColor = LuxuryBlack,
+                    contentColor = GoldLight
+                ) {
+                    Tab(
+                        selected = selectedTab == 0,
+                        onClick = { selectedTab = 0 },
+                        text = { Text("اتاق‌های گفتگو و پیام خصوصی", fontWeight = FontWeight.Bold) },
+                        modifier = Modifier.testTag("chat_hub_tab_rooms")
+                    )
+                    Tab(
+                        selected = selectedTab == 1,
+                        onClick = { selectedTab = 1 },
+                        text = { Text("تولید آثار گروهی", fontWeight = FontWeight.Bold) },
+                        modifier = Modifier.testTag("chat_hub_tab_productions")
+                    )
+                }
+            }
+
+            if (selectedTab == 0 || isFocusedManagementHall) {
+                if (isSplitPane) {
+                    Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        ChatConversationsList(
+                            rooms = allRooms,
+                            allMessages = chatMessages,
+                            portalSession = portalSession,
+                            palette = palette,
+                            searchQuery = roomSearchQuery,
+                            onSearchQueryChange = { roomSearchQuery = it },
+                            selectedCategory = roomCategoryFilter,
+                            onSelectedCategoryChange = { roomCategoryFilter = it },
+                            canAccessTeamForum = canAccessTeamForum,
+                            canManageTeamForum = canManageTeamForum,
+                            hasTeamForumMutationHandler = hasTeamForumMutationHandler,
+                            activeRoomId = activeRoomId,
+                            showActiveHighlight = true,
+                            pinnedRoomIds = effectivePinnedRoomIds,
+                            onlinePresenceUsers = onlinePresenceUsers,
+                            chatOnlineCountByRoom = chatOnlineCountByRoom,
+                            typingIndicatorsByRoom = typingIndicatorsByRoom,
+                            managedUsers = managedUsers,
+                            connectionStatus = chatConnectionStatus,
+                            onSelectRoom = { room -> switchRoom(room.id) },
+                            onTogglePinRoom = handleTogglePinRoom,
+                            onOpenCreateRoom = { showCreateRoomDialog = true },
+                            onOpenTeamForumAccess = { showTeamForumAccessDialog = true },
+                            modifier = Modifier
+                                .width(340.dp)
+                                .fillMaxHeight()
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(1.dp)
+                                .fillMaxHeight()
+                                .background(palette.headerBorder)
+                        )
+                        if (activeRoom != null) {
+                            renderConversationPane(Modifier.weight(1f).fillMaxHeight())
+                        } else {
+                            Box(
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "یک گفتگو را برای شروع انتخاب کنید",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = palette.headerSubtext
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    AnimatedContent(
+                        targetState = openedRoomId.isNotBlank() || isFocusedManagementHall,
+                        transitionSpec = { fadeIn() togetherWith fadeOut() },
+                        label = "chatHubPaneTransition",
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                    ) { inConversation ->
+                        if (inConversation) {
+                            renderConversationPane(Modifier.fillMaxSize())
+                        } else {
+                            ChatConversationsList(
+                                rooms = allRooms,
+                                allMessages = chatMessages,
+                                portalSession = portalSession,
+                                palette = palette,
+                                searchQuery = roomSearchQuery,
+                                onSearchQueryChange = { roomSearchQuery = it },
+                                selectedCategory = roomCategoryFilter,
+                                onSelectedCategoryChange = { roomCategoryFilter = it },
+                                canAccessTeamForum = canAccessTeamForum,
+                                canManageTeamForum = canManageTeamForum,
+                                hasTeamForumMutationHandler = hasTeamForumMutationHandler,
+                                activeRoomId = activeRoomId,
+                                showActiveHighlight = false,
+                                pinnedRoomIds = effectivePinnedRoomIds,
+                                onlinePresenceUsers = onlinePresenceUsers,
+                                chatOnlineCountByRoom = chatOnlineCountByRoom,
+                                typingIndicatorsByRoom = typingIndicatorsByRoom,
+                                managedUsers = managedUsers,
+                                connectionStatus = chatConnectionStatus,
+                                onSelectRoom = { room -> switchRoom(room.id) },
+                                onTogglePinRoom = handleTogglePinRoom,
+                                onOpenCreateRoom = { showCreateRoomDialog = true },
+                                onOpenTeamForumAccess = { showTeamForumAccessDialog = true },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                }
+            } else {
+                HorizontalDivider(color = palette.headerBorder)
+                GroupProductionRequestTab(
+                    organizations = organizations.filter { it.active },
+                    groupProductions = groupProductions,
+                    onSubmitGroupProduction = onSubmitGroupProduction
+                )
+            }
+        }
+
+        // Dialogs & Sheets
+        contextMenuTarget?.let { msg ->
+            val isMine = msg.isMine || (portalSession.userId.isNotBlank() && msg.senderId == portalSession.userId)
+            val canEdit = isMine && msg.deliveryStatus != "PENDING" && msg.deliveryStatus != "FAILED" && msg.text.isNotBlank()
+            val canDelete = (isMine && msg.deliveryStatus != "PENDING") || portalSession.isAdminOrOwner
+            val canPin = msg.deliveryStatus != "PENDING" && msg.deliveryStatus != "FAILED"
+            MessageContextMenuDialog(
+                message = msg,
+                currentUserId = portalSession.userId,
+                isMine = isMine,
+                canEdit = canEdit,
+                canDelete = canDelete,
+                allowedReactions = chatUploadConfig.allowedReactions,
+                palette = palette,
+                onReact = { emoji -> onToggleReaction(msg.roomId, msg.id, emoji) },
+                onReply = {
+                    editingMessage = null
+                    replyTarget = msg
+                },
+                onCopy = { UrlUtils.copyToClipboard(context, "پیام MOK", msg.text) },
+                onEdit = {
+                    replyTarget = null
+                    editingMessage = msg
+                    messageText = msg.text
+                },
+                onDelete = {
+                    if (onDeleteMessage != null) onDeleteMessage(msg.roomId, msg.id)
+                    else onAdminDeleteMessage(msg.roomId, msg.id)
+                },
+                onForward = { forwardTargets = listOf(msg) },
+                onShare = {
+                    val shareBody = buildString {
+                        if (msg.senderName.isNotBlank()) append("${msg.senderName}: ")
+                        append(msg.text.ifBlank { msg.attachmentName.ifBlank { msg.attachmentUrl } })
+                    }
+                    UrlUtils.shareContent(context, activeRoom?.title ?: "گفتگوی MOK", shareBody)
+                },
+                onSelect = { selectedMessageIds = selectedMessageIds + msg.id },
+                onReport = { reportTarget = msg },
+                onBlock = {
+                    val blockKey = msg.senderId.ifBlank { msg.senderUsername }
+                    if (blockKey.isNotBlank()) onBlockUser(blockKey, msg.senderName)
+                },
+                onDismiss = { contextMenuTarget = null },
+                isPinned = msg.id == pinnedMessageId,
+                onPin = if (canPin && activeRoomId.isNotBlank()) {
+                    { handleTogglePinMessage(activeRoomId, msg.id) }
+                } else null
             )
         }
-    }
 
-    // Dialogs & Sheets
-    contextMenuTarget?.let { msg ->
-        val isMine = msg.isMine || (portalSession.userId.isNotBlank() && msg.senderId == portalSession.userId)
-        val canEdit = isMine && msg.deliveryStatus != "PENDING" && msg.deliveryStatus != "FAILED" && msg.text.isNotBlank()
-        val canDelete = (isMine && msg.deliveryStatus != "PENDING") || portalSession.isAdminOrOwner
-        MessageContextMenuDialog(
-            message = msg,
-            currentUserId = portalSession.userId,
-            isMine = isMine,
-            canEdit = canEdit,
-            canDelete = canDelete,
-            allowedReactions = chatUploadConfig.allowedReactions,
-            palette = palette,
-            onReact = { emoji -> onToggleReaction(msg.roomId, msg.id, emoji) },
-            onReply = {
-                editingMessage = null
-                replyTarget = msg
-            },
-            onCopy = { UrlUtils.copyToClipboard(context, "پیام MOK", msg.text) },
-            onEdit = {
-                replyTarget = null
-                editingMessage = msg
-                messageText = msg.text
-            },
-            onDelete = {
-                if (onDeleteMessage != null) onDeleteMessage(msg.roomId, msg.id)
-                else onAdminDeleteMessage(msg.roomId, msg.id)
-            },
-            onForward = { forwardTargets = listOf(msg) },
-            onShare = {
-                val shareBody = buildString {
-                    if (msg.senderName.isNotBlank()) append("${msg.senderName}: ")
-                    append(msg.text.ifBlank { msg.attachmentName.ifBlank { msg.attachmentUrl } })
-                }
-                UrlUtils.shareContent(context, activeRoom?.title ?: "گفتگوی MOK", shareBody)
-            },
-            onSelect = { selectedMessageIds = selectedMessageIds + msg.id },
-            onReport = { reportTarget = msg },
-            onBlock = {
-                val blockKey = msg.senderId.ifBlank { msg.senderUsername }
-                if (blockKey.isNotBlank()) onBlockUser(blockKey, msg.senderName)
-            },
-            onDismiss = { contextMenuTarget = null }
-        )
-    }
+        if (forwardTargets.isNotEmpty()) {
+            val eligibleRooms = allRooms.filter { it.id != activeRoomId }
+            ForwardRoomPickerDialog(
+                rooms = eligibleRooms.ifEmpty { allRooms },
+                messageCount = forwardTargets.size,
+                palette = palette,
+                onSelectRoom = { targetRoom ->
+                    onForwardMessages?.invoke(forwardTargets, targetRoom.id)
+                    forwardTargets = emptyList()
+                    selectedMessageIds = emptySet()
+                },
+                onDismiss = { forwardTargets = emptyList() }
+            )
+        }
 
-    if (forwardTargets.isNotEmpty()) {
-        val eligibleRooms = allRooms.filter { it.id != activeRoomId }
-        ForwardRoomPickerDialog(
-            rooms = eligibleRooms.ifEmpty { allRooms },
-            messageCount = forwardTargets.size,
-            palette = palette,
-            onSelectRoom = { targetRoom ->
-                onForwardMessages?.invoke(forwardTargets, targetRoom.id)
-                forwardTargets = emptyList()
-                selectedMessageIds = emptySet()
-            },
-            onDismiss = { forwardTargets = emptyList() }
-        )
-    }
+        if (showAttachmentSheet) {
+            ChatAttachmentPickerSheet(
+                uploadConfig = chatUploadConfig,
+                palette = palette,
+                onPickSingleImage = {
+                    singlePhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
+                onPickMultipleImages = {
+                    multiPhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
+                onPickVideo = {
+                    videoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                },
+                onPickDocument = { filePicker.launch(arrayOf("*/*")) },
+                onAttachManualLink = {
+                    showManualUrlField = true
+                    if (messageType == "TEXT") messageType = "WORK_SHARE"
+                },
+                onDismiss = { showAttachmentSheet = false }
+            )
+        }
 
-    if (showAttachmentSheet) {
-        ChatAttachmentPickerSheet(
-            uploadConfig = chatUploadConfig,
-            palette = palette,
-            onPickSingleImage = {
-                singlePhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-            },
-            onPickMultipleImages = {
-                multiPhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-            },
-            onPickVideo = {
-                videoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
-            },
-            onPickDocument = { filePicker.launch(arrayOf("*/*")) },
-            onAttachManualLink = {
-                showManualUrlField = true
-                if (messageType == "TEXT") messageType = "WORK_SHARE"
-            },
-            onDismiss = { showAttachmentSheet = false }
-        )
-    }
+        if (showChatSettingsDialog) {
+            ChatSettingsScreenDialog(
+                currentPreferences = chatAppearancePreferences,
+                onApplyPreferences = onUpdateChatAppearance,
+                onUploadCustomBackground = onUploadCustomChatBackground,
+                onDismiss = { showChatSettingsDialog = false },
+                authToken = portalSession.token,
+                pendingUploadedCustomUrl = stagedCustomChatBackgroundUrl,
+                onClearPendingCustomUrl = onClearStagedCustomChatBackground
+            )
+        }
 
-    if (showChatSettingsDialog) {
-        ChatSettingsScreenDialog(
-            currentPreferences = chatAppearancePreferences,
-            onApplyPreferences = onUpdateChatAppearance,
-            onUploadCustomBackground = onUploadCustomChatBackground,
-            onDismiss = { showChatSettingsDialog = false },
-            authToken = portalSession.token,
-            pendingUploadedCustomUrl = stagedCustomChatBackgroundUrl,
-            onClearPendingCustomUrl = onClearStagedCustomChatBackground
-        )
-    }
+        lightboxState?.let { (urls, initialIndex, caption) ->
+            ChatImageLightboxDialog(
+                imageUrls = urls,
+                initialIndex = initialIndex,
+                caption = caption,
+                authToken = portalSession.token,
+                onDismiss = { lightboxState = null }
+            )
+        }
 
-    lightboxState?.let { (urls, initialIndex, caption) ->
-        ChatImageLightboxDialog(
-            imageUrls = urls,
-            initialIndex = initialIndex,
-            caption = caption,
-            authToken = portalSession.token,
-            onDismiss = { lightboxState = null }
-        )
-    }
+        if (showCreateRoomDialog) {
+            CreateChatRoomDialog(
+                onCreateRoom = onCreateRoom,
+                onCreateRoomExtended = onCreateRoomExtended,
+                onDismiss = { showCreateRoomDialog = false }
+            )
+        }
 
-    if (showCreateRoomDialog) {
-        CreateChatRoomDialog(
-            onCreateRoom = onCreateRoom,
-            onCreateRoomExtended = onCreateRoomExtended,
-            onDismiss = { showCreateRoomDialog = false }
-        )
-    }
+        if (showMembersDialog && activeRoom != null) {
+            ChatRoomMembersDialog(
+                activeRoom = activeRoom,
+                portalSession = portalSession,
+                managedUsers = managedUsers,
+                onManageMembers = onManageMembers,
+                onDismiss = { showMembersDialog = false }
+            )
+        }
 
-    if (showMembersDialog && activeRoom != null) {
-        ChatRoomMembersDialog(
-            activeRoom = activeRoom,
-            portalSession = portalSession,
-            managedUsers = managedUsers,
-            onManageMembers = onManageMembers,
-            onDismiss = { showMembersDialog = false }
-        )
-    }
+        reportTarget?.let { target ->
+            ReportChatViolationDialog(
+                target = target,
+                onSubmitReport = onReportViolation,
+                onDismiss = { reportTarget = null }
+            )
+        }
 
-    reportTarget?.let { target ->
-        ReportChatViolationDialog(
-            target = target,
-            onSubmitReport = onReportViolation,
-            onDismiss = { reportTarget = null }
-        )
-    }
+        if (showTeamForumAccessDialog && canManageTeamForum && hasTeamForumMutationHandler) {
+            TeamForumAccessDialog(
+                teamForumAuthorizedUserIds = teamForumAuthorizedUserIds,
+                managedUsers = managedUsers,
+                onUpdateTeamForumAccess = onUpdateTeamForumAccess ?: { uid, grant ->
+                    onChangeTeamForumMemberAccess?.invoke(uid, if (grant) "GRANT" else "REVOKE")
+                    Unit
+                },
+                onDismiss = { showTeamForumAccessDialog = false },
+                teamForumMembers = teamForumMembers,
+                lookupResults = teamForumLookupResults,
+                lookupLoading = teamForumLookupLoading,
+                lookupError = teamForumLookupError,
+                onLookupUsers = onLookupTeamForumUsers,
+                onClearLookup = onClearTeamForumLookup,
+                onChangeMemberAccess = onChangeTeamForumMemberAccess
+            )
+        }
 
-    if (showTeamForumAccessDialog && canManageTeamForum && hasTeamForumMutationHandler) {
-        TeamForumAccessDialog(
-            teamForumAuthorizedUserIds = teamForumAuthorizedUserIds,
-            managedUsers = managedUsers,
-            onUpdateTeamForumAccess = onUpdateTeamForumAccess ?: { uid, grant ->
-                onChangeTeamForumMemberAccess?.invoke(uid, if (grant) "GRANT" else "REVOKE")
-                Unit
-            },
-            onDismiss = { showTeamForumAccessDialog = false },
-            teamForumMembers = teamForumMembers,
-            lookupResults = teamForumLookupResults,
-            lookupLoading = teamForumLookupLoading,
-            lookupError = teamForumLookupError,
-            onLookupUsers = onLookupTeamForumUsers,
-            onClearLookup = onClearTeamForumLookup,
-            onChangeMemberAccess = onChangeTeamForumMemberAccess
-        )
-    }
-
-    playingVideoTarget?.let { (vTitle, vUrl) ->
-        VideoPlayerDialog(
-            title = vTitle,
-            videoUrl = vUrl,
-            isLiveStream = false,
-            authToken = portalSession.token,
-            onDismiss = { playingVideoTarget = null }
-        )
+        playingVideoTarget?.let { (vTitle, vUrl) ->
+            VideoPlayerDialog(
+                title = vTitle,
+                videoUrl = vUrl,
+                isLiveStream = false,
+                authToken = portalSession.token,
+                onDismiss = { playingVideoTarget = null }
+            )
+        }
     }
 }

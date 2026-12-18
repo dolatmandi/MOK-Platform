@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -725,6 +726,8 @@ private fun BetmoMainPortal(
     val chatOnlineCountByRoom by viewModel.chatOnlineCountByRoom.collectAsStateWithLifecycle()
     val typingIndicatorsByRoom by viewModel.typingIndicatorsByRoom.collectAsStateWithLifecycle()
     val chatAppearancePreferences by viewModel.chatAppearancePreferences.collectAsStateWithLifecycle()
+    val pinnedChatRoomIds by viewModel.pinnedChatRoomIds.collectAsStateWithLifecycle()
+    val pinnedChatMessageByRoom by viewModel.pinnedChatMessageByRoom.collectAsStateWithLifecycle()
     val stagedCustomChatBackgroundUrl by viewModel.stagedCustomChatBackgroundUrl.collectAsStateWithLifecycle()
     val chatUploadConfig by viewModel.chatUploadConfig.collectAsStateWithLifecycle()
     val pendingChatUploads by viewModel.pendingChatUploads.collectAsStateWithLifecycle()
@@ -1832,7 +1835,7 @@ private fun BetmoMainPortal(
                     }
                 },
                 bottomBar = {
-                    if (!isAccessHome && !isWide) {
+                    if (!isAccessHome && !isWide && currentRoute != BetmoRoutes.CHAT_HUB) {
                         val bottomBarColors = rememberMokResolvedColors(
                             componentId = "chrome_bottom_bar",
                             sectionId = MokThemeSections.ACCESS,
@@ -1959,6 +1962,7 @@ private fun BetmoMainPortal(
                         .fillMaxSize()
                         .background(CreamBg)
                         .padding(innerPadding)
+                        .consumeWindowInsets(innerPadding)
                 ) {
                     if (!isAccessHome && isWide) {
                         val railColors = rememberMokResolvedColors(
@@ -3200,7 +3204,13 @@ private fun BetmoMainPortal(
                                     onDisconnectRealtime = { viewModel.disconnectChatRealtime() },
                                     onSendTyping = { rId, isTyping -> viewModel.sendChatTyping(rId, isTyping) },
                                     onComposerTextChangedForLinkPreview = { txt -> viewModel.onComposerTextChangedForLinkPreview(txt) },
-                                    onDismissLinkPreview = { viewModel.dismissComposerLinkPreview() }
+                                    onDismissLinkPreview = { viewModel.dismissComposerLinkPreview() },
+                                    pinnedRoomIds = pinnedChatRoomIds,
+                                    onTogglePinRoom = { rId -> viewModel.togglePinChatRoom(rId) },
+                                    pinnedMessageByRoom = pinnedChatMessageByRoom,
+                                    onTogglePinMessage = { rId, mId -> viewModel.togglePinChatMessage(rId, mId) },
+                                    canSupportRoomCall = { targetRoom -> viewModel.canSupportRoomAudioCall(targetRoom) },
+                                    onStartOrJoinRoomCall = { targetRoom -> viewModel.startOrJoinRoomAudioCall(targetRoom) }
                                 )
                             }
 

@@ -512,4 +512,147 @@ class MokTelegramMessagingTest {
         assertEquals(0.42f, restored?.dimAmount ?: 0f, 0.001f)
         assertTrue(restored?.customBackgroundUrl?.endsWith("/api/portal/media/wallpapers_persisted_1.jpg") == true)
     }
+
+    @Test
+    fun conversationsList_displaysCardsUnreadOnlinePin_andNavigatesToRoomAndBack() {
+        val user = testUser()
+        val nowMs = 1_760_000_000_000L
+        val room1 = ChatRoom(id = "room_house_tar", title = "سرای تار", roomType = "HOUSE")
+        val room2 = ChatRoom(id = "room_club_jazz", title = "کلوب جَز", roomType = "CLUB")
+        val messages = listOf(
+            ChatMessage(
+                id = "m_u_1",
+                roomId = "room_club_jazz",
+                senderId = "u_2",
+                senderName = "نیما نوا",
+                isMine = false,
+                text = "آخرین پیام خوانده‌نشده کلوب",
+                createdAtEpochMs = nowMs
+            )
+        )
+
+        composeRule.setContent {
+            BetmoTheme(reduceMotion = true) {
+                BtmoChatHubScreen(
+                    portalSession = user,
+                    chatRooms = listOf(room1, room2),
+                    chatMessages = messages,
+                    blockedUsers = emptyList(),
+                    organizations = SeedData.defaultOrganizations,
+                    groupProductions = emptyList(),
+                    onOpenAuth = {},
+                    onAcceptChatRules = {},
+                    onCreateRoom = { _, _, _ -> },
+                    onPostMessage = { _, _, _, _ -> },
+                    onReportViolation = { _, _, _, _, _ -> },
+                    onBlockUser = { _, _ -> },
+                    onSubmitGroupProduction = { _, _, _, _, _, _, _, _, _ -> },
+                    chatOnlineCountByRoom = mapOf("room_club_jazz" to 3)
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("chat_conversations_list").assertIsDisplayed()
+        composeRule.onNodeWithTag("chat_room_chip_room_club_jazz").assertIsDisplayed()
+        composeRule.onNodeWithTag("chat_room_unread_room_club_jazz", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("chat_room_online_dot_room_club_jazz", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("chat_room_time_room_club_jazz", useUnmergedTree = true).assertIsDisplayed()
+
+        // Ensure prohibited trademarked words are absent
+        composeRule.onAllNodesWithText("تلگرام", substring = true).assertCountEquals(0)
+        composeRule.onAllNodesWithText("Telegram", substring = true, ignoreCase = true).assertCountEquals(0)
+
+        // Tap conversation card -> opens chat room with back button -> tap back returns to list
+        composeRule.onNodeWithTag("chat_room_chip_room_club_jazz").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("chat_active_room_title").assertIsDisplayed()
+        composeRule.onNodeWithTag("chat_header_back_btn").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("chat_conversations_list").assertIsDisplayed()
+    }
+
+    @Test
+    fun chatRoom_supportsMessagePinningCallButtonAndProfileClick() {
+        val user = testUser()
+        var openedProfileIdentifier = ""
+        var callClickedRoomId = ""
+        val dmRoom = ChatRoom(
+            id = "dm_sara",
+            title = "سارا بهرامی",
+            roomType = "DM",
+            memberIds = listOf(user.userId, "u_sara")
+        )
+        val msg = ChatMessage(
+            id = "m_pin_1",
+            roomId = "dm_sara",
+            senderId = "u_sara",
+            senderName = "سارا بهرامی",
+            senderUsername = "sara_kamancheh",
+            isMine = false,
+            text = "قرار تمرین فردا ساعت ۱۰ صبح",
+            createdAtEpochMs = 1_760_000_000_000L
+        )
+
+        composeRule.setContent {
+            BetmoTheme(reduceMotion = true) {
+                BtmoChatHubScreen(
+                    portalSession = user,
+                    chatRooms = listOf(dmRoom),
+                    chatMessages = listOf(msg),
+                    blockedUsers = emptyList(),
+                    organizations = SeedData.defaultOrganizations,
+                    groupProductions = emptyList(),
+                    initialRoomId = "dm_sara",
+                    onOpenAuth = {},
+                    onAcceptChatRules = {},
+                    onCreateRoom = { _, _, _ -> },
+                    onPostMessage = { _, _, _, _ -> },
+                    onReportViolation = { _, _, _, _, _ -> },
+                    onBlockUser = { _, _ -> },
+                    onSubmitGroupProduction = { _, _, _, _, _, _, _, _, _ -> },
+                    onOpenMemberProfile = { identifier, _, _, _, _ ->
+                        openedProfileIdentifier = identifier
+                    },
+                    canSupportRoomCall = { true },
+                    onStartOrJoinRoomCall = { room -> callClickedRoomId = room.id }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Tap sender name -> opens member profile
+        composeRule.onNodeWithTag("chat_msg_sender_m_pin_1").performClick()
+        assertEquals("u_sara", openedProfileIdentifier)
+
+        // Tap call button in header
+        composeRule.onNodeWithTag("chat_header_call_btn").assertIsDisplayed().performClick()
+        assertEquals("dm_sara", callClickedRoomId)
+
+        // Long press message -> Pin message -> Pinned banner appears -> Unpin removes it
+        composeRule.onNodeWithTag("chat_msg_card_m_pin_1").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("pin_msg_m_pin_1").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("chat_pinned_message_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("chat_unpin_message_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag("chat_pinned_message_bar").assertCountEquals(0)
+    }
+
+    @Test
+    fun preferencesRepository_persistsPinnedChatRoomsAndMessagesPerAccount() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val repo = PreferencesRepository(context)
+        val accountKey = "user:u_kermanshah_pin_test"
+
+        repo.savePinnedChatRooms(accountKey, setOf("room_1", "dm_2"))
+        repo.savePinnedChatMessages(accountKey, mapOf("room_1" to "msg_99"))
+
+        val roomsMap = repo.pinnedChatRoomsByAccount.first()
+        val msgsMap = repo.pinnedChatMessagesByAccount.first()
+
+        assertEquals(setOf("room_1", "dm_2"), roomsMap[accountKey])
+        assertEquals("msg_99", msgsMap[accountKey]?.get("room_1"))
+    }
 }

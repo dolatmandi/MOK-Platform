@@ -344,15 +344,17 @@ class BtmoCommunityRepository(
         if (!session.authenticated) return MutableStateFlow(emptyList())
         return combine(
             observeWithFallback("chat_messages", db?.collection("chat_messages"), ChatMessage::class.java, localChatMessages),
+            localChatRooms,
             localChatModeration,
             localTeamForumAuthorizedUserIds,
             localTeamForumAccessStatus
-        ) { messages, mod, teamForumIds, serverForumStatus ->
+        ) { messages, rooms, mod, teamForumIds, serverForumStatus ->
             val canAccessTeamForum = MokAccessPolicy.canAccessTeamForum(
                 session = session,
                 authorizedUserIds = teamForumIds,
                 serverAccessStatus = serverForumStatus
             ) is AccessCheckResult.Allowed
+            val roomsById = rooms.associateBy { it.id }
             messages
                 .filter { it.id !in mod.deletedMessageIds }
                 .map { msg ->
@@ -369,7 +371,19 @@ class BtmoCommunityRepository(
                     )
                 }
                 .filter { msg ->
-                    msg.roomId != SeedData.TEAM_FORUM_ROOM_ID || canAccessTeamForum
+                    if (msg.roomId == SeedData.TEAM_FORUM_ROOM_ID && !canAccessTeamForum) return@filter false
+                    val room = roomsById[msg.roomId]
+                    if (room != null) {
+                        val type = room.roomType.trim().uppercase()
+                        when (type) {
+                            "MANAGEMENT" -> false
+                            "TEAM_FORUM" -> canAccessTeamForum
+                            "HOUSE", "CLUB", "HALL" -> session.canAccessManagementChat || (room.active && !mod.isRoomDisabled(room.id))
+                            else -> session.canAccessManagementChat || session.userId in room.memberIds || room.createdBy == session.userId
+                        }
+                    } else {
+                        true
+                    }
                 }
         }
     }

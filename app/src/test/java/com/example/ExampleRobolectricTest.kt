@@ -1373,6 +1373,14 @@ class ExampleRobolectricTest {
     }
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("chat_room_search_input").assertIsDisplayed()
+    val firstRoomId = SeedData.defaultChatRooms.firstOrNull {
+      !it.roomType.equals("MANAGEMENT", ignoreCase = true) &&
+        !it.roomType.equals("TEAM_FORUM", ignoreCase = true) &&
+        it.id != SeedData.TEAM_FORUM_ROOM_ID
+    }?.id.orEmpty()
+    composeRule.onNodeWithTag("chat_conversations_list").performScrollToNode(hasTestTag("chat_room_chip_$firstRoomId"))
+    composeRule.onNodeWithTag("chat_room_chip_$firstRoomId").performClick()
+    composeRule.waitForIdle()
     // Redundant 3-button attachment toolbar above composer must be removed
     composeRule.onAllNodesWithTag("chat_composer_actions_row").assertCountEquals(0)
     composeRule.onAllNodesWithTag("pick_chat_image_btn").assertCountEquals(0)
@@ -5150,6 +5158,8 @@ class ExampleRobolectricTest {
         )
       }
     }
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("chat_room_chip_room_house_violin").performClick()
     composeRule.waitForIdle()
 
     composeRule.onNodeWithTag("club_chat_angels_lock_card").performScrollTo().assertIsDisplayed()

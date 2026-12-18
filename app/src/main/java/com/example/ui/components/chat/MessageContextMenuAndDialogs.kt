@@ -18,10 +18,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Forward
 import androidx.compose.material.icons.automirrored.filled.Reply
@@ -32,14 +33,18 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,6 +53,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -71,6 +77,7 @@ import coil.compose.AsyncImage
 import com.example.data.model.ChatMessage
 import com.example.data.model.ChatRoom
 import com.example.ui.components.buildAuthorizedMediaImageRequest
+import com.example.util.UrlUtils
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -92,7 +99,9 @@ fun MessageContextMenuDialog(
     onSelect: () -> Unit,
     onReport: () -> Unit,
     onBlock: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    isPinned: Boolean = false,
+    onPin: (() -> Unit)? = null
 ) {
     val blockKey = message.senderId.ifBlank { message.senderUsername }
     val emojis = allowedReactions.ifEmpty { listOf("👍", "❤️", "😂", "😮", "😢", "👏🎉", "🔥", "🙏") }
@@ -163,6 +172,20 @@ fun MessageContextMenuDialog(
                             onReply()
                         }
                     )
+
+                    if (onPin != null && message.deliveryStatus != "PENDING" && message.deliveryStatus != "FAILED") {
+                        ContextActionRow(
+                            icon = Icons.Default.PushPin,
+                            label = if (isPinned) "برداشتن سنجاق پیام" else "سنجاق کردن پیام",
+                            tint = palette.accent,
+                            palette = palette,
+                            testTag = "pin_msg_${message.id}",
+                            onClick = {
+                                onDismiss()
+                                onPin()
+                            }
+                        )
+                    }
 
                     if (message.text.isNotBlank()) {
                         ContextActionRow(
@@ -312,62 +335,105 @@ fun ForwardRoomPickerDialog(
     onSelectRoom: (ChatRoom) -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    var search by remember { mutableStateOf("") }
+    val filteredRooms = remember(rooms, search) {
+        val q = search.trim()
+        if (q.isBlank()) rooms
+        else rooms.filter { it.title.contains(q, ignoreCase = true) || it.roomType.contains(q, ignoreCase = true) }
+    }
+    Dialog(
         onDismissRequest = onDismiss,
-        containerColor = palette.surfaceCard,
-        title = {
-            Text(
-                text = "هدایت ${messageCount} پیام به...",
-                color = palette.headerContent,
-                fontWeight = FontWeight.Bold
-            )
-        },
-        text = {
-            LazyColumn(
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = palette.surfaceCard,
+                border = BorderStroke(1.dp, palette.surfaceBorder),
                 modifier = Modifier
+                    .widthIn(max = 460.dp)
                     .fillMaxWidth()
-                    .heightIn(max = 320.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                    .padding(horizontal = 24.dp)
             ) {
-                items(rooms, key = { it.id }) { room ->
-                    Surface(
-                        onClick = { onSelectRoom(room) },
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "هدایت ${messageCount} پیام به...",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = palette.headerContent,
+                        fontWeight = FontWeight.Bold
+                    )
+                    OutlinedTextField(
+                        value = search,
+                        onValueChange = { search = it },
+                        placeholder = { Text("جستجوی گفتگو...", color = palette.composerHint) },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = palette.headerSubtext) },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = palette.composerText,
+                            unfocusedTextColor = palette.composerText,
+                            focusedContainerColor = palette.composerFieldBg,
+                            unfocusedContainerColor = palette.composerFieldBg,
+                            focusedBorderColor = palette.accent,
+                            unfocusedBorderColor = palette.composerBorder
+                        ),
                         shape = RoundedCornerShape(12.dp),
-                        color = palette.composerFieldBg,
-                        border = BorderStroke(0.8.dp, palette.surfaceBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag("forward_target_room_${room.id}")
+                            .heightIn(max = 280.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = room.title,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = palette.headerContent,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Icon(Icons.AutoMirrored.Filled.Forward, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
+                        filteredRooms.forEach { room ->
+                            Surface(
+                                onClick = { onSelectRoom(room) },
+                                shape = RoundedCornerShape(12.dp),
+                                color = palette.composerFieldBg,
+                                border = BorderStroke(0.8.dp, palette.surfaceBorder),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("forward_target_room_${room.id}")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = room.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = palette.headerContent,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Icon(Icons.AutoMirrored.Filled.Forward, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(onClick = onDismiss) {
+                            Text("انصراف", color = palette.accent)
                         }
                     }
                 }
             }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("انصراف", color = palette.accent)
-            }
         }
-    )
+    }
 }
 
 @Composable
@@ -415,11 +481,27 @@ fun ChatImageLightboxDialog(
                             color = Color.White,
                             fontWeight = FontWeight.Bold
                         )
-                        IconButton(
-                            onClick = onDismiss,
-                            modifier = Modifier.size(48.dp).testTag("chat_lightbox_close_btn")
-                        ) {
-                            Icon(Icons.Default.Close, contentDescription = "بستن تصویر", tint = Color.White)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = {
+                                    val targetUrl = imageUrls[currentIndex]
+                                    UrlUtils.downloadAuthenticatedMedia(
+                                        context = context,
+                                        rawUrl = targetUrl,
+                                        title = "mok_image_${currentIndex + 1}.jpg",
+                                        authToken = authToken
+                                    )
+                                },
+                                modifier = Modifier.size(48.dp).testTag("chat_lightbox_download_btn")
+                            ) {
+                                Icon(Icons.Default.Download, contentDescription = "ذخیره تصویر", tint = Color.White)
+                            }
+                            IconButton(
+                                onClick = onDismiss,
+                                modifier = Modifier.size(48.dp).testTag("chat_lightbox_close_btn")
+                            ) {
+                                Icon(Icons.Default.Close, contentDescription = "بستن تصویر", tint = Color.White)
+                            }
                         }
                     }
 

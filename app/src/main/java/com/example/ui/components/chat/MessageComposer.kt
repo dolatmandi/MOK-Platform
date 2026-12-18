@@ -277,8 +277,8 @@ fun MessageComposer(
                             Text("در حال ویرایش پیام", style = MaterialTheme.typography.labelSmall, color = palette.accent, fontWeight = FontWeight.Bold)
                             Text(target.text, style = MaterialTheme.typography.labelSmall, color = palette.headerContent, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        IconButton(onClick = onCancelEdit, modifier = Modifier.size(34.dp)) {
-                            Icon(Icons.Default.Close, contentDescription = "لغو ویرایش", tint = palette.headerSubtext)
+                        IconButton(onClick = onCancelEdit, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Default.Close, contentDescription = "لغو ویرایش", tint = palette.headerSubtext, modifier = Modifier.size(18.dp))
                         }
                     }
                 }
@@ -317,8 +317,8 @@ fun MessageComposer(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        IconButton(onClick = onCancelReply, modifier = Modifier.size(34.dp)) {
-                            Icon(Icons.Default.Close, contentDescription = "لغو پاسخ", tint = palette.headerSubtext)
+                        IconButton(onClick = onCancelReply, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Default.Close, contentDescription = "لغو پاسخ", tint = palette.headerSubtext, modifier = Modifier.size(18.dp))
                         }
                     }
                 }
@@ -343,7 +343,7 @@ fun MessageComposer(
                                 Text(lp.title, style = MaterialTheme.typography.labelSmall, color = palette.headerContent, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        IconButton(onClick = onDismissLinkPreview, modifier = Modifier.size(32.dp)) {
+                        IconButton(onClick = onDismissLinkPreview, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Default.Close, contentDescription = "بستن پیش‌نمایش لینک", tint = palette.headerSubtext, modifier = Modifier.size(16.dp))
                         }
                     }
@@ -669,7 +669,7 @@ fun MessageComposer(
                                 onClick = { onMessageTextChange(messageText + emoji) },
                                 shape = RoundedCornerShape(10.dp),
                                 color = Color.Transparent,
-                                modifier = Modifier.size(40.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(emoji, style = MaterialTheme.typography.titleMedium)

@@ -68,6 +68,8 @@ class PreferencesRepository(private val context: Context) {
     private val pushDeviceTokenKey = stringPreferencesKey("mok_push_device_token")
     private val notificationsEnabledKey = booleanPreferencesKey("mok_notifications_enabled")
     private val chatAppearanceByAccountJsonKey = stringPreferencesKey("mok_chat_appearance_by_account_json")
+    private val pinnedChatRoomsByAccountJsonKey = stringPreferencesKey("mok_pinned_chat_rooms_by_account_json")
+    private val pinnedChatMessagesByAccountJsonKey = stringPreferencesKey("mok_pinned_chat_messages_by_account_json")
 
     val savedSessionJson: Flow<String> = context.betmoDataStore.data.map { prefs ->
         prefs[authSessionJsonKey] ?: ""
@@ -108,6 +110,53 @@ class PreferencesRepository(private val context: Context) {
                     val key = keys.next()
                     val obj = root.optJSONObject(key) ?: continue
                     put(key, PortalJsonMappers.mapChatAppearancePreferences(obj))
+                }
+            }
+        }.getOrDefault(emptyMap())
+    }
+
+    val pinnedChatRoomsByAccount: Flow<Map<String, Set<String>>> = context.betmoDataStore.data.map { prefs ->
+        val raw = prefs[pinnedChatRoomsByAccountJsonKey] ?: ""
+        if (raw.isBlank()) return@map emptyMap()
+        runCatching {
+            val root = JSONObject(raw)
+            buildMap {
+                val keys = root.keys()
+                while (keys.hasNext()) {
+                    val accountKey = keys.next()
+                    val arr = root.optJSONArray(accountKey) ?: continue
+                    val ids = buildSet {
+                        for (i in 0 until arr.length()) {
+                            arr.optString(i).trim().takeIf { it.isNotBlank() }?.let(::add)
+                        }
+                    }
+                    put(accountKey, ids)
+                }
+            }
+        }.getOrDefault(emptyMap())
+    }
+
+    val pinnedChatMessagesByAccount: Flow<Map<String, Map<String, String>>> = context.betmoDataStore.data.map { prefs ->
+        val raw = prefs[pinnedChatMessagesByAccountJsonKey] ?: ""
+        if (raw.isBlank()) return@map emptyMap()
+        runCatching {
+            val root = JSONObject(raw)
+            buildMap {
+                val keys = root.keys()
+                while (keys.hasNext()) {
+                    val accountKey = keys.next()
+                    val obj = root.optJSONObject(accountKey) ?: continue
+                    val roomMap = buildMap {
+                        val roomKeys = obj.keys()
+                        while (roomKeys.hasNext()) {
+                            val roomId = roomKeys.next()
+                            val msgId = obj.optString(roomId, "").trim()
+                            if (roomId.isNotBlank() && msgId.isNotBlank()) {
+                                put(roomId, msgId)
+                            }
+                        }
+                    }
+                    put(accountKey, roomMap)
                 }
             }
         }.getOrDefault(emptyMap())
@@ -366,6 +415,34 @@ class PreferencesRepository(private val context: Context) {
             val root = runCatching { JSONObject(currentRaw) }.getOrElse { JSONObject() }
             root.put(cleanKey, PortalJsonMappers.encodeChatAppearancePreferences(appearance))
             prefs[chatAppearanceByAccountJsonKey] = root.toString()
+        }
+    }
+
+    suspend fun savePinnedChatRooms(accountKey: String, roomIds: Set<String>) {
+        val cleanKey = accountKey.trim().ifBlank { "guest" }
+        context.betmoDataStore.edit { prefs ->
+            val currentRaw = prefs[pinnedChatRoomsByAccountJsonKey] ?: "{}"
+            val root = runCatching { JSONObject(currentRaw) }.getOrElse { JSONObject() }
+            val arr = JSONArray()
+            roomIds.filter { it.isNotBlank() }.forEach { arr.put(it) }
+            root.put(cleanKey, arr)
+            prefs[pinnedChatRoomsByAccountJsonKey] = root.toString()
+        }
+    }
+
+    suspend fun savePinnedChatMessages(accountKey: String, pinnedByRoom: Map<String, String>) {
+        val cleanKey = accountKey.trim().ifBlank { "guest" }
+        context.betmoDataStore.edit { prefs ->
+            val currentRaw = prefs[pinnedChatMessagesByAccountJsonKey] ?: "{}"
+            val root = runCatching { JSONObject(currentRaw) }.getOrElse { JSONObject() }
+            val obj = JSONObject()
+            pinnedByRoom.forEach { (roomId, msgId) ->
+                if (roomId.isNotBlank() && msgId.isNotBlank()) {
+                    obj.put(roomId, msgId)
+                }
+            }
+            root.put(cleanKey, obj)
+            prefs[pinnedChatMessagesByAccountJsonKey] = root.toString()
         }
     }
 

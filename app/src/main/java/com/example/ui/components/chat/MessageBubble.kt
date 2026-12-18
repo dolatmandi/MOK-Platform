@@ -32,8 +32,8 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Icon
@@ -41,6 +41,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,6 +49,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -63,6 +65,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.data.model.ChatAttachmentItem
 import com.example.data.model.ChatLinkPreview
@@ -95,18 +98,22 @@ fun MessageBubbleItem(
     onPlayVideo: (title: String, url: String) -> Unit,
     onRetryFailed: (ChatMessage) -> Unit,
     onOpenMemberProfile: ((identifier: String, displayName: String, username: String, avatarUrl: String, roleLabel: String) -> Unit)?,
-    animateEntrance: Boolean = false
+    animateEntrance: Boolean = false,
+    isPinned: Boolean = false,
+    searchQuery: String = ""
 ) {
     val context = LocalContext.current
     val reduceMotion = LocalReduceMotion.current
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val isMine = message.isMine || (portalSession.userId.isNotBlank() && message.senderId == portalSession.userId)
-    val senderColor = remember(message.senderId, message.senderUsername, message.senderName, palette.isDark) {
+    val senderColor = remember(message.senderId, message.senderUsername, message.senderName, palette.isDark, isMine) {
         senderColorFor(
             key = message.senderId.ifBlank { message.senderUsername.ifBlank { message.senderName } },
-            isDark = palette.isDark
+            isDark = palette.isDark || !isMine
         )
     }
+    val bubbleLinkColor = if (!isMine) Color(0xFF7EC3FF) else if (palette.isDark) palette.accent else Color(0xFF1565C0)
+    val bubbleReplyAccent = if (!isMine) Color(0xFF7EC3FF) else palette.replyAccent
     val roleLabel = remember(message.senderRole) { formatSenderRoleBadge(message.senderRole) }
     val resolvedAvatar = remember(message.senderAvatarUrl, isMine, portalSession.resolvedAvatarUrl, onlinePresenceUsers) {
         message.senderAvatarUrl.ifBlank {
@@ -192,7 +199,7 @@ fun MessageBubbleItem(
             if (isSelectionMode) {
                 IconButton(
                     onClick = { onToggleSelect(message) },
-                    modifier = Modifier.size(36.dp).align(Alignment.CenterVertically)
+                    modifier = Modifier.size(48.dp).align(Alignment.CenterVertically)
                 ) {
                     Icon(
                         imageVector = Icons.Default.CheckCircle,
@@ -252,64 +259,52 @@ fun MessageBubbleItem(
                     modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    // Sender Header (for incoming messages, and option menu button)
+                    // Sender Header (for incoming messages)
                     if (!isMine) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.weight(1f),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
+                            Text(
+                                text = message.senderName.ifBlank { "عضو MOK" },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = senderColor,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clickable(enabled = onOpenMemberProfile != null) { openProfile() }
+                                    .testTag("chat_msg_sender_${message.id}")
+                            )
+                            if (message.senderUsername.isNotBlank()) {
                                 Text(
-                                    text = message.senderName.ifBlank { "عضو MOK" },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = senderColor,
-                                    fontWeight = FontWeight.Bold,
+                                    text = "@${message.senderUsername.removePrefix("@")}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = secondaryTextColor,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier
+                                        .weight(1f, fill = false)
                                         .clickable(enabled = onOpenMemberProfile != null) { openProfile() }
-                                        .testTag("chat_msg_sender_${message.id}")
+                                        .testTag("chat_msg_username_${message.id}")
                                 )
-                                if (message.senderUsername.isNotBlank()) {
+                            }
+                            if (roleLabel.isNotBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = senderColor.copy(alpha = 0.16f)
+                                ) {
                                     Text(
-                                        text = "@${message.senderUsername.removePrefix("@")}",
+                                        text = roleLabel,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = secondaryTextColor,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier
-                                            .clickable(enabled = onOpenMemberProfile != null) { openProfile() }
-                                            .testTag("chat_msg_username_${message.id}")
+                                        color = senderColor,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                                     )
                                 }
-                                if (roleLabel.isNotBlank()) {
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = senderColor.copy(alpha = 0.14f)
-                                    ) {
-                                        Text(
-                                            text = roleLabel,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = senderColor,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                                        )
-                                    }
-                                }
                             }
-                            Icon(
-                                imageVector = Icons.Default.MoreHoriz,
-                                contentDescription = "گزینه‌های پیام",
-                                tint = secondaryTextColor.copy(alpha = 0.7f),
-                                modifier = Modifier
-                                    .size(18.dp)
-                                    .clickable { onOpenContextMenu(message) }
-                            )
                         }
                     }
 
@@ -362,14 +357,14 @@ fun MessageBubbleItem(
                                     modifier = Modifier
                                         .width(3.dp)
                                         .height(28.dp)
-                                        .background(palette.replyAccent, RoundedCornerShape(2.dp))
+                                        .background(bubbleReplyAccent, RoundedCornerShape(2.dp))
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     if (message.replyToSenderName.isNotBlank()) {
                                         Text(
                                             text = message.replyToSenderName,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = palette.replyAccent,
+                                            color = bubbleReplyAccent,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -378,7 +373,7 @@ fun MessageBubbleItem(
                                     Text(
                                         text = message.replyPreview,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = primaryTextColor.copy(alpha = 0.85f),
+                                        color = primaryTextColor.copy(alpha = 0.88f),
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -397,18 +392,19 @@ fun MessageBubbleItem(
                         onPlayVideo = onPlayVideo
                     )
 
-                    // Message Text with highlighted clickable links
+                    // Message Text with highlighted clickable links and search highlights
                     if (message.text.isNotBlank() && !isAutoVoiceCaption(message)) {
-                        val linkedText = remember(message.text, palette.accent, primaryTextColor) {
+                        val linkedText = remember(message.text, bubbleLinkColor, searchQuery) {
                             buildLinkifiedMessageText(
                                 text = message.text,
-                                linkColor = palette.accent,
+                                linkColor = bubbleLinkColor,
+                                searchQuery = searchQuery,
                                 onOpenUrl = { url -> UrlUtils.openExternalBrowser(context, url) }
                             )
                         }
                         Text(
                             text = linkedText,
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
                             color = primaryTextColor
                         )
                     }
@@ -469,12 +465,23 @@ fun MessageBubbleItem(
                         }
                     }
 
-                    // Bottom Metadata Row: Edited badge, Timestamp, Delivery/Read status or Failed Retry
+                    // Bottom Metadata Row: Pinned icon, Edited badge, Timestamp, Delivery/Read status or Failed Retry
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        if (isPinned) {
+                            Icon(
+                                imageVector = Icons.Default.PushPin,
+                                contentDescription = "پیام سنجاق‌شده",
+                                tint = secondaryTextColor,
+                                modifier = Modifier
+                                    .size(13.dp)
+                                    .rotate(35f)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                        }
                         if (message.isEdited) {
                             Text(
                                 text = "ویرایش‌شده",
@@ -507,6 +514,7 @@ fun MessageBubbleItem(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(3.dp),
                                         modifier = Modifier
+                                            .minimumInteractiveComponentSize()
                                             .clip(RoundedCornerShape(8.dp))
                                             .clickable { onRetryFailed(message) }
                                             .padding(horizontal = 4.dp, vertical = 1.dp)
@@ -859,9 +867,25 @@ fun formatBubbleFileSize(bytes: Long): String {
 private fun buildLinkifiedMessageText(
     text: String,
     linkColor: Color,
+    searchQuery: String = "",
     onOpenUrl: (String) -> Unit
 ) = buildAnnotatedString {
     append(text)
+    val cleanQuery = searchQuery.trim()
+    if (cleanQuery.isNotBlank()) {
+        var idx = text.indexOf(cleanQuery, startIndex = 0, ignoreCase = true)
+        while (idx >= 0) {
+            addStyle(
+                style = SpanStyle(
+                    background = Color(0x66F59E0B),
+                    fontWeight = FontWeight.Bold
+                ),
+                start = idx,
+                end = idx + cleanQuery.length
+            )
+            idx = text.indexOf(cleanQuery, startIndex = idx + cleanQuery.length, ignoreCase = true)
+        }
+    }
     val urlRegex = Regex("https?://[\\w\\-._~:/?#\\[\\]@!$&'()*+,;=%]+", RegexOption.IGNORE_CASE)
     urlRegex.findAll(text).forEach { match ->
         addLink(

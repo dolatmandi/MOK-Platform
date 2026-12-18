@@ -837,6 +837,12 @@ class BetmoViewModel(
     private val _chatAppearancePreferences = MutableStateFlow(ChatAppearancePreferences())
     val chatAppearancePreferences: StateFlow<ChatAppearancePreferences> = _chatAppearancePreferences.asStateFlow()
 
+    private val _pinnedChatRoomIds = MutableStateFlow<Set<String>>(emptySet())
+    val pinnedChatRoomIds: StateFlow<Set<String>> = _pinnedChatRoomIds.asStateFlow()
+
+    private val _pinnedChatMessageByRoom = MutableStateFlow<Map<String, String>>(emptyMap())
+    val pinnedChatMessageByRoom: StateFlow<Map<String, String>> = _pinnedChatMessageByRoom.asStateFlow()
+
     private val _stagedCustomChatBackgroundUrl = MutableStateFlow<String?>(null)
     val stagedCustomChatBackgroundUrl: StateFlow<String?> = _stagedCustomChatBackgroundUrl.asStateFlow()
 
@@ -3246,6 +3252,109 @@ class BetmoViewModel(
         }
     }
 
+    fun togglePinChatRoom(roomId: String) {
+        val cleanId = roomId.trim()
+        if (cleanId.isBlank()) return
+        val current = _pinnedChatRoomIds.value
+        val next = if (cleanId in current) current - cleanId else current + cleanId
+        _pinnedChatRoomIds.value = next
+        val accountKey = accountKeyForChatPrefs(_portalSession.value)
+        viewModelScope.launch {
+            preferencesRepository?.savePinnedChatRooms(accountKey, next)
+        }
+        _toastMessage.tryEmit(
+            if (cleanId in next) "گفتگو در بالای فهرست سنجاق شد." else "سنجاق گفتگو برداشته شد."
+        )
+    }
+
+    fun togglePinChatMessage(roomId: String, messageId: String) {
+        val cleanRoom = roomId.trim()
+        val cleanMsg = messageId.trim()
+        if (cleanRoom.isBlank() || cleanMsg.isBlank()) return
+        val current = _pinnedChatMessageByRoom.value.toMutableMap()
+        val pinnedNow: Boolean
+        if (current[cleanRoom] == cleanMsg) {
+            current.remove(cleanRoom)
+            pinnedNow = false
+        } else {
+            current[cleanRoom] = cleanMsg
+            pinnedNow = true
+        }
+        _pinnedChatMessageByRoom.value = current
+        val accountKey = accountKeyForChatPrefs(_portalSession.value)
+        viewModelScope.launch {
+            preferencesRepository?.savePinnedChatMessages(accountKey, current)
+        }
+        _toastMessage.tryEmit(
+            if (pinnedNow) "پیام در این گفتگو سنجاق شد." else "سنجاق پیام برداشته شد."
+        )
+    }
+
+    private fun sectionTypeForChatRoom(room: ChatRoom): SectionType? {
+        return when (room.roomType.trim().uppercase()) {
+            "HALL" -> SectionType.HALL
+            "CLUB" -> SectionType.CLUB
+            "HOUSE" -> SectionType.HOUSE
+            "TEAM_FORUM" -> SectionType.ORGANIZATION
+            else -> null
+        }
+    }
+
+    private fun findMatchingActiveAudioRoom(room: ChatRoom): AudioRoomItem? {
+        val sectionType = sectionTypeForChatRoom(room) ?: return null
+        val scope = room.scopeKey.trim().ifBlank { room.id.trim() }
+        return _audioRooms.value.firstOrNull { item ->
+            item.status == AudioRoomStatus.ACTIVE &&
+                item.sectionType == sectionType &&
+                (item.sectionId.equals(scope, ignoreCase = true) ||
+                    item.sectionId.equals(room.id, ignoreCase = true) ||
+                    item.title.contains(room.title, ignoreCase = true))
+        } ?: _audioRooms.value.firstOrNull { item ->
+            item.status == AudioRoomStatus.ACTIVE && item.sectionType == sectionType
+        }
+    }
+
+    fun canSupportRoomAudioCall(room: ChatRoom): Boolean {
+        val session = _portalSession.value
+        if (!session.authenticated || session.isRevoked) return false
+        val sectionType = sectionTypeForChatRoom(room) ?: return false
+        if (!AdminAuthClient.isConfigured()) return false
+        val activeMatch = findMatchingActiveAudioRoom(room)
+        if (activeMatch != null) return true
+        return session.canAccessManagementChat || session.isAmbassador || sectionType == SectionType.HALL
+    }
+
+    fun startOrJoinRoomAudioCall(
+        room: ChatRoom,
+        onRoomReady: (AudioRoomItem) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        if (!session.authenticated || session.token.isBlank()) {
+            _toastMessage.tryEmit("برای برقراری تماس صوتی ابتدا وارد حساب کاربری شوید.")
+            return
+        }
+        val activeMatch = findMatchingActiveAudioRoom(room)
+        if (activeMatch != null) {
+            joinAudioRoom(activeMatch.id) {
+                onRoomReady(activeMatch)
+            }
+            return
+        }
+        val sectionType = sectionTypeForChatRoom(room)
+        if (sectionType == null) {
+            _toastMessage.tryEmit("تماس صوتی زنده برای این نوع گفتگو پشتیبانی نمی‌شود.")
+            return
+        }
+        createAudioRoom(
+            title = "تماس صوتی ${room.title}",
+            description = room.description.ifBlank { "اتاق صوتی زنده ${room.title}" },
+            sectionType = sectionType,
+            sectionId = room.scopeKey.ifBlank { room.id },
+            sectionTitle = room.title,
+            onCreated = onRoomReady
+        )
+    }
+
     private fun accountKeyForChatPrefs(session: PortalAuthSession): String {
         if (!session.authenticated) return "guest"
         return if (session.isAdminSession && session.username.isNotBlank()) {
@@ -3264,6 +3373,12 @@ class BetmoViewModel(
                 .collect { (session, accountKey) ->
                     val cachedMap = preferencesRepository?.chatAppearanceByAccount?.firstOrNull().orEmpty()
                     _chatAppearancePreferences.value = cachedMap[accountKey] ?: ChatAppearancePreferences()
+
+                    val cachedPinnedRooms = preferencesRepository?.pinnedChatRoomsByAccount?.firstOrNull().orEmpty()
+                    _pinnedChatRoomIds.value = cachedPinnedRooms[accountKey] ?: emptySet()
+
+                    val cachedPinnedMsgs = preferencesRepository?.pinnedChatMessagesByAccount?.firstOrNull().orEmpty()
+                    _pinnedChatMessageByRoom.value = cachedPinnedMsgs[accountKey] ?: emptyMap()
 
                     if (!session.authenticated || session.isRevoked) {
                         chatWebSocketClient.disconnect()

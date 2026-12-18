@@ -70,7 +70,9 @@ fun MessageList(
     onPlayVideo: (title: String, url: String) -> Unit,
     onRetryFailed: (ChatMessage) -> Unit,
     onOpenMemberProfile: ((identifier: String, displayName: String, username: String, avatarUrl: String, roleLabel: String) -> Unit)?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    pinnedMessageId: String = "",
+    searchQuery: String = ""
 ) {
     val scope = rememberCoroutineScope()
     val reduceMotion = LocalReduceMotion.current
@@ -143,6 +145,25 @@ fun MessageList(
                     listState.animateScrollToItem(messages.size)
                 }
             }
+        }
+    }
+
+    // Smooth auto-pagination when user scrolls to the very top of loaded history
+    val firstVisibleIdx by remember {
+        derivedStateOf { listState.firstVisibleItemIndex }
+    }
+    val oldestMsgId = messages.firstOrNull()?.id.orEmpty()
+    var lastAutoPagedBeforeId by remember(activeRoomId) { mutableStateOf("") }
+    LaunchedEffect(activeRoomId, firstVisibleIdx, hasMoreMessages, oldestMsgId) {
+        if (hasMoreMessages &&
+            onLoadOlderMessages != null &&
+            messages.size >= 15 &&
+            firstVisibleIdx <= 1 &&
+            oldestMsgId.isNotBlank() &&
+            lastAutoPagedBeforeId != oldestMsgId
+        ) {
+            lastAutoPagedBeforeId = oldestMsgId
+            onLoadOlderMessages()
         }
     }
 
@@ -273,7 +294,9 @@ fun MessageList(
                         onPlayVideo = onPlayVideo,
                         onRetryFailed = onRetryFailed,
                         onOpenMemberProfile = onOpenMemberProfile,
-                        animateEntrance = isTailArrivalNow
+                        animateEntrance = isTailArrivalNow,
+                        isPinned = pinnedMessageId.isNotBlank() && msg.id == pinnedMessageId,
+                        searchQuery = searchQuery
                     )
                 }
             }
@@ -295,7 +318,7 @@ fun MessageList(
                 containerColor = palette.headerBackground,
                 contentColor = palette.accent,
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(48.dp)
                     .testTag("chat_scroll_to_bottom_btn")
             ) {
                 Icon(Icons.Default.KeyboardArrowDown, contentDescription = "رفتن به آخرین پیام")

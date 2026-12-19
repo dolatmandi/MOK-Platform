@@ -614,7 +614,15 @@ class MokOnlineCorrectionsTest {
                             SeedData.defaultEvents.first().copy(id = "ev_civic", title = "رویداد شهروندی", organizationId = "org_civic"),
                             SeedData.defaultEvents.first().copy(id = "ev_student", title = "رویداد دانش‌آموزی", organizationId = "org_student")
                         ),
-                        workshops = listOf(SeedData.defaultWorkshops.first()),
+                        workshops = listOf(
+                            com.example.data.model.Workshop(
+                                id = "test_ws_1",
+                                title = "کارگاه آزمایشی",
+                                instructor = "مدرس آزمایشی",
+                                free = true,
+                                active = true
+                            )
+                        ),
                         campaigns = emptyList(),
                         pages = emptyList(),
                         contactSettings = ContactSettings(),

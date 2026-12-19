@@ -95,13 +95,23 @@ class BetmoRepository(
     private val localExternalLinks = MutableStateFlow<List<ExternalLink>>(emptyList())
     private val localEvents = MutableStateFlow(SeedData.defaultEvents)
     private val localEventCategories = MutableStateFlow(SeedData.defaultEventCategories)
-    private val localWorkshops = MutableStateFlow(SeedData.defaultWorkshops)
+    private val localWorkshops = MutableStateFlow<List<Workshop>>(emptyList())
     private val localArtists = MutableStateFlow<List<Artist>>(emptyList())
     private val localVenues = MutableStateFlow(SeedData.defaultVenues)
     private val localCampaigns = MutableStateFlow<List<Campaign>>(emptyList())
     private val localStores = MutableStateFlow<List<Store>>(emptyList())
     private val localContactSettings = MutableStateFlow(SeedData.defaultContactSettings)
     private val localRequests = MutableStateFlow<List<UserRequest>>(emptyList())
+    private val localAppStructure = MutableStateFlow(com.example.data.model.AppStructureDefaults.defaultPayload())
+    @Volatile
+    private var lastSyncEtag: String = ""
+
+    fun observeAppStructure(): kotlinx.coroutines.flow.StateFlow<com.example.data.model.AppStructurePayload> = localAppStructure
+
+    fun applyAppStructurePayload(payload: com.example.data.model.AppStructurePayload) {
+        val validated = com.example.data.model.AppStructureDefaults.validateNodesOrNull(payload.nodes) ?: return
+        localAppStructure.value = payload.copy(nodes = validated)
+    }
 
     fun hasOfflineCache(): Boolean = offlineCacheStore?.hasCachedSnapshot() == true
 
@@ -117,6 +127,13 @@ class BetmoRepository(
     fun applyPortalSyncPayload(root: JSONObject) {
         val serverNow = root.optLong("serverNowMs", 0L)
         if (serverNow > 0L) ServerClock.syncFromServerEpoch(serverNow)
+        root.optString("syncEtag", "").trim().takeIf { it.isNotBlank() }?.let { lastSyncEtag = it }
+        (root.optJSONObject("appStructure")
+            ?: root.optJSONObject("portalConfig")?.optJSONObject("mok_app_structure"))?.let { structObj ->
+            com.example.data.model.AppStructureDefaults.parsePublicPayload(structObj)?.let { validStruct ->
+                localAppStructure.value = validStruct
+            }
+        }
         root.optJSONObject("portalConfig")?.let { cfgObj ->
             val bundle = AdminAuthClient.parsePortalConfigBundle(cfgObj)
             bundle.eventCategories?.takeIf { it.isNotEmpty() }?.let { cats ->
@@ -151,7 +168,7 @@ class BetmoRepository(
             }
             cols.optJSONArray("workshops")?.let { arr ->
                 val mapped = PortalJsonMappers.mapWorkshops(arr)
-                if (mapped.isNotEmpty()) localWorkshops.value = mapped.distinctByNormalizedId { it.id }
+                localWorkshops.value = mapped.distinctByNormalizedId { it.id }
             }
             cols.optJSONArray("artists")?.let { arr ->
                 val mapped = PortalJsonMappers.mapArtists(arr)
@@ -246,15 +263,36 @@ class BetmoRepository(
         }
 
         if (AdminAuthClient.isConfigured(overrideBaseUrl)) {
-            val syncRes = AdminAuthClient.fetchPortalSync(
+            val cachedSnapshot = offlineCacheStore?.readSnapshot()
+            val candidateEtag = lastSyncEtag.ifBlank { cachedSnapshot?.etag.orEmpty() }
+            val syncRes = AdminAuthClient.fetchPortalSyncConditional(
                 token = activeSession.token.takeIf { activeSession.authenticated && it.isNotBlank() },
+                ifNoneMatch = candidateEtag.takeIf { it.isNotBlank() && cachedSnapshot != null },
                 overrideBaseUrl = overrideBaseUrl
             )
             if (syncRes.isSuccess) {
-                val json = syncRes.getOrThrow()
+                val conditional = syncRes.getOrThrow()
+                if (conditional.notModified) {
+                    val nowMs = ServerClock.nowMs().takeIf { it > 0L } ?: System.currentTimeMillis()
+                    if (cachedSnapshot != null) {
+                        applyPortalSyncPayload(cachedSnapshot.payload)
+                    }
+                    if (conditional.etag.isNotBlank()) lastSyncEtag = conditional.etag
+                    runCatching { refreshCommunityPortalData(activeSession) }
+                    return BackendSyncResult(
+                        synced = true,
+                        fromCacheFallback = false,
+                        lastSyncedEpochMs = cachedSnapshot?.savedAtEpochMs ?: nowMs,
+                        refreshedSession = refreshedSession,
+                        sessionInvalidated = sessionInvalidated
+                    )
+                }
+                val json = conditional.payload ?: JSONObject()
                 applyPortalSyncPayload(json)
                 val savedAt = json.optLong("serverNowMs", 0L).takeIf { it > 0L } ?: System.currentTimeMillis()
-                offlineCacheStore?.writeSnapshot(json, savedAt)
+                val newEtag = conditional.etag.ifBlank { json.optString("syncEtag", "") }
+                if (newEtag.isNotBlank()) lastSyncEtag = newEtag
+                offlineCacheStore?.writeSnapshot(json, savedAt, newEtag)
                 runCatching { refreshCommunityPortalData(activeSession) }
                 return BackendSyncResult(
                     synced = true,

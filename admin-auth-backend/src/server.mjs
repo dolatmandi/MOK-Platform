@@ -65,14 +65,35 @@ function readJsonBody(req, maxBytes = 512 * 1024) {
   });
 }
 
-function sendJson(res, status, body, nowMs = Date.now()) {
+function sendJson(res, status, body, nowMs = Date.now(), extraHeaders = null) {
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
     "X-Server-Epoch-Ms": String(nowMs),
+    ...(extraHeaders || {}),
   });
   res.end(JSON.stringify(body));
+}
+
+function sendJsonWithEtag(req, res, status, body, etag, cacheControl, nowMs = Date.now()) {
+  if (status === 200 && etag) {
+    const incoming = String(req.headers["if-none-match"] || "").trim();
+    if (incoming && (incoming === etag || incoming === `W/${etag}` || incoming.split(",").map((x) => x.trim()).includes(etag))) {
+      res.writeHead(304, {
+        ETag: etag,
+        "Cache-Control": cacheControl,
+        "X-Content-Type-Options": "nosniff",
+        "X-Server-Epoch-Ms": String(nowMs),
+      });
+      res.end();
+      return;
+    }
+  }
+  return sendJson(res, status, body, nowMs, {
+    ...(etag ? { ETag: etag } : {}),
+    "Cache-Control": cacheControl,
+  });
 }
 
 function extractBearer(req) {
@@ -1849,15 +1870,91 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
 
       // --- PORTAL CONFIG, SYNC, TICKETS, NOTIFICATIONS, STATS ---
       if (req.method === "GET" && url.pathname === "/api/portal/sync") {
+        const bearer = extractBearer(req);
         const result = typeof authService.getPortalSync === "function"
-          ? await authService.getPortalSync({ token: extractBearer(req) })
+          ? await authService.getPortalSync({ token: bearer })
           : { ok: false, status: 501, code: "NOT_IMPLEMENTED", message: "همگام‌سازی فعال نیست." };
-        return sendJson(
+        const cacheControl = bearer ? "private, no-cache, must-revalidate" : "public, max-age=15, must-revalidate";
+        return sendJsonWithEtag(
+          req,
           res,
           result.status,
           result.ok ? result.data : { error: result.code, message: result.message },
+          result.ok ? result.etag : "",
+          cacheControl,
           nowMs()
         );
+      }
+
+      // --- SERVER-DRIVEN APP STRUCTURE (SDUI) ---
+      if (req.method === "GET" && url.pathname === "/api/app/structure") {
+        const bearer = extractBearer(req);
+        const result = typeof authService.getPublicAppStructure === "function"
+          ? await authService.getPublicAppStructure({ token: bearer })
+          : { ok: false, status: 501, code: "NOT_IMPLEMENTED", message: "سرویس ساختار برنامه فعال نیست." };
+        const cacheControl = bearer ? "private, no-cache, must-revalidate" : "public, max-age=30, must-revalidate";
+        return sendJsonWithEtag(
+          req,
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message },
+          result.ok ? result.etag : "",
+          cacheControl,
+          nowMs()
+        );
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/admin/app-structure") {
+        const result = typeof authService.getAdminAppStructure === "function"
+          ? await authService.getAdminAppStructure({ token: extractBearer(req) })
+          : { ok: false, status: 501, code: "NOT_IMPLEMENTED", message: "سرویس ساختار برنامه فعال نیست." };
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+
+      if (req.method === "PUT" && url.pathname === "/api/admin/app-structure/draft") {
+        const body = await readJsonBody(req);
+        const result = await authService.saveAppStructureDraft({
+          token: extractBearer(req),
+          nodes: body?.nodes,
+          featureFlags: body?.featureFlags || null,
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/admin/app-structure/nodes") {
+        const body = await readJsonBody(req);
+        const result = await authService.upsertAppStructureNode({
+          token: extractBearer(req),
+          node: body?.node && typeof body.node === "object" ? body.node : body,
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+
+      if (req.method === "DELETE" && url.pathname.startsWith("/api/admin/app-structure/nodes/")) {
+        const nodeId = decodeURIComponent(url.pathname.replace("/api/admin/app-structure/nodes/", ""));
+        const result = await authService.deleteAppStructureNode({
+          token: extractBearer(req),
+          nodeId,
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/admin/app-structure/publish") {
+        const body = await readJsonBody(req);
+        const result = await authService.publishAppStructure({
+          token: extractBearer(req),
+          note: body?.note || "",
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/admin/app-structure/rollback") {
+        const body = await readJsonBody(req);
+        const result = await authService.rollbackAppStructure({
+          token: extractBearer(req),
+          version: body?.version,
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
       }
 
       if (req.method === "GET" && url.pathname === "/api/portal/config") {

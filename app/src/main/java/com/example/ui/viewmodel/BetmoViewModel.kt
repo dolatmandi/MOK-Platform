@@ -649,7 +649,7 @@ class BetmoViewModel(
 
     val workshops: StateFlow<List<Workshop>> = isEditorFlow.flatMapLatest { editor ->
         repository.observeWorkshops(editor).map { it.distinctByNormalizedId { item -> item.id } }
-    }.safeState(SeedData.defaultWorkshops, "کارگاه‌ها")
+    }.safeState(emptyList(), "کارگاه‌ها")
 
     val artists: StateFlow<List<Artist>> = isEditorFlow.flatMapLatest { editor ->
         repository.observeArtists(editor).map { it.distinctByNormalizedId { item -> item.id } }
@@ -8786,6 +8786,148 @@ class BetmoViewModel(
                     .onFailure { err -> _toastMessage.tryEmit(err.message ?: "حذف بخش نمایشی انجام نشد.") }
             } finally {
                 _btmoSubmitting.value = false
+            }
+        }
+    }
+
+    val appStructure: StateFlow<com.example.data.model.AppStructurePayload> = repository.observeAppStructure()
+
+    private val _adminAppStructure = MutableStateFlow<com.example.data.model.AdminAppStructureState?>(null)
+    val adminAppStructure: StateFlow<com.example.data.model.AdminAppStructureState?> = _adminAppStructure.asStateFlow()
+
+    private val _adminAppStructureBusy = MutableStateFlow(false)
+    val adminAppStructureBusy: StateFlow<Boolean> = _adminAppStructureBusy.asStateFlow()
+
+    fun refreshAdminAppStructure(overrideBaseUrl: String? = null) {
+        val session = _portalSession.value
+        if (!session.authenticated || session.token.isBlank()) return
+        viewModelScope.launch {
+            _adminAppStructureBusy.value = true
+            try {
+                AdminAuthClient.fetchAdminAppStructure(session.token, overrideBaseUrl)
+                    .onSuccess { _adminAppStructure.value = it }
+                    .onFailure { err -> _toastMessage.tryEmit(err.message ?: "دریافت ساختار برنامه ناموفق بود.") }
+            } finally {
+                _adminAppStructureBusy.value = false
+            }
+        }
+    }
+
+    fun saveAppStructureDraft(
+        nodes: List<com.example.data.model.AppStructureNode>,
+        featureFlags: com.example.data.model.AppStructureFeatureFlags,
+        overrideBaseUrl: String? = null
+    ) {
+        val session = _portalSession.value
+        if (!session.authenticated || session.token.isBlank()) return
+        viewModelScope.launch {
+            _adminAppStructureBusy.value = true
+            try {
+                AdminAuthClient.saveAppStructureDraft(session.token, nodes, featureFlags, overrideBaseUrl)
+                    .onSuccess {
+                        _adminAppStructure.value = it
+                        _toastMessage.tryEmit("پیش‌نویس ساختار برنامه ذخیره شد.")
+                    }
+                    .onFailure { err -> _toastMessage.tryEmit(err.message ?: "ذخیره پیش‌نویس ناموفق بود.") }
+            } finally {
+                _adminAppStructureBusy.value = false
+            }
+        }
+    }
+
+    fun upsertAppStructureNode(
+        node: com.example.data.model.AppStructureNode,
+        overrideBaseUrl: String? = null
+    ) {
+        val session = _portalSession.value
+        if (!session.authenticated || session.token.isBlank()) return
+        viewModelScope.launch {
+            _adminAppStructureBusy.value = true
+            try {
+                AdminAuthClient.upsertAppStructureNode(session.token, node, overrideBaseUrl)
+                    .onSuccess {
+                        _adminAppStructure.value = it
+                        _toastMessage.tryEmit("بخش «${node.title}» در پیش‌نویس ذخیره شد.")
+                    }
+                    .onFailure { err -> _toastMessage.tryEmit(err.message ?: "ذخیره بخش ناموفق بود.") }
+            } finally {
+                _adminAppStructureBusy.value = false
+            }
+        }
+    }
+
+    fun deleteAppStructureNode(nodeId: String, overrideBaseUrl: String? = null) {
+        val session = _portalSession.value
+        if (!session.authenticated || session.token.isBlank()) return
+        viewModelScope.launch {
+            _adminAppStructureBusy.value = true
+            try {
+                AdminAuthClient.deleteAppStructureNode(session.token, nodeId, overrideBaseUrl)
+                    .onSuccess {
+                        _adminAppStructure.value = it
+                        _toastMessage.tryEmit("بخش از پیش‌نویس حذف شد.")
+                    }
+                    .onFailure { err -> _toastMessage.tryEmit(err.message ?: "حذف بخش ناموفق بود.") }
+            } finally {
+                _adminAppStructureBusy.value = false
+            }
+        }
+    }
+
+    fun publishAppStructure(note: String = "", overrideBaseUrl: String? = null) {
+        val session = _portalSession.value
+        if (!session.authenticated || session.token.isBlank()) return
+        viewModelScope.launch {
+            _adminAppStructureBusy.value = true
+            try {
+                AdminAuthClient.publishAppStructure(session.token, note, overrideBaseUrl)
+                    .onSuccess { published ->
+                        _adminAppStructure.value = published
+                        repository.applyAppStructurePayload(
+                            com.example.data.model.AppStructurePayload(
+                                schemaVersion = published.schemaVersion,
+                                version = published.publishedVersion,
+                                etag = published.etag,
+                                publishedAtEpochMs = published.publishedAtEpochMs,
+                                publishedBy = published.publishedBy,
+                                featureFlags = published.featureFlags,
+                                nodes = published.publishedNodes
+                            )
+                        )
+                        _toastMessage.tryEmit("نسخه ${published.publishedVersion} ساختار برنامه منتشر شد.")
+                    }
+                    .onFailure { err -> _toastMessage.tryEmit(err.message ?: "انتشار نسخه جدید ناموفق بود.") }
+            } finally {
+                _adminAppStructureBusy.value = false
+            }
+        }
+    }
+
+    fun rollbackAppStructure(version: Int, overrideBaseUrl: String? = null) {
+        val session = _portalSession.value
+        if (!session.authenticated || session.token.isBlank()) return
+        viewModelScope.launch {
+            _adminAppStructureBusy.value = true
+            try {
+                AdminAuthClient.rollbackAppStructure(session.token, version, overrideBaseUrl)
+                    .onSuccess { published ->
+                        _adminAppStructure.value = published
+                        repository.applyAppStructurePayload(
+                            com.example.data.model.AppStructurePayload(
+                                schemaVersion = published.schemaVersion,
+                                version = published.publishedVersion,
+                                etag = published.etag,
+                                publishedAtEpochMs = published.publishedAtEpochMs,
+                                publishedBy = published.publishedBy,
+                                featureFlags = published.featureFlags,
+                                nodes = published.publishedNodes
+                            )
+                        )
+                        _toastMessage.tryEmit("ساختار برنامه به نسخه $version بازگردانده و منتشر شد.")
+                    }
+                    .onFailure { err -> _toastMessage.tryEmit(err.message ?: "بازگشت به نسخه قبلی ناموفق بود.") }
+            } finally {
+                _adminAppStructureBusy.value = false
             }
         }
     }

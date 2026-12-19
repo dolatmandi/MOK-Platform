@@ -6,7 +6,8 @@ import java.io.File
 
 data class CachedPortalBundle(
     val savedAtEpochMs: Long,
-    val payload: JSONObject
+    val payload: JSONObject,
+    val etag: String = ""
 )
 
 class PortalOfflineCacheStore private constructor(
@@ -33,15 +34,20 @@ class PortalOfflineCacheStore private constructor(
             val root = JSONObject(raw)
             val savedAt = root.optLong("savedAtEpochMs", 0L)
             val payload = root.optJSONObject("payload") ?: return@runCatching null
+            val etag = root.optString("etag", "").trim()
             if (savedAt <= 0L) return@runCatching null
-            CachedPortalBundle(savedAtEpochMs = savedAt, payload = payload)
+            CachedPortalBundle(savedAtEpochMs = savedAt, payload = payload, etag = etag)
         }.onFailure {
             runCatching { cacheFile.delete() }
         }.getOrNull()
     }
 
     @Synchronized
-    fun writeSnapshot(payload: JSONObject, savedAtEpochMs: Long = System.currentTimeMillis()): Boolean {
+    fun writeSnapshot(
+        payload: JSONObject,
+        savedAtEpochMs: Long = System.currentTimeMillis(),
+        etag: String = ""
+    ): Boolean {
         return runCatching {
             val parent = cacheFile.parentFile
             if (parent != null && !parent.exists()) {
@@ -50,6 +56,7 @@ class PortalOfflineCacheStore private constructor(
             val wrapper = JSONObject().apply {
                 put("savedAtEpochMs", savedAtEpochMs)
                 put("payload", payload)
+                if (etag.isNotBlank()) put("etag", etag)
             }
             val tempFile = File(parent ?: cacheFile.absoluteFile.parentFile, TEMP_FILE_NAME)
             tempFile.writeText(wrapper.toString(), Charsets.UTF_8)

@@ -1809,6 +1809,182 @@ object AdminAuthClient {
         requestJson("GET", "$baseUrl/api/portal/sync", payload = null, token = token?.takeIf { it.isNotBlank() })
     }
 
+    data class ConditionalJsonResponse(
+        val notModified: Boolean,
+        val payload: JSONObject? = null,
+        val etag: String = ""
+    )
+
+    internal fun requestJsonConditionalGet(
+        endpoint: String,
+        token: String?,
+        ifNoneMatch: String?
+    ): Result<ConditionalJsonResponse> {
+        var connection: HttpURLConnection? = null
+        return try {
+            val url = URL(endpoint)
+            connection = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 10_000
+                readTimeout = 10_000
+                setRequestProperty("Accept", "application/json")
+                if (!token.isNullOrBlank()) {
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
+                if (!ifNoneMatch.isNullOrBlank()) {
+                    setRequestProperty("If-None-Match", ifNoneMatch)
+                }
+            }
+            val statusCode = connection.responseCode
+            val serverEpochHeader = connection.getHeaderField("X-Server-Epoch-Ms")?.toLongOrNull()
+            if (serverEpochHeader != null && serverEpochHeader > 0L) {
+                ServerClock.syncFromServerEpoch(serverEpochHeader)
+            } else {
+                ServerClock.syncFromHttpDateHeader(connection.getHeaderField("Date"))
+            }
+            val etag = connection.getHeaderField("ETag").orEmpty().trim()
+            if (statusCode == HttpURLConnection.HTTP_NOT_MODIFIED) {
+                return Result.success(ConditionalJsonResponse(notModified = true, payload = null, etag = etag.ifBlank { ifNoneMatch.orEmpty() }))
+            }
+            val stream = if (statusCode in 200..299) connection.inputStream else connection.errorStream
+            val rawResponse = stream?.let {
+                BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { br -> br.readText() }
+            }.orEmpty()
+            val json = runCatching { JSONObject(rawResponse) }.getOrNull() ?: JSONObject()
+            if (statusCode in 200..299) {
+                val bodyServerNow = json.optLong("serverNowMs", json.optLong("serverEpochMs", 0L))
+                if (bodyServerNow > 0L) ServerClock.syncFromServerEpoch(bodyServerNow)
+                Result.success(ConditionalJsonResponse(notModified = false, payload = json, etag = etag.ifBlank { json.optString("syncEtag", json.optString("etag", "")) }))
+            } else {
+                Result.failure(
+                    BackendHttpException(
+                        statusCode = statusCode,
+                        errorCode = json.optString("error", "").trim(),
+                        message = json.optString("message", "").ifBlank { "خطای سرور (کد $statusCode)" }
+                    )
+                )
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    suspend fun fetchPortalSyncConditional(
+        token: String? = null,
+        ifNoneMatch: String? = null,
+        overrideBaseUrl: String? = null
+    ): Result<ConditionalJsonResponse> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJsonConditionalGet(
+            endpoint = "$baseUrl/api/portal/sync",
+            token = token?.takeIf { it.isNotBlank() },
+            ifNoneMatch = ifNoneMatch
+        )
+    }
+
+    suspend fun fetchAppStructureConditional(
+        token: String? = null,
+        ifNoneMatch: String? = null,
+        overrideBaseUrl: String? = null
+    ): Result<ConditionalJsonResponse> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJsonConditionalGet(
+            endpoint = "$baseUrl/api/app/structure",
+            token = token?.takeIf { it.isNotBlank() },
+            ifNoneMatch = ifNoneMatch
+        )
+    }
+
+    suspend fun fetchAdminAppStructure(
+        token: String,
+        overrideBaseUrl: String? = null
+    ): Result<com.example.data.model.AdminAppStructureState> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJson("GET", "$baseUrl/api/admin/app-structure", payload = null, token = token).mapCatching { json ->
+            com.example.data.model.AppStructureDefaults.parseAdminState(json)
+                ?: error("پاسخ ساختار برنامه نامعتبر است.")
+        }
+    }
+
+    suspend fun saveAppStructureDraft(
+        token: String,
+        nodes: List<com.example.data.model.AppStructureNode>,
+        featureFlags: com.example.data.model.AppStructureFeatureFlags? = null,
+        overrideBaseUrl: String? = null
+    ): Result<com.example.data.model.AdminAppStructureState> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            put("nodes", org.json.JSONArray().apply { nodes.forEach { put(it.toJson()) } })
+            if (featureFlags != null) put("featureFlags", featureFlags.toJson())
+        }
+        requestJson("PUT", "$baseUrl/api/admin/app-structure/draft", payload = body, token = token).mapCatching { json ->
+            com.example.data.model.AppStructureDefaults.parseAdminState(json)
+                ?: error("ذخیره پیش‌نویس ساختار برنامه ناموفق بود.")
+        }
+    }
+
+    suspend fun upsertAppStructureNode(
+        token: String,
+        node: com.example.data.model.AppStructureNode,
+        overrideBaseUrl: String? = null
+    ): Result<com.example.data.model.AdminAppStructureState> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply { put("node", node.toJson()) }
+        requestJson("POST", "$baseUrl/api/admin/app-structure/nodes", payload = body, token = token).mapCatching { json ->
+            com.example.data.model.AppStructureDefaults.parseAdminState(json)
+                ?: error("ذخیره بخش ساختار برنامه ناموفق بود.")
+        }
+    }
+
+    suspend fun deleteAppStructureNode(
+        token: String,
+        nodeId: String,
+        overrideBaseUrl: String? = null
+    ): Result<com.example.data.model.AdminAppStructureState> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val encoded = java.net.URLEncoder.encode(nodeId, "UTF-8")
+        requestJson("DELETE", "$baseUrl/api/admin/app-structure/nodes/$encoded", payload = null, token = token).mapCatching { json ->
+            com.example.data.model.AppStructureDefaults.parseAdminState(json)
+                ?: error("حذف بخش ساختار برنامه ناموفق بود.")
+        }
+    }
+
+    suspend fun publishAppStructure(
+        token: String,
+        note: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<com.example.data.model.AdminAppStructureState> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply { put("note", note.trim().take(240)) }
+        requestJson("POST", "$baseUrl/api/admin/app-structure/publish", payload = body, token = token).mapCatching { json ->
+            com.example.data.model.AppStructureDefaults.parseAdminState(json)
+                ?: error("انتشار ساختار برنامه ناموفق بود.")
+        }
+    }
+
+    suspend fun rollbackAppStructure(
+        token: String,
+        version: Int,
+        overrideBaseUrl: String? = null
+    ): Result<com.example.data.model.AdminAppStructureState> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply { put("version", version) }
+        requestJson("POST", "$baseUrl/api/admin/app-structure/rollback", payload = body, token = token).mapCatching { json ->
+            com.example.data.model.AppStructureDefaults.parseAdminState(json)
+                ?: error("بازگشت به نسخه قبلی ناموفق بود.")
+        }
+    }
+
     private fun parseProfileMeta(vararg sources: JSONObject?): Map<String, String> {
         val metaObj = sources.firstNotNullOfOrNull { src ->
             src?.optJSONObject("profileMeta") ?: src?.optJSONObject("profile_meta")

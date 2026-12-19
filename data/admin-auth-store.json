@@ -85,7 +85,8 @@
         "description": "کلوب محلی بستر پاسداشت و هم‌نوازی موسیقی اصیل اقوام و نواحی ایران است.",
         "active": true
       }
-    ]
+    ],
+    "workshops": []
   },
   "chatMessages": [],
   "chatReports": [],
@@ -93,8 +94,28 @@
   "chatRooms": [],
   "tickets": [],
   "notifications": [],
-  "portalConfig": {},
-  "auditLogs": [],
+  "portalConfig": {
+    "mok_workshops_migration": {
+      "version": 1,
+      "purgedMode": "all",
+      "purgedAtEpochMs": 1797693166817,
+      "removedCount": 0,
+      "removedIds": [],
+      "backupFile": "admin-auth-store.pre-workshop-purge-2026-12-19T15-12-46-817Z.json"
+    }
+  },
+  "auditLogs": [
+    {
+      "id": "audit_ws_purge_1797693166817",
+      "timestamp": "2026-12-19T15:12:46.817Z",
+      "actorUsername": "system_migration",
+      "actorRole": "Owner",
+      "action": "PURGE_LEGACY_WORKSHOPS",
+      "targetType": "cms_collection",
+      "targetId": "workshops",
+      "summary": "حذف ایمن 0 کارگاه قبلی (پشتیبان: admin-auth-store.pre-workshop-purge-2026-12-19T15-12-46-817Z.json، حفظ کامل داده‌های مالی و کاربران)"
+    }
+  ],
   "chairRegistrations": [],
   "pushTokens": [],
   "notificationDeliveryLogs": [],

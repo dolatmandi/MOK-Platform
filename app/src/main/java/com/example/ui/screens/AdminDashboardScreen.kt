@@ -320,6 +320,9 @@ fun AdminDashboardScreen(
     val notificationDeliveryLogs by viewModel.notificationDeliveryLogs.collectAsStateWithLifecycle()
     val cardColorThemeState = rememberCardColorThemeEditorState(cardThemeConfig)
     val cmsStudioState = rememberAdminCmsStudioState()
+    val appStructureUiState = rememberAdminAppStructureUiState()
+    val adminAppStructure by viewModel.adminAppStructure.collectAsStateWithLifecycle()
+    val adminAppStructureBusy by viewModel.adminAppStructureBusy.collectAsStateWithLifecycle()
     val spaceSubsState = rememberAdminSpaceSubscriptionsState()
     val chatOversightState = rememberAdminChatOversightUiState()
 
@@ -466,6 +469,15 @@ fun AdminDashboardScreen(
             )
             add(
                 AdminGridTileSpec(
+                    key = "APP_STRUCTURE_MANAGER",
+                    title = "مدیریت ساختار برنامه",
+                    icon = Icons.Default.AccountTree,
+                    accentColor = com.example.ui.theme.MokDeepNavy,
+                    badgeCount = if (adminAppStructure?.hasUnpublishedChanges == true) 1 else 0
+                )
+            )
+            add(
+                AdminGridTileSpec(
                     key = "APP_UPDATE_MANAGEMENT",
                     title = "مدیریت به‌روزرسانی برنامه",
                     icon = Icons.Default.SystemUpdate,
@@ -529,6 +541,9 @@ fun AdminDashboardScreen(
             }
             "APP_UPDATE_MANAGEMENT" -> {
                 viewModel.checkAppUpdateFromServer(silent = true)
+            }
+            "APP_STRUCTURE_MANAGER" -> {
+                viewModel.refreshAdminAppStructure()
             }
         }
     }
@@ -766,6 +781,7 @@ fun AdminDashboardScreen(
                         "SETTINGS_SECURITY",
                         "تنظیمات، ظاهر و امنیت",
                         setOf(
+                            "APP_STRUCTURE_MANAGER",
                             "APP_UPDATE_MANAGEMENT",
                             "CMS_TEXT_VISIBILITY",
                             "CARD_COLOR_THEME",
@@ -1008,6 +1024,24 @@ fun AdminDashboardScreen(
                             }
                         },
                         onRefreshStats = { viewModel.refreshAdminStats() }
+                    )
+                    "APP_STRUCTURE_MANAGER" -> adminAppStructureSection(
+                        uiState = appStructureUiState,
+                        state = adminAppStructure,
+                        isBusy = adminAppStructureBusy,
+                        onRefresh = { viewModel.refreshAdminAppStructure() },
+                        onSaveDraft = { nodes, flags -> viewModel.saveAppStructureDraft(nodes, flags) },
+                        onDeleteNode = { nodeId -> viewModel.deleteAppStructureNode(nodeId) },
+                        onOpenCreate = { parentId ->
+                            appStructureUiState.isCreatingNew = true
+                            appStructureUiState.editingNode = com.example.data.model.AppStructureNode(
+                                id = "",
+                                parentId = parentId,
+                                title = "",
+                                placement = if (parentId.isBlank()) "HOME_FEATURED" else "SUBMENU",
+                                targetType = if (parentId.isBlank()) "SUBMENU" else "DYNAMIC_PAGE"
+                            )
+                        }
                     )
                     "CMS_TEXT_VISIBILITY" -> adminCmsTextAndVisibilitySection(
                         state = cmsStudioState,
@@ -2269,6 +2303,13 @@ fun AdminDashboardScreen(
         config = cmsConfig,
         onSaveConfig = { updated -> viewModel.saveCmsConfig(updated) },
         onResetAll = { viewModel.resetCmsConfig() }
+    )
+    AdminAppStructureDialogs(
+        uiState = appStructureUiState,
+        state = adminAppStructure,
+        onUpsertNode = { node -> viewModel.upsertAppStructureNode(node) },
+        onPublish = { note -> viewModel.publishAppStructure(note) },
+        onRollback = { version -> viewModel.rollbackAppStructure(version) }
     )
     if (showEventDialog) {
         val existingLinkedTimer = editingEvent?.let { target ->

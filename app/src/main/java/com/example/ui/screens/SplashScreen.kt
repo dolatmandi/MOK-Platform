@@ -111,7 +111,9 @@ fun SplashScreen(
     onEnterApp: () -> Unit = {},
     onRegisterClick: () -> Unit = onEnterApp,
     onGuestEnterClick: () -> Unit = onEnterApp,
-    onNavigateQuickTarget: (String) -> Unit = { onEnterApp() }
+    onNavigateQuickTarget: (String) -> Unit = { onEnterApp() },
+    appStructure: com.example.data.model.AppStructurePayload = com.example.data.model.AppStructureDefaults.defaultPayload(),
+    onOpenDynamicNode: (com.example.data.model.AppStructureNode) -> Unit = {}
 ) {
     val reduceMotion = LocalReduceMotion.current
     val logoScale = remember { Animatable(if (reduceMotion) 1f else 0.88f) }
@@ -426,6 +428,75 @@ fun SplashScreen(
                                 )
                             }
                         }
+                        }
+
+                        // Server-Driven custom menu cards published via Admin Panel ("مدیریت ساختار برنامه")
+                        if (appStructure.featureFlags.dynamicMenusEnabled) {
+                            val customHomeNodes = remember(appStructure.nodes) {
+                                appStructure.nodes
+                                    .filter { it.enabled && !it.isSystem && it.parentId.isBlank() && it.placement in setOf("HOME_FEATURED", "HOME_GRID", "HOME_EXTRA") }
+                                    .sortedWith(compareBy<com.example.data.model.AppStructureNode> { it.sortOrder }.thenBy { it.id })
+                            }
+                            customHomeNodes.forEach { dynNode ->
+                                Surface(
+                                    onClick = { onOpenDynamicNode(dynNode) },
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = clubsBg,
+                                    border = BorderStroke(1.3.dp, clubsBorder),
+                                    shadowElevation = 5.dp,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 54.dp)
+                                        .testTag("splash_dynamic_node_${dynNode.id}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .then(if (clubsGrad != null) Modifier.background(clubsGrad) else Modifier)
+                                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(38.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(GoldAccent),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = com.example.data.model.AppStructureDefaults.resolveIcon(dynNode.iconKey),
+                                                contentDescription = dynNode.title,
+                                                tint = MokMidnight,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Text(
+                                                text = dynNode.title,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = GoldLight,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            if (dynNode.subtitle.isNotBlank()) {
+                                                Text(
+                                                    text = dynNode.subtitle,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = WarmWhite.copy(alpha = 0.90f)
+                                                )
+                                            }
+                                        }
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                            contentDescription = "ورود به ${dynNode.title}",
+                                            tint = WarmWhite.copy(alpha = 0.92f)
+                                        )
+                                    }
+                                }
+                            }
                         }
 
                         // Musical divider with centered yellow MusicNote icon

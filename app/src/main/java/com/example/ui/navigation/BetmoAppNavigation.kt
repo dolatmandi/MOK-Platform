@@ -675,6 +675,8 @@ private fun BetmoMainPortal(
     val externalLinks by viewModel.externalLinks.collectAsStateWithLifecycle()
     val events by viewModel.events.collectAsStateWithLifecycle()
     val workshops by viewModel.workshops.collectAsStateWithLifecycle()
+    val appStructure by viewModel.appStructure.collectAsStateWithLifecycle()
+    var dynamicNodeStack by remember { mutableStateOf<List<com.example.data.model.AppStructureNode>>(emptyList()) }
     val artists by viewModel.artists.collectAsStateWithLifecycle()
     val venues by viewModel.venues.collectAsStateWithLifecycle()
     val campaigns by viewModel.campaigns.collectAsStateWithLifecycle()
@@ -2186,6 +2188,21 @@ private fun BetmoMainPortal(
                                     },
                                     onNavigateQuickTarget = { targetKey ->
                                         navigateToElevatorFloorKey(targetKey)
+                                    },
+                                    appStructure = appStructure,
+                                    onOpenDynamicNode = { node ->
+                                        when {
+                                            node.targetType.equals("SUBMENU", ignoreCase = true) ||
+                                                node.targetType.equals("DYNAMIC_PAGE", ignoreCase = true) -> {
+                                                dynamicNodeStack = listOf(node)
+                                            }
+                                            node.targetType.equals("EXTERNAL_URL", ignoreCase = true) && node.targetRoute.isNotBlank() -> {
+                                                inAppBrowserTarget = node.title to node.targetRoute
+                                            }
+                                            node.targetRoute.isNotBlank() -> {
+                                                navigateToElevatorFloorKey(node.targetRoute.uppercase())
+                                            }
+                                        }
                                     }
                                 )
                             }
@@ -6060,6 +6077,46 @@ private fun BetmoMainPortal(
             url = url,
             onDismiss = { inAppBrowserTarget = null }
         )
+    }
+
+    if (dynamicNodeStack.isNotEmpty()) {
+        val currentNode = dynamicNodeStack.last()
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = {
+                dynamicNodeStack = if (dynamicNodeStack.size > 1) dynamicNodeStack.dropLast(1) else emptyList()
+            },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            com.example.ui.screens.DynamicStructureScreen(
+                node = currentNode,
+                structure = appStructure,
+                onBack = {
+                    dynamicNodeStack = if (dynamicNodeStack.size > 1) dynamicNodeStack.dropLast(1) else emptyList()
+                },
+                onOpenChildNode = { child ->
+                    when {
+                        child.targetType.equals("SUBMENU", ignoreCase = true) ||
+                            child.targetType.equals("DYNAMIC_PAGE", ignoreCase = true) -> {
+                            dynamicNodeStack = dynamicNodeStack + child
+                        }
+                        child.targetType.equals("EXTERNAL_URL", ignoreCase = true) && child.targetRoute.isNotBlank() -> {
+                            inAppBrowserTarget = child.title to child.targetRoute
+                        }
+                        child.targetRoute.isNotBlank() -> {
+                            dynamicNodeStack = emptyList()
+                            navigateToElevatorFloorKey(child.targetRoute.uppercase())
+                        }
+                    }
+                },
+                onOpenExternalUrl = { title, url ->
+                    inAppBrowserTarget = title to url
+                },
+                onOpenInternalRoute = { route ->
+                    dynamicNodeStack = emptyList()
+                    navigateToElevatorFloorKey(route.uppercase())
+                }
+            )
+        }
     }
 
     activeCmsEditTarget?.let { target ->

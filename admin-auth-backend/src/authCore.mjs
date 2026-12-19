@@ -9,6 +9,16 @@ import {
   verifyIdentityRecoveryFlow,
 } from "./recoveryModule.mjs";
 import {
+  buildPublicStructurePayload,
+  deleteDraftNode,
+  ensureAppStructureState,
+  getAdminStructurePayload,
+  publishAppStructure,
+  rollbackAppStructure,
+  saveDraftStructure,
+  upsertDraftNode,
+} from "./appStructureModule.mjs";
+import {
   applyApprovalValidityDates,
   applyRenewalValidityDates,
   buildSectionAuditEntry,
@@ -6891,17 +6901,168 @@ export class BetmoAuthService {
         safePortalConfig.mok_active_ensembles_config.updatedAtEpochMs || this.nowFn()
       );
     }
+    const callerRole = this._resolveStructureCallerRole(args?.token || "");
+    const appStructure = buildPublicStructurePayload(this.state, callerRole, this.nowFn());
+    safePortalConfig.mok_app_structure = appStructure;
+    const syncHashInput = JSON.stringify({
+      structEtag: appStructure.etag,
+      wsIds: (collections.workshops || []).map((w) => `${w.id}:${w.updatedAt || ""}:${w.active !== false}`),
+      evIds: (collections.events || []).map((e) => `${e.id}:${e.updatedAt || ""}`),
+      cmsAt: safePortalConfig.mok_cms_config?.updatedAtEpochMs || 0,
+      themeAt: safePortalConfig.mok_card_theme_config?.updatedAtEpochMs || 0,
+      ensAt: safePortalConfig.mok_active_ensembles_config?.updatedAtEpochMs || 0,
+    });
+    const syncEtag = `"mok-sync-v${appStructure.version}-${crypto.createHash("sha256").update(syncHashInput).digest("hex").slice(0, 20)}"`;
     return {
       ok: true,
       status: 200,
+      etag: syncEtag,
       data: {
         serverNowMs: this.nowFn(),
+        syncVersion: appStructure.version,
+        syncEtag,
         portalConfig: safePortalConfig,
+        appStructure,
         teamForumPublicInfo: { ...TEAM_FORUM_PUBLIC_INFO },
         btmoOverview: getBtmoPublicOverview(this.state, this.nowFn()).data,
         collections,
       },
     };
+  }
+
+  _resolveStructureCallerRole(token = "") {
+    const clean = String(token || "").trim();
+    if (!clean) return "";
+    const adminRes = this.requireActiveAdmin(clean);
+    if (adminRes.ok) {
+      return adminRes.admin.role === "Owner" ? "OWNER" : "ADMIN";
+    }
+    const userRes = typeof this.verifyUserSession === "function" ? this.verifyUserSession(clean) : null;
+    if (userRes?.ok && userRes.user) {
+      const role = String(userRes.user.role || "USER").toUpperCase();
+      if (role === "MEMBER" || userRes.user.isMember) return "MEMBER";
+      return "AUTHENTICATED";
+    }
+    return "";
+  }
+
+  _requireAppStructureAdmin(token) {
+    const auth = this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    if (auth.admin.role !== "Owner" && auth.admin.role !== "Admin") {
+      const perms = Array.isArray(auth.admin.permissions) ? auth.admin.permissions : [];
+      if (!hasEffectivePermission(perms, "PAGES")) {
+        return {
+          ok: false,
+          status: 403,
+          code: "INSUFFICIENT_PERMISSION",
+          message: "فقط مالک، مدیر ارشد یا ادمین دارای دسترسی صفحات مجاز به مدیریت ساختار برنامه است.",
+        };
+      }
+    }
+    return auth;
+  }
+
+  getPublicAppStructure({ token = "" } = {}) {
+    const role = this._resolveStructureCallerRole(token);
+    const payload = buildPublicStructurePayload(this.state, role, this.nowFn());
+    return { ok: true, status: 200, etag: payload.etag, data: payload };
+  }
+
+  getAdminAppStructure({ token = "" } = {}) {
+    const auth = this._requireAppStructureAdmin(token);
+    if (!auth.ok) return auth;
+    return { ok: true, status: 200, data: getAdminStructurePayload(this.state, this.nowFn()) };
+  }
+
+  saveAppStructureDraft({ token = "", nodes = [], featureFlags = null } = {}) {
+    const auth = this._requireAppStructureAdmin(token);
+    if (!auth.ok) return auth;
+    const actor = auth.admin.displayName || auth.admin.username || auth.admin.phone || "";
+    const res = saveDraftStructure(this.state, nodes, featureFlags, actor, this.nowFn());
+    if (!res.ok) return { ok: false, status: 400, code: res.code, message: res.message };
+    this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "UPDATE_APP_STRUCTURE_DRAFT",
+      targetType: "portal_config",
+      targetId: "mok_app_structure",
+      summary: `به‌روزرسانی پیش‌نویس ساختار برنامه (${res.config.draftNodes.length} بخش)`,
+    });
+    this._persist();
+    return { ok: true, status: 200, data: getAdminStructurePayload(this.state, this.nowFn()) };
+  }
+
+  upsertAppStructureNode({ token = "", node = null } = {}) {
+    const auth = this._requireAppStructureAdmin(token);
+    if (!auth.ok) return auth;
+    const actor = auth.admin.displayName || auth.admin.username || auth.admin.phone || "";
+    const res = upsertDraftNode(this.state, node, actor, this.nowFn());
+    if (!res.ok) return { ok: false, status: 400, code: res.code, message: res.message };
+    this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "UPSERT_APP_STRUCTURE_NODE",
+      targetType: "app_structure_node",
+      targetId: String(node?.id || ""),
+      summary: `ذخیره بخش «${String(node?.title || "").slice(0, 60)}» در پیش‌نویس ساختار برنامه`,
+    });
+    this._persist();
+    return { ok: true, status: 200, data: getAdminStructurePayload(this.state, this.nowFn()) };
+  }
+
+  deleteAppStructureNode({ token = "", nodeId = "" } = {}) {
+    const auth = this._requireAppStructureAdmin(token);
+    if (!auth.ok) return auth;
+    const actor = auth.admin.displayName || auth.admin.username || auth.admin.phone || "";
+    const res = deleteDraftNode(this.state, nodeId, actor, this.nowFn());
+    if (!res.ok) return { ok: false, status: res.code === "NOT_FOUND" ? 404 : 400, code: res.code, message: res.message };
+    this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "DELETE_APP_STRUCTURE_NODE",
+      targetType: "app_structure_node",
+      targetId: String(nodeId || ""),
+      summary: `حذف بخش ${String(nodeId || "")} از پیش‌نویس ساختار برنامه`,
+    });
+    this._persist();
+    return { ok: true, status: 200, data: getAdminStructurePayload(this.state, this.nowFn()) };
+  }
+
+  publishAppStructure({ token = "", note = "" } = {}) {
+    const auth = this._requireAppStructureAdmin(token);
+    if (!auth.ok) return auth;
+    const actor = auth.admin.displayName || auth.admin.username || auth.admin.phone || "";
+    const res = publishAppStructure(this.state, note, actor, this.nowFn());
+    if (!res.ok) return { ok: false, status: 400, code: res.code, message: res.message };
+    this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "PUBLISH_APP_STRUCTURE",
+      targetType: "portal_config",
+      targetId: "mok_app_structure",
+      summary: `انتشار نسخه ${res.config.publishedVersion} ساختار برنامه (${res.config.publishedNodes.length} بخش)`,
+    });
+    this._persist();
+    return { ok: true, status: 200, data: getAdminStructurePayload(this.state, this.nowFn()) };
+  }
+
+  rollbackAppStructure({ token = "", version = 0 } = {}) {
+    const auth = this._requireAppStructureAdmin(token);
+    if (!auth.ok) return auth;
+    const actor = auth.admin.displayName || auth.admin.username || auth.admin.phone || "";
+    const res = rollbackAppStructure(this.state, version, actor, this.nowFn());
+    if (!res.ok) return { ok: false, status: 404, code: res.code, message: res.message };
+    this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "ROLLBACK_APP_STRUCTURE",
+      targetType: "portal_config",
+      targetId: "mok_app_structure",
+      summary: `بازگشت ساختار برنامه به نسخه ${version} و انتشار نسخه جدید ${res.config.publishedVersion}`,
+    });
+    this._persist();
+    return { ok: true, status: 200, data: getAdminStructurePayload(this.state, this.nowFn()) };
   }
 
   savePortalConfig({ token, key, value }) {

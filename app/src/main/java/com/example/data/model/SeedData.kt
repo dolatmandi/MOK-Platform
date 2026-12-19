@@ -342,60 +342,7 @@ object SeedData {
         )
     )
 
-    val defaultWorkshops: List<Workshop> = listOf(
-        Workshop(
-            id = "ws_ensemble_kermanshah",
-            title = "کارگاه رایگان هم‌نوازی و اصول اجرای صحنه‌ای",
-            instructor = "اساتید همکار تشکل‌های کرمانشاه",
-            free = true,
-            priceText = "رایگان",
-            dateText = "ثبت‌نام جاری",
-            timeText = "۱۶:۰۰",
-            location = "پلاتو مرکزی تشکل‌ها",
-            conditions = "آزاد برای علاقه‌مندان و اعضای تشکل‌ها (آشنایی مقدماتی با یک ساز یا آواز)",
-            description = "آماده‌سازی گروه‌ها و هنرجویان برای حضور در شب‌های موسیقی کرمانشاه و آشنایی با اجراهای گروهی.",
-            active = true
-        ),
-        Workshop(
-            id = "ws_free_rhythm_kermanshah",
-            title = "کارگاه رایگان آشنایی با ریتم، دف و موسیقی بومی",
-            instructor = "انجمن موسیقی شهروندی و دانش‌آموزی",
-            free = true,
-            priceText = "رایگان",
-            dateText = "پنجشنبه‌ها — ثبت‌نام آزاد",
-            timeText = "۱۵:۳۰",
-            location = "تالار فرهنگ کرمانشاه",
-            conditions = "رایگان و مناسب عموم علاقه‌مندان، دانش‌آموزان و خانواده‌ها",
-            description = "نشست آموزشی و تجربه‌محور جهت آشنایی با وزن‌خوانی، ریتم‌های مقامی و هم‌خوانی.",
-            active = true
-        ),
-        Workshop(
-            id = "ws_sound_production",
-            title = "کارگاه تخصصی صدابرداری و تولید اثر گروهی",
-            instructor = "تیم فنی ARC MUSIC",
-            free = false,
-            priceText = "۹۵۰,۰۰۰ تومان (دارای گواهی مهارتی)",
-            dateText = "دوره تخصصی ماهانه",
-            timeText = "۱۷:۰۰",
-            location = "استودیو همکار کرمانشاه",
-            conditions = "ویژه اعضای جامعه اختصاصی، اطلس هنرمندان و انجلسهای تأییدشده",
-            description = "آموزش عملی ضبط، میکس پایه و آماده‌سازی فایل نهایی برای انتشار در برگ‌ریزان.",
-            active = true
-        ),
-        Workshop(
-            id = "ws_paid_arrangement",
-            title = "مسترکلاس آهنگسازی، تنظیم و پارتیتورنویسی",
-            instructor = "مرکز مهارت‌آموزی موسیقی",
-            free = false,
-            priceText = "۱,۲۰۰,۰۰۰ تومان",
-            dateText = "ظرفیت محدود — ثبت‌نام تخصصی",
-            timeText = "۱۸:۳۰",
-            location = "مرکز تخصصی موسیقی MOK",
-            conditions = "مخصوص اعضای جامعه اختصاصی و انجلسها؛ با امکان دریافت مدرک مهارتی",
-            description = "کارگاه پیشرفته تنظیم قطعات چندصدایی، ارکستراسیون و آماده‌سازی رپرتوار اجرایی.",
-            active = true
-        )
-    )
+    val defaultWorkshops: List<Workshop> = emptyList()
 
     val defaultVenues: List<Venue> = listOf(
         Venue(

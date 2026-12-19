@@ -164,7 +164,7 @@ fun BetmoTopBar(
     val barIconColor = if (resolved.hasIconOverride || resolved.hasSurfaceOverride) resolved.iconTintColor else GoldLight
 
     BoxWithConstraints {
-        val isCompactBar = maxWidth < 380.dp
+        val isCompactBar = maxWidth < 430.dp
         Column(modifier = if (barGrad != null) Modifier.background(barGrad) else Modifier) {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -187,7 +187,7 @@ fun BetmoTopBar(
                 title = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(if (isCompactBar) 6.dp else 10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(if (isCompactBar) 5.dp else 10.dp)
                     ) {
                         Surface(
                             shape = RoundedCornerShape(10.dp),
@@ -197,7 +197,7 @@ fun BetmoTopBar(
                             ),
                             color = barContainer,
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(if (isCompactBar) 30.dp else 34.dp)
                                 .testTag("top_bar_logo")
                         ) {
                             Image(
@@ -213,7 +213,15 @@ fun BetmoTopBar(
                         Column(modifier = Modifier.weight(1f, fill = false)) {
                             Text(
                                 text = title,
-                                style = MaterialTheme.typography.titleMedium,
+                                style = if (isCompactBar) {
+                                    MaterialTheme.typography.titleSmall.copy(
+                                        fontSize = 13.sp,
+                                        lineHeight = 16.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                } else {
+                                    MaterialTheme.typography.titleMedium
+                                },
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 color = barTitleColor
@@ -223,7 +231,14 @@ fun BetmoTopBar(
                                     "chrome.topbar.brand_subtitle",
                                     if (showBtmoAccent) "مرکز تخصصی MOK" else "MOK | موسیقی کرمانشاه"
                                 ),
-                                style = MaterialTheme.typography.labelSmall,
+                                style = if (isCompactBar) {
+                                    MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 9.5.sp,
+                                        lineHeight = 12.sp
+                                    )
+                                } else {
+                                    MaterialTheme.typography.labelSmall
+                                },
                                 color = barSubtitleColor,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -252,6 +267,7 @@ fun BetmoTopBar(
                         BackendConnectionStatusBar(
                             syncState = syncState,
                             onRetry = onRetrySync,
+                            compact = isCompactBar,
                             modifier = Modifier.padding(end = 2.dp)
                         )
                     }
@@ -274,24 +290,24 @@ fun BetmoTopBar(
                         ) {
                             Row(
                                 modifier = Modifier.padding(
-                                    horizontal = if (isCompactBar) 7.dp else 9.dp,
-                                    vertical = 5.dp
+                                    horizontal = if (isCompactBar) 5.dp else 9.dp,
+                                    vertical = if (isCompactBar) 4.dp else 5.dp
                                 ),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                horizontalArrangement = Arrangement.spacedBy(if (isCompactBar) 3.dp else 5.dp)
                             ) {
                                 val chipInk = if (resolved.hasButtonOverride) resolved.buttonContentColor else barIconColor
                                 Icon(
                                     imageVector = Icons.Default.Apartment,
                                     contentDescription = null,
                                     tint = chipInk,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(if (isCompactBar) 15.dp else 18.dp)
                                 )
                                 Text(
                                     text = stringResource(R.string.top_bar_floors_elevator),
                                     style = MaterialTheme.typography.labelSmall.copy(
-                                        fontSize = if (isCompactBar) 10.5.sp else 11.5.sp,
-                                        lineHeight = 14.sp
+                                        fontSize = if (isCompactBar) 9.5.sp else 11.5.sp,
+                                        lineHeight = if (isCompactBar) 12.sp else 14.sp
                                     ),
                                     fontWeight = FontWeight.Bold,
                                     color = chipInk,
@@ -356,7 +372,8 @@ fun BetmoTopBar(
 fun BackendConnectionStatusBar(
     syncState: BackendSyncState,
     onRetry: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     val isConnected = when (syncState.status) {
         SyncConnectionStatus.ONLINE -> true
@@ -393,11 +410,21 @@ fun BackendConnectionStatusBar(
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
+            style = if (compact) {
+                MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 9.5.sp,
+                    lineHeight = 12.sp
+                )
+            } else {
+                MaterialTheme.typography.labelSmall
+            },
             fontWeight = FontWeight.Bold,
             color = contentColor,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+            modifier = Modifier.padding(
+                horizontal = if (compact) 6.dp else 9.dp,
+                vertical = if (compact) 3.dp else 4.dp
+            )
         )
     }
 }
@@ -1411,12 +1438,12 @@ fun BetmoContactFooter(
             onClick = handleOpenNews,
             modifier = modifier
                 .fillMaxWidth()
-                .heightIn(min = 84.dp)
+                .heightIn(min = 66.dp)
                 .testTag("global_mok_news_banner"),
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(16.dp),
             color = if (bannerGrad != null) Color.Transparent else bannerSurface,
             border = BorderStroke(1.2.dp, bannerBorderBrush),
-            shadowElevation = 5.dp
+            shadowElevation = 4.dp
         ) {
             Row(
                 modifier = Modifier
@@ -1429,12 +1456,12 @@ fun BetmoContactFooter(
                                 Brush.verticalGradient(listOf(DarkBrown, LuxuryBlack))
                             }
                     )
-                    .padding(horizontal = 16.dp, vertical = 18.dp),
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(1.2.dp, if (bannerResolved.hasBorderOverride) bannerResolved.borderColor else GoldAccent),
                     color = bannerSurface
                 ) {
@@ -1444,8 +1471,8 @@ fun BetmoContactFooter(
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .padding(2.dp)
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(8.dp))
                     )
                 }
 
@@ -1465,14 +1492,14 @@ fun BetmoContactFooter(
                     shape = CircleShape,
                     color = GoldAccent.copy(alpha = 0.20f),
                     border = BorderStroke(1.dp, GoldLight.copy(alpha = 0.65f)),
-                    modifier = Modifier.size(38.dp)
+                    modifier = Modifier.size(32.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                             contentDescription = "ورود به اخبار MOK",
                             tint = if (bannerResolved.hasIconOverride || bannerResolved.hasSurfaceOverride) bannerResolved.iconTintColor else GoldLight,
-                            modifier = Modifier.size(19.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }

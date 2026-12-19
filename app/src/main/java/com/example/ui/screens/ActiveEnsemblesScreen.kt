@@ -144,45 +144,45 @@ fun ActiveEnsemblesScreen(
                     .fillMaxSize()
                     .widthIn(max = 760.dp)
                     .testTag("active_ensembles_list"),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                contentPadding = PaddingValues(12.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
             ) {
                 item {
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = MokDeepNavy,
-                        border = BorderStroke(1.4.dp, MetallicGoldBrush),
-                        shadowElevation = 6.dp,
+                        border = BorderStroke(1.3.dp, MetallicGoldBrush),
+                        shadowElevation = 4.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                horizontalArrangement = Arrangement.spacedBy(9.dp)
                             ) {
                                 Surface(
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = RoundedCornerShape(11.dp),
                                     color = GoldAccent,
-                                    modifier = Modifier.size(48.dp)
+                                    modifier = Modifier.size(40.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
                                             imageVector = Icons.Default.LibraryMusic,
                                             contentDescription = "گروه‌نوازی‌های فعال",
                                             tint = MokMidnight,
-                                            modifier = Modifier.size(26.dp)
+                                            modifier = Modifier.size(22.dp)
                                         )
                                     }
                                 }
                                 Column(
                                     modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     Text(
                                         text = "گروه‌نوازی‌های فعال",
@@ -197,7 +197,7 @@ fun ActiveEnsemblesScreen(
                                     )
                                 }
                                 Surface(
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(10.dp),
                                     color = GoldAccent.copy(alpha = 0.18f),
                                     border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.65f))
                                 ) {
@@ -206,7 +206,7 @@ fun ActiveEnsemblesScreen(
                                         style = MaterialTheme.typography.labelMedium,
                                         color = GoldLight,
                                         fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                     )
                                 }
                             }
@@ -250,7 +250,7 @@ fun ActiveEnsemblesScreen(
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Spacer(Modifier.width(6.dp))
-                                        Text("+ افزودن گزینه", fontWeight = FontWeight.Bold)
+                                        Text("افزودن گزینه", fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
@@ -340,7 +340,7 @@ fun ActiveEnsemblesScreen(
                                 )
                                 Text(
                                     text = if (canManage) {
-                                        "از دکمه «+ افزودن گزینه» برای ایجاد مسیرهای جدید استفاده کنید."
+                                        "از دکمه «افزودن گزینه» برای ایجاد مسیرهای جدید استفاده کنید."
                                     } else {
                                         "می‌توانید از ساختار کامل گروه‌نوازی استفاده کنید."
                                     },
@@ -374,6 +374,7 @@ fun ActiveEnsemblesScreen(
                         onOpenContactPage = onOpenContact
                     )
                 }
+                item { Spacer(Modifier.height(72.dp)) }
             }
         }
     }
@@ -479,13 +480,13 @@ private fun ActiveEnsembleCard(
         onClick = {
             primaryPath?.let(onOpenBandPath)
         },
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(14.dp),
         color = if (item.enabled) WarmWhite else CreamBg.copy(alpha = 0.72f),
         border = BorderStroke(
-            width = 1.4.dp,
+            width = 1.3.dp,
             color = if (item.enabled) palette.borderColor.copy(alpha = 0.72f) else TextSecondary.copy(alpha = 0.35f)
         ),
-        shadowElevation = if (item.enabled) 4.dp else 1.dp,
+        shadowElevation = if (item.enabled) 3.dp else 1.dp,
         modifier = Modifier
             .fillMaxWidth()
             .alpha(if (item.enabled) 1f else 0.78f)
@@ -494,18 +495,18 @@ private fun ActiveEnsembleCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(11.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(10.dp),
                     color = palette.primary,
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier.size(40.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
@@ -655,7 +656,7 @@ private fun ActiveEnsembleCard(
                             style = MaterialTheme.typography.labelMedium,
                             color = BandInkDark,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
                     }
                     Text(
@@ -1109,7 +1110,9 @@ fun ActiveEnsembleEditorDialog(
                                         pillarId = selectedPillar.key,
                                         categoryId = categoryNode.id,
                                         subCategoryId = subCategoryNode?.id.orEmpty(),
-                                        primaryAgeGroup = finalAges.first().key,
+                                        primaryAgeGroup = initialItem?.primaryAgeGroup
+                                            ?.takeIf { prev -> finalAges.any { it.key == prev } }
+                                            ?: finalAges.first().key,
                                         enabledAgeGroups = finalAges.map { it.key },
                                         enabled = initialItem?.enabled ?: true,
                                         sortOrder = initialItem?.sortOrder ?: 0

@@ -12,17 +12,21 @@ function makeTempStore() {
 }
 
 async function createAuthedUsers(service, ownerToken) {
-  const u1 = await service.registerPortalUser({
+  const u1 = await service.registerUser({
     firstName: "سارا",
     lastName: "احمدی",
     phone: "09181110001",
+    nationalId: "1234567891",
     password: "StrongPassword1!",
+    confirmPassword: "StrongPassword1!",
   });
-  const u2 = await service.registerPortalUser({
+  const u2 = await service.registerUser({
     firstName: "رضا",
     lastName: "کریمی",
     phone: "09181110002",
+    nationalId: "0012345679",
     password: "StrongPassword2!",
+    confirmPassword: "StrongPassword2!",
   });
   assert.equal(u1.ok, true);
   assert.equal(u2.ok, true);
@@ -46,7 +50,13 @@ test("Barg-Rizan videos default newest-first with 10 videos, support all 5 sorts
       password: "OwnerPassword#123",
     });
     assert.equal(loginAdmin.ok, true);
-    const ownerToken = loginAdmin.data.token;
+    const rotated = service.changePassword({
+      token: loginAdmin.data.token,
+      newPassword: "OwnerPasswordRotated#2026!",
+      confirmPassword: "OwnerPasswordRotated#2026!",
+    });
+    assert.equal(rotated.ok, true);
+    const ownerToken = rotated.data.token;
 
     const { user1, user2 } = await createAuthedUsers(service, ownerToken);
 

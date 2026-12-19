@@ -90,8 +90,8 @@ fun MokAdminTheme(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         MaterialTheme(
             colorScheme = MokAdminColorScheme,
-            typography = MaterialTheme.typography,
-            shapes = MaterialTheme.shapes,
+            typography = BetmoTypography,
+            shapes = BetmoShapes,
             content = content
         )
     }

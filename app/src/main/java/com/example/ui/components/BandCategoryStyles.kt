@@ -149,10 +149,10 @@ fun BandHeaderBanner(
             modifier = modifier
                 .fillMaxWidth()
                 .testTag("band_header_banner"),
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(16.dp),
             color = BandHeaderGray,
             border = BorderStroke(1.dp, Color(0xFFD0D4DD)),
-            shadowElevation = 2.dp
+            shadowElevation = 1.5.dp
         ) {
             Box(modifier = Modifier.fillMaxWidth()) {
                 Image(
@@ -176,8 +176,8 @@ fun BandHeaderBanner(
                         )
                 )
                 Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.padding(13.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -185,13 +185,14 @@ fun BandHeaderBanner(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(10.dp),
                             color = BandHeaderText,
-                            modifier = Modifier.size(42.dp)
+                            modifier = Modifier.size(36.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
@@ -201,7 +202,7 @@ fun BandHeaderBanner(
                                 )
                             }
                         }
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "گروه‌نوازی",
                                 style = MaterialTheme.typography.headlineSmall,
@@ -284,7 +285,7 @@ fun BandPillarAccordionBar(
 ) {
     val palette = bandPaletteFor(pillarId)
     val reduceMotion = LocalReduceMotion.current
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(13.dp)
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Surface(
@@ -293,8 +294,8 @@ fun BandPillarAccordionBar(
                 .testTag("band_pillar_${pillarId.key}"),
             shape = shape,
             color = Color.White,
-            border = BorderStroke(1.6.dp, palette.borderColor.copy(alpha = if (expanded) 0.95f else 0.55f)),
-            shadowElevation = if (expanded) 4.dp else 1.5.dp
+            border = BorderStroke(1.4.dp, palette.borderColor.copy(alpha = if (expanded) 0.95f else 0.55f)),
+            shadowElevation = if (expanded) 3.dp else 1.dp
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Surface(
@@ -302,26 +303,26 @@ fun BandPillarAccordionBar(
                     contentColor = palette.onPrimary,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = 60.dp)
+                        .defaultMinSize(minHeight = 52.dp)
                         .clickable(onClick = onToggle)
                         .testTag("band_pillar_header_${pillarId.key}")
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(
                             modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(8.dp),
                                 color = palette.onPrimary.copy(alpha = 0.16f),
-                                modifier = Modifier.size(34.dp)
+                                modifier = Modifier.size(30.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
@@ -367,8 +368,8 @@ fun BandPillarAccordionBar(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                            .padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                         content = content
                     )
                 }
@@ -404,9 +405,9 @@ fun BandCategoryRowBar(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = 50.dp)
+                        .defaultMinSize(minHeight = 48.dp)
                         .clickable(onClick = onToggle)
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
                         .testTag("band_cat_header_${pillarId.key}_$categoryId"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween

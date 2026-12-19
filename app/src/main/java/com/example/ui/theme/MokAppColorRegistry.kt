@@ -1442,9 +1442,16 @@ fun MokThemedScreenContainer(
         defaultBackgroundColor = defaultBackgroundColor,
         defaultAccentColor = GoldAccent
     )
-    val adaptedScheme = mokAdaptedColorScheme(MaterialTheme.colorScheme, resolved)
+    val isScreenSpecificSurfaceOverride =
+        resolved.scope == MokColorResolutionScope.CARD &&
+            (resolved.hasSurfaceOverride || resolved.hasCustomGradient)
+    val hasScreenBgOverride = resolved.hasBackgroundOverride || isScreenSpecificSurfaceOverride
+    val adaptedScheme = if (hasScreenBgOverride) {
+        mokAdaptedColorScheme(MaterialTheme.colorScheme, resolved)
+    } else {
+        MaterialTheme.colorScheme
+    }
     val gradientBrush = resolved.surfaceGradientBrush()
-    val hasScreenBgOverride = resolved.hasBackgroundOverride || resolved.hasSurfaceOverride || resolved.hasCustomGradient
     val bgModifier = when {
         gradientBrush != null && hasScreenBgOverride -> Modifier.background(gradientBrush)
         hasScreenBgOverride -> Modifier.background(resolved.backgroundColor)

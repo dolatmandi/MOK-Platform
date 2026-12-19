@@ -24,10 +24,21 @@ import com.example.data.model.PortalAuthSession
 import com.example.data.model.SeedData
 import com.example.data.model.UserRole
 import com.example.data.repository.PreferencesRepository
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Color
 import com.example.ui.screens.ActiveEnsemblesScreen
+import com.example.ui.screens.BandExplorerScreen
 import com.example.ui.screens.QuickAccessHubScreen
 import com.example.ui.screens.SplashScreen
 import com.example.ui.theme.BetmoTheme
+import com.example.ui.theme.CreamBg
+import com.example.ui.theme.LocalMokCardThemeConfig
+import com.example.ui.theme.MokCardColorOverride
+import com.example.ui.theme.MokCardThemeConfig
+import com.example.ui.theme.MokThemeSections
+import com.example.ui.theme.MokThemedScreenContainer
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -336,5 +347,79 @@ class MokActiveEnsemblesTest {
         assertTrue(pagesAdmin.hasPermission("PAGES"))
         assertTrue(!eventsAdmin.hasPermission("PAGES"))
         assertTrue(!user.isAdminSession)
+    }
+
+    @Test
+    fun bandExplorer_ignoresSectionCardOverrideOnScreenCanvasAndKeepsSearchReadable() {
+        val liveServerConfig = MokCardThemeConfig(
+            sectionOverrides = mapOf(
+                MokThemeSections.GROUP_PERFORMANCE to MokCardColorOverride(
+                    shadeIndex = 0,
+                    customHex = "#2E7D5B"
+                )
+            )
+        )
+        var observedSurface: Color? = null
+        var observedContent: Color? = null
+        var observedExplicitBgSurface: Color? = null
+
+        val explicitScreenConfig = MokCardThemeConfig(
+            cardOverrides = mapOf(
+                "screen_band" to MokCardColorOverride(customHex = "#1E3A5F")
+            )
+        )
+
+        composeRule.setContent {
+            BetmoTheme(reduceMotion = true) {
+                CompositionLocalProvider(LocalMokCardThemeConfig provides liveServerConfig) {
+                    MokThemedScreenContainer(
+                        componentId = "screen_band",
+                        sectionId = MokThemeSections.GROUP_PERFORMANCE,
+                        defaultBackgroundColor = CreamBg
+                    ) {
+                        observedSurface = MaterialTheme.colorScheme.surface
+                        observedContent = LocalContentColor.current
+                        BandExplorerScreen(
+                            selectedPath = null,
+                            contactSettings = SeedData.defaultContactSettings,
+                            onSelectPath = {},
+                            onOpenPathDetail = {},
+                            onOpenContact = {}
+                        )
+                    }
+                }
+                CompositionLocalProvider(LocalMokCardThemeConfig provides explicitScreenConfig) {
+                    MokThemedScreenContainer(
+                        componentId = "screen_band",
+                        sectionId = MokThemeSections.GROUP_PERFORMANCE,
+                        defaultBackgroundColor = CreamBg
+                    ) {
+                        observedExplicitBgSurface = MaterialTheme.colorScheme.surface
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Section-level card color (#2E7D5B) MUST NOT hijack the screen surface or flip content ink to white
+        assertTrue(
+            "Expected screen surface not to become #2E7D5B, got $observedSurface",
+            observedSurface != Color(0xFF2E7D5B)
+        )
+        assertTrue(
+            "Expected content color not to flip to pure white from section card override, got $observedContent",
+            observedContent != Color.White
+        )
+        // Explicit screen-component override MUST still apply as designed
+        assertEquals(Color(0xFF1E3A5F), observedExplicitBgSurface)
+
+        // Banner, search bar placeholder, and all 4 pillars must be displayed
+        composeRule.onNodeWithTag("band_header_banner").assertIsDisplayed()
+        composeRule.onNodeWithTag("band_search_input").assertIsDisplayed()
+        composeRule.onNodeWithText("جستجو در ساختار گروه‌نوازی", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("band_pillar_water").assertIsDisplayed()
+        composeRule.onNodeWithTag("band_pillar_crust").assertIsDisplayed()
+        composeRule.onNodeWithTag("band_pillar_mantle").assertIsDisplayed()
+        composeRule.onNodeWithTag("band_pillar_core").assertIsDisplayed()
     }
 }

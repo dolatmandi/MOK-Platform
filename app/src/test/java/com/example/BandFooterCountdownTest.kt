@@ -90,7 +90,7 @@ class BandFooterCountdownTest {
                         Box(
                             modifier = Modifier
                                 .width(411.dp)
-                                .padding(16.dp)
+                                .padding(12.dp)
                         ) {
                             BetmoContactFooter(
                                 contactSettings = ContactSettings(),

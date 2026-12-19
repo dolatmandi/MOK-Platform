@@ -35,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -175,8 +176,8 @@ fun BandExplorerScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("band_explorer_list"),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                contentPadding = PaddingValues(12.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
             ) {
                 item {
                     BandHeaderBanner(
@@ -189,13 +190,37 @@ fun BandExplorerScreen(
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        placeholder = { Text("جستجو در ساختار گروه‌نوازی (نام سبک، زیرشاخه یا رده سنی)...") },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        placeholder = {
+                            Text(
+                                text = "جستجو در ساختار گروه‌نوازی (نام سبک، زیرشاخه یا رده سنی)...",
+                                color = TextSecondary
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = "جستجو",
+                                tint = TextSecondary
+                            )
+                        },
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = Color.White,
+                            unfocusedContainerColor = Color.White,
+                            disabledContainerColor = Color.White,
+                            focusedTextColor = DarkBrown,
+                            unfocusedTextColor = DarkBrown,
+                            cursorColor = DeepGold,
+                            focusedBorderColor = DeepGold,
+                            unfocusedBorderColor = Color(0xFFD0D4DD),
+                            focusedLeadingIconColor = DarkBrown,
+                            unfocusedLeadingIconColor = TextSecondary,
+                            focusedPlaceholderColor = TextSecondary,
+                            unfocusedPlaceholderColor = TextSecondary
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color.White, RoundedCornerShape(14.dp))
                             .testTag("band_search_input")
                     )
                 }

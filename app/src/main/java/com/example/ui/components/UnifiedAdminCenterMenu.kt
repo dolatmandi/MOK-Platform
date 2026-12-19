@@ -753,19 +753,19 @@ fun UnifiedAdminMenuPanel(
         modifier = modifier
             .background(MokAdminPalette.Surface)
             .verticalScroll(rememberScrollState())
-            .padding(10.dp)
+            .padding(8.dp)
             .testTag("unified_admin_tools_menu"),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Surface(
             color = MokAdminPalette.Navy900,
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(8.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Icon(Icons.Default.MenuOpen, contentDescription = null, tint = MokAdminPalette.TextOnNavy)
                 Column(Modifier.weight(1f)) {
@@ -806,14 +806,14 @@ fun UnifiedAdminMenuPanel(
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
                             .clickable { expandedCategories[cat.category.key] = !isExpanded }
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(28.dp)
-                                .clip(RoundedCornerShape(7.dp))
+                                .size(24.dp)
+                                .clip(RoundedCornerShape(6.dp))
                                 .background(if (isActiveCategory || isExpanded) MokAdminPalette.Navy800 else MokAdminPalette.Navy50),
                             contentAlignment = Alignment.Center
                         ) {
@@ -821,7 +821,7 @@ fun UnifiedAdminMenuPanel(
                                 imageVector = cat.icon,
                                 contentDescription = cat.category.titleFa,
                                 tint = if (isActiveCategory || isExpanded) MokAdminPalette.TextOnNavy else MokAdminPalette.Navy700,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(14.dp)
                             )
                         }
                         Text(
@@ -905,16 +905,16 @@ private fun MenuLeafRow(
                         expandedGroups[item.routeId] = !groupExpanded
                     }
                 }
-                .padding(horizontal = 10.dp, vertical = 6.dp)
+                .padding(horizontal = 8.dp, vertical = 4.dp)
                 .testTag("unified_menu_item_${item.routeId}"),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Icon(
                 imageVector = item.icon,
                 contentDescription = item.title,
                 tint = if (selected) MokAdminPalette.TextOnNavy else accentColor,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(14.dp)
             )
             Text(
                 text = item.title,
@@ -975,7 +975,7 @@ private fun CountBadgePill(
             style = MaterialTheme.typography.labelSmall,
             color = color,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
         )
     }
 }

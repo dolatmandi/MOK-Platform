@@ -4728,32 +4728,39 @@ class BtmoCommunityRepository(
             val primaryRes = runCatching {
                 persistPortalConfigList(session, "mok_active_ensembles_config", encoded)
             }
-            val showcaseWithEnsembles = PortalJsonMappers.encodeBtmoShowcaseConfig(localBtmoShowcaseConfig.value).apply {
-                val themeCfg = localCardThemeConfig.value
-                if (themeCfg.hasAnyCustomization || themeCfg.updatedAtEpochMs > 0L) {
-                    put("cardThemeConfig", themeCfg.toJson())
+            if (primaryRes.isFailure) {
+                // Backward-compatibility fallback for older servers without mok_active_ensembles_config key:
+                // merge into the latest remote mok_btmo_showcase so existing showcase fields are never overwritten.
+                val baseShowcase = runCatching {
+                    AdminAuthClient.fetchFullPortalConfig().getOrNull()?.btmoShowcaseConfig
+                }.getOrNull() ?: localBtmoShowcaseConfig.value
+                val showcaseWithEnsembles = PortalJsonMappers.encodeBtmoShowcaseConfig(baseShowcase).apply {
+                    val themeCfg = localCardThemeConfig.value
+                    if (themeCfg.hasAnyCustomization || themeCfg.updatedAtEpochMs > 0L) {
+                        put("cardThemeConfig", themeCfg.toJson())
+                    }
+                    val cmsCfg = localCmsConfig.value
+                    if (cmsCfg.hasAnyCustomization || cmsCfg.updatedAtEpochMs > 0L) {
+                        put("cmsConfig", cmsCfg.toJson())
+                    }
+                    val clefCfg = localSmartTrebleClefConfig.value
+                    if (clefCfg.updatedAtEpochMs > 0L || clefCfg.enabled) {
+                        put("smartTrebleClefConfig", clefCfg.toJson())
+                    }
+                    val updateCfg = localAppUpdateConfig.value
+                    if (updateCfg.updatedAtEpochMs > 0L || updateCfg.enabled || updateCfg.latestVersionCode > 0) {
+                        put("appUpdateConfig", updateCfg.toJson())
+                    }
+                    put("activeEnsemblesConfig", encoded)
                 }
-                val cmsCfg = localCmsConfig.value
-                if (cmsCfg.hasAnyCustomization || cmsCfg.updatedAtEpochMs > 0L) {
-                    put("cmsConfig", cmsCfg.toJson())
+                val mirrorRes = runCatching {
+                    persistPortalConfigList(session, "mok_btmo_showcase", showcaseWithEnsembles)
                 }
-                val clefCfg = localSmartTrebleClefConfig.value
-                if (clefCfg.updatedAtEpochMs > 0L || clefCfg.enabled) {
-                    put("smartTrebleClefConfig", clefCfg.toJson())
+                if (mirrorRes.isFailure) {
+                    localActiveEnsemblesConfig.value = previous
+                    throw (primaryRes.exceptionOrNull() ?: mirrorRes.exceptionOrNull()
+                        ?: IllegalStateException("خطا در ذخیره فهرست گروه‌نوازی‌های فعال روی سرور"))
                 }
-                val updateCfg = localAppUpdateConfig.value
-                if (updateCfg.updatedAtEpochMs > 0L || updateCfg.enabled || updateCfg.latestVersionCode > 0) {
-                    put("appUpdateConfig", updateCfg.toJson())
-                }
-                put("activeEnsemblesConfig", encoded)
-            }
-            val mirrorRes = runCatching {
-                persistPortalConfigList(session, "mok_btmo_showcase", showcaseWithEnsembles)
-            }
-            if (primaryRes.isFailure && mirrorRes.isFailure) {
-                localActiveEnsemblesConfig.value = previous
-                throw (primaryRes.exceptionOrNull() ?: mirrorRes.exceptionOrNull()
-                    ?: IllegalStateException("خطا در ذخیره فهرست گروه‌نوازی‌های فعال روی سرور"))
             }
             clean
         } else {

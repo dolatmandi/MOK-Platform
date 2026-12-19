@@ -229,12 +229,12 @@ fun SplashScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(20.dp),
+                            shape = RoundedCornerShape(16.dp),
                             color = MokDeepNavy,
-                            border = BorderStroke(1.8.dp, MetallicGoldBrush),
-                            shadowElevation = 8.dp,
+                            border = BorderStroke(1.6.dp, MetallicGoldBrush),
+                            shadowElevation = 6.dp,
                             modifier = Modifier
-                                .size(72.dp)
+                                .size(60.dp)
                                 .graphicsLayer {
                                     scaleX = logoScale.value
                                     scaleY = logoScale.value
@@ -276,7 +276,7 @@ fun SplashScreen(
                                 color = WarmWhite,
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp)
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
                             )
                         }
 
@@ -315,21 +315,21 @@ fun SplashScreen(
                             shadowElevation = 7.dp,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 66.dp)
+                                .heightIn(min = 56.dp)
                                 .testTag("splash_clubs_card")
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .then(if (clubsGrad != null) Modifier.background(clubsGrad) else Modifier)
-                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(48.dp)
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(10.dp))
                                         .background(if (splashClubsColors.hasButtonOverride) splashClubsColors.buttonColor else GoldAccent),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -337,7 +337,7 @@ fun SplashScreen(
                                         imageVector = Icons.Default.VideoLibrary,
                                         contentDescription = "باشگاه‌های MOK",
                                         tint = if (splashClubsColors.hasIconOverride) splashClubsColors.iconTintColor else MokMidnight,
-                                        modifier = Modifier.size(26.dp)
+                                        modifier = Modifier.size(22.dp)
                                     )
                                 }
                                 Column(
@@ -378,21 +378,21 @@ fun SplashScreen(
                             shadowElevation = 7.dp,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 66.dp)
+                                .heightIn(min = 56.dp)
                                 .testTag("splash_active_ensembles_card")
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .then(if (clubsGrad != null) Modifier.background(clubsGrad) else Modifier)
-                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(48.dp)
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(10.dp))
                                         .background(if (splashClubsColors.hasButtonOverride) splashClubsColors.buttonColor else GoldAccent),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -400,7 +400,7 @@ fun SplashScreen(
                                         imageVector = Icons.Default.LibraryMusic,
                                         contentDescription = "گروه‌نوازی‌های فعال",
                                         tint = if (splashClubsColors.hasIconOverride) splashClubsColors.iconTintColor else MokMidnight,
-                                        modifier = Modifier.size(26.dp)
+                                        modifier = Modifier.size(22.dp)
                                     )
                                 }
                                 Column(

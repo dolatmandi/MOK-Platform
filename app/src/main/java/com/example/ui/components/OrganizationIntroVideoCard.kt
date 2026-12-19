@@ -187,13 +187,13 @@ fun OrganizationIntroVideoCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("org_intro_video_card_${category.key}"),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(16.dp),
         cardId = orgCardId,
-        borderStroke = BorderStroke(1.3.dp, accent.copy(alpha = 0.55f))
+        borderStroke = BorderStroke(1.2.dp, accent.copy(alpha = 0.55f))
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -202,11 +202,11 @@ fun OrganizationIntroVideoCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(8.dp),
                         color = accent.copy(alpha = 0.14f),
                         border = BorderStroke(1.dp, accent.copy(alpha = 0.45f))
                     ) {
@@ -215,8 +215,8 @@ fun OrganizationIntroVideoCard(
                             contentDescription = "ویدیوی معرفی این تشکل",
                             tint = accent,
                             modifier = Modifier
-                                .padding(7.dp)
-                                .size(22.dp)
+                                .padding(6.dp)
+                                .size(19.dp)
                         )
                     }
                     Text(
@@ -277,10 +277,10 @@ fun OrganizationIntroVideoCard(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 16.dp)
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
                             .testTag("org_intro_video_empty_${category.key}"),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         Surface(
                             shape = CircleShape,
@@ -292,8 +292,8 @@ fun OrganizationIntroVideoCard(
                                 contentDescription = "جایگاه اختصاصی ویدیوی معرفی ${category.titleFa}",
                                 tint = GoldLight,
                                 modifier = Modifier
-                                    .padding(12.dp)
-                                    .size(36.dp)
+                                    .padding(10.dp)
+                                    .size(30.dp)
                             )
                         }
                         Text(

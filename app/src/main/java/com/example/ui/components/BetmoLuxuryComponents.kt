@@ -238,10 +238,10 @@ fun FloatingMusicalAtmosphere(
 @Composable
 fun BetmoLuxuryGlassCard(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(20.dp),
+    shape: Shape = RoundedCornerShape(16.dp),
     containerColor: Color = GlassCream,
     borderStroke: BorderStroke = BorderStroke(1.2.dp, MetallicGoldBrush),
-    shadowElevation: Dp = 6.dp,
+    shadowElevation: Dp = 4.dp,
     enableShimmer: Boolean = false,
     onClick: (() -> Unit)? = null,
     cardId: String? = null,
@@ -346,7 +346,7 @@ fun BetmoSectionHeroCard(
     modifier: Modifier = Modifier,
     accentColor: Color = StageBurgundy,
     @DrawableRes backgroundImageRes: Int? = null,
-    shape: Shape = RoundedCornerShape(24.dp),
+    shape: Shape = RoundedCornerShape(18.dp),
     cardId: String = "hero_banner",
     sectionId: String? = null,
     content: @Composable ColumnScope.() -> Unit
@@ -377,7 +377,7 @@ fun BetmoSectionHeroCard(
         color = if (heroGradient != null) Color.Transparent else heroContainer,
         contentColor = if (resolved.isCustomized) resolved.primaryTextColor else WarmWhite,
         border = heroBorder,
-        shadowElevation = 8.dp
+        shadowElevation = 5.dp
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             if (backgroundImageRes != null) {
@@ -432,8 +432,8 @@ fun BetmoSectionHeroCard(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                             content = content
                         )
                     }
@@ -443,8 +443,8 @@ fun BetmoSectionHeroCard(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                         content = content
                     )
                 }
@@ -487,7 +487,7 @@ fun LuxuryGoldButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    height: Dp = 52.dp,
+    height: Dp = 48.dp,
     darkStyle: Boolean = false,
     componentId: String = "control_primary_button",
     sectionId: String? = null,
@@ -543,7 +543,7 @@ fun LuxuryGoldButton(
         onClick = onClick,
         enabled = enabled,
         interactionSource = interactionSource,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(13.dp),
         border = BorderStroke(1.2.dp, resolvedBorder),
         colors = ButtonDefaults.buttonColors(
             containerColor = effectiveContainer,
@@ -551,7 +551,7 @@ fun LuxuryGoldButton(
             disabledContainerColor = CreamBg,
             disabledContentColor = DarkBrown.copy(alpha = 0.4f)
         ),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
         modifier = modifier
             .height(height)
             .graphicsLayer {
@@ -641,7 +641,7 @@ fun BetmoAccentBadge(
     val effectiveBorder = if (badgeResolved.hasBorderOverride) badgeResolved.borderColor else GoldLight.copy(alpha = 0.45f)
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(8.dp),
         color = effectiveAccent,
         border = BorderStroke(1.dp, effectiveBorder)
     ) {
@@ -650,7 +650,7 @@ fun BetmoAccentBadge(
             style = MaterialTheme.typography.labelSmall,
             color = textColor,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
         )
     }
 }

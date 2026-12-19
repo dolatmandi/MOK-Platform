@@ -353,7 +353,7 @@ class SmartMembershipSystemTest {
         // Verify results page title and activated sections
         assertNotNull(latestSaved)
         assertEquals("پیانو", latestSaved!!.instrumentName)
-        assertEquals("کلاسیک", latestSaved!!.musicStyle)
+        assertEquals("کلاسیک", latestSaved.musicStyle)
         composeRule.onNodeWithTag("smart_results_title").assertIsDisplayed()
         composeRule.onNodeWithText("دسترسی‌های فعال‌شده شما").assertIsDisplayed()
 

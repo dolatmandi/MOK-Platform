@@ -273,10 +273,10 @@ fun EventCountdownBanner(
         modifier = modifier
             .fillMaxWidth()
             .testTag("event_countdown_banner"),
-        shape = RoundedCornerShape(if (compact) 18.dp else 22.dp),
+        shape = RoundedCornerShape(if (compact) 15.dp else 18.dp),
         color = bannerBg,
         border = BorderStroke(1.5.dp, bannerBorder),
-        shadowElevation = if (compact) 5.dp else 8.dp
+        shadowElevation = if (compact) 3.dp else 5.dp
     ) {
         Box(
             modifier = Modifier
@@ -286,9 +286,9 @@ fun EventCountdownBanner(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(if (compact) 12.dp else 16.dp)
+                    .padding(if (compact) 10.dp else 12.dp)
                     .testTag("event_countdown_card_${selectedTimer.id}"),
-                verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)
+                verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 9.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -297,13 +297,13 @@ fun EventCountdownBanner(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(if (compact) 32.dp else 38.dp)
-                                .clip(RoundedCornerShape(if (compact) 10.dp else 12.dp))
+                                .size(if (compact) 28.dp else 32.dp)
+                                .clip(RoundedCornerShape(if (compact) 8.dp else 10.dp))
                                 .background(bannerIconBadgeBg),
                             contentAlignment = Alignment.Center
                         ) {
@@ -311,7 +311,7 @@ fun EventCountdownBanner(
                                 imageVector = Icons.Default.Timer,
                                 contentDescription = "شمارش معکوس رویداد",
                                 tint = bannerIconTint,
-                                modifier = Modifier.size(if (compact) 18.dp else 22.dp)
+                                modifier = Modifier.size(if (compact) 16.dp else 18.dp)
                             )
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -429,8 +429,8 @@ fun EventCountdownBanner(
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(150.dp)
-                                        .clip(RoundedCornerShape(14.dp))
+                                        .height(128.dp)
+                                        .clip(RoundedCornerShape(12.dp))
                                 )
                             }
                         }
@@ -446,7 +446,7 @@ fun EventCountdownBanner(
                                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 6.dp)
                                         ) {
                                             unitSpecs.forEach { (value, label, tag) ->
                                                 CountdownUnitCell(
@@ -677,13 +677,13 @@ private fun CountdownUnitCell(
 ) {
     val formatted = value.coerceAtLeast(0L).toString().padStart(2, '0')
     Surface(
-        modifier = modifier.height(if (compact) 54.dp else 72.dp),
-        shape = RoundedCornerShape(if (compact) 11.dp else 14.dp),
+        modifier = modifier.height(if (compact) 46.dp else 60.dp),
+        shape = RoundedCornerShape(if (compact) 9.dp else 12.dp),
         color = if (expired) MokNavySlate.copy(alpha = 0.65f) else MokNavySlate,
         border = BorderStroke(1.dp, GoldAccent.copy(alpha = if (expired) 0.30f else 0.72f))
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = if (compact) 4.dp else 6.dp),
+            modifier = Modifier.padding(horizontal = 3.dp, vertical = if (compact) 3.dp else 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {

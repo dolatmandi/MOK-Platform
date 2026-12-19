@@ -92,11 +92,11 @@ fun MokAdminStatusBadge(
         Text(
             text = label,
             color = style.textColor,
-            fontSize = 11.sp,
+            fontSize = 10.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
         )
     }
 }
@@ -117,11 +117,11 @@ fun MokAdminCountChip(
     ) {
         Text(
             text = "$prefix${JalaliCalendar.toPersianDigits(count.toString())}",
-            fontSize = 10.sp,
+            fontSize = 9.5.sp,
             fontWeight = FontWeight.Bold,
             color = color,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
         )
     }
 }
@@ -142,11 +142,11 @@ fun MokAdminAccordionSection(
     alertBadgeCount: Int = 0,
     headerTag: String = "",
     trailingAction: (@Composable () -> Unit)? = null,
-    contentPaddingDp: Int = 12,
+    contentPaddingDp: Int = 10,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(9.dp),
         color = MokAdminPalette.Surface,
         border = BorderStroke(
             width = if (expanded) 1.dp else 0.8.dp,
@@ -160,18 +160,18 @@ fun MokAdminAccordionSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(if (expanded) MokAdminPalette.Navy50 else MokAdminPalette.Surface)
-                    .heightIn(min = 50.dp)
+                    .heightIn(min = 48.dp)
                     .clickable(onClick = onToggle)
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
                     .let { if (headerTag.isNotBlank()) it.testTag(headerTag) else it },
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 if (icon != null) {
                     Box(
                         modifier = Modifier
-                            .size(30.dp)
-                            .clip(RoundedCornerShape(7.dp))
+                            .size(26.dp)
+                            .clip(RoundedCornerShape(6.dp))
                             .background(if (expanded) MokAdminPalette.Navy800 else MokAdminPalette.Navy50),
                         contentAlignment = Alignment.Center
                     ) {
@@ -179,7 +179,7 @@ fun MokAdminAccordionSection(
                             imageVector = icon,
                             contentDescription = title,
                             tint = if (expanded) MokAdminPalette.TextOnNavy else MokAdminPalette.Navy700,
-                            modifier = Modifier.size(17.dp)
+                            modifier = Modifier.size(15.dp)
                         )
                     }
                 }
@@ -187,7 +187,7 @@ fun MokAdminAccordionSection(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleSmall,
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = MokAdminPalette.Navy900,
                         maxLines = 1,
@@ -196,7 +196,7 @@ fun MokAdminAccordionSection(
                     if (subtitle.isNotBlank()) {
                         Text(
                             text = subtitle,
-                            fontSize = 10.sp,
+                            fontSize = 9.5.sp,
                             color = MokAdminPalette.TextMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -225,7 +225,7 @@ fun MokAdminAccordionSection(
                     imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                     contentDescription = if (expanded) "بستن بخش $title" else "باز کردن بخش $title",
                     tint = MokAdminPalette.Navy700,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
             AnimatedVisibility(
@@ -239,7 +239,7 @@ fun MokAdminAccordionSection(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(contentPaddingDp.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                         content = content
                     )
                 }
@@ -276,20 +276,20 @@ fun MokAdminKpiTile(
             .let { if (tag.isNotBlank()) it.testTag(tag) else it }
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
             Text(
                 text = JalaliCalendar.toPersianDigits(count.toString()),
-                fontSize = 15.sp,
+                fontSize = 13.5.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = if (selected) MokAdminPalette.TextOnNavy else accent,
                 maxLines = 1
             )
             Text(
                 text = label,
-                fontSize = 10.sp,
+                fontSize = 9.5.sp,
                 fontWeight = FontWeight.Medium,
                 color = if (selected) MokAdminPalette.TextOnNavyMuted else MokAdminPalette.TextSecondary,
                 maxLines = 1,
@@ -308,21 +308,21 @@ fun MokAdminInfoRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(vertical = 3.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Top
     ) {
         Text(
             text = label,
-            fontSize = 11.sp,
+            fontSize = 10.sp,
             color = MokAdminPalette.TextMuted,
             fontWeight = FontWeight.Medium,
-            modifier = Modifier.width(120.dp)
+            modifier = Modifier.width(112.dp)
         )
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(6.dp))
         Text(
             text = value.ifBlank { "—" },
-            fontSize = 12.sp,
+            fontSize = 11.sp,
             color = MokAdminPalette.TextPrimary,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.weight(1f)

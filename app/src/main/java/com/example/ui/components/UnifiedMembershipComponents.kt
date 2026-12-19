@@ -102,14 +102,14 @@ fun SubscriptionCountdownBadge(
 
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(8.dp),
         color = bg,
         border = BorderStroke(1.dp, border)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = if (compact) 6.dp else 8.dp, vertical = if (compact) 3.dp else 4.dp),
+            modifier = Modifier.padding(horizontal = if (compact) 5.dp else 7.dp, vertical = if (compact) 2.dp else 3.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             Icon(
                 imageVector = when {
@@ -122,7 +122,7 @@ fun SubscriptionCountdownBadge(
                 },
                 contentDescription = snapshot.labelFa,
                 tint = fg,
-                modifier = Modifier.size(if (compact) 12.dp else 14.dp)
+                modifier = Modifier.size(if (compact) 11.dp else 13.dp)
             )
             Text(
                 text = snapshot.labelFa,
@@ -174,15 +174,15 @@ fun ProfileUnifiedMembershipCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("profile_unified_membership_card"),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(13.dp),
         colors = CardDefaults.cardColors(containerColor = WarmWhite),
         border = BorderStroke(1.dp, GoldHairline)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -191,14 +191,14 @@ fun ProfileUnifiedMembershipCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Verified,
                         contentDescription = "وضعیت عضویت و اشتراک",
                         tint = DeepGold,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                     Text(
                         text = "وضعیت عضویت و اشتراک ۳۰ روزه",
@@ -405,7 +405,7 @@ private fun ProfileSubscriptionRow(
         else -> TraditionalJade
     }
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(10.dp),
         color = ParchmentCream.copy(alpha = 0.45f),
         border = BorderStroke(1.dp, GoldHairline),
         modifier = Modifier
@@ -413,8 +413,8 @@ private fun ProfileSubscriptionRow(
             .testTag("profile_sub_row_${record.entitlementKey}")
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -493,15 +493,15 @@ fun MusicClinicMembershipRequestsCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("music_clinic_membership_requests_card"),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(13.dp),
         colors = CardDefaults.cardColors(containerColor = WarmWhite),
         border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.6f))
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
             Text(
                 text = "درخواست‌های رسمی کلینیک موسیقی",
@@ -526,7 +526,7 @@ fun MusicClinicMembershipRequestsCard(
                     it.entitlementKey == targetKey && it.status in setOf("ACTIVE", "PENDING", "EXPIRED", "REJECTED")
                 }
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(10.dp),
                     color = ParchmentCream.copy(alpha = 0.4f),
                     border = BorderStroke(1.dp, GoldHairline),
                     modifier = Modifier
@@ -534,8 +534,8 @@ fun MusicClinicMembershipRequestsCard(
                         .testTag("clinic_request_card_$clinicKey")
                 ) {
                     Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),

@@ -649,7 +649,7 @@ fun BetmoAccentBadge(
             text = text,
             style = MaterialTheme.typography.labelSmall,
             color = textColor,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Normal,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
         )
     }

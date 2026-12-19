@@ -319,13 +319,13 @@ fun EventCountdownBanner(
                                 text = "شمارش معکوس رویداد",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = bannerSubtitleColor,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = resolvedTitle,
                                 style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
                                 color = bannerTitleColor,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                         }
                     }
@@ -342,7 +342,7 @@ fun EventCountdownBanner(
                                     text = "لغو شده",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = WarmWhite,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Normal,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                 )
                             }
@@ -358,7 +358,7 @@ fun EventCountdownBanner(
                                     text = selectedTimer.expiredMessage.ifBlank { "این رویداد به پایان رسید" },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = WarmWhite,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Normal,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                 )
                             }
@@ -373,7 +373,7 @@ fun EventCountdownBanner(
                                     text = CountdownScope.fromRaw(selectedTimer.categoryScope).titleFa,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = GoldLight,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Normal,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                                 )
                             }
@@ -413,7 +413,7 @@ fun EventCountdownBanner(
                             text = selectedTimer.cancelledMessage.ifBlank { "این رویداد توسط برگزارکننده لغو شده است." },
                             style = MaterialTheme.typography.bodySmall,
                             color = WarmWhite,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Normal,
                             modifier = Modifier.padding(12.dp)
                         )
                     }
@@ -499,7 +499,7 @@ fun EventCountdownBanner(
                                             text = metaText,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = WarmWhite.copy(alpha = 0.92f),
-                                            fontWeight = FontWeight.SemiBold
+                                            fontWeight = FontWeight.Normal
                                         )
                                     }
                                 } else {
@@ -515,7 +515,7 @@ fun EventCountdownBanner(
                                     Text(
                                         text = if (detailsExpanded) "بستن جزئیات" else "جزئیات رویداد",
                                         color = GoldLight,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Normal
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Icon(
@@ -539,7 +539,7 @@ fun EventCountdownBanner(
                                 ) {
                                     Icon(Icons.Default.Info, contentDescription = null, tint = MokMidnight, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("مشاهده جزئیات کامل رویداد", fontWeight = FontWeight.Bold)
+                                    Text("مشاهده جزئیات کامل رویداد", fontWeight = FontWeight.Normal)
                                 }
                             }
                         }
@@ -574,7 +574,7 @@ fun EventCountdownBanner(
                                         text = "مکان: $resolvedLocation",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = DarkBrown,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Normal
                                     )
                                 }
                             }
@@ -606,7 +606,7 @@ fun EventCountdownBanner(
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text(resolvedPhone, fontWeight = FontWeight.SemiBold)
+                                        Text(resolvedPhone, fontWeight = FontWeight.Normal)
                                     }
                                 }
                                 if (showTicketBtn && resolvedTicketUrl.isNotBlank() && UrlUtils.isSafeWebUrl(resolvedTicketUrl)) {
@@ -626,7 +626,7 @@ fun EventCountdownBanner(
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("لینک ثبت‌نام / بلیت", fontWeight = FontWeight.Bold)
+                                        Text("لینک ثبت‌نام / بلیت", fontWeight = FontWeight.Normal)
                                     }
                                 }
                             }
@@ -636,7 +636,7 @@ fun EventCountdownBanner(
                                     border = BorderStroke(1.dp, DeepGold),
                                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                                 ) {
-                                    Text("لینک مستقیم ثبت‌نام رویداد", color = DarkBrown, fontWeight = FontWeight.Bold)
+                                    Text("لینک مستقیم ثبت‌نام رویداد", color = DarkBrown, fontWeight = FontWeight.Normal)
                                 }
                             }
                             if (onOpenAllEvents != null) {
@@ -655,7 +655,7 @@ fun EventCountdownBanner(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("مشاهده برنامه‌ها و رویدادها", color = DarkBrown, fontWeight = FontWeight.Bold)
+                                    Text("مشاهده برنامه‌ها و رویدادها", color = DarkBrown, fontWeight = FontWeight.Normal)
                                 }
                             }
                         }
@@ -691,7 +691,7 @@ private fun CountdownUnitCell(
                 text = formatted,
                 style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
                 color = if (expired) WarmWhite.copy(alpha = 0.65f) else GoldLight,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.testTag(tag)
             )
@@ -784,7 +784,7 @@ fun SlimCampaignCountdownStrip(
                 text = selected.resolvedTitle(),
                 style = MaterialTheme.typography.labelMedium,
                 color = WarmWhite,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
@@ -827,7 +827,7 @@ fun SlimCampaignCountdownStrip(
                         text = formatCompactClock(remaining),
                         style = MaterialTheme.typography.labelMedium,
                         color = GoldLight,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Medium,
                         modifier = Modifier
                             .padding(horizontal = 8.dp, vertical = 3.dp)
                             .testTag("campaign_countdown_clock")
@@ -909,7 +909,7 @@ fun SlimEventCountdownBar(
                 text = selected.resolvedTitle(),
                 style = MaterialTheme.typography.labelMedium,
                 color = WarmWhite,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
@@ -937,7 +937,7 @@ fun SlimEventCountdownBar(
                         text = formatCompactClock(remaining),
                         style = MaterialTheme.typography.labelMedium,
                         color = GoldLight,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }

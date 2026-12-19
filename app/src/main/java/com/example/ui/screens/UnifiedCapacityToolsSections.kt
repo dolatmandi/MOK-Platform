@@ -126,7 +126,7 @@ fun LazyListScope.unifiedCapacityManagementSection(
                                 text = "مدیریت یکپارچه ظرفیت‌ها (خانه‌ها، کلوب‌ها، تالارها و تشکل‌ها)",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = GoldLight,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = "ظرفیت و نمایش کلوب‌ها همگام با مرکز مدیریت MOK • ظرفیت ۰ = نامحدود • درخواست‌های در انتظار ظرفیت را اشغال نمی‌کنند",
@@ -231,7 +231,7 @@ fun LazyListScope.unifiedCapacityManagementSection(
                                 text = item.title,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = buildString {
@@ -252,7 +252,7 @@ fun LazyListScope.unifiedCapacityManagementSection(
                                 text = item.capacityStatusLabelFa,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = statusColor,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Normal,
                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                             )
                         }
@@ -267,26 +267,26 @@ fun LazyListScope.unifiedCapacityManagementSection(
                             text = "ظرفیت کل: ${if (item.isUnlimited) "نامحدود" else "${JalaliCalendar.toPersianDigits(item.capacity.toString())} نفر"}",
                             style = MaterialTheme.typography.labelSmall,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Normal
                         )
                         Text(
                             text = "اعضای فعال: ${JalaliCalendar.toPersianDigits(item.activeMembersCount.toString())}",
                             style = MaterialTheme.typography.labelSmall,
                             color = TraditionalJade,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Normal
                         )
                         if (!item.isUnlimited) {
                             Text(
                                 text = "باقی‌مانده: ${JalaliCalendar.toPersianDigits(item.remainingCapacity.toString())}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = ClassicalNavy,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = "تکمیل: ${JalaliCalendar.toPersianDigits(item.utilizationPercent.toString())}٪",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = statusColor,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Normal
                             )
                         }
                         if (item.pendingRequestsCount > 0) {
@@ -294,7 +294,7 @@ fun LazyListScope.unifiedCapacityManagementSection(
                                 text = "در انتظار (بدون اشغال ظرفیت): ${JalaliCalendar.toPersianDigits(item.pendingRequestsCount.toString())}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = FestivalAmber,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Normal
                             )
                         }
                     }
@@ -330,7 +330,7 @@ fun LazyListScope.unifiedCapacityManagementSection(
                             ) {
                                 Icon(Icons.Default.Edit, contentDescription = "ویرایش ظرفیت", modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("ویرایش ظرفیت / نمایش", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                Text("ویرایش ظرفیت / نمایش", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal)
                             }
                         }
                     }
@@ -362,7 +362,7 @@ private fun CapacityMetricPill(
                 text = JalaliCalendar.toPersianDigits(value.toString()) + suffix,
                 style = MaterialTheme.typography.titleSmall,
                 color = GoldLight,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
             Text(
                 text = label,
@@ -400,7 +400,7 @@ fun CapacityEditDialog(
             Text(
                 text = if (isClubStructure) "وضعیت نمایش «${structure.title}»" else "ویرایش ظرفیت و وضعیت «${structure.title}»",
                 color = DarkBrown,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Normal
             )
         },
         text = {
@@ -421,7 +421,7 @@ fun CapacityEditDialog(
                         text = "عضویت در کلوب‌ها آزاد و بدون محدودیت ظرفیت است.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TraditionalJade,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Normal
                     )
                 } else {
                     Row(
@@ -524,7 +524,7 @@ fun CapacityEditDialog(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = MokDeepNavy, contentColor = GoldLight),
                 modifier = Modifier.heightIn(min = 48.dp).testTag("capacity_save_confirm_btn")
-            ) { Text("ذخیره تغییرات ظرفیت", fontWeight = FontWeight.Bold) }
+            ) { Text("ذخیره تغییرات ظرفیت", fontWeight = FontWeight.Normal) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -565,7 +565,7 @@ fun ToolsClubWorkflowDialog(
         onDismissRequest = onDismiss,
         containerColor = WarmWhite,
         modifier = Modifier.testTag("tools_exec_workflow_dialog"),
-        title = { Text("مدیریت ۹ مرحله‌ای: ${req.title}", color = DarkBrown, fontWeight = FontWeight.Bold) },
+        title = { Text("مدیریت ۹ مرحله‌ای: ${req.title}", color = DarkBrown, fontWeight = FontWeight.Normal) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -641,7 +641,7 @@ fun ToolsPublishArchiveVideoDialog(
         onDismissRequest = onDismiss,
         containerColor = WarmWhite,
         modifier = Modifier.testTag("tools_publish_video_dialog"),
-        title = { Text("انتشار فیلم در آرشیو ${req.clubTitle}", color = DarkBrown, fontWeight = FontWeight.Bold) },
+        title = { Text("انتشار فیلم در آرشیو ${req.clubTitle}", color = DarkBrown, fontWeight = FontWeight.Normal) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -694,7 +694,7 @@ fun ToolsManagedHallBannerDialog(
             Text(
                 text = if (initial.id.isBlank()) "افزودن زیرساخت و بنر تالار" else "ویرایش زیرساخت تالار",
                 color = DarkBrown,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Normal
             )
         },
         text = {

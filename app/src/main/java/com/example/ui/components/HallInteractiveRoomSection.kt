@@ -144,7 +144,7 @@ fun HallInteractiveRoomSection(
                                 text = "پخش زنده ویدئویی تالار",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = if (hallConfig.liveStreamActive && hallConfig.liveStreamUrl.isNotBlank()) {
@@ -189,13 +189,13 @@ fun HallInteractiveRoomSection(
                                     text = "● در حال پخش زنده",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = ErrorRed,
-                                    fontWeight = FontWeight.ExtraBold
+                                    fontWeight = FontWeight.Medium
                                 )
                                 Text(
                                     text = hallConfig.liveStreamTitle.ifBlank { venue.name },
                                     style = MaterialTheme.typography.titleSmall,
                                     color = GoldLight,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
                             Button(
@@ -211,7 +211,7 @@ fun HallInteractiveRoomSection(
                             ) {
                                 Icon(Icons.Default.PlayCircle, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("تماشای زنده", fontWeight = FontWeight.Bold)
+                                Text("تماشای زنده", fontWeight = FontWeight.Normal)
                             }
                         }
                     }
@@ -258,7 +258,7 @@ fun HallInteractiveRoomSection(
                             text = "آرشیو ویدئوهای بارگذاری‌شده تالار (${hallConfig.uploadedVideos.size})",
                             style = MaterialTheme.typography.titleMedium,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                     }
                     if (isManager) {
@@ -307,7 +307,7 @@ fun HallInteractiveRoomSection(
                                         text = video.title,
                                         style = MaterialTheme.typography.titleSmall,
                                         color = DarkBrown,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -359,7 +359,7 @@ fun HallInteractiveRoomSection(
                     text = "واکنش زنده مخاطبان و گفتگوی تالار",
                     style = MaterialTheme.typography.titleMedium,
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
 
                 FlowRow(
@@ -389,7 +389,7 @@ fun HallInteractiveRoomSection(
                                     text = reaction.titleFa,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = GoldLight,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Normal
                                 )
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
@@ -399,7 +399,7 @@ fun HallInteractiveRoomSection(
                                         text = count.toString(),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = WarmWhite,
-                                        fontWeight = FontWeight.ExtraBold,
+                                        fontWeight = FontWeight.Medium,
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                     )
                                 }
@@ -439,7 +439,7 @@ fun HallInteractiveRoomSection(
                         text = "گفتگوی زنده مخاطبان تالار (${hallMessages.size})",
                         style = MaterialTheme.typography.titleSmall,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     TextButton(
                         onClick = { onOpenFullHallChat(hallRoomId) },
@@ -447,7 +447,7 @@ fun HallInteractiveRoomSection(
                     ) {
                         Icon(Icons.Default.Forum, contentDescription = null, tint = DeepGold, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("اتاق گفتگوی کامل", color = DeepGold, fontWeight = FontWeight.Bold)
+                        Text("اتاق گفتگوی کامل", color = DeepGold, fontWeight = FontWeight.Normal)
                     }
                 }
 
@@ -470,7 +470,7 @@ fun HallInteractiveRoomSection(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text(msg.senderName, style = MaterialTheme.typography.labelMedium, color = DeepGold, fontWeight = FontWeight.Bold)
+                                    Text(msg.senderName, style = MaterialTheme.typography.labelMedium, color = DeepGold, fontWeight = FontWeight.Normal)
                                     Text(msg.createdAtText, style = MaterialTheme.typography.labelSmall, color = DarkBrown.copy(alpha = 0.6f))
                                 }
                                 if (msg.text.isNotBlank()) {
@@ -502,7 +502,7 @@ fun HallInteractiveRoomSection(
                         darkStyle = true,
                         modifier = Modifier.fillMaxWidth().testTag("hall_chat_login_btn")
                     ) {
-                        Text("برای ارسال دیدگاه و پیام صوتی وارد شوید", fontWeight = FontWeight.Bold)
+                        Text("برای ارسال دیدگاه و پیام صوتی وارد شوید", fontWeight = FontWeight.Normal)
                     }
                 } else {
                     VoiceMessageRecorderBar(
@@ -564,7 +564,7 @@ fun HallInteractiveRoomSection(
         AlertDialog(
             onDismissRequest = { showLiveConfigDialog = false },
             containerColor = WarmWhite,
-            title = { Text("تنظیم پخش زنده تالار ${venue.name}", color = DarkBrown, fontWeight = FontWeight.Bold) },
+            title = { Text("تنظیم پخش زنده تالار ${venue.name}", color = DarkBrown, fontWeight = FontWeight.Normal) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
@@ -635,7 +635,7 @@ fun HallInteractiveRoomSection(
         AlertDialog(
             onDismissRequest = { showAddVideoDialog = false },
             containerColor = WarmWhite,
-            title = { Text("افزودن ویدئوی ضبط‌شده به تالار", color = DarkBrown, fontWeight = FontWeight.Bold) },
+            title = { Text("افزودن ویدئوی ضبط‌شده به تالار", color = DarkBrown, fontWeight = FontWeight.Normal) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = vTitle, onValueChange = { vTitle = it }, label = { Text("عنوان ویدئو") }, singleLine = true, modifier = Modifier.fillMaxWidth())

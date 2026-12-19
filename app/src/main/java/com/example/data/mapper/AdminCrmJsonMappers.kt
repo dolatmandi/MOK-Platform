@@ -75,8 +75,6 @@ object AdminCrmJsonMappers {
             organizationId = o.str("organizationId"),
             primaryInstrument = o.str("primaryInstrument"),
             avatarUrl = o.str("avatarUrl"),
-            nationalIdMasked = o.str("nationalIdMasked"),
-            hasNationalId = o.bool("hasNationalId"),
             registrationDate = o.str("registrationDate", "createdAt"),
             firstMembershipDate = o.str("firstMembershipDate", "latestMembershipAt"),
             lastActiveAt = o.str("lastActiveAt"),
@@ -96,7 +94,31 @@ object AdminCrmJsonMappers {
             rejectedMembershipCount = o.intVal("rejectedMembershipCount"),
             ticketCount = o.intVal("ticketCount", "ticketsCount"),
             openTicketCount = o.intVal("openTicketCount", "openTicketsCount"),
-            memberships = memberships
+            memberships = memberships,
+            city = o.str("city"),
+            specialty = o.str("specialty"),
+            bio = o.str("bio"),
+            isProfileCreated = o.bool("isProfileCreated"),
+            isProfileComplete = o.bool("isProfileComplete"),
+            profileCompletedBy = o.str("profileCompletedBy", default = "NONE"),
+            profileCompletionPercent = o.intVal("profileCompletionPercent"),
+            profileCreatedAt = o.str("profileCreatedAt"),
+            profileUpdatedAt = o.str("profileUpdatedAt"),
+            createdAt = o.str("createdAt", "registrationDate"),
+            subscriptionStatus = o.str("subscriptionStatus", default = "NONE"),
+            subscriptionTitle = o.str("subscriptionTitle"),
+            subscriptionStartAt = o.str("subscriptionStartAt"),
+            subscriptionEndAt = o.str("subscriptionEndAt"),
+            subscriptionStartAtMs = o.optLong("subscriptionStartAtMs", 0L),
+            subscriptionEndAtMs = o.optLong("subscriptionEndAtMs", 0L),
+            subscriptionDaysRemaining = o.intVal("subscriptionDaysRemaining"),
+            nearestExpiryAtMs = o.optLong("nearestExpiryAtMs", 0L),
+            latestExpiredAtMs = o.optLong("latestExpiredAtMs", 0L),
+            activeSubscriptionsCount = o.intVal("activeSubscriptionsCount"),
+            expiredSubscriptionsCount = o.intVal("expiredSubscriptionsCount"),
+            expiringSoon7Count = o.intVal("expiringSoon7Count"),
+            expiringSoon15Count = o.intVal("expiringSoon15Count"),
+            expiringSoon30Count = o.intVal("expiringSoon30Count")
         )
     }
 
@@ -120,6 +142,7 @@ object AdminCrmJsonMappers {
             totalPages = obj.intVal("totalPages", default = 1),
             summary = CrmSummaryCounters(
                 totalUsers = sumObj.intVal("totalUsers", "totalMembers", default = members.size),
+                matchedCount = sumObj.intVal("matchedCount", default = obj.intVal("total", default = members.size)),
                 activeAccounts = sumObj.intVal("activeAccounts", "activeMembers"),
                 inactiveAccounts = sumObj.intVal("inactiveAccounts", "inactiveMembers"),
                 suspendedAccounts = sumObj.intVal("suspendedAccounts", "suspendedMembers"),
@@ -130,7 +153,15 @@ object AdminCrmJsonMappers {
                 expiringSoonMemberships = sumObj.intVal("expiringSoonMemberships"),
                 expiredMemberships = sumObj.intVal("expiredMemberships"),
                 revokedMemberships = sumObj.intVal("revokedMemberships"),
-                duplicatePhoneGroupsCount = sumObj.intVal("duplicatePhoneGroupsCount")
+                duplicatePhoneGroupsCount = sumObj.intVal("duplicatePhoneGroupsCount"),
+                activeSubscriptionCount = sumObj.intVal("activeSubscriptionCount"),
+                expiring7Count = sumObj.intVal("expiring7Count"),
+                expiring15Count = sumObj.intVal("expiring15Count"),
+                expiring30Count = sumObj.intVal("expiring30Count"),
+                expiredSubscriptionCount = sumObj.intVal("expiredSubscriptionCount"),
+                noSubscriptionCount = sumObj.intVal("noSubscriptionCount"),
+                profileCreatedCount = sumObj.intVal("profileCreatedCount"),
+                profileMissingCount = sumObj.intVal("profileMissingCount")
             ),
             facets = CrmFacets(
                 organizations = mapFacetList(facetsObj.optJSONArray("organizations")),

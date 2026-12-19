@@ -114,7 +114,7 @@ fun TalentPlanScreen(
                     text = "ارک موسیقی — مسیر ۴ مرحله‌ای جامعه موسیقی",
                     style = MaterialTheme.typography.headlineSmall,
                     color = WarmWhite,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 Text(
                     text = "از کشف تا ساخت استعداد: مسیر شما بر اساس علاقه، سن و آمادگی هنری طراحی می‌شود.",
@@ -143,7 +143,7 @@ fun TalentPlanScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(title, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                        Text(title, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             color = if (selected) DarkBrown else GoldLight.copy(alpha = 0.28f)
@@ -169,7 +169,7 @@ fun TalentPlanScreen(
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(p.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                    Text(p.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
                     Text(p.content, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
                 }
             }
@@ -189,14 +189,14 @@ fun TalentPlanScreen(
                         .fillMaxWidth()
                         .testTag("talent_plan_screen_apply_btn")
                 ) {
-                    Text("می‌خواهم در ارک موسیقی شرکت کنم", fontWeight = FontWeight.Bold)
+                    Text("می‌خواهم در ارک موسیقی شرکت کنم", fontWeight = FontWeight.Normal)
                 }
                 OutlinedButton(
                     onClick = onOpenOunBaMan,
                     border = BorderStroke(1.2.dp, TraditionalJade),
                     modifier = Modifier.fillMaxWidth().height(48.dp)
                 ) {
-                    Text("آشنایی با پویش ویژه «اون با من»", color = TraditionalJade, fontWeight = FontWeight.Bold)
+                    Text("آشنایی با پویش ویژه «اون با من»", color = TraditionalJade, fontWeight = FontWeight.Normal)
                 }
             }
         }
@@ -309,7 +309,7 @@ fun EventDetailScreen(
                         accentColor = if (lifecycleStatus == EventLifecycleStatus.CANCELLED) StageBurgundy else TraditionalJade
                     )
                 }
-                Text(event.title, style = MaterialTheme.typography.headlineSmall, color = WarmWhite, fontWeight = FontWeight.Bold)
+                Text(event.title, style = MaterialTheme.typography.headlineSmall, color = WarmWhite, fontWeight = FontWeight.Medium)
                 if (event.subtitle.isNotBlank()) {
                     Text(event.subtitle, style = MaterialTheme.typography.bodyMedium, color = WarmWhite.copy(alpha = 0.90f))
                 }
@@ -338,7 +338,7 @@ fun EventDetailScreen(
                             ?: "این رویداد توسط برگزارکننده لغو شده است.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = StageBurgundy,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Normal,
                         modifier = Modifier.padding(14.dp)
                     )
                 }
@@ -435,7 +435,7 @@ fun EventDetailScreen(
                         Text(
                             text = "وضعیت حضور و ظرفیت",
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = DarkBrown
                         )
                         if (event.membersOnly) {
@@ -508,10 +508,10 @@ fun EventDetailScreen(
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (event.organizer.isNotBlank()) {
-                        Text("برگزارکننده: ${event.organizer}", style = MaterialTheme.typography.labelLarge, color = DarkBrown, fontWeight = FontWeight.Bold)
+                        Text("برگزارکننده: ${event.organizer}", style = MaterialTheme.typography.labelLarge, color = DarkBrown, fontWeight = FontWeight.Medium)
                     }
                     if (event.artistsSummary.isNotBlank()) {
-                        Text("هنرمندان و گروه‌ها: ${event.artistsSummary}", style = MaterialTheme.typography.labelMedium, color = DeepGold, fontWeight = FontWeight.Bold)
+                        Text("هنرمندان و گروه‌ها: ${event.artistsSummary}", style = MaterialTheme.typography.labelMedium, color = DeepGold, fontWeight = FontWeight.Normal)
                     }
                     if (event.description.isNotBlank()) {
                         Text(event.description, style = MaterialTheme.typography.bodyMedium, color = DarkBrown)
@@ -564,7 +564,7 @@ fun EventDetailScreen(
                         ) {
                             Text(
                                 text = "ثبت‌نام به‌عنوان شرکت‌کننده یا اجراکننده",
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Normal
                             )
                         }
                     }
@@ -628,7 +628,7 @@ fun EventDetailScreen(
                     modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("گالری تصاویر رویداد", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                    Text("گالری تصاویر رویداد", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(safeGallery) { imgUrl ->
                             AsyncImage(
@@ -652,7 +652,7 @@ fun EventDetailScreen(
                     "کارگاه‌های متصل به این رویداد",
                     style = MaterialTheme.typography.titleMedium,
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp)
                 )
             }
@@ -663,7 +663,7 @@ fun EventDetailScreen(
                     onClick = { onOpenWorkshop(ws.id) }
                 ) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(ws.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                        Text(ws.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
                         Text("${ws.instructor} • ${if (ws.free) "رایگان" else ws.priceText}", style = MaterialTheme.typography.bodySmall, color = DeepGold)
                     }
                 }
@@ -676,7 +676,7 @@ fun EventDetailScreen(
                     "محصولات و خدمات مرتبط",
                     style = MaterialTheme.typography.titleMedium,
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp)
                 )
             }
@@ -709,7 +709,7 @@ fun EventDetailScreen(
                 Text(
                     text = "ثبت‌نام به‌عنوان شرکت‌کننده یا اجراکننده — ${event.title}",
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Normal
                 )
             },
             text = {
@@ -817,7 +817,7 @@ fun EventDetailScreen(
         AlertDialog(
             onDismissRequest = { deniedNotice = null },
             containerColor = WarmWhite,
-            title = { Text("محدودیت ثبت‌نام رویداد", color = DarkBrown, fontWeight = FontWeight.Bold) },
+            title = { Text("محدودیت ثبت‌نام رویداد", color = DarkBrown, fontWeight = FontWeight.Normal) },
             text = { Text(msg, style = MaterialTheme.typography.bodyMedium, color = DarkBrown) },
             confirmButton = {
                 if (!portalSession.authenticated) {
@@ -892,7 +892,7 @@ fun WorkshopDetailScreen(
                 backgroundImageRes = R.drawable.img_hero_music_world
             ) {
                 BetmoAccentBadge(text = if (workshop.free) "کارگاه رایگان" else "کارگاه تخصصی", accentColor = TraditionalJade)
-                Text(workshop.title, style = MaterialTheme.typography.headlineSmall, color = WarmWhite, fontWeight = FontWeight.Bold)
+                Text(workshop.title, style = MaterialTheme.typography.headlineSmall, color = WarmWhite, fontWeight = FontWeight.Medium)
                 Text("مدرس: ${workshop.instructor} • ${if (workshop.free) "رایگان" else workshop.priceText}", style = MaterialTheme.typography.bodySmall, color = GoldLight)
             }
         }
@@ -904,7 +904,7 @@ fun WorkshopDetailScreen(
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (workshop.dateText.isNotBlank() || workshop.location.isNotBlank()) {
-                        Text("زمان و محل: ${workshop.dateText} ${workshop.timeText} • ${workshop.location}", style = MaterialTheme.typography.labelMedium, color = DeepGold, fontWeight = FontWeight.Bold)
+                        Text("زمان و محل: ${workshop.dateText} ${workshop.timeText} • ${workshop.location}", style = MaterialTheme.typography.labelMedium, color = DeepGold, fontWeight = FontWeight.Normal)
                     }
                     if (workshop.capacity.isNotBlank()) {
                         Text("ظرفیت پذیرش: ${workshop.capacity}", style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
@@ -925,7 +925,7 @@ fun WorkshopDetailScreen(
                         darkStyle = true,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("ثبت درخواست شرکت در کارگاه", fontWeight = FontWeight.Bold)
+                        Text("ثبت درخواست شرکت در کارگاه", fontWeight = FontWeight.Normal)
                     }
                     if (workshop.registrationLink.isNotBlank()) {
                         OutlinedButton(
@@ -949,7 +949,7 @@ fun WorkshopDetailScreen(
                 ) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("رویداد اصلی مرتبط", style = MaterialTheme.typography.labelSmall, color = DeepGold)
-                        Text(linkedEvent.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                        Text(linkedEvent.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
                         Text("${linkedEvent.dateText} • ${linkedEvent.location}", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
                     }
                 }
@@ -983,7 +983,7 @@ fun WorkshopDetailScreen(
         AlertDialog(
             onDismissRequest = { deniedNotice = null },
             containerColor = WarmWhite,
-            title = { Text("محدودیت ثبت‌نام کارگاه", color = DarkBrown, fontWeight = FontWeight.Bold) },
+            title = { Text("محدودیت ثبت‌نام کارگاه", color = DarkBrown, fontWeight = FontWeight.Normal) },
             text = { Text(msg, style = MaterialTheme.typography.bodyMedium, color = DarkBrown) },
             confirmButton = {
                 if (!portalSession.authenticated) {

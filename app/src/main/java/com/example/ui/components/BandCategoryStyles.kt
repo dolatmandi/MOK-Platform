@@ -207,7 +207,7 @@ fun BandHeaderBanner(
                                 text = "گروه‌نوازی",
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = BandHeaderText,
-                                fontWeight = FontWeight.ExtraBold,
+                                fontWeight = FontWeight.Medium,
                                 modifier = Modifier.testTag("band_main_title")
                             )
                             Text(
@@ -247,7 +247,7 @@ fun BandHeaderBanner(
                                     text = selectedPath.rtlBreadcrumb,
                                     style = MaterialTheme.typography.labelLarge,
                                     color = BandInkDark,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
                             Spacer(Modifier.width(8.dp))
@@ -260,7 +260,7 @@ fun BandHeaderBanner(
                                     text = selectedPath.ageGroup.titleFa,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = BandInkDark,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Normal,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
@@ -338,7 +338,7 @@ fun BandPillarAccordionBar(
                                     text = title,
                                     style = MaterialTheme.typography.titleMedium,
                                     color = palette.onPrimary,
-                                    fontWeight = FontWeight.ExtraBold,
+                                    fontWeight = FontWeight.Medium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -427,7 +427,7 @@ fun BandCategoryRowBar(
                             text = title,
                             style = MaterialTheme.typography.titleSmall,
                             color = palette.inkColor,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         Surface(
                             shape = RoundedCornerShape(8.dp),
@@ -516,7 +516,7 @@ fun BandSubCategoryRowBar(
                             text = title,
                             style = MaterialTheme.typography.bodyMedium,
                             color = palette.inkColor,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Normal,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -599,7 +599,7 @@ fun BandAgeGroupChipRow(
                             text = age.titleFa,
                             style = MaterialTheme.typography.labelLarge,
                             color = BandInkDark,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                     }
                 }

@@ -188,7 +188,7 @@ fun ActiveEnsemblesScreen(
                                         text = "گروه‌نوازی‌های فعال",
                                         style = MaterialTheme.typography.titleLarge,
                                         color = GoldLight,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Medium
                                     )
                                     Text(
                                         text = "دسترسی سریع و مستقیم به گروه‌ها و ارکسترهای فعال در ساختار گروه‌نوازی MOK",
@@ -205,7 +205,7 @@ fun ActiveEnsemblesScreen(
                                         text = "$activeCount فعال",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = GoldLight,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Normal,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                     )
                                 }
@@ -250,7 +250,7 @@ fun ActiveEnsemblesScreen(
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Spacer(Modifier.width(6.dp))
-                                        Text("افزودن گزینه", fontWeight = FontWeight.Bold)
+                                        Text("افزودن گزینه", fontWeight = FontWeight.Normal)
                                     }
                                 }
                             }
@@ -336,7 +336,7 @@ fun ActiveEnsemblesScreen(
                                     text = "در حال حاضر گروه‌نوازی فعالی برای نمایش ثبت نشده است.",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = DarkBrown,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Medium
                                 )
                                 Text(
                                     text = if (canManage) {
@@ -397,7 +397,7 @@ fun ActiveEnsemblesScreen(
     pendingDeleteItem?.let { target ->
         AlertDialog(
             onDismissRequest = { pendingDeleteItem = null },
-            title = { Text("حذف گزینه گروه‌نوازی", fontWeight = FontWeight.Bold) },
+            title = { Text("حذف گزینه گروه‌نوازی", fontWeight = FontWeight.Normal) },
             text = {
                 Text("آیا از حذف «${target.title}» از فهرست گروه‌نوازی‌های فعال مطمئن هستید؟")
             },
@@ -429,7 +429,7 @@ fun ActiveEnsemblesScreen(
     if (showResetConfirm) {
         AlertDialog(
             onDismissRequest = { showResetConfirm = false },
-            title = { Text("بازگردانی گزینه‌های پیش‌فرض", fontWeight = FontWeight.Bold) },
+            title = { Text("بازگردانی گزینه‌های پیش‌فرض", fontWeight = FontWeight.Normal) },
             text = {
                 Text("با تأیید، فهرست گروه‌نوازی‌های فعال به ۵ گزینه پیش‌فرض اولیه بازمی‌گردد.")
             },
@@ -513,7 +513,7 @@ private fun ActiveEnsembleCard(
                             text = item.resolvedPillar.title.take(1),
                             style = MaterialTheme.typography.titleMedium,
                             color = palette.onPrimary,
-                            fontWeight = FontWeight.ExtraBold
+                            fontWeight = FontWeight.Medium
                         )
                     }
                 }
@@ -530,7 +530,7 @@ private fun ActiveEnsembleCard(
                             text = item.title,
                             style = MaterialTheme.typography.titleMedium,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
@@ -543,7 +543,7 @@ private fun ActiveEnsembleCard(
                                 text = item.resolvedPillar.title,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = palette.inkColor,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Normal,
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                             )
                         }
@@ -556,7 +556,7 @@ private fun ActiveEnsembleCard(
                                     text = "غیرفعال",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onErrorContainer,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Normal,
                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                 )
                             }
@@ -577,7 +577,7 @@ private fun ActiveEnsembleCard(
                         text = item.pathBreadcrumbFa,
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.borderColor,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Normal,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -598,7 +598,7 @@ private fun ActiveEnsembleCard(
                         text = "انتخاب رده سنی و ورود مستقیم:",
                         style = MaterialTheme.typography.labelMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Normal
                     )
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
@@ -625,7 +625,7 @@ private fun ActiveEnsembleCard(
                                         text = agePath.ageGroup.titleFa,
                                         style = MaterialTheme.typography.labelLarge,
                                         color = BandInkDark,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Medium
                                     )
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.ArrowForward,
@@ -655,7 +655,7 @@ private fun ActiveEnsembleCard(
                             text = "رده سنی: ${singleAge.titleFa}",
                             style = MaterialTheme.typography.labelMedium,
                             color = BandInkDark,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Normal,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
                     }
@@ -663,7 +663,7 @@ private fun ActiveEnsembleCard(
                         text = "ورود مستقیم",
                         style = MaterialTheme.typography.labelMedium,
                         color = palette.borderColor,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Normal
                     )
                 }
             }
@@ -677,7 +677,7 @@ private fun ActiveEnsembleCard(
                             text = "مدیریت فعال‌سازی گروه‌های سنی:",
                             style = MaterialTheme.typography.labelSmall,
                             color = TextSecondary,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Normal
                         )
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -691,7 +691,7 @@ private fun ActiveEnsembleCard(
                                     label = {
                                         Text(
                                             text = age.titleFa,
-                                            fontWeight = FontWeight.SemiBold
+                                            fontWeight = FontWeight.Normal
                                         )
                                     },
                                     leadingIcon = if (isAgeActive) {
@@ -732,7 +732,7 @@ private fun ActiveEnsembleCard(
                             text = if (item.enabled) "فعال" else "غیرفعال",
                             style = MaterialTheme.typography.labelMedium,
                             color = DarkBrown,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Normal
                         )
                     }
 
@@ -867,7 +867,7 @@ fun ActiveEnsembleEditorDialog(
                         text = if (isEdit) "ویرایش گزینه گروه‌نوازی فعال" else "افزودن گزینه جدید گروه‌نوازی فعال",
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
 
                     Column(
@@ -906,7 +906,7 @@ fun ActiveEnsembleEditorDialog(
                             text = "۱. انتخاب شاخه اصلی گروه‌نوازی:",
                             style = MaterialTheme.typography.labelLarge,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
@@ -918,7 +918,7 @@ fun ActiveEnsembleEditorDialog(
                                 FilterChip(
                                     selected = selected,
                                     onClick = { selectedPillar = pillar },
-                                    label = { Text(pillar.title, fontWeight = FontWeight.Bold) },
+                                    label = { Text(pillar.title, fontWeight = FontWeight.Normal) },
                                     modifier = Modifier
                                         .heightIn(min = 48.dp)
                                         .testTag("active_ensemble_pillar_${pillar.key}")
@@ -930,7 +930,7 @@ fun ActiveEnsembleEditorDialog(
                             text = "۲. انتخاب زیرمجموعه / سبک:",
                             style = MaterialTheme.typography.labelLarge,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
@@ -958,7 +958,7 @@ fun ActiveEnsembleEditorDialog(
                                 text = "۳. انتخاب شاخه تخصصی (${categoryNode.title}):",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
@@ -987,7 +987,7 @@ fun ActiveEnsembleEditorDialog(
                             },
                             style = MaterialTheme.typography.labelLarge,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
@@ -1010,7 +1010,7 @@ fun ActiveEnsembleEditorDialog(
                                         selectedAges = next
                                         validationError = null
                                     },
-                                    label = { Text(age.titleFa, fontWeight = FontWeight.SemiBold) },
+                                    label = { Text(age.titleFa, fontWeight = FontWeight.Normal) },
                                     leadingIcon = if (selected) {
                                         {
                                             Icon(
@@ -1054,7 +1054,7 @@ fun ActiveEnsembleEditorDialog(
                                         ).joinToString(" > "),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = DarkBrown,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Normal
                                     )
                                 }
                             }
@@ -1065,7 +1065,7 @@ fun ActiveEnsembleEditorDialog(
                                 text = err,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Normal
                             )
                         }
                     }

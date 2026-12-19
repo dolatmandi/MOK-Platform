@@ -57,13 +57,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.model.UnifiedMembershipAdminOverview
 import com.example.data.model.UnifiedMembershipCountdown
 import com.example.data.model.UnifiedMembershipRecord
 import com.example.ui.theme.MokAdminPalette
+import com.example.ui.theme.MokTypography
 import com.example.util.JalaliCalendar
 
 private val AdminCategoryFilters = listOf(
@@ -151,7 +151,7 @@ fun AdminPhoneSubscriptionPanel(
             ) {
                 Icon(Icons.Default.NotificationsActive, contentDescription = "بررسی انقضا", tint = MokAdminPalette.Warning, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("اعلان انقضا", fontSize = 11.sp, color = MokAdminPalette.Warning, fontWeight = FontWeight.Bold)
+                Text("اعلان انقضا", style = MokTypography.buttonSecondary, color = MokAdminPalette.Warning, fontWeight = FontWeight.Medium)
             }
         }
 
@@ -159,7 +159,7 @@ fun AdminPhoneSubscriptionPanel(
         OutlinedTextField(
             value = searchQuery,
             onValueChange = onSearchChange,
-            placeholder = { Text("جست‌وجو با شماره، نام کاربر یا نوع عضویت...", fontSize = 12.sp) },
+            placeholder = { Text("جست‌وجو با شماره، نام کاربر یا نوع عضویت...", style = MokTypography.bodySecondary) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MokAdminPalette.Navy700, modifier = Modifier.size(18.dp)) },
             singleLine = true,
             shape = RoundedCornerShape(8.dp),
@@ -184,7 +184,7 @@ fun AdminPhoneSubscriptionPanel(
                     FilterChip(
                         selected = activeCategory == key,
                         onClick = { onCategoryChange(key) },
-                        label = { Text(label, fontSize = 11.sp) },
+                        label = { Text(label, style = MokTypography.chipLabel) },
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("admin_membership_filter_$key")
@@ -203,7 +203,7 @@ fun AdminPhoneSubscriptionPanel(
             ) {
                 Text(
                     text = "درخواست یا اشتراکی در این دسته‌بندی یافت نشد.",
-                    fontSize = 12.sp,
+                    style = MokTypography.bodySecondary,
                     color = MokAdminPalette.TextMuted,
                     modifier = Modifier.padding(14.dp)
                 )
@@ -220,19 +220,19 @@ fun AdminPhoneSubscriptionPanel(
                         modifier = Modifier.background(MokAdminPalette.Navy900).heightIn(min = 38.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        SubHeaderCell("نام کاربر", 120.dp)
+                        SubHeaderCell("نام کاربر", 136.dp)
                         SubVerticalLine(MokAdminPalette.Navy700)
-                        SubHeaderCell("شماره تماس", 102.dp)
+                        SubHeaderCell("شماره تماس", 118.dp)
                         SubVerticalLine(MokAdminPalette.Navy700)
-                        SubHeaderCell("نوع عضویت", 136.dp)
+                        SubHeaderCell("نوع عضویت", 156.dp)
                         SubVerticalLine(MokAdminPalette.Navy700)
-                        SubHeaderCell("شروع", 82.dp)
+                        SubHeaderCell("شروع", 96.dp)
                         SubVerticalLine(MokAdminPalette.Navy700)
-                        SubHeaderCell("پایان", 82.dp)
+                        SubHeaderCell("پایان", 96.dp)
                         SubVerticalLine(MokAdminPalette.Navy700)
-                        SubHeaderCell("باقی‌مانده", 84.dp)
+                        SubHeaderCell("باقی‌مانده", 98.dp)
                         SubVerticalLine(MokAdminPalette.Navy700)
-                        SubHeaderCell("وضعیت", 86.dp)
+                        SubHeaderCell("وضعیت", 104.dp)
                     }
                     overview.records.take(60).forEachIndexed { idx, rec ->
                         val bg = if (idx % 2 == 0) MokAdminPalette.Surface else MokAdminPalette.SurfaceAlt
@@ -251,21 +251,21 @@ fun AdminPhoneSubscriptionPanel(
                                 .testTag("admin_membership_card_${rec.id}"),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            SubTextCell(rec.userName.ifBlank { "بدون نام" }, 120.dp, MokAdminPalette.TextPrimary, bold = true)
+                            SubTextCell(rec.userName.ifBlank { "بدون نام" }, 136.dp, MokAdminPalette.TextPrimary, bold = true)
                             SubVerticalLine()
-                            Box(modifier = Modifier.width(102.dp).padding(horizontal = 6.dp)) {
+                            Box(modifier = Modifier.width(118.dp).padding(horizontal = 6.dp)) {
                                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                    Text(JalaliCalendar.toPersianDigits(rec.userPhone.ifBlank { "—" }), fontSize = 11.sp, color = MokAdminPalette.TextSecondary, maxLines = 1)
+                                    Text(JalaliCalendar.toPersianDigits(rec.userPhone.ifBlank { "—" }), style = MokTypography.tableCell, color = MokAdminPalette.TextSecondary, maxLines = 1)
                                 }
                             }
                             SubVerticalLine()
-                            SubTextCell(rec.entitlementTitleFa.ifBlank { rec.tier.labelFa }, 136.dp, MokAdminPalette.Navy700)
+                            SubTextCell(rec.entitlementTitleFa.ifBlank { rec.tier.labelFa }, 156.dp, MokAdminPalette.Navy700)
                             SubVerticalLine()
-                            SubTextCell(if (rec.startAtMs > 0L) JalaliCalendar.formatEpochJalaliDate(rec.startAtMs) else "—", 82.dp, MokAdminPalette.TextSecondary)
+                            SubTextCell(if (rec.startAtMs > 0L) JalaliCalendar.formatEpochJalaliDate(rec.startAtMs) else "—", 96.dp, MokAdminPalette.TextSecondary)
                             SubVerticalLine()
-                            SubTextCell(if (rec.endAtMs > 0L) JalaliCalendar.formatEpochJalaliDate(rec.endAtMs) else "—", 82.dp, MokAdminPalette.TextSecondary)
+                            SubTextCell(if (rec.endAtMs > 0L) JalaliCalendar.formatEpochJalaliDate(rec.endAtMs) else "—", 96.dp, MokAdminPalette.TextSecondary)
                             SubVerticalLine()
-                            Box(modifier = Modifier.width(84.dp).padding(horizontal = 4.dp)) {
+                            Box(modifier = Modifier.width(98.dp).padding(horizontal = 4.dp)) {
                                 val badgeRaw = when {
                                     snap.isExpired -> "EXPIRED"
                                     snap.isExpiringSoon -> "EXPIRING_SOON"
@@ -280,7 +280,7 @@ fun AdminPhoneSubscriptionPanel(
                                 MokAdminStatusBadge(remText, badgeRaw)
                             }
                             SubVerticalLine()
-                            Box(modifier = Modifier.width(86.dp).padding(horizontal = 4.dp)) {
+                            Box(modifier = Modifier.width(104.dp).padding(horizontal = 4.dp)) {
                                 MokAdminStatusBadge(UnifiedMembershipCountdown.statusLabelFa(rec.status), rec.status)
                             }
                         }
@@ -313,19 +313,19 @@ fun AdminPhoneSubscriptionPanel(
                     ) {
                         Text(
                             text = "${UnifiedMembershipCountdown.actionLabelFa(log.action)} • ${log.actorUsername.ifBlank { "system" }}",
-                            fontSize = 11.sp,
+                            style = MokTypography.adminLabel,
                             color = MokAdminPalette.Navy900,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Normal
                         )
                         Text(
                             text = "${UnifiedMembershipCountdown.statusLabelFa(log.previousStatus)} ← ${UnifiedMembershipCountdown.statusLabelFa(log.newStatus)} ${if (log.note.isNotBlank()) "— ${log.note}" else ""}",
-                            fontSize = 10.sp,
+                            style = MokTypography.bodySupporting,
                             color = MokAdminPalette.TextSecondary
                         )
                         if (log.createdAt.isNotBlank()) {
                             Text(
                                 text = JalaliCalendar.formatIsoDateTimeJalali(log.createdAt, log.createdAt),
-                                fontSize = 10.sp,
+                                style = MokTypography.bodySupporting,
                                 color = MokAdminPalette.TextMuted
                             )
                         }
@@ -386,8 +386,8 @@ private fun SubscriptionActionDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(record.userName.ifBlank { "کاربر" }, color = MokAdminPalette.TextOnNavy, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
-                            Text(record.entitlementTitleFa, color = MokAdminPalette.TextOnNavyMuted, fontSize = 11.sp)
+                            Text(record.userName.ifBlank { "کاربر" }, color = MokAdminPalette.TextOnNavy, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.titleSmall)
+                            Text(record.entitlementTitleFa, color = MokAdminPalette.TextOnNavyMuted, style = MokTypography.bodySupporting)
                         }
                         MokAdminStatusBadge(UnifiedMembershipCountdown.statusLabelFa(record.status), record.status)
                         IconButton(onClick = onDismiss) {
@@ -473,15 +473,14 @@ private fun SubscriptionActionDialog(
 
 @Composable
 private fun SubVerticalLine(color: Color = MokAdminPalette.GridLine) {
-    Box(modifier = Modifier.width(0.7.dp).height(32.dp).background(color))
+    Box(modifier = Modifier.width(0.7.dp).height(40.dp).background(color))
 }
 
 @Composable
 private fun SubHeaderCell(title: String, width: Dp) {
     Text(
         text = title,
-        fontSize = 10.sp,
-        fontWeight = FontWeight.Bold,
+        style = MokTypography.tableHeader,
         color = MokAdminPalette.TextOnNavy,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -493,8 +492,8 @@ private fun SubHeaderCell(title: String, width: Dp) {
 private fun SubTextCell(text: String, width: Dp, color: Color, bold: Boolean = false) {
     Text(
         text = text.ifBlank { "—" },
-        fontSize = 11.sp,
-        fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
+        style = MokTypography.tableCell,
+        fontWeight = if (bold) FontWeight.Medium else FontWeight.Normal,
         color = color,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,

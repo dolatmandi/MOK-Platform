@@ -168,7 +168,7 @@ fun FreeThinkingChairsScreen(
                         text = "کرسی‌های آزاداندیشی موسیقی کرمانشاه",
                         style = MaterialTheme.typography.titleLarge,
                         color = GoldLight,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = "موضوعات هر کرسی توسط تیم مدیریت MOK تعیین و نمایش داده می‌شود. پس از انتشار موضوع، می‌توانید در نظرسنجی شرکت کرده و به‌عنوان شرکت‌کننده (تماشاگر) یا سخنران ثبت‌نام کنید.",
@@ -191,7 +191,7 @@ fun FreeThinkingChairsScreen(
                     ) {
                         Icon(Icons.Default.AddCircleOutline, contentDescription = null, tint = LuxuryBlack)
                         Spacer(Modifier.width(8.dp))
-                        Text("پیشنهاد موضوع جدید برای کرسی", fontWeight = FontWeight.Bold, color = LuxuryBlack)
+                        Text("پیشنهاد موضوع جدید برای کرسی", fontWeight = FontWeight.Normal, color = LuxuryBlack)
                     }
                 }
             }
@@ -219,7 +219,7 @@ fun FreeThinkingChairsScreen(
                                 text = "موضوعات کرسی‌های آزاداندیشی توسط تیم مدیریت MOK تعیین و نمایش داده می‌شوند؛ در حال حاضر موضوعی بارگذاری نشده است.",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = "به‌محض ثبت موضوع از سوی مدیریت MOK، امکان نظرسنجی و ثبت‌نام در این بخش فعال خواهد شد.",
@@ -266,7 +266,7 @@ fun FreeThinkingChairsScreen(
                                         text = chair.title,
                                         style = MaterialTheme.typography.titleMedium,
                                         color = DarkBrown,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Medium
                                     )
                                 }
                                 Surface(
@@ -278,7 +278,7 @@ fun FreeThinkingChairsScreen(
                                         text = chairStatusLabelFa(chair.status),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = TraditionalJade,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Normal,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                     )
                                 }
@@ -289,7 +289,7 @@ fun FreeThinkingChairsScreen(
                                     text = "موضوع کرسی: ${chair.topic}",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = DeepGold,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
                             if (chair.description.isNotBlank()) {
@@ -305,7 +305,7 @@ fun FreeThinkingChairsScreen(
                                         text = listOf(chair.dateText, chair.timeText).filter { it.isNotBlank() }.joinToString(" • "),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = DarkBrown,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.Normal
                                     )
                                 }
                             }
@@ -338,7 +338,7 @@ fun FreeThinkingChairsScreen(
                                     text = "سخنرانان نشست:",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = DarkBrown,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Medium
                                 )
                                 LazyRow(
                                     modifier = Modifier
@@ -392,7 +392,7 @@ fun FreeThinkingChairsScreen(
                                                     text = speaker.name,
                                                     style = MaterialTheme.typography.labelLarge,
                                                     color = DarkBrown,
-                                                    fontWeight = FontWeight.Bold,
+                                                    fontWeight = FontWeight.Medium,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
@@ -433,7 +433,7 @@ fun FreeThinkingChairsScreen(
                                             text = "نظرسنجی موضوع کرسی",
                                             style = MaterialTheme.typography.labelLarge,
                                             color = DarkBrown,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Medium
                                         )
                                     }
                                     Row(
@@ -455,7 +455,7 @@ fun FreeThinkingChairsScreen(
                                         ) {
                                             Icon(Icons.Default.ThumbUp, contentDescription = "رای موافق", modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(6.dp))
-                                            Text("رای موافق", fontWeight = FontWeight.Bold)
+                                            Text("رای موافق", fontWeight = FontWeight.Normal)
                                         }
                                         Button(
                                             onClick = { onVoteChair(chair.id, false) },
@@ -470,7 +470,7 @@ fun FreeThinkingChairsScreen(
                                         ) {
                                             Icon(Icons.Default.ThumbDown, contentDescription = "رای مخالف", modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(6.dp))
-                                            Text("رای مخالف", fontWeight = FontWeight.Bold)
+                                            Text("رای مخالف", fontWeight = FontWeight.Normal)
                                         }
                                     }
 
@@ -517,13 +517,13 @@ fun FreeThinkingChairsScreen(
                                                 text = "رای موافق: $agreePct٪ (${chair.agreeCount} رأی)",
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = TraditionalJade,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Normal
                                             )
                                             Text(
                                                 text = "رای مخالف: $disagreePct٪ (${chair.disagreeCount} رأی)",
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = ErrorRed,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Normal
                                             )
                                         }
                                     }
@@ -546,7 +546,7 @@ fun FreeThinkingChairsScreen(
                                                     text = "می‌توانید دیدگاه خود را در مناظره مطرح کنید؛ نقش حضور خود را انتخاب و ثبت‌نام کنید:",
                                                     style = MaterialTheme.typography.labelMedium,
                                                     color = DarkBrown,
-                                                    fontWeight = FontWeight.SemiBold
+                                                    fontWeight = FontWeight.Normal
                                                 )
                                                 Row(
                                                     modifier = Modifier.fillMaxWidth(),
@@ -566,7 +566,7 @@ fun FreeThinkingChairsScreen(
                                                             .heightIn(min = 48.dp)
                                                             .testTag("chair_disagree_participant_btn_${chair.id}")
                                                     ) {
-                                                        Text("شرکت‌کننده", color = ClassicalNavy, fontWeight = FontWeight.Bold, maxLines = 1)
+                                                        Text("شرکت‌کننده", color = ClassicalNavy, fontWeight = FontWeight.Normal, maxLines = 1)
                                                     }
                                                     OutlinedButton(
                                                         onClick = {
@@ -582,7 +582,7 @@ fun FreeThinkingChairsScreen(
                                                             .heightIn(min = 48.dp)
                                                             .testTag("chair_disagree_supporter_btn_${chair.id}")
                                                     ) {
-                                                        Text("موافق", color = TraditionalJade, fontWeight = FontWeight.Bold, maxLines = 1)
+                                                        Text("موافق", color = TraditionalJade, fontWeight = FontWeight.Normal, maxLines = 1)
                                                     }
                                                     OutlinedButton(
                                                         onClick = {
@@ -598,7 +598,7 @@ fun FreeThinkingChairsScreen(
                                                             .heightIn(min = 48.dp)
                                                             .testTag("chair_disagree_speaker_btn_${chair.id}")
                                                     ) {
-                                                        Text("سخنران", color = DeepGold, fontWeight = FontWeight.Bold, maxLines = 1)
+                                                        Text("سخنران", color = DeepGold, fontWeight = FontWeight.Normal, maxLines = 1)
                                                     }
                                                 }
                                             }
@@ -630,7 +630,7 @@ fun FreeThinkingChairsScreen(
                                 ) {
                                     Icon(Icons.Default.EventSeat, contentDescription = null, tint = GoldLight, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))
-                                    Text("ثبت‌نام به‌عنوان شرکت‌کننده (تماشاگر)", fontWeight = FontWeight.Bold)
+                                    Text("ثبت‌نام به‌عنوان شرکت‌کننده (تماشاگر)", fontWeight = FontWeight.Normal)
                                 }
                                 OutlinedButton(
                                     onClick = {
@@ -648,7 +648,7 @@ fun FreeThinkingChairsScreen(
                                 ) {
                                     Icon(Icons.Default.Mic, contentDescription = null, tint = ClassicalNavy, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))
-                                    Text("ثبت‌نام به‌عنوان سخنران", color = ClassicalNavy, fontWeight = FontWeight.Bold)
+                                    Text("ثبت‌نام به‌عنوان سخنران", color = ClassicalNavy, fontWeight = FontWeight.Normal)
                                 }
                             }
                             if (canManageThisChair && onSaveChair != null) {
@@ -680,7 +680,7 @@ fun FreeThinkingChairsScreen(
                             text = "سوابق ثبت‌نام و پیشنهادهای من (${myRegistrations.size})",
                             style = MaterialTheme.typography.titleMedium,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         if (myRegistrations.isEmpty()) {
                             Text(
@@ -708,7 +708,7 @@ fun FreeThinkingChairsScreen(
                                                 text = reg.chairTitle.ifBlank { reg.proposedTopic.ifBlank { "درخواست کرسی" } },
                                                 style = MaterialTheme.typography.labelLarge,
                                                 color = DarkBrown,
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.Medium,
                                                 modifier = Modifier.weight(1f)
                                             )
                                             Text(
@@ -719,7 +719,7 @@ fun FreeThinkingChairsScreen(
                                                     "REJECTED" -> ErrorRed
                                                     else -> DeepGold
                                                 },
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Normal
                                             )
                                         }
                                         Text(
@@ -735,7 +735,7 @@ fun FreeThinkingChairsScreen(
                                                 text = "پاسخ مدیریت: ${reg.adminNote}",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = TraditionalJade,
-                                                fontWeight = FontWeight.SemiBold
+                                                fontWeight = FontWeight.Normal
                                             )
                                         }
                                     }
@@ -769,7 +769,7 @@ fun FreeThinkingChairsScreen(
                             text = "این مناظره با حضور داوران و متخصصان این حوزه ضبط شده و ویدیوی آن برای تماشاچیان بارگذاری خواهد شد.",
                             style = MaterialTheme.typography.bodySmall,
                             color = DarkBrown,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Normal
                         )
                     }
                 }
@@ -844,8 +844,11 @@ private fun ChairRegistrationDialog(
     onDismiss: () -> Unit,
     onSubmit: (fullName: String, phone: String, proposedTopic: String, notes: String) -> Unit
 ) {
-    var fullName by remember(state) { mutableStateOf(defaultName) }
-    var phone by remember(state) { mutableStateOf(defaultPhone) }
+    val sessionProfile = com.example.ui.components.LocalPortalSession.current
+    val resolvedName = defaultName.ifBlank { sessionProfile.displayName }
+    val resolvedPhone = defaultPhone.ifBlank { sessionProfile.phone }
+    var fullName by remember(state, resolvedName) { mutableStateOf(resolvedName) }
+    var phone by remember(state, resolvedPhone) { mutableStateOf(resolvedPhone) }
     var proposedTopic by remember(state) { mutableStateOf("") }
     var notes by remember(state) { mutableStateOf("") }
     var errorText by remember(state) { mutableStateOf<String?>(null) }
@@ -862,13 +865,23 @@ private fun ChairRegistrationDialog(
         onDismissRequest = onDismiss,
         containerColor = WarmWhite,
         title = {
-            Text(titleText, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+            Text(titleText, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
         },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                Text(
+                    text = if (resolvedName.isNotBlank() || resolvedPhone.isNotBlank()) {
+                        "اطلاعات تماس شما از پروفایل به‌صورت خودکار جای‌گذاری شد؛ تغییرات این فرم پروفایل اصلی را تغییر نمی‌دهد."
+                    } else {
+                        "در صورت نبود اطلاعات در پروفایل، فقط مشخصات لازم برای این نشست را وارد کنید."
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = DeepGold,
+                    fontWeight = FontWeight.Normal
+                )
                 OutlinedTextField(
                     value = fullName,
                     onValueChange = { fullName = it; errorText = null },
@@ -914,7 +927,7 @@ private fun ChairRegistrationDialog(
                         text = errorText!!,
                         style = MaterialTheme.typography.bodySmall,
                         color = ErrorRed,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Normal
                     )
                 }
             }
@@ -935,7 +948,7 @@ private fun ChairRegistrationDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = MokDeepNavy, contentColor = GoldLight),
                 modifier = Modifier.testTag("chair_form_submit")
             ) {
-                Text("ارسال ثبت‌نام", fontWeight = FontWeight.Bold)
+                Text("ارسال ثبت‌نام", fontWeight = FontWeight.Normal)
             }
         },
         dismissButton = {

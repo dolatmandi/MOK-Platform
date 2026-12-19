@@ -112,7 +112,7 @@ fun AdminEntityActionBar(
             Text(
                 text = "مشاهده جزئیات",
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Normal,
                 maxLines = 1
             )
         }
@@ -137,7 +137,7 @@ fun AdminEntityActionBar(
                 Text(
                     text = "ویرایش",
                     style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Normal,
                     maxLines = 1
                 )
             }
@@ -175,7 +175,7 @@ fun AdminEntityActionBar(
                 Text(
                     text = deleteLabel,
                     style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Normal,
                     maxLines = 1
                 )
             }
@@ -208,7 +208,7 @@ fun AdminItemDeleteConfirmDialog(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 color = DarkBrown,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
         },
         text = {
@@ -229,7 +229,7 @@ fun AdminItemDeleteConfirmDialog(
                             text = itemLabel.trim(),
                             style = MaterialTheme.typography.labelMedium,
                             color = DarkBrown,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Normal,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
@@ -249,7 +249,7 @@ fun AdminItemDeleteConfirmDialog(
                 Text(
                     text = "انصراف",
                     color = DarkBrown,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Normal
                 )
             }
         },
@@ -277,7 +277,7 @@ fun AdminItemDeleteConfirmDialog(
                 }
                 Text(
                     text = "تأیید حذف",
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Normal
                 )
             }
         },
@@ -346,7 +346,7 @@ fun AdminNotificationDetailDialog(
                                 text = "جزئیات اعلان",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = GoldLight,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = "$categoryLabel • $statusLabel",
@@ -379,7 +379,7 @@ fun AdminNotificationDetailDialog(
                         text = notification.title,
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Surface(
                         shape = RoundedCornerShape(12.dp),
@@ -442,7 +442,7 @@ fun AdminNotificationDetailDialog(
                             ) {
                                 Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("ویرایش", fontWeight = FontWeight.SemiBold)
+                                Text("ویرایش", fontWeight = FontWeight.Normal)
                             }
                         }
                         if (canDelete) {
@@ -456,7 +456,7 @@ fun AdminNotificationDetailDialog(
                             ) {
                                 Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("حذف اعلان", fontWeight = FontWeight.Bold)
+                                Text("حذف اعلان", fontWeight = FontWeight.Normal)
                             }
                         }
                         TextButton(
@@ -526,7 +526,7 @@ fun AdminTicketQuickDetailDialog(
                                 else "جزئیات تیکت • ${JalaliCalendar.toPersianDigits(codeLabel)}",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = GoldLight,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -622,7 +622,7 @@ fun AdminTicketQuickDetailDialog(
                                     .heightIn(min = 48.dp)
                                     .testTag("admin_ticket_edit_save_btn")
                             ) {
-                                Text("ذخیره تغییرات", fontWeight = FontWeight.Bold)
+                                Text("ذخیره تغییرات", fontWeight = FontWeight.Normal)
                             }
                             TextButton(
                                 onClick = {
@@ -642,7 +642,7 @@ fun AdminTicketQuickDetailDialog(
                             text = ticket.subject,
                             style = MaterialTheme.typography.titleMedium,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         DetailKeyValueLine("کد تیکت", JalaliCalendar.toPersianDigits(codeLabel))
                         DetailKeyValueLine("وضعیت", formatTicketStatusFa(ticket.status))
@@ -664,7 +664,7 @@ fun AdminTicketQuickDetailDialog(
                         text = "پیام‌ها و مکاتبات (${JalaliCalendar.toPersianDigits(messages.size.toString())})",
                         style = MaterialTheme.typography.titleSmall,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     if (messages.isEmpty()) {
                         Text(
@@ -688,7 +688,7 @@ fun AdminTicketQuickDetailDialog(
                                         text = if (m.isAdmin) "پشتیبانی (${m.senderName})" else m.senderName,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (m.isAdmin) TraditionalJade else DeepGold,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Normal
                                     )
                                     if (m.isVoiceMessage && m.audioUrl.isNotBlank()) {
                                         VoiceMessagePlayerRow(
@@ -712,7 +712,7 @@ fun AdminTicketQuickDetailDialog(
                             text = "یادداشت‌های داخلی (${JalaliCalendar.toPersianDigits(ticket.internalNotes.size.toString())})",
                             style = MaterialTheme.typography.titleSmall,
                             color = StageBurgundy,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         ticket.internalNotes.forEach { note ->
                             Surface(
@@ -726,7 +726,7 @@ fun AdminTicketQuickDetailDialog(
                                         text = note.authorTitle.ifBlank { note.authorUsername },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = StageBurgundy,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Normal
                                     )
                                     Text(note.note, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
                                 }
@@ -752,7 +752,7 @@ fun AdminTicketQuickDetailDialog(
                             ) {
                                 Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("ویرایش", fontWeight = FontWeight.SemiBold)
+                                Text("ویرایش", fontWeight = FontWeight.Normal)
                             }
                         }
                         if (canDelete) {
@@ -766,7 +766,7 @@ fun AdminTicketQuickDetailDialog(
                             ) {
                                 Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("حذف تیکت", fontWeight = FontWeight.Bold)
+                                Text("حذف تیکت", fontWeight = FontWeight.Normal)
                             }
                         }
                         TextButton(
@@ -793,7 +793,7 @@ private fun DetailKeyValueLine(label: String, value: String) {
             text = "$label:",
             style = MaterialTheme.typography.labelMedium,
             color = DeepGold,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Normal
         )
         Spacer(Modifier.width(8.dp))
         Text(

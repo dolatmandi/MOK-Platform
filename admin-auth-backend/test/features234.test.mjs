@@ -82,7 +82,6 @@ test("Section 2: Passwordless identity recovery restores original userId, member
         firstName: "سارا",
         lastName: "شجاعی",
         phone: "09121112233",
-        nationalId: "1234567891",
         password: "UserPass#2026",
         confirmPassword: "UserPass#2026",
       }),
@@ -117,36 +116,34 @@ test("Section 2: Passwordless identity recovery restores original userId, member
       body: JSON.stringify({ action: "SUSPEND", adminNote: "معلق موقت" }),
     });
 
-    // 2 failed attempts trigger step-up challenge without exposing nationalId
+    // 2 failed attempts trigger step-up challenge
     for (let i = 0; i < 2; i++) {
       const bad = await fetch(`${apiBase}/api/auth/recovery/verify-identity`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Forwarded-For": "10.1.1.5" },
-        body: JSON.stringify({ phone: "09121112233", nationalId: "0012345679" }),
+        body: JSON.stringify({ phone: "09121112233", fullName: "نام اشتباه" }),
       });
       assert.equal(bad.status, 401);
-      const badBody = await bad.json();
-      assert.equal(JSON.stringify(badBody).includes("1234567891"), false);
     }
 
-    // 3rd attempt with correct phone + nationalId requires step-up full name
+    // 3rd attempt with correct phone + fullName requires step-up full name
     const stepUpPrompt = await fetch(`${apiBase}/api/auth/recovery/verify-identity`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Forwarded-For": "10.1.1.5" },
-      body: JSON.stringify({ phone: "09121112233", nationalId: "1234567891" }),
+      body: JSON.stringify({ phone: "09121112233", fullName: "سارا شجاعی" }),
     });
     assert.equal(stepUpPrompt.status, 403);
     const stepBody = await stepUpPrompt.json();
     assert.equal(stepBody.error, "STEP_UP_REQUIRED");
     assert.equal(stepBody.requiresStepUp, true);
 
-    // Succeeds with stepUpFullName and restores original userId + memberships + never leaks nationalId
+    // Succeeds with stepUpFullName and restores original userId + memberships
     const recoveredResp = await fetch(`${apiBase}/api/auth/recovery/verify-identity`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Forwarded-For": "10.1.1.5" },
       body: JSON.stringify({
         phone: "09121112233",
-        nationalId: "1234567891",
+        fullName: "سارا شجاعی",
         stepUpFullName: "سارا شجاعی",
         newPassword: "RecoveredPass#2026",
         confirmPassword: "RecoveredPass#2026",
@@ -156,8 +153,6 @@ test("Section 2: Passwordless identity recovery restores original userId, member
     const recData = await recoveredResp.json();
     assert.equal(recData.userId, originalUserId);
     assert.equal(recData.recoveryMethod, "IDENTITY_WITHOUT_OTP");
-    assert.equal(recData.nationalId, "");
-    assert.equal(JSON.stringify(recData).includes("1234567891"), false);
     assert.equal(recData.restoredSectionMemberships.length, 2);
     assert.equal(recData.restoredSectionMemberships.find((m) => m.sectionType === "HALL")?.status, "ACTIVE");
     assert.equal(recData.restoredSectionMemberships.find((m) => m.sectionType === "CLUB")?.status, "SUSPENDED");
@@ -167,13 +162,13 @@ test("Section 2: Passwordless identity recovery restores original userId, member
       await fetch(`${apiBase}/api/auth/recovery/verify-identity`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Forwarded-For": "10.9.9.9" },
-        body: JSON.stringify({ phone: "09121112233", nationalId: "0012345679" }),
+        body: JSON.stringify({ phone: "09121112233", fullName: "نام اشتباه" }),
       });
     }
     const blocked = await fetch(`${apiBase}/api/auth/recovery/verify-identity`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Forwarded-For": "10.9.9.9" },
-      body: JSON.stringify({ phone: "09121112233", nationalId: "0012345679" }),
+      body: JSON.stringify({ phone: "09121112233", fullName: "نام اشتباه" }),
     });
     assert.equal(blocked.status, 429);
     const blkBody = await blocked.json();
@@ -188,7 +183,6 @@ test("Section 2: Passwordless identity recovery restores original userId, member
         newPhone: "09129998877",
         firstName: "سارا",
         lastName: "شجاعی",
-        nationalId: "1234567891",
         reason: "تغییر سیم‌کارت و شماره موبایل",
       }),
     });
@@ -207,18 +201,17 @@ test("Section 2: Passwordless identity recovery restores original userId, member
     const recAfterChg = await fetch(`${apiBase}/api/auth/recovery/verify-identity`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Forwarded-For": "10.2.2.2" },
-      body: JSON.stringify({ phone: "09129998877", nationalId: "1234567891" }),
+      body: JSON.stringify({ phone: "09129998877", fullName: "سارا شجاعی" }),
     });
     assert.equal(recAfterChg.status, 200);
     const recAfterChgBody = await recAfterChg.json();
     assert.equal(recAfterChgBody.userId, originalUserId);
 
-    // Recovery audit logs do not leak nationalId
+    // Recovery audit logs are recorded
     const auditLogsResp = await fetch(`${apiBase}/api/admin/recovery/audit-logs`, {
       headers: { Authorization: `Bearer ${admRot.token}` },
     }).then((r) => r.json());
     assert.ok(auditLogsResp.logs.length >= 5);
-    assert.equal(JSON.stringify(auditLogsResp).includes("1234567891"), false);
   } finally {
     server.close();
   }
@@ -283,7 +276,6 @@ test("Section 3 & 4: Independent membership isolation across 4 sections + WebRTC
         firstName: "علی",
         lastName: "رضایی",
         phone: "09131112233",
-        nationalId: "1234567891",
         password: "UserPassword#2026",
         confirmPassword: "UserPassword#2026",
       }),
@@ -523,7 +515,6 @@ test("App update announcements: RBAC, safe URL validation, version metadata, sin
         firstName: "مهدی",
         lastName: "کرمی",
         phone: "09123334455",
-        nationalId: "1234567891",
         password: "UserPass#2026",
         confirmPassword: "UserPass#2026",
       }),

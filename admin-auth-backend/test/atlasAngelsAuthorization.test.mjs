@@ -86,7 +86,6 @@ test("Atlas & Angels member cards & media uploads enforce MOK admin authorizatio
         firstName: "سارا",
         lastName: "احمدی",
         phone: "09181112233",
-        nationalId: "0010000003",
         password: "UserPass!123",
         confirmPassword: "UserPass!123",
         publicUsername: "sara_student",

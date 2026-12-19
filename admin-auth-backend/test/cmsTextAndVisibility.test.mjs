@@ -96,7 +96,6 @@ test("CMS RBAC: Owner & PAGES manager can save mok_cms_config; regular USER, una
       firstName: "کاربر",
       lastName: "عادی",
       phone: "09120001122",
-      nationalId: "0012345679",
       password: "UserNormalPass#2026!",
       confirmPassword: "UserNormalPass#2026!",
     });

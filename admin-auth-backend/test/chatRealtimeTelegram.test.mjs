@@ -163,7 +163,6 @@ test("Real-time Telegram-style chat WS, dedup, edit/delete RBAC, forward, SSRF p
         firstName: "سارا",
         lastName: "احمدی",
         phone: "09121110001",
-        nationalId: "0010356878",
         password: "UserPass!123",
         confirmPassword: "UserPass!123",
         publicUsername: "sara_violin",
@@ -178,7 +177,6 @@ test("Real-time Telegram-style chat WS, dedup, edit/delete RBAC, forward, SSRF p
         firstName: "علی",
         lastName: "کریمی",
         phone: "09121110002",
-        nationalId: "0023456787",
         password: "UserPass!123",
         confirmPassword: "UserPass!123",
         publicUsername: "ali_tar",
@@ -407,14 +405,13 @@ test("Part 3 Security Verification: DM privacy, private media ACL, scoped admin 
     const ownerToken = chg.data.token;
 
     // Register 3 ordinary users: Sara, Ali, Reza (Reza is NOT in Sara<->Ali DM)
-    const regUser = async (firstName, phone, nationalId, publicUsername) => {
+    const regUser = async (firstName, phone, _unusedLegacyArg, publicUsername) => {
       const r = await apiJson(baseUrl, "/api/auth/register", {
         method: "POST",
         body: {
           firstName,
           lastName: "تست",
           phone,
-          nationalId,
           password: "UserPass!123",
           confirmPassword: "UserPass!123",
           publicUsername,

@@ -2302,7 +2302,10 @@ class BtmoCommunityRepository(
         audioFileName: String = "",
         audioMime: String = "",
         audioSizeBytes: Long = 0L,
-        durationSec: Int = 0
+        durationSec: Int = 0,
+        contactName: String = "",
+        contactPhone: String = "",
+        applicantProfileSnapshot: com.example.data.model.ApplicantProfileSnapshot? = null
     ): Result<SupportTicket> = runCatching {
         check(session.authenticated && session.userId.isNotBlank()) { "برای ثبت تیکت پشتیبانی ابتدا وارد شوید." }
         require(subject.trim().length >= 3) { "موضوع تیکت باید حداقل ۳ کاراکتر باشد." }
@@ -2312,6 +2315,10 @@ class BtmoCommunityRepository(
         } else {
             require(initialMessage.trim().isNotEmpty()) { "متن پیام تیکت الزامی است." }
         }
+        val resolvedSnapshot = applicantProfileSnapshot ?: session.toApplicantSnapshot(
+            contactNameOverride = contactName,
+            contactPhoneOverride = contactPhone
+        )
         if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             val (ticket, msg) = AdminAuthClient.createTicket(
                 token = session.token,
@@ -2324,7 +2331,10 @@ class BtmoCommunityRepository(
                 audioFileName = audioFileName,
                 audioMime = audioMime,
                 audioSizeBytes = audioSizeBytes,
-                durationSec = durationSec
+                durationSec = durationSec,
+                contactName = contactName,
+                contactPhone = contactPhone,
+                applicantProfileSnapshot = resolvedSnapshot
             ).getOrThrow()
             localTickets.upsertLocal(ticket.id, { it.id }, ticket)
             localTicketMessages.upsertLocal(msg.id, { it.id }, msg)
@@ -2334,8 +2344,8 @@ class BtmoCommunityRepository(
             val ticket = SupportTicket(
                 id = tId,
                 userId = session.userId,
-                userName = session.displayName.ifBlank { session.phone },
-                phone = session.phone,
+                userName = contactName.trim().ifBlank { session.displayName.ifBlank { session.phone } },
+                phone = contactPhone.trim().ifBlank { session.phone },
                 subject = subject.trim().take(160),
                 category = category.ifBlank { "GENERAL" },
                 status = "OPEN",
@@ -3756,7 +3766,8 @@ class BtmoCommunityRepository(
         phone: String,
         registrationKind: String,
         proposedTopic: String = "",
-        notes: String = ""
+        notes: String = "",
+        applicantProfileSnapshot: com.example.data.model.ApplicantProfileSnapshot? = null
     ): Result<ChairRegistration> = runCatching {
         val cleanName = fullName.trim()
         val cleanPhone = phone.trim()
@@ -3768,6 +3779,10 @@ class BtmoCommunityRepository(
         if (cleanKind == "TOPIC_PROPOSAL") {
             require(proposedTopic.trim().length >= 4) { "عنوان موضوع پیشنهادی باید حداقل ۴ کاراکتر باشد." }
         }
+        val resolvedSnapshot = applicantProfileSnapshot ?: session.toApplicantSnapshot(
+            contactNameOverride = cleanName,
+            contactPhoneOverride = cleanPhone
+        )
         val regId = "creg_${System.currentTimeMillis()}"
         val reg = if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
             AdminAuthClient.submitChairRegistration(
@@ -3778,7 +3793,8 @@ class BtmoCommunityRepository(
                 phone = cleanPhone,
                 registrationKind = cleanKind,
                 proposedTopic = proposedTopic,
-                notes = notes
+                notes = notes,
+                applicantProfileSnapshot = resolvedSnapshot
             ).getOrThrow()
         } else {
             val candidate = ChairRegistration(

@@ -83,12 +83,11 @@ test("CRM Unified Member Identity, Multi-Community Memberships, Filtering, Sorti
   const supRotated = service.changePassword({ token: supInit.data.token, newPassword: "SupportPass123!Rotated", confirmPassword: "SupportPass123!Rotated" });
   assert.equal(supRotated.ok, true);
 
-  // Register 3 distinct users with valid unique Iranian nationalIds
+  // Register 3 distinct users
   const u1Reg = service.registerUser({
     firstName: "سارا",
     lastName: "احمدی",
     phone: "09121112233",
-    nationalId: "1234567891",
     password: "UserPass123!",
     confirmPassword: "UserPass123!",
     organizationId: "org_university_student",
@@ -100,7 +99,6 @@ test("CRM Unified Member Identity, Multi-Community Memberships, Filtering, Sorti
     firstName: "امیر",
     lastName: "کریمی",
     phone: "09122223344",
-    nationalId: "0012345679",
     password: "UserPass123!",
     confirmPassword: "UserPass123!",
     organizationId: "org_artists",
@@ -112,7 +110,6 @@ test("CRM Unified Member Identity, Multi-Community Memberships, Filtering, Sorti
     firstName: "نازنین",
     lastName: "شریفی",
     phone: "09123334455",
-    nationalId: "0499370899",
     password: "UserPass123!",
     confirmPassword: "UserPass123!",
   });
@@ -217,8 +214,7 @@ test("CRM Unified Member Identity, Multi-Community Memberships, Filtering, Sorti
     assert.equal(crmAll.data.members.length, 2);
 
     const serializedAll = JSON.stringify(crmAll.data);
-    assert.equal(serializedAll.includes("1234567891"), false, "Raw nationalId must never leak");
-    assert.equal(serializedAll.includes("0012345679"), false, "Raw nationalId must never leak");
+    assert.equal(serializedAll.includes("nationalId"), false, "nationalId field must be removed from CRM");
     assert.equal(serializedAll.includes("passwordHash"), false, "passwordHash must never leak");
 
     // 2. Search Sara by phone & verify all her multi-community memberships live under 1 user

@@ -102,7 +102,7 @@ fun <T> MokStandardDropdown(
                     text = label,
                     style = MaterialTheme.typography.labelMedium,
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Normal
                 )
             }
 
@@ -164,7 +164,7 @@ fun <T> MokStandardDropdown(
                             text = selectedText,
                             style = MaterialTheme.typography.bodyMedium,
                             color = if (effectiveEnabled) DarkBrown else DarkBrown.copy(alpha = 0.55f),
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Normal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
@@ -251,7 +251,7 @@ fun <T> MokStandardDropdown(
                                             isSelected -> TraditionalJade
                                             else -> DarkBrown
                                         },
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
@@ -304,7 +304,7 @@ private fun DropdownCountBadge(
             text = JalaliCalendar.toPersianDigits(count.toString()),
             style = MaterialTheme.typography.labelSmall,
             color = accentColor,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Normal,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
         )
     }

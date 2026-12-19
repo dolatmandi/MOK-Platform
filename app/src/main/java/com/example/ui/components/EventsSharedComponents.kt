@@ -200,7 +200,7 @@ fun EventPromoBannerCard(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             style = MaterialTheme.typography.labelSmall,
                             color = GoldLight,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Normal
                         )
                     }
                 }
@@ -221,21 +221,21 @@ fun EventPromoBannerCard(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             style = MaterialTheme.typography.labelSmall,
                             color = GoldLight,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Normal
                         )
                     }
                     Text(
                         text = eventKey.titleFa,
                         style = MaterialTheme.typography.headlineSmall,
                         color = WarmWhite,
-                        fontWeight = FontWeight.ExtraBold
+                        fontWeight = FontWeight.Medium
                     )
                     if (headline != eventKey.titleFa) {
                         Text(
                             text = headline,
                             style = MaterialTheme.typography.titleSmall,
                             color = GoldLight,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -358,7 +358,7 @@ fun JalaliMonthlyCalendarCard(
                         text = calendarHeading,
                         style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -378,7 +378,7 @@ fun JalaliMonthlyCalendarCard(
                             ),
                             style = MaterialTheme.typography.labelSmall,
                             color = accentColor,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Normal
                         )
                     }
                 }
@@ -426,7 +426,7 @@ fun JalaliMonthlyCalendarCard(
                     text = "${JalaliCalendar.persianMonthName(displayMonth)} ${JalaliCalendar.toPersianDigits(displayYear.toString())}",
                     style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleSmall,
                     color = DarkBrown,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     modifier = Modifier.testTag("cal_month_header_${eventKey.key}")
                 )
@@ -466,7 +466,7 @@ fun JalaliMonthlyCalendarCard(
                             textAlign = TextAlign.Center,
                             style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
                             color = if (idx == 6) StageBurgundy else TextSecondary,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Normal
                         )
                     }
                 }
@@ -474,7 +474,7 @@ fun JalaliMonthlyCalendarCard(
                 val totalCells = leadingBlanks + daysInMonth
                 val rowCount = (totalCells + 6) / 7
                 val cellGap = if (compact) 2.dp else 4.dp
-                val cellMinHeight = if (compact) 28.dp else 44.dp
+                val cellMinHeight = if (compact) 34.dp else 44.dp
                 Column(verticalArrangement = Arrangement.spacedBy(cellGap)) {
                     for (r in 0 until rowCount) {
                         Row(
@@ -517,14 +517,14 @@ fun JalaliMonthlyCalendarCard(
                                             Text(
                                                 text = JalaliCalendar.toPersianDigits(day.toString()),
                                                 style = if (compact) {
-                                                    MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp)
+                                                    MaterialTheme.typography.labelSmall
                                                 } else {
                                                     MaterialTheme.typography.labelLarge
                                                 },
                                                 maxLines = 1,
                                                 softWrap = false,
                                                 color = if (isSelected) WarmWhite else DarkBrown,
-                                                fontWeight = if (hasEvents || isSelected) FontWeight.ExtraBold else FontWeight.Medium
+                                                fontWeight = if (hasEvents || isSelected) FontWeight.Medium else FontWeight.Normal
                                             )
                                             if (hasEvents) {
                                                 Box(
@@ -585,7 +585,7 @@ fun JalaliMonthlyCalendarCard(
                             },
                             style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Normal
                         )
                         listToShow.forEach { entry ->
                             val entryDateLabel = entry.formattedJalaliDateFa()
@@ -614,7 +614,7 @@ fun JalaliMonthlyCalendarCard(
                                             text = entry.title,
                                             style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleSmall,
                                             color = DarkBrown,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.Normal,
                                             modifier = Modifier.weight(1f)
                                         )
                                         Surface(
@@ -626,7 +626,7 @@ fun JalaliMonthlyCalendarCard(
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = accentColor,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Normal
                                             )
                                         }
                                     }
@@ -739,7 +739,7 @@ fun SharedEventRegistrationDialog(
                 Text(
                     text = eventKey.titleFa,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontWeight = FontWeight.Medium,
                     color = DarkBrown
                 )
                 Surface(
@@ -751,7 +751,7 @@ fun SharedEventRegistrationDialog(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         style = MaterialTheme.typography.labelMedium,
                         color = accentColorForMokEvent(eventKey),
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Normal
                     )
                 }
             }
@@ -779,7 +779,7 @@ fun SharedEventRegistrationDialog(
                             Text(
                                 text = "تاریخ انتخاب‌شده: $selectedDateLabel",
                                 style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Normal
                             )
                         }
                     }
@@ -800,7 +800,7 @@ fun SharedEventRegistrationDialog(
                             Text(
                                 text = "موضوع مسئولیت: $relatedNeedTitle",
                                 style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Normal,
                                 color = DarkBrown
                             )
                         }
@@ -884,7 +884,7 @@ fun SharedEventRegistrationDialog(
                     Text(
                         text = "نقش شما در تیم مناظره:",
                         style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(
@@ -926,7 +926,7 @@ fun SharedEventRegistrationDialog(
                         text = msg,
                         color = ErrorRed,
                         style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Normal,
                         modifier = Modifier.testTag("six_event_reg_error")
                     )
                 }
@@ -982,7 +982,7 @@ fun SharedEventRegistrationDialog(
                     .heightIn(min = 48.dp)
                     .testTag("six_event_reg_submit_btn")
             ) {
-                Text("ثبت درخواست", fontWeight = FontWeight.Bold)
+                Text("ثبت درخواست", fontWeight = FontWeight.Normal)
             }
         },
         dismissButton = {

@@ -223,7 +223,7 @@ fun OrganizationIntroVideoCard(
                         text = "ویدیوی معرفی این تشکل",
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         modifier = Modifier.testTag("org_intro_video_title_${category.key}")
                     )
                 }
@@ -300,7 +300,7 @@ fun OrganizationIntroVideoCard(
                             text = "هنوز ویدیویی برای این تشکل بارگذاری نشده است",
                             style = MaterialTheme.typography.titleSmall,
                             color = WarmWhite,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             textAlign = TextAlign.Center
                         )
                         Text(
@@ -323,7 +323,7 @@ fun OrganizationIntroVideoCard(
                 ) {
                     Icon(Icons.Default.PlayCircle, contentDescription = null, tint = LuxuryBlack)
                     Spacer(Modifier.width(8.dp))
-                    Text("پخش ویدیوی معرفی این تشکل", fontWeight = FontWeight.Bold)
+                    Text("پخش ویدیوی معرفی این تشکل", fontWeight = FontWeight.Normal)
                 }
             }
 
@@ -333,7 +333,7 @@ fun OrganizationIntroVideoCard(
                     text = "مدیریت ویدیوی معرفی ${category.titleFa}",
                     style = MaterialTheme.typography.labelMedium,
                     color = ClassicalNavy,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Normal
                 )
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -352,7 +352,7 @@ fun OrganizationIntroVideoCard(
                         Text(
                             text = if (hasPlayableVideo) "جایگزینی ویدیو" else "آپلود ویدیو",
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Normal
                         )
                     }
                     OutlinedButton(
@@ -369,7 +369,7 @@ fun OrganizationIntroVideoCard(
                     ) {
                         Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = DarkBrown)
                         Spacer(Modifier.width(4.dp))
-                        Text("آپلود کاور", color = DarkBrown, fontWeight = FontWeight.Bold)
+                        Text("آپلود کاور", color = DarkBrown, fontWeight = FontWeight.Normal)
                     }
                 }
                 OutlinedTextField(
@@ -407,7 +407,7 @@ fun OrganizationIntroVideoCard(
                     ) {
                         Icon(Icons.Default.Videocam, contentDescription = null, tint = GoldLight)
                         Spacer(Modifier.width(6.dp))
-                        Text("ذخیره ویدیو", fontWeight = FontWeight.Bold)
+                        Text("ذخیره ویدیو", fontWeight = FontWeight.Normal)
                     }
                     if (cleanVideoUrl.isNotBlank() || cleanCoverUrl.isNotBlank()) {
                         OutlinedButton(
@@ -425,7 +425,7 @@ fun OrganizationIntroVideoCard(
                         ) {
                             Icon(Icons.Default.Delete, contentDescription = "حذف ویدیو", tint = ErrorRed)
                             Spacer(Modifier.width(4.dp))
-                            Text("حذف", fontWeight = FontWeight.Bold)
+                            Text("حذف", fontWeight = FontWeight.Normal)
                         }
                     }
                 }
@@ -464,7 +464,7 @@ fun OrganizationIntroVideoCard(
                             text = "ویدیوی معرفی این تشکل • ${category.titleFa}",
                             style = MaterialTheme.typography.titleSmall,
                             color = GoldLight,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             modifier = Modifier.weight(1f)
                         )
                         IconButton(onClick = { activePlayerUrl = null }) {

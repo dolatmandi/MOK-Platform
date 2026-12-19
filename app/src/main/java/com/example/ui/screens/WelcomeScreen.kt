@@ -158,7 +158,7 @@ fun WelcomeScreen(
                     fontFamily = CinzelFontFamily,
                     style = MaterialTheme.typography.titleMedium,
                     color = GoldLight,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -167,7 +167,7 @@ fun WelcomeScreen(
                     text = mokCmsText("welcome.hero.title", stringResource(R.string.btmo_welcome_title)),
                     style = MaterialTheme.typography.headlineMedium,
                     color = WarmWhite,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center
                 )
                 Spacer(modifier = Modifier.height(16.dp))
@@ -243,7 +243,7 @@ fun WelcomeScreen(
                         Text(
                             text = mokCmsText("welcome.btn.enter", "ورود آزاد و مشاهده بدون ثبت‌نام"),
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = MokMidnight
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -271,7 +271,7 @@ fun WelcomeScreen(
                         ) {
                             Icon(Icons.Default.HowToReg, contentDescription = null, tint = GoldLight, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(mokCmsText("welcome.btn.auth", "ثبت‌نام"), color = WarmWhite, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(mokCmsText("welcome.btn.auth", "ثبت‌نام"), color = WarmWhite, fontWeight = FontWeight.Normal, maxLines = 1)
                         }
                         OutlinedButton(
                             onClick = { onOpenLogin?.invoke() ?: onContinue(dontShowAgain) },
@@ -285,7 +285,7 @@ fun WelcomeScreen(
                         ) {
                             Icon(Icons.Default.Login, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("ورود", color = WarmWhite, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text("ورود", color = WarmWhite, fontWeight = FontWeight.Normal, maxLines = 1)
                         }
                     }
 
@@ -335,7 +335,7 @@ private fun WelcomeHighlightRow(
             Icon(imageVector = icon, contentDescription = null, tint = DeepGold)
         }
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+            Text(text = title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,

@@ -773,7 +773,7 @@ fun UnifiedAdminMenuPanel(
                         text = "ابزارهای مدیریت",
                         style = MaterialTheme.typography.titleSmall,
                         color = MokAdminPalette.TextOnNavy,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = "مرکز مدیریت ساختارها و اعضای MOK",
@@ -828,7 +828,7 @@ fun UnifiedAdminMenuPanel(
                             text = cat.category.titleFa,
                             style = MaterialTheme.typography.labelLarge,
                             color = MokAdminPalette.Navy900,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             modifier = Modifier.weight(1f),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
@@ -920,7 +920,7 @@ private fun MenuLeafRow(
                 text = item.title,
                 style = MaterialTheme.typography.bodySmall,
                 color = if (selected) MokAdminPalette.TextOnNavy else MokAdminPalette.TextPrimary,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
@@ -974,7 +974,7 @@ private fun CountBadgePill(
             text = prefix + JalaliCalendar.toPersianDigits(count.toString()),
             style = MaterialTheme.typography.labelSmall,
             color = color,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Normal,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
         )
     }
@@ -1035,7 +1035,7 @@ fun UnifiedAdminBreadcrumbBar(
                                     text = "ابزارهای مدیریت",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MokAdminPalette.TextOnNavy,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Normal
                                 )
                             }
                         }
@@ -1053,7 +1053,7 @@ fun UnifiedAdminBreadcrumbBar(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(4.dp))
-                        Text("بازگشت", color = MokAdminPalette.Navy900, fontWeight = FontWeight.Bold)
+                        Text("بازگشت", color = MokAdminPalette.Navy900, fontWeight = FontWeight.Normal)
                     }
                 }
                 TextButton(
@@ -1066,7 +1066,7 @@ fun UnifiedAdminBreadcrumbBar(
                         text = "نمای مرکز",
                         style = MaterialTheme.typography.labelMedium,
                         color = MokAdminPalette.Navy700,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Normal
                     )
                 }
             }
@@ -1085,7 +1085,7 @@ fun UnifiedAdminBreadcrumbBar(
                             text = ">",
                             style = MaterialTheme.typography.labelSmall,
                             color = MokAdminPalette.TextMuted,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Normal
                         )
                     }
                     val isLast = idx == crumbs.lastIndex
@@ -1094,7 +1094,7 @@ fun UnifiedAdminBreadcrumbBar(
                         text = label,
                         style = MaterialTheme.typography.labelSmall,
                         color = if (isLast) MokAdminPalette.Navy900 else MokAdminPalette.TextSecondary,
-                        fontWeight = if (isLast) FontWeight.Bold else FontWeight.Medium,
+                        fontWeight = if (isLast) FontWeight.Medium else FontWeight.Normal,
                         modifier = if (idx == 0) {
                             crumbTagMod.clickable(onClick = onNavigateRootCenter)
                         } else {

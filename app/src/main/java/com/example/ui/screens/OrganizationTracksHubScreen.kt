@@ -122,7 +122,7 @@ internal fun SectorIntroGuideCard(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 color = DarkBrown,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
             SectorGuideRow("۱. مناسب چه افرادی است؟", details.suitableFor)
             SectorGuideRow("۲. چه کسانی می‌توانند وارد شوند؟", details.whoCanJoin)
@@ -141,7 +141,7 @@ internal fun SectorGuideRow(question: String, answer: String) {
             text = question,
             style = MaterialTheme.typography.labelMedium,
             color = DeepGold,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Normal
         )
         Text(
             text = answer,
@@ -167,7 +167,7 @@ internal fun BackToOrgTracksButton(
     ) {
         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = accent)
         Spacer(Modifier.width(8.dp))
-        Text("بازگشت به صفحه انتخاب تشکل", color = DarkBrown, fontWeight = FontWeight.Bold)
+        Text("بازگشت به صفحه انتخاب تشکل", color = DarkBrown, fontWeight = FontWeight.Normal)
     }
 }
 
@@ -188,7 +188,7 @@ internal fun MembershipBadgesSummary(
                     text = "عضویت ثبت‌شده: ${trackTitleFa(mem.trackKey)}${if (mem.subUnit.isNotBlank()) " (${mem.subUnit})" else ""} • ${membershipStatusFa(mem.status)}",
                     style = MaterialTheme.typography.labelMedium,
                     color = GoldLight,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Normal,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                 )
             }
@@ -261,7 +261,7 @@ internal fun SpecializedVerificationCard(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
             }
             SectorGuideRow("۱. چه کسانی می‌توانند وارد شوند؟", whoCanEnter)
@@ -277,7 +277,7 @@ internal fun SpecializedVerificationCard(
                     text = "۴. وضعیت عضویت شما در این بخش: $statusText",
                     style = MaterialTheme.typography.labelMedium,
                     color = statusColor,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Normal,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 )
             }
@@ -289,7 +289,7 @@ internal fun SpecializedVerificationCard(
                 ) {
                     Icon(Icons.Default.CheckCircle, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("ورود به فضای تخصصی و خانه‌های ساز", fontWeight = FontWeight.Bold)
+                    Text("ورود به فضای تخصصی و خانه‌های ساز", fontWeight = FontWeight.Normal)
                 }
             } else {
                 OutlinedButton(
@@ -309,7 +309,7 @@ internal fun SpecializedVerificationCard(
                             "ثبت درخواست عضویت تخصصی برای بررسی مدیریت"
                         },
                         color = DarkBrown,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Normal
                     )
                 }
             }
@@ -339,7 +339,7 @@ internal fun CentralCatalogFeedCard(
 
     BetmoLuxuryGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+            Text(title, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
             Text(
                 text = "داده‌های زنده از بخش‌های مرکزی: اجراها و رویدادها (${activeEvents.size}) • کارگاه‌ها (${activeWorkshops.size}) • تالارها و باشگاه‌ها (${activeVenues.size}) • فروشگاه‌ها (${activeStores.size}) • ویدئوهای آپارات (${approvedVideos.size})",
                 style = MaterialTheme.typography.labelMedium,
@@ -348,21 +348,21 @@ internal fun CentralCatalogFeedCard(
 
             if (activeEvents.isNotEmpty()) {
                 MusicalRhythmDivider(accentColor = accent)
-                Text("اجراها و برنامه‌های جاری", style = MaterialTheme.typography.labelLarge, color = accent, fontWeight = FontWeight.Bold)
+                Text("اجراها و برنامه‌های جاری", style = MaterialTheme.typography.labelLarge, color = accent, fontWeight = FontWeight.Medium)
                 activeEvents.take(2).forEach { ev ->
                     Text("• ${ev.title} — ${ev.dateText} (${ev.location})", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
                 }
             }
 
             if (activeWorkshops.isNotEmpty()) {
-                Text("کارگاه‌های آموزشی متصل", style = MaterialTheme.typography.labelLarge, color = accent, fontWeight = FontWeight.Bold)
+                Text("کارگاه‌های آموزشی متصل", style = MaterialTheme.typography.labelLarge, color = accent, fontWeight = FontWeight.Medium)
                 activeWorkshops.take(2).forEach { ws ->
                     Text("• ${ws.title} • استاد: ${ws.instructor} (${ws.priceText})", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
                 }
             }
 
             if (activeStores.isNotEmpty()) {
-                Text("فروشگاه‌ها و محصولات همکار", style = MaterialTheme.typography.labelLarge, color = accent, fontWeight = FontWeight.Bold)
+                Text("فروشگاه‌ها و محصولات همکار", style = MaterialTheme.typography.labelLarge, color = accent, fontWeight = FontWeight.Medium)
                 activeStores.take(2).forEach { st ->
                     val prod = st.products.ifBlank { st.services }
                     Text(
@@ -374,7 +374,7 @@ internal fun CentralCatalogFeedCard(
             }
 
             if (activeVenues.isNotEmpty()) {
-                Text("فضاهای اجرا (تالارها، کلوب‌ها، باشگاه‌ها و خانه‌ها)", style = MaterialTheme.typography.labelLarge, color = accent, fontWeight = FontWeight.Bold)
+                Text("فضاهای اجرا (تالارها، کلوب‌ها، باشگاه‌ها و خانه‌ها)", style = MaterialTheme.typography.labelLarge, color = accent, fontWeight = FontWeight.Medium)
                 activeVenues.take(2).forEach { v ->
                     Text("• ${v.name} (${v.address.ifBlank { v.activityType }})", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
                 }
@@ -406,7 +406,7 @@ internal fun CentralCatalogFeedCard(
                 ) {
                     Icon(Icons.Default.PlayCircle, contentDescription = null, tint = GoldAccent)
                     Spacer(Modifier.width(8.dp))
-                    Text("تماشای ویدئوی آپارات: ${video.title}", fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text("تماشای ویدئوی آپارات: ${video.title}", fontWeight = FontWeight.Normal, maxLines = 1)
                 }
             }
         }
@@ -432,7 +432,7 @@ internal fun CrossSectorLinksCard(
                 text = "پیوند طبیعی با سایر بخش‌های جامعه موسیقی",
                 style = MaterialTheme.typography.titleSmall,
                 color = DarkBrown,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
             Text(
                 text = "بدون محدودیت می‌توانید میان تشکل‌های دیگر، اطلس موسیقی، بخش انجلز و معرفی MOK جابه‌جا شوید.",
@@ -565,7 +565,7 @@ fun OrganizationCategoryHubScreen(
                         text = com.example.ui.cms.mokCmsText("orgs.hub.title", "تشکل مناسب خود را انتخاب کنید"),
                         style = MaterialTheme.typography.headlineSmall,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         modifier = Modifier.testTag("org_tracks_title")
                     )
                     Text(
@@ -583,7 +583,7 @@ fun OrganizationCategoryHubScreen(
                                 text = "تعداد عضویت‌ها / درخواست‌های فعال شما: ${memberships.size} مورد",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Normal,
                                 modifier = Modifier
                                     .padding(horizontal = 12.dp, vertical = 6.dp)
                                     .testTag("multi_membership_count_badge")
@@ -619,7 +619,7 @@ fun OrganizationCategoryHubScreen(
                                 }
                             }
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(track.title, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                                Text(track.title, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
                                 Text("تشکل‌های ثبت‌شده در این بخش: $countInSector", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                             }
                             Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = track.accent)
@@ -628,7 +628,7 @@ fun OrganizationCategoryHubScreen(
                         Text("شرایط عضویت: ${track.eligibility}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                         Text("فعالیت‌ها و خدمات: ${track.activities}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                         Text("مزایا: ${track.benefits}", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
-                        Text("تفاوت کلیدی: ${track.difference}", style = MaterialTheme.typography.labelMedium, color = track.accent, fontWeight = FontWeight.Bold)
+                        Text("تفاوت کلیدی: ${track.difference}", style = MaterialTheme.typography.labelMedium, color = track.accent, fontWeight = FontWeight.Normal)
                         Button(
                             onClick = { openAction(track.key) },
                             colors = ButtonDefaults.buttonColors(containerColor = track.accent, contentColor = WarmWhite),
@@ -637,7 +637,7 @@ fun OrganizationCategoryHubScreen(
                                 .height(48.dp)
                                 .testTag("open_sector_btn_${track.key}")
                         ) {
-                            Text("ورود به ${track.title}", fontWeight = FontWeight.Bold)
+                            Text("ورود به ${track.title}", fontWeight = FontWeight.Normal)
                         }
                     }
                 }

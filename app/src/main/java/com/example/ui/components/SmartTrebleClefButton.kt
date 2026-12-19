@@ -564,7 +564,7 @@ fun SmartTrebleClefControlDialog(
                             text = "کنترل کلید سل هوشمند",
                             style = MaterialTheme.typography.titleMedium,
                             color = GoldLight,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         Text(
                             text = if (config.enabled) "وضعیت فعلی: فعال و قابل مشاهده برای کاربران" else "وضعیت فعلی: مخفی برای کاربران عادی",
@@ -623,7 +623,7 @@ fun SmartTrebleClefControlDialog(
                                     text = if (enabled) "فعال (نمایش درخشان برای همه کاربران)" else "غیرفعال (مخفی برای کاربران عادی)",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = WarmWhite,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Normal
                                 )
                                 Text(
                                     text = "این تغییر روی سرور ثبت و برای تمام کاربران همگام می‌شود.",
@@ -670,7 +670,7 @@ fun SmartTrebleClefControlDialog(
                         text = "مقصد اتصال کلید سل (۹ بخش قابل انتخاب):",
                         style = MaterialTheme.typography.labelLarge,
                         color = GoldLight,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
 
                     // Option to leave target empty
@@ -733,7 +733,7 @@ fun SmartTrebleClefControlDialog(
                             Text(
                                 text = "مشاهده مقصد: ${selectedDestination.titleFa}",
                                 color = GoldLight,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Normal,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -778,11 +778,11 @@ fun SmartTrebleClefControlDialog(
                                 color = LuxuryBlack
                             )
                             Spacer(Modifier.width(8.dp))
-                            Text("در حال ذخیره...", fontWeight = FontWeight.Bold)
+                            Text("در حال ذخیره...", fontWeight = FontWeight.Normal)
                         } else {
                             Text(
                                 text = if (enabled) "ذخیره و فعال‌سازی کلید سل" else "ذخیره و غیرفعال‌سازی کلید سل",
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Normal
                             )
                         }
                     }
@@ -832,13 +832,13 @@ private fun TrebleClefDestinationRow(
                     text = title,
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (selected) GoldLight else WarmWhite,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                    style = MaterialTheme.typography.labelSmall,
                     color = WarmWhite.copy(alpha = 0.62f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -896,7 +896,7 @@ fun SmartTrebleClefNoticeDialog(
                     text = "کلید سل هوشمند",
                     style = MaterialTheme.typography.titleMedium,
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 Text(
                     text = announcementText.ifBlank {
@@ -917,7 +917,7 @@ fun SmartTrebleClefNoticeDialog(
                         .heightIn(min = 48.dp)
                         .testTag("treble_clef_notice_ok_btn")
                 ) {
-                    Text("متوجه شدم", fontWeight = FontWeight.Bold)
+                    Text("متوجه شدم", fontWeight = FontWeight.Normal)
                 }
             }
         }

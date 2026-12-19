@@ -365,7 +365,7 @@ fun ForwardRoomPickerDialog(
                         text = "هدایت ${messageCount} پیام به...",
                         style = MaterialTheme.typography.titleMedium,
                         color = palette.headerContent,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     OutlinedTextField(
                         value = search,
@@ -411,7 +411,7 @@ fun ForwardRoomPickerDialog(
                                         text = room.title,
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = palette.headerContent,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontWeight = FontWeight.Normal,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
@@ -479,7 +479,7 @@ fun ChatImageLightboxDialog(
                             text = if (imageUrls.size > 1) "${currentIndex + 1} از ${imageUrls.size}" else "نمایش تصویر",
                             style = MaterialTheme.typography.titleSmall,
                             color = Color.White,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(

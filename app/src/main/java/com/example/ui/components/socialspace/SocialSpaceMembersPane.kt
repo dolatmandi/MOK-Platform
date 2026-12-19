@@ -173,14 +173,14 @@ fun SocialSpaceMembersPane(
                             text = tab.labelFa,
                             style = MaterialTheme.typography.labelLarge,
                             color = if (selected) palette.onActiveBlue else palette.textPrimary,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal
                         )
                         if (count > 0) {
                             Text(
                                 text = formatPersianNumber(count),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (selected) palette.onActiveBlue else palette.activeBlue,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Normal
                             )
                         }
                     }
@@ -202,7 +202,7 @@ fun SocialSpaceMembersPane(
                     text = "درخواست‌های عضویت (${formatPersianNumber(pendingRequests.size)})",
                     style = MaterialTheme.typography.titleSmall,
                     color = palette.textPrimary,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 pendingRequests.forEach { req ->
                     PendingRequestCard(
@@ -240,7 +240,7 @@ fun SocialSpaceMembersPane(
                         ) {
                             MemberAvatarCircle(blk.avatarUrl, blk.displayName, palette.danger.copy(alpha = 0.14f), palette.danger)
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(blk.displayName, style = MaterialTheme.typography.bodyLarge, color = palette.textPrimary, fontWeight = FontWeight.Bold)
+                                Text(blk.displayName, style = MaterialTheme.typography.bodyLarge, color = palette.textPrimary, fontWeight = FontWeight.Normal)
                                 if (blk.reason.isNotBlank()) {
                                     Text(blk.reason, style = MaterialTheme.typography.bodySmall, color = palette.textMuted, maxLines = 2)
                                 }
@@ -331,7 +331,7 @@ private fun MemberRowCard(
                         text = member.displayName.ifBlank { "عضو MOK" },
                         style = MaterialTheme.typography.bodyLarge,
                         color = palette.textPrimary,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
@@ -341,7 +341,7 @@ private fun MemberRowCard(
                             text = member.customTitle.ifBlank { member.roleLabelFa },
                             style = MaterialTheme.typography.labelSmall,
                             color = badgeFg,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Normal,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                         )
                     }
@@ -424,7 +424,7 @@ private fun PendingRequestCard(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 MemberAvatarCircle(request.avatarUrl, request.displayName, palette.warning.copy(alpha = 0.16f), palette.warning)
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(request.displayName, style = MaterialTheme.typography.bodyLarge, color = palette.textPrimary, fontWeight = FontWeight.Bold)
+                    Text(request.displayName, style = MaterialTheme.typography.bodyLarge, color = palette.textPrimary, fontWeight = FontWeight.Normal)
                     val sub = listOfNotNull(
                         request.publicUsername.takeIf { it.isNotBlank() }?.let { "@${it.removePrefix("@")}" },
                         request.primaryInstrument.takeIf { it.isNotBlank() },
@@ -448,7 +448,7 @@ private fun PendingRequestCard(
                 ) {
                     Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("تأیید", fontWeight = FontWeight.Bold)
+                    Text("تأیید", fontWeight = FontWeight.Normal)
                 }
                 OutlinedButton(
                     onClick = onReject,
@@ -460,7 +460,7 @@ private fun PendingRequestCard(
                 ) {
                     Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("رد", fontWeight = FontWeight.Bold)
+                    Text("رد", fontWeight = FontWeight.Normal)
                 }
             }
         }
@@ -492,7 +492,7 @@ private fun MemberAvatarCircle(
                 text = displayName.trim().take(1).ifBlank { "ع" },
                 style = MaterialTheme.typography.titleMedium,
                 color = fg,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
         }
     }

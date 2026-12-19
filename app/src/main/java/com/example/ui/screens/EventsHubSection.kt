@@ -130,7 +130,7 @@ fun LazyListScope.eventsHubSectionItems(
                 text = "رویدادها و اجراهای صحنه‌ای",
                 style = MaterialTheme.typography.titleLarge,
                 color = GoldLight,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
             Text(
                 text = "رویدادهای تخصصی و مردمی تشکل موسیقی کرمانشاه با ثبت‌نام مجزا، تقویم شمسی و پیگیری وضعیت درخواست‌ها.",
@@ -146,7 +146,7 @@ fun LazyListScope.eventsHubSectionItems(
                 text = "رویدادهای اصلی تشکل",
                 style = MaterialTheme.typography.titleMedium,
                 color = DarkBrown,
-                fontWeight = FontWeight.ExtraBold
+                fontWeight = FontWeight.Medium
             )
             Text(
                 text = "برای مشاهده جزئیات کامل، تقویم و ثبت درخواست مشارکت، روی هر رویداد بزنید.",
@@ -237,7 +237,7 @@ fun LazyListScope.eventsHubSectionItems(
                                 text = eventKey.titleFa,
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.ExtraBold,
+                                fontWeight = FontWeight.Medium,
                                 modifier = Modifier.fillMaxWidth()
                             )
                             if (calCount > 0 || openNeedsCount > 0 || myAppCount > 0) {
@@ -257,7 +257,7 @@ fun LazyListScope.eventsHubSectionItems(
                                                     text = JalaliCalendar.toPersianDigits("$calCount تاریخ"),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = accent,
-                                                    fontWeight = FontWeight.Bold
+                                                    fontWeight = FontWeight.Normal
                                                 )
                                             }
                                         }
@@ -272,7 +272,7 @@ fun LazyListScope.eventsHubSectionItems(
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = TraditionalJade,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Normal
                                             )
                                         }
                                     }
@@ -286,7 +286,7 @@ fun LazyListScope.eventsHubSectionItems(
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = DarkBrown,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Normal
                                             )
                                         }
                                     }
@@ -317,7 +317,7 @@ fun LazyListScope.eventsHubSectionItems(
                     ) {
                         Text(
                             text = banner?.ctaText?.ifBlank { "ورود به صفحه رویداد" } ?: "ورود به صفحه رویداد",
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Normal
                         )
                         Spacer(Modifier.width(6.dp))
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -344,7 +344,7 @@ fun LazyListScope.eventsHubSectionItems(
                         text = "پیگیری وضعیت درخواست‌های ثبت‌شده در رویدادها",
                         style = MaterialTheme.typography.titleSmall,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     eventRegistrations.take(5).forEach { app ->
                         val status = EventApplicationStatus.fromKey(app.statusKey)
@@ -367,7 +367,7 @@ fun LazyListScope.eventsHubSectionItems(
                                         text = "${app.eventTitle} — ${app.participationRoleLabel}",
                                         style = MaterialTheme.typography.labelLarge,
                                         color = DarkBrown,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         modifier = Modifier.weight(1f)
                                     )
                                     Surface(shape = RoundedCornerShape(50), color = pillBg) {
@@ -376,7 +376,7 @@ fun LazyListScope.eventsHubSectionItems(
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = pillFg,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Normal
                                         )
                                     }
                                 }
@@ -478,7 +478,7 @@ fun LazyListScope.eventsHubSectionItems(
                                     text = ev.title,
                                     style = MaterialTheme.typography.headlineSmall,
                                     color = DarkBrown,
-                                    fontWeight = FontWeight.ExtraBold,
+                                    fontWeight = FontWeight.Medium,
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 if (evStatus == EventLifecycleStatus.CANCELLED || evStatus == EventLifecycleStatus.ENDED || evStatus == EventLifecycleStatus.ONGOING) {
@@ -492,7 +492,7 @@ fun LazyListScope.eventsHubSectionItems(
                         val resolvedDate = ev.resolvedDateText()
                         val resolvedTime = ev.resolvedTimeText()
                         if (resolvedDate.isNotBlank() || resolvedTime.isNotBlank()) {
-                            Text("زمان: $resolvedDate $resolvedTime".trim(), style = MaterialTheme.typography.labelMedium, color = FestivalAmber, fontWeight = FontWeight.Bold)
+                            Text("زمان: $resolvedDate $resolvedTime".trim(), style = MaterialTheme.typography.labelMedium, color = FestivalAmber, fontWeight = FontWeight.Normal)
                         }
                         if (ev.location.isNotBlank()) {
                             Text("مکان: ${ev.location}${if (ev.city.isNotBlank()) " (${ev.city})" else ""}", style = MaterialTheme.typography.bodySmall, color = DarkBrown, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -514,7 +514,7 @@ fun LazyListScope.eventsHubSectionItems(
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 text = "ثبت‌نام به‌عنوان شرکت‌کننده یا اجراکننده",
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Normal
                             )
                         }
 

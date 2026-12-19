@@ -245,7 +245,7 @@ fun MessageBubbleItem(
                             text = message.senderName.trim().take(1).ifBlank { "ع" },
                             style = MaterialTheme.typography.labelLarge,
                             color = senderColor,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                     }
                 }
@@ -293,7 +293,7 @@ fun MessageBubbleItem(
                                     text = "اطلاعیه رسمی",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = announcementAccent,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Normal
                                 )
                             }
                         }
@@ -309,7 +309,7 @@ fun MessageBubbleItem(
                                 text = message.senderName.ifBlank { "عضو MOK" },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = senderColor,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Normal,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
@@ -339,7 +339,7 @@ fun MessageBubbleItem(
                                         text = roleLabel,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = senderColor,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Normal,
                                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                                     )
                                 }
@@ -363,7 +363,7 @@ fun MessageBubbleItem(
                                 text = "هدایت‌شده از ${message.forwardedFromName}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = palette.accent,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Normal,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -404,7 +404,7 @@ fun MessageBubbleItem(
                                             text = message.replyToSenderName,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = bubbleReplyAccent,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.Normal,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -443,7 +443,7 @@ fun MessageBubbleItem(
                         }
                         Text(
                             text = linkedText,
-                            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
+                            style = MaterialTheme.typography.bodyLarge,
                             color = primaryTextColor
                         )
                     }
@@ -496,7 +496,7 @@ fun MessageBubbleItem(
                                             text = JalaliCalendar.toPersianDigits(voters.size.toString()),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = primaryTextColor,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Normal
                                         )
                                     }
                                 }
@@ -569,7 +569,7 @@ fun MessageBubbleItem(
                                             text = "تلاش مجدد",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = palette.errorTint,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Normal
                                         )
                                         Icon(
                                             Icons.Default.Refresh,
@@ -727,7 +727,7 @@ private fun BubbleMediaContent(
                             text = name.ifBlank { "ویدئو پیوست‌شده" },
                             style = MaterialTheme.typography.labelLarge,
                             color = Color.White,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -776,7 +776,7 @@ private fun BubbleMediaContent(
                             text = fileTitle,
                             style = MaterialTheme.typography.labelMedium,
                             color = if (isMine) palette.outgoingText else palette.incomingText,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Normal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -838,7 +838,7 @@ private fun LinkPreviewBubbleCard(
                         text = preview.domain,
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.accent,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -848,7 +848,7 @@ private fun LinkPreviewBubbleCard(
                         text = preview.title,
                         style = MaterialTheme.typography.labelMedium,
                         color = primaryTextColor,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Normal,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -917,7 +917,7 @@ private fun buildLinkifiedMessageText(
             addStyle(
                 style = SpanStyle(
                     background = Color(0x66F59E0B),
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Normal
                 ),
                 start = idx,
                 end = idx + cleanQuery.length

@@ -82,7 +82,6 @@ test("BTMO Network Full Lifecycle: Tracks, 30-Day Subscription, +30d Remaining P
     firstName: "سارا",
     lastName: "شریفی",
     phone: "09185551101",
-    nationalId: "1234567891",
     password: "UserPass1!#2026",
     confirmPassword: "UserPass1!#2026",
   });
@@ -90,7 +89,6 @@ test("BTMO Network Full Lifecycle: Tracks, 30-Day Subscription, +30d Remaining P
     firstName: "بهرام",
     lastName: "کلهر",
     phone: "09185551102",
-    nationalId: "0012345679",
     password: "UserPass2!#2026",
     confirmPassword: "UserPass2!#2026",
   });

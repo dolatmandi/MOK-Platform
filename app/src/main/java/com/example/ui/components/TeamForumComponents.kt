@@ -160,7 +160,7 @@ fun ManagementForumEntryCard(
                         text = "تالار هم‌اندیشی و مدیریت MOK",
                         style = MaterialTheme.typography.titleMedium,
                         color = if (canAccessTeamForum) GoldLight else WarmWhite,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -195,7 +195,7 @@ fun ManagementForumEntryCard(
                         text = statusText,
                         style = MaterialTheme.typography.labelMedium,
                         color = WarmWhite,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Normal,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -235,7 +235,7 @@ fun ManagementForumEntryCard(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = if (canAccessTeamForum) "ورود به تالار" else "ورود فعلاً غیرفعال است",
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -366,7 +366,7 @@ fun TeamForumAccessManagementSection(
             text = "جست‌وجو و دعوت کاربر واقعی",
             style = MaterialTheme.typography.labelLarge,
             color = DarkBrown,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Medium
         )
         Text(
             text = "کاربر را با شماره موبایل، نام کاربری یا شناسه کاربری (User ID) جست‌وجو کرده، مشخصات حساب را بررسی و سپس دسترسی را تأیید کنید.",
@@ -460,7 +460,7 @@ fun TeamForumAccessManagementSection(
                                 text = candidate.fullName.ifBlank { candidate.userId },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Normal
                             )
                             val metaLine = buildList {
                                 if (candidate.username.isNotBlank()) add("@${candidate.username.removePrefix("@")}")
@@ -507,7 +507,7 @@ fun TeamForumAccessManagementSection(
                             text = if (candidate.isRevoked) "هشدار: این حساب غیرفعال یا لغو شده است" else "حساب کاربری شناسایی‌شده (لطفاً بررسی کنید)",
                             style = MaterialTheme.typography.labelMedium,
                             color = if (candidate.isRevoked) ErrorRed else DarkBrown,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Normal
                         )
                     }
                     if (candidate.fullName.isNotBlank()) {
@@ -546,7 +546,7 @@ fun TeamForumAccessManagementSection(
                             } else {
                                 "تأیید و فعال‌سازی دسترسی تالار"
                             },
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Normal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -561,7 +561,7 @@ fun TeamForumAccessManagementSection(
             text = "فهرست اعضای مجاز و سابقه دسترسی (${mergedMembers.size})",
             style = MaterialTheme.typography.labelLarge,
             color = DarkBrown,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Medium
         )
         if (mergedMembers.isEmpty()) {
             Text(
@@ -598,7 +598,7 @@ fun TeamForumAccessManagementSection(
                                     text = member.fullName.ifBlank { member.userId },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = DarkBrown,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Normal,
                                     modifier = Modifier.weight(1f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -613,7 +613,7 @@ fun TeamForumAccessManagementSection(
                                         text = member.status.labelFa,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = statusColor,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontWeight = FontWeight.Normal,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                     )
                                 }

@@ -202,7 +202,7 @@ internal fun AdminBtmoRequestsTab(
                             text = req.categoryLabelFa,
                             style = MaterialTheme.typography.titleSmall,
                             color = MokAdminPalette.Navy900,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             modifier = Modifier.weight(1f)
                         )
                         MokAdminStatusBadge(
@@ -224,7 +224,7 @@ internal fun AdminBtmoRequestsTab(
                         Text(
                             text = "متقاضی / مرکز: $displayName",
                             style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Normal,
                             color = MokAdminPalette.Navy900
                         )
                     }
@@ -285,7 +285,7 @@ internal fun AdminBtmoRequestsTab(
                             text = "کارشناس بررسی‌کننده: ${req.reviewerName} (${req.reviewerRole})",
                             style = MaterialTheme.typography.labelSmall,
                             color = TraditionalJade,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Normal
                         )
                     }
                     if (req.adminNote.isNotBlank()) {
@@ -382,7 +382,7 @@ internal fun AdminBtmoRequestsTab(
         }
         AlertDialog(
             onDismissRequest = { reviewTarget = null },
-            title = { Text(title, fontWeight = FontWeight.Bold) },
+            title = { Text(title, fontWeight = FontWeight.Normal) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -538,7 +538,7 @@ internal fun AdminBtmoSubscriptionsTab(
                                 text = sub.entityTitle.ifBlank { "عضویت BTMO" },
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MokAdminPalette.Navy900,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = "${sub.trackType.titleFa} • ${JalaliCalendar.toPersianDigits(sub.phone)}",
@@ -569,7 +569,7 @@ internal fun AdminBtmoSubscriptionsTab(
                             text = "باقی‌مانده: ${JalaliCalendar.toPersianDigits(sub.daysRemaining.toString())} روز (${JalaliCalendar.toPersianDigits(sub.renewalCount.toString())} بار تمدید)",
                             style = MaterialTheme.typography.labelMedium,
                             color = if (sub.isExpiringSoon) StageBurgundy else TraditionalJade,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Normal
                         )
                     }
                     if (sub.deactivationReason.isNotBlank()) {
@@ -608,7 +608,7 @@ internal fun AdminBtmoSubscriptionsTab(
                                         Text(
                                             text = "${h.action} (${h.previousStatus} ← ${h.newStatus}) • ${h.actorUsername}",
                                             style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.Normal,
                                             color = MokAdminPalette.Navy900
                                         )
                                         if (h.preservedRemainingDays) {
@@ -723,7 +723,7 @@ internal fun AdminBtmoSubscriptionsTab(
                         "DEACTIVATE" -> "غیرفعال‌سازی اشتراک BTMO"
                         else -> "اصلاح دستی اشتراک (مدیریت اصلی)"
                     },
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Normal
                 )
             },
             text = {
@@ -731,7 +731,7 @@ internal fun AdminBtmoSubscriptionsTab(
                     Text(
                         text = "${sub.entityTitle} (${sub.trackType.titleFa})",
                         style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Normal
                     )
                     if (act == "CORRECT") {
                         Row(
@@ -855,7 +855,7 @@ internal fun AdminBtmoDisplayIconsTab(
             ) {
                 Icon(Icons.Default.Add, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
-                Text("افزودن بخش نمایشی جدید BTMO", fontWeight = FontWeight.Bold)
+                Text("افزودن بخش نمایشی جدید BTMO", fontWeight = FontWeight.Normal)
             }
         }
 
@@ -899,7 +899,7 @@ internal fun AdminBtmoDisplayIconsTab(
                                 text = item.title,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MokAdminPalette.Navy900,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = "نوع: ${item.itemKind} • ترتیب: ${JalaliCalendar.toPersianDigits(item.sortOrder.toString())}",
@@ -1050,7 +1050,7 @@ internal fun AdminBtmoDisplayIconsTab(
     if (secondDel != null) {
         AlertDialog(
             onDismissRequest = { deleteConfirmSecond = null },
-            title = { Text("تأیید نهایی حذف بخش نمایشی", fontWeight = FontWeight.Bold) },
+            title = { Text("تأیید نهایی حذف بخش نمایشی", fontWeight = FontWeight.Normal) },
             text = { Text("حذف نهایی بخش «${secondDel.title}» انجام شود؟") },
             confirmButton = {
                 Button(
@@ -1140,7 +1140,7 @@ private fun AdminBtmoDisplayItemEditorDialog(
                     Text(
                         text = if (initial.title.isBlank()) "افزودن بخش نمایشی BTMO" else "ویرایش آیکون / بخش BTMO",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     OutlinedTextField(
                         value = title,
@@ -1160,7 +1160,7 @@ private fun AdminBtmoDisplayItemEditorDialog(
                             .fillMaxWidth()
                             .testTag("btmo_admin_display_desc_input")
                     )
-                    Text("انتخاب آیکون:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Text("انتخاب آیکون:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1250,7 +1250,7 @@ private fun AdminBtmoDisplayItemEditorDialog(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("btmo_admin_display_save_btn")
                         ) {
-                            Text("ذخیره", fontWeight = FontWeight.Bold)
+                            Text("ذخیره", fontWeight = FontWeight.Normal)
                         }
                     }
                 }

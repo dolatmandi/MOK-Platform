@@ -136,6 +136,14 @@ import {
   saveBtmoIndividual,
   submitBtmoRequest,
 } from "./btmoNetworkModule.mjs";
+import {
+  buildApplicantProfileSnapshot,
+  computeProfileState,
+  migrateLegacyProfilesAndSnapshots,
+  normalizeOptionalProfileFields,
+  resolveSubmittedContact,
+  stripNationalIdKeys,
+} from "./profileModule.mjs";
 
 const BCRYPT_ROUNDS = 10;
 const MAX_FAILED_ATTEMPTS = 5;
@@ -428,30 +436,6 @@ export function normalizeDigits(raw) {
     .replace(/[٠-٩]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
 }
 
-export function isValidNationalId(raw, { required = false } = {}) {
-  const clean = normalizeDigits(raw).replace(/[\s\-]/g, "").trim();
-  if (!clean) {
-    return { valid: !required, normalized: "", reason: required ? "REQUIRED" : "EMPTY" };
-  }
-  if (!/^\d{10}$/.test(clean)) {
-    return { valid: false, normalized: clean, reason: "FORMAT" };
-  }
-  if (/^(\d)\1{9}$/.test(clean)) {
-    return { valid: false, normalized: clean, reason: "REPEATED" };
-  }
-  let sum = 0;
-  for (let i = 0; i < 9; i++) {
-    sum += Number(clean[i]) * (10 - i);
-  }
-  const rem = sum % 11;
-  const checkDigit = Number(clean[9]);
-  const validChecksum = rem < 2 ? checkDigit === rem : checkDigit === 11 - rem;
-  return {
-    valid: validChecksum,
-    normalized: clean,
-    reason: validChecksum ? "OK" : "CHECKSUM",
-  };
-}
 
 export function isStrictIranianMobile(rawPhone) {
   const digits = normalizeDigits(rawPhone)
@@ -477,7 +461,44 @@ export function sanitizePublicProfileMeta(meta) {
   const copy = { ...meta };
   delete copy.nationalId;
   delete copy.national_id;
+  delete copy.nationalCode;
+  delete copy.nationalIdDigest;
   return copy;
+}
+
+export function stripLegacyNationalIdFromStoreState(state) {
+  if (!state || typeof state !== "object") return { removedFields: 0 };
+  let removedFields = 0;
+  const stripObj = (record) => {
+    if (!record || typeof record !== "object") return;
+    for (const key of ["nationalId", "national_id", "nationalCode", "nationalIdDigest"]) {
+      if (Object.prototype.hasOwnProperty.call(record, key)) {
+        delete record[key];
+        removedFields += 1;
+      }
+    }
+    if (record.profileMeta && typeof record.profileMeta === "object" && !Array.isArray(record.profileMeta)) {
+      for (const key of ["nationalId", "national_id", "nationalCode", "nationalIdDigest"]) {
+        if (Object.prototype.hasOwnProperty.call(record.profileMeta, key)) {
+          delete record.profileMeta[key];
+          removedFields += 1;
+        }
+      }
+    }
+  };
+  for (const mapKey of ["users", "admins", "deletedAdmins"]) {
+    const mapObj = state[mapKey];
+    if (mapObj && typeof mapObj === "object" && !Array.isArray(mapObj)) {
+      for (const rec of Object.values(mapObj)) stripObj(rec);
+    }
+  }
+  for (const arrKey of ["identityChangeRequests", "recoveryRequests"]) {
+    const arr = state[arrKey];
+    if (Array.isArray(arr)) {
+      for (const rec of arr) stripObj(rec);
+    }
+  }
+  return { removedFields };
 }
 
 const MOK_THEME_COLOR_ROLE_KEYS = [
@@ -1049,7 +1070,7 @@ export class BetmoAuthService {
   _loadState() {
     if (this.storePath && fs.existsSync(this.storePath)) {
       const parsed = JSON.parse(fs.readFileSync(this.storePath, "utf8"));
-      return {
+      const loaded = {
         bootstrapCompleted: Boolean(parsed.bootstrapCompleted),
         admins: parsed.admins || {},
         deletedAdmins: parsed.deletedAdmins && typeof parsed.deletedAdmins === "object" && !Array.isArray(parsed.deletedAdmins)
@@ -1096,6 +1117,8 @@ export class BetmoAuthService {
         unifiedMembershipAuditLogs: Array.isArray(parsed.unifiedMembershipAuditLogs) ? parsed.unifiedMembershipAuditLogs : [],
         btmoNetwork: parsed.btmoNetwork && typeof parsed.btmoNetwork === "object" ? parsed.btmoNetwork : undefined,
       };
+      stripLegacyNationalIdFromStoreState(loaded);
+      return loaded;
     }
     return {
       bootstrapCompleted: false,
@@ -1186,6 +1209,8 @@ export class BetmoAuthService {
   _migrateState() {
     let changed = false;
     ensureBtmoNetworkState(this.state, this.nowFn());
+    const profileMig = migrateLegacyProfilesAndSnapshots(this.state, new Date(this.nowFn()).toISOString());
+    if (profileMig.changed) changed = true;
     for (const user of Object.values(this.state.users || {})) {
       const current = normalizePublicUsername(user.publicUsername || "");
       const check = validatePublicUsername(current, { required: true });
@@ -1934,10 +1959,9 @@ export class BetmoAuthService {
   // --- REGULAR USER & AMBASSADOR AUTH (MOBILE PHONE + PASSWORD, NO GMAIL, NO OTP) ---
 
   registerUser({
-    firstName,
-    lastName,
+    firstName = "",
+    lastName = "",
     phone,
-    nationalId,
     password,
     confirmPassword,
     publicUsername,
@@ -1947,30 +1971,18 @@ export class BetmoAuthService {
     ageGroup = "",
     primaryInstrument = "",
     goalSummary = "",
+    city = "",
+    specialty = "",
+    bio = "",
     profileMeta = {},
   }) {
-    const fName = String(firstName || "").trim();
-    const lName = String(lastName || "").trim();
-    if (fName.length < 2 || lName.length < 2) {
-      return { ok: false, status: 400, code: "INVALID_NAME", message: "نام و نام خانوادگی معتبر وارد کنید." };
-    }
     const normalizedPhone = isStrictIranianMobile(phone);
     if (!normalizedPhone) {
       return { ok: false, status: 400, code: "INVALID_PHONE", message: "شماره موبایل معتبر وارد کنید (مثال: 09123456789)." };
     }
-    const rawMeta = profileMeta && typeof profileMeta === "object" && !Array.isArray(profileMeta) ? profileMeta : {};
-    const rawNationalId = nationalId !== undefined ? nationalId : (rawMeta.nationalId ?? rawMeta.national_id ?? "");
-    const nidCheck = isValidNationalId(rawNationalId, { required: true });
-    if (!nidCheck.valid) {
-      return {
-        ok: false,
-        status: 400,
-        code: nidCheck.reason === "REQUIRED" ? "MISSING_NATIONAL_ID" : "INVALID_NATIONAL_ID",
-        message: nidCheck.reason === "REQUIRED"
-          ? "وارد کردن کد ملی ۱۰ رقمی الزامی است."
-          : "کد ملی واردشده معتبر نیست (لطفاً کد ملی ۱۰ رقمی صحیح وارد کنید).",
-      };
-    }
+    const rawMeta = profileMeta && typeof profileMeta === "object" && !Array.isArray(profileMeta)
+      ? stripNationalIdKeys(profileMeta)
+      : {};
     if (typeof password !== "string" || password.length < 8) {
       return { ok: false, status: 400, code: "WEAK_PASSWORD", message: "رمز عبور باید حداقل ۸ کاراکتر باشد." };
     }
@@ -1980,10 +1992,18 @@ export class BetmoAuthService {
     if (this.state.users[normalizedPhone]) {
       return { ok: false, status: 409, code: "DUPLICATE_PHONE", message: "این شماره موبایل قبلاً ثبت شده است." };
     }
-    if (this._findUserByNationalId(nidCheck.normalized)) {
-      return { ok: false, status: 409, code: "DUPLICATE_NATIONAL_ID", message: "این کد ملی قبلاً در سامانه ثبت شده است." };
-    }
 
+    const normFields = normalizeOptionalProfileFields({
+      firstName,
+      lastName,
+      city,
+      specialty,
+      bio,
+      ageGroup,
+      primaryInstrument,
+      goalSummary,
+      profileMeta: rawMeta,
+    });
     const rawPublicUsername = publicUsername !== undefined ? publicUsername : rawMeta.publicUsername;
     const hasExplicitUsername = String(rawPublicUsername || "").trim().length > 0;
     const userId = `u_${crypto.randomBytes(8).toString("hex")}`;
@@ -2003,20 +2023,29 @@ export class BetmoAuthService {
       }
       resolvedPublicUsername = uCheck.normalized;
     } else {
-      resolvedPublicUsername = this._generateDefaultPublicUsername(`${fName}_${lName}`, userId, userId);
+      const hint = `${normFields.firstName}_${normFields.lastName}`.replace(/^_+$/, "");
+      resolvedPublicUsername = this._generateDefaultPublicUsername(hint, userId, userId);
     }
 
     const safeRole = role === "STUDENT" ? "STUDENT" : "USER";
-    const cleanMeta = sanitizePublicProfileMeta(rawMeta);
+    const cleanMeta = sanitizePublicProfileMeta(normFields.profileMeta);
     delete cleanMeta.publicUsername;
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const draftState = computeProfileState({
+      ...normFields,
+      phone: normalizedPhone,
+      profileMeta: cleanMeta,
+    });
     const userRecord = {
       userId,
       publicUsername: resolvedPublicUsername,
-      firstName: fName.slice(0, 80),
-      lastName: lName.slice(0, 80),
-      fullName: `${fName} ${lName}`.trim().slice(0, 160),
+      firstName: normFields.firstName,
+      lastName: normFields.lastName,
+      fullName: normFields.fullName,
+      city: normFields.city,
+      specialty: normFields.specialty,
+      bio: normFields.bio,
       phone: normalizedPhone,
-      nationalId: nidCheck.normalized,
       phoneVerified: false, // SMS/OTP disabled in current release
       role: safeRole, // Only USER or STUDENT allowed at self-registration
       angelsStatus: "NONE",
@@ -2024,18 +2053,22 @@ export class BetmoAuthService {
       managedOrganizationId: "",
       assignedOrgTitle: "",
       position: String(position || "PUBLIC").slice(0, 32),
-      ageGroup: String(ageGroup || "").trim().slice(0, 60),
-      primaryInstrument: String(primaryInstrument || "").trim().slice(0, 120),
-      goalSummary: String(goalSummary || "").trim().slice(0, 500),
-      avatarUrl: String(cleanMeta.avatarUrl || "").trim().slice(0, 1200),
+      ageGroup: normFields.ageGroup,
+      primaryInstrument: normFields.primaryInstrument,
+      goalSummary: normFields.goalSummary,
+      avatarUrl: String(normFields.avatarUrl || cleanMeta.avatarUrl || "").trim().slice(0, 1200),
       profilePhotos: [],
       profileMeta: cleanMeta,
+      isProfileCreated: draftState.isProfileCreated,
+      profileCompletedBy: draftState.isProfileCreated ? "USER" : "",
+      profileCreatedAt: draftState.isProfileCreated ? nowIso : "",
+      profileUpdatedAt: draftState.isProfileCreated ? nowIso : "",
       chatRulesAccepted: false,
       blockedUserIds: [],
       passwordHash: hashPassword(password),
       tokenVersion: 1,
-      createdAt: new Date(this.nowFn()).toISOString(),
-      updatedAt: new Date(this.nowFn()).toISOString(),
+      createdAt: nowIso,
+      updatedAt: nowIso,
     };
     this.state.users[normalizedPhone] = userRecord;
     this._persist();
@@ -2058,7 +2091,6 @@ export class BetmoAuthService {
     firstName,
     lastName,
     phone,
-    nationalId,
     publicUsername,
     position,
     organizationId,
@@ -2067,6 +2099,9 @@ export class BetmoAuthService {
     ageGroup,
     primaryInstrument,
     goalSummary,
+    city,
+    specialty,
+    bio,
     profileMeta,
   }) {
     const auth = this.verifyToken(token);
@@ -2083,31 +2118,11 @@ export class BetmoAuthService {
       }
     }
 
-    const mergedMetaInput =
+    const mergedMetaInput = stripNationalIdKeys(
       profileMeta && typeof profileMeta === "object" && !Array.isArray(profileMeta)
         ? { ...profileMeta }
-        : {};
-    const rawNationalId =
-      nationalId !== undefined
-        ? nationalId
-        : (mergedMetaInput.nationalId ?? mergedMetaInput.national_id);
-    if (rawNationalId !== undefined) {
-      const nidCheck = isValidNationalId(rawNationalId);
-      if (!nidCheck.valid) {
-        return {
-          ok: false,
-          status: 400,
-          code: "INVALID_NATIONAL_ID",
-          message: "کد ملی باید ۱۰ رقم معتبر باشد.",
-        };
-      }
-      if (nidCheck.normalized) {
-        mergedMetaInput.nationalId = nidCheck.normalized;
-      } else {
-        delete mergedMetaInput.nationalId;
-        delete mergedMetaInput.national_id;
-      }
-    }
+        : {}
+    );
 
     if (position !== undefined) {
       const cleanPos = String(position || "").trim().toUpperCase();
@@ -2151,19 +2166,8 @@ export class BetmoAuthService {
           message: "ابتدا باید رمز عبور اولیه را تغییر دهید.",
         };
       }
-      if (rawNationalId !== undefined && !isValidNationalId(rawNationalId, { required: false }).valid) {
-        return {
-          ok: false,
-          status: 400,
-          code: "INVALID_NATIONAL_ID",
-          message: "کد ملی واردشده معتبر نیست.",
-        };
-      }
       const fName = String(firstName ?? admin.firstName ?? admin.displayTitle ?? admin.username).trim().slice(0, 80);
       const lName = String(lastName ?? admin.lastName ?? "").trim().slice(0, 80);
-      if (fName.length < 2) {
-        return { ok: false, status: 400, code: "INVALID_NAME", message: "نام معتبر وارد کنید." };
-      }
       const isPrimarySelf = this._isPrimaryOwnerAdminEntry(admin);
       if (phone !== undefined && String(phone).trim()) {
         const normalizedPhone = normalizePhone(phone);
@@ -2184,7 +2188,7 @@ export class BetmoAuthService {
       }
       admin.firstName = fName;
       admin.lastName = lName;
-      admin.displayTitle = `${fName} ${lName}`.trim().slice(0, 120);
+      admin.displayTitle = `${fName} ${lName}`.trim().slice(0, 120) || admin.username;
       if (validatedPublicUsername !== undefined) {
         admin.publicUsername = validatedPublicUsername;
       }
@@ -2197,6 +2201,9 @@ export class BetmoAuthService {
       if (ageGroup !== undefined) admin.ageGroup = String(ageGroup || "").trim().slice(0, 60);
       if (primaryInstrument !== undefined) admin.primaryInstrument = String(primaryInstrument || "").trim().slice(0, 120);
       if (goalSummary !== undefined) admin.goalSummary = String(goalSummary || "").trim().slice(0, 500);
+      if (city !== undefined) admin.city = String(city || "").trim().slice(0, 100);
+      if (specialty !== undefined) admin.specialty = String(specialty || "").trim().slice(0, 140);
+      if (bio !== undefined) admin.bio = String(bio || "").trim().slice(0, 600);
       if (angelsStatus !== undefined && ANGELS_STATUSES.includes(String(angelsStatus).trim().toUpperCase())) {
         admin.angelsStatus = String(angelsStatus).trim().toUpperCase();
       }
@@ -2211,12 +2218,12 @@ export class BetmoAuthService {
           };
         }
       }
-      const nextMeta = sanitizePublicProfileMeta({ ...(admin.profileMeta || {}), ...mergedMetaInput });
-      if (mergedMetaInput.nationalId) {
-        admin.nationalCode = mergedMetaInput.nationalId;
-      } else if (rawNationalId !== undefined) {
-        admin.nationalCode = "";
-      }
+      const nextMeta = sanitizePublicProfileMeta(stripNationalIdKeys({ ...(admin.profileMeta || {}), ...mergedMetaInput }));
+      if (city !== undefined) nextMeta.city = admin.city;
+      if (specialty !== undefined) nextMeta.specialty = admin.specialty;
+      if (bio !== undefined) nextMeta.bio = admin.bio;
+      delete admin.nationalCode;
+      delete admin.nationalId;
       if (profileMeta?.avatarUrl !== undefined) {
         const cleanAv = String(profileMeta.avatarUrl || "").trim().slice(0, 350000);
         if (cleanAv) {
@@ -2253,7 +2260,12 @@ export class BetmoAuthService {
           fullName: admin.displayTitle || admin.username,
           displayTitle: admin.displayTitle || admin.username,
           phone: admin.phone || "",
-          nationalId: admin.nationalCode || "",
+          city: admin.city || nextMeta.city || "",
+          specialty: admin.specialty || nextMeta.specialty || "",
+          bio: admin.bio || nextMeta.bio || "",
+          isProfileCreated: true,
+          profileCompletedBy: "ADMIN",
+          profileCompletionPercent: 100,
           identityComplete: true,
           missingIdentityFields: [],
           phoneVerified: true,
@@ -2276,6 +2288,7 @@ export class BetmoAuthService {
           avatarUrl: admin.avatarUrl || "",
           profilePhotos: photos,
           profileMeta: admin.profileMeta || {},
+          createdAt: admin.createdAt || "",
         },
       };
     }
@@ -2303,36 +2316,6 @@ export class BetmoAuthService {
           message: "تغییر وضعیت عضویت انجلز فقط توسط مدیر مجاز است.",
         };
       }
-    }
-
-    const fName = String(firstName ?? u.firstName ?? "").trim().slice(0, 80);
-    const lName = String(lastName ?? u.lastName ?? "").trim().slice(0, 80);
-    if (fName.length < 2 || lName.length < 2) {
-      return { ok: false, status: 400, code: "INVALID_NAME", message: "نام و نام خانوادگی معتبر وارد کنید." };
-    }
-
-    const effectiveRawNid = rawNationalId !== undefined
-      ? rawNationalId
-      : (u.nationalId || u.profileMeta?.nationalId || u.profileMeta?.national_id || "");
-    const userNidCheck = isValidNationalId(effectiveRawNid, { required: true });
-    if (!userNidCheck.valid) {
-      return {
-        ok: false,
-        status: 400,
-        code: userNidCheck.reason === "REQUIRED" ? "MISSING_NATIONAL_ID" : "INVALID_NATIONAL_ID",
-        message: userNidCheck.reason === "REQUIRED"
-          ? "وارد کردن کد ملی ۱۰ رقمی الزامی است."
-          : "کد ملی واردشده معتبر نیست.",
-      };
-    }
-    const nidOwner = this._findUserByNationalId(userNidCheck.normalized, u.userId);
-    if (nidOwner) {
-      return {
-        ok: false,
-        status: 409,
-        code: "DUPLICATE_NATIONAL_ID",
-        message: "این کد ملی قبلاً برای حساب دیگری ثبت شده است.",
-      };
     }
 
     let nextToken = token;
@@ -2367,23 +2350,39 @@ export class BetmoAuthService {
       });
     }
 
-    u.firstName = fName;
-    u.lastName = lName;
-    u.fullName = `${fName} ${lName}`.trim().slice(0, 160);
+    const norm = normalizeOptionalProfileFields({
+      firstName,
+      lastName,
+      city,
+      specialty,
+      bio,
+      ageGroup,
+      primaryInstrument,
+      goalSummary,
+      profileMeta: mergedMetaInput,
+    }, u);
+
+    u.firstName = norm.firstName;
+    u.lastName = norm.lastName;
+    u.fullName = norm.fullName;
+    u.city = norm.city;
+    u.specialty = norm.specialty;
+    u.bio = norm.bio;
     if (validatedPublicUsername !== undefined) {
       u.publicUsername = validatedPublicUsername;
     }
-    u.nationalId = userNidCheck.normalized;
-    u.ageGroup = String(ageGroup ?? u.ageGroup ?? "").trim().slice(0, 60);
-    u.primaryInstrument = String(primaryInstrument ?? u.primaryInstrument ?? "").trim().slice(0, 120);
-    u.goalSummary = String(goalSummary ?? u.goalSummary ?? "").trim().slice(0, 500);
+    delete u.nationalId;
+    delete u.nationalCode;
+    u.ageGroup = norm.ageGroup;
+    u.primaryInstrument = norm.primaryInstrument;
+    u.goalSummary = norm.goalSummary;
     if (organizationId !== undefined) {
       u.organizationId = String(organizationId || "").trim().slice(0, 128);
     }
     if (position !== undefined) {
       u.position = String(position).trim().toUpperCase();
     }
-    const nextMeta = sanitizePublicProfileMeta({ ...(u.profileMeta || {}), ...mergedMetaInput });
+    const nextMeta = sanitizePublicProfileMeta(norm.profileMeta);
     if (profileMeta?.avatarUrl !== undefined) {
       const cleanAv = String(profileMeta.avatarUrl || "").trim().slice(0, 350000);
       if (cleanAv) {
@@ -2405,7 +2404,18 @@ export class BetmoAuthService {
         u.angelsStatus = String(angelsStatus).trim().toUpperCase();
       }
     }
-    u.updatedAt = new Date(this.nowFn()).toISOString();
+    const nowIso = new Date(this.nowFn()).toISOString();
+    u.isProfileCreated = true;
+    if (!u.profileCreatedAt) u.profileCreatedAt = nowIso;
+    u.profileUpdatedAt = nowIso;
+    if (!u.profileCompletedBy) {
+      u.profileCompletedBy = isAdminActor ? "ADMIN" : "USER";
+    } else if (isAdminActor && u.profileCompletedBy === "USER") {
+      u.profileCompletedBy = "USER_AND_ADMIN";
+    } else if (!isAdminActor && u.profileCompletedBy === "ADMIN") {
+      u.profileCompletedBy = "USER_AND_ADMIN";
+    }
+    u.updatedAt = nowIso;
     this._persist();
     return { ok: true, status: 200, data: this._formatUserSessionResponse(u, nextToken) };
   }
@@ -2469,17 +2479,16 @@ export class BetmoAuthService {
     const permissions = isVerifiedStaff
       ? (Array.isArray(user.permissions) && user.permissions.length > 0 ? user.permissions : defaultPermissionsForAdminRole(effectiveRole))
       : [];
-    const resolvedNid = String(user.nationalId || user.profileMeta?.nationalId || user.profileMeta?.national_id || "").trim();
     const missingIdentityFields = [];
     if (String(user.firstName || "").trim().length < 2) missingIdentityFields.push("firstName");
     if (String(user.lastName || "").trim().length < 2) missingIdentityFields.push("lastName");
     if (!isStrictIranianMobile(user.phone)) missingIdentityFields.push("phone");
-    if (!isValidNationalId(resolvedNid, { required: true }).valid) missingIdentityFields.push("nationalId");
     const photos = Array.isArray(user.profilePhotos) ? user.profilePhotos : [];
     const primaryPhoto = photos.find((p) => p.isPrimary) || photos[0] || null;
-    const cleanMeta = sanitizePublicProfileMeta(user.profileMeta);
+    const cleanMeta = sanitizePublicProfileMeta(stripNationalIdKeys(user.profileMeta));
     const avatarUrl = primaryPhoto?.imageUrl || user.avatarUrl || cleanMeta.avatarUrl || "";
     if (avatarUrl) cleanMeta.avatarUrl = avatarUrl;
+    const pState = computeProfileState(user);
     return {
       token,
       authenticated: true,
@@ -2487,12 +2496,21 @@ export class BetmoAuthService {
       userId: user.userId,
       username: isVerifiedStaff ? user.phone : "",
       publicUsername: user.publicUsername || "",
-      firstName: user.firstName,
-      lastName: user.lastName,
-      fullName: user.fullName,
-      displayTitle: isVerifiedStaff ? user.fullName : "",
+      firstName: user.firstName || "",
+      lastName: user.lastName || "",
+      fullName: user.fullName || "",
+      displayTitle: isVerifiedStaff ? (user.fullName || user.phone) : "",
       phone: user.phone,
-      nationalId: resolvedNid,
+      city: user.city || cleanMeta.city || "",
+      specialty: user.specialty || cleanMeta.specialty || "",
+      bio: user.bio || cleanMeta.bio || "",
+      isProfileCreated: pState.isProfileCreated,
+      isProfileComplete: pState.isProfileComplete,
+      profileCompletedBy: pState.profileCompletedBy,
+      profileCompletionPercent: pState.completionPercent,
+      profileCreatedAt: user.profileCreatedAt || "",
+      profileUpdatedAt: user.profileUpdatedAt || "",
+      createdAt: user.createdAt || "",
       identityComplete: missingIdentityFields.length === 0,
       missingIdentityFields,
       phoneVerified: Boolean(user.phoneVerified),
@@ -2536,7 +2554,7 @@ export class BetmoAuthService {
     const admin = auth.admin;
     const photos = Array.isArray(admin.profilePhotos) ? admin.profilePhotos : [];
     const primaryPhoto = photos.find((p) => p.isPrimary) || photos[0] || null;
-    const cleanMeta = sanitizePublicProfileMeta(admin.profileMeta);
+    const cleanMeta = sanitizePublicProfileMeta(stripNationalIdKeys(admin.profileMeta));
     const avatarUrl = primaryPhoto?.imageUrl || admin.avatarUrl || cleanMeta.avatarUrl || "";
     if (avatarUrl) cleanMeta.avatarUrl = avatarUrl;
     const isPrimary = this._isPrimaryOwnerAdminEntry(admin);
@@ -2556,7 +2574,13 @@ export class BetmoAuthService {
         fullName: admin.displayTitle || admin.username,
         displayTitle: admin.displayTitle || admin.username,
         phone: admin.phone || "",
-        nationalId: admin.nationalCode || "",
+        city: admin.city || cleanMeta.city || "",
+        specialty: admin.specialty || cleanMeta.specialty || "",
+        bio: admin.bio || cleanMeta.bio || "",
+        isProfileCreated: true,
+        isProfileComplete: true,
+        profileCompletedBy: "ADMIN",
+        profileCompletionPercent: 100,
         identityComplete: true,
         missingIdentityFields: [],
         phoneVerified: true,
@@ -2579,6 +2603,7 @@ export class BetmoAuthService {
         avatarUrl,
         profilePhotos: photos,
         profileMeta: cleanMeta,
+        createdAt: admin.createdAt || "",
         serverNowMs: this.nowFn(),
       },
     };
@@ -3314,7 +3339,6 @@ export class BetmoAuthService {
       firstName: r.firstName || nameParts[0] || "",
       lastName: r.lastName || nameParts.slice(1).join(" ") || "",
       phone: r.phone || "",
-      nationalCode: r.nationalCode || "",
       membershipCategory: r.membershipCategory || "",
       userLevel: r.userLevel || r.role || "",
       membershipStatus: r.membershipStatus || (acctStatus === "ACTIVE" ? "ACTIVE" : acctStatus),
@@ -3518,18 +3542,25 @@ export class BetmoAuthService {
     const auth = this.requireActiveAdmin(token, { requiredRoles: ["Owner"] });
     if (!auth.ok) return auth;
     const users = Object.values(this.state.users || {}).filter((u) => u && !u.isDeleted).map((u) => {
-      const resolvedNid = u.nationalId || u.profileMeta?.nationalId || u.profileMeta?.national_id || "";
       const missingIdentityFields = [];
       if (String(u.firstName || "").trim().length < 2) missingIdentityFields.push("firstName");
       if (String(u.lastName || "").trim().length < 2) missingIdentityFields.push("lastName");
       if (!isStrictIranianMobile(u.phone)) missingIdentityFields.push("phone");
-      if (!isValidNationalId(resolvedNid, { required: true }).valid) missingIdentityFields.push("nationalId");
+      const pState = computeProfileState(u);
       return {
         userId: u.userId,
         publicUsername: u.publicUsername || "",
-        fullName: u.fullName,
+        firstName: u.firstName || "",
+        lastName: u.lastName || "",
+        fullName: u.fullName || "",
         phone: u.phone,
         phoneVerified: Boolean(u.phoneVerified),
+        city: u.city || u.profileMeta?.city || "",
+        specialty: u.specialty || u.profileMeta?.specialty || "",
+        bio: u.bio || u.profileMeta?.bio || "",
+        isProfileCreated: pState.isProfileCreated,
+        profileCompletedBy: pState.profileCompletedBy,
+        profileCompletionPercent: pState.completionPercent,
         identityComplete: missingIdentityFields.length === 0,
         missingIdentityFields,
         role: u.role || "USER",
@@ -3735,7 +3766,7 @@ export class BetmoAuthService {
     firstName,
     lastName,
     phone,
-    nationalId,
+    publicUsername,
     position,
     organizationId,
     role,
@@ -3744,6 +3775,9 @@ export class BetmoAuthService {
     ageGroup,
     primaryInstrument,
     goalSummary,
+    city,
+    specialty,
+    bio,
     profileMeta,
   }) {
     const auth = this.requireActiveAdmin(token, { requiredPermission: "USERS" });
@@ -3792,34 +3826,26 @@ export class BetmoAuthService {
         return { ok: false, status: 400, code: "INVALID_POSITION", message: "دسته‌بندی عضویت انتخاب‌شده معتبر نیست." };
       }
     }
-    const mergedMeta = {
-      ...(target.profileMeta || {}),
-      ...(profileMeta && typeof profileMeta === "object" && !Array.isArray(profileMeta) ? profileMeta : {}),
-    };
-    const rawNationalId = nationalId !== undefined ? nationalId : (mergedMeta.nationalId ?? mergedMeta.national_id ?? target.nationalId ?? "");
-    const nidCheck = isValidNationalId(rawNationalId, { required: true });
-    if (!nidCheck.valid) {
-      return {
-        ok: false,
-        status: 400,
-        code: nidCheck.reason === "REQUIRED" ? "MISSING_NATIONAL_ID" : "INVALID_NATIONAL_ID",
-        message: nidCheck.reason === "REQUIRED" ? "وارد کردن کد ملی ۱۰ رقمی الزامی است." : "کد ملی باید ۱۰ رقم معتبر باشد.",
-      };
-    }
-    if (this._findUserByNationalId(nidCheck.normalized, target.userId)) {
-      return {
-        ok: false,
-        status: 409,
-        code: "DUPLICATE_NATIONAL_ID",
-        message: "این کد ملی قبلاً برای حساب دیگری ثبت شده است.",
-      };
+    let validatedPublicUsername = undefined;
+    if (publicUsername !== undefined && String(publicUsername).trim().length > 0) {
+      const uCheck = validatePublicUsername(publicUsername, { required: true });
+      if (!uCheck.valid) {
+        return { ok: false, status: 400, code: uCheck.code, message: uCheck.message };
+      }
+      if (this._isPublicUsernameTaken(uCheck.normalized, target.userId)) {
+        return {
+          ok: false,
+          status: 409,
+          code: "DUPLICATE_PUBLIC_USERNAME",
+          message: "این نام کاربری قبلاً انتخاب شده است.",
+        };
+      }
+      validatedPublicUsername = uCheck.normalized;
     }
 
-    const fName = String(firstName ?? target.firstName ?? "").trim().slice(0, 80);
-    const lName = String(lastName ?? target.lastName ?? "").trim().slice(0, 80);
-    if (fName.length < 2 || lName.length < 2) {
-      return { ok: false, status: 400, code: "INVALID_NAME", message: "نام و نام خانوادگی معتبر وارد کنید." };
-    }
+    const rawMeta = profileMeta && typeof profileMeta === "object" && !Array.isArray(profileMeta)
+      ? stripNationalIdKeys(profileMeta)
+      : {};
     const effectivePhoneInput = phone !== undefined ? phone : target.phone;
     const normalizedPhone = isStrictIranianMobile(effectivePhoneInput);
     if (!normalizedPhone) {
@@ -3839,10 +3865,29 @@ export class BetmoAuthService {
       this.state.users[normalizedPhone] = target;
     }
 
-    target.firstName = fName;
-    target.lastName = lName;
-    target.fullName = `${fName} ${lName}`.trim().slice(0, 160);
-    target.nationalId = nidCheck.normalized;
+    const norm = normalizeOptionalProfileFields({
+      firstName,
+      lastName,
+      city,
+      specialty,
+      bio,
+      ageGroup,
+      primaryInstrument,
+      goalSummary,
+      profileMeta: rawMeta,
+    }, target);
+
+    target.firstName = norm.firstName;
+    target.lastName = norm.lastName;
+    target.fullName = norm.fullName;
+    target.city = norm.city;
+    target.specialty = norm.specialty;
+    target.bio = norm.bio;
+    if (validatedPublicUsername !== undefined) {
+      target.publicUsername = validatedPublicUsername;
+    }
+    delete target.nationalId;
+    delete target.nationalCode;
     if (position !== undefined) target.position = String(position).trim().toUpperCase();
     if (organizationId !== undefined) target.organizationId = String(organizationId || "").trim().slice(0, 128);
     if (role !== undefined) target.role = String(role).trim();
@@ -3852,11 +3897,20 @@ export class BetmoAuthService {
       target.accountStatus = isRevoked ? "INACTIVE" : "ACTIVE";
       if (isRevoked) target.tokenVersion = (target.tokenVersion || 1) + 1;
     }
-    if (ageGroup !== undefined) target.ageGroup = String(ageGroup || "").trim().slice(0, 60);
-    if (primaryInstrument !== undefined) target.primaryInstrument = String(primaryInstrument || "").trim().slice(0, 120);
-    if (goalSummary !== undefined) target.goalSummary = String(goalSummary || "").trim().slice(0, 500);
-    target.profileMeta = sanitizePublicProfileMeta(mergedMeta);
-    target.updatedAt = new Date(this.nowFn()).toISOString();
+    target.ageGroup = norm.ageGroup;
+    target.primaryInstrument = norm.primaryInstrument;
+    target.goalSummary = norm.goalSummary;
+    target.profileMeta = sanitizePublicProfileMeta(norm.profileMeta);
+    const nowIso = new Date(this.nowFn()).toISOString();
+    target.isProfileCreated = true;
+    if (!target.profileCreatedAt) target.profileCreatedAt = nowIso;
+    target.profileUpdatedAt = nowIso;
+    if (!target.profileCompletedBy) {
+      target.profileCompletedBy = "ADMIN";
+    } else if (target.profileCompletedBy === "USER") {
+      target.profileCompletedBy = "USER_AND_ADMIN";
+    }
+    target.updatedAt = nowIso;
 
     this._recordAuditLog({
       actorUsername: auth.admin.username,
@@ -3864,7 +3918,7 @@ export class BetmoAuthService {
       action: "USER_PROFILE_ADMIN_UPDATE",
       targetType: "USER",
       targetId: target.userId,
-      summary: `ویرایش مشخصات کاربر ${target.fullName} (${target.phone}) توسط ${auth.admin.username}`,
+      summary: `ویرایش/تکمیل پروفایل کاربر ${target.fullName || target.phone} توسط ${auth.admin.username}`,
     });
     this._persist();
     return {
@@ -3874,13 +3928,194 @@ export class BetmoAuthService {
     };
   }
 
-  _findUserByNationalId(normalizedNationalId, excludeUserId = "") {
-    if (!normalizedNationalId) return null;
-    return Object.values(this.state.users || {}).find((u) => {
-      if (excludeUserId && u.userId === excludeUserId) return false;
-      const candidate = String(u.nationalId || u.profileMeta?.nationalId || u.profileMeta?.national_id || "").trim();
-      return candidate === normalizedNationalId;
-    }) || null;
+  adminCreateUserProfile({
+    token,
+    firstName = "",
+    lastName = "",
+    phone,
+    password = "",
+    publicUsername = "",
+    role = "USER",
+    position = "PUBLIC",
+    organizationId = "",
+    ageGroup = "",
+    primaryInstrument = "",
+    goalSummary = "",
+    city = "",
+    specialty = "",
+    bio = "",
+    attachToExisting = false,
+    profileMeta = {},
+  }) {
+    const auth = this.requireActiveAdmin(token, { requiredPermission: "USERS" });
+    if (!auth.ok) return auth;
+
+    const normalizedPhone = isStrictIranianMobile(phone);
+    if (!normalizedPhone) {
+      return { ok: false, status: 400, code: "INVALID_PHONE", message: "شماره موبایل معتبر وارد کنید (مثال: 09123456789)." };
+    }
+    const actor = this._getActorHierarchy(auth);
+    if (normalizedPhone === PRIMARY_OWNER_IDENTITY.phone && !actor.isPrimaryOwner) {
+      return {
+        ok: false,
+        status: 403,
+        code: "RESERVED_PRIMARY_OWNER_PHONE",
+        message: "این شماره موبایل متعلق به مالک اصلی سیستم است.",
+      };
+    }
+
+    const existing = this._findUser(normalizedPhone);
+    if (existing && !existing.isDeleted) {
+      if (!attachToExisting) {
+        return {
+          ok: false,
+          status: 409,
+          code: "DUPLICATE_PHONE",
+          message: "این شماره موبایل قبلاً ثبت شده است. می‌توانید پروفایل همین کاربر را ویرایش یا تکمیل کنید.",
+        };
+      }
+      if (existing.isProfileCreated) {
+        return {
+          ok: false,
+          status: 409,
+          code: "PROFILE_ALREADY_EXISTS",
+          message: "برای این کاربر قبلاً پروفایل ثبت شده است؛ از گزینه ویرایش پروفایل استفاده کنید.",
+        };
+      }
+      return this.adminUpdateUserProfile({
+        token,
+        phoneOrUserId: existing.userId,
+        firstName,
+        lastName,
+        phone: normalizedPhone,
+        publicUsername,
+        position,
+        organizationId,
+        ageGroup,
+        primaryInstrument,
+        goalSummary,
+        city,
+        specialty,
+        bio,
+        profileMeta,
+      });
+    }
+
+    const cleanRole = String(role || "USER").trim() || "USER";
+    const allowedCreateRoles = auth.admin.role === "Owner"
+      ? ["USER", "STUDENT", "AMBASSADOR", "ORG_MANAGER"]
+      : ["USER", "STUDENT", "AMBASSADOR"];
+    if (!allowedCreateRoles.includes(cleanRole)) {
+      return {
+        ok: false,
+        status: 403,
+        code: "ROLE_CREATION_FORBIDDEN",
+        message: "تخصیص این نقش کاربری در زمان ایجاد پروفایل مجاز نیست.",
+      };
+    }
+
+    const cleanPos = String(position || "PUBLIC").trim().toUpperCase();
+    if (!USER_POSITIONS.includes(cleanPos)) {
+      return { ok: false, status: 400, code: "INVALID_POSITION", message: "دسته‌بندی عضویت انتخاب‌شده معتبر نیست." };
+    }
+
+    const cleanPass = typeof password === "string" ? password : "";
+    if (cleanPass.length > 0 && cleanPass.length < 8) {
+      return { ok: false, status: 400, code: "WEAK_PASSWORD", message: "رمز عبور در صورت واردشدن باید حداقل ۸ کاراکتر باشد." };
+    }
+    const effectivePass = cleanPass.length >= 8 ? cleanPass : `Mok#${crypto.randomBytes(12).toString("hex")}`;
+
+    const rawMeta = profileMeta && typeof profileMeta === "object" && !Array.isArray(profileMeta)
+      ? stripNationalIdKeys(profileMeta)
+      : {};
+    const norm = normalizeOptionalProfileFields({
+      firstName,
+      lastName,
+      city,
+      specialty,
+      bio,
+      ageGroup,
+      primaryInstrument,
+      goalSummary,
+      profileMeta: rawMeta,
+    });
+
+    const userId = `u_${crypto.randomBytes(8).toString("hex")}`;
+    const rawPublicUsername = publicUsername !== undefined ? publicUsername : rawMeta.publicUsername;
+    let resolvedPublicUsername = "";
+    if (String(rawPublicUsername || "").trim().length > 0) {
+      const uCheck = validatePublicUsername(rawPublicUsername, { required: true });
+      if (!uCheck.valid) {
+        return { ok: false, status: 400, code: uCheck.code, message: uCheck.message };
+      }
+      if (this._isPublicUsernameTaken(uCheck.normalized, userId)) {
+        return {
+          ok: false,
+          status: 409,
+          code: "DUPLICATE_PUBLIC_USERNAME",
+          message: "این نام کاربری قبلاً انتخاب شده است.",
+        };
+      }
+      resolvedPublicUsername = uCheck.normalized;
+    } else {
+      const hint = `${norm.firstName}_${norm.lastName}`.replace(/^_+$/, "");
+      resolvedPublicUsername = this._generateDefaultPublicUsername(hint, userId, userId);
+    }
+
+    const cleanMeta = sanitizePublicProfileMeta(norm.profileMeta);
+    delete cleanMeta.publicUsername;
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const userRecord = {
+      userId,
+      publicUsername: resolvedPublicUsername,
+      firstName: norm.firstName,
+      lastName: norm.lastName,
+      fullName: norm.fullName,
+      city: norm.city,
+      specialty: norm.specialty,
+      bio: norm.bio,
+      phone: normalizedPhone,
+      phoneVerified: false,
+      role: cleanRole,
+      angelsStatus: "NONE",
+      organizationId: String(organizationId || "").trim().slice(0, 128),
+      managedOrganizationId: cleanRole === "ORG_MANAGER" ? String(organizationId || "").trim().slice(0, 128) : "",
+      assignedOrgTitle: "",
+      position: cleanPos,
+      ageGroup: norm.ageGroup,
+      primaryInstrument: norm.primaryInstrument,
+      goalSummary: norm.goalSummary,
+      avatarUrl: String(norm.avatarUrl || cleanMeta.avatarUrl || "").trim().slice(0, 1200),
+      profilePhotos: [],
+      profileMeta: cleanMeta,
+      isProfileCreated: true,
+      profileCompletedBy: "ADMIN",
+      profileCreatedAt: nowIso,
+      profileUpdatedAt: nowIso,
+      createdByAdmin: auth.admin.username,
+      chatRulesAccepted: false,
+      blockedUserIds: [],
+      passwordHash: hashPassword(effectivePass),
+      tokenVersion: 1,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    this.state.users[normalizedPhone] = userRecord;
+    this._recordAuditLog({
+      actorUsername: auth.admin.username,
+      actorRole: auth.admin.role,
+      action: "USER_PROFILE_ADMIN_CREATE",
+      targetType: "USER",
+      targetId: userRecord.userId,
+      summary: `ایجاد حساب و پروفایل کاربر ${userRecord.fullName || normalizedPhone} توسط ${auth.admin.username}`,
+    });
+    this._persist();
+    return {
+      ok: true,
+      status: 201,
+      data: this._formatUserSessionResponse(userRecord, ""),
+    };
   }
 
   _findUser(phoneOrUserId) {
@@ -4562,7 +4797,6 @@ export class BetmoAuthService {
     firstName = "",
     lastName = "",
     phone = "",
-    nationalCode = "",
     membershipCategory = "",
     userLevel = "",
     membershipStatus = "ACTIVE",
@@ -4634,7 +4868,6 @@ export class BetmoAuthService {
         message: "شماره تماس مالک اصلی سیستم قابل اختصاص به سایر مدیران نیست.",
       };
     }
-    const cleanNational = String(nationalCode || "").trim().slice(0, 20);
     const cleanCategory = String(membershipCategory || "").trim().slice(0, 80);
     const cleanLevel = String(userLevel || targetRole).trim().slice(0, 60);
     const resolvedAcctStatus = normalizeAdminAccountStatus(accountStatus || membershipStatus || "ACTIVE", false);
@@ -4655,7 +4888,6 @@ export class BetmoAuthService {
       firstName: cleanFirst,
       lastName: cleanLast,
       phone: cleanPhone,
-      nationalCode: cleanNational,
       membershipCategory: cleanCategory,
       userLevel: cleanLevel,
       membershipStatus: cleanStatus,
@@ -4709,7 +4941,6 @@ export class BetmoAuthService {
     firstName,
     lastName,
     phone,
-    nationalCode,
     membershipCategory,
     userLevel,
     membershipStatus,
@@ -4817,7 +5048,6 @@ export class BetmoAuthService {
       }
       record.phone = nextPhone;
     }
-    if (typeof nationalCode === "string") record.nationalCode = nationalCode.trim().slice(0, 20);
     if (typeof membershipCategory === "string") record.membershipCategory = membershipCategory.trim().slice(0, 80);
     if (typeof userLevel === "string") record.userLevel = userLevel.trim().slice(0, 60);
     if (typeof membershipStatus === "string") record.membershipStatus = membershipStatus.trim().slice(0, 40);
@@ -5150,7 +5380,6 @@ export class BetmoAuthService {
     firstName,
     lastName,
     phone,
-    nationalCode,
     membershipCategory,
   }) {
     const auth = this.requireActiveAdmin(token);
@@ -5177,7 +5406,6 @@ export class BetmoAuthService {
     if (typeof lastName === "string") record.lastName = lastName.trim().slice(0, 80);
     if (typeof displayTitle === "string") record.displayTitle = displayTitle.trim().slice(0, 120);
     if (validatedNextPhone !== null) record.phone = validatedNextPhone;
-    if (typeof nationalCode === "string") record.nationalCode = nationalCode.trim().slice(0, 20);
     if (typeof membershipCategory === "string") record.membershipCategory = membershipCategory.trim().slice(0, 80);
     if (!this.state.admins[username] && (record.firstName || record.lastName)) {
       record.fullName = [record.firstName, record.lastName].filter(Boolean).join(" ").trim();
@@ -5203,7 +5431,6 @@ export class BetmoAuthService {
         firstName: record.firstName || "",
         lastName: record.lastName || "",
         phone: record.phone || "",
-        nationalCode: record.nationalCode || "",
         membershipCategory: record.membershipCategory || "",
       },
     };
@@ -5545,24 +5772,47 @@ export class BetmoAuthService {
     instrument = "",
     ambassadorId = "",
     ambassadorName = "",
+    firstName = "",
+    lastName = "",
+    city = "",
+    specialty = "",
+    applicantProfileSnapshot = null,
   }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
+    const actorObj = auth.audience === "user" ? auth.user : auth.admin;
     const actorId = auth.audience === "user" ? auth.user.userId : auth.admin.username;
     const nowIso = new Date(this.nowFn()).toISOString();
+    const snapshot = buildApplicantProfileSnapshot(
+      actorObj,
+      {
+        firstName,
+        lastName,
+        userName,
+        phone,
+        instrument,
+        organizationId,
+        city,
+        specialty,
+        applicantProfileSnapshot,
+      },
+      nowIso
+    );
+    const contact = resolveSubmittedContact(actorObj, { firstName, lastName, userName, phone });
     const item = {
       id: `req_${crypto.randomBytes(6).toString("hex")}`,
       userId: actorId,
-      userName: String(userName || "").trim().slice(0, 120),
-      phone: String(phone || "").trim().slice(0, 40),
+      userName: String(contact.fullName || snapshot.fullName || "").trim().slice(0, 120),
+      phone: String(contact.phone || snapshot.phone || "").trim().slice(0, 40),
       requestType: String(requestType || "CONTACT"),
       targetTitle: String(targetTitle || "").trim().slice(0, 160),
       description: String(description || "").trim().slice(0, 4000),
       organizationId: String(organizationId || "").trim().slice(0, 128),
       participantRole: String(participantRole || "").trim().slice(0, 40),
-      instrument: String(instrument || "").trim().slice(0, 120),
+      instrument: String(instrument || snapshot.primaryInstrument || "").trim().slice(0, 120),
       ambassadorId: String(ambassadorId || "").trim().slice(0, 128),
       ambassadorName: String(ambassadorName || "").trim().slice(0, 120),
+      applicantProfileSnapshot: snapshot,
       status: "NEW",
       assignedTo: "",
       reviewNotes: "",
@@ -6491,34 +6741,42 @@ export class BetmoAuthService {
     return { ok: true, status: 200, data: { deleted: true, id } };
   }
 
-  submitChairRegistration({ token, chairId = "", userName = "", phone = "", submissionKind = "ATTENDEE", proposedTopic = "", notes = "" }) {
+  submitChairRegistration({ token, chairId = "", userName = "", phone = "", firstName = "", lastName = "", submissionKind = "ATTENDEE", proposedTopic = "", notes = "", applicantProfileSnapshot = null }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
     if (!auth.user) {
       return { ok: false, status: 400, code: "USER_REQUIRED", message: "ثبت درخواست کرسی از حساب کاربری انجام می‌شود." };
     }
     const validKind = ["ATTENDEE", "SPEAKER", "TOPIC_PROPOSAL"].includes(submissionKind) ? submissionKind : "ATTENDEE";
-    const cleanName = String(userName || auth.user.fullName || "").trim();
-    const cleanPhone = String(phone || auth.user.phone || "").trim();
-    if (cleanName.length < 2 || cleanPhone.length < 5) {
-      return { ok: false, status: 400, code: "INVALID_CONTACT", message: "نام و شماره تماس معتبر وارد کنید." };
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const contact = resolveSubmittedContact(auth.user, { firstName, lastName, userName, phone });
+    const cleanName = String(contact.fullName || "").trim();
+    const cleanPhone = String(contact.phone || auth.user.phone || "").trim();
+    if (cleanPhone.length < 5) {
+      return { ok: false, status: 400, code: "INVALID_CONTACT", message: "شماره تماس معتبر وارد کنید." };
     }
     if (validKind === "TOPIC_PROPOSAL" && String(proposedTopic || "").trim().length < 3) {
       return { ok: false, status: 400, code: "TOPIC_REQUIRED", message: "موضوع پیشنهادی را بنویسید." };
     }
+    const snapshot = buildApplicantProfileSnapshot(
+      auth.user,
+      { firstName, lastName, userName: cleanName, phone: cleanPhone, applicantProfileSnapshot },
+      nowIso
+    );
     this.state.chairRegistrations = this.state.chairRegistrations || [];
     const item = {
       id: `chreg_${crypto.randomBytes(6).toString("hex")}`,
       chairId: String(chairId || "").trim().slice(0, 128),
       userId: auth.user.userId,
-      userName: cleanName.slice(0, 120),
+      userName: (cleanName || cleanPhone).slice(0, 120),
       phone: cleanPhone.slice(0, 40),
       submissionKind: validKind,
       proposedTopic: String(proposedTopic || "").trim().slice(0, 400),
       notes: String(notes || "").trim().slice(0, 2000),
+      applicantProfileSnapshot: snapshot,
       status: "PENDING",
       adminNote: "",
-      createdAt: new Date(this.nowFn()).toISOString(),
+      createdAt: nowIso,
     };
     this.state.chairRegistrations.unshift(item);
     this._persist();
@@ -7406,6 +7664,9 @@ export class BetmoAuthService {
     audioMime = "",
     audioSizeBytes = 0,
     durationSec = 0,
+    contactName = "",
+    contactPhone = "",
+    applicantProfileSnapshot = null,
   }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
@@ -7435,11 +7696,19 @@ export class BetmoAuthService {
     const safePriority = TICKET_PRIORITIES.includes(String(priority || "NORMAL").toUpperCase())
       ? String(priority).toUpperCase()
       : "NORMAL";
+    const contact = resolveSubmittedContact(auth.user, { userName: contactName, phone: contactPhone });
+    const snapshot = buildApplicantProfileSnapshot(
+      auth.user,
+      { userName: contact.fullName, phone: contact.phone, applicantProfileSnapshot },
+      now
+    );
+    const displayName = (contact.fullName || auth.user.phone || "کاربر موک").slice(0, 120);
+    const displayPhone = (contact.phone || auth.user.phone || "").slice(0, 40);
     const firstMsg = {
       id: `tmsg_${crypto.randomBytes(6).toString("hex")}`,
       ticketId: id,
       senderId: auth.user.userId,
-      senderName: auth.user.fullName,
+      senderName: displayName,
       isAdmin: false,
       body: cleanBody,
       messageType: cleanType,
@@ -7454,8 +7723,9 @@ export class BetmoAuthService {
       id,
       ticketCode,
       userId: auth.user.userId,
-      userName: auth.user.fullName,
-      phone: auth.user.phone,
+      userName: displayName,
+      phone: displayPhone,
+      applicantProfileSnapshot: snapshot,
       subject: cleanSubject,
       category: String(category || "GENERAL").trim().toUpperCase().slice(0, 60) || "GENERAL",
       status: "OPEN",
@@ -9864,7 +10134,7 @@ export class BetmoAuthService {
 
   async verifyIdentityRecovery({
     phone,
-    nationalId,
+    fullName = "",
     newPassword = "",
     confirmPassword = "",
     stepUpFullName = "",
@@ -9888,8 +10158,6 @@ export class BetmoAuthService {
         }
       },
       findUserByPhone: async (normalizedPhone) => this.state.users[normalizedPhone] || null,
-      extractNationalId: (user) =>
-        String(user.nationalId || user.profileMeta?.nationalId || user.profileMeta?.national_id || "").trim(),
       isUserRevoked: (user) => Boolean(user.isRevoked),
       getUserId: (user) => user.userId,
       getUserFullName: (user) => user.fullName || "",
@@ -9912,8 +10180,6 @@ export class BetmoAuthService {
           tokenVersion: user.tokenVersion || 1,
         });
         const session = this._formatUserSessionResponse(user, token);
-        // Never expose national ID in recovery responses
-        session.nationalId = "";
         const uid = user.userId;
         const restoredMemberships = (this.state.orgMemberships || [])
           .filter((m) => m.userId === uid)
@@ -9968,10 +10234,9 @@ export class BetmoAuthService {
       adapter,
       normalizePhoneFn: normalizePhone,
       isStrictMobileFn: isStrictIranianMobile,
-      isValidNationalIdFn: isValidNationalId,
       hashPasswordFn: hashPassword,
       phone,
-      nationalId,
+      fullName,
       newPassword,
       confirmPassword,
       stepUpFullName,
@@ -9986,7 +10251,6 @@ export class BetmoAuthService {
     newPhone,
     firstName,
     lastName,
-    nationalId,
     reason = "",
     note = "",
     clientIp = "unknown",
@@ -10001,16 +10265,9 @@ export class BetmoAuthService {
     if (fName.length < 2 || lName.length < 2) {
       return { ok: false, status: 400, code: "INVALID_NAME", message: "نام و نام خانوادگی معتبر وارد کنید." };
     }
-    const nidCheck = isValidNationalId(nationalId, { required: true });
-    if (!nidCheck.valid) {
-      return { ok: false, status: 400, code: "INVALID_NATIONAL_ID", message: "کد ملی ۱۰ رقمی معتبر وارد کنید." };
-    }
-
     const matchedByOldPhone = cleanOldPhone ? this.state.users[cleanOldPhone] : null;
-    const matchedByNid = this._findUserByNationalId(nidCheck.normalized);
-    const targetUser = matchedByOldPhone || matchedByNid || null;
+    const targetUser = matchedByOldPhone || null;
     const nowIso = new Date(this.nowFn()).toISOString();
-    const nidDigest = crypto.createHash("sha256").update(nidCheck.normalized).digest("hex");
 
     const reqItem = {
       id: `idchg_${crypto.randomBytes(6).toString("hex")}`,
@@ -10019,7 +10276,6 @@ export class BetmoAuthService {
       newPhone: cleanNewPhone,
       requestedFirstName: fName.slice(0, 80),
       requestedLastName: lName.slice(0, 80),
-      nationalIdDigest: nidDigest,
       reason: String(reason || "تغییر شماره یا اطلاعات هویتی").trim().slice(0, 200),
       evidenceNote: String(note || "").trim().slice(0, 1000),
       status: "PENDING",
@@ -10048,7 +10304,6 @@ export class BetmoAuthService {
       status: 201,
       data: stripSensitiveIdentityFields({
         ...reqItem,
-        nationalIdDigest: undefined,
         message: "درخواست بازیابی با اطلاعات هویتی جدید ثبت شد و پس از بررسی مدیر تأیید خواهد شد.",
       }),
     };
@@ -10060,7 +10315,7 @@ export class BetmoAuthService {
     const cleanStatus = String(status || "").trim().toUpperCase();
     const items = (this.state.identityChangeRequests || [])
       .filter((r) => !cleanStatus || String(r.status || "").toUpperCase() === cleanStatus)
-      .map((r) => stripSensitiveIdentityFields({ ...r, nationalIdDigest: undefined }))
+      .map((r) => stripSensitiveIdentityFields({ ...r }))
       .reverse();
     return { ok: true, status: 200, data: { requests: items } };
   }
@@ -10119,7 +10374,7 @@ export class BetmoAuthService {
     return {
       ok: true,
       status: 200,
-      data: stripSensitiveIdentityFields({ ...targetReq, nationalIdDigest: undefined }),
+      data: stripSensitiveIdentityFields({ ...targetReq }),
     };
   }
 
@@ -10269,6 +10524,11 @@ export class BetmoAuthService {
     trackKey = "PUBLIC",
     subUnit = "",
     requestNote = "",
+    firstName = "",
+    lastName = "",
+    userName = "",
+    phone = "",
+    applicantProfileSnapshot = null,
   }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
@@ -10293,6 +10553,12 @@ export class BetmoAuthService {
     const cleanNote = String(requestNote || "").trim().slice(0, 1000);
     const cleanTrack = String(trackKey || "PUBLIC").trim().toUpperCase().slice(0, 40);
     const cleanSubUnit = String(subUnit || "").trim().slice(0, 120);
+    const contact = resolveSubmittedContact(auth.user, { firstName, lastName, userName, phone });
+    const snapshot = buildApplicantProfileSnapshot(
+      auth.user,
+      { firstName, lastName, userName: contact.fullName, phone: contact.phone, applicantProfileSnapshot },
+      nowIso
+    );
 
     const spaceBlock = socialSpaces.isUserBlockedFromSection(this, uid, cleanType, cleanId);
     if (spaceBlock) {
@@ -10343,6 +10609,9 @@ export class BetmoAuthService {
       }
       if (cleanNote) existing.requestNote = cleanNote;
       if (cleanTitle) existing.sectionTitle = cleanTitle;
+      if (contact.fullName) existing.userName = contact.fullName.slice(0, 120);
+      if (contact.phone) existing.userPhone = contact.phone.slice(0, 40);
+      existing.applicantProfileSnapshot = snapshot;
       existing.status = "PENDING";
       existing.expiredAt = "";
       existing.updatedAt = nowIso;
@@ -10371,8 +10640,8 @@ export class BetmoAuthService {
     const record = {
       id: `sm_${crypto.randomBytes(6).toString("hex")}`,
       userId: uid,
-      userName: auth.user.fullName || "",
-      userPhone: auth.user.phone || "",
+      userName: (contact.fullName || auth.user.fullName || "").slice(0, 120),
+      userPhone: (contact.phone || auth.user.phone || "").slice(0, 40),
       sectionType: cleanType,
       sectionId: cleanId,
       sectionTitle: cleanTitle,
@@ -10380,6 +10649,7 @@ export class BetmoAuthService {
       subUnit: cleanSubUnit,
       status: "PENDING",
       requestNote: cleanNote,
+      applicantProfileSnapshot: snapshot,
       adminNote: "",
       rejectionReason: "",
       cancellationReason: "",
@@ -13076,20 +13346,27 @@ export class BetmoAuthService {
     const data = listUnifiedMembershipsForUser(this.state, auth.user.userId, this.nowFn());
     return { ok: true, status: 200, data };
   }
-  submitUnifiedMembershipRequest({ token, entitlementKey, source = "APP", note = "", targetRef = "" }) {
+  submitUnifiedMembershipRequest({ token, entitlementKey, source = "APP", note = "", targetRef = "", firstName = "", lastName = "", userName = "", phone = "", applicantProfileSnapshot = null }) {
     const auth = this.verifyToken(token);
     if (!auth.ok) return auth;
     if (auth.audience !== "user" || !auth.user?.userId) {
       return { ok: false, status: 403, code: "USER_ONLY", message: "ثبت درخواست عضویت باید با حساب کاربر انجام شود." };
     }
     this._expireTimedOutMemberships();
+    const nowMs = this.nowFn();
+    const snapshot = buildApplicantProfileSnapshot(
+      auth.user,
+      { firstName, lastName, userName, phone, applicantProfileSnapshot },
+      new Date(nowMs).toISOString()
+    );
     const res = createUnifiedMembershipRequest(this.state, {
       user: auth.user,
       entitlementKey,
       source,
       note,
       targetRef,
-      nowMs: this.nowFn(),
+      applicantProfileSnapshot: snapshot,
+      nowMs,
     });
     if (res.ok) {
       this._recordAuditLog({
@@ -13214,12 +13491,22 @@ export class BetmoAuthService {
       return { ok: false, status: 401, code: "UNAUTHORIZED", message: "برای ثبت درخواست ابتدا وارد حساب کاربری شوید." };
     }
     this._expireTimedOutMemberships({ persist: false });
+    const nowMs = this.nowFn();
+    const snapshot = buildApplicantProfileSnapshot(
+      actorUser,
+      body && typeof body === "object" ? body : {},
+      new Date(nowMs).toISOString()
+    );
+    const enrichedBody = {
+      ...(body && typeof body === "object" ? stripNationalIdKeys(body) : {}),
+      applicantProfileSnapshot: snapshot,
+    };
     const res = submitBtmoRequest(this.state, {
       user: actorUser,
       trackType,
       serviceType,
-      body,
-      nowMs: this.nowFn(),
+      body: enrichedBody,
+      nowMs,
       pushNotification: (notif) => {
         try { this._dispatchMobilePushNotification(notif); } catch { /* ignore push error */ }
       },

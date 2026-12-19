@@ -23,8 +23,12 @@ export function stripSensitiveIdentityFields(obj) {
   if (typeof obj !== "object") return obj;
   const copy = {};
   for (const [k, v] of Object.entries(obj)) {
-    if (k === "nationalId" || k === "national_id" || k === "nationalCode") {
-      copy[k] = "";
+    if (
+      k === "nationalId" ||
+      k === "national_id" ||
+      k === "nationalCode" ||
+      k === "nationalIdDigest"
+    ) {
       continue;
     }
     copy[k] = stripSensitiveIdentityFields(v);
@@ -46,10 +50,9 @@ export async function verifyIdentityRecoveryFlow({
   adapter,
   normalizePhoneFn,
   isStrictMobileFn,
-  isValidNationalIdFn,
   hashPasswordFn,
   phone,
-  nationalId,
+  fullName = "",
   newPassword = "",
   confirmPassword = "",
   stepUpFullName = "",
@@ -67,13 +70,13 @@ export async function verifyIdentityRecoveryFlow({
     };
   }
 
-  const nidCheck = isValidNationalIdFn(nationalId, { required: true });
-  if (!nidCheck.valid) {
+  const submittedFullName = normalizeComparableName(fullName || stepUpFullName);
+  if (submittedFullName.length < 3) {
     return {
       ok: false,
       status: 400,
-      code: nidCheck.reason === "REQUIRED" ? "MISSING_NATIONAL_ID" : "INVALID_NATIONAL_ID",
-      message: "کد ملی ۱۰ رقمی معتبر وارد کنید.",
+      code: "MISSING_FULL_NAME",
+      message: "نام و نام خانوادگی ثبت‌شده (حداقل ۳ کاراکتر) را وارد کنید.",
     };
   }
 
@@ -130,11 +133,14 @@ export async function verifyIdentityRecoveryFlow({
   const requiresStepUp = combinedFailures >= RECOVERY_STEP_UP_THRESHOLD - 1;
 
   const user = await adapter.findUserByPhone(normalizedPhone);
-  const storedNid = user ? adapter.extractNationalId(user) : "";
+  const registeredFull = user ? normalizeComparableName(adapter.getUserFullName(user)) : "";
+  const registeredParts = user
+    ? normalizeComparableName(`${adapter.getUserFirstName(user)} ${adapter.getUserLastName(user)}`)
+    : "";
   const identityMatched = Boolean(
     user &&
-      storedNid &&
-      timingSafeEqualString(nidCheck.normalized, storedNid)
+      ((registeredFull && timingSafeEqualString(submittedFullName, registeredFull)) ||
+        (registeredParts && timingSafeEqualString(submittedFullName, registeredParts)))
   );
 
   if (!identityMatched) {
@@ -189,7 +195,7 @@ export async function verifyIdentityRecoveryFlow({
       status: 401,
       code: "RECOVERY_IDENTITY_MISMATCH",
       requiresStepUp: willRequireStepUp,
-      message: "اطلاعات هویتی واردشده با حساب ثبت‌شده مطابقت ندارد. لطفاً شماره موبایل و کد ملی ثبت‌شده را بررسی کنید.",
+      message: "اطلاعات هویتی واردشده با حساب ثبت‌شده مطابقت ندارد. لطفاً شماره موبایل و نام و نام خانوادگی ثبت‌شده را بررسی کنید.",
     };
   }
 

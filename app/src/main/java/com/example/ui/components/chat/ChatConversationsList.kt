@@ -191,7 +191,7 @@ fun ChatConversationsList(
                     text = "گفتگوها",
                     style = MaterialTheme.typography.titleMedium,
                     color = palette.headerContent,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 if (connectionStatus != ChatConnectionStatus.CONNECTED && connectionStatus != ChatConnectionStatus.IDLE) {
                     Surface(
@@ -246,7 +246,7 @@ fun ChatConversationsList(
                         text = "گروه / خصوصی",
                         style = MaterialTheme.typography.labelMedium,
                         color = palette.headerContent,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Normal
                     )
                 }
             }
@@ -318,7 +318,7 @@ fun ChatConversationsList(
                         Text(
                             text = label,
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Normal
                         )
                     },
                     colors = FilterChipDefaults.filterChipColors(
@@ -360,7 +360,7 @@ fun ChatConversationsList(
                             text = "گفتگویی با این مشخصات یافت نشد",
                             style = MaterialTheme.typography.titleSmall,
                             color = palette.headerContent,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         Text(
                             text = "عبارت جستجو یا دسته‌بندی را تغییر دهید یا یک گفتگوی جدید بسازید.",
@@ -523,7 +523,7 @@ private fun ConversationListCard(
                                 text = room.title.trim().take(1).ifBlank { "گ" },
                                 style = MaterialTheme.typography.titleMedium,
                                 color = avatarBg,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                         }
                     }
@@ -555,7 +555,7 @@ private fun ConversationListCard(
                         text = room.title,
                         style = MaterialTheme.typography.titleSmall,
                         color = palette.headerContent,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
@@ -580,7 +580,7 @@ private fun ConversationListCard(
                         text = "$typer در حال نوشتن...",
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.accent,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -696,7 +696,7 @@ private fun ConversationListCard(
                                 text = JalaliCalendar.toPersianDigits(
                                     if (unreadCount > 99) "+99" else unreadCount.toString()
                                 ),
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Normal
                             )
                         }
                     }

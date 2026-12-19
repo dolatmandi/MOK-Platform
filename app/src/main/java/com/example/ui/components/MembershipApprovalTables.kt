@@ -133,7 +133,7 @@ fun HierarchicalCategoryDropdown(
                             text = selectedLabel,
                             style = MaterialTheme.typography.bodyMedium,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Normal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -218,7 +218,7 @@ private fun HierarchicalFilterMenuBranch(
                 text = node.label,
                 style = MaterialTheme.typography.bodySmall,
                 color = if (isSelected) GoldLight else DarkBrown,
-                fontWeight = if (isSelected || depth == 0) FontWeight.Bold else FontWeight.Medium,
+                fontWeight = if (isSelected || depth == 0) FontWeight.Medium else FontWeight.Normal,
                 modifier = Modifier.weight(1f),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -232,7 +232,7 @@ private fun HierarchicalFilterMenuBranch(
                         text = "${JalaliCalendar.toPersianDigits(node.pendingCount.toString())} در انتظار",
                         style = MaterialTheme.typography.labelSmall,
                         color = FestivalAmber,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Normal,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                     )
                 }
@@ -245,7 +245,7 @@ private fun HierarchicalFilterMenuBranch(
                         text = JalaliCalendar.toPersianDigits(node.totalCount.toString()),
                         style = MaterialTheme.typography.labelSmall,
                         color = if (isSelected) GoldLight else DeepGold,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Normal,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                     )
                 }
@@ -358,7 +358,7 @@ fun MembershipRequestsCrmTable(
                         text = "${JalaliCalendar.toPersianDigits(selectedIds.size.toString())} مورد انتخاب‌شده",
                         style = MaterialTheme.typography.labelMedium,
                         color = GoldLight,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Normal,
                         modifier = Modifier.align(Alignment.CenterVertically)
                     )
                     Button(
@@ -548,7 +548,7 @@ fun ActiveMembersValidityTable(
             ) {
                 Icon(Icons.Default.TableView, contentDescription = "خروجی اکسل", tint = TraditionalJade)
                 Spacer(Modifier.width(4.dp))
-                Text("خروجی Excel", color = TraditionalJade, fontWeight = FontWeight.Bold)
+                Text("خروجی Excel", color = TraditionalJade, fontWeight = FontWeight.Normal)
             }
         }
 
@@ -605,7 +605,7 @@ fun ActiveMembersValidityTable(
                                 text = JalaliCalendar.toPersianDigits((idx + 1).toString()),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Normal
                             )
                             ProfileAvatarImage(
                                 avatarUrl = row.userAvatarUrl,
@@ -672,7 +672,7 @@ private fun TableHeaderCell(text: String, width: Dp) {
         text = text,
         style = MaterialTheme.typography.labelMedium,
         color = GoldLight,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.Normal,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier
@@ -692,7 +692,7 @@ private fun TableBodyCell(
         text = text,
         style = MaterialTheme.typography.bodySmall,
         color = color,
-        fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
+        fontWeight = if (bold) FontWeight.Medium else FontWeight.Normal,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier

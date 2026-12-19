@@ -91,7 +91,7 @@ private fun PortalFamiliarityGateCard(
                 text = question,
                 style = MaterialTheme.typography.titleMedium,
                 color = DarkBrown,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -104,7 +104,7 @@ private fun PortalFamiliarityGateCard(
                         .weight(1f)
                         .testTag(yesButtonTag)
                 ) {
-                    Text("بله، آشنایی دارم", fontWeight = FontWeight.Bold)
+                    Text("بله، آشنایی دارم", fontWeight = FontWeight.Normal)
                 }
                 OutlinedButton(
                     onClick = { onSelectFamiliar(false) },
@@ -115,7 +115,7 @@ private fun PortalFamiliarityGateCard(
                         .height(48.dp)
                         .testTag(noButtonTag)
                 ) {
-                    Text("خیر، معرفی را ببینم", color = DarkBrown, fontWeight = FontWeight.SemiBold)
+                    Text("خیر، معرفی را ببینم", color = DarkBrown, fontWeight = FontWeight.Normal)
                 }
             }
         }
@@ -142,7 +142,7 @@ private fun PortalVideoAndBtmoIntroCard(
                 text = videoTitle,
                 style = MaterialTheme.typography.titleMedium,
                 color = DarkBrown,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
             Text(
                 text = introSummary,
@@ -165,7 +165,7 @@ private fun PortalVideoAndBtmoIntroCard(
                 ) {
                     Icon(Icons.Default.PlayCircle, contentDescription = null, tint = GoldLight, modifier = Modifier.size(32.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("جایگاه ویدئوی معرفی رسمی", style = MaterialTheme.typography.labelLarge, color = GoldLight, fontWeight = FontWeight.Bold)
+                        Text("جایگاه ویدئوی معرفی رسمی", style = MaterialTheme.typography.labelLarge, color = GoldLight, fontWeight = FontWeight.Medium)
                         Text(videoNote, style = MaterialTheme.typography.bodySmall, color = WarmWhite.copy(alpha = 0.85f))
                     }
                 }
@@ -188,7 +188,7 @@ private fun PortalVideoAndBtmoIntroCard(
             ) {
                 Icon(Icons.Default.Info, contentDescription = null, tint = DeepGold)
                 Spacer(Modifier.width(8.dp))
-                Text("آشنایی با بتمو و مراکز تخصصی همکار", color = DarkBrown, fontWeight = FontWeight.Bold)
+                Text("آشنایی با بتمو و مراکز تخصصی همکار", color = DarkBrown, fontWeight = FontWeight.Normal)
             }
         }
     }
@@ -247,7 +247,7 @@ fun AtlasPortalScreen(
                         text = "پورتال اطلس هنرمندان",
                         style = MaterialTheme.typography.titleLarge,
                         color = GoldLight,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                 }
                 Text(
@@ -271,7 +271,7 @@ fun AtlasPortalScreen(
                         text = "معرفی و استقلال بخش اطلس‌ها",
                         style = MaterialTheme.typography.titleSmall,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = "اطلس‌ها بستری مستقل برای خوانندگان، موزیسین‌ها و هنرمندانی است که خارج از مجموعه موک آموزش دیده‌اند تا با تکیه بر مهارت‌ها و تجربیات هنری خود در برنامه‌ها، فضاهای اجرا، کلوب‌ها و رویدادهای موسیقی موک حضور و مشارکت داشته باشند.",
@@ -315,7 +315,7 @@ fun AtlasPortalScreen(
                         text = "ورود و ثبت درخواست در اطلس هنرمندان",
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = "برای بررسی عضویت اطلس، مشخصات ساز تخصصی، مدت آموزش، محل آموزش و تشکل مقصد خود را تکمیل کنید.",
@@ -329,14 +329,14 @@ fun AtlasPortalScreen(
                             .fillMaxWidth()
                             .testTag("atlas_portal_open_form_btn")
                     ) {
-                        Text("تکمیل فرم درخواست اطلس هنرمندان", fontWeight = FontWeight.Bold)
+                        Text("تکمیل فرم درخواست اطلس هنرمندان", fontWeight = FontWeight.Normal)
                     }
                     OutlinedButton(
                         onClick = onOpenClubs,
                         border = BorderStroke(1.dp, DeepGold),
                         modifier = Modifier.fillMaxWidth().height(48.dp)
                     ) {
-                        Text("مشاهده کلوب‌ها و فضاهای اجرا", color = DarkBrown, fontWeight = FontWeight.SemiBold)
+                        Text("مشاهده کلوب‌ها و فضاهای اجرا", color = DarkBrown, fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -379,7 +379,7 @@ fun AtlasPortalScreen(
                                 text = "سایر اعضای شاخص و منتخب تشکل‌ها (${additionalHonorMembers.size})",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             additionalHonorMembers.forEach { member ->
                                 val sec = NotableMemberSector.fromKey(member.sector)
@@ -401,7 +401,7 @@ fun AtlasPortalScreen(
                                                 text = member.fullName,
                                                 style = MaterialTheme.typography.titleSmall,
                                                 color = DarkBrown,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Medium
                                             )
                                             Text(
                                                 text = listOfNotNull(
@@ -479,7 +479,7 @@ fun ColorfulAssociationsPortalScreen(
                         text = "پورتال Golden Angels",
                         style = MaterialTheme.typography.titleLarge,
                         color = GoldLight,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                 }
                 Text(
@@ -520,7 +520,7 @@ fun ColorfulAssociationsPortalScreen(
                         text = "انتخاب تشکل و ثبت درخواست پیوند / عضویت کالرفول",
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     ExposedDropdownMenuBox(
                         expanded = orgExpanded,
@@ -550,7 +550,7 @@ fun ColorfulAssociationsPortalScreen(
                         }
                     }
 
-                    Text("انتخاب شاخه رنگی:", style = MaterialTheme.typography.labelLarge, color = DeepGold, fontWeight = FontWeight.Bold)
+                    Text("انتخاب شاخه رنگی:", style = MaterialTheme.typography.labelLarge, color = DeepGold, fontWeight = FontWeight.Medium)
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         AngelsColorGroup.entries.filter { it != AngelsColorGroup.NONE }.forEach { colorGrp ->
                             val selected = selectedColorTrack == colorGrp
@@ -570,7 +570,7 @@ fun ColorfulAssociationsPortalScreen(
                                     text = colorGrp.titleFa,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = DarkBrown,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
                                     modifier = Modifier.padding(10.dp)
                                 )
                             }
@@ -620,7 +620,7 @@ fun ColorfulAssociationsPortalScreen(
                             .fillMaxWidth()
                             .testTag("colorful_submit_btn")
                     ) {
-                        Text("ثبت درخواست همکاری در Golden Angels", fontWeight = FontWeight.Bold)
+                        Text("ثبت درخواست همکاری در Golden Angels", fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -664,7 +664,7 @@ fun GoldenAngelsPortalScreen(
                         text = "پورتال Golden Angels",
                         style = MaterialTheme.typography.titleLarge,
                         color = GoldLight,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                 }
                 Text(
@@ -711,7 +711,7 @@ fun GoldenAngelsPortalScreen(
                         text = "وضعیت فعلی شما: ${portalSession.angelsStatus.titleFa} • رنگ: ${portalSession.angelsColorGroup.titleFa}",
                         style = MaterialTheme.typography.labelLarge,
                         color = DeepGold,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     if (portalSession.isAngelsApproved) {
                         LuxuryGoldButton(
@@ -721,7 +721,7 @@ fun GoldenAngelsPortalScreen(
                         ) {
                             Icon(Icons.Default.Verified, contentDescription = null, tint = GoldAccent)
                             Spacer(Modifier.width(8.dp))
-                            Text("ورود به مرکز مهارت‌آموزی Golden Angels", fontWeight = FontWeight.Bold)
+                            Text("ورود به مرکز مهارت‌آموزی Golden Angels", fontWeight = FontWeight.Normal)
                         }
                     } else {
                         LuxuryGoldButton(
@@ -731,7 +731,7 @@ fun GoldenAngelsPortalScreen(
                                 .fillMaxWidth()
                                 .testTag("golden_angels_open_form_btn")
                         ) {
-                            Text("ثبت درخواست عضویت و بررسی Golden Angels", fontWeight = FontWeight.Bold)
+                            Text("ثبت درخواست عضویت و بررسی Golden Angels", fontWeight = FontWeight.Normal)
                         }
                     }
                 }

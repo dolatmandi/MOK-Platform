@@ -141,7 +141,6 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           firstName: body.firstName,
           lastName: body.lastName,
           phone: body.phone,
-          nationalId: body.nationalId,
           password: body.password,
           confirmPassword: body.confirmPassword,
           publicUsername: body.publicUsername,
@@ -151,6 +150,9 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           ageGroup: body.ageGroup,
           primaryInstrument: body.primaryInstrument,
           goalSummary: body.goalSummary,
+          city: body.city,
+          specialty: body.specialty,
+          bio: body.bio,
           profileMeta: body.profileMeta,
         });
         return sendJson(
@@ -508,7 +510,6 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           firstName: body.firstName,
           lastName: body.lastName,
           phone: body.phone,
-          nationalCode: body.nationalCode,
           membershipCategory: body.membershipCategory,
           userLevel: body.userLevel,
           membershipStatus: body.membershipStatus,
@@ -530,7 +531,6 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           firstName: body.firstName,
           lastName: body.lastName,
           phone: body.phone,
-          nationalCode: body.nationalCode,
           membershipCategory: body.membershipCategory,
         });
         return sendJson(
@@ -605,7 +605,6 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           firstName: body.firstName,
           lastName: body.lastName,
           phone: body.phone,
-          nationalCode: body.nationalCode,
           membershipCategory: body.membershipCategory,
           userLevel: body.userLevel,
           membershipStatus: body.membershipStatus,
@@ -668,6 +667,21 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         );
       }
 
+      if (req.method === "POST" && (url.pathname === "/api/admin/users" || url.pathname === "/api/admin/crm/users")) {
+        const body = await readJsonBody(req);
+        const result = typeof authService.adminCreateUserProfile === "function"
+          ? await authService.adminCreateUserProfile({
+              token: extractBearer(req),
+              ...body,
+            })
+          : { ok: false, status: 501, code: "NOT_IMPLEMENTED", message: "این مسیر فعال نیست." };
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message }
+        );
+      }
+
       if (req.method === "PATCH" && url.pathname.startsWith("/api/admin/users/") && url.pathname.endsWith("/role")) {
         const target = decodeURIComponent(
           url.pathname.replace("/api/admin/users/", "").replace(/\/role$/, "")
@@ -691,7 +705,7 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         );
       }
 
-      if (req.method === "PATCH" && url.pathname.startsWith("/api/admin/users/") && url.pathname.endsWith("/profile")) {
+      if ((req.method === "PATCH" || req.method === "POST") && url.pathname.startsWith("/api/admin/users/") && url.pathname.endsWith("/profile")) {
         const target = decodeURIComponent(
           url.pathname.replace("/api/admin/users/", "").replace(/\/profile$/, "")
         );
@@ -736,6 +750,12 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         }
         return sendJson(res, 200, {
           username: check.admin.username,
+          firstName: check.admin.firstName || "",
+          lastName: check.admin.lastName || "",
+          phone: check.admin.phone || "",
+          city: check.admin.city || check.admin.profileMeta?.city || "",
+          specialty: check.admin.specialty || check.admin.profileMeta?.specialty || "",
+          bio: check.admin.bio || check.admin.profileMeta?.bio || "",
           phoneVerified: true,
           role: check.admin.role,
           permissions: check.admin.permissions,
@@ -828,9 +848,12 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           chairId: body.chairId,
           userName: body.userName,
           phone: body.phone,
+          firstName: body.firstName,
+          lastName: body.lastName,
           submissionKind: body.submissionKind,
           proposedTopic: body.proposedTopic,
           notes: body.notes,
+          applicantProfileSnapshot: body.applicantProfileSnapshot,
         });
         return sendJson(
           res,
@@ -2393,7 +2416,7 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         const body = await readJsonBody(req);
         const result = await authService.verifyIdentityRecovery({
           phone: body.phone,
-          nationalId: body.nationalId,
+          fullName: body.fullName,
           newPassword: body.newPassword,
           confirmPassword: body.confirmPassword,
           stepUpFullName: body.stepUpFullName,
@@ -2422,7 +2445,6 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           newPhone: body.newPhone,
           firstName: body.firstName,
           lastName: body.lastName,
-          nationalId: body.nationalId,
           reason: body.reason,
           note: body.note,
           clientIp,
@@ -2503,6 +2525,11 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           trackKey: body.trackKey,
           subUnit: body.subUnit,
           requestNote: body.requestNote,
+          firstName: body.firstName,
+          lastName: body.lastName,
+          userName: body.userName,
+          phone: body.phone,
+          applicantProfileSnapshot: body.applicantProfileSnapshot,
         });
         return sendJson(
           res,
@@ -3294,6 +3321,11 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
           source: body.source || "APP",
           note: body.note || "",
           targetRef: body.targetRef || "",
+          firstName: body.firstName || "",
+          lastName: body.lastName || "",
+          userName: body.userName || "",
+          phone: body.phone || "",
+          applicantProfileSnapshot: body.applicantProfileSnapshot || null,
         });
         return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message });
       }

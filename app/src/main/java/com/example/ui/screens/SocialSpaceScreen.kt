@@ -319,7 +319,7 @@ fun SocialSpaceScreen(
                                     modifier = Modifier.weight(1f)
                                 )
                                 TextButton(onClick = { callbacks.onRefresh(true) }) {
-                                    Text("تلاش مجدد", color = palette.activeBlue, fontWeight = FontWeight.Bold)
+                                    Text("تلاش مجدد", color = palette.activeBlue, fontWeight = FontWeight.Normal)
                                 }
                             }
                         }

@@ -60,28 +60,18 @@ class IdentityAndProfileGalleryTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun identityValidators_enforcesIranianNationalIdChecksumAndMobile() {
+    fun identityValidators_enforcesIranianMobileAndMandatoryIdentityFields() {
         assertEquals("09123456789", IdentityValidators.normalizeIranianMobile("+98 ۹۱۲۳۴۵۶۷۸۹"))
         assertTrue(IdentityValidators.isValidIranianMobile("۰۹۱۸۱۲۳۴۵۶۷"))
         assertFalse(IdentityValidators.isValidIranianMobile("02112345678"))
         assertFalse(IdentityValidators.isValidIranianMobile("0912345"))
 
-        assertTrue(IdentityValidators.isValidIranianNationalId("1234567891"))
-        assertTrue(IdentityValidators.isValidIranianNationalId("۰۰۱۲۳۴۵۶۷۹"))
-        assertTrue(IdentityValidators.isValidIranianNationalId("3259876545"))
-        assertFalse(IdentityValidators.isValidIranianNationalId("1234567890"))
-        assertFalse(IdentityValidators.isValidIranianNationalId("1111111111"))
-        assertFalse(IdentityValidators.isValidIranianNationalId("0000000000"))
-        assertFalse(IdentityValidators.isValidIranianNationalId("12345"))
-
-        assertEquals("123****891", IdentityValidators.maskNationalId("1234567891"))
         val missing = IdentityValidators.computeMissingIdentityFields(
             firstName = "علی",
             lastName = "",
-            phone = "0912345",
-            nationalId = "1234567890"
+            phone = "0912345"
         )
-        assertEquals(listOf("lastName", "phone", "nationalId"), missing)
+        assertEquals(listOf("lastName", "phone"), missing)
     }
 
     @Test
@@ -102,7 +92,7 @@ class IdentityAndProfileGalleryTest {
     }
 
     @Test
-    fun preferencesRepository_persistsNationalIdAndFivePhotosWithoutExposingInProfileMeta() {
+    fun preferencesRepository_scrubsLegacyNationalIdAndPersistsFivePhotos() {
         val primary = ProfilePhotoItem(
             id = "ph_1",
             imageUrl = "https://cdn.example.com/u1/full_1.jpg",
@@ -126,18 +116,20 @@ class IdentityAndProfileGalleryTest {
             displayName = "نگین کریمی",
             phone = "09123456789",
             token = "jwt_persist_1",
-            nationalId = "1234567891",
             identityComplete = true,
-            profileMeta = mapOf("nationalId" to "1234567891", "city" to "کرمانشاه"),
+            profileMeta = mapOf("city" to "کرمانشاه"),
             profilePhotos = listOf(primary, secondary)
         )
         val encoded = PreferencesRepository.encodePortalSession(session)
         assertFalse(JSONObject(encoded).getJSONObject("profileMeta").has("nationalId"))
 
-        val decoded = PreferencesRepository.decodePortalSession(encoded)
+        val legacyJson = JSONObject(encoded)
+            .put("nationalId", "1234567891")
+            .apply { getJSONObject("profileMeta").put("nationalId", "1234567891") }
+            .toString()
+        val decoded = PreferencesRepository.decodePortalSession(legacyJson)
         assertNotNull(decoded)
         requireNotNull(decoded)
-        assertEquals("1234567891", decoded.nationalId)
         assertTrue(decoded.identityComplete)
         assertFalse(decoded.profileMeta.containsKey("nationalId"))
         assertEquals("کرمانشاه", decoded.profileMeta["city"])
@@ -199,15 +191,15 @@ class IdentityAndProfileGalleryTest {
     }
 
     @Test
-    fun authScreen_registerValidatesMandatoryNationalIdAndMobile() {
+    fun authScreen_registerValidatesMobileWithoutNationalId() {
         var registerRequestCount = 0
-        var lastSubmittedNationalId = ""
+        var requestHadNationalId = false
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/api/auth/register") { ex ->
             registerRequestCount += 1
             val reqText = ex.requestBody.bufferedReader().readText()
             val reqJson = JSONObject(reqText)
-            lastSubmittedNationalId = reqJson.optString("nationalId")
+            requestHadNationalId = reqJson.has("nationalId") || reqJson.has("national_id")
             val resp = JSONObject()
                 .put("ok", true)
                 .put("token", "user_jwt_reg")
@@ -219,7 +211,6 @@ class IdentityAndProfileGalleryTest {
                         .put("lastName", reqJson.optString("lastName"))
                         .put("displayName", "${reqJson.optString("firstName")} ${reqJson.optString("lastName")}")
                         .put("phone", reqJson.optString("phone"))
-                        .put("nationalId", lastSubmittedNationalId)
                         .put("identityComplete", true)
                         .put("role", "USER")
                 )
@@ -246,28 +237,17 @@ class IdentityAndProfileGalleryTest {
             }
             composeRule.waitForIdle()
 
+            assertEquals(0, composeRule.onAllNodesWithTag("register_national_id_input").fetchSemanticsNodes().size)
             composeRule.onNodeWithTag("register_first_name_input").performScrollTo().performTextInput("آرمان")
             composeRule.onNodeWithTag("register_last_name_input").performScrollTo().performTextInput("رضایی")
             composeRule.onNodeWithTag("user_phone_input").performScrollTo().performTextInput("09123456789")
-            composeRule.onNodeWithTag("register_national_id_input").performScrollTo().performTextInput("1234567890")
             composeRule.onNodeWithTag("user_password_input").performScrollTo().performTextInput("Secret123")
             composeRule.onNodeWithTag("register_confirm_password_input").performScrollTo().performTextInput("Secret123")
-            composeRule.onNodeWithTag("user_auth_submit_button").performScrollTo().performClick()
-            composeRule.waitForIdle()
-
-            // Invalid mod-11 National ID must block registration locally before network submission
-            assertEquals(0, registerRequestCount)
-            assertNull(authenticatedSession)
-
-            // Replace with valid mod-11 National ID -> submits to backend and authenticates
-            composeRule.onNodeWithTag("register_national_id_input").performScrollTo().performTextClearance()
-            composeRule.onNodeWithTag("register_national_id_input").performTextInput("1234567891")
             composeRule.onNodeWithTag("user_auth_submit_button").performScrollTo().performClick()
             composeRule.waitUntil(timeoutMillis = 5_000) { authenticatedSession != null }
 
             assertEquals(1, registerRequestCount)
-            assertEquals("1234567891", lastSubmittedNationalId)
-            assertEquals("1234567891", authenticatedSession?.nationalId)
+            assertFalse(requestHadNationalId)
             assertTrue(authenticatedSession?.hasCompleteIdentity == true)
         } finally {
             server.stop(0)
@@ -295,7 +275,6 @@ class IdentityAndProfileGalleryTest {
                 lastName = "اکبری",
                 displayName = "سپهر اکبری",
                 phone = "09123456789",
-                nationalId = "1234567891",
                 identityComplete = true,
                 avatarUrl = "data:image/png;base64,iVBORw0KGgo=",
                 profilePhotos = fivePhotos
@@ -341,11 +320,7 @@ class IdentityAndProfileGalleryTest {
         }
         composeRule.onNodeWithTag("profile_screen_list").performScrollToNode(hasTestTag("profile_public_username_value"))
         composeRule.onNodeWithTag("profile_public_username_value").assertIsDisplayed()
-        composeRule.onNodeWithTag("profile_screen_list").performScrollToNode(hasTestTag("profile_national_id_value"))
-        composeRule.onNodeWithText("123****891").assertIsDisplayed()
-        composeRule.onNodeWithTag("profile_national_id_toggle_btn").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("1234567891").assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithTag("profile_national_id_value").fetchSemanticsNodes().size)
 
         // Tap avatar -> Telegram-style avatar options dialog with View, Change, Save, Share, Delete
         composeRule.onNodeWithTag("profile_screen_list").performScrollToNode(hasTestTag("profile_avatar_box"))
@@ -371,7 +346,7 @@ class IdentityAndProfileGalleryTest {
 
         // Incomplete identity session shows alert banner
         sessionState.value = sessionState.value.copy(
-            nationalId = "",
+            phone = "",
             identityComplete = false
         )
         uploadState.value = ProfilePhotoUploadState.Idle

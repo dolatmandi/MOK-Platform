@@ -2047,7 +2047,6 @@ class BetmoViewModel(
                 onSuccess = { updated ->
                     val merged = updated.copy(
                         token = updated.token.ifBlank { prev.token },
-                        nationalId = updated.resolvedNationalId.ifBlank { prev.resolvedNationalId },
                         profilePhotos = if (updated.profilePhotos.isNotEmpty()) updated.profilePhotos else prev.profilePhotos
                     )
                     _portalSession.value = merged
@@ -2243,7 +2242,6 @@ class BetmoViewModel(
         firstName: String = "",
         lastName: String = "",
         phone: String = "",
-        nationalCode: String = "",
         membershipCategory: String = "",
         userLevel: String = "",
         membershipStatus: String = "ACTIVE",
@@ -2270,7 +2268,6 @@ class BetmoViewModel(
                     firstName = firstName,
                     lastName = lastName,
                     phone = phone,
-                    nationalCode = nationalCode,
                     membershipCategory = membershipCategory,
                     userLevel = userLevel,
                     membershipStatus = membershipStatus,
@@ -2302,7 +2299,6 @@ class BetmoViewModel(
         firstName: String? = null,
         lastName: String? = null,
         phone: String? = null,
-        nationalCode: String? = null,
         membershipCategory: String? = null,
         userLevel: String? = null,
         membershipStatus: String? = null,
@@ -2332,7 +2328,6 @@ class BetmoViewModel(
                     firstName = firstName,
                     lastName = lastName,
                     phone = phone,
-                    nationalCode = nationalCode,
                     membershipCategory = membershipCategory,
                     userLevel = userLevel,
                     membershipStatus = membershipStatus,
@@ -2532,7 +2527,6 @@ class BetmoViewModel(
         firstName: String,
         lastName: String,
         phone: String,
-        nationalCode: String,
         membershipCategory: String,
         overrideBaseUrl: String? = null
     ) {
@@ -2545,7 +2539,6 @@ class BetmoViewModel(
                 firstName = firstName,
                 lastName = lastName,
                 phone = phone,
-                nationalCode = nationalCode,
                 membershipCategory = membershipCategory,
                 overrideBaseUrl = overrideBaseUrl
             ).fold(
@@ -3915,11 +3908,17 @@ class BetmoViewModel(
         registrationKind: String,
         proposedTopic: String = "",
         notes: String = "",
+        applicantProfileSnapshot: com.example.data.model.ApplicantProfileSnapshot? = null,
         onSuccessSubmitted: () -> Unit = {}
     ) {
         viewModelScope.launch {
+            val session = _portalSession.value
+            val snap = applicantProfileSnapshot ?: session.toApplicantSnapshot(
+                contactNameOverride = fullName,
+                contactPhoneOverride = phone
+            )
             repository.community.submitChairRegistration(
-                _portalSession.value, chairId, chairTitle, fullName, phone, registrationKind, proposedTopic, notes
+                session, chairId, chairTitle, fullName, phone, registrationKind, proposedTopic, notes, snap
             ).fold(
                 onSuccess = {
                     val label = when (registrationKind.uppercase()) {
@@ -4431,13 +4430,21 @@ class BetmoViewModel(
         initialMessage: String,
         voiceBytes: ByteArray? = null,
         voiceFileName: String = "voice_ticket.m4a",
-        voiceDurationSec: Int = 0
+        voiceDurationSec: Int = 0,
+        contactName: String = "",
+        contactPhone: String = "",
+        applicantProfileSnapshot: com.example.data.model.ApplicantProfileSnapshot? = null
     ) {
         viewModelScope.launch {
+            val session = _portalSession.value
+            val snap = applicantProfileSnapshot ?: session.toApplicantSnapshot(
+                contactNameOverride = contactName,
+                contactPhoneOverride = contactPhone
+            )
             if (voiceBytes != null && voiceBytes.isNotEmpty()) {
                 _ticketVoiceUploading.value = true
                 val uploaded = repository.community.uploadTicketVoiceBytes(
-                    session = _portalSession.value,
+                    session = session,
                     ticketId = "",
                     fileName = voiceFileName,
                     mimeType = "audio/mp4",
@@ -4449,7 +4456,7 @@ class BetmoViewModel(
                     return@launch
                 }
                 repository.community.createTicket(
-                    session = _portalSession.value,
+                    session = session,
                     subject = subject,
                     category = category,
                     priority = priority,
@@ -4459,7 +4466,10 @@ class BetmoViewModel(
                     audioFileName = voiceFileName,
                     audioMime = "audio/mp4",
                     audioSizeBytes = voiceBytes.size.toLong(),
-                    durationSec = voiceDurationSec
+                    durationSec = voiceDurationSec,
+                    contactName = contactName,
+                    contactPhone = contactPhone,
+                    applicantProfileSnapshot = snap
                 ).fold(
                     onSuccess = {
                         refreshAdminStats()
@@ -4468,7 +4478,16 @@ class BetmoViewModel(
                     onFailure = { _toastMessage.tryEmit(it.localizedMessage ?: "خطا در ثبت تیکت صوتی") }
                 )
             } else {
-                repository.community.createTicket(_portalSession.value, subject, category, priority, initialMessage).fold(
+                repository.community.createTicket(
+                    session = session,
+                    subject = subject,
+                    category = category,
+                    priority = priority,
+                    initialMessage = initialMessage,
+                    contactName = contactName,
+                    contactPhone = contactPhone,
+                    applicantProfileSnapshot = snap
+                ).fold(
                     onSuccess = {
                         refreshAdminStats()
                         _toastMessage.tryEmit("تیکت پشتیبانی «${it.subject}» ثبت شد.")
@@ -5770,12 +5789,14 @@ class BetmoViewModel(
         goalSummary: String = _portalSession.value.goalSummary,
         profileMeta: Map<String, String> = emptyMap(),
         phone: String? = null,
-        nationalId: String? = null,
         position: UserPosition? = null,
         organizationId: String? = null,
         role: UserRole? = null,
         angelsStatus: AngelsStatus? = null,
         avatarUrl: String? = null,
+        city: String? = _portalSession.value.resolvedCity,
+        specialty: String? = _portalSession.value.resolvedSpecialty,
+        bio: String? = _portalSession.value.resolvedBio,
         onComplete: (Boolean) -> Unit = {}
     ) {
         viewModelScope.launch {
@@ -5789,18 +5810,19 @@ class BetmoViewModel(
                 goalSummary = goalSummary,
                 profileMeta = profileMeta,
                 phone = phone,
-                nationalId = nationalId,
                 position = position,
                 organizationId = organizationId,
                 role = role,
                 angelsStatus = angelsStatus,
-                avatarUrl = avatarUrl
+                avatarUrl = avatarUrl,
+                city = city,
+                specialty = specialty,
+                bio = bio
             ).fold(
                 onSuccess = { updated ->
                     val merged = updated.copy(
                         token = updated.token.ifBlank { prev.token },
                         publicUsername = updated.publicUsername.ifBlank { prev.publicUsername },
-                        nationalId = updated.resolvedNationalId.ifBlank { prev.resolvedNationalId },
                         profilePhotos = if (updated.profilePhotos.isNotEmpty()) updated.profilePhotos else prev.profilePhotos
                     )
                     _portalSession.value = merged
@@ -5826,12 +5848,67 @@ class BetmoViewModel(
         }
     }
 
+    fun adminCreateUserProfile(
+        phone: String,
+        firstName: String = "",
+        lastName: String = "",
+        publicUsername: String = "",
+        password: String = "",
+        position: UserPosition = UserPosition.PUBLIC,
+        organizationId: String = "",
+        role: UserRole = UserRole.USER,
+        angelsStatus: AngelsStatus = AngelsStatus.NONE,
+        ageGroup: String = "",
+        primaryInstrument: String = "",
+        goalSummary: String = "",
+        city: String = "",
+        specialty: String = "",
+        bio: String = "",
+        attachToExisting: Boolean = false,
+        onResult: (Result<AdminAuthClient.AdminCreateUserProfileResult>) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            repository.adminCreateUserProfile(
+                session = _portalSession.value,
+                phone = phone,
+                firstName = firstName,
+                lastName = lastName,
+                publicUsername = publicUsername,
+                password = password,
+                position = position,
+                organizationId = organizationId,
+                role = role,
+                angelsStatus = angelsStatus,
+                ageGroup = ageGroup,
+                primaryInstrument = primaryInstrument,
+                goalSummary = goalSummary,
+                city = city,
+                specialty = specialty,
+                bio = bio,
+                attachToExisting = attachToExisting
+            ).fold(
+                onSuccess = { res ->
+                    refreshCrmMembers()
+                    refreshAdminStats()
+                    val msg = res.message.ifBlank {
+                        if (res.attachedToExisting) "پروفایل روی حساب کاربری موجود ثبت شد." else "حساب کاربری و پروفایل جدید با موفقیت ایجاد شد."
+                    }
+                    _toastMessage.tryEmit(msg)
+                    onResult(Result.success(res))
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "ایجاد کاربر و پروفایل ناموفق بود.")
+                    onResult(Result.failure(err))
+                }
+            )
+        }
+    }
+
     fun adminUpdateUserProfile(
         targetUserIdOrPhone: String,
         firstName: String,
         lastName: String,
         phone: String? = null,
-        nationalId: String? = null,
         position: UserPosition? = null,
         organizationId: String? = null,
         role: UserRole? = null,
@@ -5839,6 +5916,10 @@ class BetmoViewModel(
         ageGroup: String? = null,
         primaryInstrument: String? = null,
         goalSummary: String? = null,
+        city: String? = null,
+        specialty: String? = null,
+        bio: String? = null,
+        publicUsername: String? = null,
         onComplete: (Boolean) -> Unit = {}
     ) {
         viewModelScope.launch {
@@ -5848,14 +5929,17 @@ class BetmoViewModel(
                 firstName = firstName,
                 lastName = lastName,
                 phone = phone,
-                nationalId = nationalId,
                 position = position,
                 organizationId = organizationId,
                 role = role,
                 angelsStatus = angelsStatus,
                 ageGroup = ageGroup,
                 primaryInstrument = primaryInstrument,
-                goalSummary = goalSummary
+                goalSummary = goalSummary,
+                city = city,
+                specialty = specialty,
+                bio = bio,
+                publicUsername = publicUsername
             ).fold(
                 onSuccess = { updatedUserSession ->
                     val cur = _portalSession.value
@@ -5872,10 +5956,20 @@ class BetmoViewModel(
                             role = updatedUserSession.role,
                             roleLabel = updatedUserSession.roleLabel,
                             angelsStatus = updatedUserSession.angelsStatus,
-                            profileMeta = updatedUserSession.profileMeta
+                            profileMeta = updatedUserSession.profileMeta,
+                            city = updatedUserSession.city,
+                            specialty = updatedUserSession.specialty,
+                            bio = updatedUserSession.bio,
+                            isProfileCreated = updatedUserSession.isProfileCreated,
+                            profileCompletedBy = updatedUserSession.profileCompletedBy,
+                            profileCompletionPercent = updatedUserSession.profileCompletionPercent
                         )
                         _portalSession.value = merged
                         preferencesRepository?.saveSessionJson(merged)
+                    }
+                    refreshCrmMembers()
+                    if (updatedUserSession.userId.isNotBlank()) {
+                        loadCrmMemberDetail(updatedUserSession.userId)
                     }
                     refreshAdminStats()
                     _toastMessage.tryEmit("مشخصات کاربر با موفقیت به‌روزرسانی شد.")
@@ -6239,7 +6333,7 @@ class BetmoViewModel(
     }
 
     fun applyRecoveredBundle(bundle: RecoveryVerificationBundle) {
-        val restored = bundle.session.copy(nationalId = "")
+        val restored = bundle.session
         repository.community.applyRecoveredMemberships(
             orgMemberships = bundle.restoredMemberships,
             spaceMemberships = bundle.restoredSpaceMemberships
@@ -6278,7 +6372,7 @@ class BetmoViewModel(
 
     fun verifyIdentityRecovery(
         phone: String,
-        nationalId: String,
+        fullName: String,
         newPassword: String = "",
         confirmPassword: String = "",
         stepUpFullName: String = "",
@@ -6290,7 +6384,7 @@ class BetmoViewModel(
             _recoveryError.value = null
             AdminAuthClient.verifyIdentityRecovery(
                 phone = phone,
-                nationalId = nationalId,
+                fullName = fullName,
                 newPassword = newPassword,
                 confirmPassword = confirmPassword,
                 stepUpFullName = stepUpFullName,
@@ -6324,7 +6418,6 @@ class BetmoViewModel(
         newPhone: String,
         firstName: String,
         lastName: String,
-        nationalId: String,
         reason: String,
         note: String = "",
         overrideBaseUrl: String? = null,
@@ -6338,7 +6431,6 @@ class BetmoViewModel(
                 newPhone = newPhone,
                 firstName = firstName,
                 lastName = lastName,
-                nationalId = nationalId,
                 reason = reason,
                 note = note,
                 overrideBaseUrl = overrideBaseUrl
@@ -6481,6 +6573,9 @@ class BetmoViewModel(
         trackKey: String = "PUBLIC",
         subUnit: String = "",
         requestNote: String = "",
+        contactName: String = "",
+        contactPhone: String = "",
+        applicantProfileSnapshot: com.example.data.model.ApplicantProfileSnapshot? = null,
         overrideBaseUrl: String? = null,
         onComplete: (Boolean) -> Unit = {}
     ) {
@@ -6490,6 +6585,10 @@ class BetmoViewModel(
             onComplete(false)
             return
         }
+        val snap = applicantProfileSnapshot ?: session.toApplicantSnapshot(
+            contactNameOverride = contactName,
+            contactPhoneOverride = contactPhone
+        )
         viewModelScope.launch {
             if (AdminAuthClient.isConfigured(overrideBaseUrl) && session.token.isNotBlank()) {
                 AdminAuthClient.requestSectionMembership(
@@ -6500,6 +6599,9 @@ class BetmoViewModel(
                     trackKey = trackKey,
                     subUnit = subUnit,
                     requestNote = requestNote,
+                    contactName = contactName,
+                    contactPhone = contactPhone,
+                    applicantProfileSnapshot = snap,
                     overrideBaseUrl = overrideBaseUrl
                 ).fold(
                     onSuccess = { item ->
@@ -8223,17 +8325,20 @@ class BetmoViewModel(
         source: String = "APP",
         note: String = "",
         targetRef: String = "",
+        applicantProfileSnapshot: com.example.data.model.ApplicantProfileSnapshot? = null,
         overrideBaseUrl: String? = null,
         onResult: (Result<UnifiedMembershipRecord>) -> Unit = {}
     ) {
         val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl)
-        val token = _portalSession.value.token
+        val session = _portalSession.value
+        val token = session.token
         if (baseUrl == null || token.isBlank()) {
             val err = IllegalStateException("برای ثبت درخواست ابتدا وارد حساب کاربری خود شوید.")
             _toastMessage.tryEmit(err.message ?: "خطا")
             onResult(Result.failure(err))
             return
         }
+        val snap = applicantProfileSnapshot ?: session.toApplicantSnapshot()
         viewModelScope.launch {
             _unifiedMembershipSubmitting.value = true
             try {
@@ -8243,7 +8348,8 @@ class BetmoViewModel(
                     entitlementKey = entitlementKey,
                     source = source,
                     note = note,
-                    targetRef = targetRef
+                    targetRef = targetRef,
+                    applicantProfileSnapshot = snap
                 )
                 res.onSuccess { record ->
                     val msg = if (record.status == "ACTIVE") {
@@ -8449,6 +8555,12 @@ class BetmoViewModel(
             _btmoSubmitting.value = true
             try {
                 val clientReqId = "btmo_${trackType.wireValue}_${serviceType.wireValue}_${System.currentTimeMillis()}"
+                val snap = session.toApplicantSnapshot(
+                    contactNameOverride = applicantName.ifBlank { "$firstName $lastName".trim() },
+                    contactPhoneOverride = phone,
+                    instrumentOverride = instrumentOrField,
+                    cityOverride = city
+                )
                 val res = AdminAuthClient.submitBtmoRequest(
                     token = session.token,
                     trackType = trackType,
@@ -8465,6 +8577,7 @@ class BetmoViewModel(
                     instrumentOrField = instrumentOrField,
                     details = details,
                     clientRequestId = clientReqId,
+                    applicantProfileSnapshot = snap,
                     overrideBaseUrl = overrideBaseUrl
                 )
                 res.onSuccess { (req, _) ->

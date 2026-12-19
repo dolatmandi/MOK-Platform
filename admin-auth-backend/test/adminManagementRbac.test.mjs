@@ -334,7 +334,6 @@ test("Account deletion checks dependencies (soft-delete preserves audit logs & t
       firstName: "حسین",
       lastName: "احمدی",
       phone: "09123334455",
-      nationalId: "0012345679",
       password: "UserStrongPass#2026!",
       confirmPassword: "UserStrongPass#2026!",
     });
@@ -693,7 +692,6 @@ test("CRITICAL: two colliding Secondary Owners are subordinate, deletable via DE
     lastName: "دوم",
     phone: "09123334455",
     phoneVerified: true,
-    nationalId: "0012345679",
     publicUsername: "sec_owner_2_pub",
     role: "Owner",
     isPrimaryOwner: true,

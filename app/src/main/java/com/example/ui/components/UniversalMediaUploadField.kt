@@ -400,7 +400,7 @@ fun UniversalMediaUploadField(
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = MokDeepNavy
                     )
                 }
@@ -424,7 +424,7 @@ fun UniversalMediaUploadField(
                                 text = if (isServerUploadedMediaUrl(value)) "بارگذاری شد" else "لینک متصل شد",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = SuccessGreen,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Normal
                             )
                         }
                     }
@@ -462,7 +462,7 @@ fun UniversalMediaUploadField(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = if (isUploading) "در حال بارگذاری..." else if (value.isNotBlank()) "تغییر / $primaryButtonLabel" else primaryButtonLabel,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -533,7 +533,7 @@ fun UniversalMediaUploadField(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("تلاش مجدد", fontWeight = FontWeight.Bold)
+                                Text("تلاش مجدد", fontWeight = FontWeight.Normal)
                             }
                         }
                     }
@@ -594,7 +594,7 @@ fun UniversalMediaUploadField(
                                         Text(
                                             text = if (isAparat) "لینک آپارات آماده پخش" else "ویدئو آماده پخش در برنامه",
                                             style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.Normal,
                                             color = MokDeepNavy
                                         )
                                         uploadedSummary?.let {
@@ -643,7 +643,7 @@ fun UniversalMediaUploadField(
                                     Text(
                                         text = uploadedSummary ?: "فایل پیوست آماده انتشار است",
                                         style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontWeight = FontWeight.Normal,
                                         color = MokDeepNavy,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -679,7 +679,7 @@ fun UniversalMediaUploadField(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("حذف رسانه", fontWeight = FontWeight.SemiBold)
+                                Text("حذف رسانه", fontWeight = FontWeight.Normal)
                             }
                         }
                     }
@@ -760,7 +760,7 @@ fun UniversalMediaUploadField(
                             text = "پیش‌نمایش ویدئو",
                             style = MaterialTheme.typography.titleSmall,
                             color = GoldLight,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         IconButton(onClick = { showVideoPreviewDialog = false }) {
                             Icon(
@@ -912,7 +912,7 @@ fun InlineNativeVideoPlayer(
                 ) {
                     Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("تلاش مجدد", fontWeight = FontWeight.Bold)
+                    Text("تلاش مجدد", fontWeight = FontWeight.Normal)
                 }
             }
         }

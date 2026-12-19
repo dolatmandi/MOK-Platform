@@ -540,7 +540,7 @@ fun BetmoRootApp(
                                 showAuthScreen = false
                             },
                             onRecoveredBundle = { bundle ->
-                                val sanitized = bundle.session.copy(nationalId = "")
+                                val sanitized = bundle.session
                                 portalSession = sanitized
                                 pendingRecoveryBundle = bundle
                                 pendingExplicitSession = sanitized
@@ -1256,7 +1256,8 @@ private fun BetmoMainPortal(
                 viewModel.toggleCmsComponentVisibility(componentId, titleFa)
             }
         ),
-        LocalMokSectionId provides activeSectionId
+        LocalMokSectionId provides activeSectionId,
+        com.example.ui.components.LocalPortalSession provides portalSession
     ) {
     ModalNavigationDrawer(
         drawerState = drawerState,
@@ -1347,7 +1348,7 @@ private fun BetmoMainPortal(
                                     text = mokCmsText("chrome.drawer.header_title", stringResource(R.string.btmo_persian_title)),
                                     style = MaterialTheme.typography.titleSmall,
                                     color = drawerHeaderTitle,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -1365,7 +1366,7 @@ private fun BetmoMainPortal(
                     Spacer(Modifier.height(6.dp))
 
                     NavigationDrawerItem(
-                        label = { Text("پروفایل کاربری", fontWeight = if (currentRoute == BetmoRoutes.PROFILE) FontWeight.Bold else FontWeight.Normal) },
+                        label = { Text("پروفایل کاربری", fontWeight = if (currentRoute == BetmoRoutes.PROFILE) FontWeight.Normal else FontWeight.Normal) },
                         selected = currentRoute == BetmoRoutes.PROFILE,
                         onClick = {
                             scope.launch { drawerState.close() }
@@ -1421,7 +1422,7 @@ private fun BetmoMainPortal(
                     )
 
                     NavigationDrawerItem(
-                        label = { Text("ورودی لابی MOK", fontWeight = if (currentRoute == BetmoRoutes.LANDING) FontWeight.Bold else FontWeight.Normal) },
+                        label = { Text("ورودی لابی MOK", fontWeight = if (currentRoute == BetmoRoutes.LANDING) FontWeight.Normal else FontWeight.Normal) },
                         selected = currentRoute == BetmoRoutes.LANDING,
                         onClick = {
                             scope.launch { drawerState.close() }
@@ -1446,7 +1447,7 @@ private fun BetmoMainPortal(
                             label = {
                                 Text(
                                     text = if (isMenuHidden) "$menuLabel (مخفی)" else menuLabel,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal
                                 )
                             },
                             selected = selected,
@@ -1798,7 +1799,7 @@ private fun BetmoMainPortal(
                                 text = "کاهش انیمیشن‌ها (دسترسی‌پذیری)",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Normal,
                                 modifier = Modifier.weight(1f)
                             )
                             Switch(
@@ -1968,7 +1969,7 @@ private fun BetmoMainPortal(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .navigationBarsPadding()
-                                        .heightIn(min = 68.dp)
+                                        .heightIn(min = 74.dp)
                                         .padding(horizontal = 4.dp, vertical = 4.dp)
                                         .testTag("bottom_nav_bar"),
                                     verticalAlignment = Alignment.CenterVertically
@@ -1978,7 +1979,7 @@ private fun BetmoMainPortal(
                                         Column(
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .heightIn(min = 58.dp)
+                                                .heightIn(min = 64.dp)
                                                 .clip(RoundedCornerShape(12.dp))
                                                 .clickable(
                                                     interactionSource = remember { MutableInteractionSource() },
@@ -2011,13 +2012,11 @@ private fun BetmoMainPortal(
                                             Text(
                                                 text = label,
                                                 maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
                                                 textAlign = TextAlign.Center,
-                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
                                                 color = if (selected) selectedLabelColor else unselectedLabelColor,
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontSize = 9.sp,
-                                                    lineHeight = 11.sp
-                                                )
+                                                style = com.example.ui.theme.MokTypography.navLabel
                                             )
                                         }
                                     }
@@ -2135,18 +2134,6 @@ private fun BetmoMainPortal(
                                 !portalSession.authenticated -> {
                                     pendingAuthRoute = targetRoute ?: actualRoute
                                     showGuestAuthDialog = true
-                                }
-                                !portalSession.isAdminSession &&
-                                    portalSession.token.isNotBlank() &&
-                                    !portalSession.hasCompleteIdentity -> {
-                                    scope.launch {
-                                        snackbarHostState.showSnackbar(
-                                            "ابتدا مشخصات هویتی اجباری (نام، نام خانوادگی، موبایل و کد ملی) را تکمیل کنید."
-                                        )
-                                    }
-                                    if (currentRoute != BetmoRoutes.PROFILE) {
-                                        navController.navigate(BetmoRoutes.PROFILE) { launchSingleTop = true }
-                                    }
                                 }
                                 else -> action()
                             }
@@ -3023,7 +3010,7 @@ private fun BetmoMainPortal(
                                         navigateWithSpecializedCheck(BetmoRoutes.SARAYE_NAVAZANDEGAN)
                                     },
                                     onOpenClubs = {
-                                        navigateWithSpecializedCheck(BetmoRoutes.CLUBS)
+                                        navController.navigate(BetmoRoutes.CLUBS) { launchSingleTop = true }
                                     },
                                     onOpenChatHub = {
                                         navigateWithSpecializedCheck(BetmoRoutes.chatHub())
@@ -3521,12 +3508,14 @@ private fun BetmoMainPortal(
                                             goalSummary = payload.goalSummary,
                                             profileMeta = emptyMap(),
                                             phone = payload.phone,
-                                            nationalId = payload.nationalId,
                                             position = payload.position,
                                             organizationId = payload.organizationId,
                                             role = payload.role,
                                             angelsStatus = payload.angelsStatus,
                                             avatarUrl = payload.avatarUrl,
+                                            city = payload.city,
+                                            specialty = payload.specialty,
+                                            bio = payload.bio,
                                             onComplete = done
                                         )
                                     },
@@ -5816,7 +5805,7 @@ private fun BetmoMainPortal(
                                                         .heightIn(min = 48.dp)
                                                         .testTag("admin_gate_login_btn")
                                                 ) {
-                                                    Text("ورود به پنل مدیریت", fontWeight = FontWeight.Bold)
+                                                    Text("ورود به پنل مدیریت", fontWeight = FontWeight.Normal)
                                                 }
                                             } else {
                                                 Button(
@@ -5827,7 +5816,7 @@ private fun BetmoMainPortal(
                                                     ),
                                                     modifier = Modifier.heightIn(min = 48.dp)
                                                 ) {
-                                                    Text("بازگشت", fontWeight = FontWeight.Bold)
+                                                    Text("بازگشت", fontWeight = FontWeight.Normal)
                                                 }
                                             }
                                         }
@@ -6042,7 +6031,7 @@ private fun BetmoMainPortal(
                 Text(
                     text = "دسترسی به گفتگوی کلوب",
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Normal
                 )
             },
             text = {

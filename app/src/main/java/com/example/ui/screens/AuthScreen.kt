@@ -123,7 +123,6 @@ fun AuthScreen(
     var lastName by remember { mutableStateOf("") }
     var registerPublicUsername by remember { mutableStateOf("") }
     var userPhone by remember { mutableStateOf("") }
-    var userNationalId by remember { mutableStateOf("") }
     var userPassword by remember { mutableStateOf("") }
     var userConfirmPassword by remember { mutableStateOf("") }
     var showOptionalOrgStep by remember { mutableStateOf(false) }
@@ -143,7 +142,7 @@ fun AuthScreen(
     var showRecoveryDialog by remember { mutableStateOf(false) }
     var recoveryTab by remember { mutableStateOf("IDENTITY") } // "IDENTITY" | "CHANGE"
     var recoveryPhone by remember { mutableStateOf("") }
-    var recoveryNationalId by remember { mutableStateOf("") }
+    var recoveryFullName by remember { mutableStateOf("") }
     var recoverySetNewPassword by remember { mutableStateOf(false) }
     var recoveryNewPassword by remember { mutableStateOf("") }
     var recoveryConfirmPassword by remember { mutableStateOf("") }
@@ -159,7 +158,6 @@ fun AuthScreen(
     var changeNewPhone by remember { mutableStateOf("") }
     var changeFirstName by remember { mutableStateOf("") }
     var changeLastName by remember { mutableStateOf("") }
-    var changeNationalId by remember { mutableStateOf("") }
     var changeReason by remember { mutableStateOf("") }
     var changeNote by remember { mutableStateOf("") }
     var changeLoading by remember { mutableStateOf(false) }
@@ -233,13 +231,13 @@ fun AuthScreen(
                     fontFamily = CinzelFontFamily,
                     style = MaterialTheme.typography.titleSmall,
                     color = DeepGold,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 Text(
                     text = com.example.ui.cms.mokCmsText("auth.hero.title", stringResource(R.string.btmo_signin_title)),
                     style = MaterialTheme.typography.headlineSmall,
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center
                 )
                 Text(
@@ -289,7 +287,7 @@ fun AuthScreen(
                                 text = "ورود و عضویت کاربران",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = "احراز هویت مستقل با شماره موبایل و رمز عبور",
@@ -358,15 +356,15 @@ fun AuthScreen(
                             }
                         }
                         Text(
-                            text = "گام ۱ (اجباری): نام، نام خانوادگی، شماره موبایل، کد ملی و رمز عبور | گام ۲ و ۳ (اختیاری)",
+                            text = "ثبت‌نام سریع با شماره موبایل و رمز عبور (نام و تکمیل پروفایل کاملاً اختیاری است)",
                             style = MaterialTheme.typography.labelMedium,
                             color = DeepGold,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Normal
                         )
                         OutlinedTextField(
                             value = firstName,
                             onValueChange = { firstName = it; userError = null },
-                            label = { Text("نام") },
+                            label = { Text("نام (اختیاری)") },
                             singleLine = true,
                             enabled = !userLoading,
                             modifier = Modifier
@@ -376,7 +374,7 @@ fun AuthScreen(
                         OutlinedTextField(
                             value = lastName,
                             onValueChange = { lastName = it; userError = null },
-                            label = { Text("نام خانوادگی") },
+                            label = { Text("نام خانوادگی (اختیاری)") },
                             singleLine = true,
                             enabled = !userLoading,
                             modifier = Modifier
@@ -393,7 +391,7 @@ fun AuthScreen(
                                 userError = null
                             },
                             label = { Text("نام کاربری عمومی (اختیاری، مثال: soheil_mok)") },
-                            prefix = { Text("@", fontWeight = FontWeight.Bold, color = DeepGold) },
+                            prefix = { Text("@", fontWeight = FontWeight.Normal, color = DeepGold) },
                             supportingText = {
                                 Text(
                                     text = usernameLiveError
@@ -420,35 +418,6 @@ fun AuthScreen(
                             .fillMaxWidth()
                             .testTag("user_phone_input")
                     )
-
-                    if (userIsRegisterMode) {
-                        val normalizedNidInput = IdentityValidators.normalizeNationalId(userNationalId)
-                        val nidHasLiveError = normalizedNidInput.length >= 10 &&
-                            !IdentityValidators.isValidIranianNationalId(normalizedNidInput)
-                        OutlinedTextField(
-                            value = userNationalId,
-                            onValueChange = {
-                                val filtered = IdentityValidators.normalizeDigits(it).filter { ch -> ch.isDigit() }.take(10)
-                                userNationalId = filtered
-                                userError = null
-                            },
-                            label = { Text("کد ملی (۱۰ رقمی، اجباری)") },
-                            supportingText = {
-                                if (nidHasLiveError) {
-                                    Text("کد ملی واردشده با رقم کنترلی استاندارد ۱۰ رقمی مطابقت ندارد.")
-                                } else {
-                                    Text("برای جلوگیری از ثبت‌نام تکراری، کد ملی معتبر الزامی است.")
-                                }
-                            },
-                            isError = nidHasLiveError,
-                            singleLine = true,
-                            enabled = !userLoading,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("register_national_id_input")
-                        )
-                    }
 
                     OutlinedTextField(
                         value = userPassword,
@@ -479,7 +448,7 @@ fun AuthScreen(
                             TextButton(
                                 onClick = {
                                     recoveryPhone = userPhone
-                                    recoveryNationalId = ""
+                                    recoveryFullName = ""
                                     recoveryStepUpFullName = ""
                                     recoveryRequiresStepUp = false
                                     recoveryRetryAfterSeconds = 0
@@ -498,7 +467,7 @@ fun AuthScreen(
                                 Text(
                                     text = com.example.ui.cms.mokCmsText("auth.btn.forgot_password", "بازیابی حساب / فراموشی رمز (بدون پیامک)"),
                                     color = DeepGold,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Normal
                                 )
                             }
                         }
@@ -524,7 +493,7 @@ fun AuthScreen(
                             Text(
                                 text = if (showOptionalOrgStep) "بستن بخش تشکل و جایگاه (اختیاری)" else "افزودن تشکل و جایگاه موسیقی (اختیاری)",
                                 color = DeepGold,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Normal
                             )
                         }
                         if (showOptionalOrgStep) {
@@ -595,7 +564,7 @@ fun AuthScreen(
                             Text(
                                 text = if (showStep3Profile) "بستن گام ۳ (ساز، رده سنی و هدف)" else "تکمیل گام ۳: رده سنی، ساز تخصصی و هدف (اختیاری)",
                                 color = DeepGold,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Normal
                             )
                         }
                         if (showStep3Profile) {
@@ -655,7 +624,7 @@ fun AuthScreen(
                             }
                         }
                         Text(
-                            text = "ثبت‌نام سریع با گام ۱ انجام می‌شود؛ گام‌های تشکل و ساز در پروفایل شما نیز قابل ویرایش هستند.",
+                            text = "بدون نیاز به تکمیل پروفایل می‌توانید ثبت‌نام کنید؛ سایر مشخصات در بخش پروفایل نیز قابل افزودن و ویرایش است.",
                             style = MaterialTheme.typography.labelSmall,
                             color = DarkBrown.copy(alpha = 0.72f)
                         )
@@ -681,7 +650,6 @@ fun AuthScreen(
                             userError = null
                             if (userIsRegisterMode) {
                                 val normalizedMobile = IdentityValidators.normalizeIranianMobile(userPhone)
-                                val normalizedNid = IdentityValidators.normalizeNationalId(userNationalId)
                                 val normalizedUsername = if (registerPublicUsername.isNotBlank()) {
                                     IdentityValidators.normalizePublicUsername(registerPublicUsername)
                                 } else ""
@@ -689,14 +657,10 @@ fun AuthScreen(
                                     IdentityValidators.validatePublicUsername(registerPublicUsername).second
                                 } else null
                                 when {
-                                    firstName.trim().length < 2 || lastName.trim().length < 2 ->
-                                        userError = "نام و نام خانوادگی معتبر وارد کنید."
                                     usernameValidationErr != null ->
                                         userError = usernameValidationErr
                                     normalizedMobile == null ->
                                         userError = "شماره موبایل معتبر ۱۱ رقمی (شروع با 09) وارد کنید."
-                                    !IdentityValidators.isValidIranianNationalId(normalizedNid) ->
-                                        userError = "کد ملی معتبر ۱۰ رقمی الزامی است."
                                     userPassword.length < 8 ->
                                         userError = "رمز عبور باید حداقل ۸ کاراکتر باشد."
                                     userPassword != userConfirmPassword ->
@@ -709,7 +673,6 @@ fun AuthScreen(
                                                     firstName = firstName,
                                                     lastName = lastName,
                                                     phone = normalizedMobile,
-                                                    nationalId = normalizedNid,
                                                     password = userPassword,
                                                     confirmPassword = userConfirmPassword,
                                                     organizationId = selectedOrgId,
@@ -789,7 +752,7 @@ fun AuthScreen(
                                 } else {
                                     com.example.ui.cms.mokCmsText("auth.btn.submit_login", "ورود با شماره موبایل")
                                 },
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Normal
                             )
                         }
                     }
@@ -807,7 +770,7 @@ fun AuthScreen(
                             Text(
                                 text = "دانش‌آموز هستید؟ ثبت‌نام هوشمند و مرحله‌ای",
                                 color = DarkBrown,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Normal
                             )
                         }
                     }
@@ -872,7 +835,7 @@ fun AuthScreen(
                                 text = "ورود مدیریت MOK",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = adminTitleColor,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = "مسیر اختصاصی مالک (Owner)، ادمین و مدیر محتوا",
@@ -989,7 +952,7 @@ fun AuthScreen(
                         } else {
                             Icon(Icons.Default.Lock, contentDescription = null, tint = LuxuryBlack)
                             Spacer(Modifier.width(8.dp))
-                            Text("ورود به پنل مدیریت", fontWeight = FontWeight.Bold, color = LuxuryBlack)
+                            Text("ورود به پنل مدیریت", fontWeight = FontWeight.Normal, color = LuxuryBlack)
                         }
                     }
                 }
@@ -1009,7 +972,7 @@ fun AuthScreen(
                 Text(
                     text = com.example.ui.cms.mokCmsText("auth.btn.guest_back", "ورود آزاد (مشاهده عمومی بدون ثبت‌نام)"),
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Normal
                 )
             }
         }
@@ -1026,7 +989,7 @@ fun AuthScreen(
                     text = "بازیابی حساب اصلی MOK",
                     style = MaterialTheme.typography.titleLarge,
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
             },
             text = {
@@ -1045,9 +1008,9 @@ fun AuthScreen(
                             onClick = { recoveryTab = "IDENTITY" },
                             label = {
                                 Text(
-                                    text = "شماره و کد ملی",
+                                    text = "شماره و نام کامل",
                                     style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Normal
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
@@ -1065,7 +1028,7 @@ fun AuthScreen(
                                 Text(
                                     text = "تغییر اطلاعات هویتی",
                                     style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Normal
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
@@ -1080,7 +1043,7 @@ fun AuthScreen(
 
                     if (recoveryTab == "IDENTITY") {
                         Text(
-                            text = "برای بازیابی حساب پس از نصب مجدد یا تغییر گوشی (بدون نیاز به کد پیامکی)، شماره موبایل و کد ملی ثبت‌شده را وارد کنید. تمام سوابق و عضویت‌های قبلی شما روی حساب اصلی‌تان بازگردانی می‌شود.",
+                            text = "برای بازیابی حساب پس از نصب مجدد یا تغییر گوشی (بدون نیاز به کد پیامکی)، شماره موبایل و نام و نام خانوادگی ثبت‌شده را وارد کنید. تمام سوابق و عضویت‌های قبلی شما روی حساب اصلی‌تان بازگردانی می‌شود.",
                             style = MaterialTheme.typography.bodySmall,
                             color = DarkBrown
                         )
@@ -1101,19 +1064,18 @@ fun AuthScreen(
                                 .testTag("recovery_phone_input")
                         )
                         OutlinedTextField(
-                            value = recoveryNationalId,
+                            value = recoveryFullName,
                             onValueChange = { raw ->
-                                recoveryNationalId = raw.filter { it.isDigit() || it in '۰'..'۹' }.take(10)
+                                recoveryFullName = raw
                                 recoveryResultText = null
                                 recoveryIsError = false
                             },
-                            label = { Text("کد ملی ثبت‌شده (۱۰ رقمی)") },
+                            label = { Text("نام و نام خانوادگی ثبت‌شده") },
                             singleLine = true,
                             enabled = !recoveryLoading,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("recovery_national_id_input")
+                                .testTag("recovery_full_name_input")
                         )
 
                         if (recoveryRequiresStepUp) {
@@ -1127,7 +1089,7 @@ fun AuthScreen(
                                     text = "برای محافظت بیشتر، نام و نام خانوادگی ثبت‌شده در حساب کاربری را نیز وارد کنید.",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = DarkBrown,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Normal,
                                     modifier = Modifier.padding(10.dp)
                                 )
                             }
@@ -1267,20 +1229,6 @@ fun AuthScreen(
                             )
                         }
                         OutlinedTextField(
-                            value = changeNationalId,
-                            onValueChange = { raw ->
-                                changeNationalId = raw.filter { it.isDigit() || it in '۰'..'۹' }.take(10)
-                                changeResultText = null
-                            },
-                            label = { Text("کد ملی (۱۰ رقمی)") },
-                            singleLine = true,
-                            enabled = !changeLoading,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("identity_change_national_id_input")
-                        )
-                        OutlinedTextField(
                             value = changeReason,
                             onValueChange = { changeReason = it; changeResultText = null },
                             label = { Text("علت درخواست (مثلاً تغییر شماره موبایل)") },
@@ -1324,15 +1272,15 @@ fun AuthScreen(
                     Button(
                         onClick = {
                             val normPhone = IdentityValidators.normalizeIranianMobile(recoveryPhone)
-                            val normNid = IdentityValidators.normalizeNationalId(recoveryNationalId)
+                            val cleanFullName = recoveryFullName.trim()
                             when {
                                 normPhone == null -> {
                                     recoveryIsError = true
                                     recoveryResultText = "شماره موبایل معتبر ۱۱ رقمی (شروع با 09) وارد کنید."
                                 }
-                                !IdentityValidators.isValidIranianNationalId(normNid) -> {
+                                cleanFullName.length < 3 -> {
                                     recoveryIsError = true
-                                    recoveryResultText = "کد ملی معتبر ۱۰ رقمی وارد کنید."
+                                    recoveryResultText = "نام و نام خانوادگی ثبت‌شده (حداقل ۳ کاراکتر) را وارد کنید."
                                 }
                                 recoverySetNewPassword && recoveryNewPassword.length < 8 -> {
                                     recoveryIsError = true
@@ -1357,7 +1305,7 @@ fun AuthScreen(
                                     scope.launch {
                                         AdminAuthClient.verifyIdentityRecovery(
                                             phone = normPhone,
-                                            nationalId = normNid,
+                                            fullName = cleanFullName,
                                             newPassword = if (recoverySetNewPassword) recoveryNewPassword else "",
                                             confirmPassword = if (recoverySetNewPassword) recoveryConfirmPassword else "",
                                             stepUpFullName = if (recoveryRequiresStepUp) recoveryStepUpFullName else "",
@@ -1368,7 +1316,7 @@ fun AuthScreen(
                                                 recoveryRequiresStepUp = false
                                                 recoveryRetryAfterSeconds = 0
                                                 recoveryIsError = false
-                                                val restoredSession = bundle.session.copy(nationalId = "")
+                                                val restoredSession = bundle.session
                                                 val restoredCount = bundle.restoredSectionMemberships.size +
                                                     bundle.restoredMemberships.size +
                                                     bundle.restoredSpaceMemberships.size
@@ -1405,7 +1353,6 @@ fun AuthScreen(
                     Button(
                         onClick = {
                             val normNewPhone = IdentityValidators.normalizeIranianMobile(changeNewPhone)
-                            val normNid = IdentityValidators.normalizeNationalId(changeNationalId)
                             when {
                                 normNewPhone == null -> {
                                     changeIsError = true
@@ -1414,10 +1361,6 @@ fun AuthScreen(
                                 changeFirstName.trim().length < 2 || changeLastName.trim().length < 2 -> {
                                     changeIsError = true
                                     changeResultText = "نام و نام خانوادگی معتبر الزامی است."
-                                }
-                                !IdentityValidators.isValidIranianNationalId(normNid) -> {
-                                    changeIsError = true
-                                    changeResultText = "کد ملی ۱۰ رقمی معتبر وارد کنید."
                                 }
                                 changeReason.trim().length < 3 -> {
                                     changeIsError = true
@@ -1437,7 +1380,6 @@ fun AuthScreen(
                                             newPhone = normNewPhone,
                                             firstName = changeFirstName.trim(),
                                             lastName = changeLastName.trim(),
-                                            nationalId = normNid,
                                             reason = changeReason.trim(),
                                             note = changeNote.trim(),
                                             overrideBaseUrl = overrideBaseUrl

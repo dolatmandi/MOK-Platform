@@ -3290,7 +3290,6 @@ class ExampleRobolectricTest {
       lastName = "مرادی",
       displayName = "آرش مرادی",
       phone = "09123456789",
-      nationalId = "1234567891",
       role = UserRole.USER,
       position = UserPosition.SPECIALIZED,
       angelsStatus = AngelsStatus.APPROVED,
@@ -3907,9 +3906,7 @@ class ExampleRobolectricTest {
               firstName = "نگار",
               lastName = "کرمی",
               displayName = "نگار کرمی",
-              phone = "09187776655",
-              nationalId = "3251234560",
-              profileMeta = mapOf("nationalId" to "3251234560")
+              phone = "09187776655"
             ),
             organizations = SeedData.defaultOrganizations,
             contactSettings = SeedData.defaultContactSettings,
@@ -3972,7 +3969,7 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithTag("ambassador_liaison_submit_btn").performScrollTo().performClick()
     assertTrue(submittedNotes.contains("همکاری با تیم"))
 
-    // 4: Profile DigiKala-style cards + National ID save
+    // 4: Profile DigiKala-style cards (without removed national ID field)
     step.intValue = 4
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("profile_screen_list").performScrollToNode(hasTestTag("profile_memberships_card"))
@@ -3982,9 +3979,9 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithTag("profile_screen_list").performScrollToNode(hasTestTag("profile_edit_open_btn"))
     composeRule.onNodeWithTag("profile_edit_open_btn").performClick()
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("profile_national_id_input").performScrollTo().assertIsDisplayed()
+    assertEquals(0, composeRule.onAllNodesWithTag("profile_national_id_input").fetchSemanticsNodes().size)
     composeRule.onNodeWithTag("profile_save_btn").performClick()
-    assertEquals("3251234560", updatedMeta["nationalId"])
+    assertFalse(updatedMeta.containsKey("nationalId"))
   }
 
   @Test

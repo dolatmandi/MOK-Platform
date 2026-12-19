@@ -122,7 +122,7 @@ fun HouseVsClubDistinctionCard(modifier: Modifier = Modifier) {
                 text = "تفاوت «سرای نوازندگان (خانه ساز)» و «کلوب‌ها و باشگاه‌های موسیقی»",
                 style = MaterialTheme.typography.titleSmall,
                 color = DarkBrown,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
             Text(
                 text = "• خانه ساز (بر اساس ساز): هر نوازنده حداکثر یک خانه ساز اصلی را برای فعالیت تخصصی انتخاب می‌کند (دارای فضای داخلی گفتگو/تولید اثر و ویترین عمومی برگ\u200Cریزان).",
@@ -174,7 +174,7 @@ fun SarayeNavazandeganScreen(
                     text = "سرای نوازندگان (خانه‌های تخصصی ساز)",
                     style = MaterialTheme.typography.titleLarge,
                     color = GoldLight,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 Text(
                     text = "شاخه‌های تخصصی ۹ ساز برای گردهمایی، گفتگو، تولید آثار گروهی و معرفی آثار برگزیده به برگ\u200Cریزان. هر نوازنده یک خانه ساز اصلی انتخاب می‌کند.",
@@ -267,7 +267,7 @@ fun SarayeNavazandeganScreen(
                                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
                                             Icon(Icons.Default.CheckCircle, contentDescription = null, tint = LuxuryBlack, modifier = Modifier.size(14.dp))
-                                            Text("خانه اصلی من", style = MaterialTheme.typography.labelSmall, color = LuxuryBlack, fontWeight = FontWeight.Bold)
+                                            Text("خانه اصلی من", style = MaterialTheme.typography.labelSmall, color = LuxuryBlack, fontWeight = FontWeight.Normal)
                                         }
                                     }
                                 }
@@ -295,7 +295,7 @@ fun SarayeNavazandeganScreen(
                                     text = house.name,
                                     style = MaterialTheme.typography.titleMedium,
                                     color = WarmWhite,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
                         }
@@ -492,7 +492,12 @@ fun ClubsScreen(
     onSaveClub: ((GenreClub) -> Unit)? = null
 ) {
     var editingClubDialog by remember { mutableStateOf<Pair<Boolean, GenreClub?>>(false to null) }
-    val canManageClubs = portalSession.isAdminSession && portalSession.hasPermission("ARTISTS")
+    val canManageClubs = !portalSession.isRevoked &&
+        portalSession.isAdminSession &&
+        (portalSession.isAdminOrOwner ||
+            portalSession.hasPermission("ARTISTS") ||
+            portalSession.hasPermission("VENUES") ||
+            portalSession.hasPermission("CLUBS"))
     val clubsCms = com.example.ui.cms.LocalMokCmsConfig.current
     val clubSectionBars = remember {
         listOf(
@@ -520,7 +525,7 @@ fun ClubsScreen(
                     text = "باشگاه‌ها؛ به تولیدات موسیقی کرمانشاه گوش بسپارید",
                     style = MaterialTheme.typography.titleLarge,
                     color = GoldLight,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     modifier = Modifier.testTag("clubs_banner_text")
                 )
             }
@@ -577,7 +582,7 @@ fun ClubsScreen(
                             text = label,
                             style = MaterialTheme.typography.titleMedium,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             modifier = Modifier.weight(1f)
                         )
                         Icon(
@@ -626,7 +631,7 @@ fun ClubsScreen(
                         text = "ورود به BTMO",
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f)
                     )
                     Icon(
@@ -660,7 +665,7 @@ fun ClubsScreen(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text(club.name, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                        Text(club.name, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
                         if (club.description.isNotBlank()) {
                             Text(
                                 text = club.description,
@@ -723,7 +728,7 @@ internal fun DualAudienceModeCard(
                 text = sectionTitle,
                 style = MaterialTheme.typography.titleSmall,
                 color = DarkBrown,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),

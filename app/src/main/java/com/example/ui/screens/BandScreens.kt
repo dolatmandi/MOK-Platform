@@ -241,7 +241,7 @@ fun BandExplorerScreen(
                                     text = "موردی مطابق جستجوی شما در ساختار گروه‌نوازی یافت نشد.",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = DarkBrown,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Medium
                                 )
                                 OutlinedButton(onClick = { searchQuery = "" }) {
                                     Text("نمایش همه دسته‌بندی‌ها")
@@ -478,14 +478,14 @@ fun BandPathDetailScreen(
                                     text = "مسیر تخصصی گروه‌نوازی • ${path.pillarTitle}",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = palette.onPrimary.copy(alpha = 0.9f),
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
                             Text(
                                 text = path.rtlBreadcrumb,
                                 style = MaterialTheme.typography.titleLarge,
                                 color = palette.onPrimary,
-                                fontWeight = FontWeight.ExtraBold,
+                                fontWeight = FontWeight.Medium,
                                 modifier = Modifier.testTag("band_detail_breadcrumb")
                             )
                             Surface(
@@ -497,7 +497,7 @@ fun BandPathDetailScreen(
                                     text = "رده سنی انتخابی: ${path.ageGroup.titleFa}",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = BandInkDark,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                 )
                             }
@@ -514,7 +514,7 @@ fun BandPathDetailScreen(
                             text = "معرفی این مسیر در ساختار MOK",
                             style = MaterialTheme.typography.titleMedium,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         Text(
                             text = "این مسیر زیرشاخه‌ای از لایه ${path.pillarTitle} در شاخه «${path.categoryTitle}»${if (!path.subCategoryTitle.isNullOrBlank()) " — بخش «${path.subCategoryTitle}»" else ""} برای گروه سنی «${path.ageGroup.titleFa}» است. می‌توانید درخواست حضور، تمرین یا اجرا در این مسیر را مستقیماً ثبت کنید.",
@@ -534,7 +534,7 @@ fun BandPathDetailScreen(
                         ) {
                             Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text("ثبت درخواست عضویت یا فعالیت در این مسیر گروه‌نوازی", fontWeight = FontWeight.Bold)
+                            Text("ثبت درخواست عضویت یا فعالیت در این مسیر گروه‌نوازی", fontWeight = FontWeight.Normal)
                         }
                     }
                 }
@@ -548,7 +548,7 @@ fun BandPathDetailScreen(
                             text = "برنامه‌ها، کلوب‌ها و آثار هم‌راستا",
                             style = MaterialTheme.typography.titleMedium,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         if (matchingClubs.isEmpty() && matchingEvents.isEmpty() && matchingWorkshops.isEmpty() && matchingMedia.isEmpty()) {
                             Text(
@@ -571,7 +571,7 @@ fun BandPathDetailScreen(
                                 ) {
                                     Icon(Icons.Default.Groups, contentDescription = null, tint = palette.inkColor)
                                     Column(Modifier.weight(1f)) {
-                                        Text(club.name, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                                        Text(club.name, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
                                         Text(club.description, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 2)
                                     }
                                 }
@@ -591,7 +591,7 @@ fun BandPathDetailScreen(
                                 ) {
                                     Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = palette.inkColor)
                                     Column(Modifier.weight(1f)) {
-                                        Text(ev.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                                        Text(ev.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
                                         Text("${ev.dateText} • ${ev.location}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                                     }
                                 }

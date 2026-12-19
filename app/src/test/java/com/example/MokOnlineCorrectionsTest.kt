@@ -213,7 +213,6 @@ class MokOnlineCorrectionsTest {
     fun profileScreen_removesTwoPromoCardsDisplays7FieldModalWithAdminLocksAndAccurateMemberships() {
         val isAdminState = mutableStateOf(false)
         val hasMembershipsState = mutableStateOf(true)
-        var capturedNationalId = ""
         var capturedFirst = ""
 
         val sampleOrgs = listOf(
@@ -241,9 +240,7 @@ class MokOnlineCorrectionsTest {
                         role = UserRole.ADMIN,
                         position = UserPosition.ANGELS,
                         angelsStatus = AngelsStatus.APPROVED,
-                        organizationId = "org_civic",
-                        nationalId = "1234567891",
-                        profileMeta = mapOf("nationalId" to "1234567891")
+                        organizationId = "org_civic"
                     )
                 } else {
                     PortalAuthSession(
@@ -258,9 +255,7 @@ class MokOnlineCorrectionsTest {
                         role = UserRole.USER,
                         position = UserPosition.ATLAS,
                         angelsStatus = AngelsStatus.PENDING,
-                        organizationId = "org_civic",
-                        nationalId = "1234567891",
-                        profileMeta = mapOf("nationalId" to "1234567891")
+                        organizationId = "org_civic"
                     )
                 }
                 val emptyOrPopulatedOrgMemberships = if (hasMembershipsState.value) {
@@ -310,7 +305,6 @@ class MokOnlineCorrectionsTest {
                     spaceMemberships = emptyOrPopulatedSpaceMemberships,
                     onUpdateFullProfile = { payload, onDone ->
                         capturedFirst = payload.firstName
-                        capturedNationalId = payload.nationalId
                         onDone(true)
                     }
                 )
@@ -344,12 +338,10 @@ class MokOnlineCorrectionsTest {
         composeRule.onNodeWithTag("profile_angels_readonly").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("profile_first_name_input").performScrollTo().performTextClearance()
         composeRule.onNodeWithTag("profile_first_name_input").performTextInput("مهسا")
-        composeRule.onNodeWithTag("profile_national_id_input").performScrollTo().performTextClearance()
-        composeRule.onNodeWithTag("profile_national_id_input").performTextInput("3259876545")
+        assertEquals(0, composeRule.onAllNodesWithTag("profile_national_id_input").fetchSemanticsNodes().size)
         composeRule.onNodeWithTag("profile_save_btn").performClick()
         composeRule.waitForIdle()
         assertEquals("مهسا", capturedFirst)
-        assertEquals("3259876545", capturedNationalId)
 
         // Switch to Admin session -> role & membership status chips are editable
         isAdminState.value = true
@@ -420,9 +412,7 @@ class MokOnlineCorrectionsTest {
                         roleLabel = role.persianLabel,
                         position = UserPosition.ANGELS,
                         angelsStatus = AngelsStatus.APPROVED,
-                        organizationId = "org_civic",
-                        nationalId = "1234567891",
-                        profileMeta = mapOf("nationalId" to "1234567891")
+                        organizationId = "org_civic"
                     ),
                     organizations = sampleOrgs,
                     contactSettings = ContactSettings(),

@@ -242,10 +242,10 @@ fun BtmoChatHubScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Icon(Icons.Default.Lock, contentDescription = null, tint = DeepGold)
-                    Text("فضای داخلی گفتگو ویژه اعضا", style = MaterialTheme.typography.titleLarge, color = DarkBrown, fontWeight = FontWeight.Bold)
+                    Text("فضای داخلی گفتگو ویژه اعضا", style = MaterialTheme.typography.titleLarge, color = DarkBrown, fontWeight = FontWeight.Medium)
                     Text("برای حضور در اتاق‌های گفتگوی خانه‌های ساز، کلوب‌ها و ثبت پروژه گروهی ابتدا وارد حساب کاربری خود شوید.", style = MaterialTheme.typography.bodyMedium, color = DarkBrown)
                     LuxuryGoldButton(onClick = onOpenAuth, darkStyle = true, modifier = Modifier.fillMaxWidth()) {
-                        Text("ورود / ثبت‌نام کاربر", fontWeight = FontWeight.Bold)
+                        Text("ورود / ثبت‌نام کاربر", fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -288,7 +288,7 @@ fun BtmoChatHubScreen(
                         text = deniedTitle,
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = deniedBody,
@@ -819,7 +819,7 @@ fun BtmoChatHubScreen(
                                     },
                                     style = MaterialTheme.typography.titleMedium,
                                     color = DarkBrown,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Medium
                                 )
                                 Text(
                                     text = activeRoomAccess.message,
@@ -834,7 +834,7 @@ fun BtmoChatHubScreen(
                                             .fillMaxWidth()
                                             .testTag("chat_subscribe_space_btn")
                                     ) {
-                                        Text("مشاهده صفحه و درخواست عضویت", fontWeight = FontWeight.Bold)
+                                        Text("مشاهده صفحه و درخواست عضویت", fontWeight = FontWeight.Normal)
                                     }
                                 }
                             }
@@ -1062,13 +1062,13 @@ fun BtmoChatHubScreen(
                     Tab(
                         selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
-                        text = { Text("اتاق‌های گفتگو و پیام خصوصی", fontWeight = FontWeight.Bold) },
+                        text = { Text("اتاق‌های گفتگو و پیام خصوصی", fontWeight = FontWeight.Normal) },
                         modifier = Modifier.testTag("chat_hub_tab_rooms")
                     )
                     Tab(
                         selected = selectedTab == 1,
                         onClick = { selectedTab = 1 },
-                        text = { Text("تولید آثار گروهی", fontWeight = FontWeight.Bold) },
+                        text = { Text("تولید آثار گروهی", fontWeight = FontWeight.Normal) },
                         modifier = Modifier.testTag("chat_hub_tab_productions")
                     )
                 }

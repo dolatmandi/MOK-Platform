@@ -254,6 +254,7 @@ export function formatUnifiedMembershipRecord(record, userMap = null, nowMs = Da
     reviewedAt: record.reviewedAt || "",
     lastRenewedBy: record.lastRenewedBy || "",
     lastRenewedAt: record.lastRenewedAt || "",
+    ...(record.applicantProfileSnapshot ? { applicantProfileSnapshot: record.applicantProfileSnapshot } : {}),
     createdAt: record.createdAt || "",
     createdAtMs: Number(record.createdAtMs || 0),
     updatedAt: record.updatedAt || "",
@@ -267,6 +268,7 @@ export function createUnifiedMembershipRequest(state, {
   source = "APP",
   note = "",
   targetRef = "",
+  applicantProfileSnapshot = null,
   nowMs = Date.now(),
 }) {
   ensureUnifiedMembershipState(state);
@@ -315,11 +317,13 @@ export function createUnifiedMembershipRequest(state, {
 
   const nowIso = new Date(nowMs).toISOString();
   const autoActivate = !entry.requiresApproval && !entry.requiresSubscription;
+  const snapshotFullName = String(applicantProfileSnapshot?.fullName || "").trim();
+  const snapshotPhone = String(applicantProfileSnapshot?.phone || "").trim();
   const record = {
     id: `um_${crypto.randomBytes(6).toString("hex")}`,
     userId,
-    userName: String(user.fullName || user.full_name || "").trim().slice(0, 120),
-    userPhone: String(user.phone || "").trim().slice(0, 32),
+    userName: (snapshotFullName || String(user.fullName || user.full_name || "").trim()).slice(0, 120),
+    userPhone: (snapshotPhone || String(user.phone || "").trim()).slice(0, 32),
     entitlementKey: entry.key,
     entitlementTitleFa: entry.titleFa,
     tier: entry.tier,
@@ -343,6 +347,9 @@ export function createUnifiedMembershipRequest(state, {
     reviewedAt: "",
     lastRenewedBy: "",
     lastRenewedAt: "",
+    ...(applicantProfileSnapshot && typeof applicantProfileSnapshot === "object"
+      ? { applicantProfileSnapshot }
+      : {}),
     createdAt: nowIso,
     createdAtMs: nowMs,
     updatedAt: nowIso,

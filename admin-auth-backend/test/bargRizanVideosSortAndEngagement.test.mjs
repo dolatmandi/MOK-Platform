@@ -16,7 +16,6 @@ async function createAuthedUsers(service, ownerToken) {
     firstName: "سارا",
     lastName: "احمدی",
     phone: "09181110001",
-    nationalId: "1234567891",
     password: "StrongPassword1!",
     confirmPassword: "StrongPassword1!",
   });
@@ -24,7 +23,6 @@ async function createAuthedUsers(service, ownerToken) {
     firstName: "رضا",
     lastName: "کریمی",
     phone: "09181110002",
-    nationalId: "0012345679",
     password: "StrongPassword2!",
     confirmPassword: "StrongPassword2!",
   });

@@ -235,7 +235,17 @@ class BetmoRepository(
                         managedOrganizationId = fresh.managedOrganizationId.ifBlank { session.managedOrganizationId },
                         organizationId = fresh.organizationId.ifBlank { session.organizationId },
                         token = mergedToken,
-                        isRevoked = false
+                        isRevoked = false,
+                        city = fresh.city.ifBlank { session.city },
+                        specialty = fresh.specialty.ifBlank { session.specialty },
+                        bio = fresh.bio.ifBlank { session.bio },
+                        isProfileCreated = fresh.isProfileCreated || session.isProfileCreated,
+                        isProfileComplete = fresh.isProfileComplete,
+                        profileCompletedBy = fresh.profileCompletedBy.ifBlank { session.profileCompletedBy },
+                        profileCompletionPercent = maxOf(fresh.profileCompletionPercent, session.profileCompletionPercent),
+                        profileCreatedAt = fresh.profileCreatedAt.ifBlank { session.profileCreatedAt },
+                        profileUpdatedAt = fresh.profileUpdatedAt.ifBlank { session.profileUpdatedAt },
+                        createdAt = fresh.createdAt.ifBlank { session.createdAt }
                     )
                 }
             }.onFailure { err ->
@@ -717,7 +727,8 @@ class BetmoRepository(
         ambassadorId: String = "",
         ambassadorName: String = "",
         workshop: Workshop? = null,
-        campaign: Campaign? = null
+        campaign: Campaign? = null,
+        applicantProfileSnapshot: com.example.data.model.ApplicantProfileSnapshot? = null
     ): Result<Unit> {
         return try {
             require(userName.trim().isNotEmpty()) { "نام و نام خانوادگی الزامی است." }
@@ -754,6 +765,11 @@ class BetmoRepository(
             if (accessResult is AccessCheckResult.Denied) {
                 return Result.failure(IllegalStateException(accessResult.message))
             }
+            val resolvedSnapshot = applicantProfileSnapshot ?: session.toApplicantSnapshot(
+                contactNameOverride = userName,
+                contactPhoneOverride = phone,
+                instrumentOverride = instrument
+            )
             if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
                 val res = if (requestType == "AMBASSADOR_REFERRAL") {
                     AdminAuthClient.submitAmbassadorReferral(
@@ -774,7 +790,8 @@ class BetmoRepository(
                         description = description,
                         organizationId = organizationId,
                         participantRole = participantRole,
-                        instrument = instrument
+                        instrument = instrument,
+                        applicantProfileSnapshot = resolvedSnapshot
                     ).map { Unit }
                 }
                 if (res.isFailure) return res
@@ -1852,12 +1869,14 @@ class BetmoRepository(
         goalSummary: String,
         profileMeta: Map<String, String> = emptyMap(),
         phone: String? = null,
-        nationalId: String? = null,
         position: UserPosition? = null,
         organizationId: String? = null,
         role: UserRole? = null,
         angelsStatus: AngelsStatus? = null,
-        avatarUrl: String? = null
+        avatarUrl: String? = null,
+        city: String? = null,
+        specialty: String? = null,
+        bio: String? = null
     ): Result<PortalAuthSession> {
         if (!session.authenticated || session.isRevoked) {
             return Result.failure(IllegalStateException("ابتدا وارد حساب کاربری خود شوید."))
@@ -1867,25 +1886,13 @@ class BetmoRepository(
         }
         val cleanFirst = firstName.trim()
         val cleanLast = lastName.trim()
-        if (cleanFirst.length < 2 || (!session.isAdminSession && cleanLast.length < 2)) {
-            return Result.failure(IllegalArgumentException("نام و نام خانوادگی معتبر وارد کنید."))
-        }
-
-        val cleanNationalId = IdentityValidators.normalizeNationalId(
-            nationalId ?: profileMeta["nationalId"] ?: session.resolvedNationalId
-        )
-        if (!session.isAdminSession && !IdentityValidators.isValidIranianNationalId(cleanNationalId)) {
-            return Result.failure(IllegalArgumentException("کد ملی معتبر ۱۰ رقمی الزامی است."))
-        }
-        if (cleanNationalId.isNotEmpty() && !IdentityValidators.isValidIranianNationalId(cleanNationalId)) {
-            return Result.failure(IllegalArgumentException("کد ملی واردشده نامعتبر است."))
-        }
+        val cleanCity = city?.trim() ?: session.resolvedCity
+        val cleanSpecialty = specialty?.trim() ?: session.resolvedSpecialty
+        val cleanBio = bio?.trim() ?: goalSummary.trim().ifBlank { session.resolvedBio }
+        val cleanInstrument = primaryInstrument.trim()
 
         val rawPhoneCandidate = phone ?: session.phone
         val cleanPhone = IdentityValidators.normalizeIranianMobile(rawPhoneCandidate)
-        if (!session.isAdminSession && cleanPhone == null) {
-            return Result.failure(IllegalArgumentException("شماره موبایل معتبر ۱۱ رقمی (با 09) الزامی است."))
-        }
         if (phone != null && phone.isNotBlank() && cleanPhone == null) {
             return Result.failure(IllegalArgumentException("شماره تماس باید ۱۱ رقم و با 09 شروع شود."))
         }
@@ -1905,6 +1912,9 @@ class BetmoRepository(
             putAll(profileMeta)
             remove("nationalId")
             remove("national_id")
+            remove("nationalCode")
+            if (cleanCity.isNotBlank()) put("city", cleanCity) else remove("city")
+            if (cleanSpecialty.isNotBlank()) put("specialty", cleanSpecialty) else remove("specialty")
             if (avatarUrl != null) {
                 val cleanAv = avatarUrl.trim()
                 if (cleanAv.isNotEmpty()) put("avatarUrl", cleanAv)
@@ -1924,9 +1934,14 @@ class BetmoRepository(
             firstName = cleanFirst,
             lastName = cleanLast,
             phone = finalPhone,
-            nationalId = cleanNationalId,
             isAdminSession = session.isAdminSession
         )
+        val hasAnyProfileField = cleanFirst.isNotBlank() ||
+            cleanLast.isNotBlank() ||
+            cleanCity.isNotBlank() ||
+            cleanSpecialty.isNotBlank() ||
+            cleanInstrument.isNotBlank() ||
+            cleanBio.isNotBlank()
         val localUpdatedSession = session.copy(
             firstName = cleanFirst,
             lastName = cleanLast,
@@ -1940,13 +1955,18 @@ class BetmoRepository(
             roleLabel = resolvedRole.persianLabel,
             angelsStatus = resolvedAngels,
             ageGroup = ageGroup.trim(),
-            primaryInstrument = primaryInstrument.trim(),
-            goalSummary = goalSummary.trim(),
+            primaryInstrument = cleanInstrument,
+            goalSummary = goalSummary.trim().ifBlank { cleanBio },
             profileMeta = mergedMeta,
             avatarUrl = resolvedAvatar,
-            nationalId = cleanNationalId,
             identityComplete = missing.isEmpty(),
-            missingIdentityFields = missing
+            missingIdentityFields = missing,
+            city = cleanCity,
+            specialty = cleanSpecialty,
+            bio = cleanBio,
+            isProfileCreated = hasAnyProfileField || session.isProfileCreated,
+            isProfileComplete = missing.isEmpty(),
+            profileCompletedBy = if (hasAnyProfileField) (session.profileCompletedBy.takeIf { it == "ADMIN" } ?: "USER") else session.profileCompletedBy
         )
 
         return if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
@@ -1955,15 +1975,17 @@ class BetmoRepository(
                 firstName = cleanFirst,
                 lastName = cleanLast,
                 ageGroup = ageGroup,
-                primaryInstrument = primaryInstrument,
-                goalSummary = goalSummary,
+                primaryInstrument = cleanInstrument,
+                goalSummary = goalSummary.trim().ifBlank { cleanBio },
                 profileMeta = mergedMeta,
                 phone = finalPhone.takeIf { it.isNotBlank() },
-                nationalId = cleanNationalId.takeIf { it.isNotBlank() },
                 position = position?.key,
                 organizationId = organizationId,
                 role = if (session.isAdminSession) resolvedRole.backendValue else null,
-                angelsStatus = if (session.isAdminSession) resolvedAngels.key else null
+                angelsStatus = if (session.isAdminSession) resolvedAngels.key else null,
+                city = cleanCity,
+                specialty = cleanSpecialty,
+                bio = cleanBio
             )
             remote.fold(
                 onSuccess = { updated ->
@@ -1971,8 +1993,10 @@ class BetmoRepository(
                         updated.copy(
                             publicUsername = updated.publicUsername.ifBlank { session.publicUsername },
                             avatarUrl = updated.resolvedAvatarUrl.ifBlank { resolvedAvatar },
-                            nationalId = updated.resolvedNationalId.ifBlank { cleanNationalId },
-                            profilePhotos = if (updated.profilePhotos.isNotEmpty()) updated.profilePhotos else session.profilePhotos
+                            profilePhotos = if (updated.profilePhotos.isNotEmpty()) updated.profilePhotos else session.profilePhotos,
+                            city = updated.city.ifBlank { cleanCity },
+                            specialty = updated.specialty.ifBlank { cleanSpecialty },
+                            bio = updated.bio.ifBlank { cleanBio }
                         )
                     )
                 },
@@ -1983,7 +2007,6 @@ class BetmoRepository(
                             (httpErr?.statusCode == 400 && (httpErr.message?.contains("فقط برای حساب کاربری") == true || httpErr.message?.contains("فقط از طریق حساب کاربری") == true))
                         )
                     if (isLegacyUserRequired) {
-                        // Persist admin profile via portal config fallback when remote backend is on an older build.
                         runCatching {
                             val profileObj = org.json.JSONObject().apply {
                                 put("username", session.username.ifBlank { session.userId })
@@ -1997,6 +2020,9 @@ class BetmoRepository(
                                 put("ageGroup", localUpdatedSession.ageGroup)
                                 put("primaryInstrument", localUpdatedSession.primaryInstrument)
                                 put("goalSummary", localUpdatedSession.goalSummary)
+                                put("city", cleanCity)
+                                put("specialty", cleanSpecialty)
+                                put("bio", cleanBio)
                                 put("avatarUrl", resolvedAvatar)
                                 put("profileMeta", org.json.JSONObject(mergedMeta))
                             }
@@ -2017,27 +2043,112 @@ class BetmoRepository(
         }
     }
 
+    suspend fun adminCreateUserProfile(
+        session: PortalAuthSession,
+        phone: String,
+        firstName: String = "",
+        lastName: String = "",
+        publicUsername: String = "",
+        password: String = "",
+        position: UserPosition = UserPosition.PUBLIC,
+        organizationId: String = "",
+        role: UserRole = UserRole.USER,
+        angelsStatus: AngelsStatus = AngelsStatus.NONE,
+        ageGroup: String = "",
+        primaryInstrument: String = "",
+        goalSummary: String = "",
+        city: String = "",
+        specialty: String = "",
+        bio: String = "",
+        attachToExisting: Boolean = false
+    ): Result<AdminAuthClient.AdminCreateUserProfileResult> {
+        return try {
+            requireAdminSession(session, "USERS")
+            val cleanPhone = IdentityValidators.normalizeIranianMobile(phone)
+                ?: return Result.failure(IllegalArgumentException("شماره تماس معتبر ۱۱ رقمی (با 09) الزامی است."))
+            if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+                val res = AdminAuthClient.adminCreateUserProfile(
+                    token = session.token,
+                    phone = cleanPhone,
+                    firstName = firstName,
+                    lastName = lastName,
+                    publicUsername = publicUsername,
+                    password = password,
+                    position = position.key,
+                    organizationId = organizationId,
+                    role = role.backendValue,
+                    angelsStatus = angelsStatus.key,
+                    ageGroup = ageGroup,
+                    primaryInstrument = primaryInstrument,
+                    goalSummary = goalSummary,
+                    city = city,
+                    specialty = specialty,
+                    bio = bio,
+                    attachToExisting = attachToExisting
+                )
+                if (res.isSuccess) {
+                    community.refreshPortalExpansionData(session)
+                }
+                res
+            } else {
+                val created = PortalAuthSession(
+                    authenticated = true,
+                    userId = "usr_local_${System.currentTimeMillis()}",
+                    firstName = firstName.trim(),
+                    lastName = lastName.trim(),
+                    displayName = "$firstName $lastName".trim().ifBlank { cleanPhone },
+                    phone = cleanPhone,
+                    publicUsername = IdentityValidators.normalizePublicUsername(publicUsername),
+                    position = position,
+                    organizationId = organizationId.trim(),
+                    role = role,
+                    roleLabel = role.persianLabel,
+                    angelsStatus = angelsStatus,
+                    ageGroup = ageGroup.trim(),
+                    primaryInstrument = primaryInstrument.trim(),
+                    goalSummary = goalSummary.trim().ifBlank { bio.trim() },
+                    city = city.trim(),
+                    specialty = specialty.trim(),
+                    bio = bio.trim(),
+                    isProfileCreated = firstName.isNotBlank() || lastName.isNotBlank() || city.isNotBlank() || specialty.isNotBlank() || primaryInstrument.isNotBlank() || bio.isNotBlank(),
+                    profileCompletedBy = "ADMIN"
+                )
+                community.seedUserSnapshotForOfflineManagement(created)
+                Result.success(
+                    AdminAuthClient.AdminCreateUserProfileResult(
+                        session = created,
+                        attachedToExisting = attachToExisting,
+                        message = "کاربر و پروفایل با موفقیت ثبت شد."
+                    )
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     suspend fun adminUpdateUserProfile(
         session: PortalAuthSession,
         targetUserIdOrPhone: String,
         firstName: String,
         lastName: String,
         phone: String? = null,
-        nationalId: String? = null,
         position: UserPosition? = null,
         organizationId: String? = null,
         role: UserRole? = null,
         angelsStatus: AngelsStatus? = null,
         ageGroup: String? = null,
         primaryInstrument: String? = null,
-        goalSummary: String? = null
+        goalSummary: String? = null,
+        city: String? = null,
+        specialty: String? = null,
+        bio: String? = null,
+        publicUsername: String? = null
     ): Result<PortalAuthSession> {
         return try {
             requireAdminSession(session, "USERS")
-            val cleanNationalId = nationalId?.let { IdentityValidators.normalizeNationalId(it) }
-            if (cleanNationalId != null && cleanNationalId.isNotEmpty() && !IdentityValidators.isValidIranianNationalId(cleanNationalId)) {
-                return Result.failure(IllegalArgumentException("کد ملی باید دقیقاً ۱۰ رقم معتبر باشد."))
-            }
             val cleanPhone = phone?.let {
                 if (it.isBlank()) "" else IdentityValidators.normalizeIranianMobile(it)
                     ?: return Result.failure(IllegalArgumentException("شماره تماس باید ۱۱ رقم و با 09 شروع شود."))
@@ -2049,14 +2160,17 @@ class BetmoRepository(
                     firstName = firstName,
                     lastName = lastName,
                     phone = cleanPhone,
-                    nationalId = cleanNationalId,
                     position = position?.key,
                     organizationId = organizationId,
                     role = role?.backendValue,
                     angelsStatus = angelsStatus?.key,
                     ageGroup = ageGroup,
                     primaryInstrument = primaryInstrument,
-                    goalSummary = goalSummary
+                    goalSummary = goalSummary,
+                    city = city,
+                    specialty = specialty,
+                    bio = bio,
+                    publicUsername = publicUsername
                 ).getOrThrow()
             } else {
                 community.updateUserRoleAndAngels(
@@ -2078,7 +2192,12 @@ class BetmoRepository(
                     role = role ?: UserRole.USER,
                     roleLabel = (role ?: UserRole.USER).persianLabel,
                     angelsStatus = angelsStatus ?: AngelsStatus.NONE,
-                    nationalId = cleanNationalId.orEmpty()
+                    city = city.orEmpty().trim(),
+                    specialty = specialty.orEmpty().trim(),
+                    bio = bio.orEmpty().trim(),
+                    publicUsername = publicUsername.orEmpty().trim(),
+                    isProfileCreated = firstName.isNotBlank() || lastName.isNotBlank() || !city.isNullOrBlank() || !specialty.isNullOrBlank(),
+                    profileCompletedBy = "ADMIN"
                 )
             }
             community.refreshPortalExpansionData(session)

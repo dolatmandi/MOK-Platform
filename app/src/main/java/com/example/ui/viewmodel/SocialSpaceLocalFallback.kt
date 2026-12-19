@@ -150,25 +150,26 @@ internal object SocialSpaceLocalFallback {
             else -> SocialSpaceMyMembership()
         }
 
-        // Conservative offline role: never allow unauthorized mutations client-side.
-        val isMainAdmin = session.authenticated && !session.isRevoked && session.isAdminSession &&
-            (session.role == UserRole.OWNER || session.role == UserRole.ADMIN)
+        // Align fallback role with backend socialSpaceModule: active OWNER/ADMIN have full control;
+        // other active RBAC admins retain member-level reading/posting when offline.
+        val isActiveAdmin = session.authenticated && !session.isRevoked && session.isAdminSession
+        val isMainAdmin = isActiveAdmin && (session.role == UserRole.OWNER || session.role == UserRole.ADMIN)
         val role = when {
             isMainAdmin -> CommunityRole.MAIN_ADMIN
-            myMembership.isActive -> CommunityRole.MEMBER
+            myMembership.isActive || isActiveAdmin -> CommunityRole.MEMBER
             else -> CommunityRole.NONE
         }
-        val canReadPublic = isMainAdmin || myMembership.isActive || (type == "HALL" && session.authenticated)
+        val canReadPublic = isMainAdmin || isActiveAdmin || myMembership.isActive || (type == "HALL" && session.authenticated)
         val permissions = SocialSpacePermissions(
             role = role,
             roleLabelFa = role.labelFa,
-            canJoinOrRequest = session.authenticated && !myMembership.isActive && !isMainAdmin,
+            canJoinOrRequest = session.authenticated && !myMembership.isActive && !isMainAdmin && !isActiveAdmin,
             canLeave = myMembership.isActive,
             canReadPublicChat = canReadPublic,
             canPostPublicChat = canReadPublic,
             canAccessManagerChat = isMainAdmin,
             canPostManagerChat = isMainAdmin,
-            canViewExclusiveContent = isMainAdmin || myMembership.isActive,
+            canViewExclusiveContent = isMainAdmin || isActiveAdmin || myMembership.isActive,
             canViewMembersList = true
         )
 

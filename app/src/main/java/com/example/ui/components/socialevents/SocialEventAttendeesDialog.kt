@@ -52,7 +52,7 @@ fun SocialEventAttendeesDialog(
         onDismissRequest = onDismiss,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("فهرست شرکت‌کنندگان", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                Text("فهرست شرکت‌کنندگان", fontWeight = FontWeight.Medium, style = MaterialTheme.typography.titleMedium)
                 Text(eventTitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
@@ -128,7 +128,7 @@ fun SocialEventAttendeesDialog(
                                         Text(
                                             text = person.displayName.ifBlank { person.publicUsername.ifBlank { person.userId } },
                                             style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.SemiBold
+                                            fontWeight = FontWeight.Normal
                                         )
                                         Text(
                                             text = "$rsvpLabel • $stateLabel",

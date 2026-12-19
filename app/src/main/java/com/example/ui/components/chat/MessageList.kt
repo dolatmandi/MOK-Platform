@@ -189,7 +189,7 @@ fun MessageList(
                         Text(
                             text = "بارگذاری پیام‌های قدیمی‌تر",
                             color = palette.accent,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Normal
                         )
                     }
                 }
@@ -221,7 +221,7 @@ fun MessageList(
                                     },
                                     style = MaterialTheme.typography.titleSmall,
                                     color = palette.headerContent,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     textAlign = TextAlign.Center
                                 )
                                 Text(
@@ -342,7 +342,7 @@ private fun DateSeparatorChip(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 color = palette.dateChipText,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Normal,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
             )
         }

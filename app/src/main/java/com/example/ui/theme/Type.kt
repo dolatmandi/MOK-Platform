@@ -20,95 +20,158 @@ val CinzelFontFamily = FontFamily(
     Font(R.font.cinzel, FontWeight.Bold)
 )
 
+/**
+ * Single source of truth for the MOK Android typography scale (Material 3, SP units).
+ *
+ * All sizes scale automatically with Android system accessibility font-scale settings.
+ * Line heights are tuned generously for Persian (Vazirmatn) diacritics and descenders:
+ * - Main page titles:   24–28 sp
+ * - Section titles:     20–22 sp
+ * - Card & menu titles: 16–18 sp
+ * - Primary body text:  16 sp
+ * - Secondary text:     14 sp
+ * - Buttons:            14–16 sp
+ * - Low-priority text:  >= 12 sp
+ */
 val BetmoTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = VazirmatnFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 26.sp,
-        lineHeight = 34.sp
+        fontWeight = FontWeight.Medium,
+        fontSize = 28.sp,
+        lineHeight = 38.sp
     ),
     displayMedium = TextStyle(
         fontFamily = VazirmatnFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 24.sp,
-        lineHeight = 31.sp
+        fontWeight = FontWeight.Medium,
+        fontSize = 26.sp,
+        lineHeight = 36.sp
     ),
     displaySmall = TextStyle(
         fontFamily = VazirmatnFontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 22.sp,
-        lineHeight = 29.sp
+        fontWeight = FontWeight.Medium,
+        fontSize = 24.sp,
+        lineHeight = 34.sp
     ),
     headlineLarge = TextStyle(
         fontFamily = VazirmatnFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 19.sp,
-        lineHeight = 26.sp
+        fontWeight = FontWeight.Medium,
+        fontSize = 24.sp,
+        lineHeight = 34.sp
     ),
     headlineMedium = TextStyle(
         fontFamily = VazirmatnFontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 16.5.sp,
-        lineHeight = 23.sp
+        fontWeight = FontWeight.Medium,
+        fontSize = 22.sp,
+        lineHeight = 30.sp
     ),
     headlineSmall = TextStyle(
         fontFamily = VazirmatnFontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 15.sp,
-        lineHeight = 21.sp
+        fontWeight = FontWeight.Medium,
+        fontSize = 20.sp,
+        lineHeight = 28.sp
     ),
     titleLarge = TextStyle(
         fontFamily = VazirmatnFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 14.sp,
-        lineHeight = 20.sp
+        fontWeight = FontWeight.Medium,
+        fontSize = 20.sp,
+        lineHeight = 28.sp
     ),
     titleMedium = TextStyle(
         fontFamily = VazirmatnFontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 13.sp,
-        lineHeight = 19.sp
+        fontWeight = FontWeight.Medium,
+        fontSize = 18.sp,
+        lineHeight = 26.sp
     ),
     titleSmall = TextStyle(
         fontFamily = VazirmatnFontFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 12.5.sp,
-        lineHeight = 17.5.sp
+        fontSize = 16.sp,
+        lineHeight = 24.sp
     ),
     bodyLarge = TextStyle(
         fontFamily = VazirmatnFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 12.5.sp,
-        lineHeight = 19.sp
+        fontSize = 16.sp,
+        lineHeight = 26.sp
     ),
     bodyMedium = TextStyle(
         fontFamily = VazirmatnFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 11.5.sp,
-        lineHeight = 17.sp
+        fontSize = 14.sp,
+        lineHeight = 22.sp
     ),
     bodySmall = TextStyle(
         fontFamily = VazirmatnFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 10.5.sp,
-        lineHeight = 15.5.sp
+        fontSize = 12.sp,
+        lineHeight = 18.sp
     ),
     labelLarge = TextStyle(
         fontFamily = VazirmatnFontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 11.5.sp,
-        lineHeight = 16.sp
+        fontWeight = FontWeight.Medium,
+        fontSize = 15.sp,
+        lineHeight = 20.sp
     ),
     labelMedium = TextStyle(
         fontFamily = VazirmatnFontFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 10.5.sp,
-        lineHeight = 14.sp
+        fontWeight = FontWeight.Normal,
+        fontSize = 13.sp,
+        lineHeight = 18.sp
     ),
     labelSmall = TextStyle(
         fontFamily = VazirmatnFontFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 10.sp,
-        lineHeight = 13.sp
+        fontWeight = FontWeight.Normal,
+        fontSize = 12.sp,
+        lineHeight = 16.sp
     )
 )
+
+/**
+ * Semantic typography tokens referencing [BetmoTypography] so custom chrome,
+ * navigation bars, admin tables, badges, and dialogs stay synchronized from one file.
+ */
+object MokTypography {
+    val pageTitleHero: TextStyle = BetmoTypography.displayLarge
+    val pageTitle: TextStyle = BetmoTypography.headlineLarge
+    val sectionTitle: TextStyle = BetmoTypography.headlineMedium
+    val sectionSubtitle: TextStyle = BetmoTypography.headlineSmall
+    val cardTitle: TextStyle = BetmoTypography.titleMedium
+    val menuTitle: TextStyle = BetmoTypography.titleSmall
+    val body: TextStyle = BetmoTypography.bodyLarge
+    val bodySecondary: TextStyle = BetmoTypography.bodyMedium
+    val bodySupporting: TextStyle = BetmoTypography.bodySmall
+    val buttonPrimary: TextStyle = BetmoTypography.labelLarge
+    val buttonSecondary: TextStyle = BetmoTypography.labelMedium.copy(
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        fontWeight = FontWeight.Medium
+    )
+    val chipLabel: TextStyle = BetmoTypography.labelMedium
+    val badge: TextStyle = BetmoTypography.labelSmall.copy(
+        fontWeight = FontWeight.Medium
+    )
+    val navLabel: TextStyle = BetmoTypography.labelSmall.copy(
+        lineHeight = 15.sp
+    )
+    val topBarTitleCompact: TextStyle = BetmoTypography.titleSmall.copy(
+        fontWeight = FontWeight.Medium,
+        lineHeight = 22.sp
+    )
+    val kpiValue: TextStyle = BetmoTypography.titleMedium.copy(
+        fontWeight = FontWeight.Medium,
+        lineHeight = 24.sp
+    )
+    val tableHeader: TextStyle = BetmoTypography.labelSmall.copy(
+        fontWeight = FontWeight.Medium
+    )
+    val tableCell: TextStyle = BetmoTypography.bodySmall.copy(
+        fontSize = 13.sp,
+        lineHeight = 18.sp
+    )
+    val adminLabel: TextStyle = BetmoTypography.labelMedium.copy(
+        fontWeight = FontWeight.Normal
+    )
+    val adminSectionTitle: TextStyle = BetmoTypography.titleSmall.copy(
+        fontWeight = FontWeight.Medium
+    )
+}

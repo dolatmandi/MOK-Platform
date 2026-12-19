@@ -169,7 +169,7 @@ fun LiveAudioRoomScreen(
                                 text = room.title,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = GoldLight,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = "${room.sectionType.persianLabel} • ${room.accessLevel.persianLabel} • ${connectionState.persianLabel}",
@@ -196,7 +196,7 @@ fun LiveAudioRoomScreen(
                                     .heightIn(min = 48.dp)
                                     .testTag("audio_end_room_btn")
                             ) {
-                                Text("پایان جلسه", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                                Text("پایان جلسه", fontWeight = FontWeight.Normal, style = MaterialTheme.typography.labelMedium)
                             }
                         }
                     }
@@ -305,7 +305,7 @@ fun LiveAudioRoomScreen(
                                     me.isMicOn -> "میکروفون روشن (بستن)"
                                     else -> "باز کردن میکروفون"
                                 },
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Normal
                             )
                         }
                     } else {
@@ -325,7 +325,7 @@ fun LiveAudioRoomScreen(
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 text = if (raised) "لغو درخواست صحبت" else "بالا بردن دست (درخواست صحبت)",
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Normal
                             )
                         }
                     }
@@ -342,7 +342,7 @@ fun LiveAudioRoomScreen(
                     ) {
                         Icon(Icons.Default.CallEnd, contentDescription = "خروج از اتاق")
                         Spacer(Modifier.width(4.dp))
-                        Text("خروج", fontWeight = FontWeight.Bold)
+                        Text("خروج", fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -370,7 +370,7 @@ fun LiveAudioRoomScreen(
                                 text = "درخواست‌های صحبت (${speakQueue.size})",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             speakQueue.forEach { reqUser ->
                                 Row(
@@ -382,7 +382,7 @@ fun LiveAudioRoomScreen(
                                         text = reqUser.displayName.ifBlank { reqUser.userId },
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = DarkBrown,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontWeight = FontWeight.Normal,
                                         modifier = Modifier.weight(1f)
                                     )
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -433,7 +433,7 @@ fun LiveAudioRoomScreen(
                         text = "سخنرانان و مجریان (${speakers.size})",
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                 }
             }
@@ -475,7 +475,7 @@ fun LiveAudioRoomScreen(
                         text = "شنوندگان (${listeners.size})",
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                 }
             }
@@ -510,7 +510,7 @@ fun LiveAudioRoomScreen(
             onDismissRequest = { showEndRoomDialog = false },
             containerColor = WarmWhite,
             title = {
-                Text("پایان دادن به اتاق صوتی؟", color = DarkBrown, fontWeight = FontWeight.Bold)
+                Text("پایان دادن به اتاق صوتی؟", color = DarkBrown, fontWeight = FontWeight.Normal)
             },
             text = {
                 Text(
@@ -595,7 +595,7 @@ private fun ParticipantAudioRow(
                                 text = initial,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = badgeColor,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                         }
                     }
@@ -607,7 +607,7 @@ private fun ParticipantAudioRow(
                             },
                             style = MaterialTheme.typography.titleSmall,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         Text(
                             text = buildString {

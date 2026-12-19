@@ -266,7 +266,7 @@ fun ArtistDirectoryAndProfileSection(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 BetmoAccentBadge(
                     text = JalaliCalendar.toPersianDigits("${profiles.size} عضو"),
@@ -364,7 +364,7 @@ fun ArtistDirectoryAndProfileSection(
                                     text = profile.name,
                                     style = MaterialTheme.typography.titleSmall,
                                     color = DarkBrown,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -372,7 +372,7 @@ fun ArtistDirectoryAndProfileSection(
                                     text = "${profile.primaryInstrument} • ${profile.artisticRole}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = accentColor,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Normal,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -452,7 +452,7 @@ fun UnifiedArtistProfileDialog(
                     )
                 }
                 Column {
-                    Text(profile.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DarkBrown)
+                    Text(profile.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium, color = DarkBrown)
                     Text("${profile.primaryInstrument} — ${profile.artisticRole}", style = MaterialTheme.typography.labelMedium, color = accentColor)
                 }
             }
@@ -482,7 +482,7 @@ fun UnifiedArtistProfileDialog(
                                 text = "خانه ساز: ${profile.houseTitle}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Normal
                             )
                         }
                     }
@@ -503,7 +503,7 @@ fun UnifiedArtistProfileDialog(
                                     text = cTitle,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = ClassicalNavy,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Normal,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                 )
                             }
@@ -516,7 +516,7 @@ fun UnifiedArtistProfileDialog(
                         text = "سوابق و اجراهای ثبت‌شده",
                         style = MaterialTheme.typography.labelLarge,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     if (profile.resumeSummary.isNotBlank()) {
                         Text(
@@ -587,7 +587,7 @@ fun SpaceDiscussionPreviewCard(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 BetmoAccentBadge(
                     text = JalaliCalendar.toPersianDigits("${recentMessages.size} پیام"),
@@ -632,7 +632,7 @@ fun SpaceDiscussionPreviewCard(
                                     text = msg.senderName,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = accentColor,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Normal
                                 )
                                 if (msg.attachmentName.isNotBlank() || msg.attachmentUrl.isNotBlank()) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -679,7 +679,7 @@ fun SpaceDiscussionPreviewCard(
             ) {
                 Icon(Icons.Default.Forum, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(buttonLabel, fontWeight = FontWeight.Bold)
+                Text(buttonLabel, fontWeight = FontWeight.Normal)
             }
         }
     }
@@ -719,7 +719,7 @@ fun SpacePieceProposalsSection(
                     text = sectionTitle,
                     style = MaterialTheme.typography.titleMedium,
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     modifier = Modifier.weight(1f)
                 )
                 BetmoAccentBadge(
@@ -746,7 +746,7 @@ fun SpacePieceProposalsSection(
                 Text(
                     text = "پیشنهاد قطعه جدید / فراخوان هم‌نوازی",
                     color = accentColor,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Normal
                 )
             }
 
@@ -790,7 +790,7 @@ fun SpacePieceProposalsSection(
                                         text = prop.pieceTitle,
                                         style = MaterialTheme.typography.titleSmall,
                                         color = DarkBrown,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Medium
                                     )
                                     Text(
                                         text = "پیشنهاددهنده: ${prop.proposerName} (${prop.proposerInstrument})",
@@ -824,7 +824,7 @@ fun SpacePieceProposalsSection(
                                     text = "سازهای موردنیاز: ${prop.neededInstruments.joinToString(" • ")}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = DarkBrown,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Normal
                                 )
                             }
                             if (prop.interestedMembersSummary.isNotEmpty()) {
@@ -899,7 +899,7 @@ fun SpacePieceProposalsSection(
                                         text = "ثبت درخواست اجرای گروهی در MOK برای این قطعه",
                                         style = MaterialTheme.typography.labelLarge,
                                         color = LuxuryBlack,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Medium
                                     )
                                 }
                             }
@@ -938,7 +938,7 @@ fun SubmitPieceProposalDialog(
             Text(
                 text = if (isHouseMode) "فراخوان هم‌نوازی / پیشنهاد قطعه ($spaceTitle)"
                 else "پیشنهاد قطعه و تشکیل گروه در $spaceTitle",
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Normal,
                 color = DarkBrown
             )
         },

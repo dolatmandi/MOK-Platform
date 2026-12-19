@@ -94,7 +94,7 @@ fun BtmoSubPageDetailScreen(
                     text = title,
                     style = MaterialTheme.typography.headlineSmall,
                     color = WarmWhite,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     modifier = Modifier.testTag("btmo_subpage_title")
                 )
                 if (subtitle.isNotBlank()) {
@@ -136,7 +136,7 @@ fun BtmoSubPageDetailScreen(
                             text = page.title,
                             style = MaterialTheme.typography.titleMedium,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         if (page.coverImage.isNotBlank()) {
                             AsyncImage(
@@ -180,7 +180,7 @@ fun BtmoSubPageDetailScreen(
                 ) {
                     Icon(Icons.Default.Hub, contentDescription = null, tint = GoldLight)
                     Spacer(Modifier.height(0.dp))
-                    Text("  ورود به مرکز مهارت‌آموزی انجلز", fontWeight = FontWeight.Bold)
+                    Text("  ورود به مرکز مهارت‌آموزی انجلز", fontWeight = FontWeight.Normal)
                 }
             }
             "btmo_halls" -> item {
@@ -192,7 +192,7 @@ fun BtmoSubPageDetailScreen(
                         .widthIn(max = 760.dp)
                         .height(48.dp)
                 ) {
-                    Text("مشاهده فهرست تالارها و مکان‌های اجرا", color = DarkBrown, fontWeight = FontWeight.Bold)
+                    Text("مشاهده فهرست تالارها و مکان‌های اجرا", color = DarkBrown, fontWeight = FontWeight.Normal)
                 }
             }
             "btmo_class_format", "btmo_hybrid_education" -> item {
@@ -204,7 +204,7 @@ fun BtmoSubPageDetailScreen(
                         .widthIn(max = 760.dp)
                         .height(48.dp)
                 ) {
-                    Text("مشاهده برنامه‌ها و کارگاه‌های فعال", color = DarkBrown, fontWeight = FontWeight.Bold)
+                    Text("مشاهده برنامه‌ها و کارگاه‌های فعال", color = DarkBrown, fontWeight = FontWeight.Normal)
                 }
             }
         }

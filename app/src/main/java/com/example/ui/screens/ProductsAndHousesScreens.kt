@@ -178,7 +178,7 @@ fun ProductPreviewCard(
                             text = saleStatusPersian(product.saleStatus),
                             style = MaterialTheme.typography.labelSmall,
                             color = TraditionalJade,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Normal,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                         )
                     }
@@ -187,7 +187,7 @@ fun ProductPreviewCard(
                     text = product.title,
                     style = MaterialTheme.typography.titleSmall,
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -201,7 +201,7 @@ fun ProductPreviewCard(
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = DeepGold,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -266,7 +266,7 @@ fun ProductDetailScreen(
                     text = product.title,
                     style = MaterialTheme.typography.headlineSmall,
                     color = WarmWhite,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 if (product.ownerTitle.isNotBlank()) {
                     Text(
@@ -305,10 +305,10 @@ fun ProductDetailScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (product.categoryTitle.isNotBlank()) {
-                        Text("دسته‌بندی: ${product.categoryTitle}", style = MaterialTheme.typography.labelMedium, color = DeepGold, fontWeight = FontWeight.Bold)
+                        Text("دسته‌بندی: ${product.categoryTitle}", style = MaterialTheme.typography.labelMedium, color = DeepGold, fontWeight = FontWeight.Normal)
                     }
                     if (product.priceText.isNotBlank()) {
-                        Text("هزینه / تعرفه: ${product.priceText}", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                        Text("هزینه / تعرفه: ${product.priceText}", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
                     }
                     Text("وضعیت عرضه: ${saleStatusPersian(product.saleStatus)}", style = MaterialTheme.typography.labelMedium, color = TraditionalJade)
                     if (product.description.isNotBlank()) {
@@ -321,7 +321,7 @@ fun ProductDetailScreen(
                             darkStyle = true,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("ثبت سفارش / لینک خرید", fontWeight = FontWeight.Bold)
+                            Text("ثبت سفارش / لینک خرید", fontWeight = FontWeight.Normal)
                         }
                     } else {
                         OutlinedButton(
@@ -329,7 +329,7 @@ fun ProductDetailScreen(
                             border = BorderStroke(1.dp, DeepGold),
                             modifier = Modifier.fillMaxWidth().height(48.dp)
                         ) {
-                            Text("استعلام و هماهنگی از طریق پشتیبانی", color = DarkBrown, fontWeight = FontWeight.SemiBold)
+                            Text("استعلام و هماهنگی از طریق پشتیبانی", color = DarkBrown, fontWeight = FontWeight.Normal)
                         }
                     }
 
@@ -357,7 +357,7 @@ fun ProductDetailScreen(
                 ) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("رویداد مرتبط با این محصول/خدمت", style = MaterialTheme.typography.labelSmall, color = DeepGold)
-                        Text(linkedEvent.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                        Text(linkedEvent.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
                         Text("${linkedEvent.dateText} • ${linkedEvent.location}", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
                     }
                 }
@@ -392,7 +392,7 @@ fun ProductDetailScreen(
                 ) {
                     Icon(Icons.Default.Storefront, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text(ownerButtonLabel.first, fontWeight = FontWeight.Bold)
+                    Text(ownerButtonLabel.first, fontWeight = FontWeight.Normal)
                 }
             }
         }
@@ -492,7 +492,7 @@ fun HouseDetailScreen(
                     text = house.name,
                     style = MaterialTheme.typography.headlineSmall,
                     color = WarmWhite,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 Text(
                     text = "فضای تخصصی ارتباط و تعامل نوازندگان و علاقه‌مندان $instrumentLabel",
@@ -516,7 +516,7 @@ fun HouseDetailScreen(
                         text = "امکانات ${house.name}",
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     houseBullets.forEach { bullet ->
                         Row(
@@ -558,7 +558,7 @@ fun HouseDetailScreen(
                             text = "عضویت در ${house.name}",
                             style = MaterialTheme.typography.titleMedium,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         SpaceMembershipStatusPill(
                             membership = currentMembership,
@@ -593,7 +593,7 @@ fun HouseDetailScreen(
                                         text = "عضویت شما در ${house.name} فعال است",
                                         style = MaterialTheme.typography.titleSmall,
                                         color = TraditionalJade,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Medium
                                     )
                                     Text(
                                         text = "دسترسی شما به گفت‌وگوی تخصصی و تعامل با اعضای خانه فعال است.",
@@ -647,7 +647,7 @@ fun HouseDetailScreen(
                         ) {
                             Icon(Icons.Default.Forum, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text("ورود به فضای گفت‌وگوی تخصصی خانه", fontWeight = FontWeight.Bold)
+                            Text("ورود به فضای گفت‌وگوی تخصصی خانه", fontWeight = FontWeight.Normal)
                         }
                     }
 
@@ -672,7 +672,7 @@ fun HouseDetailScreen(
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 text = if (isPending) "به‌روزرسانی درخواست عضویت" else "درخواست عضویت",
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Normal
                             )
                         }
                     }
@@ -755,7 +755,7 @@ internal fun SpaceMembershipStatusPill(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = fgColor,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Normal,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
         )
     }
@@ -776,7 +776,7 @@ fun SpaceMembershipRequestDialog(
             Text(
                 text = "درخواست عضویت در $spaceTitle",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 color = DarkBrown
             )
         },
@@ -805,7 +805,7 @@ fun SpaceMembershipRequestDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
                 modifier = Modifier.testTag("membership_request_submit_btn")
             ) {
-                Text("درخواست عضویت", fontWeight = FontWeight.Bold)
+                Text("درخواست عضویت", fontWeight = FontWeight.Normal)
             }
         },
         dismissButton = {

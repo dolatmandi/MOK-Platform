@@ -209,7 +209,7 @@ fun AboutUsScreen(
                                     textDirection = TextDirection.Ltr
                                 ),
                                 color = AboutUsMutedGold,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                         }
                     }
@@ -271,21 +271,19 @@ fun AboutUsScreen(
                                 ) {
                                     Text(
                                         text = "سهیل دولتمندی",
-                                        style = (if (isNarrowScreen) {
-                                            MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, lineHeight = 22.sp)
+                                        style = if (isNarrowScreen) {
+                                            MaterialTheme.typography.titleMedium
                                         } else {
-                                            MaterialTheme.typography.headlineSmall.copy(lineHeight = 26.sp)
-                                        }),
+                                            MaterialTheme.typography.headlineSmall
+                                        },
                                         color = AboutUsWarmIvory,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         modifier = Modifier.testTag("about_us_founder_name")
                                     )
 
                                     Text(
                                         text = "برنامه‌ساز و بنیان‌گذار MOK",
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            lineHeight = 18.sp
-                                        ),
+                                        style = MaterialTheme.typography.labelMedium,
                                         color = AboutUsSoftWarmGray,
                                         fontWeight = FontWeight.Medium,
                                         modifier = Modifier.testTag("about_us_founder_title")
@@ -301,7 +299,7 @@ fun AboutUsScreen(
                                         text = "سخنی ماندگار",
                                         style = MaterialTheme.typography.labelLarge,
                                         color = AboutUsMutedGold,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         modifier = Modifier.testTag("about_us_statement_heading")
                                     )
 
@@ -329,11 +327,11 @@ fun AboutUsScreen(
                                             )
                                             Text(
                                                 text = "«هر اندیشه‌ای می‌تواند آغازگر یک اتفاق بزرگ باشد؛ اگر فرصتی برای شکوفایی پیدا کند.»",
-                                                style = (if (isNarrowScreen) {
-                                                    MaterialTheme.typography.bodySmall.copy(lineHeight = 20.sp)
+                                                style = if (isNarrowScreen) {
+                                                    MaterialTheme.typography.bodySmall
                                                 } else {
-                                                    MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp)
-                                                }),
+                                                    MaterialTheme.typography.bodyMedium
+                                                },
                                                 color = AboutUsWarmIvory,
                                                 fontWeight = FontWeight.Medium,
                                                 modifier = Modifier
@@ -395,11 +393,9 @@ fun AboutUsScreen(
 
                                 Text(
                                     text = "MOK | موک بستری برای هم‌اندیشی، هم‌آفرینی و شکوفایی استعدادها",
-                                    style = MaterialTheme.typography.titleLarge.copy(
-                                        lineHeight = 30.sp
-                                    ),
+                                    style = MaterialTheme.typography.titleLarge,
                                     color = AboutUsWarmIvory,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     modifier = Modifier.testTag("about_us_intro_heading")
                                 )
 
@@ -437,12 +433,12 @@ fun AboutUsScreen(
                                 text = "در MOK چه می‌گذرد؟",
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = AboutUsWarmIvory,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 modifier = Modifier.testTag("about_us_activities_heading")
                             )
                             Text(
                                 text = "در موک، بخش‌های مختلفی برای مشارکت، ارتباط و فعالیت در نظر گرفته شده است:",
-                                style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp),
+                                style = MaterialTheme.typography.bodyLarge,
                                 color = AboutUsSoftWarmGray
                             )
                         }
@@ -520,7 +516,7 @@ fun AboutUsScreen(
                                         text = "چشم‌انداز ما",
                                         style = MaterialTheme.typography.headlineSmall,
                                         color = AboutUsWarmIvory,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         modifier = Modifier.testTag("about_us_vision_heading")
                                     )
                                 }
@@ -541,11 +537,9 @@ fun AboutUsScreen(
                                 ) {
                                     Text(
                                         text = "MOK برای ارتباط‌گرفتن، برای آموختن، برای ساختن و برای کنار هم رشدکردن است.",
-                                        style = MaterialTheme.typography.titleMedium.copy(
-                                            lineHeight = 26.sp
-                                        ),
+                                        style = MaterialTheme.typography.titleMedium,
                                         color = AboutUsMutedGold,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
                                     )
                                 }
@@ -576,7 +570,7 @@ fun AboutUsScreen(
                                     text = "به جامعه MOK بپیوندید",
                                     style = MaterialTheme.typography.headlineSmall,
                                     color = AboutUsWarmIvory,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     modifier = Modifier.testTag("about_us_join_heading")
                                 )
 
@@ -591,11 +585,9 @@ fun AboutUsScreen(
 
                                 Text(
                                     text = "MOK؛ جایی برای دیده‌شدن استعدادها، شنیده‌شدن ایده‌ها و شکل‌گرفتن اتفاق‌های ماندگار.",
-                                    style = MaterialTheme.typography.titleSmall.copy(
-                                        lineHeight = 25.sp
-                                    ),
+                                    style = MaterialTheme.typography.titleSmall,
                                     color = AboutUsMutedGold,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
                         }
@@ -627,27 +619,21 @@ fun AboutUsScreen(
 
                                 Text(
                                     text = "همراهی شما، سرمایه ارزشمند MOK",
-                                    style = MaterialTheme.typography.headlineSmall.copy(
-                                        lineHeight = 30.sp
-                                    ),
+                                    style = MaterialTheme.typography.headlineSmall,
                                     color = AboutUsMutedGold,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     modifier = Modifier.testTag("about_us_closing_heading")
                                 )
 
                                 Text(
                                     text = "ما همواره پذیرای انتقادات سازنده و پیشنهادهای ارزشمند شما هستیم. باور داریم که با همراهی، همفکری و مشارکت شما بزرگواران، می‌توانیم این پلتفرم را روزبه‌روز توسعه دهیم و به جایگاه‌هایی والاتر و شایسته‌تر برسانیم.",
-                                    style = MaterialTheme.typography.bodyLarge.copy(
-                                        lineHeight = 28.sp
-                                    ),
+                                    style = MaterialTheme.typography.bodyLarge,
                                     color = AboutUsWarmIvory
                                 )
 
                                 Text(
                                     text = "MOK با همراهی شما رشد می‌کند و با اندیشه‌های شما آینده‌ای روشن‌تر می‌سازد.",
-                                    style = MaterialTheme.typography.bodyLarge.copy(
-                                        lineHeight = 28.sp
-                                    ),
+                                    style = MaterialTheme.typography.bodyLarge,
                                     color = AboutUsSoftWarmGray
                                 )
 
@@ -658,11 +644,9 @@ fun AboutUsScreen(
 
                                 Text(
                                     text = "از اینکه بخشی از جامعه MOK هستید، سپاسگزاریم.",
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        lineHeight = 26.sp
-                                    ),
+                                    style = MaterialTheme.typography.titleMedium,
                                     color = AboutUsWarmIvory,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     modifier = Modifier.testTag("about_us_closing_thanks")
                                 )
                             }
@@ -730,13 +714,11 @@ private fun ActivityCategoryCard(
                     text = item.title,
                     style = MaterialTheme.typography.titleMedium,
                     color = AboutUsWarmIvory,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 Text(
                     text = item.description,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        lineHeight = 23.sp
-                    ),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = AboutUsSoftWarmGray
                 )
             }
@@ -751,11 +733,9 @@ private fun EditorialBodyParagraph(
 ) {
     Text(
         text = text,
-        style = MaterialTheme.typography.bodyLarge.copy(
-            lineHeight = 27.sp
-        ),
+        style = MaterialTheme.typography.bodyLarge,
         color = if (highlightInk) AboutUsWarmIvory else AboutUsSoftWarmGray,
-        fontWeight = if (highlightInk) FontWeight.SemiBold else FontWeight.Normal
+        fontWeight = if (highlightInk) FontWeight.Medium else FontWeight.Normal
     )
 }
 

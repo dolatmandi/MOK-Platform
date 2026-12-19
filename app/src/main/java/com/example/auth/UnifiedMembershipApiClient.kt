@@ -33,13 +33,21 @@ object UnifiedMembershipApiClient {
         entitlementKey: String,
         source: String = "APP",
         note: String = "",
-        targetRef: String = ""
+        targetRef: String = "",
+        applicantProfileSnapshot: com.example.data.model.ApplicantProfileSnapshot? = null
     ): Result<UnifiedMembershipRecord> = withContext(Dispatchers.IO) {
         val body = JSONObject().apply {
             put("entitlementKey", entitlementKey.trim())
             put("source", source.trim())
             put("note", note.trim())
             put("targetRef", targetRef.trim())
+            if (applicantProfileSnapshot != null) {
+                put("applicantProfileSnapshot", applicantProfileSnapshot.toJsonObject())
+                if (applicantProfileSnapshot.fullName.isNotBlank()) put("userName", applicantProfileSnapshot.fullName)
+                if (applicantProfileSnapshot.phone.isNotBlank()) put("phone", applicantProfileSnapshot.phone)
+                if (applicantProfileSnapshot.city.isNotBlank()) put("city", applicantProfileSnapshot.city)
+                if (applicantProfileSnapshot.specialty.isNotBlank()) put("specialty", applicantProfileSnapshot.specialty)
+            }
         }
         AdminAuthClient.requestJson(
             method = "POST",

@@ -222,7 +222,7 @@ fun SocialEventsJalaliCalendarCard(
                         Text(
                             text = "${JalaliCalendar.persianMonthName(currentMonth)} ${JalaliCalendar.toPersianDigits(currentYear.toString())}",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                     }
 
@@ -252,7 +252,7 @@ fun SocialEventsJalaliCalendarCard(
                             modifier = Modifier.weight(1f),
                             textAlign = TextAlign.Center,
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Normal,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -299,7 +299,7 @@ fun SocialEventsJalaliCalendarCard(
                                             Text(
                                                 text = JalaliCalendar.toPersianDigits(dayNum.toString()),
                                                 style = MaterialTheme.typography.bodySmall,
-                                                fontWeight = if (hasEvents || isSelected || isToday) FontWeight.Bold else FontWeight.Normal,
+                                                fontWeight = if (hasEvents || isSelected || isToday) FontWeight.Normal else FontWeight.Normal,
                                                 color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
                                             )
                                             if (hasEvents) {
@@ -340,7 +340,7 @@ fun SocialEventsJalaliCalendarCard(
         Text(
             text = headerText,
             style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Medium
         )
         if (listToShow.isEmpty()) {
             Surface(
@@ -408,7 +408,7 @@ fun SocialEventRsvpQuickBar(
                     Text(
                         text = if (remaining == 0) "تکمیل ظرفیت" else "باقی‌مانده: ${JalaliCalendar.toPersianDigits(remaining.toString())} نفر",
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Normal,
                         color = if (remaining == 0) MaterialTheme.colorScheme.error else accentColor
                     )
                 }
@@ -547,7 +547,7 @@ fun SocialEventCard(
                                 text = statusLabel,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Normal,
                                 color = statusColor
                             )
                         }
@@ -582,7 +582,7 @@ fun SocialEventCard(
                                 Text(
                                     text = countdownText,
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Normal,
                                     color = accentColor
                                 )
                             }
@@ -593,7 +593,7 @@ fun SocialEventCard(
                 Text(
                     text = event.title,
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )

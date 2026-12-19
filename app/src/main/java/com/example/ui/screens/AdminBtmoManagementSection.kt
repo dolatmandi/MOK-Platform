@@ -206,7 +206,7 @@ private fun AdminBtmoManagementContent(
                                 text = "مرکز مدیریت یکپارچه شبکه BTMO",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MokAdminPalette.Navy900,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = "آموزشگاه‌ها، هنرجویان و متقاضیان، درخواست‌ها، اشتراک‌های ۳۰ روزه و آیکون‌های نمایش",
@@ -252,7 +252,7 @@ private fun AdminBtmoManagementContent(
                 FilterChip(
                     selected = activeTab == key,
                     onClick = { activeTab = key },
-                    label = { Text(title, fontWeight = FontWeight.Bold) },
+                    label = { Text(title, fontWeight = FontWeight.Normal) },
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("btmo_admin_tab_$key")
@@ -318,7 +318,7 @@ private fun BtmoKpiChip(label: String, value: String, modifier: Modifier = Modif
             Text(
                 text = JalaliCalendar.toPersianDigits(value),
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.Medium,
                 color = MokAdminPalette.Navy900
             )
             Text(
@@ -372,7 +372,7 @@ private fun AdminBtmoCentersTab(
             ) {
                 Icon(Icons.Default.Add, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
-                Text("افزودن آموزشگاه یا مرکز آموزشی جدید", fontWeight = FontWeight.Bold)
+                Text("افزودن آموزشگاه یا مرکز آموزشی جدید", fontWeight = FontWeight.Normal)
             }
         }
 
@@ -411,7 +411,7 @@ private fun AdminBtmoCentersTab(
                                 text = "${center.name} ${center.certNote}".trim(),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MokAdminPalette.Navy900,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             val subInfo = listOfNotNull(
                                 center.city.takeIf { it.isNotBlank() },
@@ -539,7 +539,7 @@ private fun AdminBtmoCentersTab(
     if (del2 != null) {
         AlertDialog(
             onDismissRequest = { deleteStep2 = null },
-            title = { Text("تأیید مجدد و نهایی حذف نرم", fontWeight = FontWeight.Bold) },
+            title = { Text("تأیید مجدد و نهایی حذف نرم", fontWeight = FontWeight.Normal) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("با تأیید نهایی، مرکز «${del2.name}» با حذف نرم از فهرست عمومی خارج می‌شود اما تاریخچه مالی و درخواست‌های آن محفوظ می‌ماند.")
@@ -643,7 +643,7 @@ private fun AdminBtmoCenterEditorDialog(
                     Text(
                         text = if (initial.id.isBlank()) "افزودن آموزشگاه/مرکز BTMO" else "ویرایش مشخصات مرکز BTMO",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     OutlinedTextField(
                         value = name,
@@ -773,7 +773,7 @@ private fun AdminBtmoCenterEditorDialog(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("btmo_admin_center_save_btn")
                         ) {
-                            Text("ذخیره مرکز", fontWeight = FontWeight.Bold)
+                            Text("ذخیره مرکز", fontWeight = FontWeight.Normal)
                         }
                     }
                 }
@@ -825,7 +825,7 @@ private fun AdminBtmoIndividualsTab(
             ) {
                 Icon(Icons.Default.PersonAdd, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
-                Text("افزودن عضو فردی / هنرجو", fontWeight = FontWeight.Bold)
+                Text("افزودن عضو فردی / هنرجو", fontWeight = FontWeight.Normal)
             }
         }
 
@@ -871,7 +871,7 @@ private fun AdminBtmoIndividualsTab(
                                 text = member.resolvedName,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MokAdminPalette.Navy900,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = listOfNotNull(
@@ -914,7 +914,7 @@ private fun AdminBtmoIndividualsTab(
                                 text = "درخواست حذف عضویت توسط متقاضی: ${member.deleteRequestReason}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = StageBurgundy,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Normal,
                                 modifier = Modifier.padding(8.dp)
                             )
                         }
@@ -993,7 +993,7 @@ private fun AdminBtmoIndividualsTab(
                         Text(
                             text = if (draftMember.id.isBlank()) "افزودن عضو فردی" else "ویرایش عضو فردی",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         OutlinedTextField(value = firstName, onValueChange = { firstName = it }, label = { Text("نام *") }, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(value = lastName, onValueChange = { lastName = it }, label = { Text("نام خانوادگی") }, modifier = Modifier.fillMaxWidth())

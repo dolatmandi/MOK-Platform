@@ -140,7 +140,7 @@ fun ChatHeader(
                             text = "${JalaliCalendar.toPersianDigits(selectedMessageCount.toString())} پیام انتخاب‌شده",
                             style = MaterialTheme.typography.titleSmall,
                             color = palette.headerContent,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -254,7 +254,7 @@ fun ChatHeader(
                                                 text = displayTitle.trim().take(1).ifBlank { "گ" },
                                                 style = MaterialTheme.typography.titleMedium,
                                                 color = avatarBg,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Medium
                                             )
                                         }
                                     }
@@ -280,7 +280,7 @@ fun ChatHeader(
                                 text = displayTitle,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = palette.headerContent,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
@@ -307,7 +307,7 @@ fun ChatHeader(
                                         text = "$typer در حال نوشتن...",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = palette.accent,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Normal,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.testTag("chat_typing_indicator")
@@ -326,7 +326,7 @@ fun ChatHeader(
                                         text = statusText,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = statusColor,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontWeight = FontWeight.Normal,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.testTag("chat_online_members_count")
@@ -434,7 +434,7 @@ fun ChatHeader(
                                     )
                                 }
                                 DropdownMenuItem(
-                                    text = { Text("ظاهر و پس‌زمینه گفتگو", color = palette.headerContent, fontWeight = FontWeight.SemiBold) },
+                                    text = { Text("ظاهر و پس‌زمینه گفتگو", color = palette.headerContent, fontWeight = FontWeight.Normal) },
                                     leadingIcon = { Icon(Icons.Default.Palette, contentDescription = null, tint = palette.accent) },
                                     onClick = {
                                         menuExpanded = false
@@ -596,7 +596,7 @@ private fun ChatPinnedMessageBanner(
                     text = "پیام سنجاق‌شده • ${pinnedMessage.senderName.ifBlank { "عضو" }}",
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.accent,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

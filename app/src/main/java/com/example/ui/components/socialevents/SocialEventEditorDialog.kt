@@ -88,7 +88,7 @@ fun SocialEventEditorDialog(
             Text(
                 text = if (initialEvent == null) "ایجاد رویداد اجتماعی جدید" else "ویرایش رویداد اجتماعی",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
         },
         text = {
@@ -150,7 +150,7 @@ fun SocialEventEditorDialog(
                     modifier = Modifier.fillMaxWidth().testTag("event_editor_capacity")
                 )
 
-                Text("تاریخ و ساعت برگزاری (شمسی)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                Text("تاریخ و ساعت برگزاری (شمسی)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedTextField(
                         value = startYear,
@@ -366,7 +366,7 @@ fun SocialEventCancelDialog(
 
     AlertDialog(
         onDismissRequest = { if (!isBusy) onDismiss() },
-        title = { Text("لغو رویداد", fontWeight = FontWeight.Bold) },
+        title = { Text("لغو رویداد", fontWeight = FontWeight.Normal) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(

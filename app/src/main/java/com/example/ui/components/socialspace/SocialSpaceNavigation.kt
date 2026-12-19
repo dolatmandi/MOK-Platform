@@ -115,7 +115,7 @@ fun SocialSpaceTabStrip(
                                 locked -> palette.textMuted
                                 else -> palette.textPrimary
                             },
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
                             maxLines = 1
                         )
                         if (count > 0 && !locked) {
@@ -127,7 +127,7 @@ fun SocialSpaceTabStrip(
                                     text = formatPersianNumber(count),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (selected) palette.onActiveBlue else palette.activeBlue,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Normal,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                                 )
                             }
@@ -165,7 +165,7 @@ fun SocialSpaceSideNavRail(
                 text = "بخش‌های مجموعه",
                 style = MaterialTheme.typography.labelMedium,
                 color = palette.textMuted,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Normal,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
             )
             SocialSpaceTab.entries.forEach { tab ->
@@ -208,7 +208,7 @@ fun SocialSpaceSideNavRail(
                                 locked -> palette.textMuted
                                 else -> palette.textPrimary
                             },
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
@@ -222,7 +222,7 @@ fun SocialSpaceSideNavRail(
                                     text = formatPersianNumber(count),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (selected) palette.onActiveBlue else palette.textSecondary,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Normal,
                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                 )
                             }

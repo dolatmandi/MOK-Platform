@@ -128,7 +128,7 @@ fun SubscriptionCountdownBadge(
                 text = snapshot.labelFa,
                 style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
                 color = fg,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -204,7 +204,7 @@ fun ProfileUnifiedMembershipCard(
                         text = "وضعیت عضویت و اشتراک ۳۰ روزه",
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                 }
                 IconButton(
@@ -293,7 +293,7 @@ fun ProfileUnifiedMembershipCard(
                     text = "اشتراک‌های ۳۰ روزه",
                     style = MaterialTheme.typography.labelLarge,
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 subscriptionRecords.forEach { rec ->
                     ProfileSubscriptionRow(record = rec, nowMs = liveNowMs)
@@ -306,7 +306,7 @@ fun ProfileUnifiedMembershipCard(
                     text = "عضویت‌های دائمی و در انتظار تأیید کارشناس",
                     style = MaterialTheme.typography.labelLarge,
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 permanentRecords.forEach { rec ->
                     Row(
@@ -319,7 +319,7 @@ fun ProfileUnifiedMembershipCard(
                                 text = rec.entitlementTitleFa,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = rec.categoryFa.ifBlank { rec.tier.labelFa },
@@ -425,7 +425,7 @@ private fun ProfileSubscriptionRow(
                     text = record.entitlementTitleFa,
                     style = MaterialTheme.typography.bodyMedium,
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Normal,
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(Modifier.width(8.dp))
@@ -469,7 +469,7 @@ private fun ProfileSubscriptionRow(
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = if (snapshot.isExpired || snapshot.isExpiringSoon) progressColor else TextSecondary,
-                        fontWeight = if (snapshot.isExpired || snapshot.isExpiringSoon) FontWeight.Bold else FontWeight.Normal
+                        fontWeight = if (snapshot.isExpired || snapshot.isExpiringSoon) FontWeight.Normal else FontWeight.Normal
                     )
                 }
             }
@@ -507,7 +507,7 @@ fun MusicClinicMembershipRequestsCard(
                 text = "درخواست‌های رسمی کلینیک موسیقی",
                 style = MaterialTheme.typography.titleMedium,
                 color = DarkBrown,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
             Text(
                 text = "درخواست‌های زیر پس از ثبت، به‌صورت متمرکز در پنل مدیریت (مدیریت شماره‌ها) بررسی و توسط کارشناس تأیید یا فعال‌سازی می‌شوند.",
@@ -547,7 +547,7 @@ fun MusicClinicMembershipRequestsCard(
                                     text = title,
                                     style = MaterialTheme.typography.titleSmall,
                                     color = DarkBrown,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Medium
                                 )
                                 Text(
                                     text = subtitle,

@@ -99,7 +99,6 @@ data class AdminProfileDraft(
     val firstName: String = "",
     val lastName: String = "",
     val phone: String = "",
-    val nationalCode: String = "",
     val membershipCategory: String = "",
     val userLevel: String = "",
     val membershipStatus: String = "ACTIVE",
@@ -174,7 +173,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                         text = "امنیت مدیریت MOK، دسترسی ۶گانه و نشست‌ها",
                         style = MaterialTheme.typography.titleMedium,
                         color = GoldLight,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                 }
 
@@ -209,7 +208,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                     ) {
                         Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text("خروج از تمام نشست‌های قبلی", fontWeight = FontWeight.Bold)
+                        Text("خروج از تمام نشست‌های قبلی", fontWeight = FontWeight.Normal)
                     }
 
                     OutlinedButton(
@@ -234,7 +233,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                     text = "مدیریت سلسله‌مراتب مدیران و دسترسی‌ها فقط برای مالک اصلی، مالک فرعی و ادمین دارای مجوز مدیریت مدیران قابل انجام است.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = DarkBrown,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Normal,
                     modifier = Modifier.padding(16.dp)
                 )
             }
@@ -289,7 +288,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                 text = "سلسله‌مراتب مدیران و سطوح دسترسی (RBAC)",
                 style = MaterialTheme.typography.titleMedium,
                 color = DarkBrown,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
             Text(
                 text = when {
@@ -367,7 +366,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                 },
                                 style = MaterialTheme.typography.titleMedium,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = buildString {
@@ -386,7 +385,6 @@ fun LazyListScope.adminSecurityAndUsersSection(
                             )
                             val detailBits = buildList {
                                 if (account.phone.isNotBlank()) add("تماس: ${account.phone}")
-                                if (account.nationalCode.isNotBlank()) add("کد ملی: ${account.nationalCode}")
                                 if (account.membershipCategory.isNotBlank()) add("دسته: ${account.membershipCategory}")
                                 if (account.suspendedReason.isNotBlank()) add("علت تعلیق: ${account.suspendedReason}")
                                 add("وضعیت: ${account.resolvedAccountStatusPersian}")
@@ -414,7 +412,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                             text = "معلق موقت",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.Normal,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                         )
                                     }
@@ -428,7 +426,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                             text = "غیرفعال / لغوشده",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onErrorContainer,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.Normal,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                         )
                                     }
@@ -449,7 +447,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                                 text = "مالک اصلی",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = DarkBrown,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Normal
                                             )
                                         }
                                     }
@@ -470,7 +468,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                                 text = if (isSelf) "مالک فرعی (شما)" else "مالک فرعی",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = DarkBrown,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Normal
                                             )
                                         }
                                     }
@@ -484,7 +482,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                             text = if (account.mustChangePassword) "تغییر رمز اولیه" else "فعال",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = TraditionalJade,
-                                            fontWeight = FontWeight.SemiBold,
+                                            fontWeight = FontWeight.Normal,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                         )
                                     }
@@ -675,7 +673,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                     Text(
                                         text = "برکناری/حذف",
                                         color = MaterialTheme.colorScheme.error,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Normal,
                                         style = MaterialTheme.typography.labelSmall
                                     )
                                 }
@@ -694,7 +692,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                 text = "تخصیص نقش ۶گانه به اعضای اپلیکیشن (${managedUsers.size})",
                 style = MaterialTheme.typography.titleMedium,
                 color = DarkBrown,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
             Text(
                 text = "انتساب مستقیم نقش مهمان، عضو، دانش‌آموز، سفیر، مدیر تشکل و مالک روی پروفایل کاربران ثبت‌شده.",
@@ -722,7 +720,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                 text = "${appUser.name.ifBlank { appUser.userId }} (${appUser.phone.ifBlank { "بدون شماره" }})",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = buildString {
@@ -822,7 +820,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                         text = "گزارش ممیزی امنیتی مدیران (${auditLogs.size})",
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                 }
                 IconButton(
@@ -863,7 +861,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                 text = "${log.actionType} • ${log.targetType} (${log.targetId})",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 modifier = Modifier.weight(1f)
                             )
                             Surface(
@@ -874,7 +872,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                     text = if (isFailure) "ناموفق / مسدود" else "موفق",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (isFailure) MaterialTheme.colorScheme.error else TraditionalJade,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Normal,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }
@@ -915,7 +913,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                         text = "درخواست‌های تغییر اطلاعات هویتی و بازیابی استثنایی ($pendingChangeCount در انتظار)",
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = "بررسی و تأیید درخواست کاربرانی که شماره تماس یا اطلاعات هویتی ثبت‌شده آن‌ها تغییر کرده است.",
@@ -978,7 +976,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                     .ifBlank { "درخواست ${req.id}" },
                                 style = MaterialTheme.typography.titleSmall,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             Surface(
                                 color = statusColor.copy(alpha = 0.14f),
@@ -988,7 +986,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                     text = statusLabel,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = statusColor,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Normal,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
                             }
@@ -1037,7 +1035,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                         .height(48.dp)
                                         .testTag("id_change_approve_btn_${req.id}")
                                 ) {
-                                    Text("تأیید و اعمال", fontWeight = FontWeight.Bold)
+                                    Text("تأیید و اعمال", fontWeight = FontWeight.Normal)
                                 }
                                 Button(
                                     onClick = { showReviewDialog = false },
@@ -1050,7 +1048,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                                         .height(48.dp)
                                         .testTag("id_change_reject_btn_${req.id}")
                                 ) {
-                                    Text("رد درخواست", fontWeight = FontWeight.Bold)
+                                    Text("رد درخواست", fontWeight = FontWeight.Normal)
                                 }
                             }
                         }
@@ -1064,7 +1062,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                             Text(
                                 text = if (approve) "تأیید تغییر اطلاعات هویتی" else "رد درخواست تغییر هویت",
                                 color = DarkBrown,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Normal
                             )
                         },
                         text = {
@@ -1116,10 +1114,10 @@ fun LazyListScope.adminSecurityAndUsersSection(
                 text = "گزارش امنیتی عملیات بازیابی (${recoveryAuditLogs.size})",
                 style = MaterialTheme.typography.titleMedium,
                 color = DarkBrown,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
             Text(
-                text = "تمامی تلاش‌ها، خطاها، مسدودسازی‌های موقت و بازیابی‌های موفق بدون افشای کد ملی ثبت می‌شوند.",
+                text = "تمامی تلاش‌ها، خطاها، مسدودسازی‌های موقت و بازیابی‌های موفق با رعایت اصول امنیتی ثبت می‌شوند.",
                 style = MaterialTheme.typography.bodySmall,
                 color = DeepGold
             )
@@ -1143,7 +1141,7 @@ fun LazyListScope.adminSecurityAndUsersSection(
                             text = "${log.eventType} • ${log.phone.ifBlank { log.userId }}",
                             style = MaterialTheme.typography.labelLarge,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         Text(
                             text = "IP: ${log.clientIp.ifBlank { "—" }} • دستگاه: ${log.deviceHint.ifBlank { "—" }} • ${log.createdAt}",
@@ -1181,7 +1179,6 @@ fun AddBackendAdminDialog(
     var firstName by remember { mutableStateOf("") }
     var lastName by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
-    var nationalCode by remember { mutableStateOf("") }
     var membershipCategory by remember { mutableStateOf("") }
     var displayTitle by remember { mutableStateOf("") }
     var membershipStatus by remember { mutableStateOf("ACTIVE") }
@@ -1216,7 +1213,7 @@ fun AddBackendAdminDialog(
                         text = "افزودن مدیر جدید MOK",
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Column(
                         modifier = Modifier
@@ -1252,22 +1249,13 @@ fun AddBackendAdminDialog(
                     )
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = phone,
-                        onValueChange = { phone = it },
-                        label = { Text("شماره تماس") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = nationalCode,
-                        onValueChange = { nationalCode = it },
-                        label = { Text("کد ملی") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+                OutlinedTextField(
+                    value = phone,
+                    onValueChange = { phone = it },
+                    label = { Text("شماره تماس") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
 
                 OutlinedTextField(
                     value = membershipCategory,
@@ -1419,7 +1407,6 @@ fun AddBackendAdminDialog(
                                         firstName = firstName.trim(),
                                         lastName = lastName.trim(),
                                         phone = phone.trim(),
-                                        nationalCode = nationalCode.trim(),
                                         membershipCategory = membershipCategory.trim(),
                                         userLevel = selectedRole,
                                         membershipStatus = membershipStatus,
@@ -1484,7 +1471,6 @@ fun EditBackendAdminDialog(
     var firstName by remember(account) { mutableStateOf(account.firstName) }
     var lastName by remember(account) { mutableStateOf(account.lastName) }
     var phone by remember(account) { mutableStateOf(account.phone) }
-    var nationalCode by remember(account) { mutableStateOf(account.nationalCode) }
     var membershipCategory by remember(account) { mutableStateOf(account.membershipCategory) }
     var userLevel by remember(account) { mutableStateOf(account.userLevel.ifBlank { account.role }) }
     var membershipStatus by remember(account) { mutableStateOf(account.resolvedAccountStatus) }
@@ -1524,7 +1510,7 @@ fun EditBackendAdminDialog(
                         text = "ویرایش کامل مدیر: ${account.fullName}",
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Column(
                         modifier = Modifier
@@ -1560,22 +1546,13 @@ fun EditBackendAdminDialog(
                         modifier = Modifier.weight(1f).testTag("edit_admin_lastname_input")
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = phone,
-                        onValueChange = { phone = it },
-                        label = { Text("شماره تماس") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f).testTag("edit_admin_phone_input")
-                    )
-                    OutlinedTextField(
-                        value = nationalCode,
-                        onValueChange = { nationalCode = it },
-                        label = { Text("کد ملی") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f).testTag("edit_admin_national_code_input")
-                    )
-                }
+                OutlinedTextField(
+                    value = phone,
+                    onValueChange = { phone = it },
+                    label = { Text("شماره تماس") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("edit_admin_phone_input")
+                )
                 OutlinedTextField(
                     value = membershipCategory,
                     onValueChange = { membershipCategory = it },
@@ -1727,7 +1704,7 @@ fun EditBackendAdminDialog(
                     ) {
                         Icon(Icons.Default.DeleteForever, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                         Spacer(Modifier.width(6.dp))
-                        Text("برکناری و حذف کامل مدیر", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                        Text("برکناری و حذف کامل مدیر", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Normal)
                     }
                 }
                     }
@@ -1758,7 +1735,6 @@ fun EditBackendAdminDialog(
                                         firstName = firstName.trim(),
                                         lastName = lastName.trim(),
                                         phone = phone.trim(),
-                                        nationalCode = nationalCode.trim(),
                                         membershipCategory = membershipCategory.trim(),
                                         userLevel = userLevel.trim(),
                                         membershipStatus = membershipStatus,
@@ -1807,7 +1783,7 @@ fun ConfirmRemoveAdminDialog(
             Text(
                 text = "تأیید برکناری یا حذف حساب مدیر",
                 color = MaterialTheme.colorScheme.error,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Normal
             )
         },
         text = {
@@ -1816,7 +1792,7 @@ fun ConfirmRemoveAdminDialog(
                     text = "آیا از عملیات روی حساب مدیر «${account.fullName}» (@${account.username}) مطمئن هستید؟",
                     style = MaterialTheme.typography.bodyMedium,
                     color = DarkBrown,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Normal
                 )
                 Text(
                     text = "بلافاصله تمامی نشست‌ها و توکن‌های فعال این حساب باطل می‌شوند و گزارش ممیزی بدون حذف سوابق تاریخی ثبت خواهد شد.",
@@ -1913,14 +1889,13 @@ fun OwnAdminProfileDialog(
     var phone by remember(session, existingRecord) {
         mutableStateOf(existingRecord?.phone?.ifBlank { session.phone } ?: session.phone)
     }
-    var nationalCode by remember(existingRecord) { mutableStateOf(existingRecord?.nationalCode.orEmpty()) }
     var membershipCategory by remember(existingRecord) { mutableStateOf(existingRecord?.membershipCategory.orEmpty()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = WarmWhite,
         title = {
-            Text("ویرایش اطلاعات پروفایل مدیریت", color = DarkBrown, fontWeight = FontWeight.Bold)
+            Text("ویرایش اطلاعات پروفایل مدیریت", color = DarkBrown, fontWeight = FontWeight.Normal)
         },
         text = {
             Column(
@@ -1963,13 +1938,6 @@ fun OwnAdminProfileDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
-                    value = nationalCode,
-                    onValueChange = { nationalCode = it },
-                    label = { Text("کد ملی") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
                     value = membershipCategory,
                     onValueChange = { membershipCategory = it },
                     label = { Text("دسته‌بندی عضویت") },
@@ -1987,7 +1955,6 @@ fun OwnAdminProfileDialog(
                             firstName = firstName.trim(),
                             lastName = lastName.trim(),
                             phone = phone.trim(),
-                            nationalCode = nationalCode.trim(),
                             membershipCategory = membershipCategory.trim()
                         )
                     )
@@ -2023,7 +1990,7 @@ fun AdminAccountDetailsDialog(
             Text(
                 text = "جزئیات کامل حساب مدیر",
                 color = DarkBrown,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Normal
             )
         },
         text = {
@@ -2046,7 +2013,7 @@ fun AdminAccountDetailsDialog(
                     text = "${admin.fullName} (@${admin.username})",
                     style = MaterialTheme.typography.titleMedium,
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 val roleDisplay = when {
                     admin.resolvedIsPrimaryOwner -> "مالک اصلی سیستم (رتبه ۱۰۰)"
@@ -2060,9 +2027,6 @@ fun AdminAccountDetailsDialog(
                 }
                 if (admin.phone.isNotBlank()) {
                     Text("شماره تماس: ${admin.phone}", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
-                }
-                if (admin.nationalCode.isNotBlank()) {
-                    Text("کد ملی: ${admin.nationalCode}", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
                 }
                 if (orgName.isNotBlank()) {
                     Text("تشکل تحت مدیریت: $orgName", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
@@ -2092,7 +2056,7 @@ fun AdminAccountDetailsDialog(
                         text = "وابستگی‌های دیتابیس (تیکت‌ها: ${payload.ticketsCount} • درخواست‌ها: ${payload.requestsCount} • پیام‌ها: ${payload.messagesCount})",
                         style = MaterialTheme.typography.labelMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Normal
                     )
                     Text(
                         text = if (payload.totalDependencies > 0) {
@@ -2105,7 +2069,7 @@ fun AdminAccountDetailsDialog(
                     )
                     if (payload.recentAuditLogs.isNotEmpty()) {
                         HorizontalDivider(color = GoldAccent.copy(alpha = 0.35f))
-                        Text("آخرین رویدادهای ممیزی مرتبط:", style = MaterialTheme.typography.labelMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                        Text("آخرین رویدادهای ممیزی مرتبط:", style = MaterialTheme.typography.labelMedium, color = DarkBrown, fontWeight = FontWeight.Normal)
                         payload.recentAuditLogs.take(5).forEach { log ->
                             Text(
                                 text = "• ${log.actionType} (${log.result}) • ${log.summary.ifBlank { log.createdAt }}",
@@ -2119,7 +2083,7 @@ fun AdminAccountDetailsDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("بستن", color = DarkBrown, fontWeight = FontWeight.Bold)
+                Text("بستن", color = DarkBrown, fontWeight = FontWeight.Normal)
             }
         }
     )
@@ -2161,7 +2125,7 @@ fun ResetAdminPasswordDialog(
                         text = "تعیین و بازنشانی رمز مدیر: ${account.fullName}",
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = "رمز قبلی هرگز نمایش داده نمی‌شود و رمز جدید به‌صورت رمزنگاری‌شده ذخیره می‌گردد. با تأیید این عملیات، تمام نشست‌های فعال (@${account.username}) فوراً باطل می‌شوند.",
@@ -2283,7 +2247,7 @@ fun ConfirmSuspendAdminDialog(
                         text = if (suspend) "تعلیق موقت حساب مدیر" else "رفع تعلیق و فعال‌سازی مجدد",
                         style = MaterialTheme.typography.titleMedium,
                         color = if (suspend) MaterialTheme.colorScheme.error else TraditionalJade,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = if (suspend) {

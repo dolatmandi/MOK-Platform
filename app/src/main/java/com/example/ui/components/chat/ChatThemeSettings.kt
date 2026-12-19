@@ -95,7 +95,7 @@ fun ChatLivePreviewCard(
                                 text = "استاد کمانچه",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = senderColorFor("preview_sender", previewPalette.isDark),
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = "سلام! تمرین قطعات امروز ساعت ۱۷ شروع می‌شود 🎻",
@@ -166,7 +166,7 @@ fun ChatThemeModeSection(
             text = "حالت نمایش گفتگو",
             style = MaterialTheme.typography.titleSmall,
             color = palette.headerContent,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Medium
         )
 
         ChatThemeMode.entries.forEach { mode ->
@@ -210,7 +210,7 @@ fun ChatThemeModeSection(
                             text = mode.labelFa,
                             style = MaterialTheme.typography.bodyMedium,
                             color = palette.headerContent,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Normal
                         )
                         Text(
                             text = mode.subtitleFa,
@@ -249,7 +249,7 @@ fun ChatThemeModeSection(
                             text = "طرح‌های ظریف روی پس‌زمینه",
                             style = MaterialTheme.typography.bodyMedium,
                             color = palette.headerContent,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Normal
                         )
                         Text(
                             text = "نمایش نت‌های موسیقی و نقوش هندسی روی رنگ‌های ساده",
@@ -276,13 +276,13 @@ fun ChatThemeModeSection(
                         text = "لایه تیرگی پس‌زمینه (خوانایی متن)",
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.headerContent,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Normal
                     )
                     Text(
                         text = pct,
                         style = MaterialTheme.typography.labelMedium,
                         color = palette.accent,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Normal
                     )
                 }
                 Slider(

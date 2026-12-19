@@ -162,14 +162,14 @@ fun SmartMembershipResultsSection(
                             text = "دسترسی‌های فعال‌شده شما",
                             style = MaterialTheme.typography.titleLarge,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             modifier = Modifier.testTag("smart_results_title")
                         )
                         Text(
                             text = "${submission.category.titleFa} • ${evaluation.activatedSections.size} بخش فعال",
                             style = MaterialTheme.typography.labelLarge,
                             color = accent,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Medium
                         )
                     }
                 }
@@ -188,7 +188,7 @@ fun SmartMembershipResultsSection(
                             text = "نام و نام خانوادگی: ${submission.demographics.fullName}",
                             style = MaterialTheme.typography.bodySmall,
                             color = DarkBrown,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Normal
                         )
                         Text(
                             text = "شماره تماس: ${submission.demographics.normalizedPhone()} | سن: ${submission.demographics.normalizedAge()} | جنسیت: ${submission.demographics.gender}",
@@ -200,7 +200,7 @@ fun SmartMembershipResultsSection(
                                 text = submission.instrumentAndStyleSummary,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = ClassicalNavy,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Normal
                             )
                         }
                         if (submission.submittedAtText.isNotBlank()) {
@@ -233,7 +233,7 @@ fun SmartMembershipResultsSection(
                     ) {
                         Icon(Icons.Default.Edit, contentDescription = null, tint = DeepGold, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("ویرایش پاسخ‌ها", color = DarkBrown, fontWeight = FontWeight.Bold)
+                        Text("ویرایش پاسخ‌ها", color = DarkBrown, fontWeight = FontWeight.Normal)
                     }
                     OutlinedButton(
                         onClick = onEditCategoryOrInfo,
@@ -242,7 +242,7 @@ fun SmartMembershipResultsSection(
                             .heightIn(min = 48.dp)
                             .testTag("smart_results_edit_profile_btn")
                     ) {
-                        Text("تغییر تشکل / مشخصات", color = accent, fontWeight = FontWeight.Bold)
+                        Text("تغییر تشکل / مشخصات", color = accent, fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -264,7 +264,7 @@ fun SmartMembershipResultsSection(
                         text = "هنوز هیچ دسترسی فعالی انتخاب نشده است",
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = "بر اساس پاسخ‌های «خیر» شما در پرسشنامه، بخشی فعال نشده است. هر زمان که مایل باشید می‌توانید پاسخ‌های خود را ویرایش کنید تا بخش‌های مرتبط با علاقه‌مندی شما فعال شوند.",
@@ -278,7 +278,7 @@ fun SmartMembershipResultsSection(
                             .fillMaxWidth()
                             .testTag("smart_results_empty_edit_btn")
                     ) {
-                        Text("ویرایش پاسخ‌های پرسشنامه", color = LuxuryBlack, fontWeight = FontWeight.Bold)
+                        Text("ویرایش پاسخ‌های پرسشنامه", color = LuxuryBlack, fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -339,13 +339,13 @@ private fun SmartAccessSectionCard(
                         text = section.titleFa,
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = section.destinationPathFa,
                         style = MaterialTheme.typography.labelSmall,
                         color = accent,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Normal
                     )
                 }
                 Surface(
@@ -368,7 +368,7 @@ private fun SmartAccessSectionCard(
                             text = "فعال",
                             style = MaterialTheme.typography.labelSmall,
                             color = SuccessGreen,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Normal
                         )
                     }
                 }
@@ -396,7 +396,7 @@ private fun SmartAccessSectionCard(
                     .heightIn(min = 48.dp)
                     .testTag("smart_access_enter_btn_${section.key}")
             ) {
-                Text("ورود به بخش", fontWeight = FontWeight.Bold, color = GoldLight)
+                Text("ورود به بخش", fontWeight = FontWeight.Normal, color = GoldLight)
                 Spacer(Modifier.width(6.dp))
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
@@ -458,7 +458,7 @@ fun SmartMembershipEntryCard(
                         text = "پروفایل هوشمند عضویت در تشکل‌های MOK",
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                 }
             }
@@ -487,7 +487,7 @@ fun SmartMembershipEntryCard(
                 ) {
                     Text(
                         text = if (savedProfile != null) "تکمیل / ویرایش پرسشنامه" else "شروع پروفایل هوشمند",
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Normal,
                         color = LuxuryBlack
                     )
                 }
@@ -500,7 +500,7 @@ fun SmartMembershipEntryCard(
                             .heightIn(min = 48.dp)
                             .testTag("${testTagPrefix}_open_results_btn")
                     ) {
-                        Text("دسترسی‌های من (${savedProfile.activatedSections.size})", fontWeight = FontWeight.Bold)
+                        Text("دسترسی‌های من (${savedProfile.activatedSections.size})", fontWeight = FontWeight.Normal)
                     }
                 }
             }

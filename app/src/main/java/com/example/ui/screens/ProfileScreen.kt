@@ -132,7 +132,6 @@ data class FullProfileUpdatePayload(
     val firstName: String,
     val lastName: String,
     val phone: String,
-    val nationalId: String,
     val position: UserPosition,
     val organizationId: String,
     val role: UserRole,
@@ -140,7 +139,10 @@ data class FullProfileUpdatePayload(
     val ageGroup: String,
     val primaryInstrument: String,
     val goalSummary: String,
-    val avatarUrl: String? = null
+    val avatarUrl: String? = null,
+    val city: String = "",
+    val specialty: String = "",
+    val bio: String = ""
 )
 
 private fun normalizeProfileDigits(raw: String): String {
@@ -215,8 +217,6 @@ fun ProfileScreen(
         organizations.firstOrNull { it.id == portalSession.organizationId }?.name
             ?: if (portalSession.organizationId.isNotBlank()) portalSession.organizationId else "ثبت‌نشده"
     }
-    val nationalId = portalSession.resolvedNationalId
-    var revealNationalId by remember { mutableStateOf(false) }
 
     var showEditDialog by remember { mutableStateOf(false) }
     var showAvatarOptionsDialog by remember { mutableStateOf(false) }
@@ -322,7 +322,7 @@ fun ProfileScreen(
                                 },
                                 style = MaterialTheme.typography.titleLarge,
                                 color = WarmWhite,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 modifier = Modifier.testTag("profile_display_name")
                             )
                             if (portalSession.authenticated && portalSession.resolvedPublicUsername.isNotBlank()) {
@@ -330,7 +330,7 @@ fun ProfileScreen(
                                     text = portalSession.formattedPublicUsername,
                                     style = MaterialTheme.typography.labelLarge,
                                     color = GoldLight,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Medium,
                                     modifier = Modifier.testTag("profile_public_username_badge")
                                 )
                             }
@@ -362,7 +362,7 @@ fun ProfileScreen(
                                 text = "ورود یا ثبت‌نام یکپارچه",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = "مشاهده بخش‌های عمومی بدون ثبت‌نام آزاد است. برای ذخیره پروفایل، پیگیری درخواست‌ها و امکانات عضویت می‌توانید وارد حساب خود شوید یا ثبت‌نام کنید.",
@@ -382,7 +382,7 @@ fun ProfileScreen(
                                 ) {
                                     Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null, tint = GoldLight)
                                     Spacer(Modifier.width(6.dp))
-                                    Text("ورود", fontWeight = FontWeight.Bold)
+                                    Text("ورود", fontWeight = FontWeight.Normal)
                                 }
                                 OutlinedButton(
                                     onClick = { onOpenAuth(true) },
@@ -394,21 +394,22 @@ fun ProfileScreen(
                                         .height(50.dp)
                                         .testTag("profile_register_btn")
                                 ) {
-                                    Text("ثبت‌نام", fontWeight = FontWeight.Bold)
+                                    Text("ثبت‌نام", fontWeight = FontWeight.Normal)
                                 }
                             }
                         }
                     }
                 }
             } else {
-                if (!portalSession.hasCompleteIdentity) {
+                if (!portalSession.resolvedHasProfileCreated || portalSession.profileCompletionPercent < 100) {
                     item {
+                        val hasAnyProfile = portalSession.resolvedHasProfileCreated
                         BetmoLuxuryGlassCard(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("profile_incomplete_identity_banner"),
+                                .testTag("profile_optional_completion_banner"),
                             shape = RoundedCornerShape(18.dp),
-                            borderStroke = BorderStroke(1.3.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.7f))
+                            borderStroke = BorderStroke(1.2.dp, DeepGold.copy(alpha = 0.55f))
                         ) {
                             Column(
                                 modifier = Modifier.padding(16.dp),
@@ -416,24 +417,28 @@ fun ProfileScreen(
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.WarningAmber,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.error
-                                    )
                                     Text(
-                                        text = "تکمیل مشخصات هویتی اجباری",
+                                        text = if (hasAnyProfile) {
+                                            "پروفایل اختیاری (${com.example.util.JalaliCalendar.toPersianDigits(portalSession.profileCompletionPercent.toString())}٪ تکمیل‌شده)"
+                                        } else {
+                                            "تشکیل پروفایل (کاملاً اختیاری)"
+                                        },
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.error,
-                                        fontWeight = FontWeight.Bold
+                                        color = DarkBrown,
+                                        fontWeight = FontWeight.Medium
                                     )
                                 }
                                 Text(
-                                    text = "برای دسترسی به امکانات کامل عضویت، گفتگوها و ثبت درخواست‌ها باید نام، نام خانوادگی، شماره موبایل معتبر و کد ملی ۱۰ رقمی خود را ثبت کنید.",
+                                    text = if (hasAnyProfile) {
+                                        "در صورت تمایل می‌توانید سایر فیلدها را به‌صورت تدریجی تکمیل یا ویرایش کنید. در فرم‌های درخواست نیز اطلاعات فعلی پروفایل شما به‌صورت خودکار پر می‌شوند."
+                                    } else {
+                                        "بدون نیاز به تشکیل پروفایل می‌توانید از امکانات برنامه استفاده کنید. هر زمان مایل بودید، پروفایل خود را به دلخواه و به‌صورت تدریجی ایجاد کنید."
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = DarkBrown
+                                    color = DarkBrown.copy(alpha = 0.85f)
                                 )
                                 Button(
                                     onClick = { showEditDialog = true },
@@ -447,8 +452,8 @@ fun ProfileScreen(
                                         .testTag("profile_complete_identity_btn")
                                 ) {
                                     Text(
-                                        text = com.example.ui.cms.mokCmsText("profile.btn.edit_identity", "تکمیل مشخصات هویتی"),
-                                        fontWeight = FontWeight.Bold
+                                        text = if (hasAnyProfile) "تکمیل / ویرایش پروفایل" else "ایجاد پروفایل اختیاری",
+                                        fontWeight = FontWeight.Normal
                                     )
                                 }
                             }
@@ -473,10 +478,10 @@ fun ProfileScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "خلاصه حساب کاربری و مشخصات هویتی",
+                                    text = "خلاصه حساب کاربری و مشخصات پروفایل",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = DarkBrown,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     modifier = Modifier.weight(1f)
                                 )
                                 IconButton(
@@ -505,49 +510,6 @@ fun ProfileScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "کد ملی (فقط قابل مشاهده برای مالک)",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = DarkBrown.copy(alpha = 0.72f),
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(
-                                        text = when {
-                                            nationalId.isBlank() -> "ثبت‌نشده"
-                                            revealNationalId -> nationalId
-                                            else -> IdentityValidators.maskNationalId(nationalId)
-                                        },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = DarkBrown,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.testTag("profile_national_id_value")
-                                    )
-                                    if (nationalId.isNotBlank()) {
-                                        IconButton(
-                                            onClick = { revealNationalId = !revealNationalId },
-                                            modifier = Modifier
-                                                .size(48.dp)
-                                                .testTag("profile_national_id_toggle_btn")
-                                        ) {
-                                            Icon(
-                                                imageVector = if (revealNationalId) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                                contentDescription = if (revealNationalId) "مخفی کردن کد ملی" else "نمایش کد ملی",
-                                                tint = DeepGold,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
                                     text = "نام کاربری عمومی",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = DarkBrown.copy(alpha = 0.72f),
@@ -561,7 +523,7 @@ fun ProfileScreen(
                                         text = portalSession.formattedPublicUsername.ifBlank { "تعیین‌نشده" },
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = DeepGold,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Normal,
                                         modifier = Modifier.testTag("profile_public_username_value")
                                     )
                                     if (onUpdatePublicUsername != null) {
@@ -573,10 +535,22 @@ fun ProfileScreen(
                                         ) {
                                             Icon(Icons.Default.AlternateEmail, contentDescription = null, tint = DeepGold, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(2.dp))
-                                            Text("تغییر", color = DarkBrown, fontWeight = FontWeight.Bold)
+                                            Text("تغییر", color = DarkBrown, fontWeight = FontWeight.Normal)
                                         }
                                     }
                                 }
+                            }
+                            if (portalSession.resolvedCity.isNotBlank()) {
+                                ProfileInfoRow("شهر", portalSession.resolvedCity)
+                            }
+                            if (portalSession.resolvedSpecialty.isNotBlank()) {
+                                ProfileInfoRow("تخصص / گرایش", portalSession.resolvedSpecialty)
+                            }
+                            if (portalSession.primaryInstrument.isNotBlank()) {
+                                ProfileInfoRow("ساز تخصصی", portalSession.primaryInstrument)
+                            }
+                            if (portalSession.resolvedBio.isNotBlank()) {
+                                ProfileInfoRow("معرفی / هدف", portalSession.resolvedBio)
                             }
                             if (portalSession.isAdminOrOwner) {
                                 ProfileInfoRow("شناسه داخلی سیستم (فقط مدیریت)", portalSession.userId)
@@ -687,7 +661,7 @@ fun ProfileScreen(
                                         text = "عضویت‌ها و گروه‌های فعال",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = DarkBrown,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Medium
                                     )
                                 }
                                 if (selectedHouseName != null) {
@@ -758,7 +732,7 @@ fun ProfileScreen(
                                     text = "پیگیری درخواست‌ها و سوابق (${requests.size})",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = DarkBrown,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Medium
                                 )
                                 if (requests.isEmpty()) {
                                     Text(
@@ -784,14 +758,14 @@ fun ProfileScreen(
                                                         text = req.targetTitle.ifBlank { req.requestType },
                                                         style = MaterialTheme.typography.labelLarge,
                                                         color = DarkBrown,
-                                                        fontWeight = FontWeight.Bold,
+                                                        fontWeight = FontWeight.Medium,
                                                         modifier = Modifier.weight(1f)
                                                     )
                                                     Text(
                                                         text = UserRequestStatus.labelFa(req.status),
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = DeepGold,
-                                                        fontWeight = FontWeight.Bold
+                                                        fontWeight = FontWeight.Normal
                                                     )
                                                 }
                                                 if (req.status.equals("APPROVED", ignoreCase = true) && req.oneTimeCode.isNotBlank()) {
@@ -799,7 +773,7 @@ fun ProfileScreen(
                                                         text = "کد ۶ رقمی یک‌بارمصرف: ${req.oneTimeCode}",
                                                         style = MaterialTheme.typography.labelMedium,
                                                         color = TraditionalJade,
-                                                        fontWeight = FontWeight.Bold
+                                                        fontWeight = FontWeight.Normal
                                                     )
                                                 }
                                                 if (req.reviewNotes.isNotBlank()) {
@@ -827,7 +801,7 @@ fun ProfileScreen(
                                     text = "حساب مدیریت فعال است",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = DarkBrown,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Medium
                                 )
                                 Text(
                                     text = "نشست مدیریت شما به‌صورت امن ذخیره شده است. مدیریت محتوا، درخواست‌ها و تنظیمات سیستم از طریق پنل مدیریت انجام می‌شود.",
@@ -843,7 +817,7 @@ fun ProfileScreen(
                                 ) {
                                     Icon(Icons.Default.AdminPanelSettings, contentDescription = null, tint = LuxuryBlack)
                                     Spacer(Modifier.width(8.dp))
-                                    Text("ورود به پنل مدیریت", fontWeight = FontWeight.Bold, color = LuxuryBlack)
+                                    Text("ورود به پنل مدیریت", fontWeight = FontWeight.Normal, color = LuxuryBlack)
                                 }
                             }
                         }
@@ -861,7 +835,7 @@ fun ProfileScreen(
                             text = "امکانات حساب و تنظیمات",
                             style = MaterialTheme.typography.titleSmall,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
 
                         Row(
@@ -932,7 +906,7 @@ fun ProfileScreen(
                                 Spacer(Modifier.width(8.dp))
                                 Text(
                                     text = com.example.ui.cms.mokCmsText("profile.btn.logout", "خروج از حساب کاربری"),
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Normal
                                 )
                             }
                         }
@@ -980,7 +954,7 @@ fun ProfileScreen(
                                 text = "درباره ما",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 modifier = Modifier.testTag("profile_about_us_label")
                             )
                             Text(
@@ -1022,7 +996,7 @@ fun ProfileScreen(
                             payload.ageGroup,
                             payload.primaryInstrument,
                             payload.goalSummary,
-                            mapOf("nationalId" to payload.nationalId)
+                            emptyMap()
                         )
                     } else {
                         onUpdateProfile(
@@ -1110,7 +1084,6 @@ private fun ProfileEditDialog(
         )
     }
     var phone by remember(portalSession) { mutableStateOf(portalSession.phone) }
-    var nationalId by remember(portalSession) { mutableStateOf(portalSession.resolvedNationalId) }
     var position by remember(portalSession) { mutableStateOf(portalSession.position) }
     var role by remember(portalSession) { mutableStateOf(portalSession.role) }
     var organizationId by remember(portalSession) { mutableStateOf(portalSession.organizationId) }
@@ -1118,6 +1091,9 @@ private fun ProfileEditDialog(
     var ageGroup by remember(portalSession) { mutableStateOf(portalSession.ageGroup) }
     var primaryInstrument by remember(portalSession) { mutableStateOf(portalSession.primaryInstrument) }
     var goalSummary by remember(portalSession) { mutableStateOf(portalSession.goalSummary) }
+    var city by remember(portalSession) { mutableStateOf(portalSession.resolvedCity) }
+    var specialty by remember(portalSession) { mutableStateOf(portalSession.resolvedSpecialty) }
+    var bio by remember(portalSession) { mutableStateOf(portalSession.resolvedBio) }
     var avatarUrl by remember(portalSession) { mutableStateOf(portalSession.resolvedAvatarUrl) }
     var avatarUploading by remember { mutableStateOf(false) }
     var validationError by remember { mutableStateOf<String?>(null) }
@@ -1171,7 +1147,7 @@ private fun ProfileEditDialog(
                 text = "ویرایش مشخصات کاربری",
                 style = MaterialTheme.typography.titleLarge,
                 color = DarkBrown,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
         },
         text = {
@@ -1217,7 +1193,7 @@ private fun ProfileEditDialog(
                                     text = "تصویر پروفایل",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = DarkBrown,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Medium
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     OutlinedButton(
@@ -1255,10 +1231,15 @@ private fun ProfileEditDialog(
                             }
                         }
                     }
+                    Text(
+                        text = "تمامی فیلدها اختیاری هستند؛ می‌توانید پروفایل را به‌صورت تدریجی و مرحله‌به‌مرحله ذخیره کنید.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = DeepGold
+                    )
                     OutlinedTextField(
                         value = firstName,
                         onValueChange = { firstName = it; validationError = null },
-                        label = { Text("نام") },
+                        label = { Text("نام (اختیاری)") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1267,7 +1248,7 @@ private fun ProfileEditDialog(
                     OutlinedTextField(
                         value = lastName,
                         onValueChange = { lastName = it; validationError = null },
-                        label = { Text("نام خانوادگی") },
+                        label = { Text("نام خانوادگی (اختیاری)") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1282,21 +1263,12 @@ private fun ProfileEditDialog(
                             .fillMaxWidth()
                             .testTag("profile_phone_input")
                     )
-                    OutlinedTextField(
-                        value = nationalId,
-                        onValueChange = { nationalId = it; validationError = null },
-                        label = { Text("کد ملی (۱۰ رقم)") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("profile_national_id_input")
-                    )
 
                     Text(
                         text = "دسته‌بندی عضویت",
                         style = MaterialTheme.typography.labelLarge,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1320,7 +1292,7 @@ private fun ProfileEditDialog(
                         text = "تشکل فعال",
                         style = MaterialTheme.typography.labelLarge,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1363,7 +1335,7 @@ private fun ProfileEditDialog(
                             text = "سطح کاربری",
                             style = MaterialTheme.typography.labelLarge,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                     }
                     if (canEditAdminFields) {
@@ -1417,7 +1389,7 @@ private fun ProfileEditDialog(
                             text = "وضعیت عضویت",
                             style = MaterialTheme.typography.labelLarge,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                     }
                     if (canEditAdminFields) {
@@ -1457,9 +1429,27 @@ private fun ProfileEditDialog(
                     }
 
                     OutlinedTextField(
+                        value = city,
+                        onValueChange = { city = it },
+                        label = { Text("شهر (اختیاری)") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("profile_city_input")
+                    )
+                    OutlinedTextField(
+                        value = specialty,
+                        onValueChange = { specialty = it },
+                        label = { Text("تخصص / گرایش موسیقی (اختیاری)") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("profile_specialty_input")
+                    )
+                    OutlinedTextField(
                         value = primaryInstrument,
                         onValueChange = { primaryInstrument = it },
-                        label = { Text("ساز تخصصی یا حوزه علاقه") },
+                        label = { Text("ساز تخصصی یا حوزه علاقه (اختیاری)") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1468,12 +1458,22 @@ private fun ProfileEditDialog(
                     OutlinedTextField(
                         value = goalSummary,
                         onValueChange = { goalSummary = it },
-                        label = { Text("هدف از فعالیت در جامعه موسیقی") },
+                        label = { Text("هدف از فعالیت در جامعه موسیقی (اختیاری)") },
                         minLines = 2,
                         maxLines = 3,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("profile_goal_input")
+                    )
+                    OutlinedTextField(
+                        value = bio,
+                        onValueChange = { bio = it },
+                        label = { Text("بیوگرافی و معرفی کوتاه (اختیاری)") },
+                        minLines = 2,
+                        maxLines = 3,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("profile_bio_input")
                     )
 
                     if (!validationError.isNullOrBlank()) {
@@ -1502,24 +1502,13 @@ private fun ProfileEditDialog(
                     val cleanFirst = firstName.trim()
                     val cleanLast = lastName.trim()
                     val rawPhoneTrimmed = phone.trim()
-                    val normalizedPhone = IdentityValidators.normalizeIranianMobile(rawPhoneTrimmed)
-                    val cleanNationalId = IdentityValidators.normalizeNationalId(nationalId)
+                    val normalizedPhone = if (rawPhoneTrimmed.isNotEmpty()) {
+                        IdentityValidators.normalizeIranianMobile(rawPhoneTrimmed)
+                    } else null
 
                     when {
-                        cleanFirst.length < 2 || (!canEditAdminFields && cleanLast.length < 2) -> {
-                            validationError = "نام و نام خانوادگی معتبر وارد کنید."
-                        }
-                        !canEditAdminFields && normalizedPhone == null -> {
-                            validationError = "شماره موبایل اجباری است و باید ۱۱ رقم و با 09 شروع شود."
-                        }
-                        canEditAdminFields && rawPhoneTrimmed.isNotEmpty() && normalizedPhone == null -> {
-                            validationError = "شماره تماس باید ۱۱ رقم و با 09 شروع شود."
-                        }
-                        !canEditAdminFields && !IdentityValidators.isValidIranianNationalId(cleanNationalId) -> {
-                            validationError = "کد ملی اجباری و نامعتبر است (۱۰ رقم معتبر با رقم کنترل صحیح)."
-                        }
-                        canEditAdminFields && cleanNationalId.isNotEmpty() && !IdentityValidators.isValidIranianNationalId(cleanNationalId) -> {
-                            validationError = "کد ملی باید ۱۰ رقم معتبر با رقم کنترل صحیح باشد."
+                        rawPhoneTrimmed.isNotEmpty() && normalizedPhone == null -> {
+                            validationError = "در صورت وارد کردن شماره تماس، باید ۱۱ رقم و با 09 شروع شود."
                         }
                         else -> {
                             saving = true
@@ -1528,7 +1517,6 @@ private fun ProfileEditDialog(
                                     firstName = cleanFirst,
                                     lastName = cleanLast,
                                     phone = normalizedPhone.orEmpty(),
-                                    nationalId = cleanNationalId,
                                     position = position,
                                     organizationId = organizationId.trim(),
                                     role = if (canEditAdminFields) role else portalSession.role,
@@ -1536,7 +1524,10 @@ private fun ProfileEditDialog(
                                     ageGroup = ageGroup.trim(),
                                     primaryInstrument = primaryInstrument.trim(),
                                     goalSummary = goalSummary.trim(),
-                                    avatarUrl = avatarUrl.trim()
+                                    avatarUrl = avatarUrl.trim(),
+                                    city = city.trim(),
+                                    specialty = specialty.trim(),
+                                    bio = bio.trim()
                                 )
                             ) {
                                 saving = false
@@ -1614,6 +1605,6 @@ private fun ProfileInfoRow(label: String, value: String) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(text = label, style = MaterialTheme.typography.bodySmall, color = DarkBrown.copy(alpha = 0.72f))
-        Text(text = value, style = MaterialTheme.typography.bodyMedium, color = DarkBrown, fontWeight = FontWeight.SemiBold)
+        Text(text = value, style = MaterialTheme.typography.bodyMedium, color = DarkBrown, fontWeight = FontWeight.Normal)
     }
 }

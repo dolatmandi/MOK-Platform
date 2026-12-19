@@ -261,7 +261,7 @@ fun SplashScreen(
                             fontFamily = CinzelFontFamily,
                             style = MaterialTheme.typography.titleLarge,
                             color = GoldLight,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             letterSpacing = androidx.compose.ui.unit.TextUnit(3.5f, androidx.compose.ui.unit.TextUnitType.Sp)
                         )
 
@@ -276,7 +276,7 @@ fun SplashScreen(
                                 text = stringResource(R.string.btmo_persian_title),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = WarmWhite,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
                             )
@@ -289,7 +289,7 @@ fun SplashScreen(
                             ),
                             style = MaterialTheme.typography.labelSmall,
                             color = WarmWhite.copy(alpha = 0.94f),
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Normal,
                             textAlign = TextAlign.Center
                         )
 
@@ -350,7 +350,7 @@ fun SplashScreen(
                                         text = com.example.ui.cms.mokCmsText("home.hero.title", "باشگاه‌ها"),
                                         style = MaterialTheme.typography.titleMedium,
                                         color = if (splashClubsColors.hasTitleOverride || splashClubsColors.hasSurfaceOverride) splashClubsColors.titleColor else GoldLight,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Medium
                                     )
                                     Text(
                                         text = com.example.ui.cms.mokCmsText("home.hero.desc", "به تولیدات موسیقی کرمانشاه گوش بسپارید."),
@@ -413,7 +413,7 @@ fun SplashScreen(
                                         text = com.example.ui.cms.mokCmsText("home.active_ensembles.title", "گروه‌نوازی‌های فعال"),
                                         style = MaterialTheme.typography.titleMedium,
                                         color = if (splashClubsColors.hasTitleOverride || splashClubsColors.hasSurfaceOverride) splashClubsColors.titleColor else GoldLight,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Medium
                                     )
                                     Text(
                                         text = com.example.ui.cms.mokCmsText("home.active_ensembles.desc", "دسترسی سریع به گروه‌نوازی‌ها و ارکسترهای فعال MOK"),
@@ -479,7 +479,7 @@ fun SplashScreen(
                                                 text = dynNode.title,
                                                 style = MaterialTheme.typography.titleMedium,
                                                 color = GoldLight,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Medium
                                             )
                                             if (dynNode.subtitle.isNotBlank()) {
                                                 Text(
@@ -530,7 +530,7 @@ fun SplashScreen(
                             text = com.example.ui.cms.mokCmsText("home.section.quick_access_title", "دسترسی سریع بخش‌های MOK"),
                             style = MaterialTheme.typography.titleSmall,
                             color = WarmWhite,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("splash_quick_access_title"),
@@ -585,7 +585,7 @@ fun SplashScreen(
                                 Text(
                                     text = "ورود به عنوان مهمان",
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     color = GoldLight
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -644,7 +644,7 @@ private fun SplashQuickRow(
                 shadowElevation = 4.dp,
                 modifier = Modifier
                     .weight(1f)
-                    .height(82.dp)
+                    .heightIn(min = 92.dp)
                     .testTag("splash_quick_${tile.routeKey}")
             ) {
                 Column(
@@ -679,9 +679,9 @@ private fun SplashQuickRow(
                     Spacer(modifier = Modifier.height(if (tile.showSubtitle && tile.subtitle.isNotBlank()) 4.dp else 6.dp))
                     Text(
                         text = tile.label,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                        style = MaterialTheme.typography.labelSmall,
                         color = tileTextColor,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Normal,
                         textAlign = TextAlign.Center,
                         maxLines = if (tile.showSubtitle && tile.subtitle.isNotBlank()) 1 else 2,
                         overflow = TextOverflow.Ellipsis
@@ -690,10 +690,7 @@ private fun SplashQuickRow(
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = tile.subtitle,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 8.5.sp,
-                                lineHeight = 10.sp
-                            ),
+                            style = MaterialTheme.typography.labelSmall,
                             color = tileSubtitleColor,
                             fontWeight = FontWeight.Medium,
                             textAlign = TextAlign.Center,

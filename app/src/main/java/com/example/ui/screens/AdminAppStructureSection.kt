@@ -115,7 +115,7 @@ fun LazyListScope.adminAppStructureSection(
                             text = "مدیریت ساختار برنامه (Server-Driven)",
                             style = MaterialTheme.typography.titleMedium,
                             color = GoldLight,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         val verText = if (state != null) {
                             "نسخه منتشرشده: v${state.publishedVersion} • ${if (state.hasUnpublishedChanges) "تغییرات منتشرنشده" else "همگام با نسخه زنده"}"
@@ -144,7 +144,7 @@ fun LazyListScope.adminAppStructureSection(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("بخش جدید", fontWeight = FontWeight.Bold)
+                        Text("بخش جدید", fontWeight = FontWeight.Normal)
                     }
                     Button(
                         onClick = { uiState.showPublishDialog = true },
@@ -154,7 +154,7 @@ fun LazyListScope.adminAppStructureSection(
                     ) {
                         Icon(Icons.Default.Publish, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("انتشار نسخه", fontWeight = FontWeight.Bold)
+                        Text("انتشار نسخه", fontWeight = FontWeight.Normal)
                     }
                 }
                 Row(
@@ -195,7 +195,7 @@ fun LazyListScope.adminAppStructureSection(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("کلیدهای کنترل قابلیت (Feature Flags)", style = MaterialTheme.typography.labelLarge, color = DarkBrown, fontWeight = FontWeight.Bold)
+                    Text("کلیدهای کنترل قابلیت (Feature Flags)", style = MaterialTheme.typography.labelLarge, color = DarkBrown, fontWeight = FontWeight.Medium)
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("منوهای پویای سروری", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
                         Switch(
@@ -243,7 +243,7 @@ fun LazyListScope.adminAppStructureSection(
                                 text = node.title + if (!node.enabled) " (مخفی)" else "",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = if (node.enabled) DarkBrown else TextSecondary,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = "${node.placement} • ${node.targetType} • دسترسی: ${node.visibleToRoles.joinToString(",")}",
@@ -369,13 +369,13 @@ fun AdminAppStructureDialogs(
                     OutlinedTextField(value = subtitle, onValueChange = { subtitle = it }, label = { Text("زیرعنوان (اختیاری)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات / متن صفحه پویا") }, minLines = 2, maxLines = 4, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = parentId, onValueChange = { parentId = it }, label = { Text("شناسه والد (خالی = سطح اصلی)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Text("محل نمایش:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Text("محل نمایش:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         AppStructureDefaults.allowedPlacements.forEach { (key, label) ->
                             FilterChip(selected = placement == key, onClick = { placement = key }, label = { Text(label) })
                         }
                     }
-                    Text("نوع مقصد:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Text("نوع مقصد:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         AppStructureDefaults.allowedTargetTypes.forEach { (key, label) ->
                             FilterChip(selected = targetType == key, onClick = { targetType = key }, label = { Text(label) })
@@ -384,7 +384,7 @@ fun AdminAppStructureDialogs(
                     OutlinedTextField(value = targetRoute, onValueChange = { targetRoute = it }, label = { Text("مسیر داخلی یا نشانی HTTPS") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = iconKey, onValueChange = { iconKey = it }, label = { Text("کلید آیکون (مثلاً star, event, hub)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = imageUrl, onValueChange = { imageUrl = it }, label = { Text("نشانی تصویر/بنر (اختیاری)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Text("سطح دسترسی:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Text("سطح دسترسی:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         AppStructureDefaults.allowedRoles.forEach { (roleKey, label) ->
                             val isSelected = roleKey in selectedRoles
@@ -505,7 +505,7 @@ fun AdminAppStructureDialogs(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("نسخه ${rev.version} (${rev.nodeCount} بخش)", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall)
+                                        Text("نسخه ${rev.version} (${rev.nodeCount} بخش)", fontWeight = FontWeight.Normal, style = MaterialTheme.typography.bodySmall)
                                         if (rev.note.isNotBlank()) Text(rev.note, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                                     }
                                     TextButton(onClick = {

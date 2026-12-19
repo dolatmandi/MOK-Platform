@@ -316,7 +316,7 @@ fun LazyListScope.performancesClubsTabContent(
                     text = "باشگاه‌ها",
                     style = MaterialTheme.typography.headlineSmall,
                     color = MokDeepNavy,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontWeight = FontWeight.Medium,
                     modifier = Modifier.testTag("society_section_header")
                 )
                 Box(
@@ -411,7 +411,7 @@ fun LazyListScope.performancesClubsTabContent(
                     Text(
                         text = "بازگشت به باشگاه‌ها",
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Normal
                     )
                 }
 
@@ -419,7 +419,7 @@ fun LazyListScope.performancesClubsTabContent(
                     text = "باشگاه تخصصی",
                     style = MaterialTheme.typography.headlineSmall,
                     color = MokDeepNavy,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontWeight = FontWeight.Medium,
                     modifier = Modifier.testTag("specialized_clubs_section_header")
                 )
                 Box(
@@ -551,7 +551,7 @@ private fun MainClubCategoryCard(
                         text = spec.title,
                         style = MaterialTheme.typography.titleLarge,
                         color = GoldLight,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -582,7 +582,7 @@ private fun MainClubCategoryCard(
                 ) {
                     Text(
                         text = spec.actionLabel,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -672,7 +672,7 @@ private fun SpecializedClubCard(
                         text = club.title,
                         style = MaterialTheme.typography.titleMedium,
                         color = GoldLight,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -706,7 +706,7 @@ private fun SpecializedClubCard(
                 ) {
                     Text(
                         text = "درخواست عضویت",
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -732,9 +732,14 @@ fun ClubMembershipRequestDialog(
         onResult: (Result<Unit>) -> Unit
     ) -> Unit
 ) {
-    var firstName by remember(target.id) { mutableStateOf(defaultFirstName) }
-    var lastName by remember(target.id) { mutableStateOf(defaultLastName) }
-    var phone by remember(target.id) { mutableStateOf(defaultPhone) }
+    val sessionProfile = com.example.ui.components.LocalPortalSession.current
+    val resolvedFirstName = defaultFirstName.ifBlank { sessionProfile.firstName }
+    val resolvedLastName = defaultLastName.ifBlank { sessionProfile.lastName }
+    val resolvedPhone = defaultPhone.ifBlank { sessionProfile.phone }
+    var firstName by remember(target.id, resolvedFirstName) { mutableStateOf(resolvedFirstName) }
+    var lastName by remember(target.id, resolvedLastName) { mutableStateOf(resolvedLastName) }
+    var phone by remember(target.id, resolvedPhone) { mutableStateOf(resolvedPhone) }
+    val hasAutofill = resolvedFirstName.isNotBlank() || resolvedLastName.isNotBlank() || resolvedPhone.isNotBlank()
 
     var firstNameError by remember(target.id) { mutableStateOf<String?>(null) }
     var lastNameError by remember(target.id) { mutableStateOf<String?>(null) }
@@ -777,13 +782,13 @@ fun ClubMembershipRequestDialog(
                             text = target.title,
                             style = MaterialTheme.typography.titleMedium,
                             color = DarkBrown,
-                            fontWeight = FontWeight.ExtraBold
+                            fontWeight = FontWeight.Medium
                         )
                         Text(
                             text = "فرم درخواست عضویت",
                             style = MaterialTheme.typography.labelSmall,
                             color = DeepGold,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Normal
                         )
                     }
                 }
@@ -822,7 +827,7 @@ fun ClubMembershipRequestDialog(
                                     text = CLUB_MEMBERSHIP_SUCCESS_MESSAGE,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = DarkBrown,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Normal,
                                     textAlign = TextAlign.Center
                                 )
                                 Surface(
@@ -834,7 +839,7 @@ fun ClubMembershipRequestDialog(
                                         text = "وضعیت درخواست: $CLUB_MEMBERSHIP_INITIAL_STATUS_FA",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = DarkBrown,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Normal,
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                                     )
                                 }
@@ -851,10 +856,20 @@ fun ClubMembershipRequestDialog(
                                 text = "دسته‌بندی انتخاب‌شده: ${target.title} • وضعیت اولیه: $CLUB_MEMBERSHIP_INITIAL_STATUS_FA",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Normal,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                             )
                         }
+                        Text(
+                            text = if (hasAutofill) {
+                                "اطلاعات موجود از پروفایل شما به‌صورت خودکار پر شده است؛ ویرایش در این فرم فقط برای همین درخواست ثبت می‌شود."
+                            } else {
+                                "فقط اطلاعات لازم همین درخواست را وارد کنید؛ بدون نیاز به تکمیل پروفایل اصلی ثبت می‌شود."
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = DeepGold,
+                            fontWeight = FontWeight.Normal
+                        )
 
                         OutlinedTextField(
                             value = firstName,
@@ -935,7 +950,7 @@ fun ClubMembershipRequestDialog(
                                         text = submitErrorMessage.orEmpty(),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onErrorContainer,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.Normal
                                     )
                                 }
                             }
@@ -957,7 +972,7 @@ fun ClubMembershipRequestDialog(
                             .heightIn(min = 48.dp)
                             .testTag("club_membership_close_btn")
                     ) {
-                        Text("بستن", fontWeight = FontWeight.Bold)
+                        Text("بستن", fontWeight = FontWeight.Normal)
                     }
                 } else {
                     Button(
@@ -1026,9 +1041,9 @@ fun ClubMembershipRequestDialog(
                                 )
                                 Spacer(Modifier.width(8.dp))
                             }
-                            Text("در حال ارسال...", fontWeight = FontWeight.Bold)
+                            Text("در حال ارسال...", fontWeight = FontWeight.Normal)
                         } else {
-                            Text("ارسال درخواست عضویت", fontWeight = FontWeight.Bold)
+                            Text("ارسال درخواست عضویت", fontWeight = FontWeight.Normal)
                         }
                     }
                 }
@@ -1042,7 +1057,7 @@ fun ClubMembershipRequestDialog(
                             .heightIn(min = 48.dp)
                             .testTag("club_membership_cancel_btn")
                     ) {
-                        Text("انصراف", color = DarkBrown, fontWeight = FontWeight.SemiBold)
+                        Text("انصراف", color = DarkBrown, fontWeight = FontWeight.Normal)
                     }
                 }
             }

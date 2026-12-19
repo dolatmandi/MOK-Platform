@@ -7,6 +7,10 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +40,8 @@ import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -51,7 +57,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -65,12 +72,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.data.model.ChatAttachmentItem
 import com.example.data.model.ChatLinkPreview
 import com.example.data.model.ChatMessage
 import com.example.data.model.ChatPendingUploadTask
 import com.example.data.model.ChatUploadState
+import com.example.ui.components.MokLiveWaveformCanvas
 import com.example.ui.components.formatDurationSec
+import com.example.ui.components.normalizeRecorderAmplitude
 import com.example.util.JalaliCalendar
 import kotlinx.coroutines.delay
 import java.io.File
@@ -120,33 +132,53 @@ fun MessageComposer(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var showEmojiDrawer by remember { mutableStateOf(false) }
 
     // Inline Voice Recording state
     var isRecording by remember { mutableStateOf(false) }
-    var elapsedSeconds by remember { mutableIntStateOf(0) }
+    var isPaused by remember { mutableStateOf(false) }
+    var elapsedActiveMs by remember { mutableLongStateOf(0L) }
+    val elapsedSeconds = (elapsedActiveMs / 1000L).toInt()
     var recorderError by remember { mutableStateOf<String?>(null) }
     var activeRecorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var activeFile by remember { mutableStateOf<File?>(null) }
+    val liveAmplitudes = remember {
+        mutableStateListOf<Float>().apply {
+            repeat(20) { add(0.10f) }
+        }
+    }
+
+    fun resetWaveform() {
+        liveAmplitudes.clear()
+        repeat(20) { liveAmplitudes.add(0.10f) }
+    }
 
     fun releaseRecorder(deleteOutput: Boolean) {
-        try {
-            activeRecorder?.apply {
-                try { stop() } catch (_: Exception) {}
-                reset()
-                release()
-            }
-        } catch (_: Exception) {}
+        val recorder = activeRecorder
         activeRecorder = null
+        if (recorder != null) {
+            runCatching {
+                if (isPaused && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    runCatching { recorder.resume() }
+                }
+                recorder.stop()
+            }
+            runCatching { recorder.reset() }
+            runCatching { recorder.release() }
+        }
         if (deleteOutput) {
             runCatching { activeFile?.delete() }
             activeFile = null
         }
         isRecording = false
+        isPaused = false
+        resetWaveform()
     }
 
     fun startRecording() {
         recorderError = null
+        resetWaveform()
         val outFile = File(context.cacheDir, "mok_voice_${System.currentTimeMillis()}.m4a")
         try {
             val recorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -165,11 +197,28 @@ fun MessageComposer(
             recorder.start()
             activeRecorder = recorder
             activeFile = outFile
-            elapsedSeconds = 0
+            elapsedActiveMs = 0L
+            isPaused = false
             isRecording = true
         } catch (ex: Exception) {
             releaseRecorder(deleteOutput = true)
             recorderError = "ضبط صدا روی این دستگاه در دسترس نیست (${ex.message?.take(40).orEmpty()})."
+        }
+    }
+
+    fun togglePauseResume() {
+        val recorder = activeRecorder ?: return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
+        if (!isPaused) {
+            runCatching {
+                recorder.pause()
+                isPaused = true
+            }
+        } else {
+            runCatching {
+                recorder.resume()
+                isPaused = false
+            }
         }
     }
 
@@ -199,19 +248,49 @@ fun MessageComposer(
         else recorderError = "برای ارسال پیام صوتی، اجازه میکروفون مورد نیاز است."
     }
 
-    LaunchedEffect(isRecording) {
-        if (!isRecording) return@LaunchedEffect
-        while (isRecording) {
-            delay(1_000L)
-            elapsedSeconds += 1
-            if (elapsedSeconds >= 180) {
+    LaunchedEffect(isRecording, isPaused) {
+        if (!isRecording || isPaused) return@LaunchedEffect
+        var lastTickMs = System.currentTimeMillis()
+        while (isRecording && !isPaused) {
+            val amp = runCatching { activeRecorder?.maxAmplitude ?: 0 }.getOrDefault(0)
+            if (liveAmplitudes.size >= 20) liveAmplitudes.removeAt(0)
+            liveAmplitudes.add(normalizeRecorderAmplitude(amp))
+
+            delay(75L)
+            val nowMs = System.currentTimeMillis()
+            elapsedActiveMs += (nowMs - lastTickMs).coerceAtLeast(0L)
+            lastTickMs = nowMs
+            if (elapsedActiveMs >= 180_000L) {
                 stopAndSendVoice()
+                break
             }
         }
     }
 
-    DisposableEffect(Unit) {
-        onDispose { releaseRecorder(deleteOutput = true) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> {
+                    if (isRecording && !isPaused && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                        runCatching {
+                            activeRecorder?.pause()
+                            isPaused = true
+                        }
+                    }
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    if (isRecording) {
+                        releaseRecorder(deleteOutput = true)
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            releaseRecorder(deleteOutput = true)
+        }
     }
 
     Surface(
@@ -274,7 +353,7 @@ fun MessageComposer(
                     ) {
                         Icon(Icons.Default.Edit, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("در حال ویرایش پیام", style = MaterialTheme.typography.labelSmall, color = palette.accent, fontWeight = FontWeight.Bold)
+                            Text("در حال ویرایش پیام", style = MaterialTheme.typography.labelSmall, color = palette.accent, fontWeight = FontWeight.Normal)
                             Text(target.text, style = MaterialTheme.typography.labelSmall, color = palette.headerContent, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         IconButton(onClick = onCancelEdit, modifier = Modifier.size(48.dp)) {
@@ -307,7 +386,7 @@ fun MessageComposer(
                                 text = "پاسخ به ${target.senderName}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = palette.accent,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = target.text.ifBlank { target.attachmentName.ifBlank { target.messageType } },
@@ -338,7 +417,7 @@ fun MessageComposer(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(lp.domain.ifBlank { lp.url }, style = MaterialTheme.typography.labelSmall, color = palette.accent, fontWeight = FontWeight.Bold)
+                            Text(lp.domain.ifBlank { lp.url }, style = MaterialTheme.typography.labelSmall, color = palette.accent, fontWeight = FontWeight.Normal)
                             if (lp.title.isNotBlank()) {
                                 Text(lp.title, style = MaterialTheme.typography.labelSmall, color = palette.headerContent, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
@@ -413,7 +492,7 @@ fun MessageComposer(
                                 text = "آماده ارسال: ${chatUploadState.fileName} (${formatBubbleFileSize(chatUploadState.sizeBytes)})",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = palette.checkRead,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Normal,
                                 modifier = Modifier.weight(1f)
                             )
                             IconButton(onClick = onClearUpload) {
@@ -479,21 +558,21 @@ fun MessageComposer(
             // Main Bottom Bar: either Voice Recording Bar OR Emoji + TextField + Attach + Mic/Send
             if (isRecording) {
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(18.dp),
                     color = palette.errorTint.copy(alpha = 0.12f),
                     border = BorderStroke(1.dp, palette.errorTint),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("voice_recording_active_bar")
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -501,24 +580,49 @@ fun MessageComposer(
                                 Icons.Default.GraphicEq,
                                 contentDescription = "در حال ضبط صدا",
                                 tint = palette.errorTint,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                             Text(
-                                text = "در حال ضبط... ${JalaliCalendar.toPersianDigits(formatDurationSec(elapsedSeconds))}",
+                                text = JalaliCalendar.toPersianDigits(formatDurationSec(elapsedSeconds)),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = palette.errorTint,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
+                            )
+                            MokLiveWaveformCanvas(
+                                amplitudes = liveAmplitudes,
+                                activeColor = palette.errorTint,
+                                inactiveColor = palette.accent.copy(alpha = 0.55f),
+                                isPaused = isPaused,
+                                modifier = Modifier.weight(1f)
                             )
                         }
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            IconButton(
-                                onClick = { releaseRecorder(deleteOutput = true) },
-                                modifier = Modifier.size(48.dp).testTag("voice_record_cancel_btn")
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Icon(Icons.Default.Delete, contentDescription = "لغو ضبط صدا", tint = palette.errorTint)
+                                IconButton(
+                                    onClick = { releaseRecorder(deleteOutput = true) },
+                                    modifier = Modifier.size(48.dp).testTag("voice_record_cancel_btn")
+                                ) {
+                                    Icon(Icons.Default.Delete, contentDescription = "لغو ضبط صدا", tint = palette.errorTint)
+                                }
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                                    IconButton(
+                                        onClick = { togglePauseResume() },
+                                        modifier = Modifier.size(48.dp).testTag("voice_record_pause_resume_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                                            contentDescription = if (isPaused) "ادامه ضبط" else "مکث ضبط",
+                                            tint = if (isPaused) palette.checkRead else palette.headerContent
+                                        )
+                                    }
+                                }
                             }
                             Button(
                                 onClick = { stopAndSendVoice() },
@@ -528,7 +632,7 @@ fun MessageComposer(
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "ارسال پیام صوتی", modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("ارسال", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                Text("ارسال", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal)
                             }
                         }
                     }

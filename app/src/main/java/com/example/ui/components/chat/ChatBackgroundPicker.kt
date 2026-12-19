@@ -81,7 +81,7 @@ fun ChatBackgroundPickerSection(
             text = "انتخاب پس‌زمینه گفتگو",
             style = MaterialTheme.typography.titleSmall,
             color = palette.headerContent,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Medium
         )
 
         Row(
@@ -98,7 +98,7 @@ fun ChatBackgroundPickerSection(
             ) {
                 Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("تصویر از گالری", color = palette.accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Text("تصویر از گالری", color = palette.accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal)
             }
             OutlinedButton(
                 onClick = onRestoreDefault,
@@ -194,7 +194,7 @@ fun ChatBackgroundPickerSection(
                             text = "تصویر انتخاب‌شده از گالری",
                             style = MaterialTheme.typography.labelLarge,
                             color = Color.White,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         if (isCustomSelected) {
                             Box(
@@ -283,7 +283,7 @@ fun ChatBackgroundPickerSection(
                                 text = preset.titleFa,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Normal,
                                 textAlign = TextAlign.Center,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,

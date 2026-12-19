@@ -140,7 +140,7 @@ fun ForceChangePasswordScreen(
                     text = "به امنیت حساب مدیریت خود خوش آمدید",
                     style = MaterialTheme.typography.titleLarge,
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.testTag("force_change_password_title")
                 )
@@ -154,7 +154,7 @@ fun ForceChangePasswordScreen(
                             text = "حساب مدیریت: $username",
                             style = MaterialTheme.typography.labelMedium,
                             color = DarkBrown,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Normal,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         )
                     }
@@ -259,7 +259,7 @@ fun ForceChangePasswordScreen(
                         Spacer(Modifier.width(8.dp))
                         Text("در حال ثبت رمز جدید...")
                     } else {
-                        Text("ثبت رمز جدید و ادامه", fontWeight = FontWeight.Bold)
+                        Text("ثبت رمز جدید و ادامه", fontWeight = FontWeight.Normal)
                     }
                 }
             }

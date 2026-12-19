@@ -160,7 +160,7 @@ fun CivicSectorScreen(
                         text = "تشکلهای شهروندی موسیقی",
                         style = MaterialTheme.typography.headlineSmall,
                         color = GoldLight,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = civicOrg?.description?.ifBlank {
@@ -184,7 +184,7 @@ fun CivicSectorScreen(
                                 .height(48.dp)
                                 .testTag("civic_sector_smart_profile_btn")
                         ) {
-                            Text("پروفایل هوشمند عضویت در تشکل‌های MOK", fontWeight = FontWeight.Bold)
+                            Text("پروفایل هوشمند عضویت در تشکل‌های MOK", fontWeight = FontWeight.Normal)
                         }
                     }
                 }
@@ -206,7 +206,7 @@ fun CivicSectorScreen(
             item {
                 BetmoLuxuryGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("عضویت عمومی و تخصصی شهروندی", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                        Text("عضویت عمومی و تخصصی شهروندی", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             LuxuryGoldButton(
                                 onClick = {
@@ -215,7 +215,7 @@ fun CivicSectorScreen(
                                 },
                                 darkStyle = true,
                                 modifier = Modifier.weight(1f).testTag("civic_join_public_btn")
-                            ) { Text("عضویت عمومی", fontWeight = FontWeight.Bold) }
+                            ) { Text("عضویت عمومی", fontWeight = FontWeight.Normal) }
                             LuxuryGoldButton(
                                 onClick = {
                                     if (!session.authenticated) onRequireAuth()
@@ -223,7 +223,7 @@ fun CivicSectorScreen(
                                 },
                                 darkStyle = false,
                                 modifier = Modifier.weight(1f).testTag("civic_join_spec_btn")
-                            ) { Text("عضویت تخصصی", fontWeight = FontWeight.Bold) }
+                            ) { Text("عضویت تخصصی", fontWeight = FontWeight.Normal) }
                         }
                     }
                 }
@@ -347,7 +347,7 @@ fun IndependentSectorScreen(
                         text = "تشکل نوازندگان و موزیسین‌های خارج از مجموعه",
                         style = MaterialTheme.typography.headlineSmall,
                         color = GoldLight,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = "تمامی نوازندگان و موزیسین‌های خارج از مجموعه، انجمن‌ها، آموزشگاه‌ها و کانون‌های مستقل در یک ساختار یکپارچه زیرمجموعه این تشکل مدیریت و نمایش داده می‌شوند.",
@@ -422,7 +422,7 @@ fun IndependentSectorScreen(
                                 }
                             }
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(org.name, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                                Text(org.name, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
                                 Text(org.categoryType, style = MaterialTheme.typography.labelSmall, color = DeepGold)
                                 Text(org.description, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 2)
                                 if (orgMems.isNotEmpty()) {
@@ -430,7 +430,7 @@ fun IndependentSectorScreen(
                                         text = "عضویت شما: ${orgMems.joinToString(" • ") { "${trackTitleFa(it.trackKey)} (${membershipStatusFa(it.status)})" }}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = TraditionalJade,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Normal
                                     )
                                 }
                             }
@@ -466,7 +466,7 @@ fun IndependentSectorScreen(
                 ) {
                     Icon(Icons.Default.Explore, contentDescription = null, tint = DeepGold, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("آشنایی با مسیر تخصصی اطلس موسیقی", color = DarkBrown, fontWeight = FontWeight.SemiBold)
+                    Text("آشنایی با مسیر تخصصی اطلس موسیقی", color = DarkBrown, fontWeight = FontWeight.Normal)
                 }
             }
 

@@ -139,14 +139,13 @@ test("Permanent server-side media persistence across restarts, formats, chunked 
     let mgrToken = mgrRotated.data.token;
 
     // 2. Register 3 distinct users (Alice, Bob, Charlie) with verified phones
-    const registerVerifiedUser = async ({ firstName, lastName, phone, nationalId, publicUsername }) => {
+    const registerVerifiedUser = async ({ firstName, lastName, phone, publicUsername }) => {
       const reg = await apiJson(srv.baseUrl, "/api/auth/register", {
         method: "POST",
         body: {
           firstName,
           lastName,
           phone,
-          nationalId,
           publicUsername,
           password: "UserPass123!",
           confirmPassword: "UserPass123!",
@@ -169,21 +168,18 @@ test("Permanent server-side media persistence across restarts, formats, chunked 
       firstName: "آلیس",
       lastName: "رضایی",
       phone: "09121110001",
-      nationalId: "1234567891",
       publicUsername: "alice_tar",
     });
     const bob = await registerVerifiedUser({
       firstName: "بابک",
       lastName: "کلهر",
       phone: "09121110002",
-      nationalId: "0499370899",
       publicUsername: "babak_setar",
     });
     const charlie = await registerVerifiedUser({
       firstName: "سعید",
       lastName: "مرادی",
       phone: "09121110003",
-      nationalId: "0013520849",
       publicUsername: "saeed_ney",
     });
 

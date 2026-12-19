@@ -181,7 +181,7 @@ fun QuickAccessHubScreen(
                             text = "باشگاه‌ها",
                             style = MaterialTheme.typography.titleLarge,
                             color = GoldLight,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         Text(
                             text = "به تولیدات موسیقی کرمانشاه گوش بسپارید.",
@@ -235,7 +235,7 @@ fun QuickAccessHubScreen(
                             text = "گروه‌نوازی‌های فعال",
                             style = MaterialTheme.typography.titleLarge,
                             color = GoldLight,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         Text(
                             text = "دسترسی سریع به گروه‌نوازی‌ها و ارکسترهای فعال MOK",
@@ -264,7 +264,7 @@ fun QuickAccessHubScreen(
                     text = com.example.ui.cms.mokCmsText("home.section.quick_access_title", "دسترسی سریع بخش‌های MOK"),
                     style = MaterialTheme.typography.titleLarge,
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 StaggeredLuxuryReveal(index = 0) {
                     Row(
@@ -382,7 +382,7 @@ private fun HomeMenuIconTile(
                 text = spec.title,
                 style = MaterialTheme.typography.labelMedium,
                 color = DarkBrown,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Normal,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -457,7 +457,7 @@ fun InstrumentCategoryScreen(
                     text = category.title,
                     style = MaterialTheme.typography.headlineSmall,
                     color = GoldLight,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 Text(
                     text = category.description,
@@ -474,7 +474,7 @@ fun InstrumentCategoryScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(page.title, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                        Text(page.title, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
                         Text(page.content, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
@@ -487,7 +487,7 @@ fun InstrumentCategoryScreen(
                 text = "هنرمندان این بخش",
                 style = MaterialTheme.typography.titleLarge,
                 color = DarkBrown,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
             if (canManageArtists && onSaveArtist != null) {
                 Spacer(Modifier.height(8.dp))
@@ -548,7 +548,7 @@ fun InstrumentCategoryScreen(
                                 }
                             }
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(artist.name, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                                Text(artist.name, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
                                 Text(artist.instrument, style = MaterialTheme.typography.labelMedium, color = DeepGold)
                                 if (artist.biography.isNotBlank()) {
                                     Text(
@@ -575,7 +575,7 @@ fun InstrumentCategoryScreen(
 
         if (categoryMedia.isNotEmpty()) {
             item {
-                Text("ویدئوها و نمونه‌اجراهای مرتبط", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                Text("ویدئوها و نمونه‌اجراهای مرتبط", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
             }
             items(categoryMedia) { media ->
                 BetmoLuxuryGlassCard(
@@ -590,7 +590,7 @@ fun InstrumentCategoryScreen(
                     ) {
                         Icon(Icons.Default.PlayCircle, contentDescription = null, tint = DeepGold, modifier = Modifier.size(34.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(media.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                            Text(media.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
                             if (media.description.isNotBlank()) {
                                 Text(media.description, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
@@ -602,7 +602,7 @@ fun InstrumentCategoryScreen(
 
         if (categoryLinks.isNotEmpty()) {
             item {
-                Text("لینک‌های ارتباطی و تکمیلی", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                Text("لینک‌های ارتباطی و تکمیلی", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
             }
             items(categoryLinks) { link ->
                 BetmoLinkActionCard(link = link, onOpenLink = onOpenLink)
@@ -692,7 +692,7 @@ fun ArtistDetailScreen(
                             Icon(Icons.Default.Person, contentDescription = null, tint = DarkBrown, modifier = Modifier.size(54.dp))
                         }
                     }
-                    Text(artist.name, style = MaterialTheme.typography.headlineSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                    Text(artist.name, style = MaterialTheme.typography.headlineSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = GoldLight.copy(alpha = 0.30f),
@@ -702,7 +702,7 @@ fun ArtistDetailScreen(
                             text = artist.instrument,
                             style = MaterialTheme.typography.titleSmall,
                             color = DarkBrown,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
                         )
                     }
@@ -714,7 +714,7 @@ fun ArtistDetailScreen(
             item {
                 BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("بیوگرافی", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                        Text("بیوگرافی", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
                         Text(artist.biography, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
@@ -725,7 +725,7 @@ fun ArtistDetailScreen(
             item {
                 BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("سوابق هنری و نمونه‌اجراها", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                        Text("سوابق هنری و نمونه‌اجراها", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
                         Text(artist.resume, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
@@ -754,7 +754,7 @@ fun ArtistDetailScreen(
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = DarkBrown),
                     modifier = Modifier.fillMaxWidth().height(48.dp)
                 ) {
-                    Text("شبکه‌های اجتماعی هنرمند", fontWeight = FontWeight.SemiBold)
+                    Text("شبکه‌های اجتماعی هنرمند", fontWeight = FontWeight.Normal)
                 }
             }
         }
@@ -763,7 +763,7 @@ fun ArtistDetailScreen(
             item {
                 BetmoLuxuryGlassCard(shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("اطلاعات تماس مجاز", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                        Text("اطلاعات تماس مجاز", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
                         Text(artist.contactInfo, style = MaterialTheme.typography.bodyMedium)
                     }
                 }

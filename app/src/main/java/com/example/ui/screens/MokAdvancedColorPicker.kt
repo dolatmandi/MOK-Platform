@@ -203,7 +203,7 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                                 text = "انتخابگر پیشرفته رنگ (دایره رنگ، HSV و HEX)",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = "هدف: $targetTitleFa • ویژگی: ${activeRole.titleFa}",
@@ -226,7 +226,7 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                         ) {
                             Icon(Icons.Default.Refresh, contentDescription = null, tint = ErrorRed, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("بازنشانی ویژگی", color = ErrorRed, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            Text("بازنشانی ویژگی", color = ErrorRed, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal)
                         }
                     }
                 }
@@ -239,7 +239,7 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                         selected = !pickerState.isGradientMode,
                         onClick = { pickerState.isGradientMode = false },
                         leadingIcon = { Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text("رنگ ثابت (Solid)", fontWeight = FontWeight.Bold) },
+                        label = { Text("رنگ ثابت (Solid)", fontWeight = FontWeight.Normal) },
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
@@ -249,7 +249,7 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                         selected = pickerState.isGradientMode,
                         onClick = { pickerState.isGradientMode = true },
                         leadingIcon = { Icon(Icons.Default.Gradient, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text("گرادیانت (Gradient)", fontWeight = FontWeight.Bold) },
+                        label = { Text("گرادیانت (Gradient)", fontWeight = FontWeight.Normal) },
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
@@ -287,7 +287,7 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                         text = "نقاط رنگ گرادیانت (یک نقطه را انتخاب کنید و از دایره/پالت رنگ بدهید):",
                         style = MaterialTheme.typography.labelSmall,
                         color = DarkBrown,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Normal
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -393,7 +393,7 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                         ) {
                             Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("اعمال گرادیانت", fontWeight = FontWeight.Bold)
+                            Text("اعمال گرادیانت", fontWeight = FontWeight.Normal)
                         }
                         OutlinedButton(
                             onClick = onClearGradient,
@@ -455,7 +455,7 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                         text = "کد فعال: ${pickerState.currentHex}",
                         style = MaterialTheme.typography.labelLarge,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = "Hue: ${pickerState.hue.toInt()}° | Sat: ${(pickerState.saturation * 100).toInt()}% | Val: ${(pickerState.valueBrightness * 100).toInt()}%",
@@ -477,7 +477,7 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                             text = String.format(Locale.US, "کنتراست WCAG: %.1f:1 (%s)", best, if (wcagOk) "عالی" else "نیاز به بررسی"),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (wcagOk) TraditionalJade else ErrorRed,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Normal
                         )
                     }
                 }
@@ -501,7 +501,7 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                     text = "فام رنگ (Hue: ${pickerState.hue.toInt()}°)",
                     style = MaterialTheme.typography.labelSmall,
                     color = DarkBrown,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Normal
                 )
                 Box(
                     modifier = Modifier
@@ -543,7 +543,7 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                     text = "اشباع رنگ (Saturation: ${(pickerState.saturation * 100).toInt()}٪)",
                     style = MaterialTheme.typography.labelSmall,
                     color = DarkBrown,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Normal
                 )
                 Slider(
                     value = pickerState.saturation,
@@ -566,7 +566,7 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                     text = "روشنایی (Brightness / Value: ${(pickerState.valueBrightness * 100).toInt()}٪)",
                     style = MaterialTheme.typography.labelSmall,
                     color = DarkBrown,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Normal
                 )
                 Slider(
                     value = pickerState.valueBrightness,
@@ -640,7 +640,7 @@ fun LazyListScope.mokAdvancedColorPickerItems(
                             .heightIn(min = 48.dp)
                             .testTag("theme_apply_custom_hex_btn")
                     ) {
-                        Text("اعمال", fontWeight = FontWeight.Bold)
+                        Text("اعمال", fontWeight = FontWeight.Normal)
                     }
                 }
                 if (!hexValidationError.isNullOrBlank()) {

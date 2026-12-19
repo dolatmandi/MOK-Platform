@@ -11,9 +11,25 @@ import android.widget.MediaController
 import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,16 +41,20 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -50,27 +70,41 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.ui.theme.CreamBg
 import com.example.ui.theme.DarkBrown
 import com.example.ui.theme.DeepGold
@@ -78,14 +112,39 @@ import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.LuxuryBlack
+import com.example.ui.theme.MokDeepNavy
+import com.example.ui.theme.MokTypography
 import com.example.ui.theme.StageBurgundy
 import com.example.ui.theme.TraditionalJade
 import com.example.ui.theme.WarmWhite
+import com.example.util.JalaliCalendar
 import kotlinx.coroutines.delay
 import java.io.File
+import kotlin.math.roundToInt
+
+private enum class VoiceRecorderUiPhase {
+    IDLE,
+    RECORDING,
+    PREVIEW,
+    UPLOADING
+}
+
+private const val MAX_VOICE_RECORD_MS = 180_000L
+private const val LIVE_WAVEFORM_BAR_COUNT = 24
+private const val AMPLITUDE_POLL_INTERVAL_MS = 70L
 
 /**
- * Real Android voice message recorder bar using runtime RECORD_AUDIO permission and MediaRecorder (M4A/AAC).
+ * Upgraded MOK voice message recorder bar using runtime RECORD_AUDIO permission and MediaRecorder (M4A/AAC).
+ *
+ * Features:
+ * - Smooth animated transitions between idle, recording, preview, and uploading phases
+ * - Real-time microphone amplitude waveform visualizer
+ * - Accurate elapsed timer honoring pause & resume (API 24+)
+ * - Swipe-left gesture to cancel & delete recording
+ * - Swipe-up gesture to lock hands-free recording mode
+ * - Preview player with seekable waveform and speed control before sending
+ * - Lifecycle-safe pause/cleanup on app backgrounding or disposal
+ * - Duplicate-send protection during upload
  */
 @Composable
 fun VoiceMessageRecorderBar(
@@ -97,13 +156,39 @@ fun VoiceMessageRecorderBar(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
     var isRecording by remember { mutableStateOf(false) }
-    var elapsedSeconds by remember { mutableIntStateOf(0) }
+    var isPaused by remember { mutableStateOf(false) }
+    var isLocked by remember { mutableStateOf(false) }
+    var elapsedActiveMs by remember { mutableLongStateOf(0L) }
     var recorderError by remember { mutableStateOf<String?>(null) }
     var activeRecorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var activeFile by remember { mutableStateOf<File?>(null) }
     var pendingPreviewFile by remember { mutableStateOf<File?>(null) }
     var pendingPreviewDuration by remember { mutableIntStateOf(0) }
+    var isSubmitting by remember { mutableStateOf(false) }
+
+    // Swipe gesture feedback state
+    var dragOffsetX by remember { mutableFloatStateOf(0f) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    val cancelThresholdPx = with(density) { -88.dp.toPx() }
+    val lockThresholdPx = with(density) { -54.dp.toPx() }
+
+    val liveAmplitudes = remember {
+        mutableStateListOf<Float>().apply {
+            repeat(LIVE_WAVEFORM_BAR_COUNT) { add(0.10f) }
+        }
+    }
+
+    val elapsedSeconds = (elapsedActiveMs / 1000L).toInt()
+
+    fun resetWaveform() {
+        liveAmplitudes.clear()
+        repeat(LIVE_WAVEFORM_BAR_COUNT) { liveAmplitudes.add(0.10f) }
+    }
 
     fun clearPendingPreview() {
         runCatching { pendingPreviewFile?.delete() }
@@ -112,24 +197,35 @@ fun VoiceMessageRecorderBar(
     }
 
     fun releaseRecorder(deleteOutput: Boolean) {
-        try {
-            activeRecorder?.apply {
-                try { stop() } catch (_: Exception) {}
-                reset()
-                release()
-            }
-        } catch (_: Exception) {}
+        val recorder = activeRecorder
         activeRecorder = null
+        if (recorder != null) {
+            runCatching {
+                if (isPaused && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    runCatching { recorder.resume() }
+                }
+                recorder.stop()
+            }
+            runCatching { recorder.reset() }
+            runCatching { recorder.release() }
+        }
         if (deleteOutput) {
-            try { activeFile?.delete() } catch (_: Exception) {}
+            runCatching { activeFile?.delete() }
             activeFile = null
         }
         isRecording = false
+        isPaused = false
+        isLocked = false
+        dragOffsetX = 0f
+        dragOffsetY = 0f
+        resetWaveform()
     }
 
     fun startRecording() {
+        if (isUploading || isSubmitting) return
         recorderError = null
         clearPendingPreview()
+        resetWaveform()
         val outFile = File(context.cacheDir, "mok_voice_${System.currentTimeMillis()}.m4a")
         try {
             val recorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -148,48 +244,93 @@ fun VoiceMessageRecorderBar(
             recorder.start()
             activeRecorder = recorder
             activeFile = outFile
-            elapsedSeconds = 0
+            elapsedActiveMs = 0L
+            isPaused = false
+            isLocked = false
+            dragOffsetX = 0f
+            dragOffsetY = 0f
             isRecording = true
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         } catch (ex: Exception) {
             releaseRecorder(deleteOutput = true)
             recorderError = "ضبط صدا روی این دستگاه در دسترس نیست (${ex.message?.take(48).orEmpty()})."
         }
     }
 
-    fun stopAndEmit() {
+    fun togglePauseResume() {
+        val recorder = activeRecorder ?: return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
+        if (!isPaused) {
+            runCatching {
+                recorder.pause()
+                isPaused = true
+                isLocked = true
+            }.onFailure {
+                recorderError = "امکان مکث ضبط در این لحظه وجود ندارد."
+            }
+        } else {
+            runCatching {
+                recorder.resume()
+                isPaused = false
+                recorderError = null
+            }.onFailure {
+                recorderError = "امکان ادامه ضبط وجود ندارد."
+            }
+        }
+    }
+
+    fun stopAndEmit(forcePreview: Boolean = requirePreviewBeforeSend) {
         val file = activeFile
         val duration = elapsedSeconds.coerceAtLeast(1)
         releaseRecorder(deleteOutput = false)
         activeFile = null
         if (file != null && file.exists() && file.length() > 0L) {
-            if (requirePreviewBeforeSend) {
+            if (forcePreview) {
                 pendingPreviewFile = file
                 pendingPreviewDuration = duration
             } else {
                 val bytes = runCatching { file.readBytes() }.getOrNull()
                 runCatching { file.delete() }
-                if (bytes != null && bytes.isNotEmpty()) {
-                    onVoiceRecorded("voice_${System.currentTimeMillis()}.m4a", bytes, "audio/mp4", duration)
+                if (bytes != null && bytes.isNotEmpty() && !isSubmitting) {
+                    isSubmitting = true
+                    try {
+                        onVoiceRecorded("voice_${System.currentTimeMillis()}.m4a", bytes, "audio/mp4", duration)
+                    } finally {
+                        isSubmitting = false
+                    }
                 } else {
                     recorderError = "فایل صوتی ضبط‌شده خالی است."
                 }
             }
         } else {
             runCatching { file?.delete() }
-            recorderError = "ضبط صدا تکمیل نشد."
+            recorderError = "ضبط صدا تکمیل نشد. لطفاً دوباره تلاش کنید."
         }
     }
 
     fun confirmSendPendingPreview() {
+        if (isUploading || isSubmitting) return
         val file = pendingPreviewFile ?: return
         val duration = pendingPreviewDuration.coerceAtLeast(1)
         val bytes = runCatching { file.readBytes() }.getOrNull()
         clearPendingPreview()
         if (bytes != null && bytes.isNotEmpty()) {
-            onVoiceRecorded("voice_${System.currentTimeMillis()}.m4a", bytes, "audio/mp4", duration)
+            isSubmitting = true
+            try {
+                onVoiceRecorded("voice_${System.currentTimeMillis()}.m4a", bytes, "audio/mp4", duration)
+            } finally {
+                isSubmitting = false
+            }
         } else {
             recorderError = "فایل صوتی ضبط‌شده خالی است."
         }
+    }
+
+    fun cancelRecordingWithFeedback() {
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        releaseRecorder(deleteOutput = true)
+        elapsedActiveMs = 0L
+        recorderError = null
     }
 
     val micPermissionLauncher = rememberLauncherForActivityResult(
@@ -202,185 +343,538 @@ fun VoiceMessageRecorderBar(
         }
     }
 
-    LaunchedEffect(isRecording) {
-        if (!isRecording) return@LaunchedEffect
-        while (isRecording) {
-            delay(1_000L)
-            elapsedSeconds += 1
-            if (elapsedSeconds >= 180) {
+    // Live amplitude sampling + accurate active elapsed timer
+    LaunchedEffect(isRecording, isPaused) {
+        if (!isRecording || isPaused) return@LaunchedEffect
+        var lastTickMs = System.currentTimeMillis()
+        while (isRecording && !isPaused) {
+            val amp = runCatching { activeRecorder?.maxAmplitude ?: 0 }.getOrDefault(0)
+            val normalized = normalizeRecorderAmplitude(amp)
+            if (liveAmplitudes.size >= LIVE_WAVEFORM_BAR_COUNT) {
+                liveAmplitudes.removeAt(0)
+            }
+            liveAmplitudes.add(normalized)
+
+            delay(AMPLITUDE_POLL_INTERVAL_MS)
+            val nowMs = System.currentTimeMillis()
+            elapsedActiveMs += (nowMs - lastTickMs).coerceAtLeast(0L)
+            lastTickMs = nowMs
+
+            if (elapsedActiveMs >= MAX_VOICE_RECORD_MS) {
                 stopAndEmit()
+                break
             }
         }
     }
 
-    DisposableEffect(Unit) {
+    // Lifecycle safety: pause on background interruption, finalize to preview on ON_STOP
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> {
+                    if (isRecording && !isPaused && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                        runCatching {
+                            activeRecorder?.pause()
+                            isPaused = true
+                            isLocked = true
+                        }
+                    }
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    if (isRecording) {
+                        if (elapsedActiveMs >= 1_000L) {
+                            stopAndEmit(forcePreview = true)
+                        } else {
+                            releaseRecorder(deleteOutput = true)
+                        }
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
             releaseRecorder(deleteOutput = true)
             clearPendingPreview()
         }
     }
 
+    val phase = when {
+        isUploading -> VoiceRecorderUiPhase.UPLOADING
+        isRecording -> VoiceRecorderUiPhase.RECORDING
+        pendingPreviewFile != null -> VoiceRecorderUiPhase.PREVIEW
+        else -> VoiceRecorderUiPhase.IDLE
+    }
+
+    val infinitePulse = rememberInfiniteTransition(label = "mok_rec_pulse")
+    val pulseAlpha by infinitePulse.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.25f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 650, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "rec_dot_alpha"
+    )
+    val pulseScale by infinitePulse.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.18f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 650, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "rec_dot_scale"
+    )
+
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (isUploading) {
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = GoldLight.copy(alpha = 0.25f),
-                border = BorderStroke(1.dp, DeepGold),
-                modifier = Modifier.fillMaxWidth().testTag("voice_uploading_indicator")
-            ) {
-                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = "در حال بارگذاری و ارسال پیام صوتی...",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+        AnimatedContent(
+            targetState = phase,
+            transitionSpec = {
+                (fadeIn(tween(180)) + slideInVertically(tween(200)) { it / 6 } + scaleIn(tween(180), initialScale = 0.96f))
+                    .togetherWith(
+                        fadeOut(tween(140)) + slideOutVertically(tween(160)) { -it / 8 } + scaleOut(tween(140), targetScale = 0.97f)
                     )
-                    LinearProgressIndicator(
+            },
+            label = "voice_recorder_phase"
+        ) { currentPhase ->
+            when (currentPhase) {
+                VoiceRecorderUiPhase.UPLOADING -> {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = GoldLight.copy(alpha = 0.25f),
+                        border = BorderStroke(1.dp, DeepGold),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("voice_uploading_indicator")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    color = DeepGold,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "در حال بارگذاری و ارسال پیام صوتی...",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = DarkBrown,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                            LinearProgressIndicator(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = DeepGold,
+                                trackColor = DarkBrown.copy(alpha = 0.14f)
+                            )
+                        }
+                    }
+                }
+
+                VoiceRecorderUiPhase.RECORDING -> {
+                    val cancelProgress = (dragOffsetX / cancelThresholdPx).coerceIn(0f, 1f)
+                    val lockProgress = (dragOffsetY / lockThresholdPx).coerceIn(0f, 1f)
+
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        color = DeepGold,
-                        trackColor = DarkBrown.copy(alpha = 0.14f)
-                    )
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        // Subtle gesture hint / lock badge row above the active bar
+                        AnimatedVisibility(visible = true) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isLocked) Icons.Default.Lock else Icons.Default.LockOpen,
+                                        contentDescription = if (isLocked) "ضبط قفل‌شده" else "برای قفل ضبط به بالا بکشید",
+                                        tint = if (isLocked || lockProgress > 0.35f) DeepGold else DarkBrown.copy(alpha = 0.65f),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = when {
+                                            isPaused -> "ضبط متوقف شد (مکث)"
+                                            isLocked -> "ضبط قفل‌شده • بدون نیاز به نگه داشتن"
+                                            lockProgress > 0.35f -> "رها کنید تا ضبط قفل شود"
+                                            else -> "برای قفل به بالا ↑ و برای لغو به چپ ← بکشید"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (isLocked) DeepGold else DarkBrown.copy(alpha = 0.72f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (cancelProgress > 0.55f) {
+                                ErrorRed.copy(alpha = 0.14f)
+                            } else {
+                                StageBurgundy.copy(alpha = 0.10f)
+                            },
+                            border = BorderStroke(
+                                width = 1.2.dp,
+                                color = if (cancelProgress > 0.55f) ErrorRed else StageBurgundy
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .offset {
+                                    IntOffset(
+                                        x = dragOffsetX.roundToInt().coerceAtMost(0),
+                                        y = dragOffsetY.roundToInt().coerceIn(lockThresholdPx.roundToInt(), 0)
+                                    )
+                                }
+                                .pointerInput(isLocked) {
+                                    if (isLocked) return@pointerInput
+                                    detectDragGestures(
+                                        onDragEnd = {
+                                            when {
+                                                dragOffsetX <= cancelThresholdPx -> cancelRecordingWithFeedback()
+                                                dragOffsetY <= lockThresholdPx -> {
+                                                    isLocked = true
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    dragOffsetX = 0f
+                                                    dragOffsetY = 0f
+                                                }
+                                                else -> {
+                                                    dragOffsetX = 0f
+                                                    dragOffsetY = 0f
+                                                }
+                                            }
+                                        },
+                                        onDragCancel = {
+                                            dragOffsetX = 0f
+                                            dragOffsetY = 0f
+                                        },
+                                        onDrag = { change, dragAmount ->
+                                            change.consume()
+                                            dragOffsetX = (dragOffsetX + dragAmount.x).coerceIn(cancelThresholdPx * 1.25f, 0f)
+                                            dragOffsetY = (dragOffsetY + dragAmount.y).coerceIn(lockThresholdPx * 1.2f, 0f)
+                                        }
+                                    )
+                                }
+                                .testTag("voice_recording_active_bar")
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                // Top row: live indicator dot + accurate timer + live waveform
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .scale(if (isPaused) 1f else pulseScale)
+                                            .alpha(if (isPaused) 0.5f else pulseAlpha)
+                                            .background(
+                                                color = if (isPaused) DeepGold else ErrorRed,
+                                                shape = CircleShape
+                                            )
+                                    )
+                                    Text(
+                                        text = JalaliCalendar.toPersianDigits(formatDurationSec(elapsedSeconds)),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = if (isPaused) DeepGold else StageBurgundy,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    MokLiveWaveformCanvas(
+                                        amplitudes = liveAmplitudes,
+                                        activeColor = StageBurgundy,
+                                        inactiveColor = DeepGold.copy(alpha = 0.55f),
+                                        isPaused = isPaused,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+
+                                // Controls row: Delete • Pause/Resume • Stop/Preview or Send
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        IconButton(
+                                            onClick = { cancelRecordingWithFeedback() },
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("voice_record_cancel_btn")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Delete,
+                                                contentDescription = "حذف و لغو ضبط صدا",
+                                                tint = ErrorRed
+                                            )
+                                        }
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                                            Surface(
+                                                onClick = { togglePauseResume() },
+                                                shape = CircleShape,
+                                                color = WarmWhite,
+                                                border = BorderStroke(1.dp, DeepGold.copy(alpha = 0.65f)),
+                                                modifier = Modifier
+                                                    .size(48.dp)
+                                                    .testTag("voice_record_pause_resume_btn")
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        imageVector = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                                                        contentDescription = if (isPaused) "ادامه ضبط" else "مکث ضبط",
+                                                        tint = if (isPaused) TraditionalJade else DarkBrown,
+                                                        modifier = Modifier.size(22.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Button(
+                                        onClick = { stopAndEmit() },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = TraditionalJade,
+                                            contentColor = WarmWhite
+                                        ),
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("voice_record_send_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (requirePreviewBeforeSend) Icons.Default.Stop else Icons.AutoMirrored.Filled.Send,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = if (requirePreviewBeforeSend) "پایان و پیش‌نمایش" else "ارسال صدا",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                VoiceRecorderUiPhase.PREVIEW -> {
+                    val file = pendingPreviewFile
+                    if (file != null) {
+                        val previewUri = Uri.fromFile(file).toString()
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = WarmWhite,
+                            border = BorderStroke(1.2.dp, DeepGold),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("voice_preview_before_send_card")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "پیش‌نمایش پیام صوتی قبل از ارسال",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = DarkBrown,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = GoldLight.copy(alpha = 0.35f)
+                                    ) {
+                                        Text(
+                                            text = JalaliCalendar.toPersianDigits(formatDurationSec(pendingPreviewDuration)),
+                                            style = MokTypography.badge,
+                                            color = DarkBrown,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
+                                VoiceMessagePlayerRow(
+                                    audioUrl = previewUri,
+                                    durationSec = pendingPreviewDuration,
+                                    title = "فایل ضبط‌شده",
+                                    containerColor = CreamBg,
+                                    borderColor = GoldAccent.copy(alpha = 0.5f),
+                                    accentColor = MokDeepNavy
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = { clearPendingPreview() },
+                                        border = BorderStroke(1.dp, ErrorRed),
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("discard_recorded_voice_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Delete,
+                                            contentDescription = null,
+                                            tint = ErrorRed,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            text = "حذف / ضبط مجدد",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = ErrorRed,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Button(
+                                        onClick = { confirmSendPendingPreview() },
+                                        enabled = enabled && !isUploading && !isSubmitting,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = TraditionalJade,
+                                            contentColor = WarmWhite
+                                        ),
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("send_recorded_voice_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.Send,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            text = "ارسال پیام صوتی",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Normal,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                VoiceRecorderUiPhase.IDLE -> {
+                    OutlinedButton(
+                        onClick = {
+                            val hasMic = ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.RECORD_AUDIO
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (hasMic) {
+                                startRecording()
+                            } else {
+                                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        },
+                        enabled = enabled && !isUploading && !isSubmitting,
+                        border = BorderStroke(1.dp, DeepGold),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("record_voice_message_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Mic,
+                            contentDescription = "ضبط پیام صوتی",
+                            tint = StageBurgundy,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = buttonLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = DarkBrown,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                 }
             }
         }
 
-        if (isRecording) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = StageBurgundy.copy(alpha = 0.12f),
-                border = BorderStroke(1.dp, StageBurgundy),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("voice_recording_active_bar")
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+        AnimatedVisibility(visible = recorderError != null) {
+            recorderError?.let { err ->
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = ErrorRed.copy(alpha = 0.08f),
+                    border = BorderStroke(0.8.dp, ErrorRed.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.GraphicEq,
-                            contentDescription = "در حال ضبط صدا",
-                            tint = StageBurgundy,
-                            modifier = Modifier.size(20.dp)
-                        )
                         Text(
-                            text = "در حال ضبط پیام صوتی... ${formatDurationSec(elapsedSeconds)}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = StageBurgundy,
-                            fontWeight = FontWeight.Bold
+                            text = err,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ErrorRed,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("voice_recorder_error")
                         )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         IconButton(
-                            onClick = { releaseRecorder(deleteOutput = true) },
-                            modifier = Modifier.size(48.dp).testTag("voice_record_cancel_btn")
+                            onClick = { recorderError = null },
+                            modifier = Modifier.size(48.dp)
                         ) {
-                            Icon(Icons.Default.Delete, contentDescription = "لغو ضبط صدا", tint = ErrorRed)
-                        }
-                        Button(
-                            onClick = { stopAndEmit() },
-                            colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade, contentColor = WarmWhite),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("voice_record_send_btn")
-                        ) {
-                            Icon(Icons.Default.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = if (requirePreviewBeforeSend) "پایان و پیش‌نمایش" else "ارسال صدا",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "بستن خطا",
+                                tint = ErrorRed,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
                 }
             }
-        } else if (pendingPreviewFile != null) {
-            val previewUri = Uri.fromFile(pendingPreviewFile).toString()
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = WarmWhite,
-                border = BorderStroke(1.dp, DeepGold),
-                modifier = Modifier.fillMaxWidth().testTag("voice_preview_before_send_card")
-            ) {
-                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "پیش‌نمایش پیام صوتی قبل از ارسال (${formatDurationSec(pendingPreviewDuration)})",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = DarkBrown,
-                        fontWeight = FontWeight.Bold
-                    )
-                    VoiceMessagePlayerRow(
-                        audioUrl = previewUri,
-                        durationSec = pendingPreviewDuration,
-                        title = "پیش‌نمایش فایل ضبط‌شده"
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { clearPendingPreview() },
-                            border = BorderStroke(1.dp, ErrorRed),
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("discard_recorded_voice_btn")
-                        ) {
-                            Icon(Icons.Default.Delete, contentDescription = null, tint = ErrorRed, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("حذف / ضبط مجدد", style = MaterialTheme.typography.labelSmall, color = ErrorRed)
-                        }
-                        Button(
-                            onClick = { confirmSendPendingPreview() },
-                            enabled = enabled && !isUploading,
-                            colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade, contentColor = WarmWhite),
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("send_recorded_voice_btn")
-                        ) {
-                            Text("ارسال پیام صوتی", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-        } else {
-            OutlinedButton(
-                onClick = {
-                    val hasMic = ContextCompat.checkSelfPermission(
-                        context,
-                        Manifest.permission.RECORD_AUDIO
-                    ) == PackageManager.PERMISSION_GRANTED
-                    if (hasMic) {
-                        startRecording()
-                    } else {
-                        micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                    }
-                },
-                enabled = enabled && !isUploading,
-                border = BorderStroke(1.dp, DeepGold),
-                modifier = Modifier.heightIn(min = 48.dp).testTag("record_voice_message_btn")
-            ) {
-                Icon(Icons.Default.Mic, contentDescription = "ضبط پیام صوتی", tint = StageBurgundy, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(buttonLabel, style = MaterialTheme.typography.labelSmall, color = DarkBrown)
-            }
-        }
-
-        recorderError?.let { err ->
-            Text(
-                text = err,
-                style = MaterialTheme.typography.labelSmall,
-                color = ErrorRed,
-                modifier = Modifier.testTag("voice_recorder_error")
-            )
         }
     }
 }
 
 /**
- * Inline audio playback row for voice messages (supports http/https URLs, content URIs, and data:audio base64 URIs).
+ * Professional MOK inline voice player bubble featuring:
+ * - 48dp accessible play/pause circle button
+ * - Interactive tap/drag seekable waveform visualization
+ * - Live elapsed / total time display in Persian digits
+ * - Playback speed cycle pill (1x / 1.5x / 2x)
+ * - Lifecycle-safe pause & cleanup plus retry button on playback error
  */
 @Composable
 fun VoiceMessagePlayerRow(
@@ -395,25 +889,40 @@ fun VoiceMessagePlayerRow(
     accentColor: Color = DeepGold
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
     var isPlaying by remember(audioUrl) { mutableStateOf(false) }
     var isPreparing by remember(audioUrl) { mutableStateOf(false) }
     var isPrepared by remember(audioUrl) { mutableStateOf(false) }
     var progress by remember(audioUrl) { mutableFloatStateOf(0f) }
     var currentSec by remember(audioUrl) { mutableIntStateOf(0) }
     var resolvedDurationSec by remember(audioUrl, durationSec) { mutableIntStateOf(durationSec) }
+    var playbackSpeed by remember(audioUrl) { mutableFloatStateOf(1.0f) }
     var playError by remember(audioUrl) { mutableStateOf<String?>(null) }
     var player by remember(audioUrl) { mutableStateOf<MediaPlayer?>(null) }
     var tempFile by remember(audioUrl) { mutableStateOf<File?>(null) }
 
-    fun releasePlayer() {
-        try {
-            player?.apply {
-                if (isPlaying) stop()
-                reset()
-                release()
+    fun applySpeed(mp: MediaPlayer?, speed: Float) {
+        if (mp == null || !isPrepared) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            runCatching {
+                val params = mp.playbackParams
+                params.speed = speed
+                mp.playbackParams = params
             }
-        } catch (_: Exception) {}
+        }
+    }
+
+    fun releasePlayer() {
+        val current = player
         player = null
+        if (current != null) {
+            runCatching {
+                if (current.isPlaying) current.stop()
+            }
+            runCatching { current.reset() }
+            runCatching { current.release() }
+        }
         isPlaying = false
         isPreparing = false
         isPrepared = false
@@ -424,21 +933,31 @@ fun VoiceMessagePlayerRow(
     LaunchedEffect(isPlaying) {
         while (isPlaying) {
             val mp = player
-            if (mp != null && mp.isPlaying && mp.duration > 0) {
-                val durMs = mp.duration
-                val posMs = mp.currentPosition
-                progress = (posMs.toFloat() / durMs.toFloat()).coerceIn(0f, 1f)
-                currentSec = (posMs / 1000).coerceAtLeast(0)
-                if (resolvedDurationSec <= 0) {
-                    resolvedDurationSec = (durMs / 1000).coerceAtLeast(1)
+            if (mp != null && runCatching { mp.isPlaying }.getOrDefault(false)) {
+                val durMs = runCatching { mp.duration }.getOrDefault(0)
+                val posMs = runCatching { mp.currentPosition }.getOrDefault(0)
+                if (durMs > 0) {
+                    progress = (posMs.toFloat() / durMs.toFloat()).coerceIn(0f, 1f)
+                    currentSec = (posMs / 1000).coerceAtLeast(0)
+                    if (resolvedDurationSec <= 0) {
+                        resolvedDurationSec = (durMs / 1000).coerceAtLeast(1)
+                    }
                 }
             }
-            delay(200L)
+            delay(120L)
         }
     }
 
-    DisposableEffect(audioUrl) {
+    DisposableEffect(audioUrl, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && isPlaying) {
+                runCatching { player?.pause() }
+                isPlaying = false
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
             releasePlayer()
             runCatching { tempFile?.delete() }
             tempFile = null
@@ -453,10 +972,14 @@ fun VoiceMessagePlayerRow(
             return
         }
         if (current != null && !isPlaying && !isPreparing && isPrepared) {
-            runCatching { current.start() }
+            runCatching {
+                applySpeed(current, playbackSpeed)
+                current.start()
+            }
             isPlaying = true
             return
         }
+        releasePlayer()
         playError = null
         isPreparing = true
         try {
@@ -484,6 +1007,13 @@ fun VoiceMessagePlayerRow(
                 isPrepared = true
                 if (ready.duration > 0 && resolvedDurationSec <= 0) {
                     resolvedDurationSec = (ready.duration / 1000).coerceAtLeast(1)
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && playbackSpeed != 1.0f) {
+                    runCatching {
+                        val params = ready.playbackParams
+                        params.speed = playbackSpeed
+                        ready.playbackParams = params
+                    }
                 }
                 ready.start()
                 isPlaying = true
@@ -515,33 +1045,39 @@ fun VoiceMessagePlayerRow(
         val clamped = fraction.coerceIn(0f, 1f)
         progress = clamped
         val mp = player
-        if (mp != null && isPrepared && mp.duration > 0) {
-            val targetMs = (mp.duration * clamped).toInt()
-            runCatching { mp.seekTo(targetMs) }
-            currentSec = (targetMs / 1000).coerceAtLeast(0)
+        if (mp != null && isPrepared) {
+            val durMs = runCatching { mp.duration }.getOrDefault(0)
+            if (durMs > 0) {
+                val targetMs = (durMs * clamped).toInt()
+                runCatching { mp.seekTo(targetMs) }
+                currentSec = (targetMs / 1000).coerceAtLeast(0)
+            }
         }
     }
 
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         color = containerColor,
         border = BorderStroke(0.9.dp, borderColor),
         modifier = modifier
             .fillMaxWidth()
             .testTag("voice_message_player")
     ) {
-        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Surface(
+                    onClick = { togglePlayback() },
                     shape = CircleShape,
                     color = accentColor,
                     modifier = Modifier
-                        .size(44.dp)
-                        .clickable { togglePlayback() }
+                        .size(48.dp)
                         .testTag("voice_play_toggle_btn")
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -549,19 +1085,23 @@ fun VoiceMessagePlayerRow(
                             CircularProgressIndicator(
                                 color = Color.White,
                                 strokeWidth = 2.dp,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         } else {
                             Icon(
                                 imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                                 contentDescription = if (isPlaying) "توقف پخش" else "پخش پیام صوتی",
                                 tint = Color.White,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(24.dp)
                             )
                         }
                     }
                 }
-                Column(modifier = Modifier.weight(1f)) {
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -571,15 +1111,18 @@ fun VoiceMessagePlayerRow(
                             text = title,
                             style = MaterialTheme.typography.labelMedium,
                             color = contentColor,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Normal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
                         val durLabel = when {
-                            isPlaying && resolvedDurationSec > 0 -> "${formatDurationSec(currentSec)} / ${formatDurationSec(resolvedDurationSec)}"
-                            resolvedDurationSec > 0 -> formatDurationSec(resolvedDurationSec)
-                            isPlaying -> formatDurationSec(currentSec)
+                            (isPlaying || progress > 0.01f) && resolvedDurationSec > 0 ->
+                                "${JalaliCalendar.toPersianDigits(formatDurationSec(currentSec))} / ${JalaliCalendar.toPersianDigits(formatDurationSec(resolvedDurationSec))}"
+                            resolvedDurationSec > 0 ->
+                                JalaliCalendar.toPersianDigits(formatDurationSec(resolvedDurationSec))
+                            isPlaying ->
+                                JalaliCalendar.toPersianDigits(formatDurationSec(currentSec))
                             else -> ""
                         }
                         if (durLabel.isNotBlank()) {
@@ -587,30 +1130,81 @@ fun VoiceMessagePlayerRow(
                                 text = durLabel,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = accentColor,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Normal
                             )
                         }
                     }
-                    androidx.compose.material3.Slider(
-                        value = progress,
-                        onValueChange = { seekToFraction(it) },
-                        enabled = isPrepared || isPlaying,
-                        colors = androidx.compose.material3.SliderDefaults.colors(
-                            thumbColor = accentColor,
-                            activeTrackColor = accentColor,
-                            inactiveTrackColor = contentColor.copy(alpha = 0.2f),
-                            disabledThumbColor = accentColor.copy(alpha = 0.6f),
-                            disabledActiveTrackColor = accentColor.copy(alpha = 0.5f),
-                            disabledInactiveTrackColor = contentColor.copy(alpha = 0.16f)
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(24.dp)
-                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        MokSeekableWaveformBar(
+                            seedKey = audioUrl,
+                            progress = progress,
+                            playedColor = accentColor,
+                            unplayedColor = contentColor.copy(alpha = 0.22f),
+                            enabled = isPrepared || isPlaying,
+                            onSeekFraction = { seekToFraction(it) },
+                            modifier = Modifier.weight(1f)
+                        )
+
+                        // Speed toggle pill (1x / 1.5x / 2x) with 48dp accessible touch target
+                        Surface(
+                            onClick = {
+                                val next = nextPlaybackSpeed(playbackSpeed)
+                                playbackSpeed = next
+                                if (isPrepared) {
+                                    applySpeed(player, next)
+                                }
+                            },
+                            shape = RoundedCornerShape(8.dp),
+                            color = accentColor.copy(alpha = 0.14f),
+                            border = BorderStroke(0.7.dp, accentColor.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("voice_speed_toggle_btn")
+                        ) {
+                            Text(
+                                text = formatPlaybackSpeedLabel(playbackSpeed),
+                                style = MokTypography.badge,
+                                color = accentColor,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
                 }
             }
-            playError?.let { err ->
-                Text(err, style = MaterialTheme.typography.labelSmall, color = ErrorRed)
+
+            AnimatedVisibility(visible = playError != null) {
+                playError?.let { err ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = err,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ErrorRed,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = { togglePlayback() },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = null,
+                                tint = ErrorRed,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("تلاش مجدد", color = ErrorRed, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
             }
         }
     }
@@ -684,7 +1278,7 @@ fun VideoPlayerDialog(
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Icon(Icons.Default.LiveTv, contentDescription = null, tint = WarmWhite, modifier = Modifier.size(14.dp))
-                                    Text("پخش زنده", style = MaterialTheme.typography.labelSmall, color = WarmWhite, fontWeight = FontWeight.Bold)
+                                    Text("پخش زنده", style = MaterialTheme.typography.labelSmall, color = WarmWhite, fontWeight = FontWeight.Normal)
                                 }
                             }
                         }
@@ -692,7 +1286,7 @@ fun VideoPlayerDialog(
                             text = title,
                             style = MaterialTheme.typography.titleSmall,
                             color = GoldLight,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -786,7 +1380,7 @@ fun VideoPlayerDialog(
                             ) {
                                 Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("اتصال مجدد", fontWeight = FontWeight.Bold)
+                                Text("اتصال مجدد", fontWeight = FontWeight.Normal)
                             }
                         }
                     }
@@ -838,7 +1432,7 @@ fun MessageReactionsRow(
                             text = voters.size.toString(),
                             style = MaterialTheme.typography.labelSmall,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Normal
                         )
                     }
                 }

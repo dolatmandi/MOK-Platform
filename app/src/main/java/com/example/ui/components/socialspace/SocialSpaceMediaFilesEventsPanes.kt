@@ -93,7 +93,7 @@ fun SocialSpaceMediaPane(
             ) {
                 Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("افزودن تصویر یا ویدئو", fontWeight = FontWeight.Bold)
+                Text("افزودن تصویر یا ویدئو", fontWeight = FontWeight.Normal)
             }
         }
 
@@ -205,7 +205,7 @@ fun SocialSpaceFilesPane(
             ) {
                 Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("افزودن فایل یا سند", fontWeight = FontWeight.Bold)
+                Text("افزودن فایل یا سند", fontWeight = FontWeight.Normal)
             }
         }
 
@@ -263,7 +263,7 @@ fun SocialSpaceFilesPane(
                                 text = file.fileName.ifBlank { file.title },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = palette.textPrimary,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Normal,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -337,7 +337,7 @@ fun SocialSpaceEventsPane(
                 text = "رویدادها و تقویم اجتماعی",
                 style = MaterialTheme.typography.titleSmall,
                 color = palette.textPrimary,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
             if (canCreateEvent && onCreateEventClick != null) {
                 androidx.compose.material3.Button(
@@ -377,7 +377,7 @@ fun SocialSpaceEventsPane(
         }
 
         if (programs.isNotEmpty()) {
-            Text("برنامه‌های عمومی مجموعه", style = MaterialTheme.typography.titleSmall, color = palette.textPrimary, fontWeight = FontWeight.Bold)
+            Text("برنامه‌های عمومی مجموعه", style = MaterialTheme.typography.titleSmall, color = palette.textPrimary, fontWeight = FontWeight.Medium)
             programs.forEach { prog ->
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -386,7 +386,7 @@ fun SocialSpaceEventsPane(
                     border = BorderStroke(1.dp, palette.cardBorder)
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(prog.title, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary, fontWeight = FontWeight.Bold)
+                        Text(prog.title, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary, fontWeight = FontWeight.Medium)
                         if (prog.dateTimeText.isNotBlank()) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = palette.activeBlue, modifier = Modifier.size(16.dp))
@@ -444,7 +444,7 @@ fun SocialSpaceEventsPane(
         }
 
         if (workshops.isNotEmpty()) {
-            Text("کارگاه‌ها", style = MaterialTheme.typography.titleSmall, color = palette.textPrimary, fontWeight = FontWeight.Bold)
+            Text("کارگاه‌ها", style = MaterialTheme.typography.titleSmall, color = palette.textPrimary, fontWeight = FontWeight.Medium)
             workshops.forEach { ws ->
                 Surface(
                     modifier = Modifier
@@ -465,7 +465,7 @@ fun SocialSpaceEventsPane(
                             Icon(Icons.Default.School, contentDescription = null, tint = palette.activeBlue)
                         }
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(ws.title, style = MaterialTheme.typography.titleSmall, color = palette.textPrimary, fontWeight = FontWeight.Bold)
+                            Text(ws.title, style = MaterialTheme.typography.titleSmall, color = palette.textPrimary, fontWeight = FontWeight.Medium)
                             if (ws.instructor.isNotBlank()) {
                                 Text("مدرس: ${ws.instructor}", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
                             }

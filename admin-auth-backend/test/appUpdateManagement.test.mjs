@@ -33,7 +33,6 @@ test("App Update Management: HTTP status checks, optional vs forced, unsafe URL 
     firstName: "کاربر",
     lastName: "عادی",
     phone: "09123334455",
-    nationalId: "1234567891",
     password: "UserPass1234!",
     confirmPassword: "UserPass1234!",
   });

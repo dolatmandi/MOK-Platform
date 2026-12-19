@@ -77,7 +77,7 @@ fun PaykarhaHubScreen(
                     text = "پای‌کارها",
                     style = MaterialTheme.typography.headlineSmall,
                     color = GoldLight,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 Text(
                     text = "دسترسی یکپارچه به شاخه‌های مستقل همکاری و مشارکت در جامعه موسیقی کرمانشاه",
@@ -177,7 +177,7 @@ private fun PaykarhaPathCard(
                         text = title,
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                 }
             }
@@ -191,7 +191,7 @@ private fun PaykarhaPathCard(
                 darkStyle = true,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(buttonLabel, fontWeight = FontWeight.Bold)
+                Text(buttonLabel, fontWeight = FontWeight.Normal)
                 Spacer(Modifier.width(8.dp))
                 Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = GoldLight)
             }

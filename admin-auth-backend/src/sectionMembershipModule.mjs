@@ -209,15 +209,30 @@ export function canAdminManageSection(auth, sectionType, sectionId) {
   const role = String(admin.role || "").trim();
   if (role === "Owner") return true;
 
-  const perms = Array.isArray(admin.permissions) ? admin.permissions : [];
-  if (role === "Admin") {
-    return perms.includes("ALL") || perms.includes("REQUESTS") || perms.includes("USERS");
+  const perms = Array.isArray(admin.permissions) ? admin.permissions.map((p) => String(p || "").trim().toUpperCase()) : [];
+  const cleanType = normalizeSectionType(sectionType);
+  if (role === "Admin" || role === "Content Manager") {
+    if (role === "Admin" && (perms.includes("ALL") || perms.includes("REQUESTS") || perms.includes("USERS"))) {
+      return true;
+    }
+    if (cleanType === "CLUB" && (perms.includes("VENUES") || perms.includes("CLUBS") || perms.includes("ARTISTS"))) {
+      return true;
+    }
+    if (cleanType === "HALL" && perms.includes("VENUES")) {
+      return true;
+    }
+    if (cleanType === "HOUSE" && (perms.includes("HOUSES") || perms.includes("VENUES"))) {
+      return true;
+    }
+    if (cleanType === "ORGANIZATION" && perms.includes("ORGANIZATIONS")) {
+      return true;
+    }
+    return false;
   }
 
   const scopes = getAdminManagedSectionScopes(auth);
   if (scopes.includes("*")) return true;
 
-  const cleanType = normalizeSectionType(sectionType);
   const cleanId = String(sectionId || "").trim();
   return (
     scopes.includes(`${cleanType}:${cleanId}`) ||

@@ -121,10 +121,10 @@ fun SupportTicketsScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Icon(Icons.Default.SupportAgent, contentDescription = null, tint = DeepGold)
-                    Text("تیکت‌های پشتیبانی", style = MaterialTheme.typography.titleLarge, color = DarkBrown, fontWeight = FontWeight.Bold)
+                    Text("تیکت‌های پشتیبانی", style = MaterialTheme.typography.titleLarge, color = DarkBrown, fontWeight = FontWeight.Medium)
                     Text("برای ارسال تیکت متنی یا صوتی و پیگیری پاسخ تیم پشتیبانی MOK وارد حساب کاربری خود شوید.", style = MaterialTheme.typography.bodyMedium, color = DarkBrown)
                     LuxuryGoldButton(onClick = onRequireAuth, darkStyle = true, modifier = Modifier.fillMaxWidth()) {
-                        Text("ورود / ثبت‌نام کاربر", fontWeight = FontWeight.Bold)
+                        Text("ورود / ثبت‌نام کاربر", fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -160,7 +160,7 @@ fun SupportTicketsScreen(
                     text = com.example.ui.cms.mokCmsText("support.hub.title", "تیکت‌های پشتیبانی من"),
                     style = MaterialTheme.typography.titleLarge,
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 Button(
                     onClick = { showCreateDialog = true },
@@ -178,7 +178,7 @@ fun SupportTicketsScreen(
             item {
                 BetmoLuxuryGlassCard(modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp), shape = RoundedCornerShape(18.dp)) {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("هنوز تیکت پشتیبانی ثبت نکرده‌اید.", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                        Text("هنوز تیکت پشتیبانی ثبت نکرده‌اید.", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
                         Text("سؤالات، پیشنهادها یا مسائل عضویت و اجرا را به‌صورت متنی یا صوتی از طریق «تیکت جدید» برای تیم MOK ارسال کنید.", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
                     }
                 }
@@ -200,7 +200,7 @@ fun SupportTicketsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(ticket.subject, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                            Text(ticket.subject, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
                                 color = if (isSelected) DarkBrown else TraditionalJade.copy(alpha = 0.16f)
@@ -230,7 +230,7 @@ fun SupportTicketsScreen(
                         shape = RoundedCornerShape(18.dp)
                     ) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("گفتگوی تیکت: ${selectedTicket.subject}", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                            Text("گفتگوی تیکت: ${selectedTicket.subject}", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
                             if (messagesForSelected.isEmpty()) {
                                 Text("در انتظار دریافت پیام‌های این تیکت...", style = MaterialTheme.typography.bodySmall, color = DeepGold)
                             } else {
@@ -251,7 +251,7 @@ fun SupportTicketsScreen(
                                                     text = if (msg.isAdmin) "پشتیبانی MOK (${msg.senderName})" else msg.senderName,
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = if (msg.isAdmin) TraditionalJade else DeepGold,
-                                                    fontWeight = FontWeight.Bold
+                                                    fontWeight = FontWeight.Normal
                                                 )
                                                 val msgTime = msg.createdAtText.ifBlank { msg.createdAt?.let { JalaliCalendar.formatTimestamp(it) }.orEmpty() }
                                                 if (msgTime.isNotBlank()) {
@@ -293,13 +293,15 @@ fun SupportTicketsScreen(
                                     )
                                     Button(
                                         onClick = {
-                                            if (replyBody.isNotBlank()) {
-                                                onReplyTicket(selectedTicket.id, replyBody)
+                                            val trimmed = replyBody.trim()
+                                            if (trimmed.isNotEmpty() && !isVoiceUploading) {
+                                                onReplyTicket(selectedTicket.id, trimmed)
                                                 replyBody = ""
                                             }
                                         },
+                                        enabled = replyBody.isNotBlank() && !isVoiceUploading,
                                         colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
-                                        modifier = Modifier.height(48.dp).testTag("ticket_reply_send_btn")
+                                        modifier = Modifier.heightIn(min = 48.dp).testTag("ticket_reply_send_btn")
                                     ) {
                                         Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "ارسال پاسخ")
                                     }
@@ -331,16 +333,46 @@ fun SupportTicketsScreen(
         var attachedVoiceBytes by remember { mutableStateOf<ByteArray?>(null) }
         var attachedVoiceName by remember { mutableStateOf("voice_ticket.m4a") }
         var attachedVoiceDuration by remember { mutableIntStateOf(0) }
+        var isSubmittingTicket by remember { mutableStateOf(false) }
+
+        val canSubmitTicket = subject.isNotBlank() && (body.isNotBlank() || attachedVoiceBytes != null) && !isSubmittingTicket && !isVoiceUploading
+
+        val contactPreview = buildString {
+            if (portalSession.displayName.isNotBlank()) append(portalSession.displayName)
+            if (portalSession.phone.isNotBlank()) {
+                if (isNotEmpty()) append(" • ")
+                append(JalaliCalendar.toPersianDigits(portalSession.phone))
+            }
+            if (portalSession.resolvedCity.isNotBlank()) {
+                if (isNotEmpty()) append(" • ")
+                append(portalSession.resolvedCity)
+            }
+        }
 
         AlertDialog(
-            onDismissRequest = { showCreateDialog = false },
+            onDismissRequest = { if (!isSubmittingTicket) showCreateDialog = false },
             containerColor = WarmWhite,
-            title = { Text("ثبت تیکت پشتیبانی جدید", color = DarkBrown, fontWeight = FontWeight.Bold) },
+            title = { Text("ثبت تیکت پشتیبانی جدید", color = DarkBrown, fontWeight = FontWeight.Normal) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    if (contactPreview.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = GoldLight.copy(alpha = 0.25f),
+                            border = BorderStroke(0.8.dp, DeepGold.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "فرستنده (برگرفته از پروفایل فعلی): $contactPreview",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = DarkBrown,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
                     OutlinedTextField(value = subject, onValueChange = { subject = it }, label = { Text("موضوع تیکت") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("GENERAL" to "عمومی", "ORG" to "تشکل‌ها", "TECH" to "فنی").forEach { (c, l) ->
@@ -358,33 +390,37 @@ fun SupportTicketsScreen(
                         HorizontalDivider(color = GoldAccent.copy(alpha = 0.35f))
                         if (attachedVoiceBytes != null) {
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 color = TraditionalJade.copy(alpha = 0.12f),
                                 border = BorderStroke(1.dp, TraditionalJade),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "پیام صوتی ضمیمه شد (${formatDurationSec(attachedVoiceDuration)})",
-                                        style = MaterialTheme.typography.labelMedium,
+                                        text = "پیام صوتی ضمیمه شد (${JalaliCalendar.toPersianDigits(formatDurationSec(attachedVoiceDuration))})",
+                                        style = MaterialTheme.typography.labelLarge,
                                         color = TraditionalJade,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.weight(1f)
                                     )
-                                    TextButton(onClick = {
-                                        attachedVoiceBytes = null
-                                        attachedVoiceDuration = 0
-                                    }) {
-                                        Text("حذف", color = ErrorRed)
+                                    TextButton(
+                                        onClick = {
+                                            attachedVoiceBytes = null
+                                            attachedVoiceDuration = 0
+                                        },
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    ) {
+                                        Text("حذف", color = ErrorRed, fontWeight = FontWeight.Normal)
                                     }
                                 }
                             }
                         } else {
                             VoiceMessageRecorderBar(
-                                enabled = !isVoiceUploading,
+                                enabled = !isVoiceUploading && !isSubmittingTicket,
                                 requirePreviewBeforeSend = true,
                                 isUploading = isVoiceUploading,
                                 buttonLabel = "افزودن پیام صوتی به تیکت (اختیاری)",
@@ -400,9 +436,12 @@ fun SupportTicketsScreen(
                 }
             },
             confirmButton = {
-                Button(onClick = {
-                    val voice = attachedVoiceBytes
-                    if (subject.isNotBlank() && (body.isNotBlank() || voice != null)) {
+                Button(
+                    enabled = canSubmitTicket,
+                    onClick = {
+                        if (!canSubmitTicket) return@Button
+                        isSubmittingTicket = true
+                        val voice = attachedVoiceBytes
                         if (voice != null && onCreateVoiceTicket != null) {
                             onCreateVoiceTicket(
                                 subject.trim(),
@@ -417,10 +456,17 @@ fun SupportTicketsScreen(
                             onCreateTicket(subject.trim(), category, priority, body.trim())
                         }
                         showCreateDialog = false
-                    }
-                }) { Text("ارسال تیکت") }
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text("ارسال تیکت") }
             },
-            dismissButton = { TextButton(onClick = { showCreateDialog = false }) { Text("انصراف") } }
+            dismissButton = {
+                TextButton(
+                    onClick = { showCreateDialog = false },
+                    enabled = !isSubmittingTicket,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text("انصراف") }
+            }
         )
     }
 }
@@ -494,14 +540,14 @@ fun NotificationsScreen(
                             text = com.example.ui.cms.mokCmsText("notifs.hub.title", "مرکز اعلان‌ها و اطلاعیه‌های MOK"),
                             style = MaterialTheme.typography.titleLarge,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         if (unreadCount > 0) {
                             Text(
                                 text = "$unreadCount اعلان خوانده‌نشده",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = ErrorRed,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Normal
                             )
                         }
                     }
@@ -514,7 +560,7 @@ fun NotificationsScreen(
                     ) {
                         Icon(Icons.Default.DoneAll, contentDescription = null, tint = TraditionalJade, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("خواندن همه", color = TraditionalJade, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        Text("خواندن همه", color = TraditionalJade, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -543,7 +589,7 @@ fun NotificationsScreen(
                                     text = "فعال‌سازی اعلان‌های فوری موبایل",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = DarkBrown,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Medium
                                 )
                                 Text(
                                     text = "برای دریافت فوری اخبار، رویدادها و پیام‌های مدیریتی روی نوار اعلان گوشی اجازه ارسال اعلان را فعال کنید.",
@@ -560,7 +606,7 @@ fun NotificationsScreen(
                             colors = ButtonDefaults.buttonColors(containerColor = ErrorRed, contentColor = WarmWhite),
                             modifier = Modifier.heightIn(min = 48.dp).testTag("enable_push_notifications_btn")
                         ) {
-                            Text("فعال‌سازی", fontWeight = FontWeight.Bold)
+                            Text("فعال‌سازی", fontWeight = FontWeight.Normal)
                         }
                     }
                 }
@@ -582,7 +628,7 @@ fun NotificationsScreen(
                             text = "دریافت اعلان‌های نوار گوشی و هشدارهای نسخه جدید",
                             style = MaterialTheme.typography.titleSmall,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         Text(
                             text = if (notificationsEnabled) "اعلان‌های فوری و اطلاعیه‌های به‌روزرسانی فعال است." else "اعلان‌های نوار وضعیت غیرفعال شده است (اعلان‌ها همچنان در این لیست قابل مشاهده‌اند).",
@@ -681,7 +727,7 @@ fun NotificationsScreen(
                             text = com.example.ui.cms.mokCmsText("notifs.empty.text", "اعلان جدیدی در این بخش ثبت نشده است."),
                             style = MaterialTheme.typography.titleMedium,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         Text("اطلاعیه‌های رسمی، اخبار، رویدادها، فراخوان‌ها، برنامه‌های اجرایی، به‌روزرسانی‌های برنامه و پیام‌های مهم مدیریتی MOK در این بخش نمایش داده می‌شوند.", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
                     }
@@ -747,7 +793,7 @@ fun NotificationsScreen(
                                         text = catLabel,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = catColor,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Normal,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                     )
                                 }
@@ -773,7 +819,7 @@ fun NotificationsScreen(
                                     text = if (isRead) "خوانده‌شده" else "جدید",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (isRead) DarkBrown else WarmWhite,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Normal,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                 )
                             }
@@ -792,7 +838,7 @@ fun NotificationsScreen(
                                     text = verParts,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = TraditionalJade,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Normal,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
                             }
@@ -802,7 +848,7 @@ fun NotificationsScreen(
                             text = notif.title,
                             style = MaterialTheme.typography.titleSmall,
                             color = DarkBrown,
-                            fontWeight = if (isRead) FontWeight.SemiBold else FontWeight.Bold
+                            fontWeight = if (isRead) FontWeight.Medium else FontWeight.Medium
                         )
                         Text(notif.body, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
 
@@ -847,7 +893,7 @@ fun NotificationsScreen(
                                     Spacer(Modifier.width(6.dp))
                                     Text(
                                         text = notif.actionLabel.ifBlank { "مشاهده جزئیات به‌روزرسانی" },
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Normal
                                     )
                                 }
                             } else if (notif.routeKey.isNotBlank()) {
@@ -858,7 +904,7 @@ fun NotificationsScreen(
                                     },
                                     modifier = Modifier.heightIn(min = 48.dp)
                                 ) {
-                                    Text("مشاهده صفحه مرتبط", color = ClassicalNavy, fontWeight = FontWeight.Bold)
+                                    Text("مشاهده صفحه مرتبط", color = ClassicalNavy, fontWeight = FontWeight.Normal)
                                 }
                             }
                         }
@@ -879,7 +925,7 @@ fun NotificationsScreen(
                     ) {
                         Icon(Icons.Default.ExpandMore, contentDescription = null, tint = DeepGold)
                         Spacer(Modifier.width(6.dp))
-                        Text("بارگذاری اعلان‌های قدیمی‌تر", color = DarkBrown, fontWeight = FontWeight.Bold)
+                        Text("بارگذاری اعلان‌های قدیمی‌تر", color = DarkBrown, fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -953,13 +999,13 @@ fun AppUpdateDetailsDialog(
                         text = notification.title.ifBlank { "اطلاعیه به‌روزرسانی MOK" },
                         style = MaterialTheme.typography.titleMedium,
                         color = if (updateDialogColors.hasTitleOverride || updateDialogColors.hasSurfaceOverride) updateDialogColors.titleColor else DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = "به‌روزرسانی رسمی پلتفرم MOK",
                         style = MaterialTheme.typography.labelSmall,
                         color = if (updateDialogColors.hasSubtitleOverride || updateDialogColors.hasSurfaceOverride) updateDialogColors.subtitleColor else TraditionalJade,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Normal
                     )
                 }
             }
@@ -992,7 +1038,7 @@ fun AppUpdateDetailsDialog(
                                 text = "نسخه معرفی‌شده: ${JalaliCalendar.toPersianDigits(targetNameDisplay)}$targetCodeDisplay",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = TraditionalJade,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Normal
                             )
                         }
                         if (isNewerAvailable) {
@@ -1000,14 +1046,14 @@ fun AppUpdateDetailsDialog(
                                 text = "نسخه جدیدتر برای دریافت و نصب روی نسخه فعلی آماده است (اطلاعات و حساب شما حفظ می‌شود).",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = ClassicalNavy,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Normal
                             )
                         } else if (isUpToDate) {
                             Text(
                                 text = "شما هم‌اکنون از آخرین نسخه معرفی‌شده استفاده می‌کنید.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TraditionalJade,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Normal
                             )
                         }
                         if (formattedPublished.isNotBlank()) {
@@ -1070,7 +1116,7 @@ fun AppUpdateDetailsDialog(
                 ) {
                     Icon(Icons.Default.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(notification.actionLabel.ifBlank { "دریافت نسخه جدید" }, fontWeight = FontWeight.Bold)
+                    Text(notification.actionLabel.ifBlank { "دریافت نسخه جدید" }, fontWeight = FontWeight.Normal)
                 }
             } else if (hasExtraRoute) {
                 Button(
@@ -1078,14 +1124,14 @@ fun AppUpdateDetailsDialog(
                     colors = ButtonDefaults.buttonColors(containerColor = ClassicalNavy, contentColor = WarmWhite),
                     modifier = Modifier.heightIn(min = 48.dp).testTag("app_update_route_btn")
                 ) {
-                    Text(notification.actionLabel.ifBlank { "مشاهده بخش مرتبط" }, fontWeight = FontWeight.Bold)
+                    Text(notification.actionLabel.ifBlank { "مشاهده بخش مرتبط" }, fontWeight = FontWeight.Normal)
                 }
             } else {
                 TextButton(
                     onClick = onDismiss,
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("متوجه شدم", color = DarkBrown, fontWeight = FontWeight.Bold)
+                    Text("متوجه شدم", color = DarkBrown, fontWeight = FontWeight.Normal)
                 }
             }
         },

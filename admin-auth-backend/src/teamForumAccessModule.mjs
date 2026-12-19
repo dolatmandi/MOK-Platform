@@ -599,7 +599,7 @@ export function normalizeTeamForumAccessConfig(rawConfig, state = null, {
 /**
  * Searches real accounts in `state.users` and `state.admins` by exact/partial
  * phone number, username (with or without `@`), or userId.
- * Never returns sensitive credentials (password hashes, tokens, national IDs).
+ * Never returns sensitive credentials (password hashes, tokens).
  */
 export function lookupTeamForumCandidateUsers(state, rawQuery, {
   normalizePhone = defaultNormalizePhone,

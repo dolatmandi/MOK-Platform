@@ -126,7 +126,7 @@ fun FixedPhoneActionButtonsRow(
                             text = phoneText.ifBlank { "شماره ثبت‌نشده" },
                             style = MaterialTheme.typography.titleSmall,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         if (secondarySubtitle.isNotBlank()) {
                             Text(
@@ -231,7 +231,7 @@ fun RequestStatusBadgePill(
             text = "وضعیت فعلی: $statusLabelFa",
             style = MaterialTheme.typography.labelMedium,
             color = tint,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Normal,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
         )
     }
@@ -276,7 +276,7 @@ fun ApprovalCodeAndHistoryBlock(
                                 if (codeUsedAt.isNotBlank()) " (استفاده‌شده)" else " (فعال)",
                             style = MaterialTheme.typography.labelLarge,
                             color = ApproveGreen,
-                            fontWeight = FontWeight.ExtraBold
+                            fontWeight = FontWeight.Medium
                         )
                     }
                 }
@@ -319,7 +319,7 @@ fun ApprovalCodeAndHistoryBlock(
                             text = if (showHistory) "بستن سوابق (${statusHistory.size})" else "سوابق (${statusHistory.size})",
                             style = MaterialTheme.typography.labelSmall,
                             color = DeepGold,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Normal
                         )
                     }
                 }
@@ -340,7 +340,7 @@ fun ApprovalCodeAndHistoryBlock(
                             text = "تاریخچه تغییرات وضعیت",
                             style = MaterialTheme.typography.labelMedium,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Normal
                         )
                         statusHistory.asReversed().forEach { entry ->
                             val fromLabel = if (entry.fromStatus.isBlank()) "ثبت اولیه" else UserRequestStatus.labelFa(entry.fromStatus)
@@ -394,7 +394,7 @@ fun AdminOrgMembershipRequestCard(
                         text = "$orgName • ${membership.trackKey}",
                         style = MaterialTheme.typography.titleSmall,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f)
                     )
                     RequestStatusBadgePill(
@@ -465,7 +465,7 @@ fun AdminGeneralMembershipRequestCard(
                         text = "${request.userName} (${request.phone})",
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f)
                     )
                     RequestStatusBadgePill(
@@ -530,7 +530,7 @@ fun AdminGeneralMembershipRequestCard(
                         .height(48.dp)
                         .testTag("admin_req_review_btn_${request.id}")
                 ) {
-                    Text("ثبت یادداشت / ارجاع بررسی", color = DarkBrown, fontWeight = FontWeight.SemiBold)
+                    Text("ثبت یادداشت / ارجاع بررسی", color = DarkBrown, fontWeight = FontWeight.Normal)
                 }
             }
         }
@@ -551,7 +551,7 @@ fun ConfirmRejectRequestDialog(
                     text = "تأیید نهایی رد درخواست",
                     style = MaterialTheme.typography.titleMedium,
                     color = RejectRed,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
             },
             text = {
@@ -574,7 +574,7 @@ fun ConfirmRejectRequestDialog(
                     colors = ButtonDefaults.buttonColors(containerColor = RejectRed, contentColor = WarmWhite),
                     modifier = Modifier.testTag("admin_confirm_reject_btn")
                 ) {
-                    Text("تأیید نهایی و رد درخواست", fontWeight = FontWeight.Bold)
+                    Text("تأیید نهایی و رد درخواست", fontWeight = FontWeight.Normal)
                 }
             },
             dismissButton = {

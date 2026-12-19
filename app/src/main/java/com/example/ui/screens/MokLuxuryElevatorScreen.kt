@@ -684,7 +684,7 @@ private fun ElevatorDigitalTransomBar(
                             text = JalaliCalendar.toPersianDigits(num.toString()),
                             style = MaterialTheme.typography.titleLarge,
                             color = GoldLight,
-                            fontWeight = FontWeight.ExtraBold
+                            fontWeight = FontWeight.Medium
                         )
                     }
                 }
@@ -708,7 +708,7 @@ private fun ElevatorDigitalTransomBar(
                         text = "آسانسور لوکس ۵ طبقه MOK",
                         style = MaterialTheme.typography.titleSmall,
                         color = GoldLight,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1051,7 +1051,7 @@ private fun LuxuryElevatorCabinViewport(
                                         },
                                         style = MaterialTheme.typography.labelLarge,
                                         color = WarmWhite,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -1072,7 +1072,7 @@ private fun LuxuryElevatorCabinViewport(
                                 Text(
                                     text = "ورود سریع",
                                     color = GoldAccent,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Normal
                                 )
                             }
                         }
@@ -1179,7 +1179,7 @@ private fun LuxuryElevatorFloorControlPanel(
                                         Text(
                                             text = JalaliCalendar.toPersianDigits("${floor.floorNumber}"),
                                             color = if (isCurrentFloor) LuxuryBlack else GoldLight,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.Normal,
                                             style = MaterialTheme.typography.labelSmall
                                         )
                                     }
@@ -1202,7 +1202,7 @@ private fun LuxuryElevatorFloorControlPanel(
                                         text = floor.title,
                                         style = MaterialTheme.typography.titleSmall,
                                         color = WarmWhite,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f, fill = false)
@@ -1239,7 +1239,7 @@ private fun LuxuryElevatorFloorControlPanel(
                                     .heightIn(min = 48.dp)
                                     .testTag("elevator_enter_${floor.routeKey}")
                             ) {
-                                Text("ورود", fontWeight = FontWeight.Bold)
+                                Text("ورود", fontWeight = FontWeight.Normal)
                             }
                         }
 
@@ -1262,7 +1262,7 @@ private fun LuxuryElevatorFloorControlPanel(
                                 },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = GoldLight,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Normal
                             )
                             Icon(
                                 imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
@@ -1293,7 +1293,7 @@ private fun LuxuryElevatorFloorControlPanel(
                                             Text(
                                                 text = corridor.title,
                                                 style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.SemiBold,
+                                                fontWeight = FontWeight.Normal,
                                                 color = WarmWhite
                                             )
                                         },
@@ -1319,7 +1319,7 @@ private fun LuxuryElevatorFloorControlPanel(
                     text = "سایر طبقات ثبت‌شده در مدیریت",
                     style = MaterialTheme.typography.labelLarge,
                     color = GoldLight,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     modifier = Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp)
                 )
             }
@@ -1344,7 +1344,7 @@ private fun LuxuryElevatorFloorControlPanel(
                                 text = customFloor.title,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = WarmWhite,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             if (customFloor.intro.isNotBlank()) {
                                 Text(
@@ -1366,7 +1366,7 @@ private fun LuxuryElevatorFloorControlPanel(
                                 .heightIn(min = 48.dp)
                                 .testTag("elevator_enter_${customFloor.routeKey}")
                         ) {
-                            Text("ورود", fontWeight = FontWeight.Bold)
+                            Text("ورود", fontWeight = FontWeight.Normal)
                         }
                     }
                 }

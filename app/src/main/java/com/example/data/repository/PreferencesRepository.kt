@@ -548,7 +548,7 @@ class PreferencesRepository(private val context: Context) {
             }
             val metaObj = JSONObject().apply {
                 session.profileMeta.forEach { (k, v) ->
-                    if (!k.equals("nationalId", ignoreCase = true) && !k.equals("national_id", ignoreCase = true)) {
+                    if (!k.equals("nationalId", ignoreCase = true) && !k.equals("national_id", ignoreCase = true) && !k.equals("nationalCode", ignoreCase = true)) {
                         put(k, v)
                     }
                 }
@@ -607,13 +607,22 @@ class PreferencesRepository(private val context: Context) {
                 put("displayTitle", session.displayTitle)
                 put("isRevoked", session.isRevoked)
                 put("avatarUrl", session.resolvedAvatarUrl)
-                put("nationalId", session.resolvedNationalId)
                 put("identityComplete", session.identityComplete)
                 put("missingIdentityFields", missingArr)
                 put("profilePhotos", photosArr)
                 put("isPrimaryOwner", session.isPrimaryOwner)
                 put("adminTier", session.adminTier)
                 put("accountStatus", session.accountStatus)
+                put("city", session.city)
+                put("specialty", session.specialty)
+                put("bio", session.bio)
+                put("isProfileCreated", session.isProfileCreated)
+                put("isProfileComplete", session.isProfileComplete)
+                put("profileCompletedBy", session.profileCompletedBy)
+                put("profileCompletionPercent", session.profileCompletionPercent)
+                put("profileCreatedAt", session.profileCreatedAt)
+                put("profileUpdatedAt", session.profileUpdatedAt)
+                put("createdAt", session.createdAt)
             }.toString()
         }
 
@@ -666,19 +675,16 @@ class PreferencesRepository(private val context: Context) {
                         val keys = metaObj.keys()
                         while (keys.hasNext()) {
                             val k = keys.next()
-                            if (!k.equals("nationalId", ignoreCase = true) && !k.equals("national_id", ignoreCase = true)) {
+                            if (!k.equals("nationalId", ignoreCase = true) && !k.equals("national_id", ignoreCase = true) && !k.equals("nationalCode", ignoreCase = true)) {
                                 put(k, metaObj.optString(k, ""))
                             }
                         }
                     }
                 }
-                val decodedNationalId = o.optString("nationalId", "")
-                    .ifBlank { metaObj?.optString("nationalId", "").orEmpty() }
-                    .ifBlank { metaObj?.optString("national_id", "").orEmpty() }
                 val missingArr = o.optJSONArray("missingIdentityFields") ?: JSONArray()
                 val missingFields = buildList {
                     for (i in 0 until missingArr.length()) {
-                        missingArr.optString(i).takeIf { it.isNotBlank() }?.let(::add)
+                        missingArr.optString(i).takeIf { it.isNotBlank() && !it.equals("nationalId", ignoreCase = true) }?.let(::add)
                     }
                 }
                 val photosArr = o.optJSONArray("profilePhotos") ?: JSONArray()
@@ -715,7 +721,6 @@ class PreferencesRepository(private val context: Context) {
                         firstName = firstName,
                         lastName = lastName,
                         phone = phone,
-                        nationalId = decodedNationalId,
                         isAdminSession = effectiveAudience == AuthAudience.ADMIN
                     )
                 }
@@ -752,13 +757,22 @@ class PreferencesRepository(private val context: Context) {
                     displayTitle = o.optString("displayTitle", ""),
                     isRevoked = false,
                     avatarUrl = o.optString("avatarUrl", metaMap["avatarUrl"].orEmpty()),
-                    nationalId = decodedNationalId,
                     identityComplete = o.optBoolean("identityComplete", computedMissing.isEmpty()),
                     missingIdentityFields = computedMissing,
                     profilePhotos = photos,
                     isPrimaryOwner = o.optBoolean("isPrimaryOwner", false),
                     adminTier = o.optInt("adminTier", 0),
-                    accountStatus = o.optString("accountStatus", "ACTIVE")
+                    accountStatus = o.optString("accountStatus", "ACTIVE"),
+                    city = o.optString("city", metaMap["city"].orEmpty()),
+                    specialty = o.optString("specialty", metaMap["specialty"].orEmpty()),
+                    bio = o.optString("bio", o.optString("goalSummary", "")),
+                    isProfileCreated = o.optBoolean("isProfileCreated", firstName.isNotBlank() || lastName.isNotBlank()),
+                    isProfileComplete = o.optBoolean("isProfileComplete", computedMissing.isEmpty()),
+                    profileCompletedBy = o.optString("profileCompletedBy", "NONE"),
+                    profileCompletionPercent = o.optInt("profileCompletionPercent", 0),
+                    profileCreatedAt = o.optString("profileCreatedAt", ""),
+                    profileUpdatedAt = o.optString("profileUpdatedAt", ""),
+                    createdAt = o.optString("createdAt", "")
                 )
             }.getOrNull()
         }

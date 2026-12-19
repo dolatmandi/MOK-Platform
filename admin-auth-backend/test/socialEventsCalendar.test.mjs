@@ -39,13 +39,6 @@ async function setupFixture() {
     active: true,
   });
 
-  const makeNationalId = (nineDigits) => {
-    const digits = String(nineDigits).padStart(9, "0").slice(0, 9).split("").map(Number);
-    const sum = digits.reduce((acc, d, i) => acc + d * (10 - i), 0);
-    const rem = sum % 11;
-    const check = rem < 2 ? rem : 11 - rem;
-    return digits.join("") + String(check);
-  };
 
   const boot = await svc.bootstrapOwnerIfNeeded({
     username: "owner_ev",
@@ -72,7 +65,6 @@ async function setupFixture() {
       firstName,
       lastName,
       phone,
-      nationalId: makeNationalId(nidPrefix),
       password: "UserPass!12345",
       confirmPassword: "UserPass!12345",
       publicUsername,

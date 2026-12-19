@@ -142,7 +142,7 @@ fun PersianDateTimePickerDialog(
                 Text(
                     text = title,
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     style = MaterialTheme.typography.titleMedium
                 )
             }
@@ -170,7 +170,7 @@ fun PersianDateTimePickerDialog(
                                 text = previewParts.formattedDate(),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = GoldLight,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = "ساعت ${previewParts.formattedTime()} (${JalaliCalendar.supportedTimeZones.firstOrNull { it.first == timeZoneId }?.second ?: timeZoneId})",
@@ -196,7 +196,7 @@ fun PersianDateTimePickerDialog(
                             text = "سال ${JalaliCalendar.toPersianDigits(selectedYear.toString())}",
                             style = MaterialTheme.typography.titleMedium,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         IconButton(
                             onClick = { selectedYear = (selectedYear + 1).coerceAtMost(1450) },
@@ -235,7 +235,7 @@ fun PersianDateTimePickerDialog(
                                 text = w,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = DeepGold,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Normal,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.weight(1f)
                             )
@@ -273,7 +273,7 @@ fun PersianDateTimePickerDialog(
                                                 text = JalaliCalendar.toPersianDigits(day.toString()),
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = if (isSelected) MokDeepNavy else DarkBrown,
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                                fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal
                                             )
                                         }
                                     }
@@ -290,7 +290,7 @@ fun PersianDateTimePickerDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(Icons.Default.Schedule, contentDescription = null, tint = DeepGold)
-                        Text("ساعت و دقیقه:", style = MaterialTheme.typography.labelLarge, color = DarkBrown, fontWeight = FontWeight.Bold)
+                        Text("ساعت و دقیقه:", style = MaterialTheme.typography.labelLarge, color = DarkBrown, fontWeight = FontWeight.Medium)
                     }
 
                     Row(
@@ -318,7 +318,7 @@ fun PersianDateTimePickerDialog(
                                     text = "${JalaliCalendar.toPersianDigits(selectedHour.toString().padStart(2, '0'))} ساعت",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = DarkBrown,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Medium
                                 )
                                 IconButton(
                                     onClick = { selectedHour = (selectedHour + 1) % 24 },
@@ -347,7 +347,7 @@ fun PersianDateTimePickerDialog(
                                     text = "${JalaliCalendar.toPersianDigits(selectedMinute.toString().padStart(2, '0'))} دقیقه",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = DarkBrown,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Medium
                                 )
                                 IconButton(
                                     onClick = { selectedMinute = (selectedMinute + 5) % 60 },
@@ -401,7 +401,7 @@ fun PersianDateTimePickerDialog(
                     .heightIn(min = 48.dp)
                     .testTag("jalali_picker_confirm_btn")
             ) {
-                Text("تأیید تاریخ و ساعت", fontWeight = FontWeight.Bold)
+                Text("تأیید تاریخ و ساعت", fontWeight = FontWeight.Normal)
             }
         },
         dismissButton = {

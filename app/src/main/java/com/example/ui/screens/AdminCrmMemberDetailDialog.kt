@@ -26,7 +26,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
@@ -118,12 +120,14 @@ fun CrmMemberDetailDialog(
         extendDays: Int
     ) -> Unit,
     onBulkUserAction: (userIds: List<String>, action: String, durationDays: Int, note: String) -> Unit,
-    onSendNotificationToMember: (CrmMemberRecord) -> Unit
+    onSendNotificationToMember: (CrmMemberRecord) -> Unit,
+    onUpdateMemberProfile: ((AdminEditUserProfileFormState, (Boolean) -> Unit) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val resolvedMember = detail?.member?.takeIf { it.userId == member.userId } ?: member
     var noteInput by remember(resolvedMember.userId) { mutableStateOf("") }
     var pendingConfirm by remember { mutableStateOf<Triple<String, String, (() -> Unit)>?>(null) }
+    var showEditProfileDialog by remember(resolvedMember.userId) { mutableStateOf(false) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -157,7 +161,7 @@ fun CrmMemberDetailDialog(
                                 text = resolvedMember.fullName.ifBlank { "پرونده کاربر MOK" },
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MokAdminPalette.TextOnNavy,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -217,21 +221,60 @@ fun CrmMemberDetailDialog(
                                 CrmStatusPill(if (resolvedMember.isAdminAccount) "مدیر RBAC" else if (resolvedMember.isOrdinaryUser) "کاربر عادی" else "عضو ساختار", TraditionalJade)
                                 CrmStatusPill("عضویت‌ها: ${JalaliCalendar.toPersianDigits(resolvedMember.membershipCount.toString())} (فعال ${JalaliCalendar.toPersianDigits(resolvedMember.activeMembershipCount.toString())})", ClassicalNavy)
                                 CrmStatusPill("تیکت‌ها: ${JalaliCalendar.toPersianDigits(resolvedMember.ticketCount.toString())}", DeepGold)
+                                val profilePillLabel = when {
+                                    !resolvedMember.isProfileCreated -> "بدون پروفایل"
+                                    resolvedMember.profileCompletedBy.equals("ADMIN", true) -> "پروفایل توسط ادمین (${JalaliCalendar.toPersianDigits(resolvedMember.profileCompletionPercent.toString())}٪)"
+                                    else -> "پروفایل توسط کاربر (${JalaliCalendar.toPersianDigits(resolvedMember.profileCompletionPercent.toString())}٪)"
+                                }
+                                CrmStatusPill(
+                                    profilePillLabel,
+                                    if (resolvedMember.isProfileCreated) TraditionalJade else FestivalAmber
+                                )
                                 if (resolvedMember.hasDuplicatePhone) {
                                     CrmStatusPill("شماره تکراری شناسایی‌شده", StageBurgundy)
                                 }
                             }
                             Text(
-                                text = "ثبت‌نام: ${formatCrmDate(resolvedMember.registrationDate)} • آخرین فعالیت: ${formatCrmDate(resolvedMember.lastActiveAt)}",
+                                text = "ثبت‌نام: ${formatCrmDate(resolvedMember.createdAt.ifBlank { resolvedMember.registrationDate })} • آخرین فعالیت: ${formatCrmDate(resolvedMember.lastActiveAt)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = DarkBrown.copy(alpha = 0.8f)
                             )
-                            if (resolvedMember.primaryInstrument.isNotBlank() || resolvedMember.nationalIdMasked.isNotBlank()) {
-                                val meta = buildList {
-                                    if (resolvedMember.primaryInstrument.isNotBlank()) add("ساز/تخصص: ${resolvedMember.primaryInstrument}")
-                                    if (resolvedMember.nationalIdMasked.isNotBlank()) add("کد ملی: ${JalaliCalendar.toPersianDigits(resolvedMember.nationalIdMasked)}")
-                                }.joinToString(" • ")
-                                Text(meta, style = MaterialTheme.typography.labelSmall, color = DeepGold)
+                            val profileDetailsText = listOfNotNull(
+                                resolvedMember.city.takeIf { it.isNotBlank() }?.let { "شهر: $it" },
+                                resolvedMember.specialty.takeIf { it.isNotBlank() }?.let { "تخصص: $it" },
+                                resolvedMember.primaryInstrument.takeIf { it.isNotBlank() }?.let { "ساز: $it" }
+                            ).joinToString(" • ")
+                            if (profileDetailsText.isNotBlank()) {
+                                Text(
+                                    text = profileDetailsText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = DeepGold
+                                )
+                            }
+                            if (resolvedMember.bio.isNotBlank()) {
+                                Text(
+                                    text = "معرفی: ${resolvedMember.bio}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = DarkBrown.copy(alpha = 0.85f)
+                                )
+                            }
+                            if (resolvedMember.subscriptionTitle.isNotBlank() || resolvedMember.subscriptionEndAt.isNotBlank()) {
+                                val subRemText = when {
+                                    resolvedMember.subscriptionStatus == "EXPIRED" -> "منقضی‌شده"
+                                    resolvedMember.subscriptionDaysRemaining > 0 -> "${JalaliCalendar.toPersianDigits(resolvedMember.subscriptionDaysRemaining.toString())} روز باقیمانده"
+                                    else -> ""
+                                }
+                                Text(
+                                    text = buildString {
+                                        append("اشتراک: ")
+                                        append(resolvedMember.subscriptionTitle.ifBlank { "اشتراک فعال" })
+                                        if (resolvedMember.subscriptionStartAt.isNotBlank()) append(" • شروع: ${formatCrmDate(resolvedMember.subscriptionStartAt)}")
+                                        if (resolvedMember.subscriptionEndAt.isNotBlank()) append(" • پایان: ${formatCrmDate(resolvedMember.subscriptionEndAt)}")
+                                        if (subRemText.isNotBlank()) append(" ($subRemText)")
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (resolvedMember.subscriptionStatus == "EXPIRED") ErrorRed else TraditionalJade
+                                )
                             }
 
                             // Contact & Account Quick Actions
@@ -247,7 +290,7 @@ fun CrmMemberDetailDialog(
                                     ) {
                                         Icon(Icons.Default.Call, contentDescription = "تماس تلفنی با عضو", tint = TraditionalJade, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("تماس", color = TraditionalJade, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                        Text("تماس", color = TraditionalJade, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal)
                                     }
                                     OutlinedButton(
                                         onClick = {
@@ -265,7 +308,7 @@ fun CrmMemberDetailDialog(
                                     ) {
                                         Icon(Icons.Default.Sms, contentDescription = "ارسال پیامک به عضو", tint = ClassicalNavy, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("پیامک", color = ClassicalNavy, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                        Text("پیامک", color = ClassicalNavy, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal)
                                     }
                                 }
                                 if (canSendNotifications) {
@@ -276,7 +319,26 @@ fun CrmMemberDetailDialog(
                                     ) {
                                         Icon(Icons.Default.NotificationsActive, contentDescription = "ارسال اعلان به عضو", modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("ارسال اعلان هدفمند", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                        Text("ارسال اعلان هدفمند", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal)
+                                    }
+                                }
+                                if (canManageUsers && onUpdateMemberProfile != null) {
+                                    Button(
+                                        onClick = { showEditProfileDialog = true },
+                                        colors = ButtonDefaults.buttonColors(containerColor = MokDeepNavy, contentColor = GoldLight),
+                                        modifier = Modifier.heightIn(min = 48.dp).testTag("crm_detail_edit_profile_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (resolvedMember.isProfileCreated) Icons.Default.Edit else Icons.Default.PersonAdd,
+                                            contentDescription = if (resolvedMember.isProfileCreated) "ویرایش پروفایل کاربر" else "تشکیل پروفایل کاربر",
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            text = if (resolvedMember.isProfileCreated) "ویرایش پروفایل" else "تشکیل پروفایل",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Normal
+                                        )
                                     }
                                 }
                                 if (canManageUsers) {
@@ -292,7 +354,7 @@ fun CrmMemberDetailDialog(
                                             },
                                             colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen, contentColor = WarmWhite),
                                             modifier = Modifier.heightIn(min = 48.dp).testTag("crm_detail_activate_user_btn")
-                                        ) { Text("فعال‌سازی حساب", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) }
+                                        ) { Text("فعال‌سازی حساب", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal) }
                                     } else {
                                         OutlinedButton(
                                             onClick = {
@@ -305,7 +367,7 @@ fun CrmMemberDetailDialog(
                                             },
                                             border = BorderStroke(1.dp, ErrorRed),
                                             modifier = Modifier.heightIn(min = 48.dp).testTag("crm_detail_suspend_user_btn")
-                                        ) { Text("تعلیق حساب", color = ErrorRed, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) }
+                                        ) { Text("تعلیق حساب", color = ErrorRed, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal) }
                                     }
                                 }
                             }
@@ -327,7 +389,7 @@ fun CrmMemberDetailDialog(
                         text = "عضویت‌های ثبت‌شده در بخش‌های MOK (${JalaliCalendar.toPersianDigits(resolvedMember.memberships.size.toString())})",
                         style = MaterialTheme.typography.titleSmall,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     if (resolvedMember.memberships.isEmpty()) {
                         Text("هنوز عضویتی برای این کاربر در بخش‌ها ثبت نشده است.", style = MaterialTheme.typography.bodySmall, color = DeepGold)
@@ -353,7 +415,7 @@ fun CrmMemberDetailDialog(
                             text = "سوابق تیکت‌های عضو (${JalaliCalendar.toPersianDigits(userTickets.size.toString())})",
                             style = MaterialTheme.typography.titleSmall,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         userTickets.take(5).forEach { tk ->
                             Surface(
@@ -367,7 +429,7 @@ fun CrmMemberDetailDialog(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(Modifier.weight(1f)) {
-                                        Text("${tk.ticketCode.ifBlank { tk.id }} • ${tk.subject}", style = MaterialTheme.typography.labelMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                                        Text("${tk.ticketCode.ifBlank { tk.id }} • ${tk.subject}", style = MaterialTheme.typography.labelMedium, color = DarkBrown, fontWeight = FontWeight.Normal)
                                         Text("${tk.category} • ${formatCrmDate(tk.createdAtText)}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                                     }
                                     CrmStatusPill(ticketStatusPersian(tk.status), ClassicalNavy)
@@ -384,7 +446,7 @@ fun CrmMemberDetailDialog(
                             text = "گزارش ممیزی اقدامات مدیریتی (${JalaliCalendar.toPersianDigits(auditLogs.size.toString())})",
                             style = MaterialTheme.typography.titleSmall,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         auditLogs.take(6).forEach { log ->
                             Text(
@@ -403,7 +465,7 @@ fun CrmMemberDetailDialog(
         AlertDialog(
             onDismissRequest = { pendingConfirm = null },
             containerColor = WarmWhite,
-            title = { Text(title, color = DarkBrown, fontWeight = FontWeight.Bold) },
+            title = { Text(title, color = DarkBrown, fontWeight = FontWeight.Normal) },
             text = { Text(message, color = DarkBrown, style = MaterialTheme.typography.bodyMedium) },
             confirmButton = {
                 Button(
@@ -413,10 +475,20 @@ fun CrmMemberDetailDialog(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MokDeepNavy, contentColor = GoldLight),
                     modifier = Modifier.testTag("crm_detail_confirm_action_btn")
-                ) { Text("تأیید و اجرا", fontWeight = FontWeight.Bold) }
+                ) { Text("تأیید و اجرا", fontWeight = FontWeight.Normal) }
             },
             dismissButton = {
                 TextButton(onClick = { pendingConfirm = null }) { Text("انصراف", color = DarkBrown) }
+            }
+        )
+    }
+
+    if (showEditProfileDialog && onUpdateMemberProfile != null) {
+        AdminEditUserProfileDialog(
+            member = resolvedMember,
+            onDismiss = { showEditProfileDialog = false },
+            onSubmit = { form, done ->
+                onUpdateMemberProfile(form, done)
             }
         )
     }
@@ -452,7 +524,7 @@ private fun CrmMembershipCardRow(
                         text = "${entry.sectionTypeLabel}: ${entry.sectionTitle}",
                         style = MaterialTheme.typography.titleSmall,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -540,7 +612,7 @@ internal fun CrmStatusPill(text: String, color: Color, modifier: Modifier = Modi
             text = text,
             style = MaterialTheme.typography.labelSmall,
             color = color,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)

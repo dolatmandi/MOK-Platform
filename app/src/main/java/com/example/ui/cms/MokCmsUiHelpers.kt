@@ -108,14 +108,14 @@ fun MokCmsVisibilityBox(
                                 text = "$resolvedTitle • مخفی از کاربران عادی",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = ErrorRed,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Normal
                             )
                         } else {
                             Text(
                                 text = resolvedTitle,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = DeepGold,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Normal
                             )
                         }
                     }
@@ -256,7 +256,7 @@ fun MokCmsHiddenStatusPill(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 color = ErrorRed,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Normal
             )
         }
     }
@@ -301,13 +301,13 @@ fun MokCmsAdminQuickHeaderTag(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
                 color = WarmWhite,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Normal
             )
             Text(
                 text = "خروج از حالت ویرایش",
                 style = MaterialTheme.typography.labelSmall,
                 color = GoldAccent,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Normal
             )
         }
     }

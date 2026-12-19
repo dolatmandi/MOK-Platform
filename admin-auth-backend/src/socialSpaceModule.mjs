@@ -401,7 +401,19 @@ export function resolveCommunityRole({
   }
 
   if (auth.audience === "admin") {
-    // Unscoped admin/content manager is NOT granted member/manager chat automatically
+    const adm = auth.admin || {};
+    const admRole = String(adm.role || "").trim();
+    if (
+      admRole === "Admin" &&
+      !adm.isRevoked &&
+      !adm.isDeleted &&
+      adm.active !== false &&
+      !adm.mustChangePassword
+    ) {
+      // Active platform Admins can always enter clubs/spaces as members without hitting a join/login block
+      return COMMUNITY_ROLES.MEMBER;
+    }
+    // Unscoped Org Manager / Content Manager is NOT granted member/manager chat automatically
     return COMMUNITY_ROLES.NONE;
   }
 

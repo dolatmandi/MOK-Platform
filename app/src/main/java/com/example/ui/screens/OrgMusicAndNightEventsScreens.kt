@@ -115,7 +115,7 @@ fun OrgMusicEventsScreen(
                 text = "بخش اول: نوازندگان و گروه‌های اجرایی",
                 style = MaterialTheme.typography.titleMedium,
                 color = DarkBrown,
-                fontWeight = FontWeight.ExtraBold
+                fontWeight = FontWeight.Medium
             )
         }
 
@@ -173,7 +173,7 @@ fun OrgMusicEventsScreen(
                                     text = role.titleFa,
                                     style = MaterialTheme.typography.titleMedium,
                                     color = DarkBrown,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Medium
                                 )
                                 Text(
                                     text = desc,
@@ -194,7 +194,7 @@ fun OrgMusicEventsScreen(
                                 .height(48.dp)
                                 .testTag("org_music_role_btn_${role.key}")
                         ) {
-                            Text(role.actionLabelFa, fontWeight = FontWeight.Bold)
+                            Text(role.actionLabelFa, fontWeight = FontWeight.Normal)
                         }
                     }
                 }
@@ -206,7 +206,7 @@ fun OrgMusicEventsScreen(
                 text = "بخش دوم: تماشاگران علاقه‌مند",
                 style = MaterialTheme.typography.titleMedium,
                 color = DarkBrown,
-                fontWeight = FontWeight.ExtraBold
+                fontWeight = FontWeight.Medium
             )
         }
 
@@ -245,7 +245,7 @@ fun OrgMusicEventsScreen(
                                 text = role.titleFa,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = desc,
@@ -266,7 +266,7 @@ fun OrgMusicEventsScreen(
                             .height(48.dp)
                             .testTag("org_music_role_btn_${role.key}")
                     ) {
-                        Text(role.actionLabelFa, fontWeight = FontWeight.Bold)
+                        Text(role.actionLabelFa, fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -335,7 +335,7 @@ fun NoWinnerContestScreen(
                 text = "بنر تبلیغ و تقویم برنامه",
                 style = MaterialTheme.typography.titleMedium,
                 color = DarkBrown,
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.Medium,
                 modifier = Modifier.testTag("no_winner_banner_calendar_heading")
             )
         }
@@ -376,7 +376,7 @@ fun NoWinnerContestScreen(
                                 text = infoHeadline,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.ExtraBold
+                                fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = infoDescription,
@@ -394,7 +394,7 @@ fun NoWinnerContestScreen(
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = accent,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Normal
                                     )
                                 }
                             }
@@ -444,7 +444,7 @@ fun NoWinnerContestScreen(
                         text = "درخواست حضور در مسابقه بی‌برنده",
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Button(
                         onClick = { activeRole = EventParticipationRole.PERFORMER },
@@ -457,7 +457,7 @@ fun NoWinnerContestScreen(
                     ) {
                         Icon(Icons.Default.MusicNote, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(EventParticipationRole.PERFORMER.actionLabelFa, fontWeight = FontWeight.Bold)
+                        Text(EventParticipationRole.PERFORMER.actionLabelFa, fontWeight = FontWeight.Normal)
                     }
                     OutlinedButton(
                         onClick = { activeRole = EventParticipationRole.SPECTATOR },
@@ -470,7 +470,7 @@ fun NoWinnerContestScreen(
                     ) {
                         Icon(Icons.Default.Visibility, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(EventParticipationRole.SPECTATOR.actionLabelFa, color = accent, fontWeight = FontWeight.Bold)
+                        Text(EventParticipationRole.SPECTATOR.actionLabelFa, color = accent, fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -566,7 +566,7 @@ fun PanjerehEventScreen(
                         text = "انتخاب نوع حضور در رویداد پنجره",
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Button(
                         onClick = { activeRole = EventParticipationRole.PERFORMER },
@@ -579,7 +579,7 @@ fun PanjerehEventScreen(
                     ) {
                         Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(EventParticipationRole.PERFORMER.actionLabelFa, fontWeight = FontWeight.Bold)
+                        Text(EventParticipationRole.PERFORMER.actionLabelFa, fontWeight = FontWeight.Normal)
                     }
                     OutlinedButton(
                         onClick = { activeRole = EventParticipationRole.SPECTATOR },
@@ -592,7 +592,7 @@ fun PanjerehEventScreen(
                     ) {
                         Icon(Icons.Default.Visibility, contentDescription = null, tint = MokDeepNavy, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(EventParticipationRole.SPECTATOR.actionLabelFa, color = MokDeepNavy, fontWeight = FontWeight.Bold)
+                        Text(EventParticipationRole.SPECTATOR.actionLabelFa, color = MokDeepNavy, fontWeight = FontWeight.Normal)
                     }
                     Button(
                         onClick = { activeRole = EventParticipationRole.SUSPEND },
@@ -605,7 +605,7 @@ fun PanjerehEventScreen(
                     ) {
                         Icon(Icons.Default.Window, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(EventParticipationRole.SUSPEND.actionLabelFa, fontWeight = FontWeight.Bold)
+                        Text(EventParticipationRole.SUSPEND.actionLabelFa, fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -709,7 +709,7 @@ fun MusicNightsEventScreen(
                             text = linkedKermanshahEvent.title,
                             style = MaterialTheme.typography.titleSmall,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         val resolvedDate = linkedKermanshahEvent.resolvedDateText()
                         val resolvedTime = linkedKermanshahEvent.resolvedTimeText()
@@ -763,7 +763,7 @@ fun MusicNightsEventScreen(
                 text = "بنر تبلیغ و تقویم برنامه",
                 style = MaterialTheme.typography.titleMedium,
                 color = DarkBrown,
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.Medium,
                 modifier = Modifier.testTag("music_nights_banner_calendar_heading")
             )
         }
@@ -801,7 +801,7 @@ fun MusicNightsEventScreen(
                         text = "ثبت درخواست حضور در شب‌های موسیقی",
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = "با انتخاب هر گزینه، فرم مشخصات برای تیم موک ارسال می‌شود.",
@@ -819,7 +819,7 @@ fun MusicNightsEventScreen(
                     ) {
                         Icon(Icons.Default.MusicNote, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(EventParticipationRole.PERFORMER.actionLabelFa, fontWeight = FontWeight.Bold)
+                        Text(EventParticipationRole.PERFORMER.actionLabelFa, fontWeight = FontWeight.Normal)
                     }
                     OutlinedButton(
                         onClick = { activeRole = EventParticipationRole.SPECTATOR },
@@ -832,7 +832,7 @@ fun MusicNightsEventScreen(
                     ) {
                         Icon(Icons.Default.Visibility, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(EventParticipationRole.SPECTATOR.actionLabelFa, color = accent, fontWeight = FontWeight.Bold)
+                        Text(EventParticipationRole.SPECTATOR.actionLabelFa, color = accent, fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -878,7 +878,7 @@ internal fun LazyListScope.eventApplicationsHistoryItems(apps: List<EventRegistr
                     text = "درخواست‌های ثبت‌شده شما در این رویداد",
                     style = MaterialTheme.typography.titleSmall,
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 apps.take(8).forEach { app ->
                     val status = EventApplicationStatus.fromKey(app.statusKey)
@@ -901,7 +901,7 @@ internal fun LazyListScope.eventApplicationsHistoryItems(apps: List<EventRegistr
                                     text = "${app.applicantName} • ${app.participationRoleLabel}",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = DarkBrown,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     modifier = Modifier.weight(1f)
                                 )
                                 Surface(shape = RoundedCornerShape(50), color = bg) {
@@ -910,7 +910,7 @@ internal fun LazyListScope.eventApplicationsHistoryItems(apps: List<EventRegistr
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = fg,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Normal
                                     )
                                 }
                             }

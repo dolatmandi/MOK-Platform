@@ -130,7 +130,7 @@ fun LiveAudioRoomsSection(
                             text = "اتاق‌های کنفرانس صوتی زنده",
                             style = MaterialTheme.typography.titleSmall,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         Text(
                             text = "${sectionType.persianLabel} «${sectionTitle.ifBlank { sectionId }}»",
@@ -152,7 +152,7 @@ fun LiveAudioRoomsSection(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = "ایجاد اتاق صوتی")
                         Spacer(Modifier.width(4.dp))
-                        Text("ایجاد اتاق زنده", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                        Text("ایجاد اتاق زنده", fontWeight = FontWeight.Normal, style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
@@ -228,7 +228,7 @@ fun LiveAudioRoomsSection(
                                         text = room.title,
                                         style = MaterialTheme.typography.titleSmall,
                                         color = DarkBrown,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Medium
                                     )
                                 }
                                 Surface(
@@ -239,7 +239,7 @@ fun LiveAudioRoomsSection(
                                         text = room.accessLevel.persianLabel,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = accessColor,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Normal,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                     )
                                 }
@@ -301,7 +301,7 @@ fun LiveAudioRoomsSection(
                                     } else {
                                         "پیوستن به اتاق صوتی زنده"
                                     },
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Normal
                                 )
                             }
                         }
@@ -320,7 +320,7 @@ fun LiveAudioRoomsSection(
                 Text(
                     text = "راه‌اندازی اتاق صوتی زنده",
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Normal
                 )
             },
             text = {
@@ -379,7 +379,7 @@ fun LiveAudioRoomsSection(
                     colors = ButtonDefaults.buttonColors(containerColor = TraditionalJade, contentColor = Color.White),
                     modifier = Modifier.testTag("audio_room_create_confirm_btn")
                 ) {
-                    Text("شروع اتاق صوتی", fontWeight = FontWeight.Bold)
+                    Text("شروع اتاق صوتی", fontWeight = FontWeight.Normal)
                 }
             },
             dismissButton = {

@@ -205,7 +205,7 @@ fun LazyListScope.sectionMembershipManagementSection(
                             text = "مدیریت تأیید عضویت و اعتبار ۳۰ روزه MOK",
                             style = MaterialTheme.typography.titleMedium,
                             color = MokAdminPalette.TextOnNavy,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                     }
                     IconButton(
@@ -450,7 +450,7 @@ fun LazyListScope.sectionMembershipManagementSection(
                     Text(
                         text = "تأیید عضویت ۳۰ روزه • ${row.userName.ifBlank { row.userId }}",
                         color = ApproveGreen,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Normal
                     )
                 },
                 text = {
@@ -469,7 +469,7 @@ fun LazyListScope.sectionMembershipManagementSection(
                         colors = ButtonDefaults.buttonColors(containerColor = ApproveGreen, contentColor = Color.White),
                         modifier = Modifier.testTag("section_action_confirm_btn")
                     ) {
-                        Text("تأیید و فعال‌سازی ۳۰ روزه", fontWeight = FontWeight.Bold)
+                        Text("تأیید و فعال‌سازی ۳۰ روزه", fontWeight = FontWeight.Normal)
                     }
                 },
                 dismissButton = {
@@ -600,7 +600,7 @@ fun LazyListScope.sectionMembershipManagementSection(
                             text = "${log.action} • ${log.sectionType.persianLabel} (${log.sectionId})",
                             style = MaterialTheme.typography.labelLarge,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         Text(
                             text = "وضعیت: ${log.previousStatus.ifBlank { "—" }} ← ${log.newStatus} • کاربر: ${log.userId}",
@@ -696,7 +696,7 @@ fun LazyListScope.sectionMembershipManagementSection(
                         "نمایش سوابق معلق / ردشده / لغوشده / منقضی (${restrictedRows.size})"
                     },
                     color = DarkBrown,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Normal
                 )
             }
         }
@@ -744,7 +744,7 @@ private fun PendingSectionHeaderCard(count: Int) {
                     text = "درخواست‌های عضویت در انتظار بررسی",
                     style = MaterialTheme.typography.titleSmall,
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
             }
             Surface(
@@ -755,7 +755,7 @@ private fun PendingSectionHeaderCard(count: Int) {
                     text = "${JalaliCalendar.toPersianDigits(count.toString())} مورد",
                     style = MaterialTheme.typography.labelMedium,
                     color = Color.White,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Normal,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
                 )
             }
@@ -789,7 +789,7 @@ private fun ActiveSectionHeaderCard(count: Int) {
                     text = "اعضای فعال و تأییدشده",
                     style = MaterialTheme.typography.titleSmall,
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
             }
             Surface(
@@ -800,7 +800,7 @@ private fun ActiveSectionHeaderCard(count: Int) {
                     text = "${JalaliCalendar.toPersianDigits(count.toString())} عضو فعال",
                     style = MaterialTheme.typography.labelMedium,
                     color = Color.White,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Normal,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
                 )
             }
@@ -845,7 +845,7 @@ private fun CountPill(
                 text = JalaliCalendar.toPersianDigits(count.toString()),
                 style = MaterialTheme.typography.titleMedium,
                 color = GoldLight,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
             Text(
                 text = if (totalHint != count && totalHint > 0) "$label (کل: $totalHint)" else label,
@@ -910,13 +910,13 @@ private fun SectionMembershipRowCard(
                         text = item.userName.ifBlank { item.userId },
                         style = MaterialTheme.typography.titleSmall,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = "${item.sectionType.persianLabel}: ${item.sectionTitle.ifBlank { item.sectionId }}",
                         style = MaterialTheme.typography.bodySmall,
                         color = DeepGold,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Normal
                     )
                 }
                 Surface(
@@ -928,7 +928,7 @@ private fun SectionMembershipRowCard(
                         text = item.effectiveStatus().persianLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = statusColor,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Normal,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
@@ -940,7 +940,7 @@ private fun SectionMembershipRowCard(
                     text = "اعتبار ۳۰ روزه تا $endLabel (${JalaliCalendar.toPersianDigits(item.remainingDaysAt().toString())} روز باقیمانده)",
                     style = MaterialTheme.typography.labelSmall,
                     color = TraditionalJade,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Normal
                 )
             }
 
@@ -987,7 +987,7 @@ private fun SectionMembershipRowCard(
                     ) {
                         Icon(Icons.Default.Autorenew, contentDescription = "تمدید عضویت")
                         Spacer(Modifier.width(4.dp))
-                        Text("تمدید", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                        Text("تمدید", fontWeight = FontWeight.Normal, style = MaterialTheme.typography.labelMedium)
                     }
                 } else {
                     Button(
@@ -1006,7 +1006,7 @@ private fun SectionMembershipRowCard(
                     ) {
                         Icon(Icons.Default.CheckCircle, contentDescription = "تأیید عضویت")
                         Spacer(Modifier.width(4.dp))
-                        Text("تأیید", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                        Text("تأیید", fontWeight = FontWeight.Normal, style = MaterialTheme.typography.labelMedium)
                     }
                 }
 
@@ -1031,7 +1031,7 @@ private fun SectionMembershipRowCard(
                     Spacer(Modifier.width(4.dp))
                     Text(
                         text = if (redAction == SectionManagementAction.REVOKE) "لغو" else "رد",
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Normal,
                         style = MaterialTheme.typography.labelMedium
                     )
                 }
@@ -1058,7 +1058,7 @@ private fun SectionMembershipRowCard(
                     Spacer(Modifier.width(4.dp))
                     Text(
                         text = if (blueAction == SectionManagementAction.SUSPEND) "تعلیق" else "بررسی",
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Normal,
                         style = MaterialTheme.typography.labelMedium
                     )
                 }
@@ -1084,7 +1084,7 @@ private fun SectionMembershipRowCard(
                 Text(
                     text = "${action.buttonLabel} • ${item.userName.ifBlank { item.userId }}",
                     color = actionColor,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Normal
                 )
             },
             text = {
@@ -1139,7 +1139,7 @@ private fun SectionMembershipRowCard(
                     colors = ButtonDefaults.buttonColors(containerColor = actionColor, contentColor = Color.White),
                     modifier = Modifier.testTag("section_action_confirm_btn")
                 ) {
-                    Text("تأیید عملیات: ${action.buttonLabel}", fontWeight = FontWeight.Bold)
+                    Text("تأیید عملیات: ${action.buttonLabel}", fontWeight = FontWeight.Normal)
                 }
             },
             dismissButton = {
@@ -1202,7 +1202,7 @@ fun SectionMembershipUserCard(
                         text = "وضعیت عضویت مستقل در ${sectionType.persianLabel}",
                         style = MaterialTheme.typography.titleSmall,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = sectionTitle.ifBlank { sectionId },
@@ -1219,7 +1219,7 @@ fun SectionMembershipUserCard(
                         text = status?.persianLabel ?: "عضویت ثبت نشده",
                         style = MaterialTheme.typography.labelSmall,
                         color = statusColor,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Normal,
                         modifier = Modifier
                             .padding(horizontal = 10.dp, vertical = 4.dp)
                             .testTag("section_user_status_${sectionType.wireValue}_$sectionId")
@@ -1333,7 +1333,7 @@ fun SectionMembershipUserCard(
                         } else {
                             "ثبت مجدد درخواست عضویت در $sectionTitle"
                         },
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Normal
                     )
                 }
             }
@@ -1348,16 +1348,42 @@ fun SectionMembershipUserCard(
                 Text(
                     text = "درخواست عضویت در ${sectionType.persianLabel}: $sectionTitle",
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Normal
                 )
             },
             text = {
+                val summaryContact = buildString {
+                    if (portalSession.displayName.isNotBlank()) append(portalSession.displayName)
+                    if (portalSession.phone.isNotBlank()) {
+                        if (isNotEmpty()) append(" • ")
+                        append(JalaliCalendar.toPersianDigits(portalSession.phone))
+                    }
+                    if (portalSession.resolvedCity.isNotBlank()) {
+                        if (isNotEmpty()) append(" • ")
+                        append(portalSession.resolvedCity)
+                    }
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "این درخواست فقط برای بخش «$sectionTitle» ثبت می‌شود و عضویت سایر بخش‌ها را تغییر نمی‌دهد.",
                         style = MaterialTheme.typography.bodySmall,
                         color = DarkBrown
                     )
+                    if (summaryContact.isNotBlank()) {
+                        Surface(
+                            color = com.example.ui.theme.CreamBg,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(0.8.dp, GoldAccent.copy(alpha = 0.4f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "مشخصات ارسالی با درخواست (اسنپ‌شات مستقل): $summaryContact",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = DeepGold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
                     OutlinedTextField(
                         value = noteInput,
                         onValueChange = { noteInput = it },
@@ -1379,7 +1405,7 @@ fun SectionMembershipUserCard(
                     colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
                     modifier = Modifier.testTag("section_membership_request_confirm_btn")
                 ) {
-                    Text("ارسال درخواست", fontWeight = FontWeight.Bold)
+                    Text("ارسال درخواست", fontWeight = FontWeight.Normal)
                 }
             },
             dismissButton = {

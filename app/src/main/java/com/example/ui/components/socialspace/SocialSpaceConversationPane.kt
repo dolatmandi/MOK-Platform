@@ -83,6 +83,7 @@ import com.example.data.model.OnlinePresenceUser
 import com.example.data.model.PortalAuthSession
 import com.example.data.model.SocialSpaceMyMembership
 import com.example.data.model.SocialSpacePermissions
+import com.example.data.model.UserRole
 import com.example.ui.components.VideoPlayerDialog
 import com.example.ui.components.chat.ChatAttachmentPickerSheet
 import com.example.ui.components.chat.ChatBackgroundLayer
@@ -173,11 +174,15 @@ fun SocialSpaceConversationPane(
     val scope = rememberCoroutineScope()
     val chatPalette = rememberChatPalette(chatState.appearancePreferences.themeMode)
 
-    val canRead = if (isManagerChat) permissions.canAccessManagerChat else permissions.canReadPublicChat
-    val canPost = if (isManagerChat) permissions.canPostManagerChat else permissions.canPostPublicChat
-    val isBlocked = myMembership.isBlocked || myMembership.status.equals("BLOCKED", true)
+    val isPrivilegedAdmin = portalSession.authenticated &&
+        !portalSession.isRevoked &&
+        portalSession.isAdminSession &&
+        (portalSession.role == UserRole.OWNER || portalSession.role == UserRole.ADMIN)
+    val canRead = isPrivilegedAdmin || if (isManagerChat) permissions.canAccessManagerChat else permissions.canReadPublicChat
+    val canPost = isPrivilegedAdmin || if (isManagerChat) permissions.canPostManagerChat else permissions.canPostPublicChat
+    val isBlocked = !isPrivilegedAdmin && (myMembership.isBlocked || myMembership.status.equals("BLOCKED", true))
 
-    if (isManagerChat && !permissions.canAccessManagerChat) {
+    if (isManagerChat && !(isPrivilegedAdmin || permissions.canAccessManagerChat)) {
         LockedConversationCard(
             icon = Icons.Default.Lock,
             title = "گفتگوی اختصاصی مدیران",
@@ -412,7 +417,7 @@ fun SocialSpaceConversationPane(
                         text = if (isManagerChat) "گفتگوی مدیران" else "گفتگوی عمومی",
                         style = MaterialTheme.typography.titleSmall,
                         color = chatPalette.headerContent,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -455,7 +460,7 @@ fun SocialSpaceConversationPane(
                         text = "${formatPersianNumber(selectedMessageIds.size)} پیام انتخاب‌شده",
                         style = MaterialTheme.typography.labelLarge,
                         color = palette.activeBlue,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(onClick = {
@@ -556,7 +561,7 @@ fun SocialSpaceConversationPane(
                             text = "پیام سنجاق‌شده • ${pinnedMessage.senderName}",
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.activeBlue,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Normal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -595,7 +600,7 @@ fun SocialSpaceConversationPane(
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = callbacks.onAcceptChatRules) {
-                        Text("پذیرش قوانین گفتگو", fontWeight = FontWeight.Bold, color = palette.activeBlue)
+                        Text("پذیرش قوانین گفتگو", fontWeight = FontWeight.Normal, color = palette.activeBlue)
                     }
                 }
             }
@@ -966,7 +971,7 @@ private fun LockedConversationCard(
             ) {
                 Icon(icon, contentDescription = null, tint = palette.activeBlue, modifier = Modifier.size(28.dp))
             }
-            Text(title, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary, fontWeight = FontWeight.Bold)
+            Text(title, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary, fontWeight = FontWeight.Medium)
             Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
             if (!ctaLabel.isNullOrBlank()) {
                 Spacer(Modifier.height(4.dp))
@@ -976,7 +981,7 @@ private fun LockedConversationCard(
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = palette.activeBlue, contentColor = palette.onActiveBlue)
                 ) {
-                    Text(ctaLabel, fontWeight = FontWeight.Bold)
+                    Text(ctaLabel, fontWeight = FontWeight.Normal)
                 }
             }
         }

@@ -114,7 +114,9 @@ fun ClubSubscriptionDetailScreen(
         (currentMembership?.isMembershipActive() == true || sectionMembership?.status == SectionMembershipStatus.ACTIVE)
     val isPending = effectiveStatus == "PENDING_APPROVAL"
     val isRejected = effectiveStatus == "REJECTED" || effectiveStatus == "REVOKED" || effectiveStatus == "CANCELLED"
-    val canAccessChat = isActiveMember || portalSession.isAdminSession
+    val isActiveAdmin = portalSession.authenticated && !portalSession.isRevoked && portalSession.isAdminSession
+    val canAccessChat = isActiveMember || isActiveAdmin
+    val hasFullClubAccess = isActiveMember || isActiveAdmin
 
     val stageAccent = venueAccentForType(venue.venueType)
     val clubRequests = userRequests.filter {
@@ -145,12 +147,12 @@ fun ClubSubscriptionDetailScreen(
                     text = venue.name,
                     style = MaterialTheme.typography.headlineSmall,
                     color = GoldLight,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
             }
         }
 
-        if (!isActiveMember) {
+        if (!hasFullClubAccess) {
             if (sampleEvents.isNotEmpty() || canAccessChat) {
                 item {
                     BetmoLuxuryGlassCard(
@@ -167,7 +169,7 @@ fun ClubSubscriptionDetailScreen(
                                     text = "رویدادها و اجراهای مرتبط",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = DeepGold,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Normal
                                 )
                                 sampleEvents.forEach { ev ->
                                     OutlinedButton(
@@ -191,7 +193,7 @@ fun ClubSubscriptionDetailScreen(
                                 ) {
                                     Icon(Icons.Default.Forum, contentDescription = null)
                                     Spacer(Modifier.width(8.dp))
-                                    Text("ورود مدیریتی به اتاق گفت‌وگوی کلوب", fontWeight = FontWeight.Bold)
+                                    Text("ورود مدیریتی به اتاق گفت‌وگوی کلوب", fontWeight = FontWeight.Normal)
                                 }
                             }
                         }
@@ -215,10 +217,14 @@ fun ClubSubscriptionDetailScreen(
                         ) {
                             Icon(Icons.Default.Verified, contentDescription = null, tint = TraditionalJade)
                             Text(
-                                text = "فضای کامل اعضای ${venue.name}",
+                                text = if (isActiveAdmin && !isActiveMember) {
+                                    "دسترسی مدیریتی کامل به ${venue.name}"
+                                } else {
+                                    "فضای کامل اعضای ${venue.name}"
+                                },
                                 style = MaterialTheme.typography.titleMedium,
                                 color = TraditionalJade,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                         }
 
@@ -232,7 +238,7 @@ fun ClubSubscriptionDetailScreen(
                         ) {
                             Icon(Icons.Default.Forum, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text("ورود به گفت‌وگوی اختصاصی ${venue.name}", fontWeight = FontWeight.Bold)
+                            Text("ورود به گفت‌وگوی اختصاصی ${venue.name}", fontWeight = FontWeight.Normal)
                         }
 
                         Row(
@@ -248,7 +254,7 @@ fun ClubSubscriptionDetailScreen(
                             ) {
                                 Icon(Icons.Default.AddCircleOutline, contentDescription = null)
                                 Spacer(Modifier.width(4.dp))
-                                Text("درخواست اجرا", fontWeight = FontWeight.Bold)
+                                Text("درخواست اجرا", fontWeight = FontWeight.Normal)
                             }
 
                             OutlinedButton(
@@ -261,7 +267,7 @@ fun ClubSubscriptionDetailScreen(
                             ) {
                                 Icon(Icons.Default.Lightbulb, contentDescription = null, tint = DeepGold)
                                 Spacer(Modifier.width(4.dp))
-                                Text("ثبت ایده موسیقی", color = DarkBrown, fontWeight = FontWeight.SemiBold)
+                                Text("ثبت ایده موسیقی", color = DarkBrown, fontWeight = FontWeight.Normal)
                             }
                         }
 
@@ -271,7 +277,7 @@ fun ClubSubscriptionDetailScreen(
                                 text = "درخواست‌ها و ایده‌های ثبت‌شده شما",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 modifier = Modifier.testTag("club_requests_tracker")
                             )
                             clubRequests.forEach { req ->
@@ -293,7 +299,7 @@ fun ClubSubscriptionDetailScreen(
                                                 text = req.title,
                                                 style = MaterialTheme.typography.titleSmall,
                                                 color = DarkBrown,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Medium
                                             )
                                             Surface(
                                                 color = DeepGold.copy(alpha = 0.16f),
@@ -303,7 +309,7 @@ fun ClubSubscriptionDetailScreen(
                                                     text = req.statusTitleFa(),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = DarkBrown,
-                                                    fontWeight = FontWeight.Bold,
+                                                    fontWeight = FontWeight.Normal,
                                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                                 )
                                             }
@@ -322,7 +328,7 @@ fun ClubSubscriptionDetailScreen(
                                                 text = "پاسخ مدیریت: ${req.adminNote}",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = TraditionalJade,
-                                                fontWeight = FontWeight.SemiBold
+                                                fontWeight = FontWeight.Normal
                                             )
                                         }
                                     }
@@ -336,7 +342,7 @@ fun ClubSubscriptionDetailScreen(
                                 text = "آرشیو اجراها و برنامه‌های ویژه اعضا",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             sampleEvents.forEach { ev ->
                                 OutlinedButton(
@@ -373,13 +379,13 @@ fun ClubSubscriptionDetailScreen(
                                 text = "عضویت در کلوب",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = DeepGold,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = "عضویت در ${venue.name}",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                         }
                         SpaceMembershipStatusPill(
@@ -408,7 +414,7 @@ fun ClubSubscriptionDetailScreen(
                                     text = "عضویت شما در ${venue.name} فعال است • دسترسی کامل به گفت‌وگو و ثبت درخواست‌های اجرایی کلوب برای شما باز است.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = DarkBrown,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Normal
                                 )
                             }
                         }
@@ -442,7 +448,7 @@ fun ClubSubscriptionDetailScreen(
                         }
                     }
 
-                    if (!isActiveMember) {
+                    if (!hasFullClubAccess) {
                         LuxuryGoldButton(
                             onClick = {
                                 if (!portalSession.authenticated) {
@@ -460,7 +466,7 @@ fun ClubSubscriptionDetailScreen(
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 text = if (isPending) "به‌روزرسانی درخواست عضویت" else "درخواست عضویت",
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Normal
                             )
                         }
                     }
@@ -552,7 +558,7 @@ internal fun ClubExecutiveRequestDialog(
             Text(
                 text = if (isIdea) "ثبت ایده موسیقی در $clubTitle" else "درخواست برگزاری اجرا در $clubTitle",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 color = DarkBrown
             )
         },
@@ -642,7 +648,7 @@ internal fun ClubExecutiveRequestDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = DarkBrown, contentColor = GoldLight),
                 modifier = Modifier.testTag("club_exec_submit_confirm")
             ) {
-                Text("ثبت درخواست", fontWeight = FontWeight.Bold)
+                Text("ثبت درخواست", fontWeight = FontWeight.Normal)
             }
         },
         dismissButton = {

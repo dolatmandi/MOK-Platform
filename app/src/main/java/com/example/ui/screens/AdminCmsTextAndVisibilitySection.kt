@@ -117,13 +117,13 @@ fun LazyListScope.adminCmsTextAndVisibilitySection(
                             text = "مدیریت هوشمند متن‌ها و نمایش اجزا (CMS)",
                             style = MaterialTheme.typography.titleMedium,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         Text(
                             text = "${MokAppCmsRegistry.textEntries.size} کلید متن • ${MokAppCmsRegistry.visibilityEntries.size} جزء تحت کنترل چشم • ${MokAppCmsRegistry.protectedEntries().size} جزء سیستمی محافظت‌شده",
                             style = MaterialTheme.typography.labelSmall,
                             color = DeepGold,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Normal
                         )
                     }
                 }
@@ -162,7 +162,7 @@ fun LazyListScope.adminCmsTextAndVisibilitySection(
                                 text = "نمایش آیکون مداد و چشم روی صفحات واقعی",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = "با فعال‌سازی، روی کارت‌ها و بخش‌های برنامه آیکون مداد و چشم ظاهر می‌شود.",
@@ -214,7 +214,7 @@ fun LazyListScope.adminCmsTextAndVisibilitySection(
                             label = {
                                 Text(
                                     text = "${tab.labelFa} ($countLabel)",
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
@@ -262,7 +262,7 @@ fun LazyListScope.adminCmsTextAndVisibilitySection(
                     ) {
                         Icon(Icons.Default.RestartAlt, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text("بازگردانی کامل تمام متن‌ها و نمایش اجزا به پیش‌فرض MOK", fontWeight = FontWeight.Bold)
+                        Text("بازگردانی کامل تمام متن‌ها و نمایش اجزا به پیش‌فرض MOK", fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -427,7 +427,7 @@ fun AdminCmsStudioDialogs(
                 Text(
                     text = "بازگردانی پیش‌فرض CMS",
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Normal
                 )
             },
             text = {
@@ -447,7 +447,7 @@ fun AdminCmsStudioDialogs(
                         .heightIn(min = 48.dp)
                         .testTag("cms_studio_reset_confirm_btn")
                 ) {
-                    Text("بازگردانی کامل", fontWeight = FontWeight.Bold)
+                    Text("بازگردانی کامل", fontWeight = FontWeight.Normal)
                 }
             },
             dismissButton = {
@@ -478,7 +478,7 @@ private fun CmsSummaryPill(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = tint,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Normal,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
         )
     }
@@ -517,7 +517,7 @@ private fun CmsTextRegistryRow(
                         text = entry.titleFa,
                         style = MaterialTheme.typography.titleSmall,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = "${entry.role.titleFa} • کلید: ${entry.textKey}",
@@ -564,7 +564,7 @@ private fun CmsTextRegistryRow(
                         text = resolved,
                         style = MaterialTheme.typography.bodyMedium,
                         color = DarkBrown,
-                        fontWeight = if (isCustomized) FontWeight.SemiBold else FontWeight.Normal,
+                        fontWeight = if (isCustomized) FontWeight.Medium else FontWeight.Normal,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -637,7 +637,7 @@ private fun CmsVisibilityRegistryRow(
                         text = entry.titleFa,
                         style = MaterialTheme.typography.titleSmall,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                 }
                 if (isHidden) {
@@ -653,7 +653,7 @@ private fun CmsVisibilityRegistryRow(
                         text = entry.conversionNoteFa,
                         style = MaterialTheme.typography.labelSmall,
                         color = TraditionalJade,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Normal
                     )
                 }
                 Text(

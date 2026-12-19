@@ -46,8 +46,6 @@ data class CrmMemberRecord(
     val organizationId: String = "",
     val primaryInstrument: String = "",
     val avatarUrl: String = "",
-    val nationalIdMasked: String = "",
-    val hasNationalId: Boolean = false,
     val registrationDate: String = "",
     val firstMembershipDate: String = "",
     val lastActiveAt: String = "",
@@ -67,11 +65,36 @@ data class CrmMemberRecord(
     val rejectedMembershipCount: Int = 0,
     val ticketCount: Int = 0,
     val openTicketCount: Int = 0,
-    val memberships: List<CrmMembershipEntry> = emptyList()
+    val memberships: List<CrmMembershipEntry> = emptyList(),
+    val city: String = "",
+    val specialty: String = "",
+    val bio: String = "",
+    val isProfileCreated: Boolean = false,
+    val isProfileComplete: Boolean = false,
+    val profileCompletedBy: String = "NONE",
+    val profileCompletionPercent: Int = 0,
+    val profileCreatedAt: String = "",
+    val profileUpdatedAt: String = "",
+    val createdAt: String = "",
+    val subscriptionStatus: String = "NONE",
+    val subscriptionTitle: String = "",
+    val subscriptionStartAt: String = "",
+    val subscriptionEndAt: String = "",
+    val subscriptionStartAtMs: Long = 0L,
+    val subscriptionEndAtMs: Long = 0L,
+    val subscriptionDaysRemaining: Int = 0,
+    val nearestExpiryAtMs: Long = 0L,
+    val latestExpiredAtMs: Long = 0L,
+    val activeSubscriptionsCount: Int = 0,
+    val expiredSubscriptionsCount: Int = 0,
+    val expiringSoon7Count: Int = 0,
+    val expiringSoon15Count: Int = 0,
+    val expiringSoon30Count: Int = 0
 )
 
 data class CrmSummaryCounters(
     val totalUsers: Int = 0,
+    val matchedCount: Int = 0,
     val activeAccounts: Int = 0,
     val inactiveAccounts: Int = 0,
     val suspendedAccounts: Int = 0,
@@ -82,7 +105,15 @@ data class CrmSummaryCounters(
     val expiringSoonMemberships: Int = 0,
     val expiredMemberships: Int = 0,
     val revokedMemberships: Int = 0,
-    val duplicatePhoneGroupsCount: Int = 0
+    val duplicatePhoneGroupsCount: Int = 0,
+    val activeSubscriptionCount: Int = 0,
+    val expiring7Count: Int = 0,
+    val expiring15Count: Int = 0,
+    val expiring30Count: Int = 0,
+    val expiredSubscriptionCount: Int = 0,
+    val noSubscriptionCount: Int = 0,
+    val profileCreatedCount: Int = 0,
+    val profileMissingCount: Int = 0
 )
 
 data class CrmFacetOption(
@@ -123,12 +154,14 @@ data class CrmFilterQuery(
     val membershipStatus: String = "ALL",
     val accountStatus: String = "ALL",
     val role: String = "ALL",
+    val subscriptionFilter: String = "ALL", // ALL, ACTIVE, EXPIRING_7, EXPIRING_15, EXPIRING_30, EXPIRED, NO_SUBSCRIPTION
+    val profileStatusFilter: String = "ALL", // ALL, CREATED, NOT_CREATED
     val registeredFrom: String = "",
     val registeredTo: String = "",
     val lastActiveFrom: String = "",
     val lastActiveTo: String = "",
     val inactiveDaysMin: String = "",
-    val sortBy: String = "createdAt",
+    val sortBy: String = "JOIN_NEWEST",
     val sortDir: String = "desc",
     val page: Int = 1,
     val pageSize: Int = 20

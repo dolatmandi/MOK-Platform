@@ -195,7 +195,7 @@ fun AdminAppUpdateManagementContent(
                             text = "مدیریت به‌روزرسانی برنامه MOK",
                             style = MaterialTheme.typography.titleSmall,
                             color = MokAdminPalette.Navy900,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                     }
                     MokAdminStatusBadge(
@@ -269,8 +269,7 @@ fun AdminAppUpdateManagementContent(
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = if (isChecking) "در حال استعلام..." else "بررسی وضعیت از سرور",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
+                            style = com.example.ui.theme.MokTypography.buttonSecondary
                         )
                     }
                 }
@@ -304,11 +303,11 @@ fun AdminAppUpdateManagementContent(
                             text = "فعال‌سازی سیستم به‌روزرسانی هوشمند",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MokAdminPalette.Navy900,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Normal
                         )
                         Text(
                             text = "در صورت غیرفعال بودن، هیچ پیام به‌روزرسانی به کاربران نمایش داده نمی‌شود.",
-                            fontSize = 11.sp,
+                            style = com.example.ui.theme.MokTypography.bodySupporting,
                             color = MokAdminPalette.TextMuted
                         )
                     }
@@ -368,7 +367,7 @@ fun AdminAppUpdateManagementContent(
                     },
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("+۱ کد نسخه جدید", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text("+۱ کد نسخه جدید", style = com.example.ui.theme.MokTypography.buttonSecondary)
                 }
                 OutlinedButton(
                     onClick = {
@@ -378,7 +377,7 @@ fun AdminAppUpdateManagementContent(
                         .heightIn(min = 48.dp)
                         .testTag("app_update_admin_today_date_btn")
                 ) {
-                    Text("ثبت تاریخ امروز", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text("ثبت تاریخ امروز", style = com.example.ui.theme.MokTypography.buttonSecondary)
                 }
             }
 
@@ -423,9 +422,8 @@ fun AdminAppUpdateManagementContent(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = "نوع به‌روزرسانی برای کاربران دارای نسخه قدیمی‌تر:",
-                    fontSize = 12.sp,
-                    color = MokAdminPalette.Navy900,
-                    fontWeight = FontWeight.SemiBold
+                    style = com.example.ui.theme.MokTypography.adminLabel,
+                    color = MokAdminPalette.Navy900
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -529,13 +527,12 @@ fun AdminAppUpdateManagementContent(
                         Column {
                             Text(
                                 text = "ارسال هم‌زمان اعلان برای کاربران",
-                                fontSize = 12.sp,
-                                color = MokAdminPalette.Navy900,
-                                fontWeight = FontWeight.Bold
+                                style = com.example.ui.theme.MokTypography.adminSectionTitle,
+                                color = MokAdminPalette.Navy900
                             )
                             Text(
                                 text = "اعلان شامل شماره نسخه، خلاصه تغییرات و دکمه دریافت نسخه جدید منتشر می‌شود.",
-                                fontSize = 10.sp,
+                                style = com.example.ui.theme.MokTypography.bodySupporting,
                                 color = MokAdminPalette.TextMuted
                             )
                         }
@@ -562,7 +559,7 @@ fun AdminAppUpdateManagementContent(
                     Text(
                         text = formError.orEmpty(),
                         color = MokAdminPalette.Danger,
-                        fontSize = 12.sp,
+                        style = com.example.ui.theme.MokTypography.bodySecondary,
                         modifier = Modifier.padding(10.dp)
                     )
                 }
@@ -603,7 +600,7 @@ fun AdminAppUpdateManagementContent(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = if (isSaving) "در حال ذخیره در سرور..." else "ذخیره و اعمال تنظیمات نسخه",
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Normal
                 )
             }
         }
@@ -621,7 +618,7 @@ fun AdminAppUpdateManagementContent(
             if (config.releaseHistory.isEmpty()) {
                 Text(
                     text = "هنوز تاریخچه انتشاری ثبت نشده است.",
-                    fontSize = 12.sp,
+                    style = com.example.ui.theme.MokTypography.bodySecondary,
                     color = MokAdminPalette.TextMuted
                 )
             } else {
@@ -643,8 +640,7 @@ fun AdminAppUpdateManagementContent(
                             ) {
                                 Text(
                                     text = "نسخه ${JalaliCalendar.toPersianDigits(entry.versionName.ifBlank { "—" })} (کد ${JalaliCalendar.toPersianDigits(entry.versionCode.toString())})",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    style = com.example.ui.theme.MokTypography.adminSectionTitle,
                                     color = MokAdminPalette.Navy900
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -660,7 +656,7 @@ fun AdminAppUpdateManagementContent(
                             if (entry.releaseNotes.isNotBlank()) {
                                 Text(
                                     text = entry.releaseNotes,
-                                    fontSize = 11.sp,
+                                    style = com.example.ui.theme.MokTypography.bodySecondary,
                                     color = MokAdminPalette.TextSecondary
                                 )
                             }
@@ -674,7 +670,7 @@ fun AdminAppUpdateManagementContent(
                             if (timeMeta.isNotBlank()) {
                                 Text(
                                     text = timeMeta,
-                                    fontSize = 10.sp,
+                                    style = com.example.ui.theme.MokTypography.bodySupporting,
                                     color = MokAdminPalette.TextMuted
                                 )
                             }
@@ -703,7 +699,7 @@ fun AdminAppUpdateManagementContent(
                     Text(
                         text = "تأیید بازگشت به نسخه قبلی",
                         color = MokAdminPalette.Navy900,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         style = MaterialTheme.typography.titleMedium
                     )
                 }
@@ -733,7 +729,7 @@ fun AdminAppUpdateManagementContent(
                         .heightIn(min = 48.dp)
                         .testTag("app_update_admin_rollback_confirm_btn")
                 ) {
-                    Text("تأیید بازگشت نسخه", fontWeight = FontWeight.Bold)
+                    Text("تأیید بازگشت نسخه", fontWeight = FontWeight.Normal)
                 }
             },
             dismissButton = {
@@ -741,7 +737,7 @@ fun AdminAppUpdateManagementContent(
                     onClick = { pendingRollbackConfig = null },
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("انصراف", color = MokAdminPalette.Navy800, fontWeight = FontWeight.SemiBold)
+                    Text("انصراف", color = MokAdminPalette.Navy800, fontWeight = FontWeight.Normal)
                 }
             }
         )

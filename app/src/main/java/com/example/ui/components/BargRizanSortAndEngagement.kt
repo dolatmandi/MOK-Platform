@@ -156,7 +156,7 @@ fun BargRizanSortFilterButton(
                     text = "مرتب‌سازی ویدیوها",
                     style = MaterialTheme.typography.labelLarge,
                     color = GoldLight,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
                 )
                 HorizontalDivider(color = GoldAccent.copy(alpha = 0.25f))
@@ -194,13 +194,13 @@ fun BargRizanSortFilterButton(
                                     text = option.labelFa,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (selected) GoldLight else WarmWhite,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = option.subtitleFa,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = WarmWhite.copy(alpha = 0.60f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -337,7 +337,7 @@ fun BargRizanVideoEngagementBar(
                     text = "${JalaliCalendar.toPersianDigits(viewCount.coerceAtLeast(0L).toString())} بازدید",
                     style = MaterialTheme.typography.labelMedium,
                     color = primaryInk,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Normal,
                     maxLines = 1
                 )
             }
@@ -370,7 +370,7 @@ fun BargRizanVideoEngagementBar(
                     text = JalaliCalendar.toPersianDigits(likesCount.coerceAtLeast(0).toString()),
                     style = MaterialTheme.typography.labelMedium,
                     color = primaryInk,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Normal,
                     maxLines = 1
                 )
             }
@@ -403,7 +403,7 @@ fun BargRizanVideoEngagementBar(
                     text = JalaliCalendar.toPersianDigits(commentsCount.coerceAtLeast(0).toString()),
                     style = MaterialTheme.typography.labelMedium,
                     color = primaryInk,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Normal,
                     maxLines = 1
                 )
             }
@@ -442,7 +442,7 @@ fun BargRizanVideoCommentsSection(
             text = "دیدگاه‌ها (${JalaliCalendar.toPersianDigits(comments.size.toString())})",
             style = MaterialTheme.typography.titleSmall,
             color = if (darkSurface) GoldLight else DarkBrown,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Medium
         )
 
         if (isAuthenticated) {
@@ -516,7 +516,7 @@ fun BargRizanVideoCommentsSection(
                     text = "برای ثبت لایک، بازدید و دیدگاه وارد حساب کاربری شوید",
                     color = if (darkSurface) GoldLight else DarkBrown,
                     style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Normal
                 )
             }
         }
@@ -565,12 +565,12 @@ fun BargRizanVideoCommentsSection(
                                         text = comment.userName.ifBlank { "عضو MOK" },
                                         style = MaterialTheme.typography.labelMedium,
                                         color = if (darkSurface) GoldLight else DeepGold,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Normal
                                     )
                                     if (comment.createdAtMs > 0L) {
                                         Text(
                                             text = JalaliCalendar.formatEpochJalaliDate(comment.createdAtMs),
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                            style = MaterialTheme.typography.labelSmall,
                                             color = subtleInk
                                         )
                                     }

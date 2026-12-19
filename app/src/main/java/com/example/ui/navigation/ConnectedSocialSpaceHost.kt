@@ -440,7 +440,7 @@ internal fun SpaceLegacyInfoCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
             Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -474,7 +474,7 @@ internal fun SpaceLegacyPagesAndLinksSection(
                 ) {
                     Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = ForumShieldBlue)
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(link.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Text(link.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Normal)
                         if (link.description.isNotBlank()) {
                             Text(link.description, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
@@ -497,7 +497,7 @@ internal fun SpaceLegacyPagesAndLinksSection(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Icon(Icons.Default.PlayCircleOutline, contentDescription = null, tint = ForumShieldBlue)
-                    Text(item.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Text(item.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Normal, modifier = Modifier.weight(1f))
                 }
             }
         }

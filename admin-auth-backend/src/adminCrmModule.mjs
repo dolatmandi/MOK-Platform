@@ -6,9 +6,22 @@ import {
   normalizeSectionType,
   parseValidityEpochMs,
 } from "./sectionMembershipModule.mjs";
+import { computeProfileState, stripNationalIdKeys } from "./profileModule.mjs";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const INACTIVE_THRESHOLD_DAYS = 30;
+const FA_COLLATOR = new Intl.Collator("fa", { sensitivity: "base", numeric: true });
+
+function normalizePersianSearch(raw) {
+  return String(raw || "")
+    .replace(/ي/g, "ی")
+    .replace(/ك/g, "ک")
+    .replace(/ة/g, "ه")
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .trim()
+    .toLowerCase();
+}
 
 export const CRM_MEMBERSHIP_STATUSES = [
   "ACTIVE",
@@ -147,12 +160,6 @@ function parseTimestampMs(val) {
   return Number.isNaN(parsed) ? 0 : parsed;
 }
 
-function maskNationalId(raw) {
-  const s = String(raw || "").trim();
-  if (!s) return "";
-  if (s.length <= 4) return "****";
-  return `${"*".repeat(Math.max(4, s.length - 4))}${s.slice(-4)}`;
-}
 
 function resolveSectionTitleLookup(state) {
   const cms = state.cmsItems || {};
@@ -274,7 +281,6 @@ export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null, o
       ? titleMap.get(`ORGANIZATION:${u.organizationId}`) || u.assignedOrgTitle || u.organizationId
       : (u.assignedOrgTitle || "");
 
-    const resolvedNid = String(u.nationalId || u.profileMeta?.nationalId || u.profileMeta?.national_id || "").trim();
     const linkedAdmin =
       adminByUserId.get(u.userId) ||
       (normPhone && adminByPhone.get(normPhone)) ||
@@ -294,6 +300,8 @@ export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null, o
 
     const showFullPii = !auth || canAdminViewApplicantPii(auth);
     const displayPhone = showFullPii ? (u.phone || normPhone) : maskPhoneNumber(u.phone || normPhone);
+    const cleanMeta = stripNationalIdKeys(u.profileMeta || {});
+    const pState = computeProfileState(u);
 
     membersByUserId.set(u.userId, {
       userId: u.userId,
@@ -305,8 +313,6 @@ export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null, o
       phone: displayPhone,
       normalizedPhone: showFullPii ? normPhone : "",
       phoneVerified: Boolean(u.phoneVerified),
-      hasNationalId: Boolean(resolvedNid),
-      nationalIdMasked: maskNationalId(resolvedNid),
       role: effectiveRole,
       roleLabel: formatCrmRoleLabel(effectiveRole, isPrimaryOwner),
       isAdminAccount,
@@ -326,7 +332,16 @@ export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null, o
       primaryInstrument: u.primaryInstrument || linkedAdmin?.primaryInstrument || "",
       ageGroup: u.ageGroup || "",
       goalSummary: u.goalSummary || "",
-      avatarUrl: u.avatarUrl || linkedAdmin?.avatarUrl || u.profileMeta?.avatarUrl || "",
+      city: u.city || cleanMeta.city || "",
+      specialty: u.specialty || cleanMeta.specialty || "",
+      bio: u.bio || cleanMeta.bio || "",
+      isProfileCreated: pState.isProfileCreated,
+      isProfileComplete: pState.isProfileComplete,
+      profileCompletedBy: pState.profileCompletedBy,
+      profileCompletionPercent: pState.completionPercent,
+      profileCreatedAt: u.profileCreatedAt || "",
+      profileUpdatedAt: u.profileUpdatedAt || "",
+      avatarUrl: u.avatarUrl || linkedAdmin?.avatarUrl || cleanMeta.avatarUrl || "",
       isRevoked: Boolean(u.isRevoked),
       createdAt,
       createdAtMs: parseTimestampMs(createdAt),
@@ -370,8 +385,6 @@ export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null, o
         phone: displayPhone,
         normalizedPhone: showFullPii ? normPhone : "",
         phoneVerified: Boolean(normPhone),
-        hasNationalId: Boolean(a.nationalCode),
-        nationalIdMasked: maskNationalId(a.nationalCode || ""),
         role: a.role || "Admin",
         roleLabel: formatCrmRoleLabel(a.role || "Admin", isPrimaryOwner),
         isAdminAccount: true,
@@ -387,6 +400,15 @@ export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null, o
         primaryInstrument: a.primaryInstrument || "",
         ageGroup: a.ageGroup || "",
         goalSummary: a.goalSummary || "",
+        city: a.city || a.profileMeta?.city || "",
+        specialty: a.specialty || a.profileMeta?.specialty || "",
+        bio: a.bio || a.profileMeta?.bio || "",
+        isProfileCreated: true,
+        isProfileComplete: true,
+        profileCompletedBy: "ADMIN",
+        profileCompletionPercent: 100,
+        profileCreatedAt: createdAt,
+        profileUpdatedAt: lastActiveAt,
         avatarUrl: a.avatarUrl || a.profileMeta?.avatarUrl || "",
         isRevoked: Boolean(a.isRevoked),
         createdAt,
@@ -591,6 +613,98 @@ export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null, o
     });
   }
 
+  // 4b. Unified memberships (clubs, houses, ensembles, clinic, golden angels, etc.)
+  for (const um of state.unifiedMembershipRequests || []) {
+    if (!um) continue;
+    const m = attachToUser(um.userId, um.userPhone);
+    if (!m) continue;
+    const startAtMs = Number(um.startAtMs || parseValidityEpochMs(um.startAt || "")) || 0;
+    const endAtMs = Number(um.endAtMs || parseValidityEpochMs(um.endAt || "")) || 0;
+    const baseSt = normalizeMembershipStatus(um.status);
+    const effSt = baseSt === "ACTIVE" && endAtMs > 0 && nowMs >= endAtMs ? "EXPIRED" : baseSt;
+    const daysRemaining = endAtMs > 0 ? Math.max(0, Math.ceil((endAtMs - nowMs) / DAY_MS)) : -1;
+    const isExpiringSoon = effSt === "ACTIVE" && endAtMs > nowMs && (endAtMs - nowMs) <= EXPIRING_SOON_WINDOW_MS;
+    const targetRef = String(um.targetRef || um.entitlementKey || um.id).trim();
+    const alreadyExists = m.memberships.some((x) => x.id === um.id);
+    if (alreadyExists) continue;
+    m.memberships.push({
+      id: um.id,
+      source: "UNIFIED",
+      sectionType: String(um.entitlementKey || "UNIFIED").toUpperCase(),
+      categoryLabel: um.entitlementTitleFa || "عضویت پلتفرم",
+      sectionId: targetRef,
+      sectionTitle: um.entitlementTitleFa || targetRef,
+      trackKey: um.tier || "",
+      subUnit: um.source || "",
+      requiresSubscription: Boolean(um.requiresSubscription),
+      status: effSt,
+      rawStatus: String(um.status || "PENDING").toUpperCase(),
+      createdAt: um.createdAt || "",
+      reviewedAt: um.reviewedAt || "",
+      approvedAt: um.approvedAt || um.startAt || "",
+      approvedBy: um.approvedBy || "",
+      adminNote: um.adminNote || "",
+      requestNote: um.requestNote || "",
+      rejectionReason: "",
+      cancellationReason: "",
+      reviewedBy: um.reviewedBy || "",
+      allowResubmit: false,
+      startAt: um.startAt || (startAtMs > 0 ? new Date(startAtMs).toISOString() : ""),
+      startAtMs,
+      endAt: um.endAt || (endAtMs > 0 ? new Date(endAtMs).toISOString() : ""),
+      endAtMs,
+      daysRemaining,
+      isExpiringSoon,
+      renewalCount: Number(um.renewalCount || 0),
+      renewalHistory: Array.isArray(um.renewalHistory) ? um.renewalHistory : [],
+    });
+  }
+
+  // 4c. BTMO network 30-day subscriptions
+  for (const bsub of state.btmoNetwork?.subscriptions || []) {
+    if (!bsub) continue;
+    const m = attachToUser(bsub.userId, bsub.phone);
+    if (!m) continue;
+    if (m.memberships.some((x) => x.id === bsub.id)) continue;
+    const startAtMs = Number(bsub.startAtMs || 0) || 0;
+    const endAtMs = Number(bsub.endAtMs || 0) || 0;
+    const baseSt = normalizeMembershipStatus(bsub.status);
+    const effSt = baseSt === "ACTIVE" && endAtMs > 0 && nowMs >= endAtMs ? "EXPIRED" : baseSt;
+    const daysRemaining = endAtMs > 0 ? Math.max(0, Math.ceil((endAtMs - nowMs) / DAY_MS)) : -1;
+    const isExpiringSoon = effSt === "ACTIVE" && endAtMs > nowMs && (endAtMs - nowMs) <= EXPIRING_SOON_WINDOW_MS;
+    m.memberships.push({
+      id: bsub.id,
+      source: "BTMO",
+      sectionType: "BTMO_NETWORK",
+      categoryLabel: "شبکه BTMO",
+      sectionId: bsub.entityId || bsub.trackType || bsub.id,
+      sectionTitle: bsub.entityTitle || (bsub.trackType === "ACADEMY" ? "اشتراک آموزشگاه BTMO" : "اشتراک فردی BTMO"),
+      trackKey: bsub.trackType || "",
+      subUnit: "",
+      requiresSubscription: true,
+      status: effSt,
+      rawStatus: String(bsub.status || "PENDING_APPROVAL").toUpperCase(),
+      createdAt: bsub.createdAtMs > 0 ? new Date(bsub.createdAtMs).toISOString() : "",
+      reviewedAt: "",
+      approvedAt: startAtMs > 0 ? new Date(startAtMs).toISOString() : "",
+      approvedBy: bsub.updatedBy || "",
+      adminNote: bsub.deactivationReason || "",
+      requestNote: "",
+      rejectionReason: "",
+      cancellationReason: bsub.deactivationReason || "",
+      reviewedBy: bsub.updatedBy || "",
+      allowResubmit: false,
+      startAt: startAtMs > 0 ? new Date(startAtMs).toISOString() : "",
+      startAtMs,
+      endAt: endAtMs > 0 ? new Date(endAtMs).toISOString() : "",
+      endAtMs,
+      daysRemaining,
+      isExpiringSoon,
+      renewalCount: Number(bsub.renewalCount || 0),
+      renewalHistory: Array.isArray(bsub.renewalHistory) ? bsub.renewalHistory : [],
+    });
+  }
+
   // 5. Ticket counts per user
   for (const t of state.tickets || []) {
     if (!t || t.isDeleted) continue;
@@ -654,6 +768,35 @@ export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null, o
     const expiringSoonCount = m.memberships.filter((x) => Boolean(x.isExpiringSoon)).length;
     const isOrdinaryUser = !m.isAdminAccount && activeMembershipCount === 0;
 
+    const activeTimedSubs = m.memberships
+      .filter((x) => x.status === "ACTIVE" && Number(x.endAtMs || 0) > nowMs)
+      .sort((a, b) => Number(a.endAtMs) - Number(b.endAtMs));
+    const activePermanentSubs = m.memberships
+      .filter((x) => x.status === "ACTIVE" && (!x.endAtMs || Number(x.endAtMs) === 0))
+      .sort((a, b) => Number(b.startAtMs || 0) - Number(a.startAtMs || 0));
+    const expiredSubs = m.memberships
+      .filter((x) => x.status === "EXPIRED" || (Number(x.endAtMs || 0) > 0 && Number(x.endAtMs) <= nowMs && x.status !== "REVOKED" && x.status !== "REJECTED" && x.status !== "PENDING"))
+      .sort((a, b) => Number(b.endAtMs || 0) - Number(a.endAtMs || 0));
+
+    const primarySub = activeTimedSubs[0] || expiredSubs[0] || activePermanentSubs[0] || m.memberships[0] || null;
+    const nearestExpiryAtMs = activeTimedSubs.length > 0 ? Number(activeTimedSubs[0].endAtMs) : 0;
+    const latestExpiredAtMs = expiredSubs.length > 0 ? Number(expiredSubs[0].endAtMs || 0) : 0;
+    const expiringSoon7Count = activeTimedSubs.filter((x) => Number(x.endAtMs) - nowMs <= 7 * DAY_MS).length;
+    const expiringSoon15Count = activeTimedSubs.filter((x) => Number(x.endAtMs) - nowMs <= 15 * DAY_MS).length;
+    const expiringSoon30Count = activeTimedSubs.filter((x) => Number(x.endAtMs) - nowMs <= 30 * DAY_MS).length;
+    const activeSubscriptionsCount = activeTimedSubs.length + activePermanentSubs.length;
+    const expiredSubscriptionsCount = expiredSubs.length;
+
+    let subscriptionStatus = "NONE";
+    if (activeSubscriptionsCount > 0) subscriptionStatus = "ACTIVE";
+    else if (expiredSubscriptionsCount > 0) subscriptionStatus = "EXPIRED";
+    else if (pendingMembershipCount > 0) subscriptionStatus = "PENDING";
+    else if (revokedMembershipCount > 0) subscriptionStatus = "REVOKED";
+
+    const subscriptionDaysRemaining = primarySub && Number(primarySub.endAtMs || 0) > 0
+      ? Math.max(0, Math.ceil((Number(primarySub.endAtMs) - nowMs) / DAY_MS))
+      : (primarySub?.status === "ACTIVE" ? -1 : 0);
+
     allMembers.push({
       ...m,
       isOrdinaryUser,
@@ -670,6 +813,20 @@ export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null, o
       revokedMembershipCount,
       rejectedMembershipCount,
       expiringSoonCount,
+      subscriptionStatus,
+      subscriptionTitle: primarySub?.sectionTitle || "",
+      subscriptionStartAt: primarySub?.startAt || "",
+      subscriptionStartAtMs: Number(primarySub?.startAtMs || 0),
+      subscriptionEndAt: primarySub?.endAt || "",
+      subscriptionEndAtMs: Number(primarySub?.endAtMs || 0),
+      subscriptionDaysRemaining,
+      nearestExpiryAtMs,
+      latestExpiredAtMs,
+      expiringSoon7Count,
+      expiringSoon15Count,
+      expiringSoon30Count,
+      activeSubscriptionsCount,
+      expiredSubscriptionsCount,
       latestMembershipAt,
       latestMembershipAtMs,
     });
@@ -692,12 +849,20 @@ export function buildUnifiedCrmMembers(state, nowMs = Date.now(), auth = null, o
 }
 
 export function filterAndSortCrmMembers(allMembers, query = {}, nowMs = Date.now()) {
-  const q = String(query.q || "").trim().toLowerCase();
+  const q = normalizePersianSearch(query.q || "");
   const sectionType = String(query.sectionType || "ALL").trim().toUpperCase();
   const sectionId = String(query.sectionId || "").trim();
   const membershipStatus = String(query.membershipStatus || "ALL").trim().toUpperCase();
   const accountStatus = String(query.accountStatus || "ALL").trim().toUpperCase();
   const accountCategory = String(query.accountCategory || "ALL").trim().toUpperCase();
+  const subscriptionFilter = String(query.subscriptionFilter || "ALL").trim().toUpperCase();
+  const profileStatusFilter = String(query.profileStatusFilter || query.profileStatus || "ALL").trim().toUpperCase();
+  const expiringWithinDays = query.expiringWithinDays !== undefined && query.expiringWithinDays !== ""
+    ? Number(query.expiringWithinDays)
+    : null;
+  const recentlyExpiredDays = query.recentlyExpiredDays !== undefined && query.recentlyExpiredDays !== ""
+    ? Number(query.recentlyExpiredDays)
+    : null;
   const roleFilter = String(query.role || "ALL").trim();
   const regFromMs = parseTimestampMs(query.registeredFrom);
   const regToMs = parseTimestampMs(query.registeredTo);
@@ -709,7 +874,7 @@ export function filterAndSortCrmMembers(allMembers, query = {}, nowMs = Date.now
 
   const filtered = allMembers.filter((m) => {
     if (q) {
-      const hay = [
+      const hay = normalizePersianSearch([
         m.fullName,
         m.firstName,
         m.lastName,
@@ -718,13 +883,13 @@ export function filterAndSortCrmMembers(allMembers, query = {}, nowMs = Date.now
         m.publicUsername,
         m.adminUsername,
         m.roleLabel,
+        m.city,
+        m.specialty,
         m.membershipDestinationSummary,
         m.membershipCategorySummary,
         m.primaryInstrument,
         m.organizationTitle,
-      ]
-        .join(" ")
-        .toLowerCase();
+      ].join(" "));
       const normQ = normalizeIranPhone(q);
       if (!hay.includes(q) && (!normQ || !String(m.phone || "").includes(normQ))) return false;
     }
@@ -733,11 +898,54 @@ export function filterAndSortCrmMembers(allMembers, query = {}, nowMs = Date.now
       if (accountCategory === "ACTIVE_MEMBERS" && !(m.activeMembershipCount > 0)) return false;
       if (accountCategory === "ORDINARY_USERS" && !m.isOrdinaryUser) return false;
       if (accountCategory === "ADMINS" && !m.isAdminAccount) return false;
-      if (accountCategory === "PENDING_EXPIRED_REVOKED") {
+      if (accountCategory === "PENDING_EXPIRED_REVOKED" || accountCategory === "PENDING_OR_EXPIRED") {
         const hasTargetSt = (m.pendingMembershipCount > 0 || m.expiredMembershipCount > 0 || m.revokedMembershipCount > 0);
         if (!hasTargetSt) return false;
       }
       if (accountCategory === "DUPLICATE_PHONE" && !m.hasDuplicatePhone) return false;
+    }
+
+    if (profileStatusFilter && profileStatusFilter !== "ALL") {
+      if (profileStatusFilter === "CREATED" && !m.isProfileCreated) return false;
+      if (profileStatusFilter === "NOT_CREATED" && m.isProfileCreated) return false;
+    }
+
+    if (subscriptionFilter && subscriptionFilter !== "ALL") {
+      if (subscriptionFilter === "ACTIVE" && !(m.activeSubscriptionsCount > 0 || m.subscriptionStatus === "ACTIVE")) {
+        return false;
+      }
+      if ((subscriptionFilter === "EXPIRING_7" || subscriptionFilter === "EXPIRING_SOON_7") && !(m.expiringSoon7Count > 0)) {
+        return false;
+      }
+      if ((subscriptionFilter === "EXPIRING_15" || subscriptionFilter === "EXPIRING_SOON_15") && !(m.expiringSoon15Count > 0)) {
+        return false;
+      }
+      if ((subscriptionFilter === "EXPIRING_30" || subscriptionFilter === "EXPIRING_SOON_30") && !(m.expiringSoon30Count > 0)) {
+        return false;
+      }
+      if (subscriptionFilter === "EXPIRED" && !(m.expiredSubscriptionsCount > 0 || m.subscriptionStatus === "EXPIRED")) {
+        return false;
+      }
+      if (
+        (subscriptionFilter === "NO_SUBSCRIPTION" || subscriptionFilter === "NONE") &&
+        (m.activeSubscriptionsCount > 0 || m.expiredSubscriptionsCount > 0 || m.pendingMembershipCount > 0)
+      ) {
+        return false;
+      }
+    }
+
+    if (Number.isFinite(expiringWithinDays) && expiringWithinDays > 0) {
+      const windowMs = expiringWithinDays * DAY_MS;
+      const matchesWindow = (m.memberships || []).some(
+        (mem) => mem.status === "ACTIVE" && Number(mem.endAtMs || 0) > nowMs && (Number(mem.endAtMs) - nowMs) <= windowMs
+      );
+      if (!matchesWindow) return false;
+    }
+
+    if (Number.isFinite(recentlyExpiredDays) && recentlyExpiredDays > 0) {
+      const windowMs = recentlyExpiredDays * DAY_MS;
+      const matchesExpired = m.latestExpiredAtMs > 0 && nowMs >= m.latestExpiredAtMs && (nowMs - m.latestExpiredAtMs) <= windowMs;
+      if (!matchesExpired) return false;
     }
 
     if (sectionType !== "ALL" && sectionType) {
@@ -794,14 +1002,89 @@ export function filterAndSortCrmMembers(allMembers, query = {}, nowMs = Date.now
     return true;
   });
 
-  const sortBy = String(query.sortBy || "createdAt").trim();
+  const rawSortBy = String(query.sortBy || "createdAt").trim();
+  const upperSort = rawSortBy.toUpperCase();
   const sortDir = String(query.sortDir || "desc").trim().toLowerCase() === "asc" ? 1 : -1;
+  const hasDisplayName = (item) => {
+    const explicit = `${item.firstName || ""} ${item.lastName || ""}`.trim();
+    if (explicit.length > 0) return true;
+    const full = String(item.fullName || "").trim();
+    return full.length > 0 && full !== String(item.phone || "").trim() && full !== String(item.userId || "").trim();
+  };
+  const sortNameKey = (item) =>
+    String(
+      `${item.firstName || ""} ${item.lastName || ""}`.trim() ||
+      item.fullName ||
+      item.publicUsername ||
+      item.phone ||
+      item.userId ||
+      ""
+    ).trim();
 
   const sorted = [...filtered].sort((a, b) => {
+    if (upperSort === "ALPHABETICAL_ASC" || upperSort === "NAME_ASC") {
+      const ha = hasDisplayName(a);
+      const hb = hasDisplayName(b);
+      if (ha !== hb) return ha ? -1 : 1;
+      const cmp = FA_COLLATOR.compare(sortNameKey(a), sortNameKey(b));
+      return cmp !== 0 ? cmp : String(a.userId || "").localeCompare(String(b.userId || ""));
+    }
+    if (upperSort === "ALPHABETICAL_DESC" || upperSort === "NAME_DESC") {
+      const ha = hasDisplayName(a);
+      const hb = hasDisplayName(b);
+      if (ha !== hb) return ha ? -1 : 1;
+      const cmp = FA_COLLATOR.compare(sortNameKey(b), sortNameKey(a));
+      return cmp !== 0 ? cmp : String(a.userId || "").localeCompare(String(b.userId || ""));
+    }
+    if (upperSort === "JOIN_OLDEST" || upperSort === "CREATED_ASC") {
+      const aMs = a.createdAtMs || Number.MAX_SAFE_INTEGER;
+      const bMs = b.createdAtMs || Number.MAX_SAFE_INTEGER;
+      return aMs !== bMs ? aMs - bMs : String(a.userId || "").localeCompare(String(b.userId || ""));
+    }
+    if (upperSort === "JOIN_NEWEST" || upperSort === "CREATED_DESC") {
+      const aMs = a.createdAtMs || 0;
+      const bMs = b.createdAtMs || 0;
+      return bMs !== aMs ? bMs - aMs : String(a.userId || "").localeCompare(String(b.userId || ""));
+    }
+    if (upperSort === "EXPIRY_NEAREST") {
+      const rank = (item) => {
+        if (item.nearestExpiryAtMs > nowMs) return 0;
+        if (item.latestExpiredAtMs > 0) return 1;
+        return 2;
+      };
+      const ra = rank(a);
+      const rb = rank(b);
+      if (ra !== rb) return ra - rb;
+      if (ra === 0) return a.nearestExpiryAtMs - b.nearestExpiryAtMs;
+      if (ra === 1) return b.latestExpiredAtMs - a.latestExpiredAtMs;
+      return FA_COLLATOR.compare(sortNameKey(a), sortNameKey(b));
+    }
+    if (upperSort === "EXPIRY_RECENTLY_EXPIRED") {
+      const rank = (item) => {
+        if (item.latestExpiredAtMs > 0 && item.activeSubscriptionsCount === 0) return 0;
+        if (item.nearestExpiryAtMs > nowMs) return 1;
+        return 2;
+      };
+      const ra = rank(a);
+      const rb = rank(b);
+      if (ra !== rb) return ra - rb;
+      if (ra === 0) return b.latestExpiredAtMs - a.latestExpiredAtMs;
+      if (ra === 1) return a.nearestExpiryAtMs - b.nearestExpiryAtMs;
+      return (b.createdAtMs || 0) - (a.createdAtMs || 0);
+    }
+    if (upperSort === "LAST_ACTIVITY_DESC") {
+      const diff = (b.lastActiveAtMs || 0) - (a.lastActiveAtMs || 0);
+      return diff !== 0 ? diff : String(a.userId || "").localeCompare(String(b.userId || ""));
+    }
+    if (upperSort === "PENDING_FIRST") {
+      const diff = (b.pendingMembershipCount || 0) - (a.pendingMembershipCount || 0);
+      return diff !== 0 ? diff : (b.latestMembershipAtMs || 0) - (a.latestMembershipAtMs || 0);
+    }
+
     let cmp = 0;
-    switch (sortBy) {
+    switch (rawSortBy) {
       case "fullName":
-        cmp = String(a.fullName || "").localeCompare(String(b.fullName || ""), "fa");
+        cmp = FA_COLLATOR.compare(sortNameKey(a), sortNameKey(b));
         break;
       case "phone":
         cmp = String(a.phone || "").localeCompare(String(b.phone || ""));
@@ -844,6 +1127,7 @@ export function filterAndSortCrmMembers(allMembers, query = {}, nowMs = Date.now
 
   const summary = {
     totalMembers: allMembers.length,
+    matchedCount: total,
     filteredTotal: total,
     activeMembers: allMembers.filter((m) => m.accountActivityStatus === "ACTIVE").length,
     inactiveMembers: allMembers.filter((m) => m.accountActivityStatus === "INACTIVE").length,
@@ -854,6 +1138,14 @@ export function filterAndSortCrmMembers(allMembers, query = {}, nowMs = Date.now
     expiredMemberships: allMembers.filter((m) => m.membershipStatuses.includes("EXPIRED")).length,
     revokedMemberships: allMembers.filter((m) => m.membershipStatuses.includes("REVOKED")).length,
     expiringSoonMemberships: allMembers.filter((m) => (m.expiringSoonCount || 0) > 0).length,
+    activeSubscriptionCount: allMembers.filter((m) => m.activeSubscriptionsCount > 0 || m.subscriptionStatus === "ACTIVE").length,
+    expiring7Count: allMembers.filter((m) => (m.expiringSoon7Count || 0) > 0).length,
+    expiring15Count: allMembers.filter((m) => (m.expiringSoon15Count || 0) > 0).length,
+    expiring30Count: allMembers.filter((m) => (m.expiringSoon30Count || 0) > 0).length,
+    expiredSubscriptionCount: allMembers.filter((m) => m.expiredSubscriptionsCount > 0 || m.subscriptionStatus === "EXPIRED").length,
+    noSubscriptionCount: allMembers.filter((m) => m.activeSubscriptionsCount === 0 && m.expiredSubscriptionsCount === 0 && m.pendingMembershipCount === 0).length,
+    profileCreatedCount: allMembers.filter((m) => Boolean(m.isProfileCreated)).length,
+    profileMissingCount: allMembers.filter((m) => !m.isProfileCreated).length,
     duplicatePhoneGroupsCount: dupPhonesSet.size,
   };
 

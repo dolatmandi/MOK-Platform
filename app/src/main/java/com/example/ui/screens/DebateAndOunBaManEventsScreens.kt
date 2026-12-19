@@ -195,7 +195,7 @@ fun FreeThinkingDebateEventScreen(
                                 text = winnerLabel,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.ExtraBold
+                                fontWeight = FontWeight.Medium
                             )
                         }
                         if (topicConfig.finalResultText.isNotBlank()) {
@@ -228,7 +228,7 @@ fun FreeThinkingDebateEventScreen(
                         text = "نظرسنجی و مشارکت در کرسی آزاداندیشی",
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = "رای موافق یا مخالف خود را در نظرسنجی ثبت کنید، یا به عنوان سخنران و محقق وارد تیم‌های مناظره شوید.",
@@ -256,7 +256,7 @@ fun FreeThinkingDebateEventScreen(
                         ) {
                             Icon(Icons.Default.ThumbUp, contentDescription = "رای موافق", modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(EventParticipationRole.DEBATE_VOTE_AGREE.titleFa, fontWeight = FontWeight.Bold)
+                            Text(EventParticipationRole.DEBATE_VOTE_AGREE.titleFa, fontWeight = FontWeight.Normal)
                         }
 
                         Button(
@@ -275,7 +275,7 @@ fun FreeThinkingDebateEventScreen(
                         ) {
                             Icon(Icons.Default.ThumbDown, contentDescription = "رای مخالف", modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(EventParticipationRole.DEBATE_VOTE_DISAGREE.titleFa, fontWeight = FontWeight.Bold)
+                            Text(EventParticipationRole.DEBATE_VOTE_DISAGREE.titleFa, fontWeight = FontWeight.Normal)
                         }
                     }
 
@@ -322,13 +322,13 @@ fun FreeThinkingDebateEventScreen(
                                 text = com.example.util.JalaliCalendar.toPersianDigits("رای موافق: $totalAgreeVotes"),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = TraditionalJade,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Normal
                             )
                             Text(
                                 text = com.example.util.JalaliCalendar.toPersianDigits("رای مخالف: $totalDisagreeVotes"),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = StageBurgundy,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Normal
                             )
                         }
                     }
@@ -350,7 +350,7 @@ fun FreeThinkingDebateEventScreen(
                         Text(
                             text = EventParticipationRole.DEBATER_AGREE.actionLabelFa,
                             color = TraditionalJade,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Normal
                         )
                     }
 
@@ -369,7 +369,7 @@ fun FreeThinkingDebateEventScreen(
                         Text(
                             text = EventParticipationRole.DEBATER_OPPOSE.actionLabelFa,
                             color = StageBurgundy,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Normal
                         )
                     }
                 }
@@ -394,7 +394,7 @@ fun FreeThinkingDebateEventScreen(
                         text = "سازمان‌دهی گروه‌های موافق و مخالف",
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
 
                     DebateSideSummaryBlock(
@@ -428,7 +428,7 @@ fun FreeThinkingDebateEventScreen(
                     .height(48.dp)
                     .testTag("debate_open_chairs_sessions_btn")
             ) {
-                Text("مشاهده بایگانی و فهرست نشست‌های کرسی‌های آزاداندیشی", color = MokRoyalNavy, fontWeight = FontWeight.Bold)
+                Text("مشاهده بایگانی و فهرست نشست‌های کرسی‌های آزاداندیشی", color = MokRoyalNavy, fontWeight = FontWeight.Normal)
             }
         }
 
@@ -484,7 +484,7 @@ private fun DebateSideSummaryBlock(
                 text = teamTitle,
                 style = MaterialTheme.typography.titleSmall,
                 color = accentColor,
-                fontWeight = FontWeight.ExtraBold
+                fontWeight = FontWeight.Medium
             )
             Surface(shape = RoundedCornerShape(50), color = accentColor.copy(alpha = 0.12f)) {
                 Text(
@@ -492,7 +492,7 @@ private fun DebateSideSummaryBlock(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                     style = MaterialTheme.typography.labelSmall,
                     color = accentColor,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Normal
                 )
             }
         }
@@ -520,7 +520,7 @@ private fun DebateSideSummaryBlock(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                             style = MaterialTheme.typography.labelMedium,
                             color = DarkBrown,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Normal
                         )
                     }
                 }
@@ -554,13 +554,13 @@ private fun DebateParticipationModal(
                     text = MokEventKey.FREE_THINKING_CHAIRS.titleFa,
                     style = MaterialTheme.typography.titleMedium,
                     color = DarkBrown,
-                    fontWeight = FontWeight.ExtraBold
+                    fontWeight = FontWeight.Medium
                 )
                 Text(
                     text = role.actionLabelFa,
                     style = MaterialTheme.typography.labelMedium,
                     color = MokRoyalNavy,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Normal
                 )
             }
         },
@@ -594,7 +594,7 @@ private fun DebateParticipationModal(
                         text = "نقش خود را در تیم مناظره انتخاب کنید:",
                         style = MaterialTheme.typography.labelLarge,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
@@ -630,7 +630,7 @@ private fun DebateParticipationModal(
                         .testTag("debate_modal_statement_input")
                 )
                 errorMsg?.let { msg ->
-                    Text(msg, color = ErrorRed, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                    Text(msg, color = ErrorRed, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Normal)
                 }
             }
         },
@@ -652,7 +652,7 @@ private fun DebateParticipationModal(
                     .heightIn(min = 48.dp)
                     .testTag("debate_modal_submit_btn")
             ) {
-                Text("ثبت درخواست", fontWeight = FontWeight.Bold)
+                Text("ثبت درخواست", fontWeight = FontWeight.Normal)
             }
         },
         dismissButton = {
@@ -736,7 +736,7 @@ fun OunBaManEventScreen(
                         text = "مشارکت فعال در پویش اون با من",
                         style = MaterialTheme.typography.titleSmall,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Button(
                         onClick = {
@@ -754,7 +754,7 @@ fun OunBaManEventScreen(
                     ) {
                         Icon(Icons.Default.Campaign, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("ورود به پویش اون با من", fontWeight = FontWeight.ExtraBold)
+                        Text("ورود به پویش اون با من", fontWeight = FontWeight.Medium)
                     }
                 }
             }
@@ -795,7 +795,7 @@ fun OunBaManEventScreen(
                                 text = "نیازمندی‌های گروه‌نوازی شهر کرمانشاه",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = GoldLight,
-                                fontWeight = FontWeight.ExtraBold
+                                fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = com.example.util.JalaliCalendar.toPersianDigits("${bandNeeds.size} نیاز فعال مرتبط با گروه‌نوازی در پویش اون با من"),
@@ -816,7 +816,7 @@ fun OunBaManEventScreen(
                     ) {
                         Icon(Icons.Default.Groups, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("اتصال به گروه‌نوازی", fontWeight = FontWeight.ExtraBold)
+                        Text("اتصال به گروه‌نوازی", fontWeight = FontWeight.Medium)
                         Spacer(Modifier.width(6.dp))
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
                     }
@@ -852,7 +852,7 @@ fun OunBaManEventScreen(
                                 text = "دیدگاه‌های مشارکت‌کنندگان",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.ExtraBold
+                                fontWeight = FontWeight.Medium
                             )
                         }
                         OutlinedButton(
@@ -864,7 +864,7 @@ fun OunBaManEventScreen(
                         ) {
                             Icon(Icons.Default.AddComment, null, tint = TraditionalJade, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("ثبت دیدگاه", color = TraditionalJade, fontWeight = FontWeight.Bold)
+                            Text("ثبت دیدگاه", color = TraditionalJade, fontWeight = FontWeight.Normal)
                         }
                     }
 
@@ -890,7 +890,7 @@ fun OunBaManEventScreen(
                                         text = vp.title,
                                         style = MaterialTheme.typography.titleSmall,
                                         color = DarkBrown,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Medium
                                     )
                                     Text(
                                         text = vp.statement,
@@ -933,7 +933,7 @@ fun OunBaManEventScreen(
                             text = "محل قرار دادن کاستی موسیقی شهر از دید شما",
                             style = MaterialTheme.typography.titleMedium,
                             color = DarkBrown,
-                            fontWeight = FontWeight.ExtraBold
+                            fontWeight = FontWeight.Medium
                         )
                     }
                     Text(
@@ -955,7 +955,7 @@ fun OunBaManEventScreen(
                     ) {
                         Icon(Icons.Default.AddCircleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("ثبت کاستی موسیقی شهر", fontWeight = FontWeight.Bold)
+                        Text("ثبت کاستی موسیقی شهر", fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -966,7 +966,7 @@ fun OunBaManEventScreen(
                 text = "کاستی‌ها و نیازهای موسیقی کرمانشاه",
                 style = MaterialTheme.typography.titleMedium,
                 color = DarkBrown,
-                fontWeight = FontWeight.ExtraBold
+                fontWeight = FontWeight.Medium
             )
         }
 
@@ -1028,7 +1028,7 @@ fun OunBaManEventScreen(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (isTaken) SuccessGreen else TraditionalJade,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Normal
                             )
                         }
                     }
@@ -1037,7 +1037,7 @@ fun OunBaManEventScreen(
                         text = need.title,
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     if (need.description.isNotBlank()) {
                         Text(
@@ -1051,7 +1051,7 @@ fun OunBaManEventScreen(
                             text = "توانمندی مورد نیاز: ${need.requiredSkills}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MokRoyalNavy,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Normal
                         )
                     }
                     if (need.participationRequirements.isNotBlank()) {
@@ -1078,7 +1078,7 @@ fun OunBaManEventScreen(
                                     text = "مسئول داوطلب: ${need.responsibleName}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = DarkBrown,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Normal
                                 )
                             }
                         }
@@ -1108,7 +1108,7 @@ fun OunBaManEventScreen(
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = if (isTaken) "اون با من (اعلام همکاری تکمیلی)" else "اون با من",
-                            fontWeight = FontWeight.ExtraBold
+                            fontWeight = FontWeight.Medium
                         )
                     }
                 }
@@ -1158,7 +1158,7 @@ fun OunBaManEventScreen(
                 Text(
                     text = "ثبت دیدگاه در «پویش اون با من»",
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Normal
                 )
             },
             text = {
@@ -1222,7 +1222,7 @@ fun OunBaManEventScreen(
                         .heightIn(min = 48.dp)
                         .testTag("obm_vp_submit_btn")
                 ) {
-                    Text("ثبت دیدگاه", fontWeight = FontWeight.Bold)
+                    Text("ثبت دیدگاه", fontWeight = FontWeight.Normal)
                 }
             },
             dismissButton = {
@@ -1252,7 +1252,7 @@ fun OunBaManEventScreen(
                 Text(
                     text = "محل قرار دادن کاستی موسیقی شهر از دید شما",
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Normal
                 )
             },
             text = {
@@ -1349,7 +1349,7 @@ fun OunBaManEventScreen(
                         .heightIn(min = 48.dp)
                         .testTag("obm_shortcoming_submit_btn")
                 ) {
-                    Text("ثبت کاستی در پویش", fontWeight = FontWeight.Bold)
+                    Text("ثبت کاستی در پویش", fontWeight = FontWeight.Normal)
                 }
             },
             dismissButton = {

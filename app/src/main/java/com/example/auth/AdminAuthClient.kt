@@ -150,8 +150,8 @@ object AdminAuthClient {
     // --- REGULAR USER & AMBASSADOR ENDPOINTS ---
 
     suspend fun registerUser(
-        firstName: String,
-        lastName: String,
+        firstName: String = "",
+        lastName: String = "",
         phone: String,
         password: String,
         confirmPassword: String,
@@ -160,9 +160,11 @@ object AdminAuthClient {
         ageGroup: String = "",
         primaryInstrument: String = "",
         goalSummary: String = "",
+        city: String = "",
+        specialty: String = "",
+        bio: String = "",
         profileMeta: Map<String, String> = emptyMap(),
         role: String = "USER",
-        nationalId: String = "",
         publicUsername: String = "",
         overrideBaseUrl: String? = null
     ): Result<PortalAuthSession> = withContext(Dispatchers.IO) {
@@ -171,18 +173,14 @@ object AdminAuthClient {
                 IllegalStateException("نشانی سرور احراز هویت ثبت نشده است. لطفاً ADMIN_AUTH_URL را در Secrets تنظیم کنید.")
             )
         val normalizedPhone = IdentityValidators.normalizeIranianMobile(phone) ?: phone.trim()
-        val normalizedNid = IdentityValidators.normalizeNationalId(
-            nationalId.ifBlank { profileMeta["nationalId"].orEmpty() }
-        )
         val normalizedPublicUsername = IdentityValidators.normalizePublicUsername(publicUsername)
         val cleanMeta = profileMeta.filterKeys {
-            !it.equals("nationalId", ignoreCase = true) && !it.equals("national_id", ignoreCase = true)
+            !it.equals("nationalId", ignoreCase = true) && !it.equals("national_id", ignoreCase = true) && !it.equals("nationalCode", ignoreCase = true)
         }
         val body = JSONObject().apply {
-            put("firstName", firstName.trim())
-            put("lastName", lastName.trim())
+            if (firstName.isNotBlank()) put("firstName", firstName.trim())
+            if (lastName.isNotBlank()) put("lastName", lastName.trim())
             put("phone", normalizedPhone)
-            if (normalizedNid.isNotBlank()) put("nationalId", normalizedNid)
             if (normalizedPublicUsername.isNotBlank()) put("publicUsername", normalizedPublicUsername)
             put("password", password)
             put("confirmPassword", confirmPassword)
@@ -192,6 +190,9 @@ object AdminAuthClient {
             if (ageGroup.isNotBlank()) put("ageGroup", ageGroup.trim())
             if (primaryInstrument.isNotBlank()) put("primaryInstrument", primaryInstrument.trim())
             if (goalSummary.isNotBlank()) put("goalSummary", goalSummary.trim())
+            if (city.isNotBlank()) put("city", city.trim())
+            if (specialty.isNotBlank()) put("specialty", specialty.trim())
+            if (bio.isNotBlank()) put("bio", bio.trim())
             if (cleanMeta.isNotEmpty()) put("profileMeta", JSONObject(cleanMeta))
         }
         requestJson("POST", "$baseUrl/api/auth/register", body, token = null).map { json ->
@@ -208,11 +209,13 @@ object AdminAuthClient {
         goalSummary: String,
         profileMeta: Map<String, String> = emptyMap(),
         phone: String? = null,
-        nationalId: String? = null,
         position: String? = null,
         organizationId: String? = null,
         role: String? = null,
         angelsStatus: String? = null,
+        city: String? = null,
+        specialty: String? = null,
+        bio: String? = null,
         overrideBaseUrl: String? = null
     ): Result<PortalAuthSession> = withContext(Dispatchers.IO) {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
@@ -223,9 +226,11 @@ object AdminAuthClient {
             put("ageGroup", ageGroup.trim())
             put("primaryInstrument", primaryInstrument.trim())
             put("goalSummary", goalSummary.trim())
+            if (city != null) put("city", city.trim())
+            if (specialty != null) put("specialty", specialty.trim())
+            if (bio != null) put("bio", bio.trim())
             put("profileMeta", JSONObject(profileMeta))
             if (phone != null) put("phone", phone.trim())
-            if (nationalId != null) put("nationalId", nationalId.trim())
             if (position != null) put("position", position.trim())
             if (organizationId != null) put("organizationId", organizationId.trim())
             if (role != null) put("role", role.trim())
@@ -244,13 +249,69 @@ object AdminAuthClient {
         }
     }
 
+    data class AdminCreateUserProfileResult(
+        val session: PortalAuthSession,
+        val attachedToExisting: Boolean = false,
+        val message: String = ""
+    )
+
+    suspend fun adminCreateUserProfile(
+        token: String,
+        phone: String,
+        firstName: String = "",
+        lastName: String = "",
+        publicUsername: String = "",
+        password: String = "",
+        position: String = "PUBLIC",
+        organizationId: String = "",
+        role: String = "USER",
+        angelsStatus: String = "NONE",
+        ageGroup: String = "",
+        primaryInstrument: String = "",
+        goalSummary: String = "",
+        city: String = "",
+        specialty: String = "",
+        bio: String = "",
+        attachToExisting: Boolean = false,
+        overrideBaseUrl: String? = null
+    ): Result<AdminCreateUserProfileResult> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val normalizedPhone = IdentityValidators.normalizeIranianMobile(phone) ?: phone.trim()
+        val normalizedPublicUsername = IdentityValidators.normalizePublicUsername(publicUsername)
+        val body = JSONObject().apply {
+            put("phone", normalizedPhone)
+            if (firstName.isNotBlank()) put("firstName", firstName.trim())
+            if (lastName.isNotBlank()) put("lastName", lastName.trim())
+            if (normalizedPublicUsername.isNotBlank()) put("publicUsername", normalizedPublicUsername)
+            if (password.isNotBlank()) put("password", password)
+            if (position.isNotBlank()) put("position", position.trim())
+            if (organizationId.isNotBlank()) put("organizationId", organizationId.trim())
+            if (role.isNotBlank()) put("role", role.trim())
+            if (angelsStatus.isNotBlank()) put("angelsStatus", angelsStatus.trim())
+            if (ageGroup.isNotBlank()) put("ageGroup", ageGroup.trim())
+            if (primaryInstrument.isNotBlank()) put("primaryInstrument", primaryInstrument.trim())
+            if (goalSummary.isNotBlank()) put("goalSummary", goalSummary.trim())
+            if (city.isNotBlank()) put("city", city.trim())
+            if (specialty.isNotBlank()) put("specialty", specialty.trim())
+            if (bio.isNotBlank()) put("bio", bio.trim())
+            put("attachToExisting", attachToExisting)
+        }
+        requestJson("POST", "$baseUrl/api/admin/crm/users", body, token = token).map { json ->
+            AdminCreateUserProfileResult(
+                session = parseUserSession(json, baseUrl = baseUrl),
+                attachedToExisting = json.optBoolean("attachedToExisting", false),
+                message = json.optString("message", "")
+            )
+        }
+    }
+
     suspend fun adminUpdateUserProfile(
         token: String,
         targetUserIdOrPhone: String,
         firstName: String,
         lastName: String,
         phone: String? = null,
-        nationalId: String? = null,
         position: String? = null,
         organizationId: String? = null,
         role: String? = null,
@@ -258,6 +319,10 @@ object AdminAuthClient {
         ageGroup: String? = null,
         primaryInstrument: String? = null,
         goalSummary: String? = null,
+        city: String? = null,
+        specialty: String? = null,
+        bio: String? = null,
+        publicUsername: String? = null,
         profileMeta: Map<String, String> = emptyMap(),
         overrideBaseUrl: String? = null
     ): Result<PortalAuthSession> = withContext(Dispatchers.IO) {
@@ -267,7 +332,6 @@ object AdminAuthClient {
             put("firstName", firstName.trim())
             put("lastName", lastName.trim())
             if (phone != null) put("phone", phone.trim())
-            if (nationalId != null) put("nationalId", nationalId.trim())
             if (position != null) put("position", position.trim())
             if (organizationId != null) put("organizationId", organizationId.trim())
             if (role != null) put("role", role.trim())
@@ -275,6 +339,13 @@ object AdminAuthClient {
             if (ageGroup != null) put("ageGroup", ageGroup.trim())
             if (primaryInstrument != null) put("primaryInstrument", primaryInstrument.trim())
             if (goalSummary != null) put("goalSummary", goalSummary.trim())
+            if (city != null) put("city", city.trim())
+            if (specialty != null) put("specialty", specialty.trim())
+            if (bio != null) put("bio", bio.trim())
+            if (publicUsername != null) {
+                val normUser = IdentityValidators.normalizePublicUsername(publicUsername)
+                if (normUser.isNotBlank()) put("publicUsername", normUser)
+            }
             if (profileMeta.isNotEmpty()) put("profileMeta", JSONObject(profileMeta))
         }
         requestJson(
@@ -407,7 +478,6 @@ object AdminAuthClient {
             firstName = obj.optString("firstName", ""),
             lastName = obj.optString("lastName", ""),
             phone = obj.optString("phone", ""),
-            nationalCode = obj.optString("nationalCode", ""),
             membershipCategory = obj.optString("membershipCategory", ""),
             userLevel = obj.optString("userLevel", ""),
             membershipStatus = obj.optString("membershipStatus", "ACTIVE"),
@@ -484,7 +554,6 @@ object AdminAuthClient {
         firstName: String = "",
         lastName: String = "",
         phone: String = "",
-        nationalCode: String = "",
         membershipCategory: String = "",
         userLevel: String = "",
         membershipStatus: String = "ACTIVE",
@@ -503,7 +572,6 @@ object AdminAuthClient {
             if (firstName.isNotBlank()) put("firstName", firstName.trim())
             if (lastName.isNotBlank()) put("lastName", lastName.trim())
             if (phone.isNotBlank()) put("phone", phone.trim())
-            if (nationalCode.isNotBlank()) put("nationalCode", nationalCode.trim())
             if (membershipCategory.isNotBlank()) put("membershipCategory", membershipCategory.trim())
             if (userLevel.isNotBlank()) put("userLevel", userLevel.trim())
             if (membershipStatus.isNotBlank()) {
@@ -528,7 +596,6 @@ object AdminAuthClient {
         firstName: String? = null,
         lastName: String? = null,
         phone: String? = null,
-        nationalCode: String? = null,
         membershipCategory: String? = null,
         userLevel: String? = null,
         membershipStatus: String? = null,
@@ -554,7 +621,6 @@ object AdminAuthClient {
             if (firstName != null) put("firstName", firstName.trim())
             if (lastName != null) put("lastName", lastName.trim())
             if (phone != null) put("phone", phone.trim())
-            if (nationalCode != null) put("nationalCode", nationalCode.trim())
             if (membershipCategory != null) put("membershipCategory", membershipCategory.trim())
             if (userLevel != null) put("userLevel", userLevel.trim())
             if (membershipStatus != null) put("membershipStatus", membershipStatus.trim())
@@ -652,7 +718,6 @@ object AdminAuthClient {
         firstName: String,
         lastName: String,
         phone: String,
-        nationalCode: String,
         membershipCategory: String,
         overrideBaseUrl: String? = null
     ): Result<JSONObject> = withContext(Dispatchers.IO) {
@@ -663,7 +728,6 @@ object AdminAuthClient {
             put("firstName", firstName.trim())
             put("lastName", lastName.trim())
             put("phone", phone.trim())
-            put("nationalCode", nationalCode.trim())
             put("membershipCategory", membershipCategory.trim())
         }
         requestJson("PATCH", "$baseUrl/api/admin/me/profile", body, token = token)
@@ -767,6 +831,7 @@ object AdminAuthClient {
         organizationId: String = "",
         participantRole: String = "",
         instrument: String = "",
+        applicantProfileSnapshot: com.example.data.model.ApplicantProfileSnapshot? = null,
         overrideBaseUrl: String? = null
     ): Result<UserRequest> = withContext(Dispatchers.IO) {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
@@ -780,6 +845,9 @@ object AdminAuthClient {
             if (organizationId.isNotBlank()) put("organizationId", organizationId.trim())
             if (participantRole.isNotBlank()) put("participantRole", participantRole.trim())
             if (instrument.isNotBlank()) put("instrument", instrument.trim())
+            if (applicantProfileSnapshot != null) {
+                put("applicantProfileSnapshot", applicantProfileSnapshot.toJsonObject())
+            }
         }
         requestJson("POST", "$baseUrl/api/portal/requests", body, token = token).map { obj ->
             UserRequest(
@@ -1993,7 +2061,7 @@ object AdminAuthClient {
             val keys = metaObj.keys()
             while (keys.hasNext()) {
                 val k = keys.next()
-                if (k.equals("nationalId", ignoreCase = true) || k.equals("national_id", ignoreCase = true)) {
+                if (k.equals("nationalId", ignoreCase = true) || k.equals("national_id", ignoreCase = true) || k.equals("nationalCode", ignoreCase = true)) {
                     continue
                 }
                 val v = metaObj.optString(k, "")
@@ -2049,10 +2117,6 @@ object AdminAuthClient {
         val managedOrgId = userObj.optString("managedOrganizationId", json.optString("managedOrganizationId", ""))
         val displayTitle = userObj.optString("displayTitle", json.optString("displayTitle", ""))
         val profileMeta = parseProfileMeta(userObj, json)
-        val rawNationalId = userObj.optString("nationalId", json.optString("nationalId", ""))
-            .ifBlank { userObj.optString("national_id", json.optString("national_id", "")) }
-            .ifBlank { userObj.optJSONObject("profileMeta")?.optString("nationalId").orEmpty() }
-            .ifBlank { json.optJSONObject("profileMeta")?.optString("nationalId").orEmpty() }
         val profilePhotos = parseProfilePhotos(
             userObj.optJSONArray("profilePhotos") ?: json.optJSONArray("profilePhotos"),
             baseUrl = baseUrl
@@ -2065,7 +2129,7 @@ object AdminAuthClient {
         val missingFields = if (serverMissingArr != null) {
             buildList {
                 for (i in 0 until serverMissingArr.length()) {
-                    serverMissingArr.optString(i).takeIf { it.isNotBlank() }?.let(::add)
+                    serverMissingArr.optString(i).takeIf { it.isNotBlank() && !it.equals("nationalId", ignoreCase = true) }?.let(::add)
                 }
             }
         } else {
@@ -2073,7 +2137,6 @@ object AdminAuthClient {
                 firstName = firstName,
                 lastName = lastName,
                 phone = phone,
-                nationalId = rawNationalId,
                 isAdminSession = grantedAdminAudience
             )
         }
@@ -2085,6 +2148,10 @@ object AdminAuthClient {
         val serverPublicUsername = IdentityValidators.normalizePublicUsername(
             userObj.optString("publicUsername", json.optString("publicUsername", profileMeta["publicUsername"].orEmpty()))
         )
+        val parsedCity = userObj.optString("city", json.optString("city", profileMeta["city"].orEmpty()))
+        val parsedSpecialty = userObj.optString("specialty", json.optString("specialty", profileMeta["specialty"].orEmpty()))
+        val parsedBio = userObj.optString("bio", json.optString("bio", userObj.optString("goalSummary", json.optString("goalSummary", ""))))
+        val hasProfileDefault = firstName.isNotBlank() || lastName.isNotBlank() || parsedCity.isNotBlank() || parsedSpecialty.isNotBlank() || parsedBio.isNotBlank()
         return PortalAuthSession(
             authenticated = true,
             audience = effectiveAudience,
@@ -2117,13 +2184,22 @@ object AdminAuthClient {
             goalSummary = userObj.optString("goalSummary", json.optString("goalSummary", "")),
             profileMeta = profileMeta,
             avatarUrl = resolvedAvatar,
-            nationalId = rawNationalId,
             identityComplete = identityComplete,
             missingIdentityFields = missingFields,
             profilePhotos = profilePhotos,
             isPrimaryOwner = userObj.optBoolean("isPrimaryOwner", json.optBoolean("isPrimaryOwner", false)),
             adminTier = userObj.optInt("adminTier", json.optInt("adminTier", 0)),
-            accountStatus = userObj.optString("accountStatus", json.optString("accountStatus", "ACTIVE"))
+            accountStatus = userObj.optString("accountStatus", json.optString("accountStatus", "ACTIVE")),
+            city = parsedCity,
+            specialty = parsedSpecialty,
+            bio = parsedBio,
+            isProfileCreated = userObj.optBoolean("isProfileCreated", json.optBoolean("isProfileCreated", hasProfileDefault)),
+            isProfileComplete = userObj.optBoolean("isProfileComplete", json.optBoolean("isProfileComplete", identityComplete)),
+            profileCompletedBy = userObj.optString("profileCompletedBy", json.optString("profileCompletedBy", if (hasProfileDefault) "USER" else "NONE")),
+            profileCompletionPercent = userObj.optInt("profileCompletionPercent", json.optInt("profileCompletionPercent", 0)),
+            profileCreatedAt = userObj.optString("profileCreatedAt", json.optString("profileCreatedAt", "")),
+            profileUpdatedAt = userObj.optString("profileUpdatedAt", json.optString("profileUpdatedAt", "")),
+            createdAt = userObj.optString("createdAt", json.optString("createdAt", ""))
         )
     }
 
@@ -2413,6 +2489,9 @@ object AdminAuthClient {
         audioMime: String = "",
         audioSizeBytes: Long = 0L,
         durationSec: Int = 0,
+        contactName: String = "",
+        contactPhone: String = "",
+        applicantProfileSnapshot: com.example.data.model.ApplicantProfileSnapshot? = null,
         overrideBaseUrl: String? = null
     ): Result<Pair<SupportTicket, SupportTicketMessage>> = withContext(Dispatchers.IO) {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
@@ -2423,6 +2502,11 @@ object AdminAuthClient {
             put("priority", priority)
             put("initialMessage", initialMessage.trim())
             put("messageType", messageType)
+            if (contactName.isNotBlank()) put("userName", contactName.trim())
+            if (contactPhone.isNotBlank()) put("phone", contactPhone.trim())
+            if (applicantProfileSnapshot != null) {
+                put("applicantProfileSnapshot", applicantProfileSnapshot.toJsonObject())
+            }
             if (audioUrl.isNotBlank()) {
                 put("audioUrl", audioUrl.trim())
                 put("audioFileName", audioFileName.ifBlank { "voice_ticket.m4a" })
@@ -2881,6 +2965,12 @@ object AdminAuthClient {
             if (query.membershipStatus.isNotBlank() && query.membershipStatus != "ALL") add("membershipStatus=${URLEncoder.encode(query.membershipStatus, "UTF-8")}")
             if (query.accountStatus.isNotBlank() && query.accountStatus != "ALL") add("accountStatus=${URLEncoder.encode(query.accountStatus, "UTF-8")}")
             if (query.role.isNotBlank() && query.role != "ALL") add("role=${URLEncoder.encode(query.role, "UTF-8")}")
+            if (query.subscriptionFilter.isNotBlank() && query.subscriptionFilter != "ALL") {
+                add("subscriptionFilter=${URLEncoder.encode(query.subscriptionFilter, "UTF-8")}")
+            }
+            if (query.profileStatusFilter.isNotBlank() && query.profileStatusFilter != "ALL") {
+                add("profileStatusFilter=${URLEncoder.encode(query.profileStatusFilter, "UTF-8")}")
+            }
             if (query.inactiveDaysMin.isNotBlank()) add("inactiveDaysMin=${URLEncoder.encode(query.inactiveDaysMin.trim(), "UTF-8")}")
             add("sortBy=${URLEncoder.encode(query.sortBy, "UTF-8")}")
             add("sortDir=${URLEncoder.encode(query.sortDir, "UTF-8")}")
@@ -3079,6 +3169,7 @@ object AdminAuthClient {
         registrationKind: String,
         proposedTopic: String = "",
         notes: String = "",
+        applicantProfileSnapshot: com.example.data.model.ApplicantProfileSnapshot? = null,
         overrideBaseUrl: String? = null
     ): Result<ChairRegistration> = withContext(Dispatchers.IO) {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
@@ -3091,6 +3182,9 @@ object AdminAuthClient {
             put("registrationKind", registrationKind.trim())
             if (proposedTopic.isNotBlank()) put("proposedTopic", proposedTopic.trim())
             if (notes.isNotBlank()) put("notes", notes.trim())
+            if (applicantProfileSnapshot != null) {
+                put("applicantProfileSnapshot", applicantProfileSnapshot.toJsonObject())
+            }
         }
         requestJson("POST", "$baseUrl/api/portal/chairs/registrations", body, token = token).map { obj ->
             PortalJsonMappers.mapChairRegistrations(JSONArray().put(obj)).firstOrNull()
@@ -3332,7 +3426,6 @@ object AdminAuthClient {
         val firstName = json.optString("firstName", "")
         val lastName = json.optString("lastName", "")
         val phone = json.optString("phone", "")
-        val nationalId = json.optString("nationalId", json.optString("nationalCode", ""))
         val isRevoked = json.optBoolean("isRevoked", json.optBoolean("is_revoked", false))
         val phoneVerified = json.optBoolean("phoneVerified", !isRevoked)
         val meta = parseProfileMeta(json)
@@ -3373,12 +3466,19 @@ object AdminAuthClient {
             displayTitle = displayTitle,
             isRevoked = isRevoked,
             avatarUrl = resolvedAvatar,
-            nationalId = nationalId,
             identityComplete = json.optBoolean("identityComplete", true),
             profilePhotos = profilePhotos,
             isPrimaryOwner = json.optBoolean("isPrimaryOwner", false),
             adminTier = json.optInt("adminTier", 0),
-            accountStatus = json.optString("accountStatus", "ACTIVE")
+            accountStatus = json.optString("accountStatus", "ACTIVE"),
+            city = json.optString("city", meta["city"].orEmpty()),
+            specialty = json.optString("specialty", meta["specialty"].orEmpty()),
+            bio = json.optString("bio", json.optString("goalSummary", "")),
+            isProfileCreated = json.optBoolean("isProfileCreated", true),
+            isProfileComplete = json.optBoolean("isProfileComplete", true),
+            profileCompletedBy = json.optString("profileCompletedBy", "USER"),
+            profileCompletionPercent = json.optInt("profileCompletionPercent", 100),
+            createdAt = json.optString("createdAt", "")
         )
     }
 
@@ -3471,7 +3571,7 @@ object AdminAuthClient {
 
     suspend fun verifyIdentityRecovery(
         phone: String,
-        nationalId: String,
+        fullName: String = "",
         newPassword: String = "",
         confirmPassword: String = "",
         stepUpFullName: String = "",
@@ -3481,10 +3581,10 @@ object AdminAuthClient {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
             ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
         val normalizedPhone = IdentityValidators.normalizeIranianMobile(phone) ?: phone.trim()
-        val normalizedNid = IdentityValidators.normalizeNationalId(nationalId)
+        val effectiveFullName = fullName.trim().ifBlank { stepUpFullName.trim() }
         val body = JSONObject().apply {
             put("phone", normalizedPhone)
-            put("nationalId", normalizedNid)
+            if (effectiveFullName.isNotBlank()) put("fullName", effectiveFullName)
             if (newPassword.isNotBlank()) {
                 put("newPassword", newPassword)
                 put("confirmPassword", confirmPassword)
@@ -3494,8 +3594,7 @@ object AdminAuthClient {
         }
         requestJson("POST", "$baseUrl/api/auth/recovery/verify-identity", body, token = null).map { obj ->
             val sessionJson = obj.optJSONObject("session") ?: obj
-            // Never retain sensitive nationalId returned or echoed during recovery payload parsing
-            val parsedSession = parseUserSession(sessionJson, baseUrl = baseUrl).copy(nationalId = "")
+            val parsedSession = parseUserSession(sessionJson, baseUrl = baseUrl)
             val orgArr = obj.optJSONArray("restoredMemberships") ?: JSONArray()
             val restoredOrg = buildList {
                 for (i in 0 until orgArr.length()) {
@@ -3544,7 +3643,6 @@ object AdminAuthClient {
         newPhone: String,
         firstName: String,
         lastName: String,
-        nationalId: String,
         reason: String,
         note: String = "",
         overrideBaseUrl: String? = null
@@ -3556,7 +3654,6 @@ object AdminAuthClient {
             put("newPhone", IdentityValidators.normalizeIranianMobile(newPhone) ?: newPhone.trim())
             put("firstName", firstName.trim())
             put("lastName", lastName.trim())
-            put("nationalId", IdentityValidators.normalizeNationalId(nationalId))
             put("reason", reason.trim())
             if (note.isNotBlank()) put("note", note.trim())
         }
@@ -3658,6 +3755,9 @@ object AdminAuthClient {
         trackKey: String = "PUBLIC",
         subUnit: String = "",
         requestNote: String = "",
+        contactName: String = "",
+        contactPhone: String = "",
+        applicantProfileSnapshot: com.example.data.model.ApplicantProfileSnapshot? = null,
         overrideBaseUrl: String? = null
     ): Result<SectionMembershipItem> = withContext(Dispatchers.IO) {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
@@ -3669,6 +3769,11 @@ object AdminAuthClient {
             put("trackKey", trackKey.trim().ifBlank { "PUBLIC" })
             if (subUnit.isNotBlank()) put("subUnit", subUnit.trim())
             if (requestNote.isNotBlank()) put("requestNote", requestNote.trim())
+            if (contactName.isNotBlank()) put("userName", contactName.trim())
+            if (contactPhone.isNotBlank()) put("phone", contactPhone.trim())
+            if (applicantProfileSnapshot != null) {
+                put("applicantProfileSnapshot", applicantProfileSnapshot.toJsonObject())
+            }
         }
         requestJson("POST", "$baseUrl/api/portal/section-memberships", body, token = token).map {
             parseSectionMembershipItem(it)
@@ -4725,6 +4830,7 @@ object AdminAuthClient {
         instrumentOrField: String = "",
         details: String = "",
         clientRequestId: String = "",
+        applicantProfileSnapshot: com.example.data.model.ApplicantProfileSnapshot? = null,
         overrideBaseUrl: String? = null
     ): Result<Pair<BtmoNetworkRequest?, BtmoSubscriptionRecord?>> = withContext(Dispatchers.IO) {
         val baseUrl = baseUrlOrNull(overrideBaseUrl)
@@ -4744,6 +4850,9 @@ object AdminAuthClient {
             if (instrumentOrField.isNotBlank()) put("instrumentOrField", instrumentOrField.trim())
             if (details.isNotBlank()) put("details", details.trim())
             if (clientRequestId.isNotBlank()) put("clientRequestId", clientRequestId.trim())
+            if (applicantProfileSnapshot != null) {
+                put("applicantProfileSnapshot", applicantProfileSnapshot.toJsonObject())
+            }
         }
         requestJson("POST", "$baseUrl/api/btmo/requests", body, token = token).map { json ->
             val req = BtmoNetworkJsonMapper.parseRequest(json.optJSONObject("request"))

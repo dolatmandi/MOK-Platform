@@ -143,7 +143,7 @@ fun EditSocialSpaceInfoDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("ویرایش اطلاعات مجموعه", fontWeight = FontWeight.Bold) },
+        title = { Text("ویرایش اطلاعات مجموعه", fontWeight = FontWeight.Normal) },
         text = {
             Column(
                 modifier = Modifier
@@ -154,7 +154,7 @@ fun EditSocialSpaceInfoDialog(
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("نام مجموعه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = subtitle, onValueChange = { subtitle = it }, label = { Text("زیرعنوان") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("توضیحات") }, minLines = 3, modifier = Modifier.fillMaxWidth())
-                Text("وضعیت فعالیت", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Text("وضعیت فعالیت", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SocialSpaceActivityStatus.entries.forEach { st ->
                         FilterChip(
@@ -207,7 +207,7 @@ fun EditSocialSpaceInfoDialog(
                 enabled = name.isNotBlank() && !uploadingLogo && !uploadingBanner,
                 colors = ButtonDefaults.buttonColors(containerColor = palette.activeBlue, contentColor = palette.onActiveBlue)
             ) {
-                Text("ذخیره تغییرات", fontWeight = FontWeight.Bold)
+                Text("ذخیره تغییرات", fontWeight = FontWeight.Normal)
             }
         },
         dismissButton = {
@@ -249,7 +249,7 @@ fun CreateAnnouncementDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("انتشار اطلاعیه جدید", fontWeight = FontWeight.Bold) },
+        title = { Text("انتشار اطلاعیه جدید", fontWeight = FontWeight.Normal) },
         text = {
             Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان اطلاعیه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -278,7 +278,7 @@ fun CreateAnnouncementDialog(
                 onClick = { onSubmit(title.trim(), body.trim(), attachmentUrl, attachmentName, attachmentMime, isPinned, alsoPostToChat) },
                 enabled = title.isNotBlank() && body.isNotBlank() && !uploading,
                 colors = ButtonDefaults.buttonColors(containerColor = palette.activeBlue, contentColor = palette.onActiveBlue)
-            ) { Text("انتشار", fontWeight = FontWeight.Bold) }
+            ) { Text("انتشار", fontWeight = FontWeight.Normal) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
     )
@@ -327,7 +327,7 @@ fun CreateExclusiveContentDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("افزودن محتوای اختصاصی", fontWeight = FontWeight.Bold) },
+        title = { Text("افزودن محتوای اختصاصی", fontWeight = FontWeight.Normal) },
         text = {
             Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -357,7 +357,7 @@ fun CreateExclusiveContentDialog(
                 onClick = { onSubmit(title.trim(), body.trim(), contentType, mediaUrl, fileName, fileMime, membersOnly) },
                 enabled = title.isNotBlank() && !uploading,
                 colors = ButtonDefaults.buttonColors(containerColor = palette.activeBlue, contentColor = palette.onActiveBlue)
-            ) { Text("ثبت محتوا", fontWeight = FontWeight.Bold) }
+            ) { Text("ثبت محتوا", fontWeight = FontWeight.Normal) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
     )
@@ -384,7 +384,7 @@ fun SocialSpaceRolePickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("تغییر نقش ${member.displayName}", fontWeight = FontWeight.Bold) },
+        title = { Text("تغییر نقش ${member.displayName}", fontWeight = FontWeight.Normal) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 assignable.forEach { role ->
@@ -408,7 +408,7 @@ fun SocialSpaceRolePickerDialog(
                         ) {
                             RadioButton(selected = selected == role, onClick = { selected = role })
                             Column {
-                                Text(role.labelFa, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                                Text(role.labelFa, fontWeight = FontWeight.Normal, style = MaterialTheme.typography.bodyMedium)
                                 if (desc.isNotBlank()) {
                                     Text(desc, style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
                                 }
@@ -422,7 +422,7 @@ fun SocialSpaceRolePickerDialog(
             Button(
                 onClick = { onConfirm(selected) },
                 colors = ButtonDefaults.buttonColors(containerColor = palette.activeBlue, contentColor = palette.onActiveBlue)
-            ) { Text("ذخیره نقش", fontWeight = FontWeight.Bold) }
+            ) { Text("ذخیره نقش", fontWeight = FontWeight.Normal) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
     )
@@ -442,7 +442,7 @@ fun SocialSpaceConfirmActionDialog(
     var reason by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title, fontWeight = FontWeight.Bold) },
+        title = { Text(title, fontWeight = FontWeight.Normal) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(message, style = MaterialTheme.typography.bodyMedium)
@@ -465,7 +465,7 @@ fun SocialSpaceConfirmActionDialog(
                     containerColor = if (isDestructive) palette.danger else palette.activeBlue,
                     contentColor = if (isDestructive) androidx.compose.ui.graphics.Color.White else palette.onActiveBlue
                 )
-            ) { Text(confirmLabel, fontWeight = FontWeight.Bold) }
+            ) { Text(confirmLabel, fontWeight = FontWeight.Normal) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
     )

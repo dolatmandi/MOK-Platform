@@ -171,6 +171,42 @@ const val PRIMARY_OWNER_STABLE_ID = "owner_primary_admin"
 const val PRIMARY_OWNER_USERNAME = "admin"
 const val PRIMARY_OWNER_PHONE = "09189282867"
 
+@Keep
+@IgnoreExtraProperties
+data class ApplicantProfileSnapshot(
+    val userId: String = "",
+    val fullName: String = "",
+    val firstName: String = "",
+    val lastName: String = "",
+    val phone: String = "",
+    val publicUsername: String = "",
+    val city: String = "",
+    val specialty: String = "",
+    val primaryInstrument: String = "",
+    val ageGroup: String = "",
+    val bio: String = "",
+    val organizationId: String = "",
+    val position: String = "PUBLIC",
+    val capturedAt: String = ""
+) {
+    fun toJsonObject(): org.json.JSONObject = org.json.JSONObject().apply {
+        if (userId.isNotBlank()) put("userId", userId.trim())
+        if (fullName.isNotBlank()) put("fullName", fullName.trim())
+        if (firstName.isNotBlank()) put("firstName", firstName.trim())
+        if (lastName.isNotBlank()) put("lastName", lastName.trim())
+        if (phone.isNotBlank()) put("phone", phone.trim())
+        if (publicUsername.isNotBlank()) put("publicUsername", publicUsername.trim())
+        if (city.isNotBlank()) put("city", city.trim())
+        if (specialty.isNotBlank()) put("specialty", specialty.trim())
+        if (primaryInstrument.isNotBlank()) put("primaryInstrument", primaryInstrument.trim())
+        if (ageGroup.isNotBlank()) put("ageGroup", ageGroup.trim())
+        if (bio.isNotBlank()) put("bio", bio.trim())
+        if (organizationId.isNotBlank()) put("organizationId", organizationId.trim())
+        if (position.isNotBlank()) put("position", position.trim())
+        if (capturedAt.isNotBlank()) put("capturedAt", capturedAt.trim())
+    }
+}
+
 data class PortalAuthSession(
     val authenticated: Boolean = false,
     val audience: AuthAudience = AuthAudience.VISITOR,
@@ -203,14 +239,76 @@ data class PortalAuthSession(
     val displayTitle: String = "",
     val isRevoked: Boolean = false,
     val avatarUrl: String = "",
-    val nationalId: String = "",
     val identityComplete: Boolean = false,
     val missingIdentityFields: List<String> = emptyList(),
     val profilePhotos: List<ProfilePhotoItem> = emptyList(),
     val isPrimaryOwner: Boolean = false,
     val adminTier: Int = 0,
-    val accountStatus: String = "ACTIVE"
+    val accountStatus: String = "ACTIVE",
+    val city: String = "",
+    val specialty: String = "",
+    val bio: String = "",
+    val isProfileCreated: Boolean = false,
+    val isProfileComplete: Boolean = false,
+    val profileCompletedBy: String = "NONE",
+    val profileCompletionPercent: Int = 0,
+    val profileCreatedAt: String = "",
+    val profileUpdatedAt: String = "",
+    val createdAt: String = ""
 ) {
+    val resolvedCity: String
+        get() = city.ifBlank { profileMeta["city"].orEmpty() }.trim()
+
+    val resolvedSpecialty: String
+        get() = specialty.ifBlank { profileMeta["specialty"].orEmpty() }.trim()
+
+    val resolvedBio: String
+        get() = bio.ifBlank { goalSummary }.trim()
+
+    val resolvedHasProfileCreated: Boolean
+        get() = isProfileCreated ||
+            firstName.isNotBlank() ||
+            lastName.isNotBlank() ||
+            resolvedCity.isNotBlank() ||
+            resolvedSpecialty.isNotBlank() ||
+            primaryInstrument.isNotBlank() ||
+            resolvedBio.isNotBlank()
+
+    fun toApplicantSnapshot(
+        contactNameOverride: String = "",
+        contactPhoneOverride: String = "",
+        instrumentOverride: String = "",
+        cityOverride: String = ""
+    ): ApplicantProfileSnapshot {
+        val cleanOverrideName = contactNameOverride.trim()
+        val combinedName = cleanOverrideName.ifBlank {
+            listOf(firstName.trim(), lastName.trim())
+                .filter { it.isNotBlank() }
+                .joinToString(" ")
+                .ifBlank { displayName.trim() }
+        }
+        val nameParts = combinedName.split(Regex("\\s+")).filter { it.isNotBlank() }
+        val resolvedFirst = firstName.trim().ifBlank { nameParts.firstOrNull().orEmpty() }
+        val resolvedLast = lastName.trim().ifBlank {
+            if (nameParts.size > 1) nameParts.drop(1).joinToString(" ") else ""
+        }
+        return ApplicantProfileSnapshot(
+            userId = userId.trim(),
+            fullName = combinedName,
+            firstName = resolvedFirst,
+            lastName = resolvedLast,
+            phone = contactPhoneOverride.trim().ifBlank { phone.trim() },
+            publicUsername = resolvedPublicUsername,
+            city = cityOverride.trim().ifBlank { resolvedCity },
+            specialty = resolvedSpecialty,
+            primaryInstrument = instrumentOverride.trim().ifBlank { primaryInstrument.trim() },
+            ageGroup = ageGroup.trim(),
+            bio = resolvedBio,
+            organizationId = organizationId.trim(),
+            position = position.key
+        )
+    }
+
     val resolvedPublicUsername: String
         get() = com.example.util.IdentityValidators.normalizePublicUsername(
             publicUsername.ifBlank { profileMeta["publicUsername"].orEmpty() }
@@ -220,18 +318,11 @@ data class PortalAuthSession(
     val formattedPublicUsername: String
         get() = resolvedPublicUsername.takeIf { it.isNotBlank() }?.let { "@$it" } ?: ""
 
-    val resolvedNationalId: String
-        get() = nationalId.trim().ifBlank {
-            profileMeta["nationalId"]?.trim().orEmpty()
-                .ifBlank { profileMeta["national_id"]?.trim().orEmpty() }
-        }
-
     val hasCompleteIdentity: Boolean
         get() = com.example.util.IdentityValidators.computeMissingIdentityFields(
             firstName = firstName,
             lastName = lastName,
             phone = phone,
-            nationalId = resolvedNationalId,
             isAdminSession = isAdminSession
         ).isEmpty()
 
@@ -352,7 +443,6 @@ data class BackendAdminAccount(
     val firstName: String = "",
     val lastName: String = "",
     val phone: String = "",
-    val nationalCode: String = "",
     val membershipCategory: String = "",
     val userLevel: String = "",
     val membershipStatus: String = "ACTIVE",

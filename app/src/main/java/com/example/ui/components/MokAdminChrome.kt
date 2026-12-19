@@ -38,8 +38,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.ui.theme.MokAdminPalette
+import com.example.ui.theme.MokTypography
 import com.example.util.JalaliCalendar
 
 data class AdminStatusStyle(
@@ -92,11 +92,10 @@ fun MokAdminStatusBadge(
         Text(
             text = label,
             color = style.textColor,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.SemiBold,
+            style = MokTypography.badge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
         )
     }
 }
@@ -117,11 +116,11 @@ fun MokAdminCountChip(
     ) {
         Text(
             text = "$prefix${JalaliCalendar.toPersianDigits(count.toString())}",
-            fontSize = 9.5.sp,
-            fontWeight = FontWeight.Bold,
+            style = MokTypography.badge,
+            fontWeight = FontWeight.Normal,
             color = color,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.5.dp)
         )
     }
 }
@@ -186,9 +185,7 @@ fun MokAdminAccordionSection(
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
+                        style = MokTypography.adminSectionTitle,
                         color = MokAdminPalette.Navy900,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -196,7 +193,7 @@ fun MokAdminAccordionSection(
                     if (subtitle.isNotBlank()) {
                         Text(
                             text = subtitle,
-                            fontSize = 9.5.sp,
+                            style = MokTypography.bodySupporting,
                             color = MokAdminPalette.TextMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -282,14 +279,13 @@ fun MokAdminKpiTile(
         ) {
             Text(
                 text = JalaliCalendar.toPersianDigits(count.toString()),
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.ExtraBold,
+                style = MokTypography.kpiValue,
                 color = if (selected) MokAdminPalette.TextOnNavy else accent,
                 maxLines = 1
             )
             Text(
                 text = label,
-                fontSize = 9.5.sp,
+                style = MokTypography.bodySupporting,
                 fontWeight = FontWeight.Medium,
                 color = if (selected) MokAdminPalette.TextOnNavyMuted else MokAdminPalette.TextSecondary,
                 maxLines = 1,
@@ -314,17 +310,17 @@ fun MokAdminInfoRow(
     ) {
         Text(
             text = label,
-            fontSize = 10.sp,
+            style = MokTypography.bodySupporting,
             color = MokAdminPalette.TextMuted,
             fontWeight = FontWeight.Medium,
-            modifier = Modifier.width(112.dp)
+            modifier = Modifier.width(126.dp)
         )
         Spacer(Modifier.width(6.dp))
         Text(
             text = value.ifBlank { "—" },
-            fontSize = 11.sp,
+            style = MokTypography.bodySecondary,
             color = MokAdminPalette.TextPrimary,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Normal,
             modifier = Modifier.weight(1f)
         )
     }

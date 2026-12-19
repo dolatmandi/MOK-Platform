@@ -211,7 +211,7 @@ fun CommunityScreen(
                     text = "تشکل‌های موسیقی کرمانشاه MOK",
                     style = MaterialTheme.typography.headlineSmall,
                     color = GoldLight,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 Text(
                     text = "شما می‌توانید به‌صورت هم‌زمان در بیش از یک تشکل عضو باشید و در فعالیت‌ها مشارکت کنید.",
@@ -275,7 +275,7 @@ fun CommunityScreen(
                             text = title,
                             style = MaterialTheme.typography.titleMedium,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             modifier = Modifier.weight(1f)
                         )
                         Icon(
@@ -339,7 +339,7 @@ fun CommunityScreen(
                                 text = org.shortTitle.ifBlank { org.name },
                                 style = MaterialTheme.typography.titleSmall,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 modifier = Modifier.weight(1f)
                             )
                             if (isOrgHidden) {
@@ -455,7 +455,7 @@ fun CommunityGroupDetailScreen(
                         Text(
                             text = label,
                             color = if (selectedTab == index) TraditionalJade else TextSecondary,
-                            fontWeight = if (selectedTab == index) FontWeight.Bold else FontWeight.Normal
+                            fontWeight = if (selectedTab == index) FontWeight.Medium else FontWeight.Normal
                         )
                     },
                     modifier = Modifier.testTag("community_sub_tab_$key")
@@ -478,7 +478,7 @@ fun CommunityGroupDetailScreen(
                         text = "${group.title} • ${activeSub.second}",
                         style = MaterialTheme.typography.titleLarge,
                         color = GoldLight,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = group.description,
@@ -494,7 +494,7 @@ fun CommunityGroupDetailScreen(
                                 .fillMaxWidth()
                                 .testTag("community_request_button")
                         ) {
-                            Text("ثبت درخواست ${activeSub.second} در ${group.title}", fontWeight = FontWeight.Bold)
+                            Text("ثبت درخواست ${activeSub.second} در ${group.title}", fontWeight = FontWeight.Normal)
                         }
                     }
                 }
@@ -525,7 +525,7 @@ fun CommunityGroupDetailScreen(
                                         .clip(RoundedCornerShape(12.dp))
                                 )
                             }
-                            Text(page.title, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                            Text(page.title, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
                             Text(page.content, style = MaterialTheme.typography.bodyMedium, color = DarkBrown)
                         }
                     }
@@ -538,7 +538,7 @@ fun CommunityGroupDetailScreen(
                             text = if (activeSub.first == "barg_rizan") "آثار و ویدئوهای برگ\u200Cریزان" else "ویدئوهای مرتبط",
                             style = MaterialTheme.typography.titleMedium,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                     }
                     items(matchedMedia.take(10)) { media ->
@@ -556,7 +556,7 @@ fun CommunityGroupDetailScreen(
                             ) {
                                 Icon(Icons.Default.PlayCircle, contentDescription = null, tint = StageBurgundy, modifier = Modifier.size(34.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(media.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                                    Text(media.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
                                     if (media.description.isNotBlank()) {
                                         Text(media.description, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
@@ -706,7 +706,7 @@ fun StoresScreen(
                     text = if (activeServicesMode) "مراکز ارائه خدمات" else "فروشگاه موسیقی",
                     style = MaterialTheme.typography.headlineSmall,
                     color = GoldLight,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 Text(
                     text = if (activeServicesMode) {
@@ -769,7 +769,7 @@ fun StoresScreen(
                                     text = "فروشگاه‌های موسیقی",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = DarkBrown,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
                             listOf(
@@ -797,7 +797,7 @@ fun StoresScreen(
                                         text = subLabel,
                                         style = MaterialTheme.typography.labelMedium,
                                         color = DarkBrown,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontWeight = FontWeight.Normal,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                                     )
                                 }
@@ -843,7 +843,7 @@ fun StoresScreen(
                                     text = "مراکز ارائه خدمات",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = DarkBrown,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
                             listOf(
@@ -872,7 +872,7 @@ fun StoresScreen(
                                         text = serviceLabel,
                                         style = MaterialTheme.typography.labelMedium,
                                         color = DarkBrown,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontWeight = FontWeight.Normal,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                                     )
                                 }
@@ -914,7 +914,7 @@ fun StoresScreen(
                         text = "مراکز ارائه خدمات موسیقی MOK",
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     featuredServices.forEach { (meta, iconVec) ->
                         val (tag, title, desc) = meta
@@ -981,7 +981,7 @@ fun StoresScreen(
                                         }
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(title, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                                        Text(title, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
                                         Text(desc, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                                     }
                                 }
@@ -993,7 +993,7 @@ fun StoresScreen(
                                         .height(44.dp)
                                         .testTag("${tag}_btn")
                                 ) {
-                                    Text("ثبت سفارش / درخواست خدمت", color = TraditionalJade, fontWeight = FontWeight.Bold)
+                                    Text("ثبت سفارش / درخواست خدمت", color = TraditionalJade, fontWeight = FontWeight.Normal)
                                 }
                             }
                         }
@@ -1112,12 +1112,12 @@ fun StoresScreen(
                                     }
                                 }
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(store.name, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                                    Text(store.name, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
                                     if (store.address.isNotBlank()) {
                                         Text(store.address, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                     if (store.products.isNotBlank()) {
-                                        Text(store.products, style = MaterialTheme.typography.bodySmall, color = DeepGold, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(store.products, style = MaterialTheme.typography.bodySmall, color = DeepGold, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                                 Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = DeepGold)
@@ -1148,7 +1148,7 @@ fun StoresScreen(
                         text = "ارتباط فروشگاه‌ها و خدمات با برنامه‌های تخصصی",
                         style = MaterialTheme.typography.titleSmall,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
@@ -1156,14 +1156,14 @@ fun StoresScreen(
                             border = BorderStroke(1.dp, ClassicalNavy),
                             modifier = Modifier.weight(1f).height(46.dp).testTag("stores_open_arc_btn")
                         ) {
-                            Text("ARC MUSIC", color = ClassicalNavy, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text("ARC MUSIC", color = ClassicalNavy, fontWeight = FontWeight.Normal, maxLines = 1)
                         }
                         OutlinedButton(
                             onClick = onOpenClinicMusic,
                             border = BorderStroke(1.dp, TraditionalJade),
                             modifier = Modifier.weight(1f).height(46.dp).testTag("stores_open_clinic_btn")
                         ) {
-                            Text("کلینیک موزیک", color = TraditionalJade, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text("کلینیک موزیک", color = TraditionalJade, fontWeight = FontWeight.Normal, maxLines = 1)
                         }
                     }
                 }
@@ -1249,7 +1249,7 @@ fun StoreDetailScreen(
                 backgroundImageRes = R.drawable.img_inst_tar_setar
             ) {
                 BetmoAccentBadge(text = "فروشگاه همکار MOK", accentColor = FestivalAmber)
-                Text(store.name, style = MaterialTheme.typography.headlineSmall, color = GoldLight, fontWeight = FontWeight.Bold)
+                Text(store.name, style = MaterialTheme.typography.headlineSmall, color = GoldLight, fontWeight = FontWeight.Medium)
                 if (store.address.isNotBlank()) {
                     Text(store.address, style = MaterialTheme.typography.bodySmall, color = WarmWhite.copy(alpha = 0.88f))
                 }
@@ -1273,7 +1273,7 @@ fun StoreDetailScreen(
                         Text(store.description, style = MaterialTheme.typography.bodyMedium, color = DarkBrown)
                     }
                     if (store.address.isNotBlank()) {
-                        Text("نشانی: ${store.address}", style = MaterialTheme.typography.bodyMedium, color = DarkBrown, fontWeight = FontWeight.SemiBold)
+                        Text("نشانی: ${store.address}", style = MaterialTheme.typography.bodyMedium, color = DarkBrown, fontWeight = FontWeight.Normal)
                     }
                     if (store.products.isNotBlank()) {
                         Text("محصولات: ${store.products}", style = MaterialTheme.typography.bodyMedium, color = DeepGold)
@@ -1304,7 +1304,7 @@ fun StoreDetailScreen(
                             ) {
                                 Icon(Icons.Default.Language, contentDescription = null, tint = DarkBrown)
                                 Spacer(Modifier.width(6.dp))
-                                Text("وب‌سایت", color = DarkBrown, fontWeight = FontWeight.Bold)
+                                Text("وب‌سایت", color = DarkBrown, fontWeight = FontWeight.Normal)
                             }
                         }
                     }
@@ -1320,7 +1320,7 @@ fun StoreDetailScreen(
                     text = "محصولات و خدمات فروشگاه",
                     style = MaterialTheme.typography.titleMedium,
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
             }
             items(storeProducts, key = { it.id }) { prod ->

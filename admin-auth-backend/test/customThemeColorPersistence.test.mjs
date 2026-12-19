@@ -34,7 +34,6 @@ test("Custom Theme & Color Management: RBAC, 13-role sanitization, HTTP sync, ex
     firstName: "کاربر",
     lastName: "عادی",
     phone: "09121112233",
-    nationalId: "1234567891",
     password: "UserPass1234!",
     confirmPassword: "UserPass1234!",
   });

@@ -74,7 +74,6 @@ test("Active Ensembles: defaults, RBAC, age-group toggling, custom additions, an
     firstName: "سارا",
     lastName: "احمدی",
     phone: "09128887766",
-    nationalId: "1234567891",
     password: "UserPass1234!",
     confirmPassword: "UserPass1234!",
   });

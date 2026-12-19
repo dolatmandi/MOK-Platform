@@ -86,13 +86,13 @@ fun MokUniversalTextEditorDialog(
                         text = "ویرایشگر هوشمند متن MOK",
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = target.titleFa,
                         style = MaterialTheme.typography.labelMedium,
                         color = DeepGold,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Normal
                     )
                 }
             }
@@ -127,7 +127,7 @@ fun MokUniversalTextEditorDialog(
                                     text = "جزء سیستمی محافظت‌شده (متن قابل ویرایش است؛ مخفی‌سازی غیرمجاز)",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = DeepGold,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Normal
                                 )
                             }
                         } else if (target.supportsVisibility) {
@@ -140,7 +140,7 @@ fun MokUniversalTextEditorDialog(
                                     text = if (draftHidden) "وضعیت: مخفی از کاربران عادی" else "وضعیت: نمایش عمومی",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (draftHidden) ErrorRed else TraditionalJade,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Normal
                                 )
                                 OutlinedButton(
                                     onClick = { draftHidden = !draftHidden },
@@ -179,7 +179,7 @@ fun MokUniversalTextEditorDialog(
                                 text = "${field.role.editorActionLabelFa} • ${field.labelFa}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Normal
                             )
                             if (isCustomized) {
                                 TextButton(
@@ -264,7 +264,7 @@ fun MokUniversalTextEditorDialog(
                                 text = "پیش‌نمایش زنده (${if (draftHidden) "مخفی برای کاربران عادی" else "نمایان برای همه"})",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (draftHidden) ErrorRed else TraditionalJade,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Normal
                             )
                             target.fields.forEach { field ->
                                 val previewVal = (fieldDrafts[field.textKey] ?: field.defaultText)
@@ -284,7 +284,7 @@ fun MokUniversalTextEditorDialog(
                                             text = previewVal,
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = DarkBrown,
-                                            fontWeight = if (field.role == MokCmsTextRole.TITLE || field.role == MokCmsTextRole.BUTTON_LABEL) FontWeight.Bold else FontWeight.Normal
+                                            fontWeight = if (field.role == MokCmsTextRole.TITLE || field.role == MokCmsTextRole.BUTTON_LABEL) FontWeight.Normal else FontWeight.Normal
                                         )
                                     }
                                 }
@@ -320,7 +320,7 @@ fun MokUniversalTextEditorDialog(
             ) {
                 Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("ذخیره تغییرات", fontWeight = FontWeight.Bold)
+                Text("ذخیره تغییرات", fontWeight = FontWeight.Normal)
             }
         },
         dismissButton = {

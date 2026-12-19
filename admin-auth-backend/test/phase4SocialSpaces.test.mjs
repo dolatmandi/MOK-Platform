@@ -9,14 +9,6 @@ import { BtmoAuthService } from "../src/authCore.mjs";
 import { createBtmoHttpServer } from "../src/server.mjs";
 import { createPortalMediaStore } from "../src/mediaStore.mjs";
 
-function makeNationalId(nineDigits) {
-  const digits = String(nineDigits).padStart(9, "0").slice(0, 9).split("").map(Number);
-  const sum = digits.reduce((acc, d, i) => acc + d * (10 - i), 0);
-  const rem = sum % 11;
-  const check = rem < 2 ? rem : 11 - rem;
-  return digits.join("") + String(check);
-}
-
 function decodeServerWsFrames(buf) {
   const frames = [];
   let offset = 0;
@@ -121,15 +113,13 @@ async function loginAdmin(baseUrl, username, password, rotatedPassword = "") {
   return token;
 }
 
-async function registerUser(baseUrl, authService, { firstName, lastName, phone, nidPrefix, publicUsername, acceptRules = true }) {
-  const nationalId = makeNationalId(nidPrefix);
+async function registerUser(baseUrl, authService, { firstName, lastName, phone, publicUsername, acceptRules = true }) {
   const reg = await apiJson(baseUrl, "/api/auth/register", {
     method: "POST",
     body: {
       firstName,
       lastName,
       phone,
-      nationalId,
       password: "UserPass!123",
       confirmPassword: "UserPass!123",
       publicUsername,
@@ -143,7 +133,7 @@ async function registerUser(baseUrl, authService, { firstName, lastName, phone, 
     const rules = await apiJson(baseUrl, "/api/portal/chat/accept-rules", { method: "POST", token });
     assert.equal(rules.status, 200, `Accept rules failed: ${JSON.stringify(rules.data)}`);
   }
-  return { token, userId, phone, nationalId, publicUsername };
+  return { token, userId, phone, publicUsername };
 }
 
 async function startFixture() {
@@ -955,11 +945,8 @@ test("Phase 4 Social Spaces: overview, preservation, membership lifecycle, block
     const sensitiveStrings = [
       "09189282867",
       managerUser.phone,
-      managerUser.nationalId,
       memberUser.phone,
-      memberUser.nationalId,
       modUser.phone,
-      modUser.nationalId,
       "admin:",
     ];
     for (const [label, tok] of [

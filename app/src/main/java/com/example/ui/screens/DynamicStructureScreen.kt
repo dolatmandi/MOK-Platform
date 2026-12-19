@@ -129,7 +129,7 @@ fun DynamicStructureScreen(
                                 text = node.title,
                                 style = MaterialTheme.typography.titleLarge,
                                 color = GoldLight,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             if (node.subtitle.isNotBlank()) {
                                 Text(
@@ -178,7 +178,7 @@ fun DynamicStructureScreen(
                     text = "زیرمجموعه‌ها (${children.size})",
                     style = MaterialTheme.typography.titleSmall,
                     color = MokDeepNavy,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                 )
             }
@@ -217,7 +217,7 @@ fun DynamicStructureScreen(
                                 text = child.title,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             if (child.subtitle.isNotBlank()) {
                                 Text(
@@ -244,7 +244,7 @@ fun DynamicStructureScreen(
                 ) {
                     Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = GoldLight)
                     Spacer(Modifier.width(6.dp))
-                    Text("مشاهده صفحه", fontWeight = FontWeight.Bold)
+                    Text("مشاهده صفحه", fontWeight = FontWeight.Normal)
                 }
             }
         } else if (node.targetType.equals("INTERNAL_ROUTE", ignoreCase = true) && node.targetRoute.isNotBlank()) {
@@ -254,7 +254,7 @@ fun DynamicStructureScreen(
                     darkStyle = true,
                     modifier = Modifier.fillMaxWidth().testTag("dynamic_open_internal_route_btn")
                 ) {
-                    Text("ورود به بخش ${node.title}", fontWeight = FontWeight.Bold)
+                    Text("ورود به بخش ${node.title}", fontWeight = FontWeight.Normal)
                 }
             }
         } else if (node.description.isBlank()) {

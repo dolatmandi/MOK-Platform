@@ -156,7 +156,7 @@ fun UniversitySectorScreen(
                         text = "تشکلهای دانشجویی موسیقی کرمانشاه",
                         style = MaterialTheme.typography.headlineSmall,
                         color = GoldLight,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = "اتصال کانون‌های هنری دانشگاه آزاد اسلامی، علمی‌کاربردی و سایر دانشگاه‌ها به رویدادها، تالارها، فروشگاه‌ها و هم‌افزایی با کل جامعه موسیقی.",
@@ -178,7 +178,7 @@ fun UniversitySectorScreen(
                                 .height(48.dp)
                                 .testTag("university_sector_smart_profile_btn")
                         ) {
-                            Text("پروفایل هوشمند عضویت در تشکل‌های MOK", fontWeight = FontWeight.Bold)
+                            Text("پروفایل هوشمند عضویت در تشکل‌های MOK", fontWeight = FontWeight.Normal)
                         }
                     }
                 }
@@ -304,7 +304,7 @@ fun AzadKanoonScreen(
                         text = "کانون هنری دانشگاه آزاد",
                         style = MaterialTheme.typography.headlineSmall,
                         color = GoldLight,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = organization?.description?.ifBlank {
@@ -320,7 +320,7 @@ fun AzadKanoonScreen(
             item {
                 BetmoLuxuryGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("عضویت عمومی و تخصصی در کانون هنری دانشگاه آزاد", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                        Text("عضویت عمومی و تخصصی در کانون هنری دانشگاه آزاد", style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
                         Text(
                             text = organization?.services?.ifBlank { "برگزاری کارگاه‌های دانشجویی، تشکیل گروه‌های اجرا و معرفی آثار دانشجویی" } ?: "",
                             style = MaterialTheme.typography.bodyMedium,
@@ -334,7 +334,7 @@ fun AzadKanoonScreen(
                                 },
                                 darkStyle = true,
                                 modifier = Modifier.weight(1f).testTag("azad_kanoon_join_public_btn")
-                            ) { Text("عضویت عمومی", fontWeight = FontWeight.Bold) }
+                            ) { Text("عضویت عمومی", fontWeight = FontWeight.Normal) }
                             LuxuryGoldButton(
                                 onClick = {
                                     if (!session.authenticated) onRequireAuth()
@@ -342,7 +342,7 @@ fun AzadKanoonScreen(
                                 },
                                 darkStyle = false,
                                 modifier = Modifier.weight(1f).testTag("azad_kanoon_join_spec_btn")
-                            ) { Text("عضویت تخصصی", fontWeight = FontWeight.Bold) }
+                            ) { Text("عضویت تخصصی", fontWeight = FontWeight.Normal) }
                         }
                     }
                 }

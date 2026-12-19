@@ -163,7 +163,7 @@ fun SocialSpaceHeader(
                             text = overview.categoryLabelFa,
                             style = MaterialTheme.typography.labelMedium,
                             color = Color.White,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Normal,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
                     }
@@ -293,7 +293,7 @@ fun SocialSpaceHeader(
                             text = overview.name.ifBlank { "مجموعه اجتماعی" },
                             style = MaterialTheme.typography.titleLarge,
                             color = Color.White,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("social_space_name")
@@ -322,7 +322,7 @@ fun SocialSpaceHeader(
                                         text = overview.activityStatusLabelFa,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color.White,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Normal
                                     )
                                 }
                             }
@@ -365,7 +365,7 @@ fun SocialSpaceHeader(
                                 text = if (descriptionExpanded) "نمایش کمتر" else "مشاهده بیشتر...",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = palette.activeBlue,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Normal,
                                 modifier = Modifier.padding(top = 2.dp)
                             )
                         }
@@ -418,7 +418,7 @@ fun SocialSpaceHeader(
                                     text = "نقش شما: ${overview.permissions.roleLabelFa}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = fg,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Normal
                                 )
                             }
                         }
@@ -448,7 +448,7 @@ fun SocialSpaceHeader(
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("ورود برای عضویت", fontWeight = FontWeight.Bold)
+                                Text("ورود برای عضویت", fontWeight = FontWeight.Normal)
                             }
                         }
                         isBlocked -> {
@@ -461,7 +461,7 @@ fun SocialSpaceHeader(
                             ) {
                                 Icon(Icons.Default.Block, contentDescription = null, tint = palette.danger, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("مسدودشده", color = palette.danger, fontWeight = FontWeight.Bold)
+                                Text("مسدودشده", color = palette.danger, fontWeight = FontWeight.Normal)
                             }
                         }
                         isActiveMember -> {
@@ -475,7 +475,7 @@ fun SocialSpaceHeader(
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("خروج از مجموعه", fontWeight = FontWeight.Bold)
+                                Text("خروج از مجموعه", fontWeight = FontWeight.Normal)
                             }
                         }
                         isPending -> {
@@ -489,7 +489,7 @@ fun SocialSpaceHeader(
                             ) {
                                 Icon(Icons.Default.HourglassTop, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("در انتظار تأیید", fontWeight = FontWeight.Bold)
+                                Text("در انتظار تأیید", fontWeight = FontWeight.Normal)
                             }
                         }
                         canResubmit -> {
@@ -505,7 +505,7 @@ fun SocialSpaceHeader(
                             ) {
                                 Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("درخواست مجدد", fontWeight = FontWeight.Bold)
+                                Text("درخواست مجدد", fontWeight = FontWeight.Normal)
                             }
                         }
                         overview.permissions.role.rank >= 40 -> {
@@ -524,7 +524,7 @@ fun SocialSpaceHeader(
                                     Text(
                                         text = overview.permissions.roleLabelFa,
                                         color = palette.activeBlue,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         style = MaterialTheme.typography.labelLarge
                                     )
                                 }
@@ -543,7 +543,7 @@ fun SocialSpaceHeader(
                             ) {
                                 Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("عضویت در مجموعه", fontWeight = FontWeight.Bold)
+                                Text("عضویت در مجموعه", fontWeight = FontWeight.Normal)
                             }
                         }
                     }
@@ -568,7 +568,7 @@ fun SocialSpaceHeader(
                             text = "مدیران و مسئولان مجموعه",
                             style = MaterialTheme.typography.labelMedium,
                             color = palette.textMuted,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Normal
                         )
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -607,7 +607,7 @@ fun SocialSpaceHeader(
                                                     text = staff.displayName.take(1).ifBlank { "م" },
                                                     style = MaterialTheme.typography.labelMedium,
                                                     color = badgeFg,
-                                                    fontWeight = FontWeight.Bold
+                                                    fontWeight = FontWeight.Normal
                                                 )
                                             }
                                         }
@@ -616,7 +616,7 @@ fun SocialSpaceHeader(
                                                 text = staff.displayName.ifBlank { "مدیر" },
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = palette.textPrimary,
-                                                fontWeight = FontWeight.SemiBold,
+                                                fontWeight = FontWeight.Normal,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -675,7 +675,7 @@ private fun HeaderStatChip(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 color = if (highlighted) palette.activeBlue else palette.textPrimary,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.Normal
             )
         }
     }

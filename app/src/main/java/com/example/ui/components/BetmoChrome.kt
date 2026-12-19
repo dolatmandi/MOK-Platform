@@ -214,11 +214,7 @@ fun BetmoTopBar(
                             Text(
                                 text = title,
                                 style = if (isCompactBar) {
-                                    MaterialTheme.typography.titleSmall.copy(
-                                        fontSize = 13.sp,
-                                        lineHeight = 16.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                    com.example.ui.theme.MokTypography.topBarTitleCompact
                                 } else {
                                     MaterialTheme.typography.titleMedium
                                 },
@@ -231,14 +227,7 @@ fun BetmoTopBar(
                                     "chrome.topbar.brand_subtitle",
                                     if (showBtmoAccent) "مرکز تخصصی MOK" else "MOK | موسیقی کرمانشاه"
                                 ),
-                                style = if (isCompactBar) {
-                                    MaterialTheme.typography.labelSmall.copy(
-                                        fontSize = 9.5.sp,
-                                        lineHeight = 12.sp
-                                    )
-                                } else {
-                                    MaterialTheme.typography.labelSmall
-                                },
+                                style = MaterialTheme.typography.labelSmall,
                                 color = barSubtitleColor,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -305,11 +294,8 @@ fun BetmoTopBar(
                                 )
                                 Text(
                                     text = stringResource(R.string.top_bar_floors_elevator),
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontSize = if (isCompactBar) 9.5.sp else 11.5.sp,
-                                        lineHeight = if (isCompactBar) 12.sp else 14.sp
-                                    ),
-                                    fontWeight = FontWeight.Bold,
+                                    style = com.example.ui.theme.MokTypography.badge,
+                                    fontWeight = FontWeight.Normal,
                                     color = chipInk,
                                     maxLines = 1,
                                     softWrap = false,
@@ -334,7 +320,7 @@ fun BetmoTopBar(
                                         ) {
                                             Text(
                                                 text = if (unreadNotificationsCount > 99) "99+" else unreadNotificationsCount.toString(),
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Normal
                                             )
                                         }
                                     }
@@ -410,15 +396,8 @@ fun BackendConnectionStatusBar(
     ) {
         Text(
             text = label,
-            style = if (compact) {
-                MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 9.5.sp,
-                    lineHeight = 12.sp
-                )
-            } else {
-                MaterialTheme.typography.labelSmall
-            },
-            fontWeight = FontWeight.Bold,
+            style = com.example.ui.theme.MokTypography.badge,
+            fontWeight = FontWeight.Normal,
             color = contentColor,
             maxLines = 1,
             modifier = Modifier.padding(
@@ -471,7 +450,7 @@ fun GlobalAdminStatusPill(
             Text(
                 text = "حالت مدیریت • $roleLabel",
                 style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Normal,
                 color = fg,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -535,7 +514,7 @@ fun GlobalAdminAddButton(
                     text = label,
                     style = MaterialTheme.typography.titleSmall,
                     color = fg,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -554,7 +533,7 @@ fun GlobalAdminAddButton(
             ) {
                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("افزودن", fontWeight = FontWeight.Bold)
+                Text("افزودن", fontWeight = FontWeight.Normal)
             }
         }
     }
@@ -600,7 +579,7 @@ fun GlobalAdminCardActionsRow(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(Modifier.width(4.dp))
-                Text("متن", color = DarkBrown, fontWeight = FontWeight.SemiBold)
+                Text("متن", color = DarkBrown, fontWeight = FontWeight.Normal)
             }
         }
         TextButton(
@@ -616,7 +595,7 @@ fun GlobalAdminCardActionsRow(
                 modifier = Modifier.size(18.dp)
             )
             Spacer(Modifier.width(4.dp))
-            Text("ویرایش", color = DarkBrown, fontWeight = FontWeight.SemiBold)
+            Text("ویرایش", color = DarkBrown, fontWeight = FontWeight.Normal)
         }
         if (supportsVisEye) {
             TextButton(
@@ -635,7 +614,7 @@ fun GlobalAdminCardActionsRow(
                 Text(
                     text = if (isHidden) "مخفی (بازگردانی)" else "مخفی کردن",
                     color = if (isHidden) ErrorRed else DarkBrown,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Normal
                 )
             }
         } else if (onDelete != null) {
@@ -652,7 +631,7 @@ fun GlobalAdminCardActionsRow(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(Modifier.width(4.dp))
-                Text("حذف", color = ErrorRed, fontWeight = FontWeight.SemiBold)
+                Text("حذف", color = ErrorRed, fontWeight = FontWeight.Normal)
             }
         }
     }
@@ -683,7 +662,7 @@ fun GlobalAdminDeleteConfirmDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = bg,
-        title = { Text(mokCmsText("dialog.delete_confirm.title", "تأیید حذف"), color = titleFg, fontWeight = FontWeight.Bold) },
+        title = { Text(mokCmsText("dialog.delete_confirm.title", "تأیید حذف"), color = titleFg, fontWeight = FontWeight.Normal) },
         text = { Text("آیا از حذف «$itemTitle» اطمینان دارید؟", color = bodyFg) },
         confirmButton = {
             Button(
@@ -778,7 +757,7 @@ fun PersistentSupportFab(
                 text = fabLabel,
                 style = MaterialTheme.typography.labelMedium,
                 color = fg,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Normal,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
@@ -823,7 +802,7 @@ fun QuickAccessFloatingButton(
     Surface(
         onClick = onClick,
         modifier = modifier
-            .size(54.dp)
+            .size(64.dp)
             .testTag("quick_access_floating_button"),
         shape = CircleShape,
         color = if (grad != null) Color.Transparent else bg,
@@ -847,9 +826,9 @@ fun QuickAccessFloatingButton(
             )
             Text(
                 text = "دسترسی",
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = androidx.compose.ui.unit.TextUnit(8.5f, androidx.compose.ui.unit.TextUnitType.Sp)),
+                style = com.example.ui.theme.MokTypography.badge,
                 color = fg,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Normal,
                 maxLines = 1
             )
         }
@@ -895,7 +874,7 @@ fun SupportHelpDialog(
                     text = mokCmsText("support.dialog.title", "پشتیبانی و راهنمایی MOK"),
                     style = MaterialTheme.typography.titleLarge,
                     color = titleColor,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
             }
         },
@@ -910,7 +889,7 @@ fun SupportHelpDialog(
                         },
                         style = MaterialTheme.typography.titleSmall,
                         color = subtitleColor,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = contactSettings.supportText.ifBlank {
@@ -932,7 +911,7 @@ fun SupportHelpDialog(
                         ) {
                             Icon(Icons.Default.Forum, contentDescription = null, tint = GoldAccent)
                             Spacer(Modifier.width(8.dp))
-                            Text("گفتگوی آنلاین پشتیبانی (Crisp)", fontWeight = FontWeight.Bold)
+                            Text("گفتگوی آنلاین پشتیبانی (Crisp)", fontWeight = FontWeight.Normal)
                         }
                     }
                     if (onOpenSupportTickets != null) {
@@ -947,7 +926,7 @@ fun SupportHelpDialog(
                                 .height(48.dp)
                                 .testTag("support_dialog_tickets_btn")
                         ) {
-                            Text("ارسال و پیگیری تیکت پشتیبانی", color = bodyColor, fontWeight = FontWeight.Bold)
+                            Text("ارسال و پیگیری تیکت پشتیبانی", color = bodyColor, fontWeight = FontWeight.Normal)
                         }
                     }
                     HorizontalDivider(color = GoldAccent.copy(alpha = 0.25f))
@@ -977,7 +956,7 @@ fun SupportHelpDialog(
                                 Icon(Icons.Default.Call, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
                                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                    Text(contactSettings.primaryPhone, fontWeight = FontWeight.Bold)
+                                    Text(contactSettings.primaryPhone, fontWeight = FontWeight.Normal)
                                 }
                             }
                         }
@@ -1043,7 +1022,7 @@ fun CrispChatDialog(
                     text = "گفتگوی آنلاین پشتیبانی (Crisp)",
                     style = MaterialTheme.typography.titleLarge,
                     color = titleColor,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
             },
             text = {
@@ -1068,7 +1047,7 @@ fun CrispChatDialog(
                     ) {
                         Icon(Icons.Default.Call, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("تماس مستقیم: ${contactSettings.primaryPhone}", fontWeight = FontWeight.Bold)
+                        Text("تماس مستقیم: ${contactSettings.primaryPhone}", fontWeight = FontWeight.Normal)
                     }
                 }
             },
@@ -1122,7 +1101,7 @@ fun CrispChatDialog(
                             text = "پشتیبانی آنلاین MOK",
                             style = MaterialTheme.typography.titleSmall,
                             color = headerTitle,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1148,7 +1127,7 @@ fun CrispChatDialog(
                                 text = "امکان بارگذاری پنجره گفتگوی آنلاین وجود ندارد.",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = bodyColor,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             Button(
                                 onClick = { UrlUtils.openExternalBrowser(context, crispUrl) },
@@ -1229,7 +1208,7 @@ fun GuestAuthPromptDialog(
                     text = mokCmsText("dialog.guest.title", "نیاز به حساب کاربری"),
                     style = MaterialTheme.typography.titleLarge,
                     color = titleFg,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
             }
         },
@@ -1243,7 +1222,7 @@ fun GuestAuthPromptDialog(
                         text = mokCmsText("dialog.guest.body", "برای استفاده از این امکان، لطفاً حساب کاربری خود را ایجاد کنید."),
                         style = MaterialTheme.typography.bodyLarge,
                         color = bodyFg,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Normal
                     )
                     LuxuryGoldButton(
                         onClick = {
@@ -1253,7 +1232,7 @@ fun GuestAuthPromptDialog(
                         darkStyle = true,
                         modifier = Modifier.fillMaxWidth().testTag("guest_prompt_register_btn")
                     ) {
-                        Text(mokCmsText("dialog.guest.btn_login", "ثبت‌نام و عضویت"), fontWeight = FontWeight.Bold)
+                        Text(mokCmsText("dialog.guest.btn_login", "ثبت‌نام و عضویت"), fontWeight = FontWeight.Normal)
                     }
                     LuxuryGoldButton(
                         onClick = {
@@ -1263,7 +1242,7 @@ fun GuestAuthPromptDialog(
                         darkStyle = false,
                         modifier = Modifier.fillMaxWidth().testTag("guest_prompt_login_btn")
                     ) {
-                        Text("ورود کاربران", fontWeight = FontWeight.Bold)
+                        Text("ورود کاربران", fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -1310,7 +1289,7 @@ fun PublicSpecializedRedirectDialog(
                 text = "پیشنهاد مسیر مناسب‌تر",
                 style = MaterialTheme.typography.titleLarge,
                 color = titleFg,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
         },
         text = {
@@ -1329,35 +1308,35 @@ fun PublicSpecializedRedirectDialog(
                         darkStyle = true,
                         modifier = Modifier.fillMaxWidth().testTag("redirect_performances_btn")
                     ) {
-                        Text("مشاهده اجراها", fontWeight = FontWeight.Bold)
+                        Text("مشاهده اجراها", fontWeight = FontWeight.Normal)
                     }
                     LuxuryGoldButton(
                         onClick = { onDismiss(); onGoEvents() },
                         darkStyle = false,
                         modifier = Modifier.fillMaxWidth().testTag("redirect_events_btn")
                     ) {
-                        Text("رویدادها", fontWeight = FontWeight.Bold)
+                        Text("رویدادها", fontWeight = FontWeight.Normal)
                     }
                     OutlinedButton(
                         onClick = { onDismiss(); onGoBargRizan() },
                         border = BorderStroke(1.dp, if (resolved.hasBorderOverride) resolved.borderColor else DeepGold),
                         modifier = Modifier.fillMaxWidth().height(48.dp).testTag("redirect_barg_rizan_btn")
                     ) {
-                        Text("برگ\u200Cریزان", color = bodyFg, fontWeight = FontWeight.SemiBold)
+                        Text("برگ\u200Cریزان", color = bodyFg, fontWeight = FontWeight.Normal)
                     }
                     OutlinedButton(
                         onClick = { onDismiss(); onGoContact() },
                         border = BorderStroke(1.dp, if (resolved.hasBorderOverride) resolved.borderColor else DeepGold),
                         modifier = Modifier.fillMaxWidth().height(48.dp).testTag("redirect_contact_btn")
                     ) {
-                        Text("راه‌های ارتباطی", color = bodyFg, fontWeight = FontWeight.SemiBold)
+                        Text("راه‌های ارتباطی", color = bodyFg, fontWeight = FontWeight.Normal)
                     }
                 }
             }
         },
         confirmButton = {
             TextButton(onClick = { onDismiss(); onChangePosition() }) {
-                Text("تغییر جایگاه به تخصصی", color = accentFg, fontWeight = FontWeight.Bold)
+                Text("تغییر جایگاه به تخصصی", color = accentFg, fontWeight = FontWeight.Normal)
             }
         },
         dismissButton = {
@@ -1377,6 +1356,8 @@ data class MokGlobalBannerData(
 )
 
 val LocalMokGlobalBannerData = compositionLocalOf { MokGlobalBannerData() }
+
+val LocalPortalSession = compositionLocalOf { com.example.data.model.PortalAuthSession() }
 
 @Composable
 fun BetmoContactFooter(
@@ -1480,7 +1461,7 @@ fun BetmoContactFooter(
                     text = "اخبار MOK",
                     style = MaterialTheme.typography.titleLarge,
                     color = bannerTitleFg,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
@@ -1559,7 +1540,7 @@ fun BetmoContactFooter(
                         text = "اخبار MOK",
                         style = MaterialTheme.typography.titleSmall,
                         color = GoldLight,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("global_mok_news_banner_title")
@@ -1606,7 +1587,7 @@ fun BetmoContactFooter(
                         text = eventTitle,
                         style = MaterialTheme.typography.labelMedium,
                         color = WarmWhite,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
@@ -1622,7 +1603,7 @@ fun BetmoContactFooter(
                             text = "${(activeBannerIdx % activeTimers.size) + 1}/${activeTimers.size}",
                             style = MaterialTheme.typography.labelSmall,
                             color = GoldLight,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Normal,
                             modifier = Modifier
                                 .padding(horizontal = 5.dp, vertical = 1.dp)
                                 .testTag("relocated_event_banner_index")
@@ -1652,7 +1633,7 @@ fun BetmoContactFooter(
                                 text = formatCompactClock(remaining),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = GoldLight,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Normal,
                                 modifier = Modifier
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                                     .testTag("relocated_event_countdown_clock")
@@ -1708,7 +1689,7 @@ fun BetmoEmptyStateCard(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 color = titleFg,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
             Text(
                 text = subtitle,
@@ -1724,7 +1705,7 @@ fun BetmoEmptyStateCard(
                     onClick = onContactSupport,
                     modifier = Modifier.height(48.dp)
                 ) {
-                    Text("ارتباط و راهنمایی از پشتیبانی", color = iconFg, fontWeight = FontWeight.SemiBold)
+                    Text("ارتباط و راهنمایی از پشتیبانی", color = iconFg, fontWeight = FontWeight.Normal)
                 }
             }
         }
@@ -1774,7 +1755,7 @@ fun BetmoLinkActionCard(
                     text = link.title,
                     style = MaterialTheme.typography.titleSmall,
                     color = titleFg,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 if (link.description.isNotBlank()) {
                     Text(
@@ -1801,12 +1782,16 @@ fun RequestSubmissionDialog(
     requestType: String,
     targetTitle: String,
     defaultName: String,
+    defaultPhone: String = "",
     onDismiss: () -> Unit,
     onSubmit: (userName: String, phone: String, requestType: String, targetTitle: String, description: String) -> Unit
 ) {
-    var name by remember { mutableStateOf(defaultName) }
-    var phone by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
+    val session = LocalPortalSession.current
+    val initialName = defaultName.ifBlank { session.displayName }
+    val initialPhone = defaultPhone.ifBlank { session.phone }
+    var name by remember(title, targetTitle) { mutableStateOf(initialName) }
+    var phone by remember(title, targetTitle) { mutableStateOf(initialPhone) }
+    var description by remember(title, targetTitle) { mutableStateOf("") }
     var validationError by remember { mutableStateOf<String?>(null) }
 
     val resolved = rememberMokResolvedColors(
@@ -1827,7 +1812,7 @@ fun RequestSubmissionDialog(
         onDismissRequest = onDismiss,
         containerColor = bg,
         title = {
-            Text(text = title, style = MaterialTheme.typography.titleLarge, color = titleFg, fontWeight = FontWeight.Bold)
+            Text(text = title, style = MaterialTheme.typography.titleLarge, color = titleFg, fontWeight = FontWeight.Medium)
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1835,8 +1820,16 @@ fun RequestSubmissionDialog(
                     text = "بخش مرتبط: $targetTitle",
                     style = MaterialTheme.typography.labelMedium,
                     color = subFg,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Normal
                 )
+                if (initialName.isNotBlank() || initialPhone.isNotBlank()) {
+                    Text(
+                        text = "اطلاعات موجود از پروفایل مرکزی پیش‌پر شد؛ تغییرات اینجا فقط روی همین درخواست ثبت می‌شود.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = subFg.copy(alpha = 0.85f),
+                        fontWeight = FontWeight.Normal
+                    )
+                }
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it; validationError = null },
@@ -1991,7 +1984,7 @@ fun InternalBannerStrip(
                             text = banner.title,
                             style = MaterialTheme.typography.titleSmall,
                             color = stripTitle,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         if (banner.subtitle.isNotBlank()) {
                             Text(
@@ -2012,7 +2005,7 @@ fun InternalBannerStrip(
                             text = banner.ctaLabel.ifBlank { "مشاهده" },
                             style = MaterialTheme.typography.labelSmall,
                             color = LuxuryBlack,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Normal,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                         )
                     }
@@ -2120,7 +2113,7 @@ fun PositionApplicationDialog(
                             text = "فرم درخواست عضویت: ${position.titleFa}",
                             style = MaterialTheme.typography.titleMedium,
                             color = dlgTitleFg,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         Text(
                             text = "ثبت فرم به‌معنای ارسال درخواست جهت بررسی است و تأیید نهایی توسط مدیریت انجام می‌شود.",
@@ -2206,7 +2199,7 @@ fun PositionApplicationDialog(
                             text = "مشخصات دانش‌آموزی (ویژه جامعه اختصاصی)",
                             style = MaterialTheme.typography.labelLarge,
                             color = DeepGold,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf("دبستان", "متوسطه اول", "متوسطه دوم").forEach { lvl ->
@@ -2223,7 +2216,7 @@ fun PositionApplicationDialog(
                                         text = lvl,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (selected) GoldLight else DarkBrown,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontWeight = FontWeight.Normal,
                                         modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp)
                                     )
                                 }
@@ -2266,7 +2259,7 @@ fun PositionApplicationDialog(
                             text = "مشخصات آموزشی خارج از بتمو (اطلس هنرمندان)",
                             style = MaterialTheme.typography.labelLarge,
                             color = DeepGold,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         OutlinedTextField(
                             value = primaryInstrument,
@@ -2319,7 +2312,7 @@ fun PositionApplicationDialog(
                             text = "پرونده تأیید و دسته‌بندی رنگی انجلسها (Angels)",
                             style = MaterialTheme.typography.labelLarge,
                             color = DeepGold,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         OutlinedTextField(
                             value = primaryInstrument,
@@ -2428,7 +2421,7 @@ fun PositionApplicationDialog(
                             .height(48.dp)
                             .testTag("submit_position_application_btn")
                     ) {
-                        Text("ارسال درخواست برای بررسی", fontWeight = FontWeight.Bold)
+                        Text("ارسال درخواست برای بررسی", fontWeight = FontWeight.Normal)
                     }
                 }
             }

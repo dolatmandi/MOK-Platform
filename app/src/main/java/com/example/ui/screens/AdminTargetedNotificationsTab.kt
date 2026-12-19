@@ -300,7 +300,7 @@ fun TargetedNotificationAudienceSelector(
                             text = "کاربران منتخب از CRM (${JalaliCalendar.toPersianDigits(selectedUsers.size.toString())})",
                             style = MaterialTheme.typography.labelSmall,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Normal
                         )
                         if (selectedUsers.isNotEmpty()) {
                             OutlinedButton(
@@ -355,7 +355,7 @@ fun TargetedNotificationAudienceSelector(
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = ClassicalNavy,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Normal
                     )
                     if (audiencePreview != null && audiencePreview.sampleRecipients.isNotEmpty()) {
                         Text(
@@ -375,7 +375,7 @@ fun TargetedNotificationAudienceSelector(
                 ) {
                     Icon(Icons.Default.Groups, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("محاسبه مخاطبان", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                    Text("محاسبه مخاطبان", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal)
                 }
             }
         }
@@ -405,7 +405,7 @@ fun LazyListScope.adminNotificationDeliveryHistorySection(
                     text = "تاریخچه و وضعیت تحویل اعلان‌های هدفمند (${JalaliCalendar.toPersianDigits(maxOf(notifications.size, deliveryLogs.size).toString())})",
                     style = MaterialTheme.typography.titleMedium,
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 Text(
                     text = "تضمین ایزوله‌سازی مخاطبان هدف و ثبت وضعیت ارسال پوش نوتیفیکیشن",
@@ -439,12 +439,12 @@ fun LazyListScope.adminNotificationDeliveryHistorySection(
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("عنوان اعلان", style = MaterialTheme.typography.labelSmall, color = GoldLight, fontWeight = FontWeight.Bold, modifier = Modifier.width(180.dp))
-                        Text("جامعه هدف", style = MaterialTheme.typography.labelSmall, color = GoldLight, fontWeight = FontWeight.Bold, modifier = Modifier.width(180.dp))
-                        Text("تعداد مخاطب", style = MaterialTheme.typography.labelSmall, color = GoldLight, fontWeight = FontWeight.Bold, modifier = Modifier.width(90.dp))
-                        Text("توکن پوش", style = MaterialTheme.typography.labelSmall, color = GoldLight, fontWeight = FontWeight.Bold, modifier = Modifier.width(90.dp))
-                        Text("وضعیت ارسال", style = MaterialTheme.typography.labelSmall, color = GoldLight, fontWeight = FontWeight.Bold, modifier = Modifier.width(130.dp))
-                        Text("زمان ثبت", style = MaterialTheme.typography.labelSmall, color = GoldLight, fontWeight = FontWeight.Bold, modifier = Modifier.width(140.dp))
+                        Text("عنوان اعلان", style = MaterialTheme.typography.labelSmall, color = GoldLight, fontWeight = FontWeight.Normal, modifier = Modifier.width(180.dp))
+                        Text("جامعه هدف", style = MaterialTheme.typography.labelSmall, color = GoldLight, fontWeight = FontWeight.Normal, modifier = Modifier.width(180.dp))
+                        Text("تعداد مخاطب", style = MaterialTheme.typography.labelSmall, color = GoldLight, fontWeight = FontWeight.Normal, modifier = Modifier.width(90.dp))
+                        Text("توکن پوش", style = MaterialTheme.typography.labelSmall, color = GoldLight, fontWeight = FontWeight.Normal, modifier = Modifier.width(90.dp))
+                        Text("وضعیت ارسال", style = MaterialTheme.typography.labelSmall, color = GoldLight, fontWeight = FontWeight.Normal, modifier = Modifier.width(130.dp))
+                        Text("زمان ثبت", style = MaterialTheme.typography.labelSmall, color = GoldLight, fontWeight = FontWeight.Normal, modifier = Modifier.width(140.dp))
                     }
                     deliveryLogs.take(25).forEachIndexed { idx, log ->
                         val bg = if (idx % 2 == 0) WarmWhite else CreamBg
@@ -462,7 +462,7 @@ fun LazyListScope.adminNotificationDeliveryHistorySection(
                                 .testTag("admin_notif_log_row_${log.id}"),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(log.notificationTitle, style = MaterialTheme.typography.labelSmall, color = DarkBrown, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(180.dp))
+                            Text(log.notificationTitle, style = MaterialTheme.typography.labelSmall, color = DarkBrown, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(180.dp))
                             Text(log.targetSummary.ifBlank { log.audienceMode }, style = MaterialTheme.typography.labelSmall, color = ClassicalNavy, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(180.dp))
                             Text(JalaliCalendar.toPersianDigits(log.targetedRecipientsCount.toString()), style = MaterialTheme.typography.labelSmall, color = DarkBrown, modifier = Modifier.width(90.dp))
                             Text(JalaliCalendar.toPersianDigits(log.targetedTokensCount.toString()), style = MaterialTheme.typography.labelSmall, color = DarkBrown, modifier = Modifier.width(90.dp))
@@ -492,7 +492,7 @@ fun LazyListScope.adminNotificationDeliveryHistorySection(
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Column(Modifier.fillMaxWidth()) {
-                        Text(n.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                        Text(n.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
                         Text(
                             text = "$catLabel • $statusFa • مخاطب: ${n.targetSummary.ifBlank { n.audienceMode }} • تحویل: ${n.deliveryStatus}",
                             style = MaterialTheme.typography.labelSmall,
@@ -508,7 +508,7 @@ fun LazyListScope.adminNotificationDeliveryHistorySection(
                                 append("(کد ${JalaliCalendar.toPersianDigits(n.targetVersionCode.toString())})")
                             }
                         }
-                        Text("مشخصات نسخه: $verSummary", style = MaterialTheme.typography.labelSmall, color = TraditionalJade, fontWeight = FontWeight.SemiBold)
+                        Text("مشخصات نسخه: $verSummary", style = MaterialTheme.typography.labelSmall, color = TraditionalJade, fontWeight = FontWeight.Normal)
                     }
                     if (n.scheduledAt.isNotBlank()) {
                         Text("زمان انتشار: ${n.scheduledAt}", style = MaterialTheme.typography.labelSmall, color = ClassicalNavy)

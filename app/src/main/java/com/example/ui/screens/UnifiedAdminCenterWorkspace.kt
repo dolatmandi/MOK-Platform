@@ -128,6 +128,7 @@ fun UnifiedAdminCenterWorkspace(
     var activeCrmDetailRecordId by remember { mutableStateOf<String?>(null) }
     var pendingXlsxToSave by remember { mutableStateOf<Pair<String, ByteArray>?>(null) }
     var editingCapacityStructure by remember { mutableStateOf<UnifiedStructureItem?>(null) }
+    var showCreateUserProfileDialog by remember { mutableStateOf(false) }
     var centerFeedback by remember { mutableStateOf("") }
     var unifiedFilterCategory by remember { mutableStateOf("ALL") }
     var unifiedSearchQuery by remember { mutableStateOf("") }
@@ -401,7 +402,10 @@ fun UnifiedAdminCenterWorkspace(
                                 },
                                 onExportXlsx = { ds -> exportUnifiedXlsx(ds, false) },
                                 byUserCountdown = adminUnifiedMemberships.byUserCountdown,
-                                serverTimeMs = adminUnifiedMemberships.serverTimeMs
+                                serverTimeMs = adminUnifiedMemberships.serverTimeMs,
+                                onOpenCreateUserDialog = if (canManageUsers) {
+                                    { showCreateUserProfileDialog = true }
+                                } else null
                             )
                             item(key = "admin_unified_membership_panel") {
                                 AdminPhoneSubscriptionPanel(
@@ -732,9 +736,76 @@ fun UnifiedAdminCenterWorkspace(
                 onSendNotificationToMember = {
                     activeCrmDetailRecordId = null
                     centerFeedback = "ارسال پیام به عضو از بخش تیکت‌ها و اعلان‌ها در دسترس است."
+                },
+                onUpdateMemberProfile = { form, done ->
+                    viewModel.adminUpdateUserProfile(
+                        targetUserIdOrPhone = form.targetUserIdOrPhone,
+                        firstName = form.firstName,
+                        lastName = form.lastName,
+                        phone = form.phone.takeIf { it.isNotBlank() },
+                        position = form.position,
+                        role = form.role,
+                        angelsStatus = form.angelsStatus,
+                        primaryInstrument = form.primaryInstrument,
+                        goalSummary = form.goalSummary,
+                        city = form.city,
+                        specialty = form.specialty,
+                        bio = form.bio,
+                        publicUsername = form.publicUsername.takeIf { it.isNotBlank() },
+                        onComplete = { ok ->
+                            if (ok) {
+                                viewModel.loadCrmMemberDetail(targetCrmId)
+                                viewModel.refreshCrmMembers()
+                                centerFeedback = "پروفایل کاربر با موفقیت ذخیره و همگام‌سازی شد."
+                            }
+                            done(ok)
+                        }
+                    )
                 }
             )
         }
+    }
+
+    if (showCreateUserProfileDialog) {
+        AdminCreateUserProfileDialog(
+            allowOrgManagerRole = portalSession.role == com.example.data.model.UserRole.OWNER,
+            onDismiss = { showCreateUserProfileDialog = false },
+            onSubmit = { form, onResult ->
+                viewModel.adminCreateUserProfile(
+                    phone = form.phone,
+                    firstName = form.firstName,
+                    lastName = form.lastName,
+                    publicUsername = form.publicUsername,
+                    password = form.password,
+                    position = form.position,
+                    role = form.role,
+                    angelsStatus = form.angelsStatus,
+                    primaryInstrument = form.primaryInstrument,
+                    goalSummary = form.goalSummary,
+                    city = form.city,
+                    specialty = form.specialty,
+                    bio = form.bio,
+                    attachToExisting = form.attachToExisting,
+                    onResult = { res ->
+                        res.fold(
+                            onSuccess = { created ->
+                                centerFeedback = created.message.ifBlank {
+                                    if (created.attachedToExisting) {
+                                        "پروفایل برای کاربر موجود ثبت و همگام‌سازی شد."
+                                    } else {
+                                        "کاربر و پروفایل جدید با موفقیت ایجاد شد."
+                                    }
+                                }
+                                onResult(Result.success(centerFeedback.orEmpty()))
+                            },
+                            onFailure = { err ->
+                                onResult(Result.failure(err))
+                            }
+                        )
+                    }
+                )
+            }
+        )
     }
 
     val editingTarget = editingCapacityStructure

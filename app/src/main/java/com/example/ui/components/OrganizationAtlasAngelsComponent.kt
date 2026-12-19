@@ -245,7 +245,7 @@ fun OrganizationAtlasAngelsSection(
                         text = "اطلس و انجلس — روزنامه افتخار $organizationName",
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = "معرفی تصویری اعضای اطلس و انجلس این تشکل همراه با ثبت‌نام مستقیم",
@@ -372,7 +372,7 @@ fun OrganizationAtlasAngelsSection(
                             angelsAddBtnLabel
                         },
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Normal
                     )
                 }
 
@@ -398,7 +398,7 @@ fun OrganizationAtlasAngelsSection(
                                 },
                                 style = MaterialTheme.typography.titleSmall,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -461,7 +461,7 @@ fun OrganizationAtlasAngelsSection(
                                     Text(
                                         text = if (photoUrl.isBlank()) "انتخاب عکس کارت" else "تغییر عکس",
                                         color = TraditionalJade,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.Normal
                                     )
                                 }
                                 if (photoUrl.isNotBlank()) {
@@ -569,7 +569,7 @@ fun OrganizationAtlasAngelsSection(
                                     } else {
                                         "ذخیره کارت در $trackTitleFa"
                                     },
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Normal
                                 )
                             }
                         }
@@ -589,7 +589,7 @@ fun OrganizationAtlasAngelsSection(
                 Text(
                     text = "حذف کارت عضو",
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Normal
                 )
             },
             text = {
@@ -697,7 +697,7 @@ private fun OrgGazettePhotoCard(
                 text = member.fullName,
                 style = MaterialTheme.typography.titleSmall,
                 color = DarkBrown,
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -706,7 +706,7 @@ private fun OrgGazettePhotoCard(
                     text = member.instrumentOrSpecialty,
                     style = MaterialTheme.typography.labelMedium,
                     color = DeepGold,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

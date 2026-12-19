@@ -677,6 +677,9 @@ export function submitBtmoRequest(state, {
       },
     ],
     subscriptionId: linkedSub ? linkedSub.id : "",
+    ...(body?.applicantProfileSnapshot && typeof body.applicantProfileSnapshot === "object"
+      ? { applicantProfileSnapshot: body.applicantProfileSnapshot }
+      : {}),
     createdAtMs: nowMs,
     updatedAtMs: nowMs,
     reviewedAtMs: 0,

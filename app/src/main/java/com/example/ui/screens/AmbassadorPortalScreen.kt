@@ -177,7 +177,7 @@ fun AmbassadorPortalScreen(
                         text = "پورتال سفیران MOK و عضویت مستقیم",
                         style = MaterialTheme.typography.titleLarge,
                         color = GoldLight,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                 }
                 Text(
@@ -198,7 +198,7 @@ fun AmbassadorPortalScreen(
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = GoldLight,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Normal,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                     )
                 }
@@ -218,7 +218,7 @@ fun AmbassadorPortalScreen(
                         text = "وضعیت پذیرش و انتخاب دوحالته «سفیر» یا «رابط»",
                         style = MaterialTheme.typography.titleSmall,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = "متقاضیان می‌توانند نقش خود را به‌صورت دوحالته («سفیر» یا «رابط») به همراه شهر و سابقه فعالیت ثبت کنند. ضوابط نهایی پذیرش، ارزیابی و سطح دسترسی پس از تأیید مدیریت ابلاغ می‌گردد.",
@@ -258,7 +258,7 @@ fun AmbassadorPortalScreen(
                                 text = "ویدئوی معرفی و آموزش سفیران و رابطین",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = "آشنایی با شرح وظایف سفیر مدرسه/دانشگاه و نحوه معرفی رابطین پایه و کلاس",
@@ -299,7 +299,7 @@ fun AmbassadorPortalScreen(
                                     text = "فرم معرفی و ثبت عضو جدید توسط سفیر",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = DarkBrown,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
 
@@ -410,7 +410,7 @@ fun AmbassadorPortalScreen(
                                     .fillMaxWidth()
                                     .testTag("ambassador_submit_referral_btn")
                             ) {
-                                Text("ثبت معرفی از طرف سفیر", fontWeight = FontWeight.Bold)
+                                Text("ثبت معرفی از طرف سفیر", fontWeight = FontWeight.Normal)
                             }
                         }
                     }
@@ -430,7 +430,7 @@ fun AmbassadorPortalScreen(
                                     text = "درخواست عضویت در شبکه سفیران و معرفی رابطین",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = DarkBrown,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
                             Text(
@@ -448,7 +448,7 @@ fun AmbassadorPortalScreen(
                                 Spacer(Modifier.width(4.dp))
                                 Text(
                                     text = if (showLiaisonApplicationForm) "بستن فرم سفیر و رابطین" else "ثبت درخواست سفیر و معرفی رابطین",
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Normal
                                 )
                             }
 
@@ -464,7 +464,7 @@ fun AmbassadorPortalScreen(
                                         text = "نوع درخواست همکاری",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = DeepGold,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Normal
                                     )
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         listOf(
@@ -485,7 +485,7 @@ fun AmbassadorPortalScreen(
                                                     text = intentOpt,
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = if (selected) GoldLight else DarkBrown,
-                                                    fontWeight = FontWeight.Bold,
+                                                    fontWeight = FontWeight.Normal,
                                                     modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp)
                                                 )
                                             }
@@ -495,7 +495,7 @@ fun AmbassadorPortalScreen(
                                         text = "انتخاب نقش (دوحالته)",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = DeepGold,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Normal
                                     )
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         listOf("سفیر" to "ambassador_role_ambassador", "رابط" to "ambassador_role_liaison").forEach { (roleOpt, roleTag) ->
@@ -513,7 +513,7 @@ fun AmbassadorPortalScreen(
                                                     text = "نقش: $roleOpt",
                                                     style = MaterialTheme.typography.labelMedium,
                                                     color = if (selected) WarmWhite else DarkBrown,
-                                                    fontWeight = FontWeight.Bold,
+                                                    fontWeight = FontWeight.Normal,
                                                     modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp)
                                                 )
                                             }
@@ -558,7 +558,7 @@ fun AmbassadorPortalScreen(
                                         text = "نوع تشکل",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = DeepGold,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Normal
                                     )
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         listOf("دانش‌آموزی", "دانشجویی", "سایر").forEach { t ->
@@ -575,7 +575,7 @@ fun AmbassadorPortalScreen(
                                                     text = t,
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = if (selected) GoldLight else DarkBrown,
-                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontWeight = FontWeight.Normal,
                                                     modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp)
                                                 )
                                             }
@@ -600,7 +600,7 @@ fun AmbassadorPortalScreen(
                                             text = "رابطین معرفی‌شده (${liaisons.size})",
                                             style = MaterialTheme.typography.titleSmall,
                                             color = DarkBrown,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Medium
                                         )
                                         OutlinedButton(
                                             onClick = { liaisons.add(LiaisonContact()) },
@@ -630,7 +630,7 @@ fun AmbassadorPortalScreen(
                                                         text = "رابط شماره ${lIdx + 1}",
                                                         style = MaterialTheme.typography.labelLarge,
                                                         color = DeepGold,
-                                                        fontWeight = FontWeight.Bold
+                                                        fontWeight = FontWeight.Medium
                                                     )
                                                     if (liaisons.size > 1) {
                                                         IconButton(
@@ -726,7 +726,7 @@ fun AmbassadorPortalScreen(
                                         darkStyle = true,
                                         modifier = Modifier.fillMaxWidth().testTag("ambassador_liaison_submit_btn")
                                     ) {
-                                        Text("ارسال نهایی فرم سفیر و رابطین", fontWeight = FontWeight.Bold)
+                                        Text("ارسال نهایی فرم سفیر و رابطین", fontWeight = FontWeight.Normal)
                                     }
                                 }
                             }
@@ -743,7 +743,7 @@ fun AmbassadorPortalScreen(
                     text = "سوابق معرفی و درخواست‌های سفیران",
                     style = MaterialTheme.typography.titleMedium,
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
             }
             itemsIndexed(referrals, key = { _, it -> it.id }) { index, req ->
@@ -754,7 +754,7 @@ fun AmbassadorPortalScreen(
                                 text = "${req.userName} (${req.phone}) — ${req.status}",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = DarkBrown,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = "مقصد: ${req.targetTitle}${if (req.instrument.isNotBlank()) " • مرکز: ${req.instrument}" else ""}",

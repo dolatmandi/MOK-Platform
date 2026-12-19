@@ -148,7 +148,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(club.name, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                            Text(club.name, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
                             Text(
                                 text = "عضویت: آزاد و نامحدود",
                                 style = MaterialTheme.typography.bodySmall,
@@ -239,7 +239,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(Modifier.weight(1f)) {
-                                    Text("${mem.userName.ifBlank { mem.userId }} • ${mem.targetTitle}", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                                    Text("${mem.userName.ifBlank { mem.userId }} • ${mem.targetTitle}", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
                                     Text(
                                         text = "${if (mem.targetType == "HOUSE") "خانه ساز" else "کلوب"} | تلفن: ${mem.phone.ifBlank { "—" }}",
                                         style = MaterialTheme.typography.labelSmall,
@@ -356,8 +356,8 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(req.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                                Text(req.statusTitleFa(), style = MaterialTheme.typography.labelMedium, color = DeepGold, fontWeight = FontWeight.Bold)
+                                Text(req.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                                Text(req.statusTitleFa(), style = MaterialTheme.typography.labelMedium, color = DeepGold, fontWeight = FontWeight.Normal)
                             }
                             Text(
                                 text = "${if (isIdea) "پیشنهاد موسیقایی" else "درخواست اجرا"} • ${req.clubTitle} • ${req.userName} (${req.phone.ifBlank { "—" }})",
@@ -369,7 +369,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                                     text = "مرحله ${JalaliCalendar.toPersianDigits(req.stageNumber().toString())} از ۹: ${req.statusTitleFa()}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = TraditionalJade,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Normal
                                 )
                             }
                             if (req.ensembleName.isNotBlank() || req.groupMembersSummary.isNotBlank()) {
@@ -444,7 +444,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text("${prop.pieceTitle} (${prop.statusTitleFa()})", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                                Text("${prop.pieceTitle} (${prop.statusTitleFa()})", style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
                                 Text("${prop.spaceTitle} • پیشنهاددهنده: ${prop.proposerName}", style = MaterialTheme.typography.labelSmall, color = DeepGold)
                                 if (prop.neededInstruments.isNotEmpty()) {
                                     Text("سازها: ${prop.neededInstruments.joinToString("، ")} • علاقه‌مندان: ${prop.interestedUserIds.size}", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
@@ -488,7 +488,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text("${comment.userName} • ${comment.createdAtText}", style = MaterialTheme.typography.labelSmall, color = DeepGold, fontWeight = FontWeight.Bold)
+                                Text("${comment.userName} • ${comment.createdAtText}", style = MaterialTheme.typography.labelSmall, color = DeepGold, fontWeight = FontWeight.Normal)
                                 Text(comment.body, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
                                 Text("پسند: ${comment.likedByUserIds.size}${if (comment.parentCommentId.isNotBlank()) " • پاسخ به نظر" else ""}", style = MaterialTheme.typography.labelSmall, color = TraditionalJade)
                             }
@@ -553,7 +553,7 @@ fun LazyListScope.adminSpaceSubscriptionsSection(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(banner.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                            Text(banner.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
                             Text(
                                 text = "${banner.eventDateTimeText.ifBlank { "بدون تاریخ" }} | ${if (isBannerHidden) "مخفی از کاربران" else if (banner.active) "آماده انتشار" else "پیش‌نویس"}",
                                 style = MaterialTheme.typography.labelSmall,
@@ -631,7 +631,7 @@ fun AdminSpaceSubscriptionsDialogs(
 
         AlertDialog(
             onDismissRequest = { state.editingClubConfig = null },
-            title = { Text("تنظیمات ${club.name}", fontWeight = FontWeight.Bold) },
+            title = { Text("تنظیمات ${club.name}", fontWeight = FontWeight.Normal) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -666,7 +666,7 @@ fun AdminSpaceSubscriptionsDialogs(
 
         AlertDialog(
             onDismissRequest = { state.reviewingMembership = null },
-            title = { Text("مدیریت عضویت ${mem.userName}", fontWeight = FontWeight.Bold) },
+            title = { Text("مدیریت عضویت ${mem.userName}", fontWeight = FontWeight.Normal) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("${mem.targetTitle} • وضعیت فعلی: ${mem.statusTitleFa()}", style = MaterialTheme.typography.bodySmall)
@@ -730,7 +730,7 @@ fun AdminSpaceSubscriptionsDialogs(
 
         AlertDialog(
             onDismissRequest = { state.showGrantMembershipDialog = false },
-            title = { Text("اعطای مستقیم عضویت", fontWeight = FontWeight.Bold) },
+            title = { Text("اعطای مستقیم عضویت", fontWeight = FontWeight.Normal) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -851,7 +851,7 @@ fun AdminSpaceSubscriptionsDialogs(
         AlertDialog(
             onDismissRequest = { state.reviewingExecRequest = null },
             modifier = Modifier.testTag("admin_exec_workflow_dialog"),
-            title = { Text("مدیریت ۹ مرحله‌ای: ${req.title}", fontWeight = FontWeight.Bold) },
+            title = { Text("مدیریت ۹ مرحله‌ای: ${req.title}", fontWeight = FontWeight.Normal) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -946,7 +946,7 @@ fun AdminSpaceSubscriptionsDialogs(
         AlertDialog(
             onDismissRequest = { state.publishingExecVideo = null },
             modifier = Modifier.testTag("admin_publish_video_dialog"),
-            title = { Text("انتشار فیلم در آرشیو ${req.clubTitle}", fontWeight = FontWeight.Bold) },
+            title = { Text("انتشار فیلم در آرشیو ${req.clubTitle}", fontWeight = FontWeight.Normal) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -1020,7 +1020,7 @@ fun AdminSpaceSubscriptionsDialogs(
 
         AlertDialog(
             onDismissRequest = { state.showHallBannerDialog = false },
-            title = { Text(if (initial.id.isBlank()) "افزودن زیرساخت تالار" else "ویرایش زیرساخت تالار", fontWeight = FontWeight.Bold) },
+            title = { Text(if (initial.id.isBlank()) "افزودن زیرساخت تالار" else "ویرایش زیرساخت تالار", fontWeight = FontWeight.Normal) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),

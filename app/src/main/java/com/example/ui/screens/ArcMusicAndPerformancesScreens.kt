@@ -179,7 +179,7 @@ fun ArkMusicProgramContent(
                     text = "ART MUSIC | طرح بزرگ استعدادیابی موسیقی",
                     style = MaterialTheme.typography.titleLarge,
                     color = GoldLight,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     modifier = Modifier.testTag("art_music_main_title")
                 )
                 Text(
@@ -212,7 +212,7 @@ fun ArkMusicProgramContent(
                                 text = "۱. کشف استعداد",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = StageBurgundy,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = "این افراد چون دارای استعداد ذاتی هستند در معرض آموزش ناخودآگاه موسیقی قرار می‌گیرند و این افراد در صورت کشف یا افزودن سواد موسیقی به توانایی‌شان می‌توانند بدرخشند. اگر احساس می‌کنید دارای استعداد هستید و منتظر کشف شدن هستید، با شرکت در بخش برندینگ وارد این فاز از ART MUSIC شوید تا برای شما موسیقی، ویدیو و ترک صوتی تهیه شود و شما وارد فضای تولید محتوا شوید. و اگر هنوز شک و شبهه‌ای در توانایی شما وجود داشته باشد، با رفتن به فضای TRYNG و شرکت در رویدادهای مرتبط می‌توانید در این راه قدم بردارید.",
@@ -250,7 +250,7 @@ fun ArkMusicProgramContent(
                                                 textDirection = TextDirection.Ltr
                                             ),
                                             color = StageBurgundy,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.Medium,
                                             textAlign = TextAlign.Center
                                         )
                                         Spacer(Modifier.height(4.dp))
@@ -287,7 +287,7 @@ fun ArkMusicProgramContent(
                                                 textDirection = TextDirection.Ltr
                                             ),
                                             color = GoldLight,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.Medium,
                                             textAlign = TextAlign.Center
                                         )
                                         Spacer(Modifier.height(4.dp))
@@ -317,7 +317,7 @@ fun ArkMusicProgramContent(
                                 text = "۲. شکوفایی استعداد",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = ClassicalNavy,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = "این افراد دارای استعدادی ذاتی هستند که به دلایل مختلف پوشیده و پنهان است. از جمله این عوامل، عوامل محیطی، خانوادگی و یا عدم دریافت آموزش صحیحی است. این افراد با شناسایی باید در سیستم LEARNING وارد این فاز از ART MUSIC شوند و برای شکوفا شدن استعدادشان گام بردارند.",
@@ -347,7 +347,7 @@ fun ArkMusicProgramContent(
                                 text = "۳. پرورش استعداد",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = ClassicalNavy,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = "این افراد دارای استعداد هستند اما در صورتی که مانند گیاهان گلخانه مورد مراقبت قرار گیرند شانس موفقیت دارند. یکی از مهمترین مراقبت‌ها آموزش صحیح و درخور شأن این افراد است. با ورود به فاز آموزش بلندمدت و ثمربخش ART MUSIC به رشد و بالندگی خود کمک کنید.",
@@ -371,7 +371,7 @@ fun ArkMusicProgramContent(
                                 text = "۴. ساخت استعداد",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = ClassicalNavy,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = "این افراد دارای استعداد ذاتی نیستند، اما اگر شدیداً دلشان بخواهد که بااستعداد شوند و در جایگاه مستعدها قرار گیرند، این یک نشانه است که نشان می‌دهد آن‌ها دارای یک استعداد با قابلیت ترمیم یا قابلیت تصحیح هستند. با ورود به بخش LEARNING از ART MUSIC و با داشتن یک آموزش بلندمدت و ثمربخش از تمرین‌های ذهنی و فریلنسری که در این بخش موجود است به خودتان کمک کنید.",
@@ -420,7 +420,7 @@ private fun ArtMusicLearningCard(
                         textDirection = TextDirection.Ltr
                     ),
                     color = ClassicalNavy,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 Text(
                     text = "آموزش موسیقی BTMO",
@@ -536,14 +536,14 @@ fun ArcSubsectionDetailScreen(
                 accentColor = ClassicalNavy,
                 backgroundImageRes = R.drawable.img_hero_music_world
             ) {
-                Text("ARC MUSIC • ${subsection.title}", style = MaterialTheme.typography.headlineSmall, color = GoldLight, fontWeight = FontWeight.Bold)
+                Text("ARC MUSIC • ${subsection.title}", style = MaterialTheme.typography.headlineSmall, color = GoldLight, fontWeight = FontWeight.Medium)
                 Text(subsection.description, style = MaterialTheme.typography.bodyMedium, color = WarmWhite.copy(alpha = 0.9f))
                 LuxuryGoldButton(
                     onClick = { showRequestDialog = true },
                     darkStyle = false,
                     modifier = Modifier.fillMaxWidth().testTag("arc_request_button")
                 ) {
-                    Text("ارسال فرم درخواست / پیگیری ${subsection.title}", fontWeight = FontWeight.Bold)
+                    Text("ارسال فرم درخواست / پیگیری ${subsection.title}", fontWeight = FontWeight.Normal)
                 }
             }
         }
@@ -570,7 +570,7 @@ fun ArcSubsectionDetailScreen(
                                 modifier = Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(12.dp))
                             )
                         }
-                        Text(page.title, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                        Text(page.title, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
                         Text(page.content, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
@@ -727,7 +727,7 @@ fun PerformancesScreen(
                         Text(
                             text = label,
                             color = if (selectedTypeIndex == idx) GoldLight else WarmWhite.copy(alpha = 0.78f),
-                            fontWeight = if (selectedTypeIndex == idx) FontWeight.Bold else FontWeight.Normal
+                            fontWeight = if (selectedTypeIndex == idx) FontWeight.Medium else FontWeight.Normal
                         )
                     },
                     modifier = Modifier.testTag("venue_type_tab_$typeCode")
@@ -783,7 +783,7 @@ fun PerformancesScreen(
                                         text = "تالارها و مکان‌های برگزاری اجرا",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = DarkBrown,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Medium
                                     )
                                 }
                                 Text(
@@ -885,7 +885,7 @@ fun PerformancesScreen(
                                                 modifier = Modifier.weight(1f),
                                                 verticalArrangement = Arrangement.spacedBy(3.dp)
                                             ) {
-                                                Text(hall.name, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Bold)
+                                                Text(hall.name, style = MaterialTheme.typography.titleMedium, color = DarkBrown, fontWeight = FontWeight.Medium)
                                                 if (hall.address.isNotBlank()) {
                                                     Text(hall.address, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                 }
@@ -929,7 +929,7 @@ fun PerformancesScreen(
                         ) {
                             Text(
                                 text = com.example.ui.cms.mokCmsText("perf.club.join_btn", "ثبت فرم عضویت باشگاه تخصصی"),
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Normal
                             )
                         }
                     }
@@ -1014,14 +1014,14 @@ fun PerformancesScreen(
                                                     text = venue.name,
                                                     style = MaterialTheme.typography.titleMedium,
                                                     color = DarkBrown,
-                                                    fontWeight = FontWeight.Bold
+                                                    fontWeight = FontWeight.Medium
                                                 )
                                                 if (venue.styles.isNotBlank()) {
                                                     Text(
                                                         text = venue.styles,
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = stageAccent,
-                                                        fontWeight = FontWeight.SemiBold
+                                                        fontWeight = FontWeight.Normal
                                                     )
                                                 }
                                                 Text(
@@ -1301,7 +1301,7 @@ private fun SocietyClubSimpleCard(
                 text = venue.name,
                 style = MaterialTheme.typography.titleMedium,
                 color = MokDeepNavy,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
@@ -1446,7 +1446,7 @@ private fun SocietyFestivalNoticeBar(
                     text = notice.title,
                     style = MaterialTheme.typography.labelMedium,
                     color = WarmWhite,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1476,7 +1476,7 @@ private fun SocietyFestivalNoticeBar(
                                 text = formatCompactClock(remaining),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = GoldLight,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Normal,
                                 modifier = Modifier
                                     .padding(horizontal = 7.dp, vertical = 3.dp)
                                     .testTag("society_festival_countdown_clock")
@@ -1558,7 +1558,7 @@ private fun PerfSarayeHousePhotoCard(
                             text = "شاخه تخصصی",
                             style = MaterialTheme.typography.labelSmall,
                             color = GoldLight,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Normal,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
                     }
@@ -1569,7 +1569,7 @@ private fun PerfSarayeHousePhotoCard(
                         text = house.name,
                         style = MaterialTheme.typography.titleMedium,
                         color = GoldLight,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1686,7 +1686,7 @@ fun VenueDetailScreen(
                         modifier = Modifier.fillMaxWidth().height(175.dp).clip(RoundedCornerShape(14.dp))
                     )
                 }
-                Text(venue.name, style = MaterialTheme.typography.headlineSmall, color = GoldLight, fontWeight = FontWeight.Bold)
+                Text(venue.name, style = MaterialTheme.typography.headlineSmall, color = GoldLight, fontWeight = FontWeight.Medium)
                 if (venue.activityType.isNotBlank()) {
                     BetmoAccentBadge(text = "نوع فعالیت: ${venue.activityType}", accentColor = stageAccent)
                 }
@@ -1782,7 +1782,7 @@ fun VenueDetailScreen(
                             onClick = { onOpenEvent(ev.id) }
                         ) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(ev.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Bold)
+                                Text(ev.title, style = MaterialTheme.typography.titleSmall, color = DarkBrown, fontWeight = FontWeight.Medium)
                                 Text("${ev.dateText} • ${ev.location}", style = MaterialTheme.typography.bodySmall, color = DeepGold)
                             }
                         }
@@ -1818,7 +1818,7 @@ fun VenueDetailScreen(
                                         darkStyle = false,
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        Text("لینک رزرو", fontWeight = FontWeight.Bold)
+                                        Text("لینک رزرو", fontWeight = FontWeight.Normal)
                                     }
                                 }
                             }
@@ -1836,7 +1836,7 @@ fun VenueDetailScreen(
                                 border = BorderStroke(1.dp, DeepGold),
                                 modifier = Modifier.fillMaxWidth().height(48.dp)
                             ) {
-                                Text("همکاری و عضویت در تشکل‌های مرتبط", color = DarkBrown, fontWeight = FontWeight.SemiBold)
+                                Text("همکاری و عضویت در تشکل‌های مرتبط", color = DarkBrown, fontWeight = FontWeight.Normal)
                             }
                         }
                     }

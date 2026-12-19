@@ -32,7 +32,6 @@ test("Complete User Mobile Registration/Login, Bootstrap Admin Rotation, Ambassa
     firstName: "سهیل",
     lastName: "دولتمندی",
     phone: "09183596901",
-    nationalId: "1234567891",
     password: "UserPass1234",
     confirmPassword: "UserPass1234",
     organizationId: "org_university_student",
@@ -41,14 +40,12 @@ test("Complete User Mobile Registration/Login, Bootstrap Admin Rotation, Ambassa
   assert.equal(regOk.data.role, "USER");
   assert.equal(regOk.data.angelsStatus, "NONE");
   assert.equal(regOk.data.phoneVerified, false);
-  assert.equal(regOk.data.nationalId, "1234567891");
   assert.equal(regOk.data.identityComplete, true);
 
   const regDup = service.registerUser({
     firstName: "تست",
     lastName: "تکراری",
     phone: "+989183596901",
-    nationalId: "0012345679",
     password: "UserPass1234",
     confirmPassword: "UserPass1234",
   });
@@ -201,7 +198,6 @@ test("Granular RBAC, Admin Revocation, Org Manager Isolation, Student Onboarding
     firstName: "پارسا",
     lastName: "احمدی",
     phone: "09181119988",
-    nationalId: "0010000003",
     password: "StudentPass#1",
     confirmPassword: "StudentPass#1",
     role: "STUDENT",
@@ -216,7 +212,6 @@ test("Granular RBAC, Admin Revocation, Org Manager Isolation, Student Onboarding
     firstName: "کاربر",
     lastName: "متقلب",
     phone: "09182229988",
-    nationalId: "0010000011",
     password: "StudentPass#1",
     confirmPassword: "StudentPass#1",
     role: "ORG_MANAGER",
@@ -482,7 +477,6 @@ test("Master Prompt: HOUSE & CLUB chat rooms enforce MEMBERSHIP_REQUIRED until a
     firstName: "سهراب",
     lastName: "کرمی",
     phone: "09185550011",
-    nationalId: "0010000021",
     password: "UserPass#2026",
     confirmPassword: "UserPass#2026",
   });
@@ -571,7 +565,6 @@ test("RBAC 3-tier security: unverified designated numbers stay USER; verified Ow
     firstName: "سهیل",
     lastName: "دولتمندی",
     phone: "09189282867",
-    nationalId: "3259876545",
     password: "SoheilUserPass#2026",
     confirmPassword: "SoheilUserPass#2026",
   });
@@ -584,7 +577,6 @@ test("RBAC 3-tier security: unverified designated numbers stay USER; verified Ow
     firstName: "زهرا",
     lastName: "آرام",
     phone: "09183596901",
-    nationalId: "3251234560",
     password: "ZahraUserPass#2026",
     confirmPassword: "ZahraUserPass#2026",
   });
@@ -719,13 +711,11 @@ test("Admin session includes phoneVerified=true, full 7-field profile editing va
     firstName: "مدیر",
     lastName: "کل",
     phone: "۰۹۱۲۱۲۳۴۵۶۷",
-    nationalId: "۱۲۳۴۵۶۷۸۹۱",
     position: "SPECIALIZED",
     organizationId: "org_mok_main",
   });
   assert.equal(adminSelfEdit.ok, true);
   assert.equal(adminSelfEdit.data.phone, "09121234567");
-  assert.equal(adminSelfEdit.data.nationalId, "1234567891");
   assert.equal(adminSelfEdit.data.profileMeta.nationalId, undefined);
   assert.equal(adminSelfEdit.data.phoneVerified, true);
 
@@ -734,7 +724,6 @@ test("Admin session includes phoneVerified=true, full 7-field profile editing va
     firstName: "نگار",
     lastName: "احمدی",
     phone: "09120001122",
-    nationalId: "0020000006",
     password: "UserPass#2026",
     confirmPassword: "UserPass#2026",
   });
@@ -743,22 +732,10 @@ test("Admin session includes phoneVerified=true, full 7-field profile editing va
     firstName: "سارا",
     lastName: "رضایی",
     phone: "09120003344",
-    nationalId: "0010000003",
     password: "UserPass#2026",
     confirmPassword: "UserPass#2026",
   });
   assert.equal(u2.ok, true);
-
-  // Invalid national ID rejected
-  const badNid = service.updateOwnProfile({
-    token: u1.data.token,
-    firstName: "نگار",
-    lastName: "احمدی",
-    nationalId: "12345",
-  });
-  assert.equal(badNid.ok, false);
-  assert.equal(badNid.status, 400);
-  assert.equal(badNid.code, "INVALID_NATIONAL_ID");
 
   // Duplicate phone rejected
   const dupPhone = service.updateOwnProfile({
@@ -789,13 +766,12 @@ test("Admin session includes phoneVerified=true, full 7-field profile editing va
   assert.equal(escAngels.ok, false);
   assert.equal(escAngels.status, 403);
 
-  // Authorized user update succeeds with phone update + re-issued token + nationalId + position + organizationId
+  // Authorized user update succeeds with phone update + re-issued token + position + organizationId
   const userEdit = service.updateOwnProfile({
     token: u1.data.token,
     firstName: "نگار",
     lastName: "محمدی",
     phone: "۰۹۱۲۹۹۹۸۸۷۷",
-    nationalId: "0012345679",
     position: "ATLAS",
     organizationId: "org_artists_atlas",
     primaryInstrument: "کمانچه",
@@ -804,7 +780,6 @@ test("Admin session includes phoneVerified=true, full 7-field profile editing va
   assert.equal(userEdit.data.phone, "09129998877");
   assert.equal(userEdit.data.position, "ATLAS");
   assert.equal(userEdit.data.organizationId, "org_artists_atlas");
-  assert.equal(userEdit.data.nationalId, "0012345679");
   assert.equal(userEdit.data.profileMeta.nationalId, undefined);
   assert.ok(userEdit.data.token !== u1.data.token);
 
@@ -832,7 +807,6 @@ test("Admin session includes phoneVerified=true, full 7-field profile editing va
         firstName: "نگار",
         lastName: "محمدی",
         phone: "09129998877",
-        nationalId: "0012345679",
         position: "ANGELS",
         organizationId: "org_angels",
         role: "AMBASSADOR",
@@ -845,7 +819,6 @@ test("Admin session includes phoneVerified=true, full 7-field profile editing va
     assert.equal(updatedJson.angelsStatus, "APPROVED");
     assert.equal(updatedJson.position, "ANGELS");
     assert.equal(updatedJson.organizationId, "org_angels");
-    assert.equal(updatedJson.nationalId, "0012345679");
     assert.equal(updatedJson.profileMeta.nationalId, undefined);
   } finally {
     httpServer.close();
@@ -870,106 +843,52 @@ test("Section 1.1 & 1.2: Strict National ID Checksum, Duplicate Guard, Privacy S
     confirmPassword: "OwnerGalleryPass#2026!",
   }).data.token;
 
-  // Checksum & identical-digit rejections on registration
-  assert.equal(
-    service.registerUser({
-      firstName: "علی",
-      lastName: "رضایی",
-      phone: "09181112233",
-      nationalId: "0000000000",
-      password: "Password#2026",
-      confirmPassword: "Password#2026",
-    }).code,
-    "INVALID_NATIONAL_ID"
-  );
-  assert.equal(
-    service.registerUser({
-      firstName: "علی",
-      lastName: "رضایی",
-      phone: "09181112233",
-      nationalId: "1234567890",
-      password: "Password#2026",
-      confirmPassword: "Password#2026",
-    }).code,
-    "INVALID_NATIONAL_ID"
-  );
-  assert.equal(
-    service.registerUser({
-      firstName: "علی",
-      lastName: "رضایی",
-      phone: "09181112233",
-      password: "Password#2026",
-      confirmPassword: "Password#2026",
-    }).code,
-    "MISSING_NATIONAL_ID"
-  );
-
-  // Register user 1 with Persian digits national ID
+  // Register user 1 and user 2 cleanly without national ID
   const user1 = service.registerUser({
     firstName: "نیما",
     lastName: "شریفی",
     phone: "09183334455",
-    nationalId: "۱۲۳۴۵۶۷۸۹۱",
     password: "Password#2026",
     confirmPassword: "Password#2026",
   });
   assert.equal(user1.ok, true);
-  assert.equal(user1.data.nationalId, "1234567891");
   assert.equal(user1.data.identityComplete, true);
 
-  // Duplicate national ID rejected with 409 DUPLICATE_NATIONAL_ID
-  const dupNid = service.registerUser({
-    firstName: "بهرام",
-    lastName: "کریمی",
-    phone: "09183339988",
-    nationalId: "1234567891",
-    password: "Password#2026",
-    confirmPassword: "Password#2026",
-  });
-  assert.equal(dupNid.ok, false);
-  assert.equal(dupNid.status, 409);
-  assert.equal(dupNid.code, "DUPLICATE_NATIONAL_ID");
-
-  // Register user 2 cleanly
   const user2 = service.registerUser({
     firstName: "رویا",
     lastName: "احمدی",
     phone: "09187778899",
-    nationalId: "0012345679",
     password: "Password#2026",
     confirmPassword: "Password#2026",
   });
   assert.equal(user2.ok, true);
 
-  // Privacy guard: National ID must NOT leak in listUsers, portal sync, presence, chat oversight, or audit logs
+  // Privacy guard: National ID must not appear in listUsers, portal sync, presence, chat oversight, or audit logs
   const listedUsers = service.listUsers({ token: ownerToken });
   assert.equal(listedUsers.ok, true);
-  const serializedUsers = JSON.stringify(listedUsers.data);
-  assert.equal(serializedUsers.includes("1234567891"), false);
-  assert.equal(serializedUsers.includes("0012345679"), false);
+  assert.equal(JSON.stringify(listedUsers.data).includes("nationalId"), false);
 
   const syncData = service.getPortalSync();
-  assert.equal(JSON.stringify(syncData.data).includes("1234567891"), false);
+  assert.equal(JSON.stringify(syncData.data).includes("nationalId"), false);
 
   const oversight = service.getAdminChatOversight({ token: ownerToken });
-  assert.equal(JSON.stringify(oversight.data).includes("1234567891"), false);
+  assert.equal(JSON.stringify(oversight.data).includes("nationalId"), false);
 
   const audits = service.listAuditLogs({ token: ownerToken });
-  assert.equal(JSON.stringify(audits.data).includes("1234567891"), false);
+  assert.equal(JSON.stringify(audits.data).includes("nationalId"), false);
 
-  // Legacy incomplete user gets identityComplete=false and missingIdentityFields=["nationalId"]
+  // Legacy incomplete user missing lastName gets identityComplete=false and missingIdentityFields=["lastName"]
   service.state.users["legacy_u1"] = {
     userId: "legacy_u1",
     firstName: "قدیمی",
-    lastName: "عضو",
+    lastName: "",
     phone: "09185554433",
-    nationalId: "",
     role: "USER",
-    profileMeta: { nationalId: "1234567890" },
+    profileMeta: {},
   };
   const legacyListItem = service.listUsers({ token: ownerToken }).data.users.find((u) => u.userId === "legacy_u1");
   assert.equal(legacyListItem.identityComplete, false);
-  assert.deepEqual(legacyListItem.missingIdentityFields, ["nationalId"]);
+  assert.deepEqual(legacyListItem.missingIdentityFields, ["lastName"]);
 
   // Valid minimal JPEG bytes (SOI + EOI) for HTTP photo gallery & media signature tests
   const validJpegBase64 = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0xff, 0xd9]).toString("base64");

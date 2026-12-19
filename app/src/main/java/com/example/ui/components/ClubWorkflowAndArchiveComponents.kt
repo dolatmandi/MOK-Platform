@@ -99,7 +99,7 @@ fun ClubNineStageRequestCard(
                     text = request.title,
                     style = MaterialTheme.typography.titleSmall,
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     modifier = Modifier.weight(1f)
                 )
                 BetmoAccentBadge(
@@ -138,7 +138,7 @@ fun ClubNineStageRequestCard(
                     text = "فرآیند ۹ مرحله‌ای اجرا و پشتیبانی MOK",
                     style = MaterialTheme.typography.labelSmall,
                     color = DeepGold,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Normal
                 )
                 ClubPerformanceWorkflow.nineStages.forEach { stage ->
                     val completed = activeStep > 0 && activeStep >= stage.stepNumber
@@ -161,7 +161,7 @@ fun ClubNineStageRequestCard(
                             text = stage.labelFa,
                             style = MaterialTheme.typography.labelSmall,
                             color = if (isCurrent) accentColor else if (completed) DarkBrown else DarkBrown.copy(alpha = 0.52f),
-                            fontWeight = if (isCurrent || completed) FontWeight.Bold else FontWeight.Normal
+                            fontWeight = if (isCurrent || completed) FontWeight.Medium else FontWeight.Normal
                         )
                     }
                 }
@@ -188,7 +188,7 @@ fun ClubNineStageRequestCard(
                 ) {
                     Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         if (request.hallAssignment.isNotBlank()) {
-                            Text("تالار اجرا: ${request.hallAssignment}", style = MaterialTheme.typography.labelSmall, color = ClassicalNavy, fontWeight = FontWeight.Bold)
+                            Text("تالار اجرا: ${request.hallAssignment}", style = MaterialTheme.typography.labelSmall, color = ClassicalNavy, fontWeight = FontWeight.Normal)
                         }
                         if (request.scheduledDateTimeText.isNotBlank()) {
                             Text("زمان اجرا: ${request.scheduledDateTimeText}", style = MaterialTheme.typography.labelSmall, color = DarkBrown)
@@ -204,7 +204,7 @@ fun ClubNineStageRequestCard(
                     text = "پاسخ مدیریت: ${request.adminNote}",
                     style = MaterialTheme.typography.labelMedium,
                     color = TraditionalJade,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Normal
                 )
             }
             if (request.publishedVideoMediaId.isNotBlank()) {
@@ -252,7 +252,7 @@ fun ClubTrainingAndLogisticsCards(
                     text = "۷. آموزش و پشتیبانی تیم MOK",
                     style = MaterialTheme.typography.titleMedium,
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
             }
             Text(
@@ -287,7 +287,7 @@ fun ClubTrainingAndLogisticsCards(
                     text = "۸. هماهنگی تالار و تجهیزات",
                     style = MaterialTheme.typography.titleMedium,
                     color = DarkBrown,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
             }
             Text(
@@ -303,7 +303,7 @@ fun ClubTrainingAndLogisticsCards(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(req.title, style = MaterialTheme.typography.labelLarge, color = DarkBrown, fontWeight = FontWeight.Bold)
+                            Text(req.title, style = MaterialTheme.typography.labelLarge, color = DarkBrown, fontWeight = FontWeight.Medium)
                             if (req.hallAssignment.isNotBlank()) Text("تالار: ${req.hallAssignment}", style = MaterialTheme.typography.bodySmall, color = ClassicalNavy)
                             if (req.scheduledDateTimeText.isNotBlank()) Text("زمان: ${req.scheduledDateTimeText}", style = MaterialTheme.typography.bodySmall, color = DarkBrown)
                             if (req.equipmentNeeds.isNotBlank()) Text("تجهیزات: ${req.equipmentNeeds}", style = MaterialTheme.typography.bodySmall, color = DarkBrown.copy(alpha = 0.8f))
@@ -354,7 +354,7 @@ fun LazyListScope.clubVideoArchiveAndCommentsSection(
                             text = "۹ و ۱۰. آرشیو فیلم اجراهای کلوب و نظرات کاربران",
                             style = MaterialTheme.typography.titleMedium,
                             color = DarkBrown,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                     }
                     BetmoAccentBadge(
@@ -473,7 +473,7 @@ private fun ClubArchiveVideoHeaderCard(
                 text = video.title,
                 style = MaterialTheme.typography.titleSmall,
                 color = DarkBrown,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
             if (video.description.isNotBlank()) {
                 Text(
@@ -493,13 +493,13 @@ private fun ClubArchiveVideoHeaderCard(
             ) {
                 Icon(Icons.Default.PlayCircleOutline, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
-                Text("تماشای فیلم اجرا", fontWeight = FontWeight.Bold)
+                Text("تماشای فیلم اجرا", fontWeight = FontWeight.Normal)
             }
             Text(
                 text = "نظرات و بازخورد کاربران (${JalaliCalendar.toPersianDigits(commentsCount.toString())})",
                 style = MaterialTheme.typography.labelLarge,
                 color = DarkBrown,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
         }
     }
@@ -538,7 +538,7 @@ private fun ClubArchiveSingleCommentRow(
                     text = "${comment.userName} • ${comment.createdAtText}",
                     style = MaterialTheme.typography.labelSmall,
                     color = accentColor,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Normal
                 )
                 if (isAdmin) {
                     TextButton(
@@ -639,7 +639,7 @@ private fun ClubArchiveSingleCommentRow(
                                         text = "پاسخ ${reply.userName} • ${reply.createdAtText}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = ClassicalNavy,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Normal
                                     )
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         IconButton(
@@ -748,7 +748,7 @@ fun ClubVideoArchiveAndCommentsSection(
                         text = "۹ و ۱۰. آرشیو فیلم اجراهای کلوب و نظرات کاربران",
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                 }
                 BetmoAccentBadge(
@@ -847,7 +847,7 @@ private fun ClubArchiveVideoCard(
                 text = video.title,
                 style = MaterialTheme.typography.titleSmall,
                 color = DarkBrown,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
             if (video.description.isNotBlank()) {
                 Text(
@@ -867,7 +867,7 @@ private fun ClubArchiveVideoCard(
             ) {
                 Icon(Icons.Default.PlayCircleOutline, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
-                Text("تماشای فیلم اجرا", fontWeight = FontWeight.Bold)
+                Text("تماشای فیلم اجرا", fontWeight = FontWeight.Normal)
             }
 
             HorizontalDivider(color = DeepGold.copy(alpha = 0.22f))
@@ -875,7 +875,7 @@ private fun ClubArchiveVideoCard(
                 text = "نظرات و بازخورد کاربران (${JalaliCalendar.toPersianDigits(videoComments.size.toString())})",
                 style = MaterialTheme.typography.labelLarge,
                 color = DarkBrown,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
 
             topLevel.forEach { comment ->
@@ -898,7 +898,7 @@ private fun ClubArchiveVideoCard(
                                 text = "${comment.userName} • ${comment.createdAtText}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = accentColor,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Normal
                             )
                             if (isAdmin) {
                                 TextButton(
@@ -971,7 +971,7 @@ private fun ClubArchiveVideoCard(
                                                     text = "پاسخ ${reply.userName}",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = TraditionalJade,
-                                                    fontWeight = FontWeight.Bold
+                                                    fontWeight = FontWeight.Normal
                                                 )
                                                 Text(reply.body, style = MaterialTheme.typography.bodySmall, color = DarkBrown)
                                             }

@@ -78,13 +78,13 @@ fun OptionalAppUpdateDialog(
                         text = "نسخه جدید برنامه MOK منتشر شد",
                         style = MaterialTheme.typography.titleMedium,
                         color = DarkBrown,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = "نسخه ${JalaliCalendar.toPersianDigits(latestVerDisplay)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = TraditionalJade,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Normal
                     )
                 }
             }
@@ -115,7 +115,7 @@ fun OptionalAppUpdateDialog(
                             }",
                             style = MaterialTheme.typography.labelMedium,
                             color = TraditionalJade,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Normal
                         )
                         if (cfg.releaseDateText.isNotBlank()) {
                             Text(
@@ -133,7 +133,7 @@ fun OptionalAppUpdateDialog(
                             text = "تغییرات این نسخه:",
                             style = MaterialTheme.typography.labelMedium,
                             color = ClassicalNavy,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Normal
                         )
                         Text(
                             text = cfg.releaseNotes,
@@ -184,7 +184,7 @@ fun OptionalAppUpdateDialog(
                 ) {
                     Icon(Icons.Default.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(cfg.actionLabel.ifBlank { "دریافت نسخه جدید" }, fontWeight = FontWeight.Bold)
+                    Text(cfg.actionLabel.ifBlank { "دریافت نسخه جدید" }, fontWeight = FontWeight.Normal)
                 }
             }
         },
@@ -195,7 +195,7 @@ fun OptionalAppUpdateDialog(
                     .heightIn(min = 48.dp)
                     .testTag("app_update_optional_dismiss_btn")
             ) {
-                Text("بعداً یادآوری کن", color = DarkBrown, fontWeight = FontWeight.SemiBold)
+                Text("بعداً یادآوری کن", color = DarkBrown, fontWeight = FontWeight.Normal)
             }
         }
     )
@@ -239,13 +239,13 @@ fun ForcedAppUpdateBlockingDialog(
                         text = "به‌روزرسانی ضروری برنامه MOK",
                         style = MaterialTheme.typography.titleMedium,
                         color = StageBurgundy,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = "برای ادامه استفاده، نسخه ${JalaliCalendar.toPersianDigits(latestVerDisplay)} الزامی است",
                         style = MaterialTheme.typography.labelSmall,
                         color = DarkBrown,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Normal
                     )
                 }
             }
@@ -276,7 +276,7 @@ fun ForcedAppUpdateBlockingDialog(
                             }",
                             style = MaterialTheme.typography.labelMedium,
                             color = StageBurgundy,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Normal
                         )
                         if (cfg.minSupportedVersionCode > 0 || cfg.minSupportedVersionName.isNotBlank()) {
                             val minStr = cfg.minSupportedVersionName.ifBlank { cfg.minSupportedVersionCode.toString() }
@@ -302,7 +302,7 @@ fun ForcedAppUpdateBlockingDialog(
                             text = "توضیحات نسخه جدید:",
                             style = MaterialTheme.typography.labelMedium,
                             color = ClassicalNavy,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Normal
                         )
                         Text(
                             text = cfg.releaseNotes,
@@ -340,7 +340,7 @@ fun ForcedAppUpdateBlockingDialog(
                         ) {
                             Icon(Icons.Default.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(cfg.actionLabel.ifBlank { "دریافت نسخه جدید" }, fontWeight = FontWeight.Bold)
+                            Text(cfg.actionLabel.ifBlank { "دریافت نسخه جدید" }, fontWeight = FontWeight.Normal)
                         }
                         OutlinedButton(
                             onClick = { UrlUtils.openExternalBrowser(context, cfg.downloadUrl) },
@@ -350,7 +350,7 @@ fun ForcedAppUpdateBlockingDialog(
                         ) {
                             Icon(Icons.Default.OpenInBrowser, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("باز کردن لینک در مرورگر", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text("باز کردن لینک در مرورگر", style = com.example.ui.theme.MokTypography.buttonSecondary)
                         }
                     } else {
                         Text(
@@ -372,8 +372,7 @@ fun ForcedAppUpdateBlockingDialog(
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = if (isChecking) "در حال استعلام از سرور..." else "بررسی مجدد وضعیت نسخه از سرور",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
+                            style = com.example.ui.theme.MokTypography.buttonSecondary
                         )
                     }
 
@@ -395,8 +394,8 @@ fun ForcedAppUpdateBlockingDialog(
                             Text(
                                 text = "تنظیمات به‌روزرسانی مدیران",
                                 color = ClassicalNavy,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
+                                style = com.example.ui.theme.MokTypography.buttonSecondary,
+                                fontWeight = FontWeight.Medium
                             )
                         }
                     }

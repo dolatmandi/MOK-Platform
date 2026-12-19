@@ -170,23 +170,18 @@ class AccountRecoveryFlowTest {
 
         composeRule.onNodeWithTag("forgot_password_button").performScrollTo().performClick()
         composeRule.onNodeWithTag("recovery_phone_input").performTextInput("09123456789")
-        composeRule.onNodeWithTag("recovery_national_id_input").performTextInput("1234567891")
+        composeRule.onNodeWithTag("recovery_full_name_input").performTextInput("سارا کریمی")
         composeRule.onNodeWithTag("recovery_submit_button").performClick()
 
         composeRule.waitUntil(timeoutMillis = 5_000) { recovered != null }
         val bundle = recovered!!
         assertEquals("u_original_42", bundle.session.userId)
         assertEquals("سارا کریمی", bundle.session.displayName)
-        assertEquals("", bundle.session.nationalId)
         assertEquals(3, bundle.restoredSectionMemberships.size)
         assertEquals(SectionType.CLUB, bundle.restoredSectionMemberships[0].sectionType)
         assertEquals(SectionMembershipStatus.ACTIVE, bundle.restoredSectionMemberships[0].status)
         assertEquals(SectionMembershipStatus.PENDING, bundle.restoredSectionMemberships[1].status)
         assertEquals(SectionMembershipStatus.SUSPENDED, bundle.restoredSectionMemberships[2].status)
-
-        composeRule.onAllNodesWithText("1234567891", substring = true).fetchSemanticsNodes().let {
-            assertTrue("National ID must never be rendered in recovery confirmation text", it.isEmpty())
-        }
     }
 
     @Test
@@ -208,7 +203,7 @@ class AccountRecoveryFlowTest {
 
         composeRule.onNodeWithTag("forgot_password_button").performScrollTo().performClick()
         composeRule.onNodeWithTag("recovery_phone_input").performTextInput("09123456789")
-        composeRule.onNodeWithTag("recovery_national_id_input").performTextInput("1234567891")
+        composeRule.onNodeWithTag("recovery_full_name_input").performTextInput("سارا کریمی")
         composeRule.onNodeWithTag("recovery_submit_button").performClick()
 
         composeRule.waitUntil(timeoutMillis = 5_000) {
@@ -240,17 +235,13 @@ class AccountRecoveryFlowTest {
 
         composeRule.onNodeWithTag("forgot_password_button").performScrollTo().performClick()
         composeRule.onNodeWithTag("recovery_phone_input").performTextInput("09123456789")
-        composeRule.onNodeWithTag("recovery_national_id_input").performTextInput("1234567891")
+        composeRule.onNodeWithTag("recovery_full_name_input").performTextInput("سارا کریمی")
         composeRule.onNodeWithTag("recovery_submit_button").performClick()
 
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithTag("recovery_lockout_banner").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("recovery_lockout_banner").performScrollTo().assertIsDisplayed()
-        composeRule.onAllNodesWithText("1234567891", substring = true).fetchSemanticsNodes().let { nodes ->
-            val nonInputLeaks = nodes.filter { !it.config.contains(SemanticsProperties.EditableText) }
-            assertTrue("National ID must never be leaked on error/lockout text", nonInputLeaks.isEmpty())
-        }
     }
 
     @Test
@@ -272,7 +263,6 @@ class AccountRecoveryFlowTest {
         composeRule.onNodeWithTag("identity_change_new_phone_input").performScrollTo().performTextInput("09120000002")
         composeRule.onNodeWithTag("identity_change_first_name_input").performScrollTo().performTextInput("امیر")
         composeRule.onNodeWithTag("identity_change_last_name_input").performScrollTo().performTextInput("رضایی")
-        composeRule.onNodeWithTag("identity_change_national_id_input").performScrollTo().performTextInput("1234567891")
         composeRule.onNodeWithTag("identity_change_reason_input").performScrollTo().performTextInput("تعویض سیم‌کارت")
         composeRule.onNodeWithTag("identity_change_submit_button").performClick()
 

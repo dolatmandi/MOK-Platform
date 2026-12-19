@@ -70,7 +70,6 @@ class MokAdminPushVoiceTest {
             firstName = "علی",
             lastName = "کرمی",
             phone = "09181112233",
-            nationalCode = "3250112233",
             membershipCategory = "نوازنده",
             userLevel = "مدیر تشکل",
             managedOrganizationId = "org_1",

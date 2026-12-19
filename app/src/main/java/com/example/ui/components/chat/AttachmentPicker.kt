@@ -81,7 +81,7 @@ fun ChatAttachmentPickerSheet(
                 text = "ارسال پیوست و چندرسانه‌ای",
                 style = MaterialTheme.typography.titleMedium,
                 color = palette.headerContent,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
             Text(
                 text = "حداکثر حجم مجاز: تصویر ${formatBubbleFileSize(uploadConfig.maxImageBytes)} • ویدئو ${formatBubbleFileSize(uploadConfig.maxVideoBytes)} • فایل ${formatBubbleFileSize(uploadConfig.maxFileBytes)}",
@@ -200,7 +200,7 @@ private fun AttachmentOptionTile(
                 text = title,
                 style = MaterialTheme.typography.labelMedium,
                 color = palette.headerContent,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Normal,
                 maxLines = 1
             )
         }
@@ -294,7 +294,7 @@ fun ChatUploadQueuePanel(
                         text = "پیش‌نمایش تصاویر آماده ارسال (${JalaliCalendar.toPersianDigits(stagedAttachments.size.toString())} مورد)",
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.accent,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Normal
                     )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(stagedAttachments, key = { it.url }) { item ->

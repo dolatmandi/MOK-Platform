@@ -24,7 +24,6 @@ data class ProcessedProfileImage(
 
 object IdentityValidators {
     private val MOBILE_REGEX = Regex("^09\\d{9}$")
-    private val TEN_DIGITS_REGEX = Regex("^\\d{10}$")
 
     fun normalizeDigits(raw: String): String {
         if (raw.isEmpty()) return ""
@@ -51,23 +50,6 @@ object IdentityValidators {
     }
 
     fun isValidIranianMobile(raw: String): Boolean = normalizeIranianMobile(raw) != null
-
-    fun normalizeNationalId(raw: String): String {
-        return normalizeDigits(raw).replace(Regex("[\\s\\-]+"), "")
-    }
-
-    fun isValidIranianNationalId(raw: String): Boolean {
-        val digits = normalizeNationalId(raw)
-        if (!TEN_DIGITS_REGEX.matches(digits)) return false
-        if (digits.all { it == digits[0] }) return false
-        var weightedSum = 0
-        for (i in 0 until 9) {
-            weightedSum += (digits[i] - '0') * (10 - i)
-        }
-        val remainder = weightedSum % 11
-        val expectedCheckDigit = if (remainder < 2) remainder else 11 - remainder
-        return (digits[9] - '0') == expectedCheckDigit
-    }
 
     private val PUBLIC_USERNAME_REGEX = Regex("^[a-z][a-z0-9_]{2,23}$")
     private val RESERVED_PUBLIC_USERNAMES = setOf(
@@ -105,27 +87,16 @@ object IdentityValidators {
 
     fun isValidPublicUsername(raw: String): Boolean = validatePublicUsername(raw).first != null
 
-    fun maskNationalId(raw: String): String {
-        val digits = normalizeNationalId(raw)
-        return when {
-            digits.isBlank() -> "ثبت‌نشده"
-            digits.length >= 6 -> "${digits.take(3)}****${digits.takeLast(3)}"
-            else -> "****"
-        }
-    }
-
     fun computeMissingIdentityFields(
         firstName: String,
         lastName: String,
         phone: String,
-        nationalId: String,
         isAdminSession: Boolean = false
     ): List<String> {
         val missing = mutableListOf<String>()
         if (firstName.trim().length < 2) missing += "firstName"
         if (!isAdminSession && lastName.trim().length < 2) missing += "lastName"
         if (!isAdminSession && normalizeIranianMobile(phone) == null) missing += "phone"
-        if (!isAdminSession && !isValidIranianNationalId(nationalId)) missing += "nationalId"
         return missing
     }
 }

@@ -112,20 +112,19 @@ test("Part 2 MOK Admin Center: Unified Capacity, User Database, Duplicate Phone 
 
   // Register 4 users:
   // u1 & u2 active/pending members, u3 ordinary user with 0 memberships, u4 duplicate phone account
-  const reg = (firstName, lastName, phone, nid) =>
+  const reg = (firstName, lastName, phone) =>
     service.registerUser({
       firstName,
       lastName,
       phone,
-      nationalId: nid,
       password: "UserPass123!",
       confirmPassword: "UserPass123!",
       organizationId: "org_civic",
     });
 
-  const u1Res = reg("سارا", "محمدی", "09121112233", "1234567891");
-  const u2Res = reg("امیر", "حسینی", "09122223344", "0012345679");
-  const u3Res = reg("نرگس", "کریمی", "09123334455", "0067749828");
+  const u1Res = reg("سارا", "محمدی", "09121112233");
+  const u2Res = reg("امیر", "حسینی", "09122223344");
+  const u3Res = reg("نرگس", "کریمی", "09123334455");
   assert.equal(u1Res.ok && u2Res.ok && u3Res.ok, true);
 
   // Inject duplicate phone user manually (simulating legacy duplicate account with 09121112233 / +989121112233)
@@ -135,7 +134,6 @@ test("Part 2 MOK Admin Center: Unified Capacity, User Database, Duplicate Phone 
     lastName: "محمدی",
     fullName: "سارا محمدی (حساب دوم)",
     phone: "09121112233",
-    nationalId: "1234567891",
     role: "USER",
     createdAt: new Date(now - 5 * DAY_MS).toISOString(),
     updatedAt: new Date(now - 5 * DAY_MS).toISOString(),

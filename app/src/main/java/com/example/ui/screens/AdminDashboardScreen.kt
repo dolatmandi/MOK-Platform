@@ -692,7 +692,7 @@ fun AdminDashboardScreen(
                         text = cmsConfig.resolveText("admin.header.title", "پنل مدیریت MOK"),
                         style = MaterialTheme.typography.titleMedium,
                         color = MokAdminPalette.TextOnNavy,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -721,7 +721,7 @@ fun AdminDashboardScreen(
                             text = cmsConfig.resolveText("admin.tools.btn_center", "ابزارهای مدیریت"),
                             style = MaterialTheme.typography.labelMedium,
                             color = MokAdminPalette.TextOnNavy,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Normal
                         )
                     }
                     IconButton(onClick = {
@@ -884,13 +884,13 @@ fun AdminDashboardScreen(
                             text = cmsConfig.resolveText("admin.menu.section_title", "منوی اصلی پنل مدیریت"),
                             style = MaterialTheme.typography.titleSmall,
                             color = MokAdminPalette.Navy900,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         Text(
                             text = "${JalaliCalendar.toPersianDigits(visibleTiles.size.toString())} بخش مجاز",
                             style = MaterialTheme.typography.labelSmall,
                             color = MokAdminPalette.TextMuted,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Normal
                         )
                     }
                 }
@@ -987,7 +987,7 @@ fun AdminDashboardScreen(
                         Text(
                             text = cmsConfig.resolveText("admin.back_to_grid.label", "بازگشت به منوی مدیریت"),
                             color = MokAdminPalette.Navy900,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Normal
                         )
                     }
                     Surface(
@@ -999,7 +999,7 @@ fun AdminDashboardScreen(
                             text = activeTile.title,
                             style = MaterialTheme.typography.labelSmall,
                             color = MokAdminPalette.Navy800,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Normal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -1641,7 +1641,7 @@ fun AdminDashboardScreen(
                                 ) {
                                     Icon(Icons.Default.PictureAsPdf, contentDescription = null, tint = DarkBrown)
                                     Spacer(Modifier.width(4.dp))
-                                    Text("خروجی PDF", color = DarkBrown, fontWeight = FontWeight.Bold)
+                                    Text("خروجی PDF", color = DarkBrown, fontWeight = FontWeight.Normal)
                                 }
                                 OutlinedButton(
                                     onClick = {
@@ -2048,7 +2048,6 @@ fun AdminDashboardScreen(
                 firstName = profile.firstName,
                 lastName = profile.lastName,
                 phone = profile.phone,
-                nationalCode = profile.nationalCode,
                 membershipCategory = profile.membershipCategory,
                 userLevel = profile.userLevel,
                 membershipStatus = profile.membershipStatus,
@@ -2076,7 +2075,6 @@ fun AdminDashboardScreen(
                     firstName = profile.firstName,
                     lastName = profile.lastName,
                     phone = profile.phone,
-                    nationalCode = profile.nationalCode,
                     membershipCategory = profile.membershipCategory,
                     userLevel = profile.userLevel,
                     membershipStatus = profile.membershipStatus,
@@ -2162,7 +2160,6 @@ fun AdminDashboardScreen(
                     firstName = profile.firstName,
                     lastName = profile.lastName,
                     phone = profile.phone,
-                    nationalCode = profile.nationalCode,
                     membershipCategory = profile.membershipCategory
                 )
             }
@@ -2515,7 +2512,7 @@ private fun AdminAddButton(label: String, onClick: () -> Unit) {
     ) {
         Icon(Icons.Default.Add, contentDescription = null, tint = MokAdminPalette.TextOnNavy)
         Spacer(Modifier.width(6.dp))
-        Text(label, fontWeight = FontWeight.Bold)
+        Text(label, fontWeight = FontWeight.Normal)
     }
 }
 
@@ -2557,7 +2554,7 @@ private fun AdminMenuGridTile(
                         text = JalaliCalendar.toPersianDigits(tile.badgeCount.coerceAtMost(99).toString()),
                         style = MaterialTheme.typography.labelSmall,
                         color = MokAdminPalette.TextOnNavy,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Normal,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                     )
                 }
@@ -2587,7 +2584,7 @@ private fun AdminMenuGridTile(
                     text = tile.title,
                     style = MaterialTheme.typography.labelMedium,
                     color = MokAdminPalette.Navy900,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Normal,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -2622,7 +2619,7 @@ private fun AdminItemRow(
                     title,
                     style = MaterialTheme.typography.titleSmall,
                     color = MokAdminPalette.Navy900,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 Text(
                     subtitle,
@@ -2677,7 +2674,7 @@ private fun ContactSettingsEditorCard(current: ContactSettings, onSave: (Contact
                 "تنظیمات مرکزی تماس MOK",
                 style = MaterialTheme.typography.titleMedium,
                 color = MokAdminPalette.Navy900,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
             OutlinedTextField(value = academyName, onValueChange = { academyName = it }, label = { Text("نام پلتفرم") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = teacherName, onValueChange = { teacherName = it }, label = { Text("مسئول هماهنگی") }, modifier = Modifier.fillMaxWidth().testTag("admin_teacher_name_input"))
@@ -2709,7 +2706,7 @@ private fun ContactSettingsEditorCard(current: ContactSettings, onSave: (Contact
                 ),
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.fillMaxWidth().height(48.dp).testTag("admin_save_contact_button")
-            ) { Text("ذخیره تنظیمات تماس", fontWeight = FontWeight.Bold) }
+            ) { Text("ذخیره تنظیمات تماس", fontWeight = FontWeight.Normal) }
         }
     }
 }

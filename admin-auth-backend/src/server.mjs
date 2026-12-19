@@ -1884,6 +1884,37 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         );
       }
 
+      if (req.method === "GET" && url.pathname === "/api/app/update-status") {
+        const installedVersionCode = url.searchParams.get("versionCode") || "0";
+        const installedVersionName = url.searchParams.get("versionName") || "";
+        const result = typeof authService.getAppUpdateStatus === "function"
+          ? await authService.getAppUpdateStatus({ installedVersionCode, installedVersionName })
+          : { ok: false, status: 501, code: "NOT_IMPLEMENTED", message: "سرویس بررسی نسخه فعال نیست." };
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message },
+          nowMs()
+        );
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/admin/app-update") {
+        const body = await readJsonBody(req);
+        const result = typeof authService.saveAppUpdateConfig === "function"
+          ? await authService.saveAppUpdateConfig({
+              token: extractBearer(req),
+              config: body?.config && typeof body.config === "object" ? body.config : body,
+              confirmRollback: Boolean(body?.confirmRollback),
+            })
+          : { ok: false, status: 501, code: "NOT_IMPLEMENTED", message: "سرویس مدیریت به‌روزرسانی فعال نیست." };
+        return sendJson(
+          res,
+          result.status,
+          result.ok ? result.data : { error: result.code, message: result.message },
+          nowMs()
+        );
+      }
+
       if (req.method === "GET" && url.pathname === "/api/portal/tickets") {
         const result = await authService.listSupportTickets({ token: extractBearer(req) });
         return sendJson(

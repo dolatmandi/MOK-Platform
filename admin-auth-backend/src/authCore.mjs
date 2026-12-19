@@ -669,6 +669,271 @@ export function sanitizeSmartTrebleClefConfig(raw, fallbackActor = "") {
   };
 }
 
+export function sanitizeAppUpdateConfig(raw, fallbackActor = "", previous = null, nowEpochMs = Date.now()) {
+  const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const prev = previous && typeof previous === "object" && !Array.isArray(previous) ? previous : {};
+  const enabled = Boolean(src.enabled);
+  const latestVersionCode = Math.max(0, Number.parseInt(String(src.latestVersionCode ?? 0), 10) || 0);
+  const latestVersionName = String(src.latestVersionName || "").trim().slice(0, 64);
+  const minSupportedVersionCode = Math.max(0, Number.parseInt(String(src.minSupportedVersionCode ?? 0), 10) || 0);
+  const minSupportedVersionName = String(src.minSupportedVersionName || "").trim().slice(0, 64);
+  const rawMode = String(src.updateMode || "OPTIONAL").trim().toUpperCase();
+  const updateMode = rawMode === "FORCED" ? "FORCED" : "OPTIONAL";
+  const releaseDateText = String(src.releaseDateText || "").trim().slice(0, 80);
+  const releaseNotes = String(src.releaseNotes || "").trim().slice(0, 2000);
+  const downloadUrl = String(src.downloadUrl || "").trim().slice(0, 500);
+  const actionLabel = String(src.actionLabel || "دریافت نسخه جدید").trim().slice(0, 60) || "دریافت نسخه جدید";
+  const updatedAtEpochMs = Number.isFinite(Number(src.updatedAtEpochMs)) && Number(src.updatedAtEpochMs) > 0
+    ? Math.trunc(Number(src.updatedAtEpochMs))
+    : nowEpochMs;
+  const updatedBy = String(src.updatedBy || fallbackActor || "").trim().slice(0, 120);
+  const prevHighest = Math.max(
+    Number.parseInt(String(prev.highestPublishedVersionCode ?? 0), 10) || 0,
+    Number.parseInt(String(prev.latestVersionCode ?? 0), 10) || 0
+  );
+  const incomingHighest = Number.parseInt(String(src.highestPublishedVersionCode ?? 0), 10) || 0;
+  const highestPublishedVersionCode = Math.max(prevHighest, incomingHighest, latestVersionCode);
+
+  const prevHistory = Array.isArray(prev.releaseHistory) ? prev.releaseHistory : [];
+  const srcHistory = Array.isArray(src.releaseHistory) ? src.releaseHistory : prevHistory;
+  const normalizedHistory = srcHistory
+    .filter((entry) => entry && typeof entry === "object")
+    .slice(0, 30)
+    .map((entry) => ({
+      versionCode: Math.max(0, Number.parseInt(String(entry.versionCode ?? 0), 10) || 0),
+      versionName: String(entry.versionName || "").trim().slice(0, 64),
+      minSupportedVersionCode: Math.max(0, Number.parseInt(String(entry.minSupportedVersionCode ?? 0), 10) || 0),
+      updateMode: String(entry.updateMode || "OPTIONAL").trim().toUpperCase() === "FORCED" ? "FORCED" : "OPTIONAL",
+      releaseDateText: String(entry.releaseDateText || "").trim().slice(0, 80),
+      releaseNotes: String(entry.releaseNotes || "").trim().slice(0, 1000),
+      downloadUrl: String(entry.downloadUrl || "").trim().slice(0, 500),
+      publishedAtEpochMs: Number(entry.publishedAtEpochMs) || updatedAtEpochMs,
+      publishedBy: String(entry.publishedBy || updatedBy || "").trim().slice(0, 120),
+      isRollback: Boolean(entry.isRollback),
+    }));
+
+  const isRollbackAction = Boolean(src.confirmRollback) && (
+    (prevHighest > 0 && latestVersionCode > 0 && latestVersionCode < prevHighest) ||
+    ((Number(prev.minSupportedVersionCode || 0) > 0) && minSupportedVersionCode > 0 && minSupportedVersionCode < Number(prev.minSupportedVersionCode || 0))
+  );
+  const versionChanged =
+    latestVersionCode > 0 && (
+      latestVersionCode !== Number(prev.latestVersionCode || 0) ||
+      latestVersionName !== String(prev.latestVersionName || "") ||
+      updateMode !== String(prev.updateMode || "") ||
+      isRollbackAction
+    );
+  const finalHistory = versionChanged
+    ? [
+        {
+          versionCode: latestVersionCode,
+          versionName: latestVersionName,
+          minSupportedVersionCode,
+          updateMode,
+          releaseDateText,
+          releaseNotes: releaseNotes.slice(0, 1000),
+          downloadUrl,
+          publishedAtEpochMs: updatedAtEpochMs,
+          publishedBy: updatedBy,
+          isRollback: isRollbackAction,
+        },
+        ...normalizedHistory,
+      ].slice(0, 30)
+    : normalizedHistory;
+
+  return {
+    enabled,
+    latestVersionCode,
+    latestVersionName,
+    minSupportedVersionCode,
+    minSupportedVersionName,
+    updateMode,
+    releaseDateText,
+    releaseNotes,
+    downloadUrl,
+    actionLabel,
+    highestPublishedVersionCode,
+    updatedAtEpochMs,
+    ...(updatedBy ? { updatedBy } : {}),
+    releaseHistory: finalHistory,
+  };
+}
+
+const VALID_ENSEMBLE_PILLARS = new Set(["water", "crust", "mantle", "core"]);
+const VALID_ENSEMBLE_CATEGORIES = new Set(["traditional", "pop", "rock", "folk", "classic", "fusion"]);
+const VALID_ENSEMBLE_SUBCATEGORIES_BY_CAT = {
+  classic: new Set([
+    "recital",
+    "duet",
+    "trio",
+    "quartet",
+    "national_orchestra",
+    "philharmonic_orchestra",
+    "symphony_orchestra",
+    "percussion_orchestra",
+    "choral",
+  ]),
+  fusion: new Set([
+    "ensemble_vocal_instrument",
+    "group_performance",
+    "chorus_anthem",
+  ]),
+};
+const VALID_ENSEMBLE_AGE_GROUPS = ["child", "teen", "adult"];
+
+export const DEFAULT_ACTIVE_ENSEMBLES_ITEMS = Object.freeze([
+  {
+    id: "ensemble_core_fusion_group_child",
+    title: "تلفیقی گروه‌نوازی کودک",
+    subtitle: "مسیر مستقیم گروه‌نوازی تلفیقی رده سنی کودک",
+    pillarId: "core",
+    categoryId: "fusion",
+    subCategoryId: "group_performance",
+    primaryAgeGroup: "child",
+    enabledAgeGroups: ["child"],
+    enabled: true,
+    sortOrder: 0,
+  },
+  {
+    id: "ensemble_crust_pop_adult",
+    title: "پاپ بزرگسال",
+    subtitle: "شاخه Crust • گروه‌نوازی پاپ رده سنی بزرگسال",
+    pillarId: "crust",
+    categoryId: "pop",
+    subCategoryId: "",
+    primaryAgeGroup: "adult",
+    enabledAgeGroups: ["adult"],
+    enabled: true,
+    sortOrder: 1,
+  },
+  {
+    id: "ensemble_water_pop_adult",
+    title: "پاپ بزرگسال",
+    subtitle: "شاخه Water • گروه‌نوازی پاپ رده سنی بزرگسال",
+    pillarId: "water",
+    categoryId: "pop",
+    subCategoryId: "",
+    primaryAgeGroup: "adult",
+    enabledAgeGroups: ["adult"],
+    enabled: true,
+    sortOrder: 2,
+  },
+  {
+    id: "ensemble_mantle_classic_quartet_adult",
+    title: "کوارتت بزرگسال",
+    subtitle: "شاخه Mantle • کلاسیک / کوارتت رده سنی بزرگسال",
+    pillarId: "mantle",
+    categoryId: "classic",
+    subCategoryId: "quartet",
+    primaryAgeGroup: "adult",
+    enabledAgeGroups: ["adult"],
+    enabled: true,
+    sortOrder: 3,
+  },
+  {
+    id: "ensemble_crust_percussion_orchestra",
+    title: "ارکستر کوبه‌ای",
+    subtitle: "شاخه Crust • کلاسیک / ارکستر کوبه‌ای (کودک، نوجوان، بزرگسال)",
+    pillarId: "crust",
+    categoryId: "classic",
+    subCategoryId: "percussion_orchestra",
+    primaryAgeGroup: "child",
+    enabledAgeGroups: ["child", "teen", "adult"],
+    enabled: true,
+    sortOrder: 4,
+  },
+]);
+
+export function createDefaultActiveEnsemblesConfig() {
+  return {
+    initialized: true,
+    updatedAtEpochMs: 0,
+    items: DEFAULT_ACTIVE_ENSEMBLES_ITEMS.map((item) => ({
+      ...item,
+      enabledAgeGroups: [...item.enabledAgeGroups],
+    })),
+  };
+}
+
+export function sanitizeActiveEnsemblesConfig(raw, fallbackActor = "", nowEpochMs = Date.now()) {
+  const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const initialized = Boolean(src.initialized);
+  const rawItems = Array.isArray(src.items)
+    ? src.items
+    : (!initialized ? DEFAULT_ACTIVE_ENSEMBLES_ITEMS : []);
+
+  const updatedAtEpochMs = Number.isFinite(Number(src.updatedAtEpochMs)) && Number(src.updatedAtEpochMs) > 0
+    ? Math.trunc(Number(src.updatedAtEpochMs))
+    : nowEpochMs;
+  const updatedBy = String(src.updatedBy || fallbackActor || "").trim().slice(0, 120);
+
+  const seenIds = new Set();
+  const items = [];
+  for (let i = 0; i < rawItems.length && items.length < 100; i++) {
+    const entry = rawItems[i];
+    if (!entry || typeof entry !== "object") continue;
+    const rawPillar = String(entry.pillarId || "").trim().toLowerCase();
+    const pillarId = VALID_ENSEMBLE_PILLARS.has(rawPillar) ? rawPillar : "water";
+    const rawCat = String(entry.categoryId || "").trim().toLowerCase();
+    const categoryId = VALID_ENSEMBLE_CATEGORIES.has(rawCat) ? rawCat : "pop";
+    const validSubs = VALID_ENSEMBLE_SUBCATEGORIES_BY_CAT[categoryId];
+    let subCategoryId = "";
+    if (validSubs) {
+      const rawSub = String(entry.subCategoryId || "").trim().toLowerCase();
+      subCategoryId = validSubs.has(rawSub) ? rawSub : [...validSubs][0];
+    }
+
+    const rawAges = Array.isArray(entry.enabledAgeGroups) ? entry.enabledAgeGroups : [];
+    const parsedAges = VALID_ENSEMBLE_AGE_GROUPS.filter((ageKey) =>
+      rawAges.some((r) => String(r || "").trim().toLowerCase() === ageKey)
+    );
+    const rawPrimaryAge = String(entry.primaryAgeGroup || "").trim().toLowerCase();
+    const primaryAgeGroup = VALID_ENSEMBLE_AGE_GROUPS.includes(rawPrimaryAge)
+      ? rawPrimaryAge
+      : (parsedAges[0] || "adult");
+    const enabledAgeGroups = parsedAges.length > 0 ? parsedAges : [primaryAgeGroup];
+    const resolvedPrimaryAge = enabledAgeGroups.includes(primaryAgeGroup)
+      ? primaryAgeGroup
+      : enabledAgeGroups[0];
+
+    const rawId = String(entry.id || "").trim().replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 80);
+    const id = rawId || ["ensemble", pillarId, categoryId, subCategoryId || null, resolvedPrimaryAge]
+      .filter(Boolean)
+      .join("_");
+    if (seenIds.has(id)) continue;
+    seenIds.add(id);
+
+    const title = String(entry.title || "").trim().slice(0, 120) || id;
+    const subtitle = String(entry.subtitle || "").trim().slice(0, 200);
+    const itemUpdatedAt = Number.isFinite(Number(entry.updatedAtEpochMs)) && Number(entry.updatedAtEpochMs) > 0
+      ? Math.trunc(Number(entry.updatedAtEpochMs))
+      : updatedAtEpochMs;
+    const itemUpdatedBy = String(entry.updatedBy || updatedBy || fallbackActor || "").trim().slice(0, 120);
+
+    items.push({
+      id,
+      title,
+      subtitle,
+      pillarId,
+      categoryId,
+      subCategoryId,
+      primaryAgeGroup: resolvedPrimaryAge,
+      enabledAgeGroups,
+      enabled: entry.enabled !== false,
+      sortOrder: items.length,
+      updatedAtEpochMs: itemUpdatedAt,
+      ...(itemUpdatedBy ? { updatedBy: itemUpdatedBy } : {}),
+    });
+  }
+
+  return {
+    initialized: true,
+    items,
+    updatedAtEpochMs,
+    ...(updatedBy ? { updatedBy } : {}),
+  };
+}
+
 export function isEphemeralOrUnsafeClientUrl(raw) {
   const s = String(raw || "").trim();
   if (!s) return false;
@@ -6555,6 +6820,15 @@ export class BetmoAuthService {
         viewerActorId
       );
     }
+    if (!cfg.mok_active_ensembles_config) {
+      cfg.mok_active_ensembles_config = createDefaultActiveEnsemblesConfig();
+    } else {
+      cfg.mok_active_ensembles_config = sanitizeActiveEnsemblesConfig(
+        cfg.mok_active_ensembles_config,
+        cfg.mok_active_ensembles_config.updatedBy || "",
+        cfg.mok_active_ensembles_config.updatedAtEpochMs || this.nowFn()
+      );
+    }
     return { ok: true, status: 200, data: { ...cfg, serverNowMs: this.nowFn() } };
   }
 
@@ -6588,6 +6862,15 @@ export class BetmoAuthService {
         viewerActorId
       );
     }
+    if (!safePortalConfig.mok_active_ensembles_config) {
+      safePortalConfig.mok_active_ensembles_config = createDefaultActiveEnsemblesConfig();
+    } else {
+      safePortalConfig.mok_active_ensembles_config = sanitizeActiveEnsemblesConfig(
+        safePortalConfig.mok_active_ensembles_config,
+        safePortalConfig.mok_active_ensembles_config.updatedBy || "",
+        safePortalConfig.mok_active_ensembles_config.updatedAtEpochMs || this.nowFn()
+      );
+    }
     return {
       ok: true,
       status: 200,
@@ -6615,12 +6898,14 @@ export class BetmoAuthService {
     const isCardThemeKey = key === "mok_card_theme_config";
     const isCmsConfigKey = key === "mok_cms_config";
     const isTrebleClefKey = key === "mok_smart_treble_clef_config";
+    const isAppUpdateKey = key === "mok_app_update_config";
+    const isActiveEnsemblesKey = key === "mok_active_ensembles_config";
     const perm = key === "mok_barg_rizan_videos" ? "MEDIA" : "PAGES";
     const auth = this.requireActiveAdmin(
       token,
       isOwnerOnlyKey
         ? { requiredRoles: ["Owner"] }
-        : (key === "mok_notable_members" || isCardThemeKey || isCmsConfigKey || isTrebleClefKey)
+        : (key === "mok_notable_members" || isCardThemeKey || isCmsConfigKey || isTrebleClefKey || isAppUpdateKey || isActiveEnsemblesKey)
           ? {}
           : { requiredPermission: perm }
     );
@@ -6631,7 +6916,7 @@ export class BetmoAuthService {
         return { ok: false, status: 403, code: "INSUFFICIENT_PERMISSION", message: "دسترسی به تنظیمات کارت‌های اعضا برای حساب شما فعال نیست." };
       }
     }
-    if ((isCardThemeKey || isCmsConfigKey || isTrebleClefKey) && auth.admin.role !== "Owner" && auth.admin.role !== "Admin") {
+    if ((isCardThemeKey || isCmsConfigKey || isTrebleClefKey || isAppUpdateKey || isActiveEnsemblesKey) && auth.admin.role !== "Owner" && auth.admin.role !== "Admin") {
       const perms = Array.isArray(auth.admin.permissions) ? auth.admin.permissions : [];
       if (!hasEffectivePermission(perms, "PAGES")) {
         return {
@@ -6640,16 +6925,70 @@ export class BetmoAuthService {
           code: "INSUFFICIENT_PERMISSION",
           message: isTrebleClefKey
             ? "فقط مالک، مدیر ارشد یا ادمین دارای دسترسی صفحات مجاز به کنترل کلید سل هوشمند است."
+            : isAppUpdateKey
+              ? "فقط مالک، مدیر ارشد یا ادمین دارای دسترسی صفحات مجاز به مدیریت به‌روزرسانی برنامه است."
+            : isActiveEnsemblesKey
+              ? "فقط مالک، مدیر ارشد یا ادمین دارای دسترسی صفحات مجاز به مدیریت گروه‌نوازی‌های فعال است."
             : isCmsConfigKey
               ? "فقط مالک، مدیر ارشد یا ادمین دارای دسترسی صفحات مجاز به ویرایش متن‌ها و تنظیمات نمایش است."
               : "فقط مالک، مدیر ارشد یا ادمین دارای دسترسی صفحات مجاز به تغییر سیستم رنگ است.",
         };
       }
     }
-    if (!["oun_ba_man_config", "registration_form_config", "mok_events_display_config", "mok_event_categories", "mok_notable_members", "mok_suggestions_public", "mok_club_public_programs", "mok_clinic_problems", "mok_house_subscriptions", "mok_club_subscriptions", "mok_space_memberships", "mok_club_executive_requests", "mok_managed_halls", "mok_btmo_showcase", "mok_barg_rizan_videos", "mok_card_theme_config", "mok_cms_config", "mok_smart_treble_clef_config", "mok_chat_moderation", "mok_hall_media_configs", "mok_admin_profiles"].includes(key)) {
+    if (!["oun_ba_man_config", "registration_form_config", "mok_events_display_config", "mok_event_categories", "mok_notable_members", "mok_suggestions_public", "mok_club_public_programs", "mok_clinic_problems", "mok_house_subscriptions", "mok_club_subscriptions", "mok_space_memberships", "mok_club_executive_requests", "mok_managed_halls", "mok_btmo_showcase", "mok_barg_rizan_videos", "mok_card_theme_config", "mok_cms_config", "mok_smart_treble_clef_config", "mok_app_update_config", "mok_active_ensembles_config", "mok_chat_moderation", "mok_hall_media_configs", "mok_admin_profiles"].includes(key)) {
       return { ok: false, status: 400, code: "INVALID_CONFIG_KEY", message: "کلید تنظیمات معتبر نیست." };
     }
-    if (isTrebleClefKey) {
+    if (isAppUpdateKey) {
+      const rawCfg = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+      const cleanUrl = String(rawCfg.downloadUrl || "").trim();
+      if (cleanUrl && !isSafeUpdateDownloadUrl(cleanUrl)) {
+        return {
+          ok: false,
+          status: 400,
+          code: "INVALID_DOWNLOAD_URL",
+          message: "نشانی دانلود نسخه جدید معتبر نیست (فقط HTTPS یا سرور رسمی موک مجاز است).",
+        };
+      }
+      const nextLatest = Math.max(0, Number.parseInt(String(rawCfg.latestVersionCode ?? 0), 10) || 0);
+      const nextMin = Math.max(0, Number.parseInt(String(rawCfg.minSupportedVersionCode ?? 0), 10) || 0);
+      if (Boolean(rawCfg.enabled) && nextLatest <= 0 && !String(rawCfg.latestVersionName || "").trim()) {
+        return {
+          ok: false,
+          status: 400,
+          code: "INVALID_APP_VERSION",
+          message: "برای فعال‌سازی به‌روزرسانی، شماره یا کد نسخه جدید الزامی است.",
+        };
+      }
+      const prevCfg = this.state.portalConfig[key] || {};
+      const prevHighest = Math.max(
+        Number.parseInt(String(prevCfg.highestPublishedVersionCode ?? 0), 10) || 0,
+        Number.parseInt(String(prevCfg.latestVersionCode ?? 0), 10) || 0
+      );
+      const prevMin = Number.parseInt(String(prevCfg.minSupportedVersionCode ?? 0), 10) || 0;
+      const isDowngradeLatest = prevHighest > 0 && nextLatest > 0 && nextLatest < prevHighest;
+      const isDowngradeMin = prevMin > 0 && nextMin > 0 && nextMin < prevMin;
+      if ((isDowngradeLatest || isDowngradeMin) && Boolean(rawCfg.confirmRollback) !== true) {
+        return {
+          ok: false,
+          status: 409,
+          code: "ROLLBACK_CONFIRMATION_REQUIRED",
+          message: "بازگشت به نسخه قبلی بدون تأیید صریح مدیر مجاز نیست.",
+        };
+      }
+      const actor = auth.admin.displayName || auth.admin.username || auth.admin.phone || "";
+      const sanitized = sanitizeAppUpdateConfig(rawCfg, actor, prevCfg, this.nowFn());
+      this.state.portalConfig[key] = sanitized;
+      this._recordAuditLog({
+        actorUsername: auth.admin.username,
+        actorRole: auth.admin.role,
+        action: (isDowngradeLatest || isDowngradeMin) ? "ROLLBACK_APP_RELEASE_CONFIG" : "UPDATE_APP_RELEASE_CONFIG",
+        targetType: "portal_config",
+        targetId: "mok_app_update_config",
+        summary: sanitized.enabled
+          ? `به‌روزرسانی برنامه: نسخه ${sanitized.latestVersionName || sanitized.latestVersionCode} (حالت: ${sanitized.updateMode === "FORCED" ? "اجباری" : "اختیاری"}، حداقل مجاز: ${sanitized.minSupportedVersionCode})`
+          : "غیرفعال‌سازی وضعیت به‌روزرسانی برنامه",
+      });
+    } else if (isTrebleClefKey) {
       const actor = auth.admin.displayName || auth.admin.username || auth.admin.phone || "";
       const sanitized = sanitizeSmartTrebleClefConfig(value, actor);
       this.state.portalConfig[key] = sanitized;
@@ -6685,6 +7024,18 @@ export class BetmoAuthService {
         targetId: "mok_cms_config",
         summary: "به‌روزرسانی متن‌ها و وضعیت نمایش اجزای رابط کاربری MOK",
       });
+    } else if (isActiveEnsemblesKey) {
+      const actor = auth.admin.displayName || auth.admin.username || auth.admin.phone || "";
+      const sanitized = sanitizeActiveEnsemblesConfig(value, actor, this.nowFn());
+      this.state.portalConfig[key] = sanitized;
+      this._recordAuditLog({
+        actorUsername: auth.admin.username,
+        actorRole: auth.admin.role,
+        action: "UPDATE_ACTIVE_ENSEMBLES_CONFIG",
+        targetType: "portal_config",
+        targetId: "mok_active_ensembles_config",
+        summary: `به‌روزرسانی فهرست گروه‌نوازی‌های فعال (${sanitized.items.length} گزینه، ${sanitized.items.filter((x) => x.enabled).length} فعال)`,
+      });
     } else if (key === "mok_btmo_showcase" && value && typeof value === "object" && !Array.isArray(value)) {
       const copy = { ...value };
       const actor = auth.admin.displayName || auth.admin.username || auth.admin.phone || "";
@@ -6696,6 +7047,13 @@ export class BetmoAuthService {
       }
       if (copy.smartTrebleClefConfig && typeof copy.smartTrebleClefConfig === "object") {
         copy.smartTrebleClefConfig = sanitizeSmartTrebleClefConfig(copy.smartTrebleClefConfig, actor);
+      }
+      if (copy.appUpdateConfig && typeof copy.appUpdateConfig === "object") {
+        const prevAppUpdate = this.state.portalConfig.mok_app_update_config || {};
+        copy.appUpdateConfig = sanitizeAppUpdateConfig(copy.appUpdateConfig, actor, prevAppUpdate, this.nowFn());
+      }
+      if (copy.activeEnsemblesConfig && typeof copy.activeEnsemblesConfig === "object") {
+        copy.activeEnsemblesConfig = sanitizeActiveEnsemblesConfig(copy.activeEnsemblesConfig, actor, this.nowFn());
       }
       this.state.portalConfig[key] = copy;
     } else if (key === "mok_barg_rizan_videos") {
@@ -6754,6 +7112,77 @@ export class BetmoAuthService {
     }
     this._persist();
     return { ok: true, status: 200, data: { key, value: this.state.portalConfig[key] } };
+  }
+
+  getAppUpdateStatus({ installedVersionCode = 0, installedVersionName = "" } = {}) {
+    const rawCfg = this.state.portalConfig?.mok_app_update_config;
+    const config = rawCfg && typeof rawCfg === "object"
+      ? sanitizeAppUpdateConfig(rawCfg, rawCfg.updatedBy || "", rawCfg, rawCfg.updatedAtEpochMs || this.nowFn())
+      : {
+          enabled: false,
+          latestVersionCode: 0,
+          latestVersionName: "",
+          minSupportedVersionCode: 0,
+          minSupportedVersionName: "",
+          updateMode: "OPTIONAL",
+          releaseDateText: "",
+          releaseNotes: "",
+          downloadUrl: "",
+          actionLabel: "دریافت نسخه جدید",
+          highestPublishedVersionCode: 0,
+          updatedAtEpochMs: 0,
+          releaseHistory: [],
+        };
+    const installedCode = Math.max(0, Number.parseInt(String(installedVersionCode || 0), 10) || 0);
+    const belowMin = Boolean(
+      config.enabled &&
+      config.minSupportedVersionCode > 0 &&
+      installedCode > 0 &&
+      installedCode < config.minSupportedVersionCode
+    );
+    const hasNewerLatest = Boolean(
+      config.enabled && (
+        (config.latestVersionCode > 0 && installedCode > 0 && config.latestVersionCode > installedCode) ||
+        (config.latestVersionCode === installedCode &&
+          config.latestVersionName &&
+          installedVersionName &&
+          config.latestVersionName.trim() !== String(installedVersionName).trim())
+      )
+    );
+    const hasUpdate = config.enabled && (belowMin || hasNewerLatest);
+    const isMandatory = hasUpdate && (belowMin || config.updateMode === "FORCED");
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        config,
+        hasUpdate,
+        isMandatory,
+        updateMode: isMandatory ? "FORCED" : (hasUpdate ? "OPTIONAL" : "NONE"),
+        serverNowMs: this.nowFn(),
+      },
+    };
+  }
+
+  saveAppUpdateConfig({ token, config, confirmRollback = false } = {}) {
+    const payload = {
+      ...(config && typeof config === "object" ? config : {}),
+      ...(confirmRollback ? { confirmRollback: true } : {}),
+    };
+    const result = this.savePortalConfig({
+      token,
+      key: "mok_app_update_config",
+      value: payload,
+    });
+    if (!result.ok) return result;
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        config: result.data.value,
+        serverNowMs: this.nowFn(),
+      },
+    };
   }
 
   canAccessSupportTicket({ token, ticketId }) {

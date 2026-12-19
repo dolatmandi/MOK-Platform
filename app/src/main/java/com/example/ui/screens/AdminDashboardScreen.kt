@@ -57,6 +57,7 @@ import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.Stars
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.SupportAgent
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VideoLibrary
@@ -278,6 +279,9 @@ fun AdminDashboardScreen(
     val eventRegistrations by viewModel.eventRegistrations.collectAsStateWithLifecycle()
     val cardThemeConfig by viewModel.cardThemeConfig.collectAsStateWithLifecycle()
     val cmsConfig by viewModel.cmsConfig.collectAsStateWithLifecycle()
+    val appUpdateConfig by viewModel.appUpdateConfig.collectAsStateWithLifecycle()
+    val appUpdateEvaluation by viewModel.appUpdateEvaluation.collectAsStateWithLifecycle()
+    val appUpdateChecking by viewModel.appUpdateChecking.collectAsStateWithLifecycle()
     val chatRooms by viewModel.chatRooms.collectAsStateWithLifecycle()
     val chatMessages by viewModel.chatMessages.collectAsStateWithLifecycle()
     val chatModerationState by viewModel.chatModerationState.collectAsStateWithLifecycle()
@@ -441,6 +445,15 @@ fun AdminDashboardScreen(
                     badgeCount = cmsConfig.customizedTextCount + cmsConfig.hiddenComponentCount
                 )
             )
+            add(
+                AdminGridTileSpec(
+                    key = "APP_UPDATE_MANAGEMENT",
+                    title = "مدیریت به‌روزرسانی برنامه",
+                    icon = Icons.Default.SystemUpdate,
+                    accentColor = TraditionalJade,
+                    badgeCount = if (appUpdateConfig.enabled && appUpdateEvaluation.status != com.example.data.model.AppUpdateRequirementStatus.UP_TO_DATE) 1 else 0
+                )
+            )
         }
         if (isOwnerOrAdmin) {
             add(
@@ -494,6 +507,9 @@ fun AdminDashboardScreen(
                 if (isOwner || hasPerm("PAGES")) {
                     viewModel.refreshNotificationDeliveryHistory()
                 }
+            }
+            "APP_UPDATE_MANAGEMENT" -> {
+                viewModel.checkAppUpdateFromServer(silent = true)
             }
         }
     }
@@ -730,7 +746,13 @@ fun AdminDashboardScreen(
                     Triple(
                         "SETTINGS_SECURITY",
                         "تنظیمات، ظاهر و امنیت",
-                        setOf("CMS_TEXT_VISIBILITY", "CARD_COLOR_THEME", "CONTACT", "SECURITY_USERS")
+                        setOf(
+                            "APP_UPDATE_MANAGEMENT",
+                            "CMS_TEXT_VISIBILITY",
+                            "CARD_COLOR_THEME",
+                            "CONTACT",
+                            "SECURITY_USERS"
+                        )
                     )
                 )
                 val usedKeys = mutableSetOf<String>()
@@ -976,6 +998,20 @@ fun AdminDashboardScreen(
                             viewModel.toggleCmsComponentVisibility(componentId, titleFa)
                         },
                         onResetAll = { viewModel.resetCmsConfig() }
+                    )
+                    "APP_UPDATE_MANAGEMENT" -> adminAppUpdateManagementSection(
+                        config = appUpdateConfig,
+                        evaluation = appUpdateEvaluation,
+                        isChecking = appUpdateChecking,
+                        onCheckServerNow = { viewModel.checkAppUpdateFromServer(silent = false) },
+                        onSaveConfig = { updated, confirmRollback, sendNotif, onComplete ->
+                            viewModel.saveAppUpdateConfig(
+                                config = updated,
+                                confirmRollback = confirmRollback,
+                                sendReleaseNotification = sendNotif,
+                                onResult = onComplete
+                            )
+                        }
                     )
                     "CARD_COLOR_THEME" -> adminCardColorThemeSection(
                         state = cardColorThemeState,

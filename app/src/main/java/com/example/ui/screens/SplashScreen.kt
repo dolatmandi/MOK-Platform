@@ -365,6 +365,69 @@ fun SplashScreen(
                         }
                         }
 
+                        // Featured Active Ensembles Card directly below Clubs Card (matching visual design & dimensions)
+                        com.example.ui.cms.MokCmsVisibilityBox(
+                            componentId = "home_active_ensembles_card",
+                            titleFa = "کارت گروه‌نوازی‌های فعال در صفحه اصلی"
+                        ) {
+                        Surface(
+                            onClick = { onNavigateQuickTarget("ACTIVE_ENSEMBLES") },
+                            shape = RoundedCornerShape(16.dp),
+                            color = clubsBg,
+                            border = BorderStroke(1.3.dp, clubsBorder),
+                            shadowElevation = 7.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 66.dp)
+                                .testTag("splash_active_ensembles_card")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(if (clubsGrad != null) Modifier.background(clubsGrad) else Modifier)
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (splashClubsColors.hasButtonOverride) splashClubsColors.buttonColor else GoldAccent),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.LibraryMusic,
+                                        contentDescription = "گروه‌نوازی‌های فعال",
+                                        tint = if (splashClubsColors.hasIconOverride) splashClubsColors.iconTintColor else MokMidnight,
+                                        modifier = Modifier.size(26.dp)
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        text = com.example.ui.cms.mokCmsText("home.active_ensembles.title", "گروه‌نوازی‌های فعال"),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = if (splashClubsColors.hasTitleOverride || splashClubsColors.hasSurfaceOverride) splashClubsColors.titleColor else GoldLight,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = com.example.ui.cms.mokCmsText("home.active_ensembles.desc", "دسترسی سریع به گروه‌نوازی‌ها و ارکسترهای فعال MOK"),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (splashClubsColors.hasTextOverride || splashClubsColors.hasSurfaceOverride) splashClubsColors.primaryTextColor else WarmWhite.copy(alpha = 0.90f)
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                    contentDescription = "ورود به گروه‌نوازی‌های فعال",
+                                    tint = if (splashClubsColors.hasIconOverride || splashClubsColors.hasSurfaceOverride) splashClubsColors.iconTintColor else WarmWhite.copy(alpha = 0.92f)
+                                )
+                            }
+                        }
+                        }
+
                         // Musical divider with centered yellow MusicNote icon
                         Box(
                             modifier = Modifier

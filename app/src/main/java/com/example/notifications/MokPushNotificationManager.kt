@@ -20,9 +20,13 @@ import com.example.MainActivity
 import com.example.R
 import com.example.auth.AdminAuthClient
 import com.example.data.model.AppNotification
+import com.example.data.model.AppUpdateConfig
+import com.example.data.model.AppUpdateRequirementStatus
 import com.example.data.model.PortalAuthSession
+import com.example.data.model.evaluateAppUpdate
 import com.example.data.repository.PreferencesRepository
 import com.example.util.JalaliCalendar
+import com.example.util.UrlUtils
 import kotlinx.coroutines.flow.first
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -199,6 +203,54 @@ object MokPushNotificationManager {
         }
     }
 
+    suspend fun showAppUpdateAvailableIfNew(
+        context: Context,
+        config: AppUpdateConfig,
+        installedVersionCode: Int,
+        installedVersionName: String,
+        prefs: PreferencesRepository
+    ) {
+        val eval = evaluateAppUpdate(
+            config = config,
+            installedVersionCode = installedVersionCode,
+            installedVersionName = installedVersionName,
+            isServerVerified = true,
+            isNetworkAvailable = true
+        )
+        if (eval.status == AppUpdateRequirementStatus.UP_TO_DATE) return
+        val enabled = runCatching { prefs.notificationsEnabled.first() }.getOrDefault(true)
+        if (!enabled || !hasNotificationPermission(context)) return
+
+        val verTag = config.latestVersionCode.takeIf { it > 0 }?.toString()
+            ?: config.latestVersionName.ifBlank { "latest" }
+        val dedupId = "mok_auto_update_${verTag}_${config.updateMode}"
+        val shownIds = runCatching { prefs.shownOsNotificationIds.first() }.getOrDefault(emptySet())
+        if (dedupId in shownIds) return
+
+        val verLabel = config.latestVersionName.ifBlank { verTag }
+        val shortDesc = config.releaseNotes.trim().lineSequence().firstOrNull()?.take(180).orEmpty()
+            .ifBlank { "نسخه جدید برنامه MOK برای دریافت آماده است." }
+        val syntheticNotif = AppNotification(
+            id = dedupId,
+            title = if (eval.status == AppUpdateRequirementStatus.FORCED_REQUIRED) {
+                "به‌روزرسانی ضروری نسخه $verLabel"
+            } else {
+                "نسخه جدید $verLabel منتشر شد"
+            },
+            body = shortDesc,
+            category = "APP_UPDATE",
+            routeKey = "APP_UPDATE",
+            targetVersionCode = config.latestVersionCode,
+            targetVersionName = config.latestVersionName,
+            downloadUrl = config.downloadUrl,
+            actionLabel = config.actionLabel.ifBlank { "دریافت نسخه جدید" },
+            publishedAtText = config.releaseDateText
+        )
+        if (postSystemNotification(context, syntheticNotif)) {
+            prefs.addShownOsNotificationIds(listOf(dedupId))
+        }
+    }
+
     fun buildLaunchIntent(context: Context, notification: AppNotification): Intent {
         val defaultRoute = if (notification.isAppUpdate) "APP_UPDATE" else "NOTIFICATIONS"
         val resolvedRoute = notification.routeKey.ifBlank { defaultRoute }
@@ -283,11 +335,31 @@ object MokPushNotificationManager {
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(contentTitle)
             .setContentText(notification.body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(notification.body))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(
+                if (notification.isAppUpdate && notification.targetVersionName.isNotBlank()) {
+                    "نسخه ${notification.targetVersionName} • ${notification.body}"
+                } else {
+                    notification.body
+                }
+            ))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
+
+        if (notification.isAppUpdate) {
+            val actionTitle = notification.actionLabel.ifBlank { "دریافت نسخه جدید" }
+            val actionIntent = if (UrlUtils.isSafeUpdateDownloadUrl(notification.downloadUrl)) {
+                pendingIntent
+            } else {
+                pendingIntent
+            }
+            builder.addAction(
+                R.mipmap.ic_launcher,
+                actionTitle,
+                actionIntent
+            )
+        }
 
         return runCatching {
             NotificationManagerCompat.from(context.applicationContext)

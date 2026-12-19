@@ -17,6 +17,8 @@ import com.example.auth.BargRizanVideoApiClient
 import com.example.auth.SocialSpaceApiClient
 import com.example.auth.UnifiedMembershipApiClient
 import com.example.data.model.AccessCheckResult
+import com.example.data.model.ActiveEnsembleItem
+import com.example.data.model.ActiveEnsemblesConfig
 import com.example.data.model.UnifiedMembershipAdminOverview
 import com.example.data.model.UnifiedMembershipRecord
 import com.example.data.model.UnifiedMembershipUserOverview
@@ -32,11 +34,17 @@ import com.example.data.model.AdminDashboardStats
 import com.example.data.model.AdminSecuritySession
 import com.example.data.model.AngelsColorGroup
 import com.example.data.model.AngelsStatus
+import com.example.BuildConfig
 import com.example.data.model.AppNotification
+import com.example.data.model.AppUpdateConfig
+import com.example.data.model.AppUpdateEvaluationResult
+import com.example.data.model.AppUpdateRequirementStatus
 import com.example.data.model.AppUser
+import com.example.data.model.evaluateAppUpdate
 import com.example.data.model.Artist
 import com.example.data.model.BackendAdminAccount
 import com.example.data.model.BackendSyncState
+import com.example.data.model.BandAgeGroup
 import com.example.data.model.BandCatalog
 import com.example.data.model.BandSelectionPath
 import com.example.data.model.BargRizanArchiveVideo
@@ -259,6 +267,18 @@ class BetmoViewModel(
 
     private val _adminDetailsLoading = MutableStateFlow(false)
     val adminDetailsLoading: StateFlow<Boolean> = _adminDetailsLoading.asStateFlow()
+
+    private val _myUnifiedMemberships = MutableStateFlow(UnifiedMembershipUserOverview())
+    val myUnifiedMemberships: StateFlow<UnifiedMembershipUserOverview> = _myUnifiedMemberships.asStateFlow()
+
+    private val _adminUnifiedMemberships = MutableStateFlow(UnifiedMembershipAdminOverview())
+    val adminUnifiedMemberships: StateFlow<UnifiedMembershipAdminOverview> = _adminUnifiedMemberships.asStateFlow()
+
+    private val _unifiedMembershipLoading = MutableStateFlow(false)
+    val unifiedMembershipLoading: StateFlow<Boolean> = _unifiedMembershipLoading.asStateFlow()
+
+    private val _unifiedMembershipSubmitting = MutableStateFlow(false)
+    val unifiedMembershipSubmitting: StateFlow<Boolean> = _unifiedMembershipSubmitting.asStateFlow()
 
     private val syncMutex = Mutex()
     private val sessionRestoreDeferred = CompletableDeferred<Unit>()
@@ -766,6 +786,53 @@ class BetmoViewModel(
                 initialValue = SmartTrebleClefConfig()
             )
 
+    val appUpdateConfig: StateFlow<AppUpdateConfig> =
+        repository.community.observeAppUpdateConfig()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.Eagerly,
+                initialValue = AppUpdateConfig()
+            )
+
+    val activeEnsemblesConfig: StateFlow<ActiveEnsemblesConfig> =
+        repository.community.observeActiveEnsemblesConfig()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.Eagerly,
+                initialValue = ActiveEnsemblesConfig.defaultConfig()
+            )
+
+    private val _appUpdateServerVerified = MutableStateFlow(false)
+    private val _appUpdateChecking = MutableStateFlow(false)
+    val appUpdateChecking: StateFlow<Boolean> = _appUpdateChecking.asStateFlow()
+    private val _dismissedOptionalUpdate = MutableStateFlow(0 to "")
+
+    val appUpdateEvaluation: StateFlow<AppUpdateEvaluationResult> = combine(
+        appUpdateConfig,
+        _appUpdateServerVerified,
+        _syncState,
+        _dismissedOptionalUpdate
+    ) { cfg, serverVerified, sync, dismissed ->
+        val onlineNow = sync.isNetworkAvailable && isDeviceNetworkConnected()
+        evaluateAppUpdate(
+            config = cfg,
+            installedVersionCode = BuildConfig.VERSION_CODE,
+            installedVersionName = BuildConfig.VERSION_NAME,
+            isServerVerified = serverVerified && onlineNow,
+            isNetworkAvailable = onlineNow,
+            dismissedOptionalVersionCode = dismissed.first,
+            dismissedOptionalVersionName = dismissed.second
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = AppUpdateEvaluationResult(
+            status = AppUpdateRequirementStatus.UP_TO_DATE,
+            installedVersionCode = BuildConfig.VERSION_CODE,
+            installedVersionName = BuildConfig.VERSION_NAME
+        )
+    )
+
     val bargRizanVideos: StateFlow<List<BargRizanArchiveVideo>> = isEditorFlow.flatMapLatest { editor ->
         repository.community.observeBargRizanArchiveVideos(editor)
     }.safeState(SeedData.defaultBargRizanVideos, "ویدئوهای برگ‌ریزان")
@@ -1235,6 +1302,26 @@ class BetmoViewModel(
                     SmartTrebleClefConfig.fromRawJson(savedClefRaw)?.let { savedClef ->
                         repository.community.applyLocalSmartTrebleClefConfig(savedClef)
                     }
+                    val savedAppUpdateRaw = prefs.savedAppUpdateConfigJson.firstOrNull().orEmpty()
+                    AppUpdateConfig.fromRawJson(savedAppUpdateRaw)?.let { savedUpdate ->
+                        repository.community.applyLocalAppUpdateConfig(savedUpdate)
+                    }
+                    val savedEnsemblesRaw = prefs.savedActiveEnsemblesConfigJson.firstOrNull().orEmpty()
+                    ActiveEnsemblesConfig.fromRawJson(savedEnsemblesRaw)?.let { savedEnsembles ->
+                        repository.community.applyLocalActiveEnsemblesConfig(savedEnsembles)
+                    }
+                    val lastInstalledCode = prefs.lastInstalledVersionCode.firstOrNull() ?: 0
+                    if (lastInstalledCode > 0 && lastInstalledCode != BuildConfig.VERSION_CODE) {
+                        prefs.clearDismissedOptionalUpdate()
+                        _dismissedOptionalUpdate.value = 0 to ""
+                        _appUpdateServerVerified.value = false
+                    }
+                    if (lastInstalledCode != BuildConfig.VERSION_CODE) {
+                        prefs.saveLastInstalledVersionCode(BuildConfig.VERSION_CODE)
+                    }
+                    val dismissedCode = prefs.dismissedOptionalUpdateVersionCode.firstOrNull() ?: 0
+                    val dismissedName = prefs.dismissedOptionalUpdateVersionName.firstOrNull().orEmpty()
+                    _dismissedOptionalUpdate.value = dismissedCode to dismissedName
                     if (!initialSession.authenticated && !_portalSession.value.authenticated) {
                         val savedRaw = prefs.savedSessionJson.firstOrNull().orEmpty()
                         val decoded = PreferencesRepository.decodePortalSession(savedRaw)
@@ -1376,6 +1463,70 @@ class BetmoViewModel(
         }
     }
 
+    fun checkAppUpdateFromServer(silent: Boolean = false) {
+        viewModelScope.launch {
+            if (!isDeviceNetworkConnected()) {
+                _appUpdateServerVerified.value = false
+                if (!silent) {
+                    _toastMessage.tryEmit("اتصال اینترنت برقرار نیست؛ بررسی نسخه روی سرور انجام نشد.")
+                }
+                return@launch
+            }
+            if (!AdminAuthClient.isConfigured()) {
+                _appUpdateServerVerified.value = true
+                return@launch
+            }
+            _appUpdateChecking.value = true
+            try {
+                AdminAuthClient.fetchAppUpdateStatus(
+                    installedVersionCode = BuildConfig.VERSION_CODE,
+                    installedVersionName = BuildConfig.VERSION_NAME
+                ).fold(
+                    onSuccess = { serverCfg ->
+                        repository.community.applyLocalAppUpdateConfig(serverCfg)
+                        preferencesRepository?.saveAppUpdateConfig(serverCfg)
+                        _appUpdateServerVerified.value = true
+                        if (!silent) {
+                            val eval = evaluateAppUpdate(
+                                config = serverCfg,
+                                installedVersionCode = BuildConfig.VERSION_CODE,
+                                installedVersionName = BuildConfig.VERSION_NAME,
+                                isServerVerified = true,
+                                isNetworkAvailable = true
+                            )
+                            val msg = when (eval.status) {
+                                AppUpdateRequirementStatus.UP_TO_DATE -> "برنامه شما به‌روز است (نسخه ${BuildConfig.VERSION_NAME})."
+                                AppUpdateRequirementStatus.OPTIONAL_AVAILABLE -> "نسخه جدید ${serverCfg.latestVersionName} روی سرور آماده است."
+                                AppUpdateRequirementStatus.FORCED_REQUIRED -> "نسخه جدید ${serverCfg.latestVersionName} برای ادامه استفاده الزامی است."
+                            }
+                            _toastMessage.tryEmit(msg)
+                        }
+                    },
+                    onFailure = { err ->
+                        _appUpdateServerVerified.value = false
+                        if (!silent) {
+                            _toastMessage.tryEmit(err.localizedMessage ?: "بررسی نسخه جدید از سرور انجام نشد.")
+                        }
+                    }
+                )
+            } finally {
+                _appUpdateChecking.value = false
+            }
+        }
+    }
+
+    fun dismissOptionalAppUpdate() {
+        val currentCfg = appUpdateConfig.value
+        val code = currentCfg.latestVersionCode
+        val name = currentCfg.latestVersionName
+        _dismissedOptionalUpdate.value = code to name
+        preferencesRepository?.let { prefs ->
+            viewModelScope.launch {
+                prefs.saveDismissedOptionalUpdate(code, name)
+            }
+        }
+    }
+
     fun retryBackendSync() {
         syncWithBackend(force = true)
     }
@@ -1467,6 +1618,26 @@ class BetmoViewModel(
                 if (latestClef.updatedAtEpochMs > 0L) {
                     preferencesRepository?.saveSmartTrebleClefConfig(latestClef)
                 }
+                val latestEnsembles = activeEnsemblesConfig.value
+                if (latestEnsembles.updatedAtEpochMs > 0L) {
+                    preferencesRepository?.saveActiveEnsemblesConfig(latestEnsembles)
+                }
+                if (AdminAuthClient.isConfigured()) {
+                    AdminAuthClient.fetchAppUpdateStatus(
+                        installedVersionCode = BuildConfig.VERSION_CODE,
+                        installedVersionName = BuildConfig.VERSION_NAME,
+                        overrideBaseUrl = overrideBaseUrl
+                    ).onSuccess { serverCfg ->
+                        repository.community.applyLocalAppUpdateConfig(serverCfg)
+                        preferencesRepository?.saveAppUpdateConfig(serverCfg)
+                        _appUpdateServerVerified.value = true
+                    }
+                } else {
+                    preferencesRepository?.saveAppUpdateConfig(appUpdateConfig.value)
+                    _appUpdateServerVerified.value = true
+                }
+            } else {
+                _appUpdateServerVerified.value = false
             }
 
             val effectiveSession = _portalSession.value
@@ -4801,6 +4972,254 @@ class BetmoViewModel(
         }
     }
 
+    fun canManageAppUpdates(session: PortalAuthSession = _portalSession.value): Boolean {
+        return session.isAdminSession &&
+            !session.mustChangePassword &&
+            !session.isRevoked &&
+            (
+                session.role == UserRole.OWNER ||
+                    session.role == UserRole.ADMIN ||
+                    session.hasPermission("PAGES")
+                )
+    }
+
+    fun saveAppUpdateConfig(
+        config: AppUpdateConfig,
+        confirmRollback: Boolean = false,
+        sendReleaseNotification: Boolean = false,
+        onResult: (Result<AppUpdateConfig>) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        if (!canManageAppUpdates(session)) {
+            val err = SecurityException("فقط مالک، مدیر ارشد یا ادمین دارای دسترسی صفحات مجاز به مدیریت به‌روزرسانی برنامه است.")
+            _toastMessage.tryEmit(err.message ?: "دسترسی غیرمجاز")
+            onResult(Result.failure(err))
+            return
+        }
+        val clean = config.sanitized()
+        if (clean.enabled && clean.latestVersionCode <= 0 && clean.latestVersionName.isBlank()) {
+            val err = IllegalArgumentException("هنگام فعال‌سازی سیستم به‌روزرسانی، شماره نسخه جدید الزامی است.")
+            _toastMessage.tryEmit(err.message ?: "خطای اعتبارسنجی")
+            onResult(Result.failure(err))
+            return
+        }
+        if (clean.downloadUrl.isNotBlank() && !com.example.util.UrlUtils.isSafeUpdateDownloadUrl(clean.downloadUrl)) {
+            val err = IllegalArgumentException("نشانی دریافت نسخه جدید معتبر نیست (فقط HTTPS یا سرور رسمی MOK مجاز است).")
+            _toastMessage.tryEmit(err.message ?: "نشانی نامعتبر")
+            onResult(Result.failure(err))
+            return
+        }
+        val previous = appUpdateConfig.value
+        if (clean.requiresRollbackApproval(previous) && !confirmRollback) {
+            val err = IllegalStateException("بازگشت به نسخه قبلی یا کاهش حداقل نسخه مجاز بدون تأیید صریح مدیر امکان‌پذیر نیست.")
+            _toastMessage.tryEmit(err.message ?: "نیاز به تأیید مدیر")
+            onResult(Result.failure(err))
+            return
+        }
+        viewModelScope.launch {
+            repository.community.saveAppUpdateConfig(
+                session = session,
+                config = clean,
+                confirmRollback = confirmRollback
+            ).fold(
+                onSuccess = { saved ->
+                    preferencesRepository?.saveAppUpdateConfig(saved)
+                    _appUpdateServerVerified.value = true
+                    if (sendReleaseNotification && saved.enabled) {
+                        val verLabel = saved.latestVersionName.ifBlank { saved.latestVersionCode.toString() }
+                        val notifTitle = if (saved.parsedMode == com.example.data.model.AppUpdateMode.FORCED) {
+                            "به‌روزرسانی ضروری نسخه $verLabel منتشر شد"
+                        } else {
+                            "نسخه جدید $verLabel برنامه موک منتشر شد"
+                        }
+                        val notifBody = buildString {
+                            if (saved.releaseNotes.isNotBlank()) {
+                                append(saved.releaseNotes.take(360))
+                            } else {
+                                append("نسخه جدید $verLabel برنامه MOK هم‌اکنون در دسترس است.")
+                            }
+                            if (saved.releaseDateText.isNotBlank()) {
+                                append("\nتاریخ انتشار: ${saved.releaseDateText}")
+                            }
+                        }
+                        repository.community.sendNotification(
+                            session = session,
+                            title = notifTitle,
+                            body = notifBody,
+                            category = "APP_UPDATE",
+                            routeKey = "APP_UPDATE",
+                            audienceMode = "ALL",
+                            status = "PUBLISHED",
+                            dedupKey = "app_upd_${saved.latestVersionCode}_${saved.latestVersionName}_${System.currentTimeMillis() / 5000}",
+                            targetVersionCode = saved.latestVersionCode,
+                            targetVersionName = saved.latestVersionName,
+                            downloadUrl = saved.downloadUrl,
+                            actionLabel = saved.actionLabel.ifBlank { "دریافت نسخه جدید" }
+                        )
+                    }
+                    val statusMsg = when {
+                        !saved.enabled -> "سیستم بررسی به‌روزرسانی غیرفعال شد."
+                        sendReleaseNotification -> "نسخه ${saved.latestVersionName} ذخیره و اعلان به‌روزرسانی برای کاربران ارسال شد."
+                        else -> "تنظیمات به‌روزرسانی برنامه با موفقیت روی سرور ذخیره شد."
+                    }
+                    _toastMessage.tryEmit(statusMsg)
+                    onResult(Result.success(saved))
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "خطا در ذخیره تنظیمات به‌روزرسانی برنامه")
+                    onResult(Result.failure(err))
+                }
+            )
+        }
+    }
+
+    fun canManageActiveEnsembles(session: PortalAuthSession = _portalSession.value): Boolean {
+        return session.isAdminSession &&
+            !session.mustChangePassword &&
+            !session.isRevoked &&
+            (
+                session.role == UserRole.OWNER ||
+                    session.role == UserRole.ADMIN ||
+                    session.hasPermission("PAGES")
+                )
+    }
+
+    fun saveActiveEnsemblesConfig(
+        config: ActiveEnsemblesConfig,
+        successToast: String = "تغییرات گروه‌نوازی‌های فعال ذخیره شد.",
+        onResult: (Result<ActiveEnsemblesConfig>) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        if (!canManageActiveEnsembles(session)) {
+            val err = SecurityException("فقط مالک، مدیر ارشد یا ادمین دارای دسترسی صفحات مجاز به مدیریت گروه‌نوازی‌های فعال است.")
+            _toastMessage.tryEmit(err.message ?: "دسترسی غیرمجاز")
+            onResult(Result.failure(err))
+            return
+        }
+        viewModelScope.launch {
+            repository.community.saveActiveEnsemblesConfig(
+                session = session,
+                config = config
+            ).fold(
+                onSuccess = { saved ->
+                    preferencesRepository?.saveActiveEnsemblesConfig(saved)
+                    _toastMessage.tryEmit(successToast)
+                    onResult(Result.success(saved))
+                },
+                onFailure = { err ->
+                    _toastMessage.tryEmit(err.localizedMessage ?: "خطا در ذخیره گروه‌نوازی‌های فعال")
+                    onResult(Result.failure(err))
+                }
+            )
+        }
+    }
+
+    fun upsertActiveEnsemble(
+        item: ActiveEnsembleItem,
+        onResult: (Result<ActiveEnsemblesConfig>) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        val actor = session.displayName.ifBlank { session.username.ifBlank { session.phone } }
+        val nowMs = com.example.util.ServerClock.nowMs().takeIf { it > 0L } ?: System.currentTimeMillis()
+        val updated = activeEnsemblesConfig.value.upsertItem(item = item, actor = actor, nowMs = nowMs)
+        val isEdit = activeEnsemblesConfig.value.items.any { it.id == item.id }
+        saveActiveEnsemblesConfig(
+            config = updated,
+            successToast = if (isEdit) "گزینه «${item.title.trim()}» ویرایش شد." else "گزینه «${item.title.trim()}» به گروه‌نوازی‌های فعال اضافه شد.",
+            onResult = onResult
+        )
+    }
+
+    fun deleteActiveEnsemble(
+        itemId: String,
+        onResult: (Result<ActiveEnsemblesConfig>) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        val actor = session.displayName.ifBlank { session.username.ifBlank { session.phone } }
+        val nowMs = com.example.util.ServerClock.nowMs().takeIf { it > 0L } ?: System.currentTimeMillis()
+        val updated = activeEnsemblesConfig.value.deleteItem(itemId = itemId, actor = actor, nowMs = nowMs)
+        saveActiveEnsemblesConfig(
+            config = updated,
+            successToast = "گزینه از فهرست گروه‌نوازی‌های فعال حذف شد.",
+            onResult = onResult
+        )
+    }
+
+    fun toggleActiveEnsembleEnabled(
+        itemId: String,
+        onResult: (Result<ActiveEnsemblesConfig>) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        val actor = session.displayName.ifBlank { session.username.ifBlank { session.phone } }
+        val nowMs = com.example.util.ServerClock.nowMs().takeIf { it > 0L } ?: System.currentTimeMillis()
+        val updated = activeEnsemblesConfig.value.toggleItemEnabled(itemId = itemId, actor = actor, nowMs = nowMs)
+        val nextEnabled = updated.items.firstOrNull { it.id == itemId }?.enabled ?: true
+        saveActiveEnsemblesConfig(
+            config = updated,
+            successToast = if (nextEnabled) "گزینه فعال شد." else "گزینه غیرفعال شد.",
+            onResult = onResult
+        )
+    }
+
+    fun toggleActiveEnsembleAgeGroup(
+        itemId: String,
+        ageGroup: BandAgeGroup,
+        onResult: (Result<ActiveEnsemblesConfig>) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        val current = activeEnsemblesConfig.value.items.firstOrNull { it.id == itemId }
+        if (current != null && ageGroup in current.normalizedEnabledAgeGroups && current.normalizedEnabledAgeGroups.size <= 1) {
+            val err = IllegalArgumentException("حداقل یک رده سنی فعال باید برای این گزینه انتخاب شده باشد.")
+            _toastMessage.tryEmit(err.message ?: "حداقل یک رده سنی الزامی است.")
+            onResult(Result.failure(err))
+            return
+        }
+        val actor = session.displayName.ifBlank { session.username.ifBlank { session.phone } }
+        val nowMs = com.example.util.ServerClock.nowMs().takeIf { it > 0L } ?: System.currentTimeMillis()
+        val updated = activeEnsemblesConfig.value.toggleAgeGroup(
+            itemId = itemId,
+            ageGroup = ageGroup,
+            actor = actor,
+            nowMs = nowMs
+        )
+        saveActiveEnsemblesConfig(
+            config = updated,
+            successToast = "وضعیت رده سنی ${ageGroup.titleFa} به‌روزرسانی شد.",
+            onResult = onResult
+        )
+    }
+
+    fun moveActiveEnsembleOrder(
+        itemId: String,
+        delta: Int,
+        onResult: (Result<ActiveEnsemblesConfig>) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        val actor = session.displayName.ifBlank { session.username.ifBlank { session.phone } }
+        val nowMs = com.example.util.ServerClock.nowMs().takeIf { it > 0L } ?: System.currentTimeMillis()
+        val updated = activeEnsemblesConfig.value.moveItem(itemId = itemId, delta = delta, actor = actor, nowMs = nowMs)
+        saveActiveEnsemblesConfig(
+            config = updated,
+            successToast = "ترتیب نمایش گروه‌نوازی‌های فعال ذخیره شد.",
+            onResult = onResult
+        )
+    }
+
+    fun resetActiveEnsemblesToDefault(onResult: (Result<ActiveEnsemblesConfig>) -> Unit = {}) {
+        val session = _portalSession.value
+        val actor = session.displayName.ifBlank { session.username.ifBlank { session.phone } }
+        val nowMs = com.example.util.ServerClock.nowMs().takeIf { it > 0L } ?: System.currentTimeMillis()
+        val defaults = ActiveEnsemblesConfig.defaultConfig().copy(
+            updatedAtEpochMs = maxOf(activeEnsemblesConfig.value.updatedAtEpochMs + 1L, nowMs),
+            updatedBy = actor.take(120)
+        )
+        saveActiveEnsemblesConfig(
+            config = defaults,
+            successToast = "گزینه‌های پیش‌فرض گروه‌نوازی‌های فعال بازگردانی شد.",
+            onResult = onResult
+        )
+    }
+
     fun resetCmsConfig() {
         val session = _portalSession.value
         if (!canManageCms()) {
@@ -7736,18 +8155,6 @@ class BetmoViewModel(
     }
 
     // --- Unified Membership, 30-day Subscription & Expert Approval ---
-    private val _myUnifiedMemberships = MutableStateFlow(UnifiedMembershipUserOverview())
-    val myUnifiedMemberships: StateFlow<UnifiedMembershipUserOverview> = _myUnifiedMemberships.asStateFlow()
-
-    private val _adminUnifiedMemberships = MutableStateFlow(UnifiedMembershipAdminOverview())
-    val adminUnifiedMemberships: StateFlow<UnifiedMembershipAdminOverview> = _adminUnifiedMemberships.asStateFlow()
-
-    private val _unifiedMembershipLoading = MutableStateFlow(false)
-    val unifiedMembershipLoading: StateFlow<Boolean> = _unifiedMembershipLoading.asStateFlow()
-
-    private val _unifiedMembershipSubmitting = MutableStateFlow(false)
-    val unifiedMembershipSubmitting: StateFlow<Boolean> = _unifiedMembershipSubmitting.asStateFlow()
-
     fun refreshMyUnifiedMemberships(overrideBaseUrl: String? = null) {
         val baseUrl = AdminAuthClient.baseUrlOrNull(overrideBaseUrl) ?: return
         val session = _portalSession.value

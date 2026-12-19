@@ -1964,7 +1964,9 @@ object AdminAuthClient {
         val eventRegistrations: List<com.example.data.model.EventRegistrationApplication>? = null,
         val cardThemeConfig: com.example.ui.theme.MokCardThemeConfig? = null,
         val cmsConfig: com.example.ui.cms.MokCmsConfig? = null,
-        val smartTrebleClefConfig: com.example.data.model.SmartTrebleClefConfig? = null
+        val smartTrebleClefConfig: com.example.data.model.SmartTrebleClefConfig? = null,
+        val appUpdateConfig: com.example.data.model.AppUpdateConfig? = null,
+        val activeEnsemblesConfig: com.example.data.model.ActiveEnsemblesConfig? = null
     )
 
     suspend fun fetchServerTime(overrideBaseUrl: String? = null): Result<Long> =
@@ -2076,6 +2078,34 @@ object AdminAuthClient {
                     dedicated.updatedAtEpochMs >= embedded.updatedAtEpochMs -> dedicated
                     else -> embedded
                 }
+            },
+            appUpdateConfig = run {
+                val dedicated = com.example.data.model.AppUpdateConfig.fromJson(
+                    obj.optJSONObject("mok_app_update_config")
+                )
+                val embedded = com.example.data.model.AppUpdateConfig.fromJson(
+                    obj.optJSONObject("mok_btmo_showcase")?.optJSONObject("appUpdateConfig")
+                )
+                when {
+                    dedicated == null -> embedded
+                    embedded == null -> dedicated
+                    dedicated.updatedAtEpochMs >= embedded.updatedAtEpochMs -> dedicated
+                    else -> embedded
+                }
+            },
+            activeEnsemblesConfig = run {
+                val dedicated = com.example.data.model.ActiveEnsemblesConfig.fromJson(
+                    obj.optJSONObject("mok_active_ensembles_config")
+                )
+                val embedded = com.example.data.model.ActiveEnsemblesConfig.fromJson(
+                    obj.optJSONObject("mok_btmo_showcase")?.optJSONObject("activeEnsemblesConfig")
+                )
+                when {
+                    dedicated == null -> embedded
+                    embedded == null -> dedicated
+                    dedicated.updatedAtEpochMs >= embedded.updatedAtEpochMs -> dedicated
+                    else -> embedded
+                }
             }
         )
     }
@@ -2105,6 +2135,70 @@ object AdminAuthClient {
             put("value", value)
         }
         requestJson("POST", "$baseUrl/api/portal/config", body, token = token)
+    }
+
+    suspend fun fetchAppUpdateStatus(
+        installedVersionCode: Int,
+        installedVersionName: String,
+        overrideBaseUrl: String? = null
+    ): Result<com.example.data.model.AppUpdateConfig> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val encodedVerName = URLEncoder.encode(installedVersionName.trim(), "UTF-8")
+        val statusRes = requestJson(
+            "GET",
+            "$baseUrl/api/app/update-status?versionCode=${installedVersionCode.coerceAtLeast(0)}&versionName=$encodedVerName",
+            payload = null,
+            token = null
+        )
+        if (statusRes.isSuccess) {
+            return@withContext statusRes.mapCatching { obj ->
+                val serverNow = obj.optLong("serverNowMs", 0L)
+                if (serverNow > 0L) ServerClock.syncFromServerEpoch(serverNow)
+                com.example.data.model.AppUpdateConfig.fromJson(obj.optJSONObject("config"))
+                    ?: com.example.data.model.AppUpdateConfig()
+            }
+        }
+        // Fallback to full portal config if running against an older backend binary
+        fetchFullPortalConfig(overrideBaseUrl).map { bundle ->
+            bundle.appUpdateConfig ?: com.example.data.model.AppUpdateConfig()
+        }
+    }
+
+    suspend fun saveAppUpdateConfig(
+        token: String,
+        config: com.example.data.model.AppUpdateConfig,
+        confirmRollback: Boolean = false,
+        overrideBaseUrl: String? = null
+    ): Result<com.example.data.model.AppUpdateConfig> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val cleanUrl = config.downloadUrl.trim()
+        if (cleanUrl.isNotBlank() && !com.example.util.UrlUtils.isSafeUpdateDownloadUrl(cleanUrl)) {
+            return@withContext Result.failure(IllegalArgumentException("نشانی دانلود نسخه جدید معتبر نیست (فقط HTTPS یا سرور رسمی موک مجاز است)."))
+        }
+        val body = JSONObject().apply {
+            put("config", config.toJson(confirmRollback = confirmRollback))
+            put("confirmRollback", confirmRollback)
+        }
+        val dedicated = requestJson("POST", "$baseUrl/api/admin/app-update", body, token = token)
+        if (dedicated.isSuccess) {
+            return@withContext dedicated.map { obj ->
+                com.example.data.model.AppUpdateConfig.fromJson(obj.optJSONObject("config")) ?: config.sanitized()
+            }
+        }
+        val dedicatedErr = dedicated.exceptionOrNull()
+        if (dedicatedErr != null && dedicatedErr.message?.contains("NOT_FOUND", ignoreCase = true) == true) {
+            return@withContext savePortalConfig(
+                token = token,
+                key = "mok_app_update_config",
+                value = config.toJson(confirmRollback = confirmRollback),
+                overrideBaseUrl = overrideBaseUrl
+            ).map { obj ->
+                com.example.data.model.AppUpdateConfig.fromJson(obj.optJSONObject("value")) ?: config.sanitized()
+            }
+        }
+        Result.failure(dedicatedErr ?: IllegalStateException("خطا در ذخیره تنظیمات به‌روزرسانی روی سرور"))
     }
 
     suspend fun listTickets(

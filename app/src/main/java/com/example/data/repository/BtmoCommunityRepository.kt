@@ -12,6 +12,8 @@ import com.example.data.model.BargRizanComment
 import com.example.data.model.BargRizanMonthlyEntry
 import com.example.data.model.BlockedUser
 import com.example.data.model.BtmoShowcaseConfig
+import com.example.data.model.ActiveEnsemblesConfig
+import com.example.data.model.AppUpdateConfig
 import com.example.data.model.SmartTrebleClefConfig
 import com.example.data.model.ChairMetaConfig
 import com.example.data.model.ChairRegistration
@@ -171,6 +173,8 @@ class BtmoCommunityRepository(
     private val localCardThemeConfig = MutableStateFlow(com.example.ui.theme.MokCardThemeConfig())
     private val localCmsConfig = MutableStateFlow(com.example.ui.cms.MokCmsConfig())
     private val localSmartTrebleClefConfig = MutableStateFlow(SmartTrebleClefConfig())
+    private val localAppUpdateConfig = MutableStateFlow(AppUpdateConfig())
+    private val localActiveEnsemblesConfig = MutableStateFlow(ActiveEnsemblesConfig.defaultConfig())
     private val localChatModeration = MutableStateFlow(com.example.data.model.ChatModerationState())
     private val localOnlinePresence = MutableStateFlow<List<com.example.data.model.OnlinePresenceUser>>(emptyList())
     private val localHallMediaConfigs = MutableStateFlow<Map<String, com.example.data.model.HallMediaConfig>>(emptyMap())
@@ -699,6 +703,24 @@ class BtmoCommunityRepository(
         }
     }
 
+    fun observeAppUpdateConfig(): Flow<AppUpdateConfig> = localAppUpdateConfig
+
+    fun applyLocalAppUpdateConfig(config: AppUpdateConfig) {
+        val current = localAppUpdateConfig.value
+        if (config.updatedAtEpochMs >= current.updatedAtEpochMs) {
+            localAppUpdateConfig.value = config.sanitized()
+        }
+    }
+
+    fun observeActiveEnsemblesConfig(): Flow<ActiveEnsemblesConfig> = localActiveEnsemblesConfig
+
+    fun applyLocalActiveEnsemblesConfig(config: ActiveEnsemblesConfig) {
+        val current = localActiveEnsemblesConfig.value
+        if (config.updatedAtEpochMs >= current.updatedAtEpochMs) {
+            localActiveEnsemblesConfig.value = config.sanitized()
+        }
+    }
+
     fun observeBargRizanArchiveVideos(isEditor: Boolean): Flow<List<BargRizanArchiveVideo>> =
         localBargRizanVideos.map { list ->
             list.filter { isEditor || it.published }
@@ -858,6 +880,18 @@ class BtmoCommunityRepository(
             val currentLocal = localSmartTrebleClefConfig.value
             if (remoteClef.updatedAtEpochMs >= currentLocal.updatedAtEpochMs) {
                 localSmartTrebleClefConfig.value = remoteClef.sanitized()
+            }
+        }
+        bundle.appUpdateConfig?.let { remoteAppUpdate ->
+            val currentLocal = localAppUpdateConfig.value
+            if (remoteAppUpdate.updatedAtEpochMs >= currentLocal.updatedAtEpochMs) {
+                localAppUpdateConfig.value = remoteAppUpdate.sanitized()
+            }
+        }
+        bundle.activeEnsemblesConfig?.let { remoteEnsembles ->
+            val currentLocal = localActiveEnsemblesConfig.value
+            if (remoteEnsembles.updatedAtEpochMs >= currentLocal.updatedAtEpochMs) {
+                localActiveEnsemblesConfig.value = remoteEnsembles.sanitized()
             }
         }
     }
@@ -4545,6 +4579,10 @@ class BtmoCommunityRepository(
                     put("cmsConfig", cmsCfg.toJson())
                 }
                 put("smartTrebleClefConfig", encodedClef)
+                val updateCfg = localAppUpdateConfig.value
+                if (updateCfg.updatedAtEpochMs > 0L || updateCfg.enabled || updateCfg.latestVersionCode > 0) {
+                    put("appUpdateConfig", updateCfg.toJson())
+                }
             }
             val mirrorRes = runCatching {
                 persistPortalConfigList(session, "mok_btmo_showcase", showcaseWithClef)
@@ -4568,6 +4606,171 @@ class BtmoCommunityRepository(
             }
         )
         clean
+    }
+
+    suspend fun saveAppUpdateConfig(
+        session: PortalAuthSession,
+        config: AppUpdateConfig,
+        confirmRollback: Boolean = false
+    ): Result<AppUpdateConfig> = runCatching {
+        requireAdminSession(session)
+        val allowed = session.role == UserRole.OWNER ||
+            session.role == UserRole.ADMIN ||
+            session.hasPermission("PAGES")
+        check(allowed) {
+            "فقط مالک، مدیر ارشد یا ادمین دارای دسترسی صفحات مجاز به مدیریت به‌روزرسانی برنامه است."
+        }
+        val cleanUrl = config.downloadUrl.trim()
+        require(cleanUrl.isBlank() || com.example.util.UrlUtils.isSafeUpdateDownloadUrl(cleanUrl)) {
+            "نشانی دانلود نسخه جدید معتبر نیست (فقط HTTPS یا سرور رسمی موک مجاز است)."
+        }
+        val previous = localAppUpdateConfig.value
+        val requiresRollback = config.requiresRollbackApproval(previous)
+        check(!requiresRollback || confirmRollback) {
+            "بازگشت به نسخه قبلی بدون تأیید صریح مدیر مجاز نیست."
+        }
+        val nowMs = ServerClock.nowMs().takeIf { it > 0L } ?: System.currentTimeMillis()
+        val actorLabel = session.displayName.ifBlank { session.username.ifBlank { session.phone } }
+        val cleanInput = config.sanitized().copy(
+            updatedAtEpochMs = maxOf(config.updatedAtEpochMs, previous.updatedAtEpochMs + 1L, nowMs),
+            updatedBy = actorLabel.take(120)
+        )
+        val savedConfig = if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            val res = AdminAuthClient.saveAppUpdateConfig(
+                token = session.token,
+                config = cleanInput,
+                confirmRollback = confirmRollback
+            )
+            if (res.isFailure) {
+                throw (res.exceptionOrNull()
+                    ?: IllegalStateException("خطا در ذخیره تنظیمات به‌روزرسانی برنامه روی سرور"))
+            }
+            val serverCfg = res.getOrThrow().sanitized()
+            // Keep Firebase mirror in sync when Firestore is configured
+            runCatching {
+                persistPortalConfigList(session, "mok_app_update_config", serverCfg.toJson(confirmRollback = confirmRollback))
+            }
+            serverCfg
+        } else {
+            val versionChanged = cleanInput.latestVersionCode > 0 && (
+                cleanInput.latestVersionCode != previous.latestVersionCode ||
+                    cleanInput.latestVersionName != previous.latestVersionName ||
+                    cleanInput.updateMode != previous.updateMode ||
+                    requiresRollback
+                )
+            val nextHistory = if (versionChanged) {
+                listOf(
+                    com.example.data.model.AppReleaseHistoryEntry(
+                        versionCode = cleanInput.latestVersionCode,
+                        versionName = cleanInput.latestVersionName,
+                        minSupportedVersionCode = cleanInput.minSupportedVersionCode,
+                        updateMode = cleanInput.updateMode,
+                        releaseDateText = cleanInput.releaseDateText,
+                        releaseNotes = cleanInput.releaseNotes.take(1000),
+                        downloadUrl = cleanInput.downloadUrl,
+                        publishedAtEpochMs = cleanInput.updatedAtEpochMs,
+                        publishedBy = cleanInput.updatedBy,
+                        isRollback = requiresRollback
+                    )
+                ) + previous.releaseHistory
+            } else {
+                previous.releaseHistory
+            }
+            val merged = cleanInput.copy(
+                releaseHistory = nextHistory.take(30),
+                highestPublishedVersionCode = maxOf(
+                    previous.highestPublishedVersionCode,
+                    previous.latestVersionCode,
+                    cleanInput.latestVersionCode
+                )
+            )
+            runCatching {
+                persistPortalConfigList(session, "mok_app_update_config", merged.toJson(confirmRollback = confirmRollback))
+            }
+            merged
+        }
+        localAppUpdateConfig.value = savedConfig
+        recordLocalAudit(
+            session,
+            if (requiresRollback) "ROLLBACK_APP_RELEASE_CONFIG" else "UPDATE_APP_RELEASE_CONFIG",
+            "btmo_system_state",
+            "mok_app_update_config",
+            if (savedConfig.enabled) {
+                "انتشار نسخه ${savedConfig.latestVersionName.ifBlank { savedConfig.latestVersionCode.toString() }} (${savedConfig.parsedMode.labelFa})"
+            } else {
+                "غیرفعال‌سازی به‌روزرسانی برنامه"
+            }
+        )
+        savedConfig
+    }
+
+    suspend fun saveActiveEnsemblesConfig(
+        session: PortalAuthSession,
+        config: ActiveEnsemblesConfig
+    ): Result<ActiveEnsemblesConfig> = runCatching {
+        requireAdminSession(session)
+        val allowed = session.role == UserRole.OWNER ||
+            session.role == UserRole.ADMIN ||
+            session.hasPermission("PAGES")
+        check(allowed) {
+            "فقط مالک، مدیر ارشد یا ادمین دارای دسترسی صفحات مجاز به مدیریت گروه‌نوازی‌های فعال است."
+        }
+        val previous = localActiveEnsemblesConfig.value
+        val nowMs = ServerClock.nowMs().takeIf { it > 0L } ?: System.currentTimeMillis()
+        val actorLabel = session.displayName.ifBlank { session.username.ifBlank { session.phone } }
+        val clean = config.sanitized().copy(
+            initialized = true,
+            updatedAtEpochMs = maxOf(config.updatedAtEpochMs, previous.updatedAtEpochMs + 1L, nowMs),
+            updatedBy = actorLabel.take(120)
+        )
+        val savedConfig = if (AdminAuthClient.isConfigured() && session.token.isNotBlank()) {
+            val encoded = clean.toJson()
+            val primaryRes = runCatching {
+                persistPortalConfigList(session, "mok_active_ensembles_config", encoded)
+            }
+            val showcaseWithEnsembles = PortalJsonMappers.encodeBtmoShowcaseConfig(localBtmoShowcaseConfig.value).apply {
+                val themeCfg = localCardThemeConfig.value
+                if (themeCfg.hasAnyCustomization || themeCfg.updatedAtEpochMs > 0L) {
+                    put("cardThemeConfig", themeCfg.toJson())
+                }
+                val cmsCfg = localCmsConfig.value
+                if (cmsCfg.hasAnyCustomization || cmsCfg.updatedAtEpochMs > 0L) {
+                    put("cmsConfig", cmsCfg.toJson())
+                }
+                val clefCfg = localSmartTrebleClefConfig.value
+                if (clefCfg.updatedAtEpochMs > 0L || clefCfg.enabled) {
+                    put("smartTrebleClefConfig", clefCfg.toJson())
+                }
+                val updateCfg = localAppUpdateConfig.value
+                if (updateCfg.updatedAtEpochMs > 0L || updateCfg.enabled || updateCfg.latestVersionCode > 0) {
+                    put("appUpdateConfig", updateCfg.toJson())
+                }
+                put("activeEnsemblesConfig", encoded)
+            }
+            val mirrorRes = runCatching {
+                persistPortalConfigList(session, "mok_btmo_showcase", showcaseWithEnsembles)
+            }
+            if (primaryRes.isFailure && mirrorRes.isFailure) {
+                localActiveEnsemblesConfig.value = previous
+                throw (primaryRes.exceptionOrNull() ?: mirrorRes.exceptionOrNull()
+                    ?: IllegalStateException("خطا در ذخیره فهرست گروه‌نوازی‌های فعال روی سرور"))
+            }
+            clean
+        } else {
+            runCatching {
+                persistPortalConfigList(session, "mok_active_ensembles_config", clean.toJson())
+            }
+            clean
+        }
+        localActiveEnsemblesConfig.value = savedConfig
+        recordLocalAudit(
+            session,
+            "UPDATE_ACTIVE_ENSEMBLES_CONFIG",
+            "btmo_system_state",
+            "mok_active_ensembles_config",
+            "به‌روزرسانی گروه‌نوازی‌های فعال (${savedConfig.items.size} گزینه، ${savedConfig.items.count { it.enabled }} فعال)"
+        )
+        savedConfig
     }
 
     suspend fun saveBargRizanArchiveVideo(

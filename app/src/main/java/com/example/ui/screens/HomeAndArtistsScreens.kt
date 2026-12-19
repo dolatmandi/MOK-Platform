@@ -114,7 +114,8 @@ fun QuickAccessHubScreen(
     onOpenContact: () -> Unit,
     onOpenSuggestions: () -> Unit = {},
     onOpenAboutBtmo: () -> Unit = {},
-    onOpenPerformancesTab: (String) -> Unit = { _ -> }
+    onOpenPerformancesTab: (String) -> Unit = { _ -> },
+    onOpenActiveEnsembles: () -> Unit = {}
 ) {
     val row1Items = listOf(
         HomeGridIconSpec("home_grid_band", "گروه‌نوازی", Icons.Default.LibraryMusic, DarkBrown, onClick = onOpenBand),
@@ -191,6 +192,60 @@ fun QuickAccessHubScreen(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = "ورود به باشگاه‌ها",
+                        tint = GoldLight
+                    )
+                }
+            }
+        }
+
+        item {
+            BetmoLuxuryGlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("home_active_ensembles_featured_btn"),
+                shape = RoundedCornerShape(20.dp),
+                containerColor = LuxuryBlack,
+                borderStroke = BorderStroke(1.5.dp, MetallicGoldBrush),
+                enableShimmer = true,
+                onClick = onOpenActiveEnsembles
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = GoldAccent,
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.LibraryMusic,
+                                contentDescription = "گروه‌نوازی‌های فعال",
+                                tint = LuxuryBlack,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "گروه‌نوازی‌های فعال",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = GoldLight,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "دسترسی سریع به گروه‌نوازی‌ها و ارکسترهای فعال MOK",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = WarmWhite.copy(alpha = 0.92f)
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = "ورود به گروه‌نوازی‌های فعال",
                         tint = GoldLight
                     )
                 }

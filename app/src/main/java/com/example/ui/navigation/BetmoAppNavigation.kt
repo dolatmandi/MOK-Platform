@@ -181,6 +181,7 @@ import com.example.ui.cms.mokCmsText
 import com.example.ui.components.BetmoContactFooter
 import com.example.ui.components.BetmoTopBar
 import com.example.ui.components.CrispChatDialog
+import com.example.ui.components.ForcedAppUpdateBlockingDialog
 import com.example.ui.components.GuestAuthPromptDialog
 import com.example.ui.components.HallInteractiveRoomSection
 import com.example.ui.components.InAppBrowserDialog
@@ -190,6 +191,7 @@ import com.example.ui.components.LocalOpenNewsAction
 import com.example.ui.components.MetallicGoldBrush
 import com.example.ui.components.MokGlobalBannerData
 import com.example.ui.components.MusicalRhythmDivider
+import com.example.ui.components.OptionalAppUpdateDialog
 import com.example.ui.components.OrganizationAtlasAngelsSection
 import com.example.ui.components.PersistentSupportFab
 import com.example.ui.components.PublicMemberProfileDialog
@@ -247,6 +249,7 @@ import com.example.ui.screens.NewsScreen
 import com.example.ui.screens.NoWinnerContestScreen
 import com.example.ui.screens.NotableMembersGazetteScreen
 import com.example.ui.screens.NotificationsScreen
+import com.example.ui.screens.ActiveEnsemblesScreen
 import com.example.ui.screens.AppUpdateDetailsDialog
 import com.example.ui.screens.OrgMusicEventsScreen
 import com.example.ui.screens.OrganizationCategoryHubScreen
@@ -343,6 +346,7 @@ private object BetmoRoutes {
     const val NOTIFICATIONS = "notifications"
     const val NEWS = "news"
     const val BAND = "band"
+    const val ACTIVE_ENSEMBLES = "active_ensembles"
     const val SUGGESTIONS = "suggestions"
     const val NOTABLE_MEMBERS = "notable_members"
     const val PROFILE = "profile"
@@ -608,7 +612,10 @@ private fun BetmoMainPortal(
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> viewModel.onAppForegroundChanged(true)
-                Lifecycle.Event.ON_RESUME -> viewModel.refreshTeamForumAccess()
+                Lifecycle.Event.ON_RESUME -> {
+                    viewModel.refreshTeamForumAccess()
+                    viewModel.checkAppUpdateFromServer(silent = true)
+                }
                 Lifecycle.Event.ON_STOP -> viewModel.onAppForegroundChanged(false)
                 else -> Unit
             }
@@ -725,6 +732,9 @@ private fun BetmoMainPortal(
     val cardThemeConfig by viewModel.cardThemeConfig.collectAsStateWithLifecycle()
     val cmsConfig by viewModel.cmsConfig.collectAsStateWithLifecycle()
     val smartTrebleClefConfig by viewModel.smartTrebleClefConfig.collectAsStateWithLifecycle()
+    val activeEnsemblesConfig by viewModel.activeEnsemblesConfig.collectAsStateWithLifecycle()
+    val appUpdateEvaluation by viewModel.appUpdateEvaluation.collectAsStateWithLifecycle()
+    val appUpdateChecking by viewModel.appUpdateChecking.collectAsStateWithLifecycle()
     var inlineCmsEditMode by rememberSaveable { mutableStateOf(false) }
     var activeCmsEditTarget by remember { mutableStateOf<MokCmsEditableTarget?>(null) }
     val chatModerationState by viewModel.chatModerationState.collectAsStateWithLifecycle()
@@ -1013,6 +1023,7 @@ private fun BetmoMainPortal(
             "NOTIFICATIONS" -> navController.navigate(BetmoRoutes.NOTIFICATIONS) { launchSingleTop = true }
             "NEWS" -> navController.navigate(BetmoRoutes.NEWS) { launchSingleTop = true }
             "BAND" -> navController.navigate(BetmoRoutes.BAND) { launchSingleTop = true }
+            "ACTIVE_ENSEMBLES" -> navController.navigate(BetmoRoutes.ACTIVE_ENSEMBLES) { launchSingleTop = true }
             "SUGGESTIONS" -> navController.navigate(BetmoRoutes.SUGGESTIONS) { launchSingleTop = true }
             "NOTABLE_MEMBERS" -> navController.navigate(BetmoRoutes.NOTABLE_MEMBERS) { launchSingleTop = true }
             "CONTACT" -> navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
@@ -1046,6 +1057,7 @@ private fun BetmoMainPortal(
                     BetmoRoutes.PROGRAMS,
                     BetmoRoutes.PERFORMANCES,
                     BetmoRoutes.BAND,
+                    BetmoRoutes.ACTIVE_ENSEMBLES,
                     BetmoRoutes.COMMUNITY,
                     BetmoRoutes.STORES,
                     BetmoRoutes.PAYKARHA,
@@ -5427,6 +5439,44 @@ private fun BetmoMainPortal(
                                 )
                             }
 
+                            composable(BetmoRoutes.ACTIVE_ENSEMBLES) {
+                                ActiveEnsemblesScreen(
+                                    config = activeEnsemblesConfig,
+                                    canManage = viewModel.canManageActiveEnsembles(portalSession),
+                                    contactSettings = contactSettings,
+                                    onOpenBandPath = { path ->
+                                        viewModel.selectBandPath(path)
+                                        navController.navigate(BetmoRoutes.bandDetail(path.pathId)) {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onOpenBandExplorer = {
+                                        navController.navigate(BetmoRoutes.BAND) { launchSingleTop = true }
+                                    },
+                                    onUpsertItem = { item ->
+                                        viewModel.upsertActiveEnsemble(item)
+                                    },
+                                    onDeleteItem = { itemId ->
+                                        viewModel.deleteActiveEnsemble(itemId)
+                                    },
+                                    onToggleEnabled = { itemId ->
+                                        viewModel.toggleActiveEnsembleEnabled(itemId)
+                                    },
+                                    onToggleAgeGroup = { itemId, ageGroup ->
+                                        viewModel.toggleActiveEnsembleAgeGroup(itemId, ageGroup)
+                                    },
+                                    onMoveOrder = { itemId, delta ->
+                                        viewModel.moveActiveEnsembleOrder(itemId, delta)
+                                    },
+                                    onResetToDefault = {
+                                        viewModel.resetActiveEnsemblesToDefault()
+                                    },
+                                    onOpenContact = {
+                                        navController.navigate(BetmoRoutes.CONTACT) { launchSingleTop = true }
+                                    }
+                                )
+                            }
+
                             composable(
                                 route = BetmoRoutes.BAND_DETAIL,
                                 arguments = listOf(navArgument("pathId") { type = NavType.StringType })
@@ -6039,6 +6089,31 @@ private fun BetmoMainPortal(
             }
         )
     }
+
+    val isInsideAdminRoute = currentRoute == BetmoRoutes.ADMIN
+    if (appUpdateEvaluation.shouldForceBlock && !isInsideAdminRoute) {
+        ForcedAppUpdateBlockingDialog(
+            evaluation = appUpdateEvaluation,
+            isChecking = appUpdateChecking,
+            canOpenAdminSettings = viewModel.canManageAppUpdates(portalSession),
+            onRecheckServer = { viewModel.checkAppUpdateFromServer(silent = false) },
+            onOpenAdminSettings = {
+                if (viewModel.canManageAppUpdates(portalSession)) {
+                    navController.navigate(BetmoRoutes.ADMIN) { launchSingleTop = true }
+                }
+            }
+        )
+    } else if (
+        appUpdateEvaluation.shouldShowOptionalPrompt &&
+        !appUpdateEvaluation.shouldForceBlock &&
+        selectedUpdateNotification == null &&
+        !isInsideAdminRoute
+    ) {
+        OptionalAppUpdateDialog(
+            evaluation = appUpdateEvaluation,
+            onDismissLater = { viewModel.dismissOptionalAppUpdate() }
+        )
+    }
 }
 
 private fun routeForMenuSlug(slug: String): String? = when (slug) {
@@ -6053,6 +6128,7 @@ private fun routeForMenuSlug(slug: String): String? = when (slug) {
     "programs" -> BetmoRoutes.PROGRAMS
     "barg-rizan" -> BetmoRoutes.BARG_RIZAN
     "campaigns" -> BetmoRoutes.CAMPAIGNS
+    "active-ensembles", "active_ensembles" -> BetmoRoutes.ACTIVE_ENSEMBLES
     else -> null
 }
 
@@ -6145,6 +6221,7 @@ private fun resolveScreenTitle(
         BetmoRoutes.SUGGESTIONS -> "انتقادات، پیشنهادات و پشتیبانی"
         BetmoRoutes.NOTABLE_MEMBERS -> "اعضای شاخص MOK"
         BetmoRoutes.BAND, BetmoRoutes.OUN_BA_MAN -> "گروه‌نوازی"
+        BetmoRoutes.ACTIVE_ENSEMBLES -> "گروه‌نوازی‌های فعال"
         BetmoRoutes.PROFILE -> "پروفایل کاربری"
         BetmoRoutes.ABOUT_US -> "درباره ما"
         BetmoRoutes.PAYKARHA -> "پای‌کارها"
@@ -6294,6 +6371,7 @@ private fun routeToElevatorKey(route: String): String = when (route) {
     BetmoRoutes.SUGGESTIONS -> "SUGGESTIONS"
     BetmoRoutes.NOTABLE_MEMBERS -> "NOTABLE_MEMBERS"
     BetmoRoutes.BAND, BetmoRoutes.BAND_DETAIL, BetmoRoutes.OUN_BA_MAN -> "BAND"
+    BetmoRoutes.ACTIVE_ENSEMBLES -> "ACTIVE_ENSEMBLES"
     BetmoRoutes.CAMPAIGNS, BetmoRoutes.CAMPAIGN_DETAIL -> "CAMPAIGNS"
     BetmoRoutes.STORES, BetmoRoutes.STORE_DETAIL, BetmoRoutes.PRODUCT_DETAIL, BetmoRoutes.MUSIC_SERVICES -> "STORES"
     BetmoRoutes.ARC_MUSIC, BetmoRoutes.ARC_SUB, BetmoRoutes.ARC_CORE -> "ARC_MUSIC"

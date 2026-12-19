@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -64,6 +65,11 @@ class PreferencesRepository(private val context: Context) {
     private val cardThemeConfigJsonKey = stringPreferencesKey("mok_card_theme_config_json")
     private val cmsConfigJsonKey = stringPreferencesKey("mok_cms_config_json")
     private val smartTrebleClefConfigJsonKey = stringPreferencesKey("mok_smart_treble_clef_config_json")
+    private val appUpdateConfigJsonKey = stringPreferencesKey("mok_app_update_config_json")
+    private val activeEnsemblesConfigJsonKey = stringPreferencesKey("mok_active_ensembles_config_json")
+    private val dismissedOptionalUpdateCodeKey = intPreferencesKey("mok_dismissed_optional_update_code")
+    private val dismissedOptionalUpdateNameKey = stringPreferencesKey("mok_dismissed_optional_update_name")
+    private val lastInstalledVersionCodeKey = intPreferencesKey("mok_last_installed_version_code")
     private val readNotificationIdsKey = stringSetPreferencesKey("mok_read_notification_ids")
     private val shownOsNotificationIdsKey = stringSetPreferencesKey("mok_shown_os_notification_ids")
     private val pushDeviceTokenKey = stringPreferencesKey("mok_push_device_token")
@@ -86,6 +92,26 @@ class PreferencesRepository(private val context: Context) {
 
     val savedSmartTrebleClefConfigJson: Flow<String> = context.betmoDataStore.data.map { prefs ->
         prefs[smartTrebleClefConfigJsonKey] ?: ""
+    }
+
+    val savedAppUpdateConfigJson: Flow<String> = context.betmoDataStore.data.map { prefs ->
+        prefs[appUpdateConfigJsonKey] ?: ""
+    }
+
+    val savedActiveEnsemblesConfigJson: Flow<String> = context.betmoDataStore.data.map { prefs ->
+        prefs[activeEnsemblesConfigJsonKey] ?: ""
+    }
+
+    val dismissedOptionalUpdateVersionCode: Flow<Int> = context.betmoDataStore.data.map { prefs ->
+        prefs[dismissedOptionalUpdateCodeKey] ?: 0
+    }
+
+    val dismissedOptionalUpdateVersionName: Flow<String> = context.betmoDataStore.data.map { prefs ->
+        prefs[dismissedOptionalUpdateNameKey] ?: ""
+    }
+
+    val lastInstalledVersionCode: Flow<Int> = context.betmoDataStore.data.map { prefs ->
+        prefs[lastInstalledVersionCodeKey] ?: 0
     }
 
     val readNotificationIds: Flow<Set<String>> = context.betmoDataStore.data.map { prefs ->
@@ -385,6 +411,46 @@ class PreferencesRepository(private val context: Context) {
     suspend fun clearSmartTrebleClefConfig() {
         context.betmoDataStore.edit { prefs ->
             prefs.remove(smartTrebleClefConfigJsonKey)
+        }
+    }
+
+    suspend fun saveAppUpdateConfig(config: com.example.data.model.AppUpdateConfig) {
+        val raw = config.toJson().toString()
+        context.betmoDataStore.edit { prefs ->
+            prefs[appUpdateConfigJsonKey] = raw
+        }
+    }
+
+    suspend fun saveActiveEnsemblesConfig(config: com.example.data.model.ActiveEnsemblesConfig) {
+        val raw = config.toJson().toString()
+        context.betmoDataStore.edit { prefs ->
+            prefs[activeEnsemblesConfigJsonKey] = raw
+        }
+    }
+
+    suspend fun clearActiveEnsemblesConfig() {
+        context.betmoDataStore.edit { prefs ->
+            prefs.remove(activeEnsemblesConfigJsonKey)
+        }
+    }
+
+    suspend fun saveDismissedOptionalUpdate(versionCode: Int, versionName: String) {
+        context.betmoDataStore.edit { prefs ->
+            prefs[dismissedOptionalUpdateCodeKey] = versionCode.coerceAtLeast(0)
+            prefs[dismissedOptionalUpdateNameKey] = versionName.trim()
+        }
+    }
+
+    suspend fun clearDismissedOptionalUpdate() {
+        context.betmoDataStore.edit { prefs ->
+            prefs.remove(dismissedOptionalUpdateCodeKey)
+            prefs.remove(dismissedOptionalUpdateNameKey)
+        }
+    }
+
+    suspend fun saveLastInstalledVersionCode(versionCode: Int) {
+        context.betmoDataStore.edit { prefs ->
+            prefs[lastInstalledVersionCodeKey] = versionCode.coerceAtLeast(0)
         }
     }
 

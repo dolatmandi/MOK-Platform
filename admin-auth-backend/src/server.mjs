@@ -3232,6 +3232,139 @@ export function createBetmoHttpServer(authService = defaultService, storageMode 
         return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message });
       }
 
+      // --- BTMO NETWORK (TRACKS, CENTERS, INDIVIDUALS, REQUESTS, SUBSCRIPTIONS, DISPLAY CONFIG) ---
+      if (req.method === "GET" && url.pathname === "/api/btmo/overview") {
+        const result = authService.getBtmoPublicOverview();
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "GET" && url.pathname === "/api/btmo/my-status") {
+        const result = authService.getMyBtmoStatus({ token: extractBearer(req) });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "POST" && url.pathname === "/api/btmo/requests") {
+        const body = await readJsonBody(req);
+        const result = authService.submitBtmoRequest({
+          token: extractBearer(req),
+          trackType: body.trackType || "ACADEMY",
+          serviceType: body.serviceType || "JOIN",
+          body,
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "POST" && url.pathname === "/api/btmo/individual/request-delete") {
+        const body = await readJsonBody(req);
+        const result = authService.requestBtmoIndividualDeletion({
+          token: extractBearer(req),
+          individualId: body.individualId || "",
+          reason: body.reason || "",
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "GET" && url.pathname === "/api/admin/btmo/workspace") {
+        const result = authService.getAdminBtmoWorkspace({ token: extractBearer(req) });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "POST" && url.pathname === "/api/admin/btmo/centers") {
+        const body = await readJsonBody(req);
+        const result = authService.saveBtmoCenter({
+          token: extractBearer(req),
+          center: body?.center && typeof body.center === "object" ? body.center : body,
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "POST" && url.pathname === "/api/admin/btmo/centers/reorder") {
+        const body = await readJsonBody(req);
+        const result = authService.reorderBtmoCenters({
+          token: extractBearer(req),
+          orderedIds: Array.isArray(body.orderedIds) ? body.orderedIds : [],
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if ((req.method === "DELETE" || req.method === "POST") && url.pathname.startsWith("/api/admin/btmo/centers/")) {
+        const trimmed = url.pathname.replace("/api/admin/btmo/centers/", "").replace(/\/delete$/, "");
+        const centerId = decodeURIComponent(trimmed);
+        const body = await readJsonBody(req).catch(() => ({}));
+        const confirmParam = url.searchParams.get("confirm") === "true" || Boolean(body.confirmDelete);
+        const result = authService.deleteBtmoCenter({
+          token: extractBearer(req),
+          centerId,
+          confirmDelete: confirmParam,
+          reason: body.reason || url.searchParams.get("reason") || "",
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "POST" && url.pathname === "/api/admin/btmo/individuals") {
+        const body = await readJsonBody(req);
+        const result = authService.saveBtmoIndividual({
+          token: extractBearer(req),
+          member: body?.member && typeof body.member === "object" ? body.member : body,
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if ((req.method === "DELETE" || req.method === "POST") && url.pathname.startsWith("/api/admin/btmo/individuals/")) {
+        const trimmed = url.pathname.replace("/api/admin/btmo/individuals/", "").replace(/\/delete$/, "");
+        const individualId = decodeURIComponent(trimmed);
+        const body = await readJsonBody(req).catch(() => ({}));
+        const confirmParam = url.searchParams.get("confirm") === "true" || Boolean(body.confirmDelete);
+        const result = authService.deleteBtmoIndividual({
+          token: extractBearer(req),
+          individualId,
+          confirmDelete: confirmParam,
+          reason: body.reason || url.searchParams.get("reason") || "",
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "POST" && url.pathname.startsWith("/api/admin/btmo/requests/") && url.pathname.endsWith("/review")) {
+        const requestId = decodeURIComponent(
+          url.pathname.replace("/api/admin/btmo/requests/", "").replace(/\/review$/, "")
+        );
+        const body = await readJsonBody(req);
+        const result = authService.reviewBtmoRequest({
+          token: extractBearer(req),
+          requestId,
+          status: body.status || "",
+          note: body.note || "",
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if (req.method === "POST" && url.pathname.startsWith("/api/admin/btmo/subscriptions/") && url.pathname.endsWith("/action")) {
+        const subscriptionId = decodeURIComponent(
+          url.pathname.replace("/api/admin/btmo/subscriptions/", "").replace(/\/action$/, "")
+        );
+        const body = await readJsonBody(req);
+        const result = authService.manageBtmoSubscription({
+          token: extractBearer(req),
+          subscriptionId,
+          action: body.action || "",
+          reason: body.reason || "",
+          status: body.status || "",
+          startAtMs: body.startAtMs || 0,
+          endAtMs: body.endAtMs || 0,
+          days: body.days || 30,
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if ((req.method === "PUT" || req.method === "POST") && url.pathname === "/api/admin/btmo/display-config") {
+        const body = await readJsonBody(req);
+        const result = authService.saveBtmoDisplayConfig({
+          token: extractBearer(req),
+          displayConfig: body?.displayConfig && typeof body.displayConfig === "object" ? body.displayConfig : body,
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+      if ((req.method === "DELETE" || req.method === "POST") && url.pathname.startsWith("/api/admin/btmo/display-config/")) {
+        const trimmed = url.pathname.replace("/api/admin/btmo/display-config/", "").replace(/\/delete$/, "");
+        const itemId = decodeURIComponent(trimmed);
+        const body = await readJsonBody(req).catch(() => ({}));
+        const confirmParam = url.searchParams.get("confirm") === "true" || Boolean(body.confirmDelete);
+        const result = authService.deleteBtmoDisplayItem({
+          token: extractBearer(req),
+          itemId,
+          confirmDelete: confirmParam,
+        });
+        return sendJson(res, result.status, result.ok ? result.data : { error: result.code, message: result.message }, nowMs());
+      }
+
       return sendJson(res, 404, { error: "NOT_FOUND" });
     } catch (err) {
       return sendJson(res, 400, { error: "BAD_REQUEST", message: err.message });

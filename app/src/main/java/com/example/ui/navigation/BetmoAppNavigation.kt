@@ -735,6 +735,9 @@ private fun BetmoMainPortal(
     val activeEnsemblesConfig by viewModel.activeEnsemblesConfig.collectAsStateWithLifecycle()
     val appUpdateEvaluation by viewModel.appUpdateEvaluation.collectAsStateWithLifecycle()
     val appUpdateChecking by viewModel.appUpdateChecking.collectAsStateWithLifecycle()
+    val btmoPublicOverview by viewModel.btmoPublicOverview.collectAsStateWithLifecycle()
+    val btmoUserStatus by viewModel.btmoUserStatus.collectAsStateWithLifecycle()
+    val btmoSubmitting by viewModel.btmoSubmitting.collectAsStateWithLifecycle()
     var inlineCmsEditMode by rememberSaveable { mutableStateOf(false) }
     var activeCmsEditTarget by remember { mutableStateOf<MokCmsEditableTarget?>(null) }
     val chatModerationState by viewModel.chatModerationState.collectAsStateWithLifecycle()
@@ -2330,18 +2333,46 @@ private fun BetmoMainPortal(
                                      },
                                      onSubmitJoinBtmoRequest = { centerName, applicantName, phone, cityOrAddress, details ->
                                          requireAuthOr(BetmoRoutes.ABOUT_BTMO) {
-                                             val descParts = listOfNotNull(
-                                                 "مرکز/آموزشگاه: $centerName",
-                                                 cityOrAddress.takeIf { it.isNotBlank() }?.let { "شهر/نشانی: $it" },
-                                                 details.takeIf { it.isNotBlank() }?.let { "توضیحات: $it" }
-                                             )
-                                             viewModel.submitRequest(
-                                                 userName = applicantName,
+                                             viewModel.submitBtmoNetworkRequest(
+                                                 trackType = com.example.data.model.BtmoTrackType.ACADEMY,
+                                                 serviceType = com.example.data.model.BtmoServiceType.JOIN,
+                                                 centerName = centerName,
+                                                 applicantName = applicantName,
                                                  phone = phone,
-                                                 requestType = "MEMBERSHIP",
-                                                 targetTitle = "درخواست پیوستن مرکز به شبکه BTMO: $centerName",
-                                                 description = descParts.joinToString(" | ")
+                                                 city = cityOrAddress,
+                                                 address = cityOrAddress,
+                                                 details = details
                                              )
+                                         }
+                                     },
+                                     btmoPublicOverview = btmoPublicOverview,
+                                     btmoUserStatus = btmoUserStatus,
+                                     btmoSubmitting = btmoSubmitting,
+                                     currentFirstName = portalSession.firstName,
+                                     currentLastName = portalSession.lastName,
+                                     onRefreshBtmo = { viewModel.refreshBtmoPublicAndMyStatus() },
+                                     onSubmitBtmoRequest = { trackType, serviceType, centerName, applicantName, firstName, lastName, phone, centerId, city, address, roleTitle, instrumentOrField, details ->
+                                         requireAuthOr(BetmoRoutes.ABOUT_BTMO) {
+                                             viewModel.submitBtmoNetworkRequest(
+                                                 trackType = trackType,
+                                                 serviceType = serviceType,
+                                                 centerName = centerName,
+                                                 applicantName = applicantName,
+                                                 firstName = firstName,
+                                                 lastName = lastName,
+                                                 phone = phone,
+                                                 centerId = centerId,
+                                                 city = city,
+                                                 address = address,
+                                                 roleTitle = roleTitle,
+                                                 instrumentOrField = instrumentOrField,
+                                                 details = details
+                                             )
+                                         }
+                                     },
+                                     onRequestBtmoIndividualDelete = { indId, reason ->
+                                         requireAuthOr(BetmoRoutes.ABOUT_BTMO) {
+                                             viewModel.requestBtmoIndividualDeletion(indId, reason)
                                          }
                                      },
                                      onOpenNews = {

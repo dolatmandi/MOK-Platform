@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -76,7 +77,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.model.BtmoPublicOverview
+import com.example.data.model.BtmoServiceType
 import com.example.data.model.BtmoShowcaseConfig
+import com.example.data.model.BtmoTrackType
+import com.example.data.model.BtmoUserStatusBundle
 import com.example.data.model.ContactSettings
 import com.example.data.model.SeedData
 import com.example.ui.components.BetmoAccentBadge
@@ -101,13 +106,6 @@ import com.example.util.UrlUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-private data class BtmoCoveredCenter(
-    val id: String,
-    val name: String,
-    val certNote: String? = null,
-    val noteIsDiploma: Boolean = false
-)
 
 @Suppress("UNUSED_PARAMETER")
 @Composable
@@ -143,23 +141,46 @@ fun AboutBtmoScreen(
         cityOrAddress: String,
         details: String
     ) -> Unit = { _, _, _, _, _ -> },
+    btmoPublicOverview: BtmoPublicOverview = BtmoPublicOverview(),
+    btmoUserStatus: BtmoUserStatusBundle = BtmoUserStatusBundle(),
+    btmoSubmitting: Boolean = false,
+    currentFirstName: String = "",
+    currentLastName: String = "",
+    onRefreshBtmo: () -> Unit = {},
+    onSubmitBtmoRequest: ((
+        trackType: BtmoTrackType,
+        serviceType: BtmoServiceType,
+        centerName: String,
+        applicantName: String,
+        firstName: String,
+        lastName: String,
+        phone: String,
+        centerId: String,
+        city: String,
+        address: String,
+        roleTitle: String,
+        instrumentOrField: String,
+        details: String
+    ) -> Unit)? = null,
+    onRequestBtmoIndividualDelete: (individualId: String, reason: String) -> Unit = { _, _ -> },
     onOpenNews: () -> Unit = onOpenContact
 ) {
     var activeVideoPlayer by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showJoinBtmoDialog by remember { mutableStateOf(false) }
+    var showIndividualPortal by remember { mutableStateOf(false) }
+    var selectedTrack by remember { mutableStateOf<BtmoTrackType?>(null) }
+    var showIndividualJoinDialog by remember { mutableStateOf(false) }
+    var activeRenewalTrack by remember { mutableStateOf<BtmoTrackType?>(null) }
+    var activeConsultTrack by remember { mutableStateOf<BtmoTrackType?>(null) }
     var joinRequestSubmittedBanner by remember { mutableStateOf(false) }
+    var btmoFeedbackBanner by remember { mutableStateOf("") }
 
-    val coveredCenters = remember {
-        listOf(
-            BtmoCoveredCenter("azad_uni", "دانشگاه آزاد اسلامی", "(ایتای مدرک)", noteIsDiploma = false),
-            BtmoCoveredCenter("applied_science_uni", "دانشگاه علمی کاربردی", "(ایتای مدرک)", noteIsDiploma = false),
-            BtmoCoveredCenter("kanoon_emam", "کانون امام"),
-            BtmoCoveredCenter("municipality_cultural", "فرهنگسرای شهرداری"),
-            BtmoCoveredCenter("skill_center", "مرکز مهارت‌آموزی", "(صدور مدرک دیپلم)", noteIsDiploma = true),
-            BtmoCoveredCenter("taranom_zagros_harsin", "ترنم زاگرس هرسین"),
-            BtmoCoveredCenter("chang_academy", "آموزشگاه موسیقی چنگ"),
-            BtmoCoveredCenter("beethoven_academy", "آموزشگاه موسیقی بتهوون")
-        )
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        onRefreshBtmo()
+    }
+
+    val coveredCenters = remember(btmoPublicOverview.centers) {
+        btmoPublicOverview.centers.filter { !it.hidden && !it.deleted }.sortedBy { it.sortOrder }
     }
 
     val certGrantingCenters = remember {
@@ -171,14 +192,38 @@ fun AboutBtmoScreen(
     }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(com.example.ui.theme.mokScreenBackgroundFallback())
-                .testTag("about_btmo_list"),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
+        if (showIndividualPortal) {
+            BtmoIndividualPortalSection(
+                displayConfig = btmoPublicOverview.displayConfig,
+                userStatus = btmoUserStatus,
+                isAuthenticated = isAuthenticated,
+                isSubmitting = btmoSubmitting,
+                feedbackBanner = btmoFeedbackBanner,
+                onBack = { showIndividualPortal = false },
+                onSelectService = { svc ->
+                    when (svc) {
+                        BtmoServiceType.JOIN -> showIndividualJoinDialog = true
+                        BtmoServiceType.RENEW -> activeRenewalTrack = BtmoTrackType.INDIVIDUAL
+                        BtmoServiceType.CONSULTATION -> activeConsultTrack = BtmoTrackType.INDIVIDUAL
+                    }
+                },
+                onRequestDeleteIndividual = onRequestBtmoIndividualDelete
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(com.example.ui.theme.mokScreenBackgroundFallback()),
+                contentAlignment = Alignment.TopCenter
+            ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 760.dp)
+                    .testTag("about_btmo_list"),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
             // Preserved Hero Banner
             item {
                 BetmoSectionHeroCard(
@@ -227,7 +272,79 @@ fun AboutBtmoScreen(
                 }
             }
 
-            // Preserved Official BTMO Intro Video Card + Goals and Structure Card
+            // 1. Top of BTMO content: Membership Tracks (Academy -> direct form; Individual -> dedicated portal)
+            item {
+                BtmoMembershipTracksSection(
+                    displayConfig = btmoPublicOverview.displayConfig,
+                    userStatus = btmoUserStatus,
+                    isAuthenticated = isAuthenticated,
+                    selectedTrack = selectedTrack,
+                    onSelectAcademy = {
+                        selectedTrack = BtmoTrackType.ACADEMY
+                        showJoinBtmoDialog = true
+                    },
+                    onSelectIndividual = {
+                        selectedTrack = BtmoTrackType.INDIVIDUAL
+                        showIndividualPortal = true
+                    }
+                )
+            }
+
+            if (joinRequestSubmittedBanner || btmoFeedbackBanner.isNotBlank()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (joinRequestSubmittedBanner) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = WarmWhite,
+                                border = BorderStroke(1.2.dp, TraditionalJade),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("join_btmo_submitted_banner")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CheckCircle,
+                                        contentDescription = null,
+                                        tint = TraditionalJade
+                                    )
+                                    Text(
+                                        text = "درخواست پیوستن مرکز شما به شبکه BTMO ثبت شد و به مدیریت ارسال گردید.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = DarkBrown,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+
+                        if (btmoFeedbackBanner.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = WarmWhite,
+                                border = BorderStroke(1.2.dp, ClassicalNavy),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("btmo_feedback_banner")
+                            ) {
+                                Text(
+                                    text = btmoFeedbackBanner,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = DarkBrown,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(12.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. Preserved Official BTMO Intro Video Card + Goals and Structure Card
             item {
                 val videoUrl = showcaseConfig.introVideoUrl.trim()
                 val hasVideo = videoUrl.isNotBlank() && UrlUtils.isSafeWebUrl(videoUrl)
@@ -497,118 +614,65 @@ fun AboutBtmoScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.School,
-                                        contentDescription = null,
-                                        tint = ClassicalNavy,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Text(
-                                        text = buildAnnotatedString {
-                                            withStyle(
-                                                SpanStyle(
-                                                    color = DarkBrown,
-                                                    fontWeight = FontWeight.SemiBold
-                                                )
-                                            ) {
-                                                append(center.name)
-                                            }
-                                            if (!center.certNote.isNullOrBlank()) {
-                                                append(" ")
+                                    if (center.logoUrl.isNotBlank()) {
+                                        AsyncImage(
+                                            model = center.logoUrl,
+                                            contentDescription = center.name,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .clip(RoundedCornerShape(6.dp))
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Default.School,
+                                            contentDescription = null,
+                                            tint = ClassicalNavy,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = buildAnnotatedString {
                                                 withStyle(
                                                     SpanStyle(
-                                                        color = if (center.noteIsDiploma) TraditionalJade else StageBurgundy,
-                                                        fontWeight = FontWeight.ExtraBold
+                                                        color = DarkBrown,
+                                                        fontWeight = FontWeight.SemiBold
                                                     )
                                                 ) {
-                                                    append(center.certNote)
+                                                    append(center.name)
                                                 }
-                                            }
-                                        },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        modifier = Modifier.weight(1f)
-                                    )
+                                                if (center.certNote.isNotBlank()) {
+                                                    append(" ")
+                                                    withStyle(
+                                                        SpanStyle(
+                                                            color = if (center.noteIsDiploma) TraditionalJade else StageBurgundy,
+                                                            fontWeight = FontWeight.ExtraBold
+                                                        )
+                                                    ) {
+                                                        append(center.certNote)
+                                                    }
+                                                }
+                                            },
+                                            style = MaterialTheme.typography.bodyMedium
+                                        )
+                                        if (center.description.isNotBlank()) {
+                                            Text(
+                                                text = center.description,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = DarkBrown.copy(alpha = 0.78f)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
 
-                        Spacer(Modifier.height(4.dp))
-                        Surface(
-                            onClick = { showJoinBtmoDialog = true },
-                            shape = RoundedCornerShape(14.dp),
-                            color = ClassicalNavy,
-                            border = BorderStroke(1.4.dp, GoldAccent),
-                            shadowElevation = 3.dp,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 52.dp)
-                                .testTag("join_btmo_cta_btn")
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.AddBusiness,
-                                        contentDescription = "درخواست پیوستن به BTMO",
-                                        tint = GoldLight
-                                    )
-                                    Text(
-                                        text = "شما هم می‌توانید به BTMO بپیوندید",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = GoldLight,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                    contentDescription = null,
-                                    tint = GoldLight
-                                )
-                            }
-                        }
-
-                        if (joinRequestSubmittedBanner) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = WarmWhite,
-                                border = BorderStroke(1.2.dp, TraditionalJade),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("join_btmo_submitted_banner")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.CheckCircle,
-                                        contentDescription = null,
-                                        tint = TraditionalJade
-                                    )
-                                    Text(
-                                        text = "درخواست پیوستن مرکز شما به شبکه BTMO ثبت شد و به مدیریت ارسال گردید.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = DarkBrown,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
                     }
                 }
             }
 
-            // 3 & 6. Certificate Issuing Centers (ONLY the 3 specified institutions, no duplicates)
+            // 4. Certificate Issuing Centers (ONLY the 3 specified institutions, no duplicates)
             item {
                 BetmoLuxuryGlassCard(
                     modifier = Modifier
@@ -669,6 +733,15 @@ fun AboutBtmoScreen(
                 }
             }
 
+            if (isAuthenticated) {
+                item {
+                    BtmoMyStatusCard(
+                        userStatus = btmoUserStatus,
+                        onRequestDeleteIndividual = onRequestBtmoIndividualDelete
+                    )
+                }
+            }
+
             // 4. Empty Card Titled «گروه‌نوازی BTMO»
             item {
                 BetmoLuxuryGlassCard(
@@ -701,6 +774,8 @@ fun AboutBtmoScreen(
             }
             item { Spacer(Modifier.height(72.dp)) }
         }
+            }
+        }
     }
 
     if (showJoinBtmoDialog) {
@@ -710,10 +785,137 @@ fun AboutBtmoScreen(
             isAuthenticated = isAuthenticated,
             onDismiss = { showJoinBtmoDialog = false },
             onSubmit = { centerName, applicantName, phone, cityOrAddress, details ->
-                onSubmitJoinBtmoRequest(centerName, applicantName, phone, cityOrAddress, details)
+                if (onSubmitBtmoRequest != null) {
+                    onSubmitBtmoRequest(
+                        BtmoTrackType.ACADEMY,
+                        BtmoServiceType.JOIN,
+                        centerName,
+                        applicantName,
+                        "",
+                        "",
+                        phone,
+                        "",
+                        cityOrAddress,
+                        cityOrAddress,
+                        "مدیر آموزشگاه",
+                        "",
+                        details
+                    )
+                } else {
+                    onSubmitJoinBtmoRequest(centerName, applicantName, phone, cityOrAddress, details)
+                }
                 if (isAuthenticated) {
                     joinRequestSubmittedBanner = true
+                    btmoFeedbackBanner = "درخواست عضویت آموزشگاه «$centerName» ثبت شد و پس از بررسی کارشناس BTMO اشتراک ۳۰ روزه فعال می‌شود."
                     showJoinBtmoDialog = false
+                }
+            }
+        )
+    }
+
+    if (showIndividualJoinDialog) {
+        val fallbackParts = currentUserName.trim().split(" ").filter { it.isNotBlank() }
+        JoinBtmoIndividualDialog(
+            initialFirstName = currentFirstName.ifBlank { fallbackParts.firstOrNull().orEmpty() },
+            initialLastName = currentLastName.ifBlank { fallbackParts.drop(1).joinToString(" ") },
+            initialPhone = defaultPhone,
+            isAuthenticated = isAuthenticated,
+            isSubmitting = btmoSubmitting,
+            onDismiss = { showIndividualJoinDialog = false },
+            onSubmit = { firstName, lastName, phone, roleTitle, instrumentOrField, city, details ->
+                onSubmitBtmoRequest?.invoke(
+                    BtmoTrackType.INDIVIDUAL,
+                    BtmoServiceType.JOIN,
+                    "",
+                    "$firstName $lastName".trim(),
+                    firstName,
+                    lastName,
+                    phone,
+                    "",
+                    city,
+                    "",
+                    roleTitle,
+                    instrumentOrField,
+                    details
+                )
+                if (isAuthenticated) {
+                    btmoFeedbackBanner = "درخواست عضویت هنرجو و متقاضی «$firstName $lastName» ثبت شد و برای تأیید کارشناس ارسال گردید."
+                    showIndividualJoinDialog = false
+                }
+            }
+        )
+    }
+
+    val renewTrack = activeRenewalTrack
+    if (renewTrack != null) {
+        val currentSub = if (renewTrack == BtmoTrackType.ACADEMY) {
+            btmoUserStatus.academySubscription
+        } else {
+            btmoUserStatus.individualSubscription
+        }
+        BtmoRenewalDialog(
+            trackType = renewTrack,
+            currentSubscription = currentSub,
+            initialName = currentUserName,
+            initialPhone = defaultPhone,
+            centers = coveredCenters,
+            isAuthenticated = isAuthenticated,
+            isSubmitting = btmoSubmitting,
+            onDismiss = { activeRenewalTrack = null },
+            onSubmit = { centerId, centerName, applicantName, phone, details ->
+                onSubmitBtmoRequest?.invoke(
+                    renewTrack,
+                    BtmoServiceType.RENEW,
+                    centerName,
+                    applicantName,
+                    currentFirstName,
+                    currentLastName,
+                    phone,
+                    centerId,
+                    "",
+                    "",
+                    if (renewTrack == BtmoTrackType.ACADEMY) "مدیر آموزشگاه" else "هنرجو",
+                    "",
+                    details
+                )
+                if (isAuthenticated) {
+                    btmoFeedbackBanner = "درخواست تمدید ۳۰ روزه در مسیر «${renewTrack.titleFa}» ثبت شد."
+                    activeRenewalTrack = null
+                }
+            }
+        )
+    }
+
+    val consultTrack = activeConsultTrack
+    if (consultTrack != null) {
+        val fallbackParts = currentUserName.trim().split(" ").filter { it.isNotBlank() }
+        BtmoConsultationDialog(
+            trackType = consultTrack,
+            initialFirstName = currentFirstName.ifBlank { fallbackParts.firstOrNull().orEmpty() },
+            initialLastName = currentLastName.ifBlank { fallbackParts.drop(1).joinToString(" ") },
+            initialPhone = defaultPhone,
+            isAuthenticated = isAuthenticated,
+            isSubmitting = btmoSubmitting,
+            onDismiss = { activeConsultTrack = null },
+            onSubmit = { firstName, lastName, phone ->
+                onSubmitBtmoRequest?.invoke(
+                    consultTrack,
+                    BtmoServiceType.CONSULTATION,
+                    "",
+                    "$firstName $lastName".trim(),
+                    firstName,
+                    lastName,
+                    phone,
+                    "",
+                    "",
+                    "",
+                    if (consultTrack == BtmoTrackType.ACADEMY) "آموزشگاه" else "هنرجو و متقاضی",
+                    "",
+                    ""
+                )
+                if (isAuthenticated) {
+                    btmoFeedbackBanner = "درخواست مشاوره شما ثبت شد و به کارشناسان BTMO ارجاع گردید."
+                    activeConsultTrack = null
                 }
             }
         )

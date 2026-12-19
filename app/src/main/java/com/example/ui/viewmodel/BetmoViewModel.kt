@@ -54,7 +54,18 @@ import com.example.data.model.BargRizanVideoCommentItem
 import com.example.data.model.BargRizanVideoSort
 import com.example.data.model.BargRizanVideoSourceType
 import com.example.data.model.BlockedUser
+import com.example.data.model.BtmoAdminWorkspaceBundle
+import com.example.data.model.BtmoCenterItem
+import com.example.data.model.BtmoDisplayItem
+import com.example.data.model.BtmoIndividualMember
+import com.example.data.model.BtmoNetworkJsonMapper
+import com.example.data.model.BtmoNetworkRequest
+import com.example.data.model.BtmoPublicOverview
+import com.example.data.model.BtmoServiceType
 import com.example.data.model.BtmoShowcaseConfig
+import com.example.data.model.BtmoSubscriptionRecord
+import com.example.data.model.BtmoTrackType
+import com.example.data.model.BtmoUserStatusBundle
 import com.example.data.model.SmartTrebleClefConfig
 import com.example.data.model.BreadcrumbEntry
 import com.example.data.model.Campaign
@@ -833,6 +844,21 @@ class BetmoViewModel(
         )
     )
 
+    private val _btmoPublicOverview = MutableStateFlow(BtmoPublicOverview())
+    val btmoPublicOverview: StateFlow<BtmoPublicOverview> = _btmoPublicOverview.asStateFlow()
+
+    private val _btmoUserStatus = MutableStateFlow(BtmoUserStatusBundle())
+    val btmoUserStatus: StateFlow<BtmoUserStatusBundle> = _btmoUserStatus.asStateFlow()
+
+    private val _btmoAdminWorkspace = MutableStateFlow(BtmoAdminWorkspaceBundle())
+    val btmoAdminWorkspace: StateFlow<BtmoAdminWorkspaceBundle> = _btmoAdminWorkspace.asStateFlow()
+
+    private val _btmoLoading = MutableStateFlow(false)
+    val btmoLoading: StateFlow<Boolean> = _btmoLoading.asStateFlow()
+
+    private val _btmoSubmitting = MutableStateFlow(false)
+    val btmoSubmitting: StateFlow<Boolean> = _btmoSubmitting.asStateFlow()
+
     val bargRizanVideos: StateFlow<List<BargRizanArchiveVideo>> = isEditorFlow.flatMapLatest { editor ->
         repository.community.observeBargRizanArchiveVideos(editor)
     }.safeState(SeedData.defaultBargRizanVideos, "ویدئوهای برگ‌ریزان")
@@ -1310,6 +1336,12 @@ class BetmoViewModel(
                     ActiveEnsemblesConfig.fromRawJson(savedEnsemblesRaw)?.let { savedEnsembles ->
                         repository.community.applyLocalActiveEnsemblesConfig(savedEnsembles)
                     }
+                    val savedBtmoRaw = prefs.savedBtmoPublicOverviewJson.firstOrNull().orEmpty()
+                    if (savedBtmoRaw.isNotBlank()) {
+                        runCatching { JSONObject(savedBtmoRaw) }.getOrNull()?.let { obj ->
+                            _btmoPublicOverview.value = BtmoNetworkJsonMapper.parsePublicOverview(obj)
+                        }
+                    }
                     val lastInstalledCode = prefs.lastInstalledVersionCode.firstOrNull() ?: 0
                     if (lastInstalledCode > 0 && lastInstalledCode != BuildConfig.VERSION_CODE) {
                         prefs.clearDismissedOptionalUpdate()
@@ -1581,6 +1613,8 @@ class BetmoViewModel(
                     _portalSession.value = PortalAuthSession()
                     _backendAdmins.value = emptyList()
                     _remoteAdminStats.value = null
+                    _btmoUserStatus.value = BtmoUserStatusBundle()
+                    _btmoAdminWorkspace.value = BtmoAdminWorkspaceBundle()
                     preferencesRepository?.clearSessionJson()
                     _toastMessage.tryEmit("نشست حساب شما توسط سرور لغو شده است. لطفاً مجدداً وارد شوید.")
                 } else if (result.refreshedSession != null &&
@@ -1632,6 +1666,12 @@ class BetmoViewModel(
                         preferencesRepository?.saveAppUpdateConfig(serverCfg)
                         _appUpdateServerVerified.value = true
                     }
+                    AdminAuthClient.fetchBtmoPublicOverview(overrideBaseUrl).onSuccess { ov ->
+                        _btmoPublicOverview.value = ov
+                        preferencesRepository?.saveBtmoPublicOverviewJson(
+                            BtmoNetworkJsonMapper.encodePublicOverview(ov).toString()
+                        )
+                    }
                 } else {
                     preferencesRepository?.saveAppUpdateConfig(appUpdateConfig.value)
                     _appUpdateServerVerified.value = true
@@ -1642,6 +1682,11 @@ class BetmoViewModel(
 
             val effectiveSession = _portalSession.value
             if (effectiveSession.authenticated && result.synced) {
+                if (effectiveSession.token.isNotBlank()) {
+                    AdminAuthClient.fetchMyBtmoStatus(effectiveSession.token, overrideBaseUrl).onSuccess { st ->
+                        _btmoUserStatus.value = st
+                    }
+                }
                 if (effectiveSession.isAdminSession && !effectiveSession.mustChangePassword && effectiveSession.token.isNotBlank()) {
                     AdminAuthClient.fetchAdminStats(effectiveSession.token, overrideBaseUrl).onSuccess {
                         _remoteAdminStats.value = it
@@ -1814,6 +1859,8 @@ class BetmoViewModel(
             _sectionMembershipCounts.value = SectionMembershipCounts()
             _myUnifiedMemberships.value = UnifiedMembershipUserOverview()
             _adminUnifiedMemberships.value = UnifiedMembershipAdminOverview()
+            _btmoUserStatus.value = BtmoUserStatusBundle()
+            _btmoAdminWorkspace.value = BtmoAdminWorkspaceBundle()
             _sectionMembershipAuditLogs.value = emptyList()
             _identityChangeRequests.value = emptyList()
             _recoveryAuditLogs.value = emptyList()
@@ -8303,6 +8350,442 @@ class BetmoViewModel(
                     }
             } finally {
                 _unifiedMembershipLoading.value = false
+            }
+        }
+    }
+
+    // --- BTMO NETWORK (TRACKS, CENTERS, INDIVIDUALS, REQUESTS, 30-DAY SUBSCRIPTIONS, DISPLAY CONFIG) ---
+
+    fun canAccessBtmoAdmin(): Boolean {
+        val s = _portalSession.value
+        if (!s.isAdminSession || s.mustChangePassword) return false
+        return s.isAdminOrOwner ||
+            s.hasPermission("REQUESTS") ||
+            s.hasPermission("PAGES") ||
+            s.hasPermission("USERS") ||
+            s.hasPermission("BTMO_EXPERT") ||
+            s.hasPermission("BTMO_REVIEW") ||
+            s.hasPermission("BTMO_CONTENT") ||
+            s.hasPermission("BTMO_SUBSCRIPTION_ADMIN")
+    }
+
+    fun canManageBtmoCatalog(): Boolean {
+        val s = _portalSession.value
+        if (!s.isAdminSession || s.mustChangePassword) return false
+        return s.isAdminOrOwner || s.hasPermission("PAGES") || s.hasPermission("BTMO_CONTENT")
+    }
+
+    fun canManageBtmoIndividuals(): Boolean {
+        val s = _portalSession.value
+        if (!s.isAdminSession || s.mustChangePassword) return false
+        return canManageBtmoCatalog() || s.hasPermission("USERS")
+    }
+
+    fun canReviewBtmoRequests(): Boolean {
+        val s = _portalSession.value
+        if (!s.isAdminSession || s.mustChangePassword) return false
+        return s.isAdminOrOwner ||
+            s.hasPermission("REQUESTS") ||
+            s.hasPermission("BTMO_EXPERT") ||
+            s.hasPermission("BTMO_REVIEW")
+    }
+
+    fun canCorrectBtmoSubscriptions(): Boolean {
+        val s = _portalSession.value
+        if (!s.isAdminSession || s.mustChangePassword) return false
+        return s.isAdminOrOwner || s.hasPermission("BTMO_SUBSCRIPTION_ADMIN")
+    }
+
+    fun refreshBtmoPublicAndMyStatus(overrideBaseUrl: String? = null) {
+        val session = _portalSession.value
+        viewModelScope.launch {
+            _btmoLoading.value = true
+            try {
+                if (AdminAuthClient.isConfigured(overrideBaseUrl)) {
+                    AdminAuthClient.fetchBtmoPublicOverview(overrideBaseUrl).onSuccess { ov ->
+                        _btmoPublicOverview.value = ov
+                        preferencesRepository?.saveBtmoPublicOverviewJson(
+                            BtmoNetworkJsonMapper.encodePublicOverview(ov).toString()
+                        )
+                    }
+                    if (session.authenticated && session.token.isNotBlank()) {
+                        AdminAuthClient.fetchMyBtmoStatus(session.token, overrideBaseUrl).onSuccess { st ->
+                            _btmoUserStatus.value = st
+                        }
+                    }
+                }
+            } finally {
+                _btmoLoading.value = false
+            }
+        }
+    }
+
+    fun submitBtmoNetworkRequest(
+        trackType: BtmoTrackType,
+        serviceType: BtmoServiceType,
+        centerName: String = "",
+        applicantName: String = "",
+        firstName: String = "",
+        lastName: String = "",
+        phone: String = "",
+        centerId: String = "",
+        city: String = "",
+        address: String = "",
+        roleTitle: String = "",
+        instrumentOrField: String = "",
+        details: String = "",
+        overrideBaseUrl: String? = null,
+        onResult: (Result<Pair<BtmoNetworkRequest?, BtmoSubscriptionRecord?>>) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        if (!session.authenticated || session.token.isBlank()) {
+            val err = IllegalStateException("برای ثبت درخواست ابتدا وارد حساب کاربری خود شوید.")
+            _toastMessage.tryEmit(err.message ?: "")
+            onResult(Result.failure(err))
+            return
+        }
+        if (_btmoSubmitting.value) return
+        viewModelScope.launch {
+            _btmoSubmitting.value = true
+            try {
+                val clientReqId = "btmo_${trackType.wireValue}_${serviceType.wireValue}_${System.currentTimeMillis()}"
+                val res = AdminAuthClient.submitBtmoRequest(
+                    token = session.token,
+                    trackType = trackType,
+                    serviceType = serviceType,
+                    centerName = centerName,
+                    applicantName = applicantName,
+                    firstName = firstName,
+                    lastName = lastName,
+                    phone = phone,
+                    centerId = centerId,
+                    city = city,
+                    address = address,
+                    roleTitle = roleTitle,
+                    instrumentOrField = instrumentOrField,
+                    details = details,
+                    clientRequestId = clientReqId,
+                    overrideBaseUrl = overrideBaseUrl
+                )
+                res.onSuccess { (req, _) ->
+                    val label = req?.categoryLabelFa ?: serviceType.titleFa
+                    _toastMessage.tryEmit("$label با موفقیت ثبت شد و برای بررسی به کارشناس BTMO ارسال گردید.")
+                    refreshBtmoPublicAndMyStatus(overrideBaseUrl)
+                    syncWithBackend(force = true, overrideBaseUrl = overrideBaseUrl)
+                }.onFailure { err ->
+                    _toastMessage.tryEmit(err.message ?: "ثبت درخواست BTMO انجام نشد.")
+                }
+                onResult(res)
+            } finally {
+                _btmoSubmitting.value = false
+            }
+        }
+    }
+
+    fun requestBtmoIndividualDeletion(
+        individualId: String = "",
+        reason: String = "",
+        overrideBaseUrl: String? = null
+    ) {
+        val session = _portalSession.value
+        if (!session.authenticated || session.token.isBlank()) return
+        if (_btmoSubmitting.value) return
+        viewModelScope.launch {
+            _btmoSubmitting.value = true
+            try {
+                AdminAuthClient.requestBtmoIndividualDeletion(
+                    token = session.token,
+                    individualId = individualId,
+                    reason = reason,
+                    overrideBaseUrl = overrideBaseUrl
+                ).onSuccess {
+                    _toastMessage.tryEmit("درخواست حذف عضویت فردی شما برای بررسی به مدیریت BTMO ارسال شد.")
+                    refreshBtmoPublicAndMyStatus(overrideBaseUrl)
+                }.onFailure { err ->
+                    _toastMessage.tryEmit(err.message ?: "ارسال درخواست حذف انجام نشد.")
+                }
+            } finally {
+                _btmoSubmitting.value = false
+            }
+        }
+    }
+
+    fun refreshAdminBtmoWorkspace(overrideBaseUrl: String? = null) {
+        val session = _portalSession.value
+        if (!canAccessBtmoAdmin() || session.token.isBlank()) return
+        viewModelScope.launch {
+            _btmoLoading.value = true
+            try {
+                AdminAuthClient.fetchAdminBtmoWorkspace(session.token, overrideBaseUrl)
+                    .onSuccess { ws ->
+                        _btmoAdminWorkspace.value = ws
+                        val visibleOverview = BtmoPublicOverview(
+                            centers = ws.centers.filter { !it.hidden && !it.deleted }.sortedBy { it.sortOrder },
+                            displayConfig = ws.displayConfig.copy(
+                                items = ws.displayConfig.items.filter { !it.hidden }.sortedBy { it.sortOrder }
+                            ),
+                            serverNowMs = ws.serverNowMs
+                        )
+                        _btmoPublicOverview.value = visibleOverview
+                        preferencesRepository?.saveBtmoPublicOverviewJson(
+                            BtmoNetworkJsonMapper.encodePublicOverview(visibleOverview).toString()
+                        )
+                    }
+                    .onFailure { err ->
+                        _toastMessage.tryEmit(err.message ?: "دریافت اطلاعات مدیریت BTMO انجام نشد.")
+                    }
+            } finally {
+                _btmoLoading.value = false
+            }
+        }
+    }
+
+    fun saveAdminBtmoCenter(
+        center: BtmoCenterItem,
+        overrideBaseUrl: String? = null,
+        onResult: (Result<BtmoCenterItem?>) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        if (!canManageBtmoCatalog() || session.token.isBlank()) {
+            _toastMessage.tryEmit("شما مجوز مدیریت آموزشگاه‌ها و مراکز BTMO را ندارید.")
+            return
+        }
+        viewModelScope.launch {
+            _btmoSubmitting.value = true
+            try {
+                val res = AdminAuthClient.saveBtmoCenter(session.token, center, overrideBaseUrl)
+                res.onSuccess {
+                    _toastMessage.tryEmit("اطلاعات مرکز «${center.name}» ذخیره شد.")
+                    refreshAdminBtmoWorkspace(overrideBaseUrl)
+                }.onFailure { err ->
+                    _toastMessage.tryEmit(err.message ?: "ذخیره اطلاعات مرکز انجام نشد.")
+                }
+                onResult(res)
+            } finally {
+                _btmoSubmitting.value = false
+            }
+        }
+    }
+
+    fun moveAdminBtmoCenter(
+        centerId: String,
+        delta: Int,
+        overrideBaseUrl: String? = null
+    ) {
+        val session = _portalSession.value
+        if (!canManageBtmoCatalog() || session.token.isBlank()) return
+        val current = _btmoAdminWorkspace.value.centers.sortedBy { it.sortOrder }.toMutableList()
+        val idx = current.indexOfFirst { it.id == centerId }
+        val target = idx + delta
+        if (idx < 0 || target !in current.indices) return
+        val moved = current.removeAt(idx)
+        current.add(target, moved)
+        val orderedIds = current.map { it.id }
+        viewModelScope.launch {
+            AdminAuthClient.reorderBtmoCenters(session.token, orderedIds, overrideBaseUrl)
+                .onSuccess { refreshAdminBtmoWorkspace(overrideBaseUrl) }
+                .onFailure { err -> _toastMessage.tryEmit(err.message ?: "تغییر ترتیب مراکز انجام نشد.") }
+        }
+    }
+
+    fun deleteAdminBtmoCenter(
+        centerId: String,
+        reason: String = "",
+        overrideBaseUrl: String? = null,
+        onResult: (Result<String>) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        if (!canManageBtmoCatalog() || session.token.isBlank()) {
+            _toastMessage.tryEmit("شما مجوز حذف مرکز BTMO را ندارید.")
+            return
+        }
+        viewModelScope.launch {
+            _btmoSubmitting.value = true
+            try {
+                val res = AdminAuthClient.deleteBtmoCenter(session.token, centerId, reason, overrideBaseUrl)
+                res.onSuccess { msg ->
+                    _toastMessage.tryEmit(msg)
+                    refreshAdminBtmoWorkspace(overrideBaseUrl)
+                }.onFailure { err ->
+                    _toastMessage.tryEmit(err.message ?: "حذف مرکز انجام نشد.")
+                }
+                onResult(res)
+            } finally {
+                _btmoSubmitting.value = false
+            }
+        }
+    }
+
+    fun saveAdminBtmoIndividual(
+        member: BtmoIndividualMember,
+        clearDeleteRequest: Boolean = false,
+        overrideBaseUrl: String? = null,
+        onResult: (Result<BtmoIndividualMember?>) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        if (!canManageBtmoIndividuals() || session.token.isBlank()) {
+            _toastMessage.tryEmit("شما مجوز مدیریت اعضای فردی BTMO را ندارید.")
+            return
+        }
+        viewModelScope.launch {
+            _btmoSubmitting.value = true
+            try {
+                val res = AdminAuthClient.saveBtmoIndividual(session.token, member, clearDeleteRequest, overrideBaseUrl)
+                res.onSuccess {
+                    _toastMessage.tryEmit("اطلاعات عضو فردی ذخیره شد.")
+                    refreshAdminBtmoWorkspace(overrideBaseUrl)
+                }.onFailure { err ->
+                    _toastMessage.tryEmit(err.message ?: "ذخیره عضو فردی انجام نشد.")
+                }
+                onResult(res)
+            } finally {
+                _btmoSubmitting.value = false
+            }
+        }
+    }
+
+    fun deleteAdminBtmoIndividual(
+        individualId: String,
+        reason: String = "",
+        overrideBaseUrl: String? = null
+    ) {
+        val session = _portalSession.value
+        if (!canManageBtmoIndividuals() || session.token.isBlank()) return
+        viewModelScope.launch {
+            _btmoSubmitting.value = true
+            try {
+                AdminAuthClient.deleteBtmoIndividual(session.token, individualId, reason, overrideBaseUrl)
+                    .onSuccess {
+                        _toastMessage.tryEmit("عضو فردی با حفظ سوابق حذف نرم شد.")
+                        refreshAdminBtmoWorkspace(overrideBaseUrl)
+                    }
+                    .onFailure { err -> _toastMessage.tryEmit(err.message ?: "حذف عضو انجام نشد.") }
+            } finally {
+                _btmoSubmitting.value = false
+            }
+        }
+    }
+
+    fun reviewAdminBtmoRequest(
+        requestId: String,
+        status: String,
+        note: String = "",
+        overrideBaseUrl: String? = null,
+        onResult: (Result<Pair<BtmoNetworkRequest?, BtmoSubscriptionRecord?>>) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        if (!canReviewBtmoRequests() || session.token.isBlank()) {
+            _toastMessage.tryEmit("شما مجوز بررسی یا تأیید درخواست‌های BTMO را ندارید.")
+            return
+        }
+        if (_btmoSubmitting.value) return
+        viewModelScope.launch {
+            _btmoSubmitting.value = true
+            try {
+                val res = AdminAuthClient.reviewBtmoRequest(session.token, requestId, status, note, overrideBaseUrl)
+                res.onSuccess {
+                    _toastMessage.tryEmit("وضعیت درخواست BTMO به‌روزرسانی شد و اعلان برای متقاضی ارسال گردید.")
+                    refreshAdminBtmoWorkspace(overrideBaseUrl)
+                }.onFailure { err ->
+                    _toastMessage.tryEmit(err.message ?: "بررسی درخواست انجام نشد.")
+                }
+                onResult(res)
+            } finally {
+                _btmoSubmitting.value = false
+            }
+        }
+    }
+
+    fun manageAdminBtmoSubscription(
+        subscriptionId: String,
+        action: String,
+        reason: String = "",
+        status: String = "",
+        startAtMs: Long = 0L,
+        endAtMs: Long = 0L,
+        days: Int = 30,
+        overrideBaseUrl: String? = null,
+        onResult: (Result<BtmoSubscriptionRecord?>) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        if (session.token.isBlank()) return
+        if (action.equals("CORRECT", ignoreCase = true) && !canCorrectBtmoSubscriptions()) {
+            _toastMessage.tryEmit("اصلاح دستی اشتراک فقط برای مدیریت اصلی مجاز است.")
+            return
+        }
+        if (_btmoSubmitting.value) return
+        viewModelScope.launch {
+            _btmoSubmitting.value = true
+            try {
+                val res = AdminAuthClient.manageBtmoSubscription(
+                    token = session.token,
+                    subscriptionId = subscriptionId,
+                    action = action,
+                    reason = reason,
+                    status = status,
+                    startAtMs = startAtMs,
+                    endAtMs = endAtMs,
+                    days = days,
+                    overrideBaseUrl = overrideBaseUrl
+                )
+                res.onSuccess {
+                    _toastMessage.tryEmit("تغییرات اشتراک BTMO با ثبت در تاریخچه ذخیره شد.")
+                    refreshAdminBtmoWorkspace(overrideBaseUrl)
+                }.onFailure { err ->
+                    _toastMessage.tryEmit(err.message ?: "مدیریت اشتراک انجام نشد.")
+                }
+                onResult(res)
+            } finally {
+                _btmoSubmitting.value = false
+            }
+        }
+    }
+
+    fun saveAdminBtmoDisplayItems(
+        items: List<BtmoDisplayItem>,
+        overrideBaseUrl: String? = null,
+        onResult: (Result<com.example.data.model.BtmoDisplayConfig>) -> Unit = {}
+    ) {
+        val session = _portalSession.value
+        if (!canManageBtmoCatalog() || session.token.isBlank()) {
+            _toastMessage.tryEmit("شما مجوز ویرایش بخش‌ها و آیکون‌های نمایشی BTMO را ندارید.")
+            return
+        }
+        viewModelScope.launch {
+            _btmoSubmitting.value = true
+            try {
+                val cfg = _btmoAdminWorkspace.value.displayConfig.copy(items = items)
+                val res = AdminAuthClient.saveBtmoDisplayConfig(session.token, cfg, overrideBaseUrl)
+                res.onSuccess {
+                    _toastMessage.tryEmit("تنظیمات آیکون‌ها و بخش‌های نمایشی BTMO ذخیره شد.")
+                    refreshAdminBtmoWorkspace(overrideBaseUrl)
+                }.onFailure { err ->
+                    _toastMessage.tryEmit(err.message ?: "ذخیره تنظیمات نمایشی انجام نشد.")
+                }
+                onResult(res)
+            } finally {
+                _btmoSubmitting.value = false
+            }
+        }
+    }
+
+    fun deleteAdminBtmoDisplayItem(
+        itemId: String,
+        overrideBaseUrl: String? = null
+    ) {
+        val session = _portalSession.value
+        if (!canManageBtmoCatalog() || session.token.isBlank()) return
+        viewModelScope.launch {
+            _btmoSubmitting.value = true
+            try {
+                AdminAuthClient.deleteBtmoDisplayItem(session.token, itemId, overrideBaseUrl)
+                    .onSuccess {
+                        _toastMessage.tryEmit("بخش نمایشی با حفظ درخواست‌های ثبت‌شده حذف شد.")
+                        refreshAdminBtmoWorkspace(overrideBaseUrl)
+                    }
+                    .onFailure { err -> _toastMessage.tryEmit(err.message ?: "حذف بخش نمایشی انجام نشد.") }
+            } finally {
+                _btmoSubmitting.value = false
             }
         }
     }

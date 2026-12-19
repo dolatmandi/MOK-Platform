@@ -108,6 +108,24 @@ import {
 } from "./socialSpaceModule.mjs";
 import * as socialSpaces from "./socialSpaceHandlers.mjs";
 import * as socialEvents from "./socialEventModule.mjs";
+import {
+  deleteBtmoCenter,
+  deleteBtmoDisplayItem,
+  deleteBtmoIndividual,
+  ensureBtmoNetworkState,
+  getAdminBtmoWorkspace,
+  getBtmoPublicOverview,
+  getMyBtmoStatus,
+  manageBtmoSubscription,
+  reorderBtmoCenters,
+  requestBtmoIndividualDeletion,
+  reviewBtmoRequest,
+  runBtmoLifecycleSweep,
+  saveBtmoCenter,
+  saveBtmoDisplayConfig,
+  saveBtmoIndividual,
+  submitBtmoRequest,
+} from "./btmoNetworkModule.mjs";
 
 const BCRYPT_ROUNDS = 10;
 const MAX_FAILED_ATTEMPTS = 5;
@@ -1066,6 +1084,7 @@ export class BetmoAuthService {
           : { viewCounts: {}, viewEventsByUserVideo: {}, likesByVideo: {}, commentsByVideo: {} },
         unifiedMembershipRequests: Array.isArray(parsed.unifiedMembershipRequests) ? parsed.unifiedMembershipRequests : [],
         unifiedMembershipAuditLogs: Array.isArray(parsed.unifiedMembershipAuditLogs) ? parsed.unifiedMembershipAuditLogs : [],
+        btmoNetwork: parsed.btmoNetwork && typeof parsed.btmoNetwork === "object" ? parsed.btmoNetwork : undefined,
       };
     }
     return {
@@ -1156,6 +1175,7 @@ export class BetmoAuthService {
 
   _migrateState() {
     let changed = false;
+    ensureBtmoNetworkState(this.state, this.nowFn());
     for (const user of Object.values(this.state.users || {})) {
       const current = normalizePublicUsername(user.publicUsername || "");
       const check = validatePublicUsername(current, { required: true });
@@ -6878,6 +6898,7 @@ export class BetmoAuthService {
         serverNowMs: this.nowFn(),
         portalConfig: safePortalConfig,
         teamForumPublicInfo: { ...TEAM_FORUM_PUBLIC_INFO },
+        btmoOverview: getBtmoPublicOverview(this.state, this.nowFn()).data,
         collections,
       },
     };
@@ -9391,10 +9412,27 @@ export class BetmoAuthService {
       changed = true;
     }
 
+    const btmoSweep = runBtmoLifecycleSweep(this.state, {
+      nowMs,
+      pushNotification: (notif) => {
+        try { this._dispatchMobilePushNotification(notif); } catch { /* ignore push error */ }
+      },
+    });
+    if (btmoSweep.changed) {
+      changed = true;
+    }
+
     if (changed && persist) {
       this._persist();
     }
-    return { changed, newlyExpired, unifiedExpired: sweep.newlyExpired, warningsSent: sweep.warningsSent };
+    return {
+      changed,
+      newlyExpired,
+      unifiedExpired: sweep.newlyExpired,
+      warningsSent: sweep.warningsSent,
+      btmoExpired: btmoSweep.newlyExpired,
+      btmoWarningsSent: btmoSweep.expiringWarnings,
+    };
   }
 
   _hasActiveHouseOrClubAccess(auth, sectionReq) {
@@ -12968,6 +13006,208 @@ export class BetmoAuthService {
     }
     const result = this._expireTimedOutMemberships({ persist: true });
     return { ok: true, status: 200, data: result };
+  }
+
+  // --- BTMO NETWORK (CENTERS, INDIVIDUALS, REQUESTS, 30-DAY SUBSCRIPTIONS & DISPLAY CONFIG) ---
+  _resolveBtmoActorUser(auth) {
+    if (!auth || !auth.ok) return null;
+    if (auth.audience === "user" && auth.user?.userId) return auth.user;
+    if (auth.audience === "admin" && auth.admin?.username) {
+      return {
+        userId: `admin:${auth.admin.username}`,
+        fullName: auth.admin.displayName || auth.admin.username,
+        phone: auth.admin.phone || "",
+      };
+    }
+    return null;
+  }
+
+  getBtmoPublicOverview() {
+    ensureBtmoNetworkState(this.state, this.nowFn());
+    return getBtmoPublicOverview(this.state, this.nowFn());
+  }
+
+  getMyBtmoStatus({ token }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const actorUser = this._resolveBtmoActorUser(auth);
+    if (!actorUser) {
+      return { ok: false, status: 401, code: "UNAUTHORIZED", message: "لطفاً وارد حساب کاربری خود شوید." };
+    }
+    const sweepRes = this._expireTimedOutMemberships({ persist: true });
+    const res = getMyBtmoStatus(this.state, actorUser, {
+      nowMs: this.nowFn(),
+      pushNotification: (notif) => {
+        try { this._dispatchMobilePushNotification(notif); } catch { /* ignore push error */ }
+      },
+    });
+    if (sweepRes?.changed) this._persist();
+    return res;
+  }
+
+  submitBtmoRequest({ token, trackType, serviceType, body = {} }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const actorUser = this._resolveBtmoActorUser(auth);
+    if (!actorUser) {
+      return { ok: false, status: 401, code: "UNAUTHORIZED", message: "برای ثبت درخواست ابتدا وارد حساب کاربری شوید." };
+    }
+    this._expireTimedOutMemberships({ persist: false });
+    const res = submitBtmoRequest(this.state, {
+      user: actorUser,
+      trackType,
+      serviceType,
+      body,
+      nowMs: this.nowFn(),
+      pushNotification: (notif) => {
+        try { this._dispatchMobilePushNotification(notif); } catch { /* ignore push error */ }
+      },
+    });
+    if (res.ok) this._persist();
+    return res;
+  }
+
+  requestBtmoIndividualDeletion({ token, individualId = "", reason = "" }) {
+    const auth = this.verifyToken(token);
+    if (!auth.ok) return auth;
+    const actorUser = this._resolveBtmoActorUser(auth);
+    if (!actorUser) {
+      return { ok: false, status: 401, code: "UNAUTHORIZED", message: "لطفاً وارد حساب کاربری خود شوید." };
+    }
+    const res = requestBtmoIndividualDeletion(this.state, {
+      user: actorUser,
+      individualId,
+      reason,
+      nowMs: this.nowFn(),
+    });
+    if (res.ok) this._persist();
+    return res;
+  }
+
+  getAdminBtmoWorkspace({ token }) {
+    const auth = this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    this._expireTimedOutMemberships({ persist: true });
+    return getAdminBtmoWorkspace(this.state, {
+      admin: auth.admin,
+      nowMs: this.nowFn(),
+      pushNotification: (notif) => {
+        try { this._dispatchMobilePushNotification(notif); } catch { /* ignore push error */ }
+      },
+    });
+  }
+
+  saveBtmoCenter({ token, center }) {
+    const auth = this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    const res = saveBtmoCenter(this.state, { admin: auth.admin, center, nowMs: this.nowFn() });
+    if (res.ok) this._persist();
+    return res;
+  }
+
+  reorderBtmoCenters({ token, orderedIds }) {
+    const auth = this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    const res = reorderBtmoCenters(this.state, { admin: auth.admin, orderedIds, nowMs: this.nowFn() });
+    if (res.ok) this._persist();
+    return res;
+  }
+
+  deleteBtmoCenter({ token, centerId, confirmDelete = false, reason = "" }) {
+    const auth = this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    const res = deleteBtmoCenter(this.state, {
+      admin: auth.admin,
+      centerId,
+      confirmDelete,
+      reason,
+      nowMs: this.nowFn(),
+    });
+    if (res.ok) this._persist();
+    return res;
+  }
+
+  saveBtmoIndividual({ token, member }) {
+    const auth = this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    const res = saveBtmoIndividual(this.state, { admin: auth.admin, member, nowMs: this.nowFn() });
+    if (res.ok) this._persist();
+    return res;
+  }
+
+  deleteBtmoIndividual({ token, individualId, confirmDelete = false, reason = "" }) {
+    const auth = this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    const res = deleteBtmoIndividual(this.state, {
+      admin: auth.admin,
+      individualId,
+      confirmDelete,
+      reason,
+      nowMs: this.nowFn(),
+    });
+    if (res.ok) this._persist();
+    return res;
+  }
+
+  reviewBtmoRequest({ token, requestId, status, note = "" }) {
+    const auth = this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    this._expireTimedOutMemberships({ persist: false });
+    const res = reviewBtmoRequest(this.state, {
+      admin: auth.admin,
+      requestId,
+      status,
+      note,
+      nowMs: this.nowFn(),
+      pushNotification: (notif) => {
+        try { this._dispatchMobilePushNotification(notif); } catch { /* ignore push error */ }
+      },
+    });
+    if (res.ok) this._persist();
+    return res;
+  }
+
+  manageBtmoSubscription({ token, subscriptionId, action, reason = "", status = "", startAtMs = 0, endAtMs = 0, days = 30 }) {
+    const auth = this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    this._expireTimedOutMemberships({ persist: false });
+    const res = manageBtmoSubscription(this.state, {
+      admin: auth.admin,
+      subscriptionId,
+      action,
+      reason,
+      status,
+      startAtMs,
+      endAtMs,
+      days,
+      nowMs: this.nowFn(),
+      pushNotification: (notif) => {
+        try { this._dispatchMobilePushNotification(notif); } catch { /* ignore push error */ }
+      },
+    });
+    if (res.ok) this._persist();
+    return res;
+  }
+
+  saveBtmoDisplayConfig({ token, displayConfig }) {
+    const auth = this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    const res = saveBtmoDisplayConfig(this.state, { admin: auth.admin, displayConfig, nowMs: this.nowFn() });
+    if (res.ok) this._persist();
+    return res;
+  }
+
+  deleteBtmoDisplayItem({ token, itemId, confirmDelete = false }) {
+    const auth = this.requireActiveAdmin(token);
+    if (!auth.ok) return auth;
+    const res = deleteBtmoDisplayItem(this.state, {
+      admin: auth.admin,
+      itemId,
+      confirmDelete,
+      nowMs: this.nowFn(),
+    });
+    if (res.ok) this._persist();
+    return res;
   }
 }
 

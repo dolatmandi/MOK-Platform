@@ -77,6 +77,7 @@ class PreferencesRepository(private val context: Context) {
     private val chatAppearanceByAccountJsonKey = stringPreferencesKey("mok_chat_appearance_by_account_json")
     private val pinnedChatRoomsByAccountJsonKey = stringPreferencesKey("mok_pinned_chat_rooms_by_account_json")
     private val pinnedChatMessagesByAccountJsonKey = stringPreferencesKey("mok_pinned_chat_messages_by_account_json")
+    private val btmoPublicOverviewJsonKey = stringPreferencesKey("mok_btmo_public_overview_json")
 
     val savedSessionJson: Flow<String> = context.betmoDataStore.data.map { prefs ->
         prefs[authSessionJsonKey] ?: ""
@@ -100,6 +101,10 @@ class PreferencesRepository(private val context: Context) {
 
     val savedActiveEnsemblesConfigJson: Flow<String> = context.betmoDataStore.data.map { prefs ->
         prefs[activeEnsemblesConfigJsonKey] ?: ""
+    }
+
+    val savedBtmoPublicOverviewJson: Flow<String> = context.betmoDataStore.data.map { prefs ->
+        prefs[btmoPublicOverviewJsonKey] ?: ""
     }
 
     val dismissedOptionalUpdateVersionCode: Flow<Int> = context.betmoDataStore.data.map { prefs ->
@@ -431,6 +436,12 @@ class PreferencesRepository(private val context: Context) {
     suspend fun clearActiveEnsemblesConfig() {
         context.betmoDataStore.edit { prefs ->
             prefs.remove(activeEnsemblesConfigJsonKey)
+        }
+    }
+
+    suspend fun saveBtmoPublicOverviewJson(rawJson: String) {
+        context.betmoDataStore.edit { prefs ->
+            prefs[btmoPublicOverviewJsonKey] = rawJson
         }
     }
 

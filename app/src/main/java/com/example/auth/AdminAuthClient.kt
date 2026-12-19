@@ -74,6 +74,17 @@ import com.example.data.model.UserPosition
 import com.example.data.model.UserRequest
 import com.example.data.model.UserRole
 import com.example.data.model.XlsxExportDataset
+import com.example.data.model.BtmoAdminWorkspaceBundle
+import com.example.data.model.BtmoCenterItem
+import com.example.data.model.BtmoDisplayConfig
+import com.example.data.model.BtmoIndividualMember
+import com.example.data.model.BtmoNetworkJsonMapper
+import com.example.data.model.BtmoNetworkRequest
+import com.example.data.model.BtmoPublicOverview
+import com.example.data.model.BtmoServiceType
+import com.example.data.model.BtmoSubscriptionRecord
+import com.example.data.model.BtmoTrackType
+import com.example.data.model.BtmoUserStatusBundle
 import com.example.data.mapper.PortalJsonMappers
 import com.example.util.IdentityValidators
 import com.example.util.ServerClock
@@ -4497,5 +4508,278 @@ object AdminAuthClient {
                 signalingPath = sfuObj.optString("signalingPath", "/ws/audio-rooms")
             )
         )
+    }
+
+    // --- BTMO NETWORK (TRACKS, CENTERS, INDIVIDUALS, REQUESTS, SUBSCRIPTIONS, DISPLAY CONFIG) ---
+
+    suspend fun fetchBtmoPublicOverview(
+        overrideBaseUrl: String? = null
+    ): Result<BtmoPublicOverview> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJson("GET", "$baseUrl/api/btmo/overview", payload = null, token = null).map { json ->
+            BtmoNetworkJsonMapper.parsePublicOverview(json)
+        }
+    }
+
+    suspend fun fetchMyBtmoStatus(
+        token: String,
+        overrideBaseUrl: String? = null
+    ): Result<BtmoUserStatusBundle> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJson("GET", "$baseUrl/api/btmo/my-status", payload = null, token = token).map { json ->
+            BtmoNetworkJsonMapper.parseUserStatusBundle(json)
+        }
+    }
+
+    suspend fun submitBtmoRequest(
+        token: String,
+        trackType: BtmoTrackType,
+        serviceType: BtmoServiceType,
+        centerName: String = "",
+        applicantName: String = "",
+        firstName: String = "",
+        lastName: String = "",
+        phone: String = "",
+        centerId: String = "",
+        city: String = "",
+        address: String = "",
+        roleTitle: String = "",
+        instrumentOrField: String = "",
+        details: String = "",
+        clientRequestId: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<Pair<BtmoNetworkRequest?, BtmoSubscriptionRecord?>> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            put("trackType", trackType.wireValue)
+            put("serviceType", serviceType.wireValue)
+            if (centerName.isNotBlank()) put("centerName", centerName.trim())
+            if (applicantName.isNotBlank()) put("applicantName", applicantName.trim())
+            if (firstName.isNotBlank()) put("firstName", firstName.trim())
+            if (lastName.isNotBlank()) put("lastName", lastName.trim())
+            if (phone.isNotBlank()) put("phone", phone.trim())
+            if (centerId.isNotBlank()) put("centerId", centerId.trim())
+            if (city.isNotBlank()) put("city", city.trim())
+            if (address.isNotBlank()) put("address", address.trim())
+            if (roleTitle.isNotBlank()) put("roleTitle", roleTitle.trim())
+            if (instrumentOrField.isNotBlank()) put("instrumentOrField", instrumentOrField.trim())
+            if (details.isNotBlank()) put("details", details.trim())
+            if (clientRequestId.isNotBlank()) put("clientRequestId", clientRequestId.trim())
+        }
+        requestJson("POST", "$baseUrl/api/btmo/requests", body, token = token).map { json ->
+            val req = BtmoNetworkJsonMapper.parseRequest(json.optJSONObject("request"))
+            val sub = BtmoNetworkJsonMapper.parseSubscription(json.optJSONObject("subscription"))
+            req to sub
+        }
+    }
+
+    suspend fun requestBtmoIndividualDeletion(
+        token: String,
+        individualId: String = "",
+        reason: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<BtmoIndividualMember?> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            if (individualId.isNotBlank()) put("individualId", individualId)
+            put("reason", reason.trim())
+        }
+        requestJson("POST", "$baseUrl/api/btmo/individual/request-delete", body, token = token).map { json ->
+            BtmoNetworkJsonMapper.parseIndividual(json)
+        }
+    }
+
+    suspend fun fetchAdminBtmoWorkspace(
+        token: String,
+        overrideBaseUrl: String? = null
+    ): Result<BtmoAdminWorkspaceBundle> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        requestJson("GET", "$baseUrl/api/admin/btmo/workspace", payload = null, token = token).map { json ->
+            BtmoNetworkJsonMapper.parseAdminWorkspaceBundle(json)
+        }
+    }
+
+    suspend fun saveBtmoCenter(
+        token: String,
+        center: BtmoCenterItem,
+        overrideBaseUrl: String? = null
+    ): Result<BtmoCenterItem?> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            if (center.id.isNotBlank()) put("id", center.id)
+            put("name", center.name.trim())
+            put("city", center.city.trim())
+            put("address", center.address.trim())
+            put("phone", center.phone.trim())
+            put("managerName", center.managerName.trim())
+            put("description", center.description.trim())
+            put("certNote", center.certNote.trim())
+            put("noteIsDiploma", center.noteIsDiploma)
+            put("logoUrl", center.logoUrl.trim())
+            put("membershipStatus", center.membershipStatus)
+            put("subscriptionId", center.subscriptionId)
+            put("hidden", center.hidden)
+            put("sortOrder", center.sortOrder)
+        }
+        requestJson("POST", "$baseUrl/api/admin/btmo/centers", body, token = token).map { json ->
+            BtmoNetworkJsonMapper.parseCenter(json)
+        }
+    }
+
+    suspend fun reorderBtmoCenters(
+        token: String,
+        orderedIds: List<String>,
+        overrideBaseUrl: String? = null
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            put("orderedIds", JSONArray(orderedIds))
+        }
+        requestJson("POST", "$baseUrl/api/admin/btmo/centers/reorder", body, token = token).map { }
+    }
+
+    suspend fun deleteBtmoCenter(
+        token: String,
+        centerId: String,
+        reason: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val encoded = encodePathSegment(centerId)
+        val body = JSONObject().apply {
+            put("confirmDelete", true)
+            put("reason", reason.trim())
+        }
+        requestJson("POST", "$baseUrl/api/admin/btmo/centers/$encoded/delete", body, token = token).map { json ->
+            json.optString("message", "مرکز با موفقیت حذف شد.")
+        }
+    }
+
+    suspend fun saveBtmoIndividual(
+        token: String,
+        member: BtmoIndividualMember,
+        clearDeleteRequest: Boolean = false,
+        overrideBaseUrl: String? = null
+    ): Result<BtmoIndividualMember?> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            if (member.id.isNotBlank()) put("id", member.id)
+            if (member.userId.isNotBlank()) put("userId", member.userId)
+            put("firstName", member.firstName.trim())
+            put("lastName", member.lastName.trim())
+            put("fullName", member.resolvedName)
+            put("phone", member.phone.trim())
+            put("roleTitle", member.roleTitle.trim())
+            put("instrumentOrField", member.instrumentOrField.trim())
+            put("city", member.city.trim())
+            put("notes", member.notes.trim())
+            put("active", member.active)
+            put("hidden", member.hidden)
+            if (clearDeleteRequest) put("clearDeleteRequest", true)
+        }
+        requestJson("POST", "$baseUrl/api/admin/btmo/individuals", body, token = token).map { json ->
+            BtmoNetworkJsonMapper.parseIndividual(json)
+        }
+    }
+
+    suspend fun deleteBtmoIndividual(
+        token: String,
+        individualId: String,
+        reason: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val encoded = encodePathSegment(individualId)
+        val body = JSONObject().apply {
+            put("confirmDelete", true)
+            put("reason", reason.trim())
+        }
+        requestJson("POST", "$baseUrl/api/admin/btmo/individuals/$encoded/delete", body, token = token).map { }
+    }
+
+    suspend fun reviewBtmoRequest(
+        token: String,
+        requestId: String,
+        status: String,
+        note: String = "",
+        overrideBaseUrl: String? = null
+    ): Result<Pair<BtmoNetworkRequest?, BtmoSubscriptionRecord?>> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val encoded = encodePathSegment(requestId)
+        val body = JSONObject().apply {
+            put("status", status)
+            put("note", note.trim())
+        }
+        requestJson("POST", "$baseUrl/api/admin/btmo/requests/$encoded/review", body, token = token).map { json ->
+            BtmoNetworkJsonMapper.parseRequest(json.optJSONObject("request")) to
+                BtmoNetworkJsonMapper.parseSubscription(json.optJSONObject("subscription"))
+        }
+    }
+
+    suspend fun manageBtmoSubscription(
+        token: String,
+        subscriptionId: String,
+        action: String,
+        reason: String = "",
+        status: String = "",
+        startAtMs: Long = 0L,
+        endAtMs: Long = 0L,
+        days: Int = 30,
+        overrideBaseUrl: String? = null
+    ): Result<BtmoSubscriptionRecord?> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val encoded = encodePathSegment(subscriptionId)
+        val body = JSONObject().apply {
+            put("action", action)
+            put("reason", reason.trim())
+            if (status.isNotBlank()) put("status", status)
+            if (startAtMs > 0L) put("startAtMs", startAtMs)
+            if (endAtMs > 0L) put("endAtMs", endAtMs)
+            put("days", days)
+        }
+        requestJson("POST", "$baseUrl/api/admin/btmo/subscriptions/$encoded/action", body, token = token).map { json ->
+            BtmoNetworkJsonMapper.parseSubscription(json.optJSONObject("subscription"))
+        }
+    }
+
+    suspend fun saveBtmoDisplayConfig(
+        token: String,
+        displayConfig: BtmoDisplayConfig,
+        overrideBaseUrl: String? = null
+    ): Result<BtmoDisplayConfig> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val body = JSONObject().apply {
+            put("displayConfig", BtmoNetworkJsonMapper.encodeDisplayConfig(displayConfig))
+        }
+        requestJson("POST", "$baseUrl/api/admin/btmo/display-config", body, token = token).map { json ->
+            BtmoNetworkJsonMapper.parseDisplayConfig(json)
+        }
+    }
+
+    suspend fun deleteBtmoDisplayItem(
+        token: String,
+        itemId: String,
+        overrideBaseUrl: String? = null
+    ): Result<BtmoDisplayConfig> = withContext(Dispatchers.IO) {
+        val baseUrl = baseUrlOrNull(overrideBaseUrl)
+            ?: return@withContext Result.failure(IllegalStateException("نشانی سرور تنظیم نشده است."))
+        val encoded = encodePathSegment(itemId)
+        val body = JSONObject().apply { put("confirmDelete", true) }
+        requestJson("POST", "$baseUrl/api/admin/btmo/display-config/$encoded/delete", body, token = token).map { json ->
+            BtmoNetworkJsonMapper.parseDisplayConfig(json)
+        }
     }
 }

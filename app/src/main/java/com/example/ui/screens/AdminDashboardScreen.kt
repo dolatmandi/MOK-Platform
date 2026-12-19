@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Menu
@@ -282,6 +283,9 @@ fun AdminDashboardScreen(
     val appUpdateConfig by viewModel.appUpdateConfig.collectAsStateWithLifecycle()
     val appUpdateEvaluation by viewModel.appUpdateEvaluation.collectAsStateWithLifecycle()
     val appUpdateChecking by viewModel.appUpdateChecking.collectAsStateWithLifecycle()
+    val btmoAdminWorkspace by viewModel.btmoAdminWorkspace.collectAsStateWithLifecycle()
+    val btmoLoading by viewModel.btmoLoading.collectAsStateWithLifecycle()
+    val btmoSubmitting by viewModel.btmoSubmitting.collectAsStateWithLifecycle()
     val chatRooms by viewModel.chatRooms.collectAsStateWithLifecycle()
     val chatMessages by viewModel.chatMessages.collectAsStateWithLifecycle()
     val chatModerationState by viewModel.chatModerationState.collectAsStateWithLifecycle()
@@ -360,6 +364,21 @@ fun AdminDashboardScreen(
         }
         if (isOwnerOrAdmin) {
             add(AdminGridTileSpec("ADMIN_OVERVIEW", "نمای کلی", Icons.Default.BarChart, ClassicalNavy))
+        }
+        if (viewModel.canAccessBtmoAdmin()) {
+            val pendingBtmoCount = btmoAdminWorkspace.requests.count {
+                it.status == com.example.data.model.BtmoRequestStatus.NEW ||
+                    it.status == com.example.data.model.BtmoRequestStatus.IN_REVIEW
+            }
+            add(
+                AdminGridTileSpec(
+                    key = "BTMO_MANAGEMENT",
+                    title = "مدیریت BTMO",
+                    icon = Icons.Default.Hub,
+                    accentColor = DeepGold,
+                    badgeCount = pendingBtmoCount
+                )
+            )
         }
         if (hasPerm("PAGES")) {
             add(AdminGridTileSpec("SPACE_SUBSCRIPTIONS", "مدیریت خانه‌ها، کلوب‌ها و تالارها", Icons.Default.Apartment, TraditionalJade))
@@ -734,7 +753,7 @@ fun AdminDashboardScreen(
                         "STRUCTURES_EVENTS",
                         "ساختارها، رویدادها و برنامه‌ها",
                         setOf(
-                            "SPACE_SUBSCRIPTIONS", "BTMO_STRUCTURE", "HOUSES_USERS", "EVENTS",
+                            "BTMO_MANAGEMENT", "SPACE_SUBSCRIPTIONS", "BTMO_STRUCTURE", "HOUSES_USERS", "EVENTS",
                             "TIMERS", "CHAIRS", "ARTISTS", "HONOR_ROLL", "VENUES", "CAMPAIGNS"
                         )
                     ),
@@ -1228,6 +1247,30 @@ fun AdminDashboardScreen(
                         deletingNotificationIds = deletingNotificationIds
                     )
                 }
+                "BTMO_MANAGEMENT" -> adminBtmoManagementSection(
+                    workspace = btmoAdminWorkspace,
+                    isLoading = btmoLoading,
+                    isSubmitting = btmoSubmitting,
+                    canManageCatalog = viewModel.canManageBtmoCatalog(),
+                    canManageIndividuals = viewModel.canManageBtmoIndividuals(),
+                    canReviewRequests = viewModel.canReviewBtmoRequests(),
+                    canCorrectSubscriptions = viewModel.canCorrectBtmoSubscriptions(),
+                    onRefreshWorkspace = { viewModel.refreshAdminBtmoWorkspace() },
+                    onSaveCenter = { viewModel.saveAdminBtmoCenter(it) },
+                    onMoveCenter = { id, delta -> viewModel.moveAdminBtmoCenter(id, delta) },
+                    onDeleteCenter = { id, reason -> viewModel.deleteAdminBtmoCenter(id, reason) },
+                    onSaveIndividual = { member, clearReq -> viewModel.saveAdminBtmoIndividual(member, clearReq) },
+                    onDeleteIndividual = { id, reason -> viewModel.deleteAdminBtmoIndividual(id, reason) },
+                    onReviewRequest = { reqId, st, note -> viewModel.reviewAdminBtmoRequest(reqId, st, note) },
+                    onManageSubscription = { subId, act, reason, st ->
+                        viewModel.manageAdminBtmoSubscription(subId, act, reason, st)
+                    },
+                    onSaveDisplayItems = { items -> viewModel.saveAdminBtmoDisplayItems(items) },
+                    onDeleteDisplayItem = { id -> viewModel.deleteAdminBtmoDisplayItem(id) },
+                    onUploadMediaFile = { folder, fname, bytes, mime, onUploaded ->
+                        viewModel.uploadSpaceMediaFile(folder, fname, bytes, mime, onUploaded)
+                    }
+                )
                 "BTMO_STRUCTURE" -> adminOrganizationsFloorsPositionsSocialSection(
                     organizations = scopedOrganizations,
                     floors = floors,
